@@ -97,7 +97,7 @@ describe('the nav groups after the merge', () => {
       ask: ['direct-jobs', 'direct-queries'],
       activity: ['events', 'decisions'],
       machines: ['machines', 'accounts', 'logins'],
-      usage: ['usage', 'resources'],
+      usage: ['usage', 'resources', 'financials'],
     });
   });
 });

@@ -5,18 +5,25 @@
 // with the day caps, in all and per repository (part 5). `usage model-routing` and `usage job-budget`: cli-operator-model-routing.ts.
 // `usage limits` (issue #2932), `usage meter` and `usage day-budget` (issue #2966): cli-operator-usage-limits.ts.
 // `usage analytics [--days <n>]` (issue #2966 part 4): the daily usage trend, GET /api/usage/daily.
-// `usage financials` (issue #3022): cli-operator-financials.ts.
+// `usage financials` (issue #3022): cli-operator-financials.ts. `usage alerts` (issue #3023): cli-operator-usage-alerts.ts.
+// `usage events [filters]` (issue #3019): the usage events, GET /api/usage/events; with `--job`, GET /api/jobs/:id/usage.
 import { parseArgs } from 'node:util';
 import { usage, type Call } from './cli-operator-call.ts';
 import { MODEL_ROUTING_USAGE, modelRoutingCall } from './cli-operator-model-routing.ts';
 import { FINANCIALS_USAGE, financialsCall } from './cli-operator-financials.ts';
 import { dayBudgetCall, meterCall, USAGE_LIMITS_USAGE, usageLimitsCall } from './cli-operator-usage-limits.ts';
+import { USAGE_ALERTS_USAGE, usageAlertsCall } from './cli-operator-usage-alerts.ts';
 
 export const USAGE_USAGE = `  hopper usage tokens [--repo <owner/repo>] [--since <date>] [--by <group>] [--split <group>]
                                                      token use and estimated cost by job, issue, repo, machine, lane, account, model or day
                                                      (default repo), each group split by a second one with --split, with the top spenders;
                                                      counts only
   hopper usage tokens --job <id>                     one job's token use and estimated cost, per model
+  hopper usage events [--job <id>] [--repo <owner/repo>] [--harness <name>] [--model <id>] [--since <date>]
+                      [--until <date>] [--limit <n>] [--before <cursor>]
+                                                     the usage events: one record per model call of a job's harness, newest
+                                                     first; with --job alone, that job's, how it is metered and the model it
+                                                     asked for next to the models it ran; counts only
   hopper usage analytics [--days <n>]                the daily usage kept from the Analytics API: each account's cost, tokens and
                                                      Claude Code work per UTC day, the last n days up to yesterday (default 30,
                                                      at most 90); counts only
@@ -26,6 +33,7 @@ export const USAGE_USAGE = `  hopper usage tokens [--repo <owner/repo>] [--since
                           [--repo-day-tokens <n>] [--repo-day-cost <usd>]
                                                      change it; 0 turns that cap off
 ${FINANCIALS_USAGE}
+${USAGE_ALERTS_USAGE}
 ${MODEL_ROUTING_USAGE}
 ${USAGE_LIMITS_USAGE}`;
 
@@ -49,6 +57,25 @@ function analyticsCall(args: string[]): Call {
   return { role: 'viewer', path: days === undefined ? '/api/usage/daily' : `/api/usage/daily?days=${days}` };
 }
 
+const EVENTS_LINE = 'usage events [--job <id>] [--repo <owner/repo>] [--harness <name>] [--model <id>] [--since <date>] [--until <date>] [--limit <n>] [--before <cursor>]';
+const EVENT_FILTERS = ['job', 'repo', 'harness', 'model', 'since', 'until', 'limit', 'before'] as const;
+
+/** `hopper usage events [filters]`: the usage events. The daemon checks the filters and answers 400 for a bad one. */
+function eventsCall(args: string[]): Call {
+  let parsed;
+  try {
+    parsed = parseArgs({ args: args.slice(1), allowPositionals: false, strict: true, options: Object.fromEntries(EVENT_FILTERS.map((k) => [k, { type: 'string' }])) as Record<(typeof EVENT_FILTERS)[number], { type: 'string' }> });
+  } catch {
+    throw usage(EVENTS_LINE);
+  }
+  const v = parsed.values;
+  if (v.job !== undefined && EVENT_FILTERS.every((k) => k === 'job' || v[k] === undefined)) return { role: 'viewer', path: `/api/jobs/${encodeURIComponent(v.job)}/usage` };
+  const p = new URLSearchParams();
+  for (const k of EVENT_FILTERS) if (v[k] !== undefined) p.set(k, v[k]);
+  const q = p.toString();
+  return { role: 'viewer', path: q ? `/api/usage/events?${q}` : '/api/usage/events' };
+}
+
 const amount = (s: string | undefined): number | undefined => {
   if (s === undefined) return undefined;
   if (!/^\d+(\.\d+)?$/.test(s)) throw usage(LINE);
@@ -62,6 +89,8 @@ export function usageCall(args: string[]): Call {
   if (args[0] === 'day-budget') return dayBudgetCall(args);
   if (args[0] === 'analytics') return analyticsCall(args);
   if (args[0] === 'financials') return financialsCall(args);
+  if (args[0] === 'events') return eventsCall(args);
+  if (args[0] === 'alerts') return usageAlertsCall(args);
   let parsed;
   try {
     parsed = parseArgs({ args, allowPositionals: true, strict: true, options: { job: { type: 'string' }, repo: { type: 'string' }, since: { type: 'string' }, by: { type: 'string' }, split: { type: 'string' }, ...Object.fromEntries(CAPS.map(([o]) => [o, { type: 'string' as const }])) } });

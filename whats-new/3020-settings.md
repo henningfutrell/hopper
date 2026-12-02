@@ -1,0 +1,1 @@
+- You can now see and edit the routing rules in Settings, roll them back to an earlier version, grant and remove exceptions with a reason and an end date, and test which model a job would get. Each job page shows the model the rules chose and why.

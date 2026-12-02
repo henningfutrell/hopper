@@ -4350,6 +4350,47 @@ Version 1 (`docs/schemas/model_routing.settings_changed.v1.json`). An admin chan
 }
 ```
 
+## `routing_policy.changed`
+
+Version 1 (`docs/schemas/routing_policy.changed.v1.json`). A routing policy record changed (issue #3020, the audit row): `scope` `org` (the hopper's, its org and project rules and overrides) or `user` (the user's rules); `version`, the new version; `from` and `to`, the record's `rules` and `overrides` before and after; `change`: `rules` (saved), `override_granted`, `override_removed` or `rolled_back` (to `rolledBackTo`); `by`, who. It applies to the next job at intake.
+
+| field | type | required |
+|---|---|---|
+| `scope` | `org` \| `user` | yes |
+| `version` | integer | yes |
+| `from` | object | yes |
+| `to` | object | yes |
+| `by` | string | yes |
+| `change` | `rules` \| `override_granted` \| `override_removed` \| `rolled_back` | yes |
+| `rolledBackTo` | integer | no |
+
+```json
+{
+  "scope": "org",
+  "version": 2,
+  "from": {
+    "rules": [],
+    "overrides": []
+  },
+  "to": {
+    "rules": [
+      {
+        "name": "no-frontier",
+        "layer": "org",
+        "on": true,
+        "match": {},
+        "guard": {
+          "frontier": false
+        }
+      }
+    ],
+    "overrides": []
+  },
+  "by": "admin",
+  "change": "rules"
+}
+```
+
 ## `preemption.settings_changed`
 
 Version 1 (`docs/schemas/preemption.settings_changed.v1.json`). An admin changed the preemption settings (issue #1525): whether a job of higher priority takes the lane of a running job of lower priority (`enabled`), and how many minutes a job runs before it may be preempted (`minRunMinutes`). `from` and `to`.
@@ -8940,6 +8981,156 @@ Version 1 (`docs/schemas/step_schedule.run_failed.v1.json`). A run of a step sch
   "exit": 1,
   "seconds": 37,
   "outcome": "failed"
+}
+```
+
+## `usage_alert.raised`
+
+Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised an alert (issue #3023): for a budget rule (`kind` `budget`, with `budget`), a share of a budget (`threshold`, in percent) the spend reached at a checkpoint — `used` of `cap` in `unit` —, before the budget pause or hold fires; for a runaway job rule (`kind` `runaway`, with `metric`, `windowMinutes` and `action`), a job whose `windowMinutes` up to its last model call held `used` of its `metric` — tokens, `costUsd`, model `calls` or `retries` —, the rule's limit (`cap`, also `threshold`) or more; with the action `park` the job is parked as the budget pause parks it. `subject`: `job:<id>` (the event is on the job's timeline), `day` or `repo:<owner/name>`; `period`: the UTC day of a day budget. Raised once per cause: not again while it is open, nor within the rule's cool-down after it cleared, nor past the rule's daily cap. Webhooks and the outbound channels can take it.
+
+| field | type | required |
+|---|---|---|
+| `alertId` | string | yes |
+| `rule` | string | yes |
+| `kind` | `budget` \| `runaway` | yes |
+| `severity` | `info` \| `warning` \| `critical` | yes |
+| `budget` | `jobTokens` \| `jobCostUsd` \| `dayTokens` \| `dayCostUsd` \| `repoDayTokens` \| `repoDayCostUsd` | no |
+| `metric` | `tokens` \| `costUsd` \| `calls` \| `retries` | no |
+| `windowMinutes` | number | no |
+| `action` | `notify` \| `park` | no |
+| `subject` | string | yes |
+| `period` | string | yes |
+| `threshold` | number | yes |
+| `used` | number | yes |
+| `cap` | number | yes |
+| `unit` | `tokens` \| `USD` \| `calls` \| `retries` | yes |
+| `repo` | string | no |
+| `text` | string | yes |
+
+```json
+{
+  "alertId": "7c1d9e2a-0000-4000-8000-000000003023",
+  "rule": "budget",
+  "kind": "budget",
+  "severity": "warning",
+  "budget": "jobTokens",
+  "subject": "job:f3b1c2d4-0000-4000-8000-000000000001",
+  "period": "",
+  "threshold": 80,
+  "used": 812000,
+  "cap": 1000000,
+  "unit": "tokens",
+  "repo": "acme/app",
+  "text": "The job reached 80% of its token budget: 812,000 of 1,000,000 tokens."
+}
+```
+
+## `usage_alert.cleared`
+
+Version 1 (`docs/schemas/usage_alert.cleared.v1.json`). A usage alert cleared (issue #3023): `superseded` — a higher share of the same budget took its place —, `under` — the spend is under every threshold again (a pick up, a raised cap, a new UTC day), or a runaway job's window under its limit —, or `off` — its rule is off or gone.
+
+| field | type | required |
+|---|---|---|
+| `alertId` | string | yes |
+| `rule` | string | yes |
+| `subject` | string | yes |
+| `why` | `superseded` \| `under` \| `off` | yes |
+
+```json
+{
+  "alertId": "7c1d9e2a-0000-4000-8000-000000003023",
+  "rule": "budget",
+  "subject": "job:f3b1c2d4-0000-4000-8000-000000000001",
+  "why": "superseded"
+}
+```
+
+## `usage_alert.acknowledged`
+
+Version 1 (`docs/schemas/usage_alert.acknowledged.v1.json`). A person acknowledged a usage alert (issue #3023), from the UI, the API or `hopper usage alerts ack`. It stays open until it clears.
+
+| field | type | required |
+|---|---|---|
+| `alertId` | string | yes |
+| `by` | string | yes |
+
+```json
+{
+  "alertId": "7c1d9e2a-0000-4000-8000-000000003023",
+  "by": "Pat"
+}
+```
+
+## `usage_alert.snoozed`
+
+Version 1 (`docs/schemas/usage_alert.snoozed.v1.json`). A person snoozed a usage alert until `until` (issue #3023): the open list leaves it out until then.
+
+| field | type | required |
+|---|---|---|
+| `alertId` | string | yes |
+| `until` | string | yes |
+| `by` | string | yes |
+
+```json
+{
+  "alertId": "7c1d9e2a-0000-4000-8000-000000003023",
+  "until": "2026-12-02T12:00:00.000Z",
+  "by": "Pat"
+}
+```
+
+## `usage_alert.rules_changed`
+
+Version 1 (`docs/schemas/usage_alert.rules_changed.v1.json`). An admin replaced the usage alert rules (issue #3023), from Settings, the API or `hopper usage alerts rules set`. Applies from the next checkpoint.
+
+| field | type | required |
+|---|---|---|
+| `from` | object | yes |
+| `to` | object | yes |
+| `by` | string | yes |
+
+```json
+{
+  "from": {
+    "rules": [
+      {
+        "id": "budget",
+        "kind": "budget",
+        "on": true,
+        "severity": "warning",
+        "scope": {
+          "kind": "all"
+        },
+        "thresholds": [
+          50,
+          80,
+          100
+        ],
+        "cooldownMinutes": 60,
+        "dailyCap": 20
+      }
+    ]
+  },
+  "to": {
+    "rules": [
+      {
+        "id": "budget",
+        "kind": "budget",
+        "on": true,
+        "severity": "warning",
+        "scope": {
+          "kind": "all"
+        },
+        "thresholds": [
+          80,
+          100
+        ],
+        "cooldownMinutes": 60,
+        "dailyCap": 20
+      }
+    ]
+  },
+  "by": "Pat"
 }
 ```
 

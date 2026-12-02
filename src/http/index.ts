@@ -26,7 +26,7 @@ import { classifyRequest, peerList, type Lan } from './reach.ts';
 import { tunnelAgentRoutes, type RemoteAccess } from './remote-access.ts';
 import { githubDeliveryRoutes, type GitHubDeliveries } from './github-deliveries.ts';
 import { installTunnelEdge } from './tunnel.ts';
-import { jobRoutes } from './jobs.ts'; import { tokenLedgerRoutes } from './token-ledger.ts'; import { financialsRoutes } from './financials.ts'; import { deliveryForecastRoutes } from './delivery-forecast.ts'; import { deliveryLedgerRoutes } from './delivery-ledger.ts'; import { deliveryTrackRoutes } from './delivery-tracks.ts';
+import { jobRoutes } from './jobs.ts'; import { tokenLedgerRoutes } from './token-ledger.ts'; import { financialsRoutes } from './financials.ts'; import { usageEventRoutes } from './usage-events.ts'; import { deliveryForecastRoutes } from './delivery-forecast.ts'; import { deliveryLedgerRoutes } from './delivery-ledger.ts'; import { deliveryTrackRoutes } from './delivery-tracks.ts';
 import { jobGitHubRoutes } from './job-github.ts';
 import { jobGitRoutes } from './job-git.ts';
 import type { GitPushes } from '../github-proxy/index.ts';
@@ -219,7 +219,7 @@ export function createServer(o: ServerOptions): FastifyInstance {
   const tenant = { tenant: (req: Parameters<typeof tenantOf>[1]) => tenantOf(o.tenants, req) };
   apiReferenceRoutes(app, o.version);
   helpRoutes(app, o.version);
-  jobRoutes(app, tenant); tokenLedgerRoutes(app, tenant); financialsRoutes(app, { ...tenant, clock: o.clock }); deliveryForecastRoutes(app, { ...tenant, clock: o.clock }); deliveryLedgerRoutes(app, tenant); deliveryTrackRoutes(app, tenant);
+  jobRoutes(app, tenant); tokenLedgerRoutes(app, tenant); financialsRoutes(app, { ...tenant, clock: o.clock }); usageEventRoutes(app, tenant); deliveryForecastRoutes(app, { ...tenant, clock: o.clock }); deliveryLedgerRoutes(app, tenant); deliveryTrackRoutes(app, tenant);
   stateRoutes(app, { ...tenant, clock: o.clock, version: o.version, port: o.port, sandboxes: o.sandboxes, stall: loop.last });
   questionRoutes(app, tenant);
   reviewRoutes(app, tenant);
@@ -295,7 +295,7 @@ export function createServer(o: ServerOptions): FastifyInstance {
   staticRoutes(app, o.uiDir);
   artifactLibRoutes(app, join(o.uiDir, 'artifact-lib'));
   registerUiRoutes(app, {
-    ...tenant, tenants: o.tenants, instance: o.instance, sessions, grants, proofs, scopeRegistry: routeScopeRegistry(), signIn: o.signIn, realms, localAccounts, passkeys, pluginStore: o.pluginStore, port: o.port, lan: o.lan, clock: o.clock, caller: o.caller ?? ((req) => req.ip),
+    ...tenant, tenants: o.tenants, instance: o.instance, ...(o.events ? { events: o.events } : {}), sessions, grants, proofs, scopeRegistry: routeScopeRegistry(), signIn: o.signIn, realms, localAccounts, passkeys, pluginStore: o.pluginStore, port: o.port, lan: o.lan, clock: o.clock, caller: o.caller ?? ((req) => req.ip),
     updater: o.updater, instanceAdmin, access: o.access, playground: o.playground, artifacts: artifactEdge, masterKey: o.masterKey, rateLimiter: o.rateLimiter, remoteAccess: o.remoteAccess, githubDeliveries: o.githubDeliveries, solrCredentials: o.solrCredentials, allowedHosts: o.allowedHosts, telemetrySettings: o.telemetrySettings, sourceEmailMatch: o.sourceEmailMatch, infraApplies: o.infraApplies, cloudLink: o.cloudLink, displayName: o.displayName, hostLink: o.instance.settings, wsl: o.wsl,
   });
   return app;

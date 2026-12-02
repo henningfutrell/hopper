@@ -1,0 +1,437 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "from": {
+      "type": "object",
+      "properties": {
+        "rules": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "budget"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "on": {
+                    "type": "boolean"
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": [
+                      "info",
+                      "warning",
+                      "critical"
+                    ]
+                  },
+                  "scope": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "all"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "repo"
+                          },
+                          "repo": {
+                            "type": "string",
+                            "pattern": "^[^/\\s]+\\/[^/\\s]+$"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "repo"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "cooldownMinutes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10080
+                  },
+                  "dailyCap": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "thresholds": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "on",
+                  "severity",
+                  "scope",
+                  "cooldownMinutes",
+                  "dailyCap",
+                  "thresholds"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "runaway"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "on": {
+                    "type": "boolean"
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": [
+                      "info",
+                      "warning",
+                      "critical"
+                    ]
+                  },
+                  "scope": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "all"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "repo"
+                          },
+                          "repo": {
+                            "type": "string",
+                            "pattern": "^[^/\\s]+\\/[^/\\s]+$"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "repo"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "cooldownMinutes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10080
+                  },
+                  "dailyCap": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "metric": {
+                    "type": "string",
+                    "enum": [
+                      "tokens",
+                      "costUsd",
+                      "calls",
+                      "retries"
+                    ]
+                  },
+                  "limit": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "windowMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "notify",
+                      "park"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "on",
+                  "severity",
+                  "scope",
+                  "cooldownMinutes",
+                  "dailyCap",
+                  "metric",
+                  "limit",
+                  "windowMinutes",
+                  "action"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "rules"
+      ],
+      "additionalProperties": false
+    },
+    "to": {
+      "type": "object",
+      "properties": {
+        "rules": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "budget"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "on": {
+                    "type": "boolean"
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": [
+                      "info",
+                      "warning",
+                      "critical"
+                    ]
+                  },
+                  "scope": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "all"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "repo"
+                          },
+                          "repo": {
+                            "type": "string",
+                            "pattern": "^[^/\\s]+\\/[^/\\s]+$"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "repo"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "cooldownMinutes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10080
+                  },
+                  "dailyCap": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "thresholds": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "on",
+                  "severity",
+                  "scope",
+                  "cooldownMinutes",
+                  "dailyCap",
+                  "thresholds"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "runaway"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "on": {
+                    "type": "boolean"
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": [
+                      "info",
+                      "warning",
+                      "critical"
+                    ]
+                  },
+                  "scope": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "all"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "repo"
+                          },
+                          "repo": {
+                            "type": "string",
+                            "pattern": "^[^/\\s]+\\/[^/\\s]+$"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "repo"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "cooldownMinutes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10080
+                  },
+                  "dailyCap": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "metric": {
+                    "type": "string",
+                    "enum": [
+                      "tokens",
+                      "costUsd",
+                      "calls",
+                      "retries"
+                    ]
+                  },
+                  "limit": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "windowMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "notify",
+                      "park"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "on",
+                  "severity",
+                  "scope",
+                  "cooldownMinutes",
+                  "dailyCap",
+                  "metric",
+                  "limit",
+                  "windowMinutes",
+                  "action"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "rules"
+      ],
+      "additionalProperties": false
+    },
+    "by": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "from",
+    "to",
+    "by"
+  ],
+  "additionalProperties": false
+}

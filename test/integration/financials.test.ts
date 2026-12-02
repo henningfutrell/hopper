@@ -2,7 +2,7 @@
 // against the period before; its rows reconcile with each other and with GET /api/usage/tokens; `key` drills down to the
 // jobs of a row; the unit cost counts the merged pull requests; `format=csv` exports the rows. Real daemon and database.
 import { afterEach, describe, expect, it } from 'vitest';
-import type { FinancialsView } from '../../src/http/financials.ts';
+import type { FinancialsView } from '../../src/domain/financials.ts';
 import type { TokenTotals } from '../../src/domain/token-usage.ts';
 import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
 

@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 import { AttentionPanel, LivePanel } from './activity';
 import { ThroughputPanel, TimelinePanel, UsagePanel } from './charts';
 import { Customize } from './customize';
+import { FinancialsPanel } from './financials';
 import { KpiRow } from './kpis';
 import { LanesPanel } from './lanes';
 import { EndedPanel, WaitingPanel } from './queue';
@@ -37,6 +38,7 @@ function DashboardPanel({ id, layout }: { id: PanelId; layout: DashboardLayout }
     case 'usage': return <UsagePanel source={s.usageSource} onSource={(n) => setDashboardLayout(setSetting(layout, 'usageSource', n))} />;
     case 'usageHistory': return <UsageHistoryPanel />;
     case 'tokenHistory': return <TokenHistoryPanel split={s.tokenSplit} onSplit={(v) => setDashboardLayout(setSetting(layout, 'tokenSplit', v))} />;
+    case 'financials': return <FinancialsPanel />;
     case 'live': return <LivePanel count={s.liveEvents} />;
   }
 }

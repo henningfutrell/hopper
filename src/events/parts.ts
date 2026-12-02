@@ -11,7 +11,8 @@ import { TELEMETRY_SIGNALS } from '../domain/telemetry-settings.ts';
 import { CONFIDENCES, RISK_CATEGORIES, RISK_LEVELS } from '../domain/types.ts';
 // Infra plans (issue #870): their own file, spread with the other features' events.
 export { INFRA_PLAN_EVENT_SCHEMAS as infraPlanEvents } from './infra-plan-schemas.ts';
-export { API_GRANT_EVENT_SCHEMAS as apiGrantEvents } from './api-grant-schemas.ts';
+export { API_GRANT_EVENT_SCHEMAS as apiGrantEvents } from './api-grant-schemas.ts'; export { ROUTING_POLICY_EVENT_SCHEMAS as routingPolicyEvents } from './routing-policy-schemas.ts';
+import { policyDecision } from './routing-policy-schemas.ts';
 export { WINDOWS_STEP_EVENT_SCHEMAS as windowsStepEvents } from './windows-step-schemas.ts';
 export { SANDBOX_REQUEST_EVENT_SCHEMAS as sandboxRequestEvents } from './sandbox-request-schemas.ts';
 export { LANDING_BATCH_EVENT_SCHEMAS as landingBatchEvents } from './landing-batch-schemas.ts';
@@ -66,6 +67,8 @@ export const jobSpec = strict({
     budget: strict({ jobTokens: z.number(), jobCostUsd: z.number() }),
     escalated: strict({ from: z.enum(MODEL_CHOICES), jobId: z.string() }).optional(),
   }).optional(),
+  // What the routing policy decided at intake (issue #3020; additive).
+  routingPolicy: policyDecision.optional(),
 });
 
 // What a job's source and routing rules give its spec (issue #375). `defaultCwd` only in events recorded before issue #361.

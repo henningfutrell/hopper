@@ -1,0 +1,162 @@
+// Usage alerts (issue #3023, part 1): the budget alert rule over the real daemon and the fake herdr, as token-budget.test.ts.
+// A checkpoint that keeps a running job's token use raises one alert at each share of its budget it reaches — an event, and
+// a row GET /api/usage/alerts lists —, before the budget pause fires; the same numbers again raise nothing new. A person
+// acknowledges or snoozes an alert; an admin replaces the rules. The budget pause behaves as before.
+import { homedir } from 'node:os';
+import { gzipSync } from 'node:zlib';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { CheckpointCapture } from '../../src/domain/types.ts';
+import type { UsageAlert, UsageAlertSettings } from '../../src/domain/usage-alerts.ts';
+import { createFakeHerdrClient, type FakeHerdrClient } from '../../src/executors/herdr/index.ts';
+import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
+import { waitFor } from '../support/wait.ts';
+
+const apps: TestApp[] = [];
+const cleanups: (() => void)[] = [];
+
+const WORKING = { steps: ['● Sanding'], output: [], end: 'working' as const };
+const EXECUTORS = [{ name: 'test', plugin: 'test' }, { name: 'herdr-claude', plugin: 'herdr-claude', options: { pollMs: 10, idleNudgeMs: 5000, promptSteadyMs: 100 } }];
+const item = { executor: 'herdr-claude', prompt: 'Paint the shed', env: {} };
+
+const assistant = (id: string, usage: object): string =>
+  JSON.stringify({ type: 'assistant', timestamp: '2026-10-21T08:00:00.000Z', requestId: `r-${id}`, message: { id, model: 'claude-opus-5-5', content: [{ type: 'text', text: 'x' }], usage } });
+const capture = (lines: string[]): CheckpointCapture => ({
+  taken: { branch: 'hopper/shed', base: 'b'.repeat(40), head: 'c'.repeat(40), commits: [], patch: gzipSync(''), session: gzipSync(`${lines.join('\n')}\n`) },
+});
+// 1,610 tokens, then 3,665 in all.
+const ONE = [assistant('m1', { input_tokens: 10, output_tokens: 100, cache_read_input_tokens: 1000, cache_creation_input_tokens: 500 })];
+const TWO = [...ONE, assistant('m2', { input_tokens: 5, output_tokens: 50, cache_read_input_tokens: 2000, cache_creation_input_tokens: 0 })];
+
+async function boot(herdr: FakeHerdrClient): Promise<TestApp> {
+  const db = tempDbPath();
+  cleanups.push(db.cleanup);
+  const a = await startTestApp({ dbPath: db.dbPath, plugins: { executors: EXECUTORS, machines: [{ name: 'local', plugin: 'local', options: { lanes: 1, workTree: '~/shed' } }] }, seams: { herdr } });
+  apps.push(a);
+  return a;
+}
+
+afterEach(async () => {
+  for (const a of apps.splice(0)) await a.stop();
+  for (const c of cleanups.splice(0)) c();
+});
+
+// A job that loops on one tool call: model call after model call, each the same tool use.
+const loop = (n: number): string[] => Array.from({ length: n }, (_, i) => JSON.stringify({
+  type: 'assistant', timestamp: `2026-10-21T08:0${i}:00.000Z`, requestId: `r-loop-${i}`,
+  message: { id: `loop-${i}`, model: 'claude-opus-5-5', content: [{ type: 'tool_use', id: `t-${i}`, name: 'Bash', input: { command: 'ls' } }], usage: { input_tokens: 10, output_tokens: 10 } },
+}));
+const RUNAWAY = { id: 'loop', kind: 'runaway', on: true, severity: 'critical', scope: { kind: 'all' }, metric: 'calls', limit: 3, windowMinutes: 10, action: 'notify', cooldownMinutes: 60, dailyCap: 20 };
+
+const alerts = async (a: TestApp, q = ''): Promise<UsageAlert[]> => ((await a.api('GET', `/api/usage/alerts${q}`)).body as { alerts: UsageAlert[] }).alerts;
+
+describe('the usage alert rules (issue #3023)', () => {
+  it('are the default until an admin replaces them; the change is an event; a bad rule is refused', async () => {
+    const a = await boot(createFakeHerdrClient({ session: 'jh-test', turns: [] }));
+    const token = await a.login();
+    const view = (await a.api('GET', '/api/usage-alerts/rules')).body as UsageAlertSettings;
+    expect(view.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost']);
+    const to = { rules: [{ ...view.rules[0]!, thresholds: [90] }] };
+    const r = await a.ui<UsageAlertSettings>('/ui/api/usage-alerts/rules', to, { token });
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual(to);
+    expect((await a.api('GET', '/api/usage-alerts/rules')).body).toEqual(to);
+    expect((await a.events('types=usage_alert.rules_changed'))[0]!.data).toMatchObject({ from: view, to });
+    expect((await a.ui('/ui/api/usage-alerts/rules', { rules: [{ ...view.rules[0]!, thresholds: [] }] }, { token })).status).toBe(400);
+    expect((await a.ui('/ui/api/usage-alerts/rules', { rules: [{ ...view.rules[0]!, kind: 'nope' }] }, { token })).status).toBe(400);
+    expect((await a.ui('/ui/api/usage-alerts/rules', { rules: [{ ...RUNAWAY, limit: 0 }] }, { token })).status).toBe(400);
+    expect((await a.ui('/ui/api/usage-alerts/rules', { rules: [{ ...RUNAWAY, action: 'kill' }] }, { token })).status).toBe(400);
+  });
+});
+
+describe('the budget alerts (issue #3023)', () => {
+  it('raise once at each share of a job\'s budget it reaches, before the pause; a person acknowledges or snoozes one', async () => {
+    const machine: { checkpoint: CheckpointCapture } = { checkpoint: capture(ONE) };
+    const herdr = createFakeHerdrClient(Object.assign(machine, { session: 'jh-test', turns: [WORKING, WORKING], repositories: [`${homedir()}/shed`] }));
+    const a = await boot(herdr);
+    const token = await a.login();
+    await a.ui('/ui/api/token-budget', { jobTokens: 3000 }, { token });
+    const job = await a.pull({}, item);
+    await a.waitForStatus(job.id, 'running');
+    await waitFor(() => herdr.prompts.length > 0, { what: 'the prompt sent' });
+
+    // 1,610 of 3,000 tokens: the 50% alert, once, however many checkpoints read the same numbers.
+    await a.user().engine.checkpoints.take(job.id);
+    await a.user().engine.checkpoints.take(job.id);
+    const raised = await a.events('types=usage_alert.raised');
+    expect(raised).toHaveLength(1);
+    expect(raised[0]!.jobId).toBe(job.id);
+    expect(raised[0]!.data).toMatchObject({ rule: 'budget', budget: 'jobTokens', threshold: 50, used: 1610, cap: 3000, unit: 'tokens' });
+    const [fifty] = await alerts(a);
+    expect(fifty).toMatchObject({ id: (raised[0]!.data as { alertId: string }).alertId, jobId: job.id, threshold: 50, text: 'The job reached 50% of its token budget: 1,610 of 3,000 tokens.' });
+    expect((await a.job(job.id)).status).toBe('running');
+
+    // A person acknowledges it: it stays open, marked.
+    const ack = await a.ui<UsageAlert>(`/ui/api/usage-alerts/${fifty!.id}`, { action: 'acknowledge' }, { token });
+    expect(ack.status).toBe(200);
+    expect(ack.body.acknowledgedAt).toBeDefined();
+    expect((await a.events('types=usage_alert.acknowledged'))[0]!.data).toMatchObject({ alertId: fifty!.id });
+
+    // 3,665 tokens: the 100% alert takes the 50% one's place, and the pause fires as before.
+    machine.checkpoint = capture(TWO);
+    await a.user().engine.checkpoints.take(job.id);
+    const parked = await a.waitForStatus(job.id, 'parked', 5000);
+    expect(parked.budgetPaused).toMatchObject({ tokens: 3665 });
+    expect((await a.events('types=usage_alert.raised')).map((e) => (e.data as { threshold: number }).threshold)).toEqual([50, 100]);
+    expect((await a.events('types=usage_alert.cleared'))[0]!.data).toMatchObject({ alertId: fifty!.id, why: 'superseded' });
+    const open = await alerts(a);
+    expect(open.map((x) => x.threshold)).toEqual([100]);
+    expect((await alerts(a, '?state=all')).map((x) => x.threshold).sort()).toEqual([100, 50]);
+    expect(await alerts(a, `?job=${job.id}&rule=other`)).toEqual([]);
+
+    // Snoozed: out of the open list until the time passes.
+    const snooze = await a.ui<UsageAlert>(`/ui/api/usage-alerts/${open[0]!.id}`, { action: 'snooze', minutes: 60 }, { token });
+    expect(snooze.status).toBe(200);
+    expect(snooze.body.snoozedUntil).toBeDefined();
+    expect(await alerts(a)).toEqual([]);
+    expect((await alerts(a, '?state=snoozed')).map((x) => x.id)).toEqual([open[0]!.id]);
+    expect((await a.ui('/ui/api/usage-alerts/nope', { action: 'acknowledge' }, { token })).status).toBe(404);
+  });
+
+  it('raise nothing while no budget is on', async () => {
+    const herdr = createFakeHerdrClient({ session: 'jh-test', turns: [WORKING], repositories: [`${homedir()}/shed`], checkpoint: capture(TWO) });
+    const a = await boot(herdr);
+    const job = await a.pull({}, item);
+    await a.waitForStatus(job.id, 'running');
+    await waitFor(() => herdr.prompts.length > 0, { what: 'the prompt sent' });
+    await a.user().engine.checkpoints.take(job.id);
+    expect(await a.events('types=usage_alert.raised')).toEqual([]);
+    expect(await alerts(a, '?state=all')).toEqual([]);
+  });
+});
+
+describe('the runaway job alerts (issue #3023, part 2)', () => {
+  async function looping(action: 'notify' | 'park'): Promise<{ a: TestApp; jobId: string }> {
+    const herdr = createFakeHerdrClient({ session: 'jh-test', turns: [WORKING, WORKING], repositories: [`${homedir()}/shed`], checkpoint: capture(loop(4)) });
+    const a = await boot(herdr);
+    const token = await a.login();
+    expect((await a.ui('/ui/api/usage-alerts/rules', { rules: [{ ...RUNAWAY, action }] }, { token })).status).toBe(200);
+    const job = await a.pull({}, item);
+    await a.waitForStatus(job.id, 'running');
+    await waitFor(() => herdr.prompts.length > 0, { what: 'the prompt sent' });
+    await a.user().engine.checkpoints.take(job.id);
+    return { a, jobId: job.id };
+  }
+
+  it('raise one alert for a job that loops on one tool call, and only notify by default', async () => {
+    const { a, jobId } = await looping('notify');
+    await a.user().engine.checkpoints.take(jobId);
+    const raised = await a.events('types=usage_alert.raised');
+    expect(raised).toHaveLength(1);
+    expect(raised[0]!.jobId).toBe(jobId);
+    expect(raised[0]!.data).toMatchObject({ rule: 'loop', kind: 'runaway', severity: 'critical', metric: 'calls', windowMinutes: 10, action: 'notify', used: 4, cap: 3, unit: 'calls' });
+    expect((await alerts(a))[0]).toMatchObject({ jobId, text: 'The job made 4 model calls in 10 minutes, at the limit of 3 or over it.' });
+    expect((await a.job(jobId)).status).toBe('running');
+  });
+
+  it('park the job, as the budget pause parks it, when the rule\'s action is park', async () => {
+    const { a, jobId } = await looping('park');
+    const parked = await a.waitForStatus(jobId, 'parked', 5000);
+    expect(parked.budgetPaused?.why).toBe('The job made 4 model calls in 10 minutes, at the limit of 3 or over it. Its rule parks it.');
+    expect(await a.events('types=usage_alert.raised')).toHaveLength(1);
+  });
+});

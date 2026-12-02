@@ -1,5 +1,5 @@
 // The engine: gather → decide → apply, on a tick and on the events that change admission.
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto'; import { EMPTY_POLICY } from '../domain/routing-policy.ts';
 import type { SourceHost } from '../domain/ports.ts'; import type { SagaStepContext } from '../sagas/coordinator.ts';
 import { settledBy } from '../domain/wait-on.ts';
 import { keptTreeOf, keptWorkOf, REVIEW_KINDS, REVIEW_SECTIONS, WORK_EVENTS, type ActingPerson, type Discarding, type EventType, type Job, type MachineSnapshot, type ReviewKind } from '../domain/types.ts';
@@ -27,7 +27,7 @@ import { createPriorityLanes, type PriorityLanes } from './priority-lanes.ts';
 import { DISCOVER_CHECK_MS, createBlastRadius, type BlastRadius } from './blast-radius.ts';
 import { SWEEP_CHECK_MS, createSweep } from './sweep.ts'; import { createLeftoverCheck } from './cleanup-leftovers.ts';
 import { createPassLeases } from './pass-leases.ts'; import { createMaids } from './maids.ts';
-import { CHECKPOINT_CHECK_MS, createCheckpoints, type Checkpoints } from './checkpoints.ts'; import { pauseForBudget } from './token-budget.ts';
+import { CHECKPOINT_CHECK_MS, createCheckpoints, type Checkpoints } from './checkpoints.ts'; import { pauseForBudget } from './token-budget.ts'; import { alertUsage } from './usage-alerts.ts';
 import { createPhaseShifts, type PhaseShifts } from './phase-shifts.ts';
 import { createLaneTuning, type LaneTuningService } from './lane-tuning.ts';
 import { createMachineDrains, drainedMachines, type MachineDrains } from './machine-drains.ts'; import { createSandboxHostSetting, sandboxHostMachines, type SandboxHostSetting } from './sandbox-host.ts';
@@ -153,7 +153,7 @@ export function createEngine(o: EngineOptions): Engine {
     usage: o.usage, router: o.router, queueSorter: o.queueSorter, routing: o.routing, policy: o.policy,
     questions: o.questions, reviews: o.reviews, logins: o.logins, maxQuestions: o.maxQuestions, keepPanes: o.keepPanes, reconnectGraceMs: o.reconnectGraceMs, linkGraceMs: o.linkGraceMs ?? 600000, doneRecheckMs: o.doneRecheckMs ?? 0, doneReadRetryMs: o.doneReadRetryMs ?? 5000, ownCommandGraceMs: o.ownCommandGraceMs ?? 300000, verdict: o.verdict, overAtSource: o.overAtSource ?? (async () => undefined), credentialRequests: o.credentialRequests ?? (() => []), jobProxy: o.jobProxy ?? (() => undefined), agentSignIn: o.agentSignIn ?? (async () => ({ none: true as const })), deliveredSecrets: o.deliveredSecrets ?? (async () => []), traceContext: o.traceContext ?? (() => ({})), boxRadius: o.boxRadius ?? (() => undefined), problems: o.problems, sandboxesHeld: o.sandboxesHeld ?? (() => []),
     machineLanes: o.machineLanes ?? (() => Promise.reject(new EngineError('conflict', 'a machine\'s lanes cannot be set here'))),
-    jevFirst: o.jevFirst ?? { decide: () => Promise.resolve({ asked: false }) },
+    jevFirst: o.jevFirst ?? { decide: () => Promise.resolve({ asked: false }) }, routingPolicy: o.routingPolicy ?? { org: () => EMPTY_POLICY, userId: '' },
     ...(o.fakeUsage ? { fakeUsage: o.fakeUsage } : {}), ...(o.jobMoves ? { jobMoves: o.jobMoves } : {}), ...(o.waitReads ? { waitReads: o.waitReads } : {}), ...(o.jobRuns ? { jobRuns: o.jobRuns } : {}),
     trigger: (reason) => serial.trigger(reason),
     stopping: () => stopping,
@@ -174,7 +174,7 @@ export function createEngine(o: EngineOptions): Engine {
   });
   const paneAnswers = createPaneAnswers(c, (claim) => runner.reattach(claim));
   const sweep = createSweep(c); const leftoverCheck = createLeftoverCheck(c); const maids = createMaids(c);
-  const checkpoints = createCheckpoints(c, undefined, (jobId) => pauseForBudget(c, jobId, (id) => runner.park(id) || c.leases.relay(id, { kind: 'park' })));
+  const checkpoints = createCheckpoints(c, undefined, (jobId) => { const park = (id: string): boolean => runner.park(id) || c.leases.relay(id, { kind: 'park' }); alertUsage(c, jobId, park); return pauseForBudget(c, jobId, park); });
   c.checkpoints = checkpoints;
   // The signed-out move (issue #1211): a job held on a not-signed-in question goes on at a signed-in machine.
   const signedOutMove = createSignedOutMove(c);

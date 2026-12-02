@@ -541,7 +541,7 @@ export interface UserStore {
   problems: ProblemRepository;
   handoffs: HandoffRepository; waitCheckLeases: import('./wait-checks.ts').WaitCheckLeases; // the wait checks' leases (issue #1694)
   itemSnapshots: ItemSnapshotRepository;
-  vaultGrants: VaultGrantRepository; vaultScopeGrants: import('./vault-scope-grants.ts').VaultScopeGrantRepository; dailyUsage: import('./daily-usage.ts').DailyUsageRepository; // the scope grants (issue #2923); the daily usage trend (issue #2966)
+  vaultGrants: VaultGrantRepository; vaultScopeGrants: import('./vault-scope-grants.ts').VaultScopeGrantRepository; dailyUsage: import('./daily-usage.ts').DailyUsageRepository; usageAlerts: import('./usage-alerts.ts').UsageAlertRepository; // the scope grants (issue #2923); the daily usage trend (issue #2966); the usage alerts (issue #3023)
   bugReports: BugReportRepository;
   /** The issue graph (issue #437): store only, nothing reads it yet. */
   issueGraph: import('./issue-graph.ts').IssueGraphRepository; workItems: import('./work-items.ts').WorkItemLedger; // the work-item ledger (issue #1067)
@@ -555,7 +555,7 @@ export interface UserStore {
   /** Where the hopper's app is installed, as last read for the connected account (issue #1250), with its answers' ETags. */
   connectedAccounts: ConnectedAccountRepository; appInstallations: import('./connected-accounts.ts').AppInstallationsReadRepository;
   /** The token ledger (issue #2302): each model's token use in each agent session of each job; the resource ledger (issue #2504): what the hopper made for each job on a machine. */
-  usageHistory: UsageHistoryRepository; tokenLedger: import('./token-usage.ts').TokenLedgerRepository; resourceLedger: import('./resource-ledger.ts').ResourceLedgerRepository;
+  usageHistory: UsageHistoryRepository; tokenLedger: import('./token-usage.ts').TokenLedgerRepository; usageEvents: import('./usage-events.ts').UsageEventRepository; resourceLedger: import('./resource-ledger.ts').ResourceLedgerRepository;
   machineHistory: MachineHistoryRepository; diskMeasures: import('./hopper-disk.ts').DiskMeasureRepository; deliveryLedger: import('./forecast-accuracy.ts').DeliveryLedgerRepository; stepSchedules: import('./step-schedules.ts').StepScheduleRepository; keptTracks: import('./kept-tracks.ts').KeptTrackRepository; memoryEntries: import('./repo-memory.ts').MemoryEntryRepository; grades: import('./grades.ts').GradeRepository; workPlans: import('./work-plans.ts').WorkPlanRepository; completionReviews: import('./completion-review.ts').CompletionReviewRepository; reviewRecommendations: import('./review-defects.ts').RecommendationRepository; // each machine's last disk measure (issue #2494); each step of each change, predicted and actual (issue #2554 part 6); the step schedules and their runs (issue #2716); each job's kept delivery track and deployment record (issue #2775); the memory entries (issue #2847); each ended job's grades (issue #2845); its completion review and the bug-report recommendations (issue #2846); the plan store (issue #2861)
   /** `plugins`, `rules` and `job-rules`. */
   config: ConfigRecords<UserConfigName>;

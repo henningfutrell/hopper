@@ -1,0 +1,100 @@
+// Routing policy (issue #3020): the hopper's admin saves org rules, the user saves user rules; at intake a job's model
+// stays within every layer's guardrails, a user rule narrows and never widens, an admin's override widens for its user
+// until it expires, a guardrail that leaves no model refuses the job with its reason, and every change is a version and a
+// `routing_policy.changed` event that a rollback can return to. With no rule, nothing changes. Real daemon, test executor.
+import { afterEach, describe, expect, it } from 'vitest';
+import type { RoutingPolicyRecord } from '../../src/domain/routing-policy.ts';
+import { ADMIN_ID } from '../../src/domain/types.ts';
+import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
+
+const apps: TestApp[] = [];
+const cleanups: (() => void)[] = [];
+
+async function boot(): Promise<TestApp> {
+  const db = tempDbPath();
+  cleanups.push(db.cleanup);
+  const a = await startTestApp({ dbPath: db.dbPath });
+  apps.push(a);
+  return a;
+}
+
+afterEach(async () => {
+  for (const a of apps.splice(0)) await a.stop();
+  for (const c of cleanups.splice(0)) c();
+});
+
+const ORG = [{ name: 'ceiling', layer: 'org', guard: { models: ['sonnet', 'opus'], jobCostUsd: 20 } }];
+const policy = async (a: TestApp) => (await a.api<{ org: RoutingPolicyRecord; user: RoutingPolicyRecord }>('GET', '/api/routing-policy')).body;
+
+describe('routing policy', () => {
+  it('changes nothing with no rule', async () => {
+    const a = await boot();
+    expect(await policy(a)).toMatchObject({ org: { version: 0, rules: [] }, user: { version: 0, rules: [] } });
+    const job = await a.pull({ op: 'echo' }, { title: 'Fix a typo', repo: 'owner/a' });
+    expect(job.spec.routingPolicy).toBeUndefined();
+    expect(job.spec.payload.model).toBeUndefined();
+  });
+
+  it('keeps a job within the org guardrails, lets a user rule narrow them, and records why', async () => {
+    const a = await boot();
+    const token = await a.login();
+    expect((await a.ui('/ui/api/routing-policy/org', { rules: ORG }, { token })).status).toBe(200);
+    const first = await a.pull({ op: 'echo' }, { title: 'Fix a typo', repo: 'owner/a', model: 'haiku' });
+    expect(first.spec.payload.model).toBe('sonnet');
+    expect(first.spec.routingPolicy).toMatchObject({ model: 'sonnet', budget: { jobCostUsd: 20 }, fired: [{ layer: 'org', rule: 'ceiling', kind: 'guardrail' }], versions: { org: 1, user: 0 } });
+    // a user rule that tries to widen only narrows
+    expect((await a.ui('/ui/api/routing-policy/user', { rules: [{ name: 'mine', layer: 'user', guard: { models: ['*'], jobCostUsd: 50 } }] }, { token })).status).toBe(200);
+    const second = await a.pull({ op: 'echo' }, { title: 'Fix another typo', repo: 'owner/a', model: 'haiku' });
+    expect(second.spec.routingPolicy).toMatchObject({ model: 'sonnet', budget: { jobCostUsd: 20 } });
+    const changes = await a.events('types=routing_policy.changed');
+    expect(changes.map((e) => e.data)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ scope: 'org', version: 1, change: 'rules', from: { rules: [], overrides: [] } }),
+      expect.objectContaining({ scope: 'user', version: 1, change: 'rules' }),
+    ]));
+    const queued = (await a.events('types=job.queued')).find((e) => e.jobId === first.id)!;
+    expect(queued.data).toMatchObject({ spec: { routingPolicy: { model: 'sonnet' } } });
+  });
+
+  it('refuses a job when the guardrails leave no model, with the reason', async () => {
+    const a = await boot();
+    const token = await a.login();
+    await a.ui('/ui/api/routing-policy/org', { rules: [{ name: 'only-opus', layer: 'org', guard: { models: ['opus'], frontier: false } }] }, { token });
+    const job = await a.pull({ op: 'echo' }, { title: 'Fix a typo', repo: 'owner/a' });
+    expect(job.status).toBe('failed');
+    expect(job.error).toMatch(/Routing policy allows no model for this job: org\/only-opus allows opus/);
+  });
+
+  it('widens the org layer for one user by an admin override until it expires, and removes it', async () => {
+    const a = await boot();
+    const token = await a.login();
+    await a.ui('/ui/api/routing-policy/org', { rules: [{ name: 'ceiling', layer: 'org', guard: { models: ['sonnet'] } }] }, { token });
+    const me = ADMIN_ID;
+    const past = new Date(Date.now() - 60_000).toISOString(), soon = new Date(Date.now() + 3_600_000).toISOString();
+    expect((await a.ui('/ui/api/routing-policy/overrides', { name: 'opus', user: me, widen: { models: ['opus'] }, reason: 'a hard migration', expires: past }, { token })).status).toBe(400);
+    const r = await a.ui<RoutingPolicyRecord>('/ui/api/routing-policy/overrides', { name: 'opus', user: me, widen: { models: ['opus'] }, reason: 'a hard migration', expires: soon }, { token });
+    expect(r.status).toBe(200);
+    expect(r.body.overrides).toEqual([expect.objectContaining({ name: 'opus', reason: 'a hard migration', expires: soon })]);
+    const job = await a.pull({ op: 'echo' }, { title: 'Fix a typo', repo: 'owner/a', model: 'opus' });
+    expect(job.spec.routingPolicy?.model).toBe('opus');
+    expect(job.spec.routingPolicy?.fired).toContainEqual({ layer: 'org', rule: 'opus', kind: 'override' });
+    const granted = (await a.events('types=routing_policy.changed')).find((e) => (e.data as { change: string }).change === 'override_granted');
+    expect(granted?.data).toMatchObject({ scope: 'org', to: { overrides: [{ name: 'opus', expires: soon }] } });
+    expect((await a.ui('/ui/api/routing-policy/overrides/remove', { name: 'opus' }, { token })).status).toBe(200);
+    expect((await a.ui('/ui/api/routing-policy/overrides/remove', { name: 'opus' }, { token })).status).toBe(404);
+    const after = await a.pull({ op: 'echo' }, { title: 'Fix another typo', repo: 'owner/a', model: 'opus' });
+    expect(after.spec.routingPolicy?.model).toBe('sonnet');
+  });
+
+  it('rolls a record back to a kept version, as a new version, and answers a dry run', async () => {
+    const a = await boot();
+    const token = await a.login();
+    await a.ui('/ui/api/routing-policy/org', { rules: ORG }, { token });
+    await a.ui('/ui/api/routing-policy/org', { rules: [] }, { token });
+    const back = await a.ui<RoutingPolicyRecord>('/ui/api/routing-policy/org/rollback', { version: 1 }, { token });
+    expect(back.body).toMatchObject({ version: 3, rules: [{ name: 'ceiling' }] });
+    expect((await a.ui('/ui/api/routing-policy/org/rollback', { version: 9 }, { token })).status).toBe(404);
+    const dry = await a.api<{ outcome: { ok: boolean; decision: { model: string } } }>('GET', '/api/routing-policy/dry-run?repo=owner/a&model=haiku');
+    expect(dry.body.outcome).toMatchObject({ ok: true, decision: { model: 'sonnet' } });
+    expect((await policy(a)).org.history.map((h) => h.version)).toEqual([1, 2, 3]);
+  });
+});

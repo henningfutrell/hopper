@@ -27,6 +27,7 @@ import { gateHoldText, heldAtGate } from '@/model/blast-radius';
 import { accountFor, actingIdentity, actingText, forgeOf, gitlabActingIdentity } from '@/model/acting-identity';
 import { wokenByComment } from '@/model/comment-wake';
 import { directJobOf } from '@/model/promotions';
+import { JobPolicy } from '@/views/job-policy';
 import type { ConnectedAccountStatus, DomainEvent, GitLabAccountStatus, Job, JobBom } from '@/model/wire';
 import { useHopper } from '@/store';
 import { useJobName } from '@/store/selectors';
@@ -166,6 +167,7 @@ export function JobView() {
       {read.state === 'found' && <JobDelivery job={read.job} />}
       {read.state === 'found' && <JobTerminal job={read.job} />}
       {read.state === 'found' && <JobTranscript job={read.job} />}
+      {read.state === 'found' && <JobPolicy job={read.job} />}
       {read.state === 'found' && <JobTokens job={read.job} />}
       {read.state === 'found' && <JobCompletionReview job={read.job} />}
       {read.state === 'found' && <JobGrade job={read.job} />}

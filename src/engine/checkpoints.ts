@@ -7,9 +7,11 @@
 // drops, while the machine may still answer, so a move elsewhere loses less than ten minutes of work. The scrub runs in a worker thread (checkpoint-scrub.ts, issue #1154), off the event loop.
 // A checkpoint the same as the last one kept (issue #1975: a job that waits changes nothing) is not kept again: no event.
 // Each read of the session keeps its token use in the token ledger (issue #2302), counts only; `tokens` reads it once more
-// as a run ends, so the ledger holds the run's last turns, and keeps nothing else.
+// as a run ends, so the ledger holds the run's last turns, and keeps nothing else. The same read keeps each model call as a
+// usage event (issue #3019).
 import type { JobCheckpoint } from '../domain/checkpoints.ts';
 import { withTurnUse, type SessionTokenUse } from '../domain/token-usage.ts';
+import { PROVIDER, requestedModelOf, usageEvent } from '../domain/usage-events.ts';
 import { CHECKPOINT_COMMITS } from '../domain/checkpoints.ts';
 import { PROXY_PUSH_EVENTS, PUSHES_READ, pushedBranchOf } from '../domain/kept-work.ts';
 import { TERMINAL_STATUSES, type Job } from '../domain/types.ts';
@@ -57,7 +59,12 @@ export function keepTokenUse(c: Pick<EngineContext, 'store' | 'clock'>, job: Job
   const machineId = machineOf(c, job);
   const account = c.store.lastAccounts.get(machineId, 'claude')?.identity;
   const whole = turn ? withTurnUse(c.store.tokenLedger.list({ jobId: job.id }).filter((e) => e.session === session), use) : use;
-  c.store.tokenLedger.put(job.id, session, whole, { readAt: nowIso(c), machineId, ...(job.laneId ? { laneId: job.laneId } : {}), ...(account ? { account } : {}) });
+  const readAt = nowIso(c);
+  c.store.tokenLedger.put(job.id, session, whole, { readAt, machineId, ...(job.laneId ? { laneId: job.laneId } : {}), ...(account ? { account } : {}) });
+  // The same use one call at a time (issue #3019): the Claude Code harness, from its log or its print-mode answer.
+  const harness = 'claude-code', requested = requestedModelOf(job);
+  const at = { jobId: job.id, session, harness, source: turn ? 'print' : 'log', readAt, machineId, provider: PROVIDER[harness], ...(requested ? { requestedModel: requested } : {}), ...(account ? { account } : {}) } as const;
+  c.store.usageEvents.add((use.calls ?? []).flatMap((call) => usageEvent(call, at) ?? []));
 }
 
 /**

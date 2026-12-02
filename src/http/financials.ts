@@ -6,11 +6,11 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
   cacheShifts, FINANCIAL_GROUPS, FINANCIAL_RANGES, financialCsv, financialRange, financialRows, FINANCIALS, groupKey, inRange, oversizedJobs, runRate, tokensOf, unitCosts,
-  type CacheShift, type FinancialJobFacts, type FinancialRange, type FinancialRow, type Forecast, type MergedWork, type OversizedJob, type UnitCost,
+  type FinancialJobFacts, type FinancialsView, type MergedWork,
 } from '../domain/financials.ts';
 import { modelRoutingOf } from '../domain/model-routing.ts';
 import type { Clock } from '../domain/ports.ts';
-import { sumTokenUse, type TokenLedgerEntry, type TokenTotals } from '../domain/token-usage.ts';
+import { sumTokenUse, type TokenLedgerEntry } from '../domain/token-usage.ts';
 import { HttpError, parseWith } from './errors.ts';
 import type { Operation } from './openapi-operation.ts';
 import type { TenantParts } from './tenants.ts';
@@ -30,12 +30,6 @@ export const FINANCIALS_OPERATIONS: Operation[] = [
   { method: 'get', path: '/api/usage/financials', tag: 'Machines and usage', summary: 'The financials: spend by repository, model, tier, job kind, account, machine, day or job, with trends, forecast and unit cost', description: 'The request\'s user\'s token ledger (issue #2302) read as money (issue #3022). Every cost is the ledger\'s estimate at list price (`costUsd`, `costKnown`), not a bill. `range`: `day` (today, UTC), `week` (the last 7 UTC days), `month` (default: this calendar month, against the whole month before) or `custom` with `from` and `to` (UTC dates, both in it, against as many days before it); `range` answers its `from` and `to` (exclusive) and `previous`. A row counts on its session\'s last counted message, as the ledger\'s `day` group. `by`: `repo` (default), `model`, `tier` (the model tier model routing chose, `cheap` or `strong`, issue #2848), `kind` (the work kind: `code`, `research`, `proposal`, `tend`), `account`, `machine`, `day` or `job`; a group the ledger cannot name is `(none)`. Filters: `repo` (`owner/name`), `model`. `total`: the range\'s totals with `tokens`, `previousCostUsd`, `change` and `forecast`. `rows`: per group, the costliest first: `jobs`, `tokens`, `share` of the cost, `previousCostUsd`, `previousTokens`, `change` (absent when the period before spent none), `cacheReadRatio` and `previousCacheReadRatio`, `forecast` (not for `day` or `job`). A forecast is the run rate: `{ method: run_rate, spentUsd, elapsedDays, days, forecastUsd }`, its inputs given so a person can check it. `tiers`: the rows by tier, the model mix. `unitCost`: the pull requests merged in the range — each one\'s cost is every ledger row of the jobs that recorded its merge, of any time — as `all` and per `by` group: `count`, `meanUsd`, `medianUsd`, `worstDecileUsd` (the 90th percentile), `meanTokens`. `oversized`: the range\'s small jobs on the strong tier, at most 20, with `cheapModel` (the cheap tier\'s model, an alias as the price list names it), `cheapCostUsd` and `savingUsd` at list price (absent when that model has no price). `cacheShifts`: the rows whose cache read ratio fell to half or less of a ratio of at least 20% in the period before, over at least 1M tokens in each, with `why`. `key` (a row\'s key): also `jobs`, the jobs of that row, the costliest first, at most 100, with their title and repository: the drill down. `format=csv`: the rows as CSV (`text/csv`), a header line first. Counts only. 400: a bad query.', query: financialsQuery, returns: '`FinancialsView` `{ range, by, total, rows: FinancialRow[], tiers: FinancialRow[], unitCost: { all?: UnitCost, rows: UnitCost[] }, oversized: OversizedJob[], cacheShifts: CacheShift[], jobs?: (TokenTotals & { jobId, title?, repo?, tokens })[] }`, or CSV', errors: [400] },
 ];
 
-export interface FinancialsView {
-  range: FinancialRange; by: string;
-  total: TokenTotals & { tokens: number; previousCostUsd: number; change?: number; forecast: Forecast };
-  rows: FinancialRow[]; tiers: FinancialRow[]; unitCost: { all?: UnitCost; rows: UnitCost[] }; oversized: OversizedJob[]; cacheShifts: CacheShift[];
-  jobs?: (TokenTotals & { jobId: string; title?: string; repo?: string; tokens: number })[];
-}
 
 /** The financials of a user's store for a query, at `now`; undefined for a custom range that ends before it starts. */
 export function financialsOf(store: TenantParts['store'], q: z.infer<typeof financialsQuery>, now: Date): FinancialsView | undefined {

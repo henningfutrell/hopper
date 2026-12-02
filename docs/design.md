@@ -21882,8 +21882,8 @@ answer count both turns in one session).
 ## Financials (issue #3022, 2026-12-02)
 
 Owner request: a page that answers who and what spends money, on which models, and whether it is worth it. Part 1 is the
-read, over the token ledger as it is ("The token ledger"); the view, the user and project groups, the price book and the
-billed cost come after the attribution issue (#3021).
+read, over the token ledger as it is ("The token ledger"); part 2 is the view. The user and project groups, the price book
+and the billed cost come after the attribution issue (#3021).
 
 - **What it reads.** The user's token ledger only (`job_token_use`): no new table, migration, setting or event. A user
   store holds one user's jobs, so a person reads only their own rows, in the API as in the CLI. Every cost is the ledger's
@@ -21909,6 +21909,54 @@ billed cost come after the attribution issue (#3021).
 - **Reads.** `GET /api/usage/financials` (`range`, `from`, `to`, `by`, `repo`, `model`; `key` adds `jobs`, the jobs of one
   row, the drill down; `format=csv` answers the rows as CSV, a cell a spreadsheet would run as a formula quoted as text) and
   `hopper usage financials` (`--csv` prints the CSV). Read only; counts and metadata only.
+- **The view** (part 2, `ui/src/views/financials.tsx`, `ui/src/model/financials.ts`). The Financials tab of Usage
+  (`#usage/financials`; `#financials` opens it). A tab, not a nav entry of its own: the sidebar holds 25 entries at most
+  ("Fits" above), and Usage is the one home of what the hopper's work uses. The range and group picked read
+  `GET /api/usage/financials`; the total shows its change against the period before and the forecast, its inputs on hover
+  (`title`). The range's days are stacked from `GET /api/usage/tokens?by=day&split=…`, by the group when the ledger splits
+  by it (`repo`, `model`, `account`, `machine`), else by model. The rows sort by any column (a row with no value last) and
+  filter by their key, in the browser; a row's key reads `key=` and lists its jobs, each linked to its job view and its
+  Tokens panel. Then the model mix, the unit cost (its spread on hover), the oversized jobs and the cache shifts. Export CSV
+  and Export JSON read the same query as a file. The Dashboard's **Financials** panel shows this month so far, its change
+  and forecast, and the three repositories that spent most, with a link to the view.
+
+## Usage events (issue #3019, 2026-12-02)
+
+Owner request: attribute token use to users and projects, with the models and everything else the local harnesses use,
+as a step toward a routing layer. The hopper does no direct inference against a provider's API: it keeps running the
+local, signed-in agent CLIs (the **harnesses**) on the user's own subscriptions. So it takes one record per model call from
+what each harness already writes, never from a gateway that calls models for it.
+
+- **The usage event** (`src/domain/usage-events.ts`, pure). One model call: its stable `id` (the harness's request id where
+  it gives one), the job, the agent session, the turn, the time, the harness (`claude-code`, `codex`, `cursor-agent`,
+  `opencode`, `omp`), the adapter's source (`log`, `print`), the provider, the model the job asked for (`requestedModel`:
+  model routing's choice, else its payload's) and the model that served it, the input, output, cache-read, cache-write
+  (one-hour part too) and reasoning tokens, the duration, the status, the retries, the tool calls, the machine, the
+  **last account**, and the estimated cost at list price, unrounded. Counts and identifiers only: `ident` keeps a value only
+  when it looks like an identifier (at most 200 characters, no spaces), so no text of a prompt, an answer or a command gets
+  into an event; a call with no id or no model is no event.
+- **Harness adapters.** `HARNESS_ADAPTERS` names, by executor plugin, the harness and what of it the hopper reads. Part 1
+  has two, both Claude Code's: the **session log** (`herdr-claude`): `sessionTokenUse` gives each counted message as a call
+  as well as the per-model sums, its id the message's request id, its tool calls each tool use of the message once — the
+  scrub worker counts it, as for the token ledger —; and the **print-mode answer** (`claude`): `printTurnTokenUse` gives one
+  call per model of the answer's `modelUsage`, its id the answer's `uuid` and the model, since the answer sums the turn's
+  calls. `keepTokenUse` (`src/engine/checkpoints.ts`) keeps both with the ledger's rows, in one transaction.
+- **Unmetered.** An executor plugin with no adapter (`codex`, `cursor-agent`, `opencode`, `omp`, `command`, `kubernetes`,
+  `test`) is **unmetered**: its jobs have no events, and `GET /api/jobs/:id/usage` says `metered: false` and why, never a
+  use of zero.
+- **What it keeps.** `usage_events` (tenant migration 112, `src/store/usage-events.ts`): one row per job, session and id. An
+  event read again — the same session at the next checkpoint, or on another machine after a resume — is passed over: the
+  store reads the session's kept ids once, then writes only the new ones. The cost is `NUMERIC`. The ledger's rows stay the
+  rollup: a job's events sum to them model by model (calls = `turns`), for the log within one checkpoint's lag.
+- **Reads.** `GET /api/usage/events` (filters `job`, `repo`, `harness`, `model`, `since`, `until`; newest first; `limit` up
+  to 500, `next` the `before` of the next page) and `GET /api/jobs/:id/usage` (the job's events, its **metering**, and
+  `routing`: the model asked for, the models served, `differs` when one served is not the one asked for — a fallback, an
+  escalation or a harness default). `hopper usage events [filters]` and `hopper usage events --job <id>` read them.
+- **Left for the next parts.** The local OpenTelemetry receiver (Claude Code's `claude_code.api_request`, codex's
+  `codex.api_request` and `codex.sse_event`), pointed at by each job's own environment and scoped by a job token; the print
+  parsers of codex, cursor-agent, opencode and omp; adapters as a plugin role; the Settings knobs (adapters per harness,
+  receiver port and bind address, retention, sampling, redaction; a receiver secret in the vault); the events table on the job
+  page; prompt text export, off unless an admin turns it on, and never stored; the optional pass-through proxy, off by default.
 
 ## Model routing (issue #2848, 2026-10-26)
 
@@ -22031,6 +22079,78 @@ tuned to the strong model; a stalled cheap job paused and escalated at its pick 
 `test/adapters/print-agent-executors.test.ts` (the cap given to the CLI, the turn paused at it, no turn with none left),
 `test/integration/token-ledger-print.test.ts` (a print-mode job parked at its budget, its session resumed on the strong
 model), `test/ui/model-routing.test.ts` (the tuning fields).
+
+## Routing policy (issue #3020, part 1, 2026-12-02)
+
+Owner request: move to a routing layer, with org rules and user rules, in the manner of Ramp's Router and its Switchyard
+strategy. The hopper keeps running local, signed-in agent CLIs and never calls a model API for them: routing chooses the
+executor, model, effort and speed that a job starts with, within a policy, and records why. It forwards no request.
+
+- **Policy layers** (`src/domain/routing-policy.ts`, pure). Widest first: **org** (the hopper's admins), **project** (an
+  admin's rule for a repository, `match.repo` a glob), **user** (the user's own rules) and **job** (the item's labels
+  `hopper:effort-<low|medium|high|xhigh|max>` and `hopper:speed-<standard|fast>`). The org and project rules and the
+  overrides are one record in the instance's settings (`routingPolicy`), so a hosted org (issue #466) can supply that
+  layer later; the user's rules are a record in the user's settings. A rule: `name`, `layer`, `on`, `match` (`repo`,
+  `label`), and `guard`, `prefer` or both.
+- **Guardrails** (deny or cap): `executors` (the executor instances a job may start on), `models` (globs; `*` alone also
+  allows the agent's own default), `frontier` (off: a job on the frontier model runs on the efficient one), `fastMode`
+  (`standard`: a fast ask is served at standard speed; `block`: refused), `maxEffort` per model glob, and the job caps
+  `jobTokens` and `jobCostUsd`. In each layer the first matching rule with guardrails narrows what the layers above left:
+  the executors are intersected, every layer's model list must allow the model, `frontier` off stays off, the stricter
+  fast mode and the lower effort and caps win. So a lower layer can only narrow.
+- **Policy overrides**: an admin's widening of the org layer for one user or one repository, with a `reason` and an
+  `expires` time (`POST /ui/api/routing-policy/overrides`). While it has not expired, its guardrails replace the org
+  rule's for that user or repository; the project and user layers still narrow. It is part of the org record, so it is
+  versioned and audited as a rule change. An API token grants no override and changes no org rule: agents and API tokens
+  can only narrow.
+- **Preferences** (pick): `frontier` and `efficient` (the **frontier model** and the **efficient model**, over the models of
+  model routing's strong and cheap model choices),
+  `models` (the order to try when the job's model is not allowed), `effort` and `speed`. The most specific layer wins,
+  field by field: job over user over project over org.
+- **At intake** (`policyFor`, `src/engine/routing-policy.ts`): after model routing (issue #2848) chose the job's model
+  choice and model, and with the item's own model when its source names one, the policy takes the preferred model of that choice, moves a
+  frontier job to the efficient model while frontier models are off, and, when the model is not allowed, takes the first
+  allowed of the preferred order, the efficient model and the frontier model. When none is allowed, or the executor is not
+  an allowed one, or fast mode is blocked and asked for, the job is refused: created and failed with the reason, as a
+  job whose executor cannot take its payload is, never started on something else. The model goes to `payload.model`; a
+  sync keeps it. The **policy decision** is kept on the job (`spec.routingPolicy`, in `job.queued`): the model, the effort
+  and speed with `applied` and why, the caps, why in words, the rules that fired (layer, rule, kind) and the record
+  versions. The caps join the token budget's pause: the lower cap holds. With no rule that fires, nothing changes and no
+  decision is kept: behaviour is as before.
+- **Applied or advisory.** Part 1 applies the model at the job's start. No agent is started with an effort or a speed
+  yet, so both are recorded as advisory only (`applied: false`, with why).
+- **Versions and audit.** Each save is a new version of its record, with the last 50 kept in its `history`; a rollback
+  (`POST /ui/api/routing-policy/org/rollback`, `.../user/rollback`) saves an earlier version's rules and overrides as a new
+  version. Every change is `routing_policy.changed` (`scope`, `version`, `from` and `to`, `change`, `by`): the audit row.
+  An org change is an instance event, in every user's log.
+- **Reading it.** `GET /api/routing-policy` (both records) and `GET /api/routing-policy/dry-run` (for work named in the
+  query: the effective policy with the rule that set each field, model routing's choice, and the outcome). Changes nothing.
+- **Left for later parts**: the strategy seam
+  (`fixed`, `tiered`, `escalation`, the per-turn `stage` switch in the manner of Switchyard, `shadow` runs) and the
+  evaluation of NVIDIA Switchyard against a native port; per-turn choices for print-mode jobs; budgets per day and month,
+  per user and project; the service tier on usage events; the savings view. They need the usage events of issue #3019
+  and the price book of issue #3021.
+
+### Settings, the job page and the CLI (part 2 of the issue)
+
+- **Settings → Routing policy** (`ui/src/views/routing-policy.tsx`, group Jobs and agents, after Model routing): the org
+  record's rules (the org and project layers) and the user's rules, each edited as one JSON list, as model routing's rules
+  are, and saved whole (`POST /ui/api/routing-policy/org`, `.../user`); a save that changes nothing sends nothing. Under
+  each, its kept versions, newest first, the live one marked, each other one with **Roll back**. The overrides: each in one
+  line (whom it widens for, the guardrails it widens, until when or that it expired, the reason, who granted it) with
+  **Remove**, and a form to grant one (a name, a user or a repository, a reason, an expiry, the guardrails it widens as
+  JSON). A **dry run** form names a repository, labels, a kind, an executor and a model, and shows model routing's choice
+  and the policy's outcome in lines. The daemon checks every body again and answers why it refuses; only the hopper's
+  admin changes the org record. The words and forms are pure (`ui/src/model/routing-policy.ts`).
+- **The job page** (`ui/src/views/job-policy.tsx`): a **Routing policy** panel when the job has a policy decision — its
+  model, why, its effort and speed each **applied** or **advisory only** with why, its caps, the rules that fired (layer,
+  rule, kind) and the record versions. No panel when no rule fired.
+- **The CLI** (`src/cli-operator-policy.ts`): `hopper policy [show [org|user]]`, `hopper policy dry-run [--repo]
+  [--labels] [--title] [--kind] [--executor] [--model]`, `hopper policy org|user set --file <json>` (a JSON list, or an
+  object with `rules`), `hopper policy org|user rollback <version>`, `hopper policy override grant <name> --user <id>|--repo
+  <glob> --reason <text> --expires <ISO time> --widen <json>` and `hopper policy override remove <name>`: each the API call
+  above, as every operator action is. The dry run's answer type (`PolicyDryRun`) moved to `src/domain/routing-policy.ts`
+  so the UI reads it as a type.
 
 ## Stack resources (issue #947, 2026-10-12)
 
@@ -37551,3 +37671,95 @@ live reads no windows as usage unknown; analytics reads another plan as no limit
 `test/plugins/host-usage-live.test.ts` (the implicit source starts and stops with the meter, is not in the plugins config,
 an explicit instance wins, a taken name), `test/cli/usage-limits.test.ts`, `test/store/migration-usage-meter.test.ts`,
 `test/ui/usage-meter.test.ts`.
+
+## Usage alerts (issue #3023, part 1, 2026-12-02)
+
+**Problem.** The hopper has caps (the token budget, the day budgets, the account day budget) and waste signals, but it
+tells nobody before a cap fires: the budget pause or hold is the first sign. Issue #3023 asks for an alert engine: budget,
+spike, runaway job, rogue prompt and price drift rules, routing, quiet hours and tuning. It depends on the usage events
+(#3019), the routing policy layers (#3020) and the attribution and price book (#3021), which are not merged yet. Part 1
+builds the engine on what is merged: the budget alert rule over the token ledger, the alert store, the events, the reads
+and the acts.
+
+**Rules** (glossary "Usage alert rule", `src/domain/usage-alerts.ts`). The settings record `usageAlerts`, `{ rules }`,
+replaced whole by an admin (`POST /ui/api/usage-alerts/rules`, `usage_alert.rules_changed`, `hopper usage alerts rules
+set <file>`), read at `GET /api/usage-alerts/rules`. A rule: `id`, `kind` (`budget` only in part 1), `on`, `severity`
+(`info`, `warning`, `critical`), `scope` (`all`, or `repo` with `repo`), `thresholds` (whole percent, 1 to 100),
+`cooldownMinutes` (0 to 10080) and `dailyCap` (1 to 1000). The default, with no record: one `budget` rule, on, `warning`,
+scope `all`, 50, 80 and 100 percent, a cool-down of 60 minutes, a daily cap of 20. An empty list turns every alert off.
+Each id once, at most 50 rules (`usageAlertRulesProblem`).
+
+**The budget rule** (`budgetCrossings`). It looks at the caps of the token budget: the job's own (`jobTokens`,
+`jobCostUsd`, as `capsOf` gives them: a person's job budget, else its model route's, over the user's), counted from
+`budgetFrom` as the budget pause counts them; the day's (`dayTokens`, `dayCostUsd`, scope `all` only); and the job's
+repository's day (`repoDayTokens`, `repoDayCostUsd`). For each cap that is on, the highest threshold the spend reached is
+a crossing: its **subject** (`job:<id>`, `day`, `repo:<owner/name>`), `period` (the UTC day of a day budget, empty for a
+job's), `threshold`, `used` of `cap` in `unit` (`tokens`, or `USD` rounded to the cent) and plain words. Its **base** is
+`rule|budget|subject`; its **key** adds the period and the threshold.
+
+**The plan** (`planAlerts`). Of the open alerts of the bases the rule looked at: one whose key no crossing has now
+clears — `superseded` when a higher threshold of the same base and period crossed, else `under` (a pick up, a raised cap,
+a cap turned off, a new UTC day) —; with the rule off, every one clears as `off`. A crossing is raised when no alert of
+its key is open, its key did not clear within the cool-down, and the rule raised fewer than its daily cap since the UTC
+day began. An open alert of a rule taken out of the list clears as `off`. So one cause alerts once, and nothing is sent
+while nothing is new.
+
+**When it runs** (`src/engine/usage-alerts.ts`, `alertBudgets`). In the checkpoint callback, before the budget pause
+(`pauseForBudget`), so the 100% alert is raised before the job parks: in one transaction, it reads the rules and the caps,
+and reads the token ledger (the job's rows, and today's) only while a cap is on or an alert of the job's subjects is
+open. It never throws: a failure is a warning in the log, and the checkpoint goes on. A day alert is so raised or cleared
+at a checkpoint of a job that counts toward it; a new UTC day clears yesterday's at the first checkpoint of the day.
+
+**The store** (tenant migration 112, `usage_alerts`, `src/store/usage-alerts.ts`). One row per raised alert, its fields
+as JSON with the columns read by (rule, key, base, job, raised, cleared, snoozed); a unique index over the open rows'
+keys makes "one open alert per key" hold across hoppers on one store. Numbers and plain words only: never the text of a
+prompt, a session or a log.
+
+**Events** (`src/events/usage-alert-schemas.ts`). `usage_alert.raised` (on the job's timeline for a job's own budget),
+`usage_alert.cleared`, `usage_alert.acknowledged`, `usage_alert.snoozed`, `usage_alert.rules_changed`. A webhook
+subscription that lists them, and so the Grok Bot routine, takes them.
+
+**Reads and acts.** `GET /api/usage/alerts?state=open|snoozed|all&rule=&job=&limit=`: newest first; `open` (the default)
+is open and not snoozed now. `POST /ui/api/usage-alerts/:id` (least role operator): `{ action: 'acknowledge' }` marks it
+(it stays open until it clears), `{ action: 'snooze', minutes }` leaves it out of the open list until then. `hopper usage
+alerts [--state …] [--rule …] [--job …]`, `ack <id>`, `snooze <id> --minutes <n>`, `rules [set <file>]`
+(`src/cli-operator-usage-alerts.ts`). The routes are in the API scope area `usage-alerts` and `usage` (section State
+and usage).
+
+**Part 2: the runaway job rule** (2026-12-02, `src/domain/usage-alert-runaway.ts`). A rule of `kind` `runaway` has, in
+place of `thresholds`: `metric` (`tokens`, `costUsd`, `calls` — model calls —, or `retries`), `limit` (more than 0; a
+whole number but for a cost; a `calls` limit at most 500), `windowMinutes` (1 to 1440) and `action` (`notify` or
+`park`). It looks at one job's **usage events** (design.md "Usage events") in the window of `windowMinutes` that ends at
+the job's last model call, not at the time now: a checkpoint reads a session late (up to its checkpoint gap), and the
+burst is still seen in full (`windowUseOf`; an event with no time of its own counts at its read time). When the window
+holds `limit` or more of the metric, the crossing's subject is `job:<id>`, its base `rule|metric|job:<id>`, its key adds
+an empty period and the limit; `threshold` and `cap` are the limit, `used` the window's count, `unit` `tokens`, `USD`,
+`calls` or `retries`. The plan is the budget rule's: one open alert per key, cleared `under` when the window goes under
+the limit, the cool-down and the daily cap as before. A job with no usage event (an unmetered harness) crosses nothing.
+Defaults, added to the budget rule: `runaway-calls`, 200 model calls in 10 minutes, and `runaway-cost`, $25 in 10
+minutes, both `warning` and `notify`. A stored record keeps its own list: an admin adds them.
+
+**Park.** When a rule with the action `park` raises its alert for a running job that is not paused, the job is parked
+as the budget pause parks it (`parkRunaway`, `src/engine/usage-alerts.ts`): marked `budgetPaused` with the alert's words,
+then parked by its run here or relayed to the hopper that runs it; never killed. Needs you lists it; a person's pick up
+lets it go on, and its alert, still open while the window holds the burst, raises and parks nothing again. With no run to
+take the park, the mark goes, and a later alert of the key parks it. `alertUsage` runs both rule kinds in the checkpoint
+callback, before the budget pause. A runaway rule reads the events only while one is on or an alert of it is open for
+the job: one read of the newest event, one of the window (at most 500 events).
+
+**Left for later parts** (issue #3023): Needs you's Alerts row, Settings → Usage alerts, the Alerts list on the job view
+and on the Financials view (#3022); the account day budget's and the per-user and per-project monthly budgets' alerts;
+spike and anomaly rules against a trailing baseline; the runaway job rule's `hold` action, and its repeated-call and
+no-push metrics (the same tool call N times, many turns with no push); a live check of the OTel receiver's events within
+a minute, once usage events come by OTel; rogue prompt
+checks (metadata first; the content checks opt-in, off by default); model and price drift; the outbound channels, quiet
+hours; the "would have fired" preview; rules in the policy layers of #3020.
+
+**Verification:** `test/domain/usage-alerts.test.ts` (defaults, rule checks, crossings by subject and scope, the plan:
+superseded, under, off, cool-down, daily cap), `test/domain/usage-alert-runaway.test.ts` (part 2: the defaults, the
+rule checks, the window of use, the crossings by metric and scope, raise once and clear under),
+`test/integration/usage-alerts.test.ts` (rules replaced and refused; a job that loops on one tool call raises one runaway
+alert and runs on, or parks when its rule's action is `park`; a
+running job's checkpoints raise the 50% alert once, the 100% one supersedes it before the pause; acknowledge, snooze,
+404; nothing raised with no budget on), `test/integration/token-budget.test.ts` (the budget pause as before),
+`test/cli/usage-alerts.test.ts`.

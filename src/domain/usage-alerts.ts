@@ -1,0 +1,213 @@
+// Usage alerts (issue #3023, design.md "Usage alerts"): rules, kept in the settings record `usageAlerts`, that look at what
+// the jobs spend and raise a usage alert when a rule's condition holds. Part 1, the budget alert rule: it notifies at
+// shares of a budget (default 50, 80 and 100 percent) before the budget pause or hold fires — one job's budget, the day's,
+// and a repository's day (design.md "The token ledger"). One cause alerts once: an alert's key names its rule, budget,
+// subject, period and threshold; a higher share takes the place of a lower one (`superseded`); a share under every
+// threshold, a cap turned off or a rule turned off clears it; a key cleared within the rule's cool-down is not raised
+// again; a rule raises at most its daily cap in a UTC day. Part 2, the runaway job rule (`usage-alert-runaway.ts`): one
+// job's use in a short window, with the action notify or park. Counts and numbers only, never the text of a prompt. Pure.
+import type { DaySpend, TokenBudgetSettings, TokenSpend } from './token-budget.ts';
+import { runawayRuleProblem, type RunawayAlertRule, type RunawayMetric, type UsageAlertAction } from './usage-alert-runaway.ts';
+
+export const USAGE_ALERT_KINDS = ['budget', 'runaway'] as const;
+export type UsageAlertKind = (typeof USAGE_ALERT_KINDS)[number];
+export const USAGE_ALERT_SEVERITIES = ['info', 'warning', 'critical'] as const;
+export type UsageAlertSeverity = (typeof USAGE_ALERT_SEVERITIES)[number];
+
+/** What a rule looks at: every job, or the jobs of one repository. */
+export type UsageAlertScope = { kind: 'all' } | { kind: 'repo'; repo: string };
+
+/** What every usage alert rule has. */
+export interface UsageAlertRuleBase {
+  id: string;
+  on: boolean;
+  severity: UsageAlertSeverity;
+  scope: UsageAlertScope;
+  /** How long after an alert cleared its key is not raised again. */
+  cooldownMinutes: number;
+  /** The most alerts the rule raises in one UTC day. */
+  dailyCap: number;
+}
+
+/** A budget alert rule. `thresholds`: the shares of a budget, in percent (1 to 100), it notifies at. */
+export interface BudgetAlertRule extends UsageAlertRuleBase { kind: 'budget'; thresholds: number[] }
+
+/** One usage alert rule: a budget rule or a runaway job rule. */
+export type UsageAlertRule = BudgetAlertRule | RunawayAlertRule;
+
+export interface UsageAlertSettings { rules: UsageAlertRule[] }
+
+export const DEFAULT_USAGE_ALERTS: UsageAlertSettings = {
+  rules: [
+    { id: 'budget', kind: 'budget', on: true, severity: 'warning', scope: { kind: 'all' }, thresholds: [50, 80, 100], cooldownMinutes: 60, dailyCap: 20 },
+    { id: 'runaway-calls', kind: 'runaway', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'calls', limit: 200, windowMinutes: 10, action: 'notify', cooldownMinutes: 60, dailyCap: 20 },
+    { id: 'runaway-cost', kind: 'runaway', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'costUsd', limit: 25, windowMinutes: 10, action: 'notify', cooldownMinutes: 60, dailyCap: 20 },
+  ],
+};
+
+/** The stored record, or the default. */
+export const usageAlertsOf = (s: Partial<UsageAlertSettings> | undefined): UsageAlertSettings => (s?.rules ? { rules: s.rules } : DEFAULT_USAGE_ALERTS);
+
+export const MAX_USAGE_ALERT_RULES = 50;
+
+/** What is wrong with a set of rules, or undefined. The fields' types are checked by the route's schema. */
+export function usageAlertRulesProblem(s: UsageAlertSettings): string | undefined {
+  if (s.rules.length > MAX_USAGE_ALERT_RULES) return `at most ${MAX_USAGE_ALERT_RULES} rules`;
+  const seen = new Set<string>();
+  for (const r of s.rules) {
+    if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(r.id)) return `rule id ${JSON.stringify(r.id)}: lower-case letters, digits and -, at most 40`;
+    if (seen.has(r.id)) return `rule ${r.id} is named twice`;
+    seen.add(r.id);
+    if (r.kind === 'runaway') { const p = runawayRuleProblem(r); if (p) return p; continue; }
+    if (r.thresholds.length === 0 || r.thresholds.some((t) => !Number.isInteger(t) || t < 1 || t > 100)) return `rule ${r.id}: each threshold is a whole percent from 1 to 100, and there is one at least`;
+  }
+  return undefined;
+}
+
+/** The budgets a budget alert rule looks at: the caps of the token budget. */
+export type BudgetName = keyof TokenBudgetSettings;
+
+/** A share of a budget a rule's threshold reached: what an alert of it says. */
+export interface UsageAlertFacts {
+  rule: string;
+  kind: UsageAlertKind;
+  severity: UsageAlertSeverity;
+  /** A budget rule's: the cap it looked at. */
+  budget?: BudgetName;
+  /** A runaway rule's: what it counts, in how many minutes, and what it does. */
+  metric?: RunawayMetric;
+  windowMinutes?: number;
+  action?: UsageAlertAction;
+  /** `job:<id>`, `day` (every job's), or `repo:<owner/name>`. */
+  subject: string;
+  jobId?: string;
+  repo?: string;
+  /** The UTC day of a day budget; empty for a job's. */
+  period: string;
+  /** A budget rule's share in percent; a runaway rule's limit. */
+  threshold: number;
+  used: number;
+  cap: number;
+  unit: UsageAlertUnit;
+  /** The rule, budget and subject: an alert of one base takes the place of another of it. */
+  base: string;
+  /** The base, period and threshold: one open alert per key. */
+  key: string;
+  text: string;
+}
+
+export type UsageAlertUnit = 'tokens' | 'USD' | 'calls' | 'retries';
+
+/** A raised usage alert, as kept. `cleared`: why it cleared. */
+export interface UsageAlert extends UsageAlertFacts {
+  id: string;
+  raisedAt: string;
+  clearedAt?: string;
+  cleared?: UsageAlertClearWhy;
+  acknowledgedAt?: string;
+  acknowledgedBy?: string;
+  snoozedUntil?: string;
+}
+
+/** Why an alert cleared: a higher share took its place, the numbers went under every threshold, or its rule is off or gone. */
+export type UsageAlertClearWhy = 'superseded' | 'under' | 'off';
+
+/** What a budget alert rule is given: the job a checkpoint read (its spend since a person let it go on, its own caps), the day. */
+export interface BudgetAlertInput {
+  job?: { id: string; repo?: string | undefined; spend: TokenSpend; caps: TokenBudgetSettings };
+  day: DaySpend;
+  /** The user's caps, for the day budgets. */
+  caps: TokenBudgetSettings;
+}
+
+/** Every base the rule looked at (an open alert of one with no crossing now clears), and the crossings. */
+export interface RuleEvaluation { bases: string[]; crossings: UsageAlertFacts[] }
+
+const tokensText = (n: number): string => `${Math.round(n).toLocaleString('en-US')}`;
+const usd = (n: number): string => `$${n.toFixed(2)}`;
+const amount = (n: number, unit: 'tokens' | 'USD', cap: number): string => (unit === 'USD' ? `${usd(n)} of ${usd(cap)}` : `${tokensText(n)} of ${tokensText(cap)} tokens`);
+
+const PAIRS = { job: ['jobTokens', 'jobCostUsd'], day: ['dayTokens', 'dayCostUsd'], repo: ['repoDayTokens', 'repoDayCostUsd'] } as const;
+
+/** The shares of the budgets a budget alert rule's thresholds reached: the highest of each budget. */
+export function budgetCrossings(rule: BudgetAlertRule, input: BudgetAlertInput): RuleEvaluation {
+  const bases: string[] = [], crossings: UsageAlertFacts[] = [];
+  const inScope = (repo: string | undefined): boolean => rule.scope.kind === 'all' || repo === rule.scope.repo;
+  const look = (budget: BudgetName, subject: string, period: string, spend: TokenSpend | undefined, cap: number, words: (share: string) => string, extra: { jobId?: string; repo?: string }): void => {
+    const base = `${rule.id}|${budget}|${subject}`;
+    bases.push(base);
+    if (!(cap > 0) || !spend) return;
+    const unit = budget.endsWith('CostUsd') ? 'USD' as const : 'tokens' as const;
+    const used = unit === 'USD' ? Math.round(spend.costUsd * 100) / 100 : spend.tokens;
+    const threshold = Math.max(0, ...rule.thresholds.filter((t) => used >= (cap * t) / 100));
+    if (threshold === 0) return;
+    const which = unit === 'USD' ? 'cost' : 'token';
+    crossings.push({
+      rule: rule.id, kind: 'budget', severity: rule.severity, budget, subject, ...extra, period, threshold, used, cap, unit, base,
+      key: `${base}|${period}|${threshold}`, text: `${words(`${threshold}% of`).replace('<which>', which)}: ${amount(used, unit, cap)}.`,
+    });
+  };
+  const { job, day } = input;
+  if (job && inScope(job.repo)) {
+    const extra = { jobId: job.id, ...(job.repo ? { repo: job.repo } : {}) };
+    for (const b of PAIRS.job) look(b, `job:${job.id}`, '', job.spend, job.caps[b], (s) => `The job reached ${s} its <which> budget`, extra);
+  }
+  if (rule.scope.kind === 'all') {
+    for (const b of PAIRS.day) look(b, 'day', day.day, day.total, input.caps[b], (s) => `The jobs reached ${s} the day's <which> budget on ${day.day} (UTC)`, {});
+  }
+  const repo = job?.repo;
+  if (repo !== undefined && inScope(repo)) {
+    for (const b of PAIRS.repo) look(b, `repo:${repo}`, day.day, day.repos[repo], input.caps[b], (s) => `The jobs of ${repo} reached ${s} its day's <which> budget on ${day.day} (UTC)`, { repo });
+  }
+  return { bases, crossings };
+}
+
+/** What a plan may raise: the time now, when a key last cleared, and how many alerts the rule raised today. */
+export interface UsageAlertGate { now: string; lastClearedAt: (key: string) => string | undefined; raisedToday: number }
+
+/** The alerts a rule's evaluation raises and the open ones it clears, given the open alerts of its bases. */
+export function planAlerts(rule: UsageAlertRule, e: RuleEvaluation, open: readonly UsageAlert[], gate: UsageAlertGate): { raise: UsageAlertFacts[]; clear: { alert: UsageAlert; why: UsageAlertClearWhy }[] } {
+  const bases = new Set(e.bases);
+  const mine = open.filter((a) => a.rule === rule.id && bases.has(a.base));
+  if (!rule.on) return { raise: [], clear: mine.map((alert) => ({ alert, why: 'off' as const })) };
+  const now = new Set(e.crossings.map((c) => c.key));
+  const clear = mine.filter((a) => !now.has(a.key)).map((alert) => {
+    const higher = e.crossings.some((c) => c.base === alert.base && c.period === alert.period && c.threshold > alert.threshold);
+    return { alert, why: higher ? 'superseded' as const : 'under' as const };
+  });
+  const openKeys = new Set(mine.map((a) => a.key));
+  const cool = Date.parse(gate.now) - rule.cooldownMinutes * 60_000;
+  let left = rule.dailyCap - gate.raisedToday;
+  const raise = e.crossings.filter((c) => {
+    if (openKeys.has(c.key)) return false;
+    const last = gate.lastClearedAt(c.key);
+    if (last !== undefined && Date.parse(last) > cool) return false;
+    if (left <= 0) return false;
+    left -= 1;
+    return true;
+  });
+  return { raise, clear };
+}
+
+/** Which alerts a read lists: open and not snoozed (default), snoozed, or all of them, cleared ones too. */
+export const USAGE_ALERT_STATES = ['open', 'snoozed', 'all'] as const;
+export type UsageAlertState = (typeof USAGE_ALERT_STATES)[number];
+
+/** The kept usage alerts (tenant migration 113). */
+export interface UsageAlertRepository {
+  /** Keeps a new alert; undefined when one of its key is open already. */
+  raise(facts: UsageAlertFacts, id: string, at: string): UsageAlert | undefined;
+  /** Clears an open alert. */
+  clear(id: string, at: string, why: UsageAlertClearWhy): UsageAlert | undefined;
+  get(id: string): UsageAlert | undefined;
+  /** The open alerts of these bases, or of every base. */
+  open(bases?: readonly string[]): UsageAlert[];
+  /** Newest first: open ones not snoozed at `now`, snoozed ones, or all; of one rule or job; at most `limit`. */
+  list(q: { state: UsageAlertState; now: string; rule?: string; jobId?: string; limit?: number }): UsageAlert[];
+  /** When an alert of this key last cleared. */
+  lastClearedAt(key: string): string | undefined;
+  /** How many alerts the rule raised at or after `since`. */
+  raisedSince(rule: string, since: string): number;
+  /** Marks it acknowledged, or snoozed until a time. */
+  update(id: string, patch: Pick<UsageAlert, 'acknowledgedAt' | 'acknowledgedBy'> | Pick<UsageAlert, 'snoozedUntil'>): UsageAlert | undefined;
+}
