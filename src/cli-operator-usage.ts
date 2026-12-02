@@ -5,9 +5,11 @@
 // with the day caps, in all and per repository (part 5). `usage model-routing` and `usage job-budget`: cli-operator-model-routing.ts.
 // `usage limits` (issue #2932), `usage meter` and `usage day-budget` (issue #2966): cli-operator-usage-limits.ts.
 // `usage analytics [--days <n>]` (issue #2966 part 4): the daily usage trend, GET /api/usage/daily.
+// `usage financials` (issue #3022): cli-operator-financials.ts.
 import { parseArgs } from 'node:util';
 import { usage, type Call } from './cli-operator-call.ts';
 import { MODEL_ROUTING_USAGE, modelRoutingCall } from './cli-operator-model-routing.ts';
+import { FINANCIALS_USAGE, financialsCall } from './cli-operator-financials.ts';
 import { dayBudgetCall, meterCall, USAGE_LIMITS_USAGE, usageLimitsCall } from './cli-operator-usage-limits.ts';
 
 export const USAGE_USAGE = `  hopper usage tokens [--repo <owner/repo>] [--since <date>] [--by <group>] [--split <group>]
@@ -23,6 +25,7 @@ export const USAGE_USAGE = `  hopper usage tokens [--repo <owner/repo>] [--since
   hopper usage budget set [--job-tokens <n>] [--job-cost <usd>] [--day-tokens <n>] [--day-cost <usd>]
                           [--repo-day-tokens <n>] [--repo-day-cost <usd>]
                                                      change it; 0 turns that cap off
+${FINANCIALS_USAGE}
 ${MODEL_ROUTING_USAGE}
 ${USAGE_LIMITS_USAGE}`;
 
@@ -58,6 +61,7 @@ export function usageCall(args: string[]): Call {
   if (args[0] === 'meter') return meterCall(args);
   if (args[0] === 'day-budget') return dayBudgetCall(args);
   if (args[0] === 'analytics') return analyticsCall(args);
+  if (args[0] === 'financials') return financialsCall(args);
   let parsed;
   try {
     parsed = parseArgs({ args, allowPositionals: true, strict: true, options: { job: { type: 'string' }, repo: { type: 'string' }, since: { type: 'string' }, by: { type: 'string' }, split: { type: 'string' }, ...Object.fromEntries(CAPS.map(([o]) => [o, { type: 'string' as const }])) } });
