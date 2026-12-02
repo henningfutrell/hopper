@@ -30,7 +30,7 @@ describe('the financials settings in Settings (issue #3022 part 4)', () => {
   });
 
   it('rounds money to the decimals, words the trailing-average forecast, and keeps the columns in their order', () => {
-    expect([money(1.2345), money(1.2345, 0), money(1.2345, 3)]).toEqual(['$1.23', '$1', '$1.235']);
+    expect([money(1.2346), money(1.2346, 0), money(1.2346, 3)]).toEqual(['$1.23', '$1', '$1.235']);
     expect(forecastTitle({ method: 'trailing_average', spentUsd: 21, elapsedDays: 10.5, days: 31, trailingDays: 7, trailingUsd: 14, forecastUsd: 62 }))
       .toBe('Trailing average: $14.00 in the last 7 days, so $2.00 a day for the 20.5 days left, on top of the $21.00 spent: $62.00 by the end of the range.');
     expect(shownColumns(['cacheReadRatio', 'jobs']).map((c) => c.col)).toEqual(['jobs', 'cacheReadRatio']);

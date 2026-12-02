@@ -1,0 +1,76 @@
+// The financials settings in Settings (issue #3022 part 4, design.md "Financials"), an admin's: what is set, in one
+// sentence; the draft the form edits (numbers as text, shares in percent); and the change a save sends — only what differs,
+// or why the draft is refused. Pure.
+import type { FinancialColumn, FinancialsSettings, FinancialsSettingsPatch } from './wire.ts';
+
+type Size = FinancialsSettings['oversized']['sizes'][number];
+export const RANGE_CHOICES = ['day', 'week', 'month'] as const satisfies readonly FinancialsSettings['defaultRange'][];
+export const RANGE_WORDS: Record<FinancialsSettings['defaultRange'], string> = { day: 'today', week: 'the last 7 days', month: 'this month' };
+export const FORECAST_CHOICES = ['run_rate', 'trailing_average'] as const satisfies readonly FinancialsSettings['forecast'][];
+export const SIZE_CHOICES = ['small', 'large'] as const satisfies readonly Size[];
+export const COLUMN_CHOICES = ['jobs', 'tokens', 'costUsd', 'share', 'change', 'forecast', 'cacheReadRatio'] as const satisfies readonly FinancialColumn[];
+
+export function financialsSettingsSummary(s: FinancialsSettings): string {
+  const how = s.forecast === 'run_rate' ? 'the run rate' : `the average of the last ${s.trailingDays} days`;
+  return `Financials opens on ${RANGE_WORDS[s.defaultRange]} and forecasts by ${how}. Money shows ${s.decimals} decimals.`;
+}
+
+export interface FinancialsSettingsDraft {
+  defaultRange: FinancialsSettings['defaultRange']; forecast: FinancialsSettings['forecast']; trailingDays: string; decimals: string;
+  columns: FinancialColumn[]; oversizedSizes: Size[]; oversizedMaxTokens: string; cacheDropPercent: string; cacheMinPercent: string; cacheMinTokens: string;
+}
+
+const percentOf = (share: number): string => String(Math.round(share * 10_000) / 100);
+
+export const financialsSettingsDraft = (s: FinancialsSettings): FinancialsSettingsDraft => ({
+  defaultRange: s.defaultRange, forecast: s.forecast, trailingDays: String(s.trailingDays), decimals: String(s.decimals), columns: [...s.columns],
+  oversizedSizes: [...s.oversized.sizes], oversizedMaxTokens: String(s.oversized.maxTokens),
+  cacheDropPercent: percentOf(s.cacheShift.dropShare), cacheMinPercent: percentOf(s.cacheShift.minRatio), cacheMinTokens: String(s.cacheShift.minTokens),
+});
+
+class Refused extends Error {}
+const whole = (text: string, lo: number, hi: number, what: string): number => {
+  const n = Number(text.trim());
+  if (text.trim() === '' || !Number.isInteger(n) || n < lo || n > hi) throw new Refused(`${what}: a whole number from ${lo}${hi < 1e12 ? ` to ${hi}` : ''}`);
+  return n;
+};
+const share = (text: string, what: string): number => {
+  const n = Number(text.trim());
+  if (text.trim() === '' || !Number.isFinite(n) || n < 0 || n > 100) throw new Refused(`${what}: a percent from 0 to 100`);
+  return n / 100;
+};
+const inOrder = <T extends string>(all: readonly T[], picked: readonly T[]): T[] => all.filter((x) => picked.includes(x));
+const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/** The change a save sends: only what differs from the saved settings; undefined when nothing does. */
+export function financialsSettingsPatch(s: FinancialsSettings, d: FinancialsSettingsDraft): { ok: true; patch: FinancialsSettingsPatch | undefined } | { ok: false; error: string } {
+  try {
+    const columns = inOrder(COLUMN_CHOICES, d.columns), sizes = inOrder(SIZE_CHOICES, d.oversizedSizes);
+    if (columns.length === 0) throw new Refused('Columns: tick at least one column');
+    if (sizes.length === 0) throw new Refused('Oversized jobs: tick at least one size');
+    const to = {
+      trailingDays: whole(d.trailingDays, 1, 90, 'Trailing days'), decimals: whole(d.decimals, 0, 4, 'Decimals'),
+      maxTokens: whole(d.oversizedMaxTokens, 0, 1e12, 'Oversized jobs, most tokens'),
+      dropShare: share(d.cacheDropPercent, 'Cache drop'), minRatio: share(d.cacheMinPercent, 'Cache read before'), minTokens: whole(d.cacheMinTokens, 0, 1e12, 'Cache shift, least tokens'),
+    };
+    const p: FinancialsSettingsPatch = {};
+    if (d.defaultRange !== s.defaultRange) p.defaultRange = d.defaultRange;
+    if (d.forecast !== s.forecast) p.forecast = d.forecast;
+    if (to.trailingDays !== s.trailingDays) p.trailingDays = to.trailingDays;
+    if (!same(columns, s.columns)) p.columns = columns;
+    if (to.decimals !== s.decimals) p.decimals = to.decimals;
+    const oversized: NonNullable<FinancialsSettingsPatch['oversized']> = {};
+    if (!same(sizes, s.oversized.sizes)) oversized.sizes = sizes;
+    if (to.maxTokens !== s.oversized.maxTokens) oversized.maxTokens = to.maxTokens;
+    if (Object.keys(oversized).length > 0) p.oversized = oversized;
+    const cacheShift: NonNullable<FinancialsSettingsPatch['cacheShift']> = {};
+    if (to.dropShare !== s.cacheShift.dropShare) cacheShift.dropShare = to.dropShare;
+    if (to.minRatio !== s.cacheShift.minRatio) cacheShift.minRatio = to.minRatio;
+    if (to.minTokens !== s.cacheShift.minTokens) cacheShift.minTokens = to.minTokens;
+    if (Object.keys(cacheShift).length > 0) p.cacheShift = cacheShift;
+    return { ok: true, patch: Object.keys(p).length > 0 ? p : undefined };
+  } catch (e) {
+    if (e instanceof Refused) return { ok: false, error: e.message };
+    throw e;
+  }
+}

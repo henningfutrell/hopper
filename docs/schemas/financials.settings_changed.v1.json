@@ -1,0 +1,219 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "from": {
+      "type": "object",
+      "properties": {
+        "defaultRange": {
+          "type": "string",
+          "enum": [
+            "day",
+            "week",
+            "month"
+          ]
+        },
+        "forecast": {
+          "type": "string",
+          "enum": [
+            "run_rate",
+            "trailing_average"
+          ]
+        },
+        "trailingDays": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "oversized": {
+          "type": "object",
+          "properties": {
+            "sizes": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "small",
+                  "large"
+                ]
+              }
+            },
+            "maxTokens": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "sizes",
+            "maxTokens"
+          ],
+          "additionalProperties": false
+        },
+        "cacheShift": {
+          "type": "object",
+          "properties": {
+            "dropShare": {
+              "type": "number"
+            },
+            "minRatio": {
+              "type": "number"
+            },
+            "minTokens": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "dropShare",
+            "minRatio",
+            "minTokens"
+          ],
+          "additionalProperties": false
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "jobs",
+              "tokens",
+              "costUsd",
+              "share",
+              "change",
+              "forecast",
+              "cacheReadRatio"
+            ]
+          }
+        },
+        "decimals": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "defaultRange",
+        "forecast",
+        "trailingDays",
+        "oversized",
+        "cacheShift",
+        "columns",
+        "decimals"
+      ],
+      "additionalProperties": false
+    },
+    "to": {
+      "type": "object",
+      "properties": {
+        "defaultRange": {
+          "type": "string",
+          "enum": [
+            "day",
+            "week",
+            "month"
+          ]
+        },
+        "forecast": {
+          "type": "string",
+          "enum": [
+            "run_rate",
+            "trailing_average"
+          ]
+        },
+        "trailingDays": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "oversized": {
+          "type": "object",
+          "properties": {
+            "sizes": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "small",
+                  "large"
+                ]
+              }
+            },
+            "maxTokens": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "sizes",
+            "maxTokens"
+          ],
+          "additionalProperties": false
+        },
+        "cacheShift": {
+          "type": "object",
+          "properties": {
+            "dropShare": {
+              "type": "number"
+            },
+            "minRatio": {
+              "type": "number"
+            },
+            "minTokens": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "dropShare",
+            "minRatio",
+            "minTokens"
+          ],
+          "additionalProperties": false
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "jobs",
+              "tokens",
+              "costUsd",
+              "share",
+              "change",
+              "forecast",
+              "cacheReadRatio"
+            ]
+          }
+        },
+        "decimals": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "defaultRange",
+        "forecast",
+        "trailingDays",
+        "oversized",
+        "cacheShift",
+        "columns",
+        "decimals"
+      ],
+      "additionalProperties": false
+    },
+    "by": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "from",
+    "to",
+    "by"
+  ],
+  "additionalProperties": false
+}

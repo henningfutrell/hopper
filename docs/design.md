@@ -22027,7 +22027,7 @@ answer count both turns in one session).
 
 Owner request: a page that answers who and what spends money, on which models, and whether it is worth it. Part 1 is the
 read, over the token ledger as it is ("The token ledger"); part 2 is the view; part 3 the month budgets and the budget
-view. The user and project groups, the price book
+view; part 4 the financials settings. The user and project groups, the price book
 and the billed cost come after the attribution issue (#3021).
 
 - **What it reads.** The user's token ledger only (`job_token_use`): no new table, migration, setting or event. A user
@@ -22050,7 +22050,7 @@ and the billed cost come after the attribution issue (#3021).
   strong tier, with what the cheap tier's model (Settings → model routing; an alias as the price list names it) would have
   cost for the same tokens at list price, and the saving. A model with no price has no saving.
 - **Cache shifts.** A row whose cache read ratio fell to half or less of a ratio of at least 20% in the period before, over at
-  least 1M tokens in each (`FINANCIALS`), with why.
+  least 1M tokens in each (by default; part 4, the financials settings), with why.
 - **Reads.** `GET /api/usage/financials` (`range`, `from`, `to`, `by`, `repo`, `model`; `key` adds `jobs`, the jobs of one
   row, the drill down; `format=csv` answers the rows as CSV, a cell a spreadsheet would run as a formula quoted as text) and
   `hopper usage financials` (`--csv` prints the CSV). Read only; counts and metadata only.
@@ -22082,6 +22082,23 @@ and the billed cost come after the attribution issue (#3021).
   or routing policy can set its own (`capsOf`), and the view does not show those. With every cap off it reads nothing. The
   Financials view lists them in a **Budgets** panel, the reached ones marked, a month cap's forecast on hover, a job's linked
   to its job view. The account day budgets (issue #2966) stay on Usage, with their usage source.
+- **The financials settings** (part 4, `src/domain/financials-settings.ts`, pure; the user's settings record `financials`).
+  The knobs the issue asks for that need no attribution: `defaultRange` (the range a query with no `range` reads, `day`,
+  `week` or `month`, default `month`); `forecast` (`run_rate`, the default, or `trailing_average`: the spend so far, and the
+  average day of the last `trailingDays`, 1 to 90, default 7, for each day left of the range — `forecastOf`, its inputs in
+  the `Forecast`; each row counts its own group's trailing days); `oversized` (`sizes`, default `small`, and `maxTokens`, 0
+  for any: a strong-tier job counts when its size is one of them and it used at most that many tokens); `cacheShift`
+  (`dropShare` 0.5, `minRatio` 0.2, `minTokens` 1M, the old `FINANCIALS` thresholds); `columns` (the columns of the rows the
+  view shows, default all); `decimals` (of money in the view, 0 to 4, default 2). The API and the CSV answer every column
+  and full numbers: columns and decimals are the view's. A record stored with a value not valid reads it as its default
+  (`financialsSettingsOf`), so nothing migrates. `GET /api/financials-settings`; an admin's `POST
+  /ui/api/financials-settings` (any field, and any of `oversized` and `cacheShift`'s, one left out kept;
+  `financials.settings_changed`); Settings → Financials; `hopper usage financials settings [set …]`. `GET
+  /api/usage/financials` answers `settings`, the ones it read with, and reads them at each request, so a change applies
+  without a restart. The view's first read names no range, so the daemon's default applies, and it marks the range the
+  daemon answered; a drill down and an export name the same query. The month budgets' forecast stays a run rate. The idle
+  seat threshold, the currency, the summary schedule and who may see per-user figures wait for the parts they belong to
+  (subscription value, the price book, the scheduled summary, the user groups).
 
 ## Usage events (issue #3019, 2026-12-02)
 

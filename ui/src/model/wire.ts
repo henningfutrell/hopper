@@ -151,6 +151,7 @@ export type { JobTranscript, TranscriptPart, TranscriptTurn } from '../../../src
 export type { JobTokenView, TokenRollupRow, TokenTotals } from '../../../src/domain/token-usage.ts';
 export type { AttributedProject, UsageAttribution, UsageAttributionSettings, UsageAttributionView, UsageProject } from '../../../src/domain/usage-attribution.ts';
 export type { CacheShift, FinancialGroup, FinancialRangeKind, FinancialRow, FinancialsView, Forecast, OversizedJob, UnitCost } from '../../../src/domain/financials.ts';
+export type { FinancialColumn, FinancialsSettings, FinancialsSettingsPatch, ForecastMethod } from '../../../src/domain/financials-settings.ts';
 export type { AdvisoryChoice, FiredRule, Guardrails, PolicyDecision, PolicyDryRun, PolicyOverride, PolicyRule, RoutingPolicyRecord } from '../../../src/domain/routing-policy.ts';
 export type { BudgetUse } from '../../../src/domain/financials-budgets.ts';
 export type { RoutingSavings, SavedJob, ShadowComparison } from '../../../src/domain/routing-savings.ts';

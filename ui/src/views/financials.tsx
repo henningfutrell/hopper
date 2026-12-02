@@ -3,7 +3,9 @@
 // the period before and its run-rate forecast; the range's days stacked (GET /api/usage/tokens?by=day&split=…); the rows
 // of the group, which sort by any column and filter by their key; a row drills down to its jobs, each linked to its job
 // view and its Tokens panel; then the model mix, the unit cost, the oversized jobs and the cache shifts
-// (financials-parts.tsx); part 3, each budget against its spend (financials-budgets.tsx); the usage alerts (issue #3023 part 4, usage-alerts.tsx). Export CSV or JSON reads the same query as a file. Every cost is the estimate at list price.
+// (financials-parts.tsx); part 3, each budget against its spend (financials-budgets.tsx); the usage alerts (issue #3023 part 4,
+// usage-alerts.tsx); part 4, the first read leaves the range to the financials settings' default, and the rows show the columns
+// and the money the decimals those settings name. Export CSV or JSON reads the same query as a file. Every cost is the estimate at list price.
 // Counts only. Read only.
 import { ArrowDown, ArrowUp, Download, Landmark } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -13,21 +15,17 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { download, get } from '@/lib/api';
 import {
-  changeText, chartSplit, filterRows, financialsPath, forecastTitle, GROUP_NAMES, GROUPS, money, percent, RANGE_NAMES, RANGES, sortRows,
+  changeText, chartSplit, cost, decimalsOf, filterRows, financialsPath, forecastTitle, GROUP_NAMES, GROUPS, money, percent, RANGE_NAMES, RANGES, shownColumns, sortRows,
   type FinancialsQuery, type SortColumn, type SortDir,
 } from '@/model/financials';
 import { jobHref } from '@/model/job';
-import { tokenCount, tokenDays, tokenLine, usd } from '@/model/token-ledger';
+import { tokenCount, tokenDays, tokenLine } from '@/model/token-ledger';
 import type { FinancialGroup, FinancialRangeKind, FinancialRow, FinancialsView, TokenRollupRow } from '@/model/wire';
 import { FinancialsBudgets } from './financials-budgets';
 import { FinancialsParts } from './financials-parts';
 import { FinancialsAlerts } from './usage-alerts';
 
 const DAY = 86_400_000;
-const COLUMNS: readonly { col: SortColumn; label: string }[] = [
-  { col: 'jobs', label: 'Jobs' }, { col: 'tokens', label: 'Tokens' }, { col: 'costUsd', label: 'Cost' }, { col: 'share', label: 'Share' },
-  { col: 'change', label: 'Change' }, { col: 'forecast', label: 'Forecast' }, { col: 'cacheReadRatio', label: 'Cache read' },
-];
 const dateOf = (iso: string): string => iso.slice(0, 10);
 const lastDay = (to: string): string => new Date(Date.parse(to) - DAY).toISOString().slice(0, 10);
 
@@ -69,7 +67,7 @@ function DaysChart({ view, by }: { view: FinancialsView; by: FinancialGroup }) {
 }
 
 /** The jobs of one row, the costliest first, each linked to its job view. */
-function Drill({ query, rowKey }: { query: FinancialsQuery; rowKey: string }) {
+function Drill({ query, rowKey, decimals }: { query: FinancialsQuery; rowKey: string; decimals: number }) {
   const path = financialsPath({ ...query, key: rowKey });
   const [read, setRead] = useState<{ path: string; jobs: NonNullable<FinancialsView['jobs']> } | null>(null);
   useEffect(() => {
@@ -84,7 +82,7 @@ function Drill({ query, rowKey }: { query: FinancialsQuery; rowKey: string }) {
       {read.jobs.map((j) => (
         <div key={j.jobId} data-slot="financials-drill-job" className="truncate text-xs">
           <a href={jobHref(j.jobId)} className="hover:underline">{j.title ?? j.jobId.slice(0, 8)}</a>
-          <span className="text-muted-foreground"> · {usd(j)} · {tokenCount(j.tokens)} tokens{j.repo ? ` · ${j.repo}` : ''}</span>
+          <span className="text-muted-foreground"> · {cost(j, decimals)} · {tokenCount(j.tokens)} tokens{j.repo ? ` · ${j.repo}` : ''}</span>
         </div>
       ))}
     </div>
@@ -104,27 +102,34 @@ function Rows({ view, query }: { view: FinancialsView; query: FinancialsQuery })
       </button>
     </th>
   );
-  const cells = (r: FinancialRow) => [
-    r.jobs, tokenCount(r.tokens), usd(r), percent(r.share),
-    <span key="c" title={`${money(r.previousCostUsd)} in the period before`}>{changeText(r.change)}</span>,
-    r.forecast ? <span key="f" title={forecastTitle(r.forecast)}>{money(r.forecast.forecastUsd)}</span> : '—',
-    r.cacheReadRatio === undefined ? '—' : percent(r.cacheReadRatio),
-  ];
+  const d = decimalsOf(view);
+  const columns = shownColumns(view.settings?.columns ?? ['jobs', 'tokens', 'costUsd', 'share', 'change', 'forecast', 'cacheReadRatio']);
+  const cell = (r: FinancialRow, col: (typeof columns)[number]['col']) => {
+    switch (col) {
+      case 'jobs': return r.jobs;
+      case 'tokens': return tokenCount(r.tokens);
+      case 'costUsd': return cost(r, d);
+      case 'share': return percent(r.share);
+      case 'change': return <span title={`${money(r.previousCostUsd, d)} in the period before`}>{changeText(r.change)}</span>;
+      case 'forecast': return r.forecast ? <span title={forecastTitle(r.forecast, d)}>{money(r.forecast.forecastUsd, d)}</span> : '—';
+      case 'cacheReadRatio': return r.cacheReadRatio === undefined ? '—' : percent(r.cacheReadRatio);
+    }
+  };
   return (
     <div className="grid gap-2">
       <Input data-slot="financials-filter" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={`Filter by ${GROUP_NAMES[view.by as FinancialGroup]?.toLowerCase() ?? 'key'}`} className="h-8 max-w-xs" />
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
-          <thead className="text-muted-foreground"><tr>{head('key', GROUP_NAMES[view.by as FinancialGroup] ?? 'Key')}{COLUMNS.map((c) => head(c.col, c.label))}</tr></thead>
+          <thead className="text-muted-foreground"><tr>{head('key', GROUP_NAMES[view.by as FinancialGroup] ?? 'Key')}{columns.map((c) => head(c.col, c.label))}</tr></thead>
           <tbody>
             {rows.map((r) => [
               <tr key={r.key} data-slot="financials-row" className="border-t">
                 <td className="py-1 pr-3">
                   <button type="button" data-slot="financials-row-key" aria-expanded={open === r.key} className="font-mono break-all text-left hover:underline" onClick={() => setOpen((o) => (o === r.key ? null : r.key))}>{r.key}</button>
                 </td>
-                {cells(r).map((c, i) => <td key={i} className="pr-3 tabular-nums">{c}</td>)}
+                {columns.map((c) => <td key={c.col} className="pr-3 tabular-nums">{cell(r, c.col)}</td>)}
               </tr>,
-              open === r.key && <tr key={`${r.key} jobs`}><td colSpan={COLUMNS.length + 1} className="pl-3"><Drill query={query} rowKey={r.key} /></td></tr>,
+              open === r.key && <tr key={`${r.key} jobs`}><td colSpan={columns.length + 1} className="pl-3"><Drill query={query} rowKey={r.key} decimals={d} /></td></tr>,
             ])}
           </tbody>
         </table>
@@ -135,15 +140,16 @@ function Rows({ view, query }: { view: FinancialsView; query: FinancialsQuery })
 }
 
 export function Financials() {
-  const [range, setRange] = useState<FinancialRangeKind>('month');
+  // None picked yet: the daemon reads the settings' default range, and the view shows the range it answered.
+  const [picked, setRange] = useState<FinancialRangeKind | null>(null);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [by, setBy] = useState<FinancialGroup>('repo');
   const [read, setRead] = useState<{ path: string; view: FinancialsView } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const custom = range === 'custom';
+  const custom = picked === 'custom';
   const ready = !custom || (from !== '' && to !== '');
-  const query: FinancialsQuery = { range, ...(custom ? { from, to } : {}), by };
+  const query: FinancialsQuery = { ...(picked ? { range: picked } : {}), ...(custom ? { from, to } : {}), by };
   const path = financialsPath(query);
   useEffect(() => {
     if (!ready) return;
@@ -152,6 +158,8 @@ export function Financials() {
     return () => { gone = true; };
   }, [path, ready]);
   const view = read?.path === path ? read.view : null;
+  const range: FinancialRangeKind = picked ?? (read?.view.range.range as FinancialRangeKind | undefined) ?? 'month';
+  const d = view ? decimalsOf(view) : 2;
   const save = (format: 'csv' | 'json') => { download(financialsPath({ ...query, format }), `financials-${by}.${format}`).catch((e: Error) => setError(e.message)); };
   const toolbar = (
     <div className="flex flex-wrap items-center gap-2 border-t px-4 py-2">
@@ -181,10 +189,10 @@ export function Financials() {
           <>
             <div className="grid gap-1">
               <div className="text-xs text-muted-foreground">{dateOf(view.range.from)} to {lastDay(view.range.to)}, against {dateOf(view.range.previous.from)} to {lastDay(view.range.previous.to)}</div>
-              <div data-slot="financials-total"><span className="text-base font-medium">{usd(t)}</span> estimated · {tokenCount(t.tokens)} tokens · {tokenLine(t)}</div>
+              <div data-slot="financials-total"><span className="text-base font-medium">{cost(t, d)}</span> estimated · {tokenCount(t.tokens)} tokens · {tokenLine(t)}</div>
               <div className="flex flex-wrap gap-x-4 text-xs">
-                <span data-slot="financials-change">{changeText(t.change)} against {money(t.previousCostUsd)} in the period before</span>
-                <span data-slot="financials-forecast" title={forecastTitle(t.forecast)} className="underline decoration-dotted">Forecast: {money(t.forecast.forecastUsd)} by {lastDay(view.range.to)}</span>
+                <span data-slot="financials-change">{changeText(t.change)} against {money(t.previousCostUsd, d)} in the period before</span>
+                <span data-slot="financials-forecast" title={forecastTitle(t.forecast, d)} className="underline decoration-dotted">Forecast: {money(t.forecast.forecastUsd, d)} by {lastDay(view.range.to)}</span>
               </div>
             </div>
             {t.tokens === 0 ? <Empty>No token use in this range.</Empty> : <>

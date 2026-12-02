@@ -1,6 +1,7 @@
 // `hopper usage financials` (issue #3022 part 1, design.md "Financials"): reads GET /api/usage/financials — the user's token
 // ledger read as money over a range, per group, with the trend, forecast, unit cost and model mix —, and with `--csv` the
-// rows as CSV. The daemon checks the range, group and filters and answers 400 for a bad one.
+// rows as CSV. The daemon checks the range, group and filters and answers 400 for a bad one. Part 4: `usage financials
+// settings [set …]`, the financials settings, GET /api/financials-settings or an admin's POST /ui/api/financials-settings.
 import { parseArgs } from 'node:util';
 import { usage, type Call } from './cli-operator-call.ts';
 
@@ -9,11 +10,51 @@ export const FINANCIALS_USAGE = `  hopper usage financials [--range day|week|mon
                                                      spend by repo, model, tier, kind, account, machine, day or job (default
                                                      repo) this month (default), against the period before, with the run-rate
                                                      forecast, cost per merged pull request, model mix and oversized jobs;
-                                                     --key lists one row's jobs; --csv prints the rows as CSV; estimated cost`;
+                                                     --key lists one row's jobs; --csv prints the rows as CSV; estimated cost
+  hopper usage financials settings                   the financials settings: default range, forecast method, thresholds,
+                                                     columns and decimals
+  hopper usage financials settings set [--default-range day|week|month] [--forecast run_rate|trailing_average]
+                          [--trailing-days <n>] [--columns <col,…>] [--decimals <n>] [--oversized-sizes small,large]
+                          [--oversized-max-tokens <n>] [--cache-drop-share <0..1>] [--cache-min-ratio <0..1>]
+                          [--cache-min-tokens <n>]          change the ones named (admin)`;
 
 const LINE = 'usage financials [--range day|week|month|custom] [--from <date> --to <date>] [--by <group>] [--repo <owner/repo>] [--model <model>] [--key <row>] [--csv]';
 
+const SETTINGS_LINE = 'usage financials settings [set [--default-range day|week|month] [--forecast run_rate|trailing_average] [--trailing-days <n>] [--columns <col,…>] [--decimals <n>] [--oversized-sizes small,large] [--oversized-max-tokens <n>] [--cache-drop-share <0..1>] [--cache-min-ratio <0..1>] [--cache-min-tokens <n>]]';
+const SETTING_OPTIONS = ['default-range', 'forecast', 'trailing-days', 'columns', 'decimals', 'oversized-sizes', 'oversized-max-tokens', 'cache-drop-share', 'cache-min-ratio', 'cache-min-tokens'] as const;
+
+/** `usage financials settings [set …]`: the body names only the options given; the daemon checks their bounds. */
+function settingsCall(args: string[]): Call {
+  if (args.length === 0) return { role: 'viewer', path: '/api/financials-settings' };
+  let v: Partial<Record<(typeof SETTING_OPTIONS)[number], string>>;
+  try {
+    if (args[0] !== 'set') throw new Error('not set');
+    v = parseArgs({ args: args.slice(1), allowPositionals: false, strict: true, options: Object.fromEntries(SETTING_OPTIONS.map((o) => [o, { type: 'string' as const }])) }).values as typeof v;
+  } catch {
+    throw usage(SETTINGS_LINE);
+  }
+  const num = (s: string | undefined): number | undefined => {
+    if (s === undefined) return undefined;
+    const n = Number(s);
+    if (s.trim() === '' || !Number.isFinite(n)) throw usage(SETTINGS_LINE);
+    return n;
+  };
+  const list = (s: string | undefined): string[] | undefined => s?.split(',').map((x) => x.trim()).filter(Boolean);
+  const defined = (o: Record<string, unknown>): Record<string, unknown> | undefined => {
+    const kept = Object.fromEntries(Object.entries(o).filter(([, x]) => x !== undefined));
+    return Object.keys(kept).length > 0 ? kept : undefined;
+  };
+  const body = defined({
+    defaultRange: v['default-range'], forecast: v.forecast, trailingDays: num(v['trailing-days']), columns: list(v.columns), decimals: num(v.decimals),
+    oversized: defined({ sizes: list(v['oversized-sizes']), maxTokens: num(v['oversized-max-tokens']) }),
+    cacheShift: defined({ dropShare: num(v['cache-drop-share']), minRatio: num(v['cache-min-ratio']), minTokens: num(v['cache-min-tokens']) }),
+  });
+  if (!body) throw usage(SETTINGS_LINE);
+  return { role: 'admin', path: '/ui/api/financials-settings', body: async () => body };
+}
+
 export function financialsCall(args: string[]): Call {
+  if (args[1] === 'settings') return settingsCall(args.slice(2));
   let parsed;
   try {
     parsed = parseArgs({ args: args.slice(1), allowPositionals: false, strict: true, options: { range: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' }, by: { type: 'string' }, repo: { type: 'string' }, model: { type: 'string' }, key: { type: 'string' }, csv: { type: 'boolean' } } });

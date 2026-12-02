@@ -3,8 +3,10 @@
 // the range's end; the unit cost of a merged pull request with its spread; the model mix and the oversized jobs (a small job
 // on the strong tier, issue #2848, and what the cheap tier would have cost); the cache read ratio and its sharp drops. Every
 // cost is the ledger's list-price equivalent, priced by the user's price book (issue #3021, `pricing`; absent: the shipped
-// prices). Counts and metadata only. Pure.
+// prices). Part 4: the forecast method, the oversized and cache shift thresholds come from the financials settings
+// (financials-settings.ts). Counts and metadata only. Pure.
 import type { BudgetUse } from './financials-budgets.ts';
+import { DEFAULT_FINANCIALS_SETTINGS, type FinancialsSettings } from './financials-settings.ts';
 import { estimatedCostUsd, sumTokenUse, type TokenLedgerEntry, type TokenTotals } from './token-usage.ts';
 import type { Pricing } from './price-book.ts';
 
@@ -13,15 +15,8 @@ export type FinancialGroup = (typeof FINANCIAL_GROUPS)[number];
 export const FINANCIAL_RANGES = ['day', 'week', 'month', 'custom'] as const;
 export type FinancialRangeKind = (typeof FINANCIAL_RANGES)[number];
 
-/** The thresholds of the financials. */
-export const FINANCIALS = {
-  /** A cache shift: the cache read ratio fell to at most this share of the period before's… */
-  cacheDropShare: 0.5,
-  /** …which was at least this ratio, over at least this many tokens in each period. */
-  cacheMinRatio: 0.2, cacheMinTokens: 1_000_000,
-  /** The most rows of a drill down, of the oversized jobs and of the top spenders. */
-  drillRows: 100, oversizedRows: 20,
-} as const;
+/** The fixed limits of the financials: the most rows of a drill down and of the oversized jobs. Its thresholds are settings (part 4). */
+export const FINANCIALS = { drillRows: 100, oversizedRows: 20 } as const;
 
 /** A model alias as an agent CLI takes it, as the price list names its newest model. */
 const ALIASES: Record<string, string> = { opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-4-5', fable: 'claude-fable-5-1' };
@@ -89,13 +84,34 @@ export const tokensOf = (t: TokenTotals): number => t.input + t.output + t.cache
 /** What share of the input the cache answered: cache read over input, cache read and cache write; undefined with none. */
 export const cacheReadRatio = (t: TokenTotals): number | undefined => { const all = t.input + t.cacheRead + t.cacheWrite; return all > 0 ? t.cacheRead / all : undefined };
 
-/** A run-rate forecast: the spend so far, over the days gone of the range, times the range's days. Its inputs, to check it. */
-export interface Forecast { method: 'run_rate'; spentUsd: number; elapsedDays: number; days: number; forecastUsd: number }
+/**
+ * A forecast to the range's end, with its inputs, to check it. `run_rate`: the spend so far, over the days gone of the
+ * range, times the range's days. `trailing_average` (part 4): the spend so far, and the average day of the `trailingDays`
+ * up to now (`trailingUsd` over them) for each day left of the range. For a range that has ended, either is what it spent.
+ */
+export type Forecast =
+  | { method: 'run_rate'; spentUsd: number; elapsedDays: number; days: number; forecastUsd: number }
+  | { method: 'trailing_average'; spentUsd: number; elapsedDays: number; days: number; trailingDays: number; trailingUsd: number; forecastUsd: number };
+
+const elapsedOf = (r: FinancialRange, now: Date): number => Math.min(r.days, Math.max((now.getTime() - Date.parse(r.from)) / DAY_MS, 1 / 24));
 
 export function runRate(spentUsd: number, r: FinancialRange, now: Date): Forecast {
-  const elapsedDays = Math.min(r.days, Math.max((now.getTime() - Date.parse(r.from)) / DAY_MS, 1 / 24));
+  const elapsedDays = elapsedOf(r, now);
   return { method: 'run_rate', spentUsd, elapsedDays, days: r.days, forecastUsd: elapsedDays > 0 ? (spentUsd / elapsedDays) * r.days : spentUsd };
 }
+
+/** How to forecast: by the run rate, or by the trailing average with the trailing days' spend. */
+export type ForecastBasis = { method: 'run_rate' } | { method: 'trailing_average'; trailingDays: number; trailingUsd: number };
+
+export function forecastOf(basis: ForecastBasis, spentUsd: number, r: FinancialRange, now: Date): Forecast {
+  if (basis.method === 'run_rate') return runRate(spentUsd, r, now);
+  const elapsedDays = elapsedOf(r, now), left = Math.max(0, r.days - elapsedDays);
+  const { trailingDays, trailingUsd } = basis;
+  return { method: 'trailing_average', spentUsd, elapsedDays, days: r.days, trailingDays, trailingUsd, forecastUsd: spentUsd + (trailingUsd / trailingDays) * left };
+}
+
+/** What a forecast of the rows needs: the method, and for the trailing average its days and the ledger rows in them. */
+export type RowForecast = { method: 'run_rate' } | { method: 'trailing_average'; trailingDays: number; trailing: readonly TokenLedgerEntry[] };
 
 /**
  * One group of the financials: the range's totals and jobs, every token (`tokens`), its share of the range's cost, the
@@ -114,9 +130,11 @@ function grouped(entries: readonly TokenLedgerEntry[], by: FinancialGroup, facts
 }
 
 /** The range's rows per group, the costliest first, then by key, each against the same group in the period before. */
-export function financialRows(current: readonly TokenLedgerEntry[], previous: readonly TokenLedgerEntry[], by: FinancialGroup, facts: FactsOf, r: FinancialRange, now: Date, pricing?: Pricing): FinancialRow[] {
+export function financialRows(current: readonly TokenLedgerEntry[], previous: readonly TokenLedgerEntry[], by: FinancialGroup, facts: FactsOf, r: FinancialRange, now: Date, forecast: RowForecast = { method: 'run_rate' }, pricing?: Pricing): FinancialRow[] {
   const total = sumTokenUse(current, pricing).costUsd;
   const before = grouped(previous, by, facts);
+  const trailing = forecast.method === 'trailing_average' ? grouped(forecast.trailing, by, facts) : undefined;
+  const basis = (key: string): ForecastBasis => (forecast.method === 'trailing_average' ? { method: 'trailing_average', trailingDays: forecast.trailingDays, trailingUsd: sumTokenUse(trailing!.get(key) ?? [], pricing).costUsd } : forecast);
   return [...grouped(current, by, facts)].map(([key, rows]): FinancialRow => {
     const t = sumTokenUse(rows, pricing), p = sumTokenUse(before.get(key) ?? [], pricing);
     const ratio = cacheReadRatio(t), pRatio = cacheReadRatio(p);
@@ -124,21 +142,21 @@ export function financialRows(current: readonly TokenLedgerEntry[], previous: re
       key, ...t, jobs: new Set(rows.map((e) => e.jobId)).size, tokens: tokensOf(t), share: total > 0 ? t.costUsd / total : 0,
       previousCostUsd: p.costUsd, previousTokens: tokensOf(p), ...(p.costUsd > 0 ? { change: t.costUsd / p.costUsd - 1 } : {}),
       ...(ratio !== undefined ? { cacheReadRatio: ratio } : {}), ...(pRatio !== undefined ? { previousCacheReadRatio: pRatio } : {}),
-      ...(by !== 'day' && by !== 'job' ? { forecast: runRate(t.costUsd, r, now) } : {}),
+      ...(by !== 'day' && by !== 'job' ? { forecast: forecastOf(basis(key), t.costUsd, r, now) } : {}),
     };
   }).sort((a, b) => b.costUsd - a.costUsd || a.key.localeCompare(b.key));
 }
 
-/** A group whose cache read ratio fell sharply against the period before (`FINANCIALS`), with why. */
+/** A group whose cache read ratio fell sharply against the period before (the settings' `cacheShift`), with why. */
 export interface CacheShift { key: string; cacheReadRatio: number; previousCacheReadRatio: number; why: string }
 
 const pct = (n: number): string => `${Math.round(n * 100)}%`;
 
-export function cacheShifts(rows: readonly FinancialRow[]): CacheShift[] {
+export function cacheShifts(rows: readonly FinancialRow[], t: FinancialsSettings['cacheShift'] = DEFAULT_FINANCIALS_SETTINGS.cacheShift): CacheShift[] {
   return rows.flatMap((r) => {
     const now = r.cacheReadRatio, was = r.previousCacheReadRatio;
-    if (now === undefined || was === undefined || was < FINANCIALS.cacheMinRatio || now > was * FINANCIALS.cacheDropShare) return [];
-    if (r.tokens < FINANCIALS.cacheMinTokens || r.previousTokens < FINANCIALS.cacheMinTokens) return [];
+    if (now === undefined || was === undefined || was < t.minRatio || now > was * t.dropShare) return [];
+    if (r.tokens < t.minTokens || r.previousTokens < t.minTokens) return [];
     return [{ key: r.key, cacheReadRatio: now, previousCacheReadRatio: was, why: `The cache answered ${pct(now)} of the input, against ${pct(was)} in the period before.` }];
   });
 }
@@ -178,18 +196,19 @@ export function unitCosts(merged: readonly MergedWork[], facts: FactsOf, by?: Fi
 }
 
 /**
- * A small job that ran on the strong tier (issue #2848): its cost, what the cheap tier's model would have cost for the
+ * A small job that ran on the strong tier (issue #2848; part 4: the sizes and the most tokens the settings name): its cost, what the cheap tier's model would have cost for the
  * same tokens at list price, and the saving; `cheapCostUsd` absent when that model has no known price.
  */
 export interface OversizedJob { jobId: string; title?: string; repo?: string; kind?: string; costUsd: number; tokens: number; cheapModel: string; cheapCostUsd?: number; savingUsd?: number }
 
-export function oversizedJobs(entries: readonly TokenLedgerEntry[], facts: FactsOf, cheapModel: string, pricing?: Pricing): OversizedJob[] {
+export function oversizedJobs(entries: readonly TokenLedgerEntry[], facts: FactsOf, cheapModel: string, o: FinancialsSettings['oversized'] = DEFAULT_FINANCIALS_SETTINGS.oversized, pricing?: Pricing): OversizedJob[] {
   const model = modelOfAlias(cheapModel);
   const out: OversizedJob[] = [];
   for (const [jobId, rows] of grouped(entries, 'job', facts)) {
     const f = facts(jobId);
-    if (f?.size !== 'small' || f.tier !== 'strong') continue;
+    if (f?.tier !== 'strong' || !(o.sizes as readonly (string | undefined)[]).includes(f.size)) continue;
     const t = sumTokenUse(rows, pricing);
+    if (o.maxTokens > 0 && tokensOf(t) > o.maxTokens) continue;
     const cheap = rows.reduce<number | undefined>((sum, e) => { const c = estimatedCostUsd(model, e, pricing, entryAt(e)); return sum === undefined || c === undefined ? undefined : sum + c }, 0);
     out.push({
       jobId, ...(f.title ? { title: f.title } : {}), ...(f.repo ? { repo: f.repo } : {}), ...(f.kind ? { kind: f.kind } : {}), costUsd: t.costUsd, tokens: tokensOf(t), cheapModel: model,
@@ -224,5 +243,7 @@ export interface FinancialsView {
   budgets: BudgetUse[];
   /** The routing savings (issue #3020 part 7): each routed job's cost against its frontier model's, shadow runs against what ran, the per-turn choices. */
   routing: import('./routing-savings.ts').RoutingSavings;
+  /** The financials settings the view was read with (part 4): the default range, forecast method, thresholds, columns and decimals. */
+  settings: FinancialsSettings;
   jobs?: (TokenTotals & { jobId: string; title?: string; repo?: string; tokens: number })[];
 }
