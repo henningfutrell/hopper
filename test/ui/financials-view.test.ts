@@ -1,0 +1,207 @@
+// @vitest-environment happy-dom
+// Issue #3022 part 2: the Financials view, a tab of Usage (#usage/financials), and its Dashboard panel, rendered against a
+// fake of GET /api/usage/financials and GET /api/usage/tokens. The view picks a range and a group, sorts and filters the
+// rows, shows the forecast's and the unit cost's inputs on hover, drills down from a row to its jobs (each linked to its
+// job view, which holds its Tokens panel) and exports CSV or JSON. The panel shows this month so far, its change, the
+// forecast and the top spenders.
+//
+// Feature: the Financials view
+//   Scenario: the model sorts, filters and words the rows, the forecast and the unit cost
+//   Scenario: the view reads this month by repository and shows the total, its change and forecast, and the rows
+//   Scenario: a group, a range or custom dates read again; the chart stacks the range's days
+//   Scenario: a column header sorts the rows, and the filter keeps the rows whose key holds its text
+//   Scenario: a row drills down to its jobs, each linked to its job view
+//   Scenario: Export CSV and Export JSON read the same query as a file
+//   Scenario: the Dashboard panel shows this month so far and links to the view
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { FinancialRow, FinancialsView, Forecast, UnitCost } from '../../src/domain/financials.ts';
+
+const totals = (costUsd: number, input = costUsd * 1000) => ({ turns: 1, input, output: 0, cacheRead: input, cacheWrite: 0, costUsd, costKnown: true });
+const forecast = (spentUsd: number): Forecast => ({ method: 'run_rate', spentUsd, elapsedDays: 2, days: 31, forecastUsd: (spentUsd / 2) * 31 });
+const row = (key: string, costUsd: number, extra: Partial<FinancialRow> = {}): FinancialRow => ({
+  key, ...totals(costUsd), jobs: 1, tokens: costUsd * 2000, share: 0, previousCostUsd: 0, previousTokens: 0, cacheReadRatio: 0.5, forecast: forecast(costUsd), ...extra,
+});
+const UNIT: UnitCost = { key: 'all', count: 3, meanUsd: 1, medianUsd: 0.8, worstDecileUsd: 2.5, meanTokens: 1_200_000 };
+const VIEW: FinancialsView = {
+  range: { range: 'month', from: '2026-12-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z', days: 31, previous: { from: '2026-11-01T00:00:00.000Z', to: '2026-12-01T00:00:00.000Z', days: 30 } },
+  by: 'repo',
+  total: { ...totals(4), tokens: 8000, previousCostUsd: 2, change: 1, forecast: forecast(4) },
+  rows: [row('o/a', 3, { share: 0.75, previousCostUsd: 1, change: 2 }), row('o/b', 1, { share: 0.25, jobs: 2 })],
+  tiers: [row('strong', 3, { share: 0.75 }), row('cheap', 1, { share: 0.25 })],
+  unitCost: { all: UNIT, rows: [{ ...UNIT, key: 'o/a' }] },
+  oversized: [{ jobId: 'j9', title: 'small fix', repo: 'o/a', costUsd: 2, tokens: 4000, cheapModel: 'claude-sonnet-5-5', cheapCostUsd: 0.5, savingUsd: 1.5 }],
+  cacheShifts: [{ key: 'o/b', cacheReadRatio: 0.1, previousCacheReadRatio: 0.6, why: 'The cache answered 10% of the input, against 60% in the period before.' }],
+};
+const DRILL: FinancialsView = { ...VIEW, jobs: [{ jobId: 'j1', title: 'first job', repo: 'o/a', ...totals(2), tokens: 4000 }, { jobId: 'j2', ...totals(1), tokens: 2000 }] };
+const TOKENS = { by: 'day', total: totals(4), groups: [{ key: '2026-12-02', jobs: 1, ...totals(4), parts: [{ key: 'o/a', jobs: 1, ...totals(3) }, { key: 'o/b', jobs: 1, ...totals(1) }] }], top: [], waste: [], perMerged: { pullRequests: 0 } };
+
+let calls: string[] = [];
+let saved: string[] = [];
+let root: Root | undefined;
+
+function fakeDaemon() {
+  const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'content-type': 'application/json' } });
+  return vi.fn(async (input: string) => {
+    const path = String(input);
+    calls.push(path);
+    const q = new URLSearchParams(path.split('?')[1] ?? '');
+    if (path.startsWith('/api/usage/tokens')) return json(TOKENS);
+    if (path.startsWith('/api/usage/financials') && q.get('format') === 'csv') return new Response('key,jobs\n', { status: 200, headers: { 'content-type': 'text/csv', 'content-disposition': 'attachment; filename="financials-repo-2026-12-01.csv"' } });
+    if (path.startsWith('/api/usage/financials')) return json(q.has('key') ? DRILL : { ...VIEW, by: q.get('by') ?? 'repo' });
+    return json({});
+  });
+}
+
+async function render(module: string, name: string) {
+  calls = []; saved = [];
+  localStorage.clear();
+  localStorage.setItem('jh_session', 'a'.repeat(64));
+  vi.stubGlobal('fetch', fakeDaemon());
+  URL.createObjectURL = () => 'blob:x';
+  URL.revokeObjectURL = () => {};
+  HTMLAnchorElement.prototype.click = function click(this: HTMLAnchorElement) { saved.push(this.download); };
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  document.body.innerHTML = '<div id="root"></div>';
+  vi.resetModules();
+  // Browser code, type-checked by ui/tsconfig.json: imported by path.
+  const m = (await import(module)) as Record<string, () => ReturnType<typeof createElement>>;
+  await act(async () => { root = createRoot(document.getElementById('root')!); root.render(createElement(m[name]!)); });
+  for (let i = 0; i < 3; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+}
+
+const texts = (slot: string) => [...document.querySelectorAll(`[data-slot="${slot}"]`)].map((e) => e.textContent ?? '');
+const button = (text: RegExp) => [...document.querySelectorAll('button')].find((b) => text.test(b.textContent ?? '')) as HTMLButtonElement | undefined;
+const financialsCalls = () => calls.filter((c) => c.startsWith('/api/usage/financials'));
+async function click(el: HTMLElement | undefined) { await act(async () => { el!.click(); }); for (let i = 0; i < 2; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); }
+async function type(el: HTMLInputElement, value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el) as object, 'value')!.set!.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  for (let i = 0; i < 2; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+}
+
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = undefined;
+  vi.unstubAllGlobals();
+});
+
+const MODEL = '../../ui/src/model/financials.ts';
+const VIEW_MODULE = '../../ui/src/views/financials.tsx';
+const PANEL = '../../ui/src/views/dashboard/financials.tsx';
+
+interface Model {
+  financialsPath(q: Record<string, string | undefined>): string;
+  sortRows(rows: FinancialRow[], by: string, dir: 'asc' | 'desc'): FinancialRow[];
+  filterRows(rows: FinancialRow[], text: string): FinancialRow[];
+  changeText(change: number | undefined): string;
+  forecastTitle(f: Forecast): string;
+  spreadTitle(u: UnitCost): string;
+  chartSplit(by: string): string;
+}
+
+describe('the financials model', () => {
+  it('names the query in a fixed order and leaves out what is not set', async () => {
+    const { financialsPath } = (await import(MODEL)) as Model;
+    expect(financialsPath({ range: 'month', by: 'repo' })).toBe('/api/usage/financials?range=month&by=repo');
+    expect(financialsPath({ range: 'custom', from: '2026-11-01', to: '2026-11-30', by: 'model', repo: 'o/a', key: 'claude-opus-5-5', format: 'csv' }))
+      .toBe('/api/usage/financials?range=custom&from=2026-11-01&to=2026-11-30&by=model&repo=o%2Fa&key=claude-opus-5-5&format=csv');
+  });
+
+  it('sorts by a column either way, a row with no value last, and filters by the key', async () => {
+    const { sortRows, filterRows } = (await import(MODEL)) as Model;
+    const rows = [row('o/b', 1, { change: 0.5 }), row('o/a', 3), row('x/c', 2, { change: -0.5 })];
+    expect(sortRows(rows, 'costUsd', 'desc').map((r) => r.key)).toEqual(['o/a', 'x/c', 'o/b']);
+    expect(sortRows(rows, 'key', 'asc').map((r) => r.key)).toEqual(['o/a', 'o/b', 'x/c']);
+    expect(sortRows(rows, 'change', 'asc').map((r) => r.key)).toEqual(['x/c', 'o/b', 'o/a']);
+    expect(sortRows(rows, 'change', 'desc').map((r) => r.key)).toEqual(['o/b', 'x/c', 'o/a']);
+    expect(sortRows(rows, 'forecast', 'desc').map((r) => r.key)).toEqual(['o/a', 'x/c', 'o/b']);
+    expect(filterRows(rows, ' O/ ').map((r) => r.key)).toEqual(['o/b', 'o/a']);
+    expect(filterRows(rows, '')).toHaveLength(3);
+  });
+
+  it('words the change, the forecast and the unit cost with their inputs', async () => {
+    const { changeText, forecastTitle, spreadTitle } = (await import(MODEL)) as Model;
+    expect([changeText(1), changeText(-0.25), changeText(0), changeText(undefined)]).toEqual(['+100%', '-25%', '0%', 'new']);
+    expect(forecastTitle(forecast(4))).toBe('Run rate: $4.00 spent in 2.0 of 31 days, so $62.00 by the end of the range.');
+    expect(spreadTitle(UNIT)).toBe('3 merged pull requests: mean $1.00, median $0.80, worst decile $2.50 (the 90th percentile), 1.2M tokens on average.');
+  });
+
+  it('stacks the chart by the group when the token ledger can split by it, else by model', async () => {
+    const { chartSplit } = (await import(MODEL)) as Model;
+    expect(['repo', 'model', 'account', 'machine', 'tier', 'kind', 'day', 'job'].map(chartSplit)).toEqual(['repo', 'model', 'account', 'machine', 'model', 'model', 'model', 'model']);
+  });
+});
+
+describe('the Financials view', () => {
+  it('reads this month by repository and shows the total, its change and forecast, the rows and the other tables', async () => {
+    await render(VIEW_MODULE, 'Financials');
+    expect(financialsCalls()).toEqual(['/api/usage/financials?range=month&by=repo']);
+    expect(calls).toContain('/api/usage/tokens?by=day&split=repo&since=2026-12-01');
+    expect(texts('financials-total')[0]).toContain('$4.00');
+    expect(texts('financials-change')).toEqual(['+100% against $2.00 in the period before']);
+    expect(document.querySelector('[data-slot="financials-forecast"]')!.getAttribute('title')).toBe('Run rate: $4.00 spent in 2.0 of 31 days, so $62.00 by the end of the range.');
+    expect(texts('financials-row-key')).toEqual(['o/a', 'o/b']);
+    expect(texts('financials-tier').map((t) => t.split('$')[0])).toEqual(['strong', 'cheap']);
+    expect(document.querySelector('[data-slot="financials-unit-all"]')!.getAttribute('title')).toBe(
+      '3 merged pull requests: mean $1.00, median $0.80, worst decile $2.50 (the 90th percentile), 1.2M tokens on average.');
+    expect(texts('financials-oversized')[0]).toContain('small fix');
+    expect(texts('financials-oversized')[0]).toContain('$1.50');
+    expect(document.querySelector<HTMLAnchorElement>('[data-slot="financials-oversized"] a')!.getAttribute('href')).toBe('#job/j9');
+    expect(texts('financials-cache-shift')).toEqual(['o/b: The cache answered 10% of the input, against 60% in the period before.']);
+    expect(texts('financials-chart-stack')).toEqual(['o/a', 'o/b']);
+  });
+
+  it('a group, a range or custom dates read again', async () => {
+    await render(VIEW_MODULE, 'Financials');
+    await click(button(/^Model$/));
+    expect(financialsCalls().at(-1)).toBe('/api/usage/financials?range=month&by=model');
+    await click(button(/^Last 7 days$/));
+    expect(financialsCalls().at(-1)).toBe('/api/usage/financials?range=week&by=model');
+    await click(button(/^Custom$/));
+    await type(document.querySelector<HTMLInputElement>('[data-slot="financials-from"]')!, '2026-11-01');
+    await type(document.querySelector<HTMLInputElement>('[data-slot="financials-to"]')!, '2026-11-30');
+    expect(financialsCalls().at(-1)).toBe('/api/usage/financials?range=custom&from=2026-11-01&to=2026-11-30&by=model');
+  });
+
+  it('a column header sorts the rows, and the filter keeps the rows whose key holds its text', async () => {
+    await render(VIEW_MODULE, 'Financials');
+    await click(button(/^Jobs/));
+    expect(texts('financials-row-key')).toEqual(['o/b', 'o/a']);
+    await click(button(/^Jobs/));
+    expect(texts('financials-row-key')).toEqual(['o/a', 'o/b']);
+    await type(document.querySelector<HTMLInputElement>('[data-slot="financials-filter"]')!, 'o/b');
+    expect(texts('financials-row-key')).toEqual(['o/b']);
+  });
+
+  it('a row drills down to its jobs, each linked to its job view', async () => {
+    await render(VIEW_MODULE, 'Financials');
+    await click(document.querySelector<HTMLButtonElement>('[data-slot="financials-row-key"]')!);
+    expect(financialsCalls().at(-1)).toBe('/api/usage/financials?range=month&by=repo&key=o%2Fa');
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('[data-slot="financials-drill-job"] a')];
+    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['first job', '#job/j1'], ['j2', '#job/j2']]);
+  });
+
+  it('Export CSV and Export JSON read the same query as a file', async () => {
+    await render(VIEW_MODULE, 'Financials');
+    await click(button(/^Export CSV$/));
+    await click(button(/^Export JSON$/));
+    expect(financialsCalls().slice(-2)).toEqual(['/api/usage/financials?range=month&by=repo&format=csv', '/api/usage/financials?range=month&by=repo&format=json']);
+    expect(saved).toEqual(['financials-repo-2026-12-01.csv', 'financials-repo.json']);
+  });
+});
+
+describe('the Dashboard\'s Financials panel', () => {
+  it('shows this month so far, its change, the forecast and the top spenders, and links to the view', async () => {
+    await render(PANEL, 'FinancialsPanel');
+    expect(financialsCalls()).toEqual(['/api/usage/financials?range=month&by=repo']);
+    expect(texts('financials-panel-total')[0]).toContain('$4.00');
+    expect(texts('financials-panel-total')[0]).toContain('+100%');
+    expect(document.querySelector('[data-slot="financials-panel-forecast"]')!.getAttribute('title')).toBe('Run rate: $4.00 spent in 2.0 of 31 days, so $62.00 by the end of the range.');
+    expect(texts('financials-panel-row').map((t) => t.split('$')[0])).toEqual(['o/a', 'o/b']);
+    expect(document.querySelector<HTMLAnchorElement>('[data-slot="financials-panel-open"]')!.getAttribute('href')).toBe('#usage/financials');
+  });
+});
