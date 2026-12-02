@@ -9,6 +9,7 @@
 import { z } from 'zod';
 import { glob } from './glob.ts';
 import type { ModelChoice } from './model-routing.ts';
+import { SHADOW_SAMPLE_DEFAULT, STRATEGIES, STRATEGY_NAMES, shadowSampled, type EarlierChoice, type ModelSide, type StrategyName, type StrategyPoint, type StrategyState } from './routing-strategies.ts';
 
 export const POLICY_LAYERS = ['org', 'project', 'user', 'job'] as const;
 export type PolicyLayer = typeof POLICY_LAYERS[number];
@@ -42,6 +43,10 @@ export interface Preferences {
   /** The order to try models in when the job's model is not allowed. */
   models?: string[];
   effort?: Effort; speed?: Speed;
+  /** The strategy that picks the job's model (part 3, `src/domain/routing-strategies.ts`); absent: `tiered`, as model routing chose. */
+  strategy?: StrategyName;
+  /** A shadow run: another strategy's choice, computed and recorded for `sample` of the jobs (default 0.1), never applied. */
+  shadow?: { strategy: StrategyName; sample?: number };
 }
 
 export interface PolicyRule {
@@ -162,14 +167,47 @@ export interface PolicyDecision {
   /** The guardrails' job caps; 0: none from the policy. */
   budget: { jobTokens: number; jobCostUsd: number };
   why: string[]; fired: FiredRule[]; versions: { org: number; user: number };
+  /** The strategy a preference named (part 3): its side, where it is applied and whether it was, and why. Absent: `tiered`, none named. */
+  strategy?: { name: StrategyName; side?: ModelSide; escalated?: true; needs: StrategyPoint[]; applied: boolean; why: string };
+  /** A sampled shadow run: the model another strategy would have started the job on, within the guardrails, and whether it is the one that ran. */
+  shadow?: { strategy: StrategyName; model: string; side?: ModelSide; same: boolean; refused?: true; why: string };
 }
 export type PolicyOutcome = { ok: true; decision: PolicyDecision } | { ok: false; refused: string; fired: FiredRule[] };
 
 /** What a job would start with before the policy: its executor, its model, its model choice (from model routing) and model routing's two models. */
-export interface PolicyAsk { executor: string; model: string; choice?: ModelChoice; models: { efficient: string; frontier: string } }
+export interface PolicyAsk {
+  executor: string; model: string; choice?: ModelChoice; models: { efficient: string; frontier: string };
+  /** The item's own model, when its source names one (part 3: it wins over every strategy). */
+  itemModel?: string;
+  /** Model routing escalated the item: the earlier job whose failure did. */
+  escalatedBy?: string;
+  /** The item's job before this one, as a strategy reads it. */
+  earlier?: EarlierChoice;
+  /** The key a shadow run is sampled by; absent (a dry run): sampled while its rate is above 0. */
+  sample?: string;
+}
 
 const NOT_AT_START = 'advisory only: the agent is started with no such setting yet';
 const named = (m: string) => (m === '' ? "the agent's default model" : `model ${m}`);
+
+type Guarded = { ok: true; model: string; why: string[] } | { ok: false; refused: string };
+
+/**
+ * The model kept within the guardrails: a frontier model moves to the efficient one while frontier models are off; a model
+ * not allowed moves to the first allowed of the preferred order, the efficient model and the frontier model; none: refused.
+ */
+function guarded(g: EffectiveGuard, prefer: Preferences, models: Record<ModelSide, string>, start: string): Guarded {
+  const why: string[] = [];
+  const blocked = (m: string) => !g.frontier && m === models.frontier;
+  let model = start;
+  if (blocked(model)) { model = models.efficient; why.push(`Guardrail ${g.from.frontier}: frontier models are off, so ${named(model)}, the efficient one.`); }
+  if (modelAllowed(g, model) && !blocked(model)) return { ok: true, model, why };
+  const tries = [...new Set([...(prefer.models ?? []), models.efficient, models.frontier])].filter((m) => !blocked(m));
+  const next = tries.find((m) => modelAllowed(g, m));
+  const lists = g.models.map((m) => `${who(m.layer, m.rule)} allows ${m.allow.join(', ')}`).join('; ');
+  if (next === undefined) return { ok: false, refused: `Routing policy allows no model for this job: ${lists}. Tried ${[model, ...tries].map(named).join(', ')}.` };
+  return { ok: true, model: next, why: [...why, `Guardrails: ${named(model)} is not allowed (${lists}), so ${named(next)}.`] };
+}
 
 /** The policy's choice for one job, or its refusal. Undefined: no rule fired, so nothing changes (as before issue #3020). */
 export function policyChoice(p: EffectivePolicy, ask: PolicyAsk): PolicyOutcome | undefined {
@@ -179,20 +217,30 @@ export function policyChoice(p: EffectivePolicy, ask: PolicyAsk): PolicyOutcome 
     return { ok: false, refused: `Routing policy refuses executor ${ask.executor}: guardrail ${g.from.executors} allows ${g.executors.length ? g.executors.join(', ') : 'no executor'}.`, fired: p.fired };
   }
   const why: string[] = [];
-  const efficient = prefer.efficient ?? ask.models.efficient, frontier = prefer.frontier ?? ask.models.frontier;
-  const side = ask.choice === 'cheap' ? 'efficient' as const : ask.choice === 'strong' ? 'frontier' as const : undefined;
-  let model = ask.model;
-  if (side && prefer[side] !== undefined && prefer[side] !== model) { model = prefer[side]!; why.push(`Preference ${preferFrom[side]}: the ${side} model is ${named(model)}.`); }
-  const blocked = (m: string) => !g.frontier && m === frontier;
-  if (blocked(model)) { model = efficient; why.push(`Guardrail ${g.from.frontier}: frontier models are off, so ${named(model)}, the efficient one.`); }
-  if (!modelAllowed(g, model) || blocked(model)) {
-    const tries = [...new Set([...(prefer.models ?? []), efficient, frontier])].filter((m) => !blocked(m));
-    const next = tries.find((m) => modelAllowed(g, m));
-    const lists = g.models.map((m) => `${who(m.layer, m.rule)} allows ${m.allow.join(', ')}`).join('; ');
-    if (next === undefined) return { ok: false, refused: `Routing policy allows no model for this job: ${lists}. Tried ${[model, ...tries].map(named).join(', ')}.`, fired: p.fired };
-    why.push(`Guardrails: ${named(model)} is not allowed (${lists}), so ${named(next)}.`); model = next;
-  }
+  const models = { efficient: prefer.efficient ?? ask.models.efficient, frontier: prefer.frontier ?? ask.models.frontier };
+  const state: StrategyState = {
+    asked: ask.model, models, ...(ask.itemModel ? { itemModel: ask.itemModel } : {}), ...(ask.choice ? { choice: ask.choice } : {}),
+    ...(ask.escalatedBy ? { escalatedBy: ask.escalatedBy } : {}), ...(ask.earlier ? { earlier: ask.earlier } : {}),
+  };
+  const pick = STRATEGIES[prefer.strategy ?? 'tiered'].choose(state);
+  if (prefer.strategy) why.push(`Strategy ${prefer.strategy} (${preferFrom.strategy}): ${pick.why}`);
+  else if (pick.side && prefer[pick.side] !== undefined && pick.model !== ask.model) why.push(`Preference ${preferFrom[pick.side]}: the ${pick.side} model is ${named(pick.model)}.`);
+  const kept = guarded(g, prefer, models, pick.model);
+  if (!kept.ok) return { ok: false, refused: kept.refused, fired: p.fired };
+  why.push(...kept.why);
+  const model = kept.model;
   const decision: PolicyDecision = { model, budget: { jobTokens: g.jobTokens, jobCostUsd: g.jobCostUsd }, why, fired: p.fired, versions: p.versions };
+  if (prefer.strategy) {
+    const s = STRATEGIES[prefer.strategy];
+    decision.strategy = { name: s.name, ...(pick.side ? { side: pick.side } : {}), ...(pick.escalated ? { escalated: true } : {}), needs: [...s.needs], applied: s.needs.includes('start'), why: pick.why };
+  }
+  const shadow = prefer.shadow;
+  if (shadow && shadowSampled(ask.sample, shadow.sample ?? SHADOW_SAMPLE_DEFAULT)) {
+    const other = STRATEGIES[shadow.strategy].choose(state), held = guarded(g, prefer, models, other.model);
+    const would = held.ok ? held.model : other.model;
+    decision.shadow = { strategy: shadow.strategy, model: would, ...(other.side ? { side: other.side } : {}), same: held.ok && would === model, ...(held.ok ? {} : { refused: true as const }),
+      why: held.ok ? [other.why, ...held.why].join(' ') : `${other.why} The guardrails refuse it: ${held.refused}` };
+  }
   if (prefer.effort) {
     const cap = Object.entries(g.maxEffort).filter(([m]) => glob(m, model)).map(([, e]) => e).sort((a, b) => EFFORT_RANK(a) - EFFORT_RANK(b))[0];
     const value = cap !== undefined && EFFORT_RANK(cap) < EFFORT_RANK(prefer.effort) ? cap : prefer.effort;
@@ -229,7 +277,8 @@ export const GUARDRAILS = z.strictObject({
   executors: z.array(text).max(50).optional(), models: z.array(model).max(100).optional(), frontier: z.boolean().optional(),
   fastMode: z.enum(FAST_MODES).optional(), maxEffort: z.record(model, z.enum(EFFORTS)).optional(), ...caps,
 });
-export const PREFERENCES = z.strictObject({ frontier: model.optional(), efficient: model.optional(), models: z.array(model).max(100).optional(), effort: z.enum(EFFORTS).optional(), speed: z.enum(SPEEDS).optional() });
+export const PREFERENCES = z.strictObject({ frontier: model.optional(), efficient: model.optional(), models: z.array(model).max(100).optional(), effort: z.enum(EFFORTS).optional(), speed: z.enum(SPEEDS).optional(),
+  strategy: z.enum(STRATEGY_NAMES).optional(), shadow: z.strictObject({ strategy: z.enum(STRATEGY_NAMES), sample: z.number().min(0).max(1).optional() }).optional() });
 const rule = z.strictObject({
   name: text, layer: z.enum(['org', 'project', 'user']), on: z.boolean().default(true),
   match: z.strictObject({ repo: text.optional(), label: text.optional() }).default({}), guard: GUARDRAILS.optional(), prefer: PREFERENCES.optional(),

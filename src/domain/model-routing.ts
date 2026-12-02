@@ -63,7 +63,7 @@ export interface ModelRoute extends Omit<WorkClass, 'repo'> {
   choice: ModelChoice;
   /** The model the job runs on; '': the agent's own default. */
   model: string;
-  /** The model rule that chose it; `label` (a job label), `escalated`, `grades` (tuned, part 3) or `default` (no rule matched). */
+  /** The model rule that chose it; `label` (a job label), `escalated`, `grades` (tuned, part 3), `strategy` (a routing policy's strategy, issue #3020) or `default` (no rule matched). */
   rule: string;
   why: string;
   budget: ModelBudget;
@@ -94,7 +94,7 @@ export const DEFAULT_MODEL_ROUTING: ModelRoutingSettings = {
 /** The labels that pick the choice over every rule. */
 export const MODEL_LABELS: Record<string, ModelChoice> = { 'hopper:model-cheap': 'cheap', 'hopper:model-strong': 'strong' };
 /** Rule names model routing writes itself: no model rule may take one. */
-const RESERVED = ['label', 'escalated', 'grades', 'default'];
+const RESERVED = ['label', 'escalated', 'grades', 'default', 'strategy'];
 
 /** The most a small item's text holds: characters, and list items (steps). */
 export const SMALL_WORK = { chars: 1500, steps: 6 } as const;
@@ -182,6 +182,15 @@ export function modelRouteOf(s: ModelRoutingSettings, w: WorkItem, executor: str
   const r = s.rules.find((x) => ruleMatches(x, c, w.labels));
   const ruled = r ? route(r.choice, r.name, `Rule ${r.name}: ${matchText(r)} goes to the ${r.choice} model.`) : route('strong', 'default', 'No model rule matched: the strong model.');
   return s.tune.on && graded ? tuned(s, ruled, graded(), w.repo) : ruled;
+}
+
+/**
+ * The route with the choice a routing policy's strategy took over it (issue #3020 part 3): that choice's model and budget,
+ * rule `strategy`; `escalatedAfter`: the earlier job whose failure moved the item to the strong model.
+ */
+export function routeAs(s: ModelRoutingSettings, route: ModelRoute, choice: ModelChoice, why: string, repo: string | undefined, escalatedAfter?: string): ModelRoute {
+  if (route.choice === choice) return route;
+  return { ...route, choice, model: s[choice].model, rule: 'strategy', why, budget: budgetOf(s, choice, repo), ...(escalatedAfter ? { escalated: { from: 'cheap' as const, jobId: escalatedAfter } } : {}) };
 }
 
 /** A person's caps on one job (part 2), over its route's and the user's: each 0 falls back to them. Kept on the job. */

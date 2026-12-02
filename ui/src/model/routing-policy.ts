@@ -23,7 +23,22 @@ function capsLine(b: PolicyDecision['budget']): string | undefined {
   return caps.length > 0 ? `Policy caps: ${caps.join(' and ')} per job` : undefined;
 }
 
-export interface DecisionLines { model: string; choices: string[]; why: string[]; caps?: string; fired: string; versions: string }
+export interface DecisionLines { model: string; choices: string[]; why: string[]; caps?: string; fired: string; versions: string; strategy?: string; shadow?: string }
+
+const POINT_WORDS: Record<string, string> = { start: 'the job\'s start', resume: 'a resume', turn: 'each turn' };
+
+/** The strategy a preference named (part 3): applied at the job's start, or advisory only and why. */
+function strategyLine(s: NonNullable<PolicyDecision['strategy']>): string {
+  const where = s.needs.map((p) => POINT_WORDS[p] ?? p).join(' or ');
+  return `Strategy ${s.name}: ${s.applied ? `applied at ${where}.` : `advisory only: this job takes no choice at ${where}.`} ${s.why}`;
+}
+
+/** A shadow run's choice next to the model that ran (part 3). */
+function shadowLine(s: NonNullable<PolicyDecision['shadow']>, ran: string): string {
+  const would = s.refused ? `${modelName(s.model)}, which the guardrails refuse.`
+    : s.same ? `would have started on ${modelName(s.model)} too.` : `would have started on ${modelName(s.model)}, not ${modelName(ran)}, which ran.`;
+  return `Shadow run ${s.strategy}: ${would} Changes nothing.`;
+}
 
 /** A job's policy decision as its job page says it. */
 export function decisionLines(d: PolicyDecision): DecisionLines {
@@ -33,6 +48,7 @@ export function decisionLines(d: PolicyDecision): DecisionLines {
     choices: [d.effort ? choiceLine('Effort', d.effort) : '', d.speed ? choiceLine('Speed', d.speed) : ''].filter(Boolean),
     why: d.why, ...(caps ? { caps } : {}), fired: firedLine(d.fired),
     versions: `Org record version ${d.versions.org} · user record version ${d.versions.user}`,
+    ...(d.strategy ? { strategy: strategyLine(d.strategy) } : {}), ...(d.shadow ? { shadow: shadowLine(d.shadow, d.model) } : {}),
   };
 }
 
@@ -99,5 +115,5 @@ export function dryRunLines(r: PolicyDryRun): string[] {
   if (!r.outcome) return [...route, 'No rule fires: the job starts as model routing chooses.'];
   if (!r.outcome.ok) return [...route, `Refused: ${r.outcome.refused}`, firedLine(r.outcome.fired)];
   const l = decisionLines(r.outcome.decision);
-  return [...route, l.model, ...l.why, ...l.choices, ...(l.caps ? [l.caps] : []), l.fired];
+  return [...route, l.model, ...l.why, ...(l.strategy ? [l.strategy] : []), ...l.choices, ...(l.caps ? [l.caps] : []), ...(l.shadow ? [l.shadow] : []), l.fired];
 }

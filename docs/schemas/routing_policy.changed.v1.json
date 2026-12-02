@@ -143,6 +143,36 @@
                       "standard",
                       "fast"
                     ]
+                  },
+                  "strategy": {
+                    "type": "string",
+                    "enum": [
+                      "fixed",
+                      "tiered",
+                      "escalation"
+                    ]
+                  },
+                  "shadow": {
+                    "type": "object",
+                    "properties": {
+                      "strategy": {
+                        "type": "string",
+                        "enum": [
+                          "fixed",
+                          "tiered",
+                          "escalation"
+                        ]
+                      },
+                      "sample": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    },
+                    "required": [
+                      "strategy"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "additionalProperties": false
@@ -391,6 +421,36 @@
                       "standard",
                       "fast"
                     ]
+                  },
+                  "strategy": {
+                    "type": "string",
+                    "enum": [
+                      "fixed",
+                      "tiered",
+                      "escalation"
+                    ]
+                  },
+                  "shadow": {
+                    "type": "object",
+                    "properties": {
+                      "strategy": {
+                        "type": "string",
+                        "enum": [
+                          "fixed",
+                          "tiered",
+                          "escalation"
+                        ]
+                      },
+                      "sample": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    },
+                    "required": [
+                      "strategy"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "additionalProperties": false
