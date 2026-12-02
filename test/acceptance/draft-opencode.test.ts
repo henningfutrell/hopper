@@ -21,8 +21,11 @@ const saved = { ...process.env };
 
 beforeAll(async () => {
   // Locked down, opencode offers the model no tools, so the conversation's requests are told apart by their system
-  // prompt: opencode's title calls have another one, which changes between releases (2.1.2 and 2.1.4 differ).
-  server = await startFakeModelServer([], { isTurn: (body) => String(body.instructions ?? '').includes('running in OpenCode') });
+  // prompt: opencode's title calls have another one, which changes between releases (2.1.2 and 2.1.4 differ). opencode
+  // 2.4 sends it as a developer message of the input, no longer as `instructions`.
+  const system = (body: Record<string, unknown>): string => [String(body.instructions ?? ''),
+    ...(Array.isArray(body.input) ? (body.input as Record<string, unknown>[]).filter((i) => i.role === 'developer' || i.role === 'system').map((i) => JSON.stringify(i.content)) : [])].join('\n');
+  server = await startFakeModelServer([], { isTurn: (body) => system(body).includes('running in OpenCode') });
   // The user's own config, in the test's HOME: the fake server as the provider, and every tool allowed.
   const config = JSON.parse(opencode.env(server.url).OPENCODE_CONFIG_CONTENT!) as Record<string, unknown>;
   const dir = join(process.env.XDG_CONFIG_HOME!, 'opencode');
