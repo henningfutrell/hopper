@@ -246,3 +246,6 @@ export const USER_RULES = z.array(rule).max(200).superRefine(unique).refine((rs)
 /** An override as an admin grants it; the hopper adds who and when. */
 export const OVERRIDE_BODY = z.strictObject({ name: text, user: text.optional(), repo: text.optional(), widen: GUARDRAILS, reason: text, expires: z.iso.datetime() })
   .refine((o) => (o.user === undefined) !== (o.repo === undefined), 'an override names a user or a repository, not both');
+
+/** GET /api/routing-policy/dry-run: the policy that holds, what model routing would choose, and the policy's outcome. */
+export interface PolicyDryRun { effective: EffectivePolicy; modelRoute?: import('./model-routing.ts').ModelRoute; outcome?: PolicyOutcome }

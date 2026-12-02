@@ -8,7 +8,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { modelRouteOf, modelRoutingOf } from '../../domain/model-routing.ts';
 import {
-  ORG_RULES, OVERRIDE_BODY, USER_RULES, effectivePolicy, policyChoice, rolledBack, savedPolicy, type EffectivePolicy, type PolicyOutcome, type RoutingPolicyRecord,
+  ORG_RULES, OVERRIDE_BODY, USER_RULES, effectivePolicy, policyChoice, rolledBack, savedPolicy, type PolicyDryRun, type RoutingPolicyRecord,
 } from '../../domain/routing-policy.ts';
 import type { Clock, InstanceEvents, InstanceSettingsRepository } from '../../domain/ports.ts';
 import { HttpError, parseWith } from '../errors.ts';
@@ -27,9 +27,6 @@ const dryRunQuery = z.strictObject({
   repo: z.string().optional(), labels: z.string().optional(), title: z.string().optional(), body: z.string().optional(),
   executor: z.string().optional(), model: z.string().optional(), kind: z.enum(['code', 'research', 'proposal', 'tend']).optional(),
 });
-
-/** GET /api/routing-policy/dry-run: the policy that holds, what model routing would choose, and the policy's outcome. */
-export interface PolicyDryRun { effective: EffectivePolicy; modelRoute?: ReturnType<typeof modelRouteOf>; outcome?: PolicyOutcome }
 
 const DRY = 'Read only: it changes nothing.';
 export const ROUTING_POLICY_OPERATIONS: Operation[] = [
