@@ -3,7 +3,7 @@
 // the period before and its run-rate forecast; the range's days stacked (GET /api/usage/tokens?by=day&split=…); the rows
 // of the group, which sort by any column and filter by their key; a row drills down to its jobs, each linked to its job
 // view and its Tokens panel; then the model mix, the unit cost, the oversized jobs and the cache shifts
-// (financials-parts.tsx). Export CSV or JSON reads the same query as a file. Every cost is the estimate at list price.
+// (financials-parts.tsx); part 3, each budget against its spend (financials-budgets.tsx). Export CSV or JSON reads the same query as a file. Every cost is the estimate at list price.
 // Counts only. Read only.
 import { ArrowDown, ArrowUp, Download, Landmark } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -19,6 +19,7 @@ import {
 import { jobHref } from '@/model/job';
 import { tokenCount, tokenDays, tokenLine, usd } from '@/model/token-ledger';
 import type { FinancialGroup, FinancialRangeKind, FinancialRow, FinancialsView, TokenRollupRow } from '@/model/wire';
+import { FinancialsBudgets } from './financials-budgets';
 import { FinancialsParts } from './financials-parts';
 
 const DAY = 86_400_000;
@@ -192,6 +193,7 @@ export function Financials() {
           </>
         )}
       </Panel>
+      {view && <FinancialsBudgets budgets={view.budgets ?? []} />}
       {view && view.total.tokens > 0 && <FinancialsParts view={view} />}
     </div>
   );

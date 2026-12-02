@@ -1,0 +1,26 @@
+// The Financials view's Budgets panel (issue #3022 part 3): each cap of the token budget that is on, against what it
+// counts now — a running job, today, this month, in all or per repository —, the reached ones marked, a month cap's
+// run-rate forecast on hover, a job's linked to its job view. The caps are set in Settings → Token budget.
+import { Gauge } from 'lucide-react';
+import { Panel } from '@/components/panel';
+import { budgetText, budgetTitle } from '@/model/financials';
+import { jobHref } from '@/model/job';
+import type { BudgetUse } from '@/model/wire';
+
+export function FinancialsBudgets({ budgets }: { budgets: readonly BudgetUse[] }) {
+  if (budgets.length === 0) return null;
+  const reached = budgets.filter((b) => b.reached).length;
+  return (
+    <Panel title="Budgets" icon={Gauge} count={reached || undefined} bodyClassName="grid gap-1 p-3 text-xs">
+      <p className="text-muted-foreground">
+        Each cap of the token budget, against what it counts now, whatever the range. A reached day or month cap holds the jobs it covers. Change the caps in
+        Settings, Token budget.
+      </p>
+      {budgets.map((b) => (
+        <div key={`${b.cap} ${b.key}`} data-slot="financials-budget" data-reached={b.reached} title={budgetTitle(b)} className={b.reached ? 'text-bad' : undefined}>
+          {b.window === 'job' ? <a href={jobHref(b.key)} className="hover:underline">{budgetText(b)}</a> : budgetText(b)}
+        </div>
+      ))}
+    </Panel>
+  );
+}

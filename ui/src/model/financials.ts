@@ -1,8 +1,8 @@
 // The financials' words (issue #3022 part 2, design.md "Financials"): the query of GET /api/usage/financials, the rows
 // sorted and filtered as the Financials view shows them, and the forecast and the unit cost with their inputs, so a person
-// can check them on hover. Pure.
+// can check them on hover; part 3, each budget against its spend. Pure.
 import { tokenCount } from './token-ledger.ts';
-import type { FinancialGroup, FinancialRangeKind, FinancialRow, Forecast, UnitCost } from './wire.ts';
+import type { BudgetUse, FinancialGroup, FinancialRangeKind, FinancialRow, Forecast, UnitCost } from './wire.ts';
 
 export const GROUPS = ['repo', 'model', 'tier', 'kind', 'account', 'machine', 'day', 'job'] as const satisfies readonly FinancialGroup[];
 export const GROUP_NAMES: Record<FinancialGroup, string> = {
@@ -66,3 +66,19 @@ export const spreadTitle = (u: UnitCost): string =>
 const SPLITS: readonly string[] = ['repo', 'model', 'account', 'machine'];
 /** What the chart of the range's days stacks by: the group, when the ledger can split by it, else the model. */
 export const chartSplit = (by: FinancialGroup): string => (SPLITS.includes(by) ? by : 'model');
+
+/** A budget against its spend (part 3): what it counts, used of its limit, its share, and whether it is reached. */
+export function budgetText(u: BudgetUse): string {
+  const who = u.window === 'job' ? (u.title ?? u.key) : u.key === 'all' ? 'All jobs' : u.key;
+  const when = u.window === 'job' ? 'this run' : u.window === 'day' ? `today (${u.period})` : `this month (${u.period})`;
+  const amount = (n: number) => (u.unit === 'USD' ? money(n) : tokenCount(n));
+  return `${who}, ${when}: ${amount(u.used)} of ${amount(u.limit)}${u.unit === 'tokens' ? ' tokens' : ''} (${percent(u.share)})${u.reached ? ', reached' : ''}`;
+}
+
+/** A month cap's forecast with its inputs, as its hover says it; undefined for a cap with no forecast. */
+export function budgetTitle(u: BudgetUse): string | undefined {
+  const f = u.forecast;
+  if (!f) return undefined;
+  const amount = (n: number) => (u.unit === 'USD' ? money(n) : `${tokenCount(n)} tokens`);
+  return `Run rate: ${amount(f.used)} used in ${f.elapsedDays.toFixed(1)} of ${f.days} days, so ${amount(f.forecastUsed)} by the end of the month.`;
+}

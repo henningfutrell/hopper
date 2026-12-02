@@ -2,7 +2,8 @@
 // (every token, as the ledger views count them) or in estimated cost; 0: no cap. A running job whose token ledger reaches
 // it is paused — parked, its agent session and work tree kept — and Needs you lists it. A person's pick up lets it go on:
 // the cap then counts again from what it had spent then (`budgetFrom`). Part 5, the day budgets: the most the user's jobs
-// may spend in one UTC day, in all or per repository; while one is reached, a waiting job it covers is held in admission. Pure.
+// may spend in one UTC day, in all or per repository; while one is reached, a waiting job it covers is held in admission.
+// Issue #3022 part 3, the month budgets: the same for one UTC calendar month. Pure.
 import { sumTokenUse, type TokenLedgerEntry, type TokenTotals } from './token-usage.ts';
 import type { UsageReading, UsageSourceState } from './usage.ts';
 
@@ -19,9 +20,19 @@ export interface TokenBudgetSettings {
   repoDayTokens: number;
   /** The most estimated cost the jobs of each repository may use in one UTC day, in US dollars; 0: no cap. */
   repoDayCostUsd: number;
+  /** The most tokens all the user's jobs may use in one UTC calendar month (issue #3022 part 3); 0: no cap. */
+  monthTokens: number;
+  /** The most estimated cost all the user's jobs may use in one UTC calendar month, in US dollars; 0: no cap. */
+  monthCostUsd: number;
+  /** The most tokens the jobs of each repository may use in one UTC calendar month; 0: no cap. */
+  repoMonthTokens: number;
+  /** The most estimated cost the jobs of each repository may use in one UTC calendar month, in US dollars; 0: no cap. */
+  repoMonthCostUsd: number;
 }
 
-export const DEFAULT_TOKEN_BUDGET: TokenBudgetSettings = { jobTokens: 0, jobCostUsd: 0, dayTokens: 0, dayCostUsd: 0, repoDayTokens: 0, repoDayCostUsd: 0 };
+export const DEFAULT_TOKEN_BUDGET: TokenBudgetSettings = {
+  jobTokens: 0, jobCostUsd: 0, dayTokens: 0, dayCostUsd: 0, repoDayTokens: 0, repoDayCostUsd: 0, monthTokens: 0, monthCostUsd: 0, repoMonthTokens: 0, repoMonthCostUsd: 0,
+};
 
 /** The highest cap a person may set. */
 export const MAX_BUDGET_TOKENS = 1e12;
@@ -68,16 +79,30 @@ export interface DaySpend { day: string; total: TokenSpend; repos: Record<string
 /** Whether a day cap is on: else no Decision reads the ledger for it. */
 export const dayBudgetOn = (s: TokenBudgetSettings): boolean => s.dayTokens > 0 || s.dayCostUsd > 0 || s.repoDayTokens > 0 || s.repoDayCostUsd > 0;
 
-/** The day's spend: the rows whose session's last counted message is on `day`, as the ledger's `day` group counts them. */
-export function daySpendOf(entries: readonly TokenLedgerEntry[], day: string, repoOf: (jobId: string) => string | undefined): DaySpend {
-  const mine = entries.filter((e) => (e.last ?? e.readAt).slice(0, 10) === day);
+/** The spend of the rows whose session's last counted message is in `period` (a UTC day or month), in all and per repository. */
+function periodSpendOf(entries: readonly TokenLedgerEntry[], period: string, repoOf: (jobId: string) => string | undefined): Omit<DaySpend, 'day'> {
+  const mine = entries.filter((e) => (e.last ?? e.readAt).startsWith(period));
   const byRepo = new Map<string, TokenLedgerEntry[]>();
   for (const e of mine) {
     const repo = repoOf(e.jobId);
     if (repo !== undefined) byRepo.set(repo, [...(byRepo.get(repo) ?? []), e]);
   }
-  return { day, total: spendOf(sumTokenUse(mine)), repos: Object.fromEntries([...byRepo].map(([r, es]) => [r, spendOf(sumTokenUse(es))])) };
+  return { total: spendOf(sumTokenUse(mine)), repos: Object.fromEntries([...byRepo].map(([r, es]) => [r, spendOf(sumTokenUse(es))])) };
 }
+
+/** The day's spend: the rows whose session's last counted message is on `day`, as the ledger's `day` group counts them. */
+export const daySpendOf = (entries: readonly TokenLedgerEntry[], day: string, repoOf: (jobId: string) => string | undefined): DaySpend =>
+  ({ day, ...periodSpendOf(entries, day, repoOf) });
+
+/** What the user's jobs spent in one UTC calendar month (`YYYY-MM`, issue #3022 part 3): in all, and per repository. */
+export interface MonthSpend { month: string; total: TokenSpend; repos: Record<string, TokenSpend> }
+
+/** The month's spend: the rows whose session's last counted message is in `month`. */
+export const monthSpendOf = (entries: readonly TokenLedgerEntry[], month: string, repoOf: (jobId: string) => string | undefined): MonthSpend =>
+  ({ month, ...periodSpendOf(entries, month, repoOf) });
+
+/** Whether a month cap is on: else no Decision reads the month's ledger. */
+export const monthBudgetOn = (s: TokenBudgetSettings): boolean => s.monthTokens > 0 || s.monthCostUsd > 0 || s.repoMonthTokens > 0 || s.repoMonthCostUsd > 0;
 
 /** Which cap of a pair the spend reached: its words, or undefined. */
 function capReached(spend: TokenSpend | undefined, tokens: number, cost: number): string | undefined {
@@ -98,6 +123,16 @@ export function dayBudgetHold(repo: string | undefined, spend: DaySpend, s: Toke
   if (day) return `Held by the token budget: the jobs used the day's ${day} on ${spend.day} (UTC). No job starts or goes on ${until}`;
   const own = repo === undefined ? undefined : capReached(spend.repos[repo], s.repoDayTokens, s.repoDayCostUsd);
   if (own) return `Held by the token budget: the jobs of ${repo} used its day's ${own} on ${spend.day} (UTC). No job of ${repo} starts or goes on ${until}`;
+  return undefined;
+}
+
+/** Why a waiting job of `repo` is held by a month budget, or undefined: as `dayBudgetHold`, for the UTC calendar month. */
+export function monthBudgetHold(repo: string | undefined, spend: MonthSpend, s: TokenBudgetSettings): string | undefined {
+  const until = 'until the next UTC month, or until an admin raises the budget.';
+  const month = capReached(spend.total, s.monthTokens, s.monthCostUsd);
+  if (month) return `Held by the token budget: the jobs used the month's ${month} in ${spend.month} (UTC). No job starts or goes on ${until}`;
+  const own = repo === undefined ? undefined : capReached(spend.repos[repo], s.repoMonthTokens, s.repoMonthCostUsd);
+  if (own) return `Held by the token budget: the jobs of ${repo} used its month's ${own} in ${spend.month} (UTC). No job of ${repo} starts or goes on ${until}`;
   return undefined;
 }
 
