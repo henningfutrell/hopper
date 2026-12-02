@@ -1,0 +1,49 @@
+// The usage alerts' events (issue #3023, design.md "Usage alerts"): an alert a rule raised or cleared, a person's
+// acknowledge or snooze of one, and an admin's change of the rules. Numbers only, never the text of a prompt. Part of
+// EVENT_SCHEMAS (schemas.ts), with their docs (docs.ts) and examples (examples.ts). The rule's schema is the route's too.
+import { z } from 'zod';
+import { USAGE_ALERT_KINDS, USAGE_ALERT_SEVERITIES } from '../domain/usage-alerts.ts';
+
+const strict = z.strictObject;
+
+/** One usage alert rule, as `POST /ui/api/usage-alerts/rules` takes it and `usage_alert.rules_changed` records it. */
+export const USAGE_ALERT_RULE = strict({
+  id: z.string(), kind: z.enum(USAGE_ALERT_KINDS), on: z.boolean(), severity: z.enum(USAGE_ALERT_SEVERITIES),
+  scope: z.discriminatedUnion('kind', [strict({ kind: z.literal('all') }), strict({ kind: z.literal('repo'), repo: z.string().regex(/^[^/\s]+\/[^/\s]+$/) })]),
+  thresholds: z.array(z.number().int().min(1).max(100)).max(10),
+  cooldownMinutes: z.number().int().min(0).max(10_080), dailyCap: z.number().int().min(1).max(1000),
+});
+const rules = strict({ rules: z.array(USAGE_ALERT_RULE) });
+const budget = z.enum(['jobTokens', 'jobCostUsd', 'dayTokens', 'dayCostUsd', 'repoDayTokens', 'repoDayCostUsd']);
+
+export const USAGE_ALERT_EVENT_SCHEMAS = {
+  'usage_alert.raised': strict({
+    alertId: z.string(), rule: z.string(), kind: z.enum(USAGE_ALERT_KINDS), severity: z.enum(USAGE_ALERT_SEVERITIES), budget, subject: z.string(),
+    period: z.string(), threshold: z.number(), used: z.number(), cap: z.number(), unit: z.enum(['tokens', 'USD']), repo: z.string().optional(), text: z.string(),
+  }),
+  'usage_alert.cleared': strict({ alertId: z.string(), rule: z.string(), subject: z.string(), why: z.enum(['superseded', 'under', 'off']) }),
+  'usage_alert.acknowledged': strict({ alertId: z.string(), by: z.string() }),
+  'usage_alert.snoozed': strict({ alertId: z.string(), until: z.string(), by: z.string() }),
+  'usage_alert.rules_changed': strict({ from: rules, to: rules, by: z.string() }),
+} as const;
+
+/** Their part of the event reference (docs.ts). */
+export const USAGE_ALERT_EVENT_DOCS = {
+  'usage_alert.raised': 'A usage alert rule raised an alert (issue #3023): for a budget rule, a share of a budget (`threshold`, in percent) the spend reached at a checkpoint — `used` of `cap` in `unit` —, before the budget pause or hold fires. `subject`: `job:<id>` (the event is on the job\'s timeline), `day` or `repo:<owner/name>`; `period`: the UTC day of a day budget. Raised once per cause: not again while it is open, nor within the rule\'s cool-down after it cleared, nor past the rule\'s daily cap. Webhooks and the outbound channels can take it.',
+  'usage_alert.cleared': 'A usage alert cleared (issue #3023): `superseded` — a higher share of the same budget took its place —, `under` — the spend is under every threshold again (a pick up, a raised cap, a new UTC day) —, or `off` — its rule is off or gone.',
+  'usage_alert.acknowledged': 'A person acknowledged a usage alert (issue #3023), from the UI, the API or `hopper usage alerts ack`. It stays open until it clears.',
+  'usage_alert.snoozed': 'A person snoozed a usage alert until `until` (issue #3023): the open list leaves it out until then.',
+  'usage_alert.rules_changed': 'An admin replaced the usage alert rules (issue #3023), from Settings, the API or `hopper usage alerts rules set`. Applies from the next checkpoint.',
+} as const;
+
+const ALERT = '7c1d9e2a-0000-4000-8000-000000003023';
+const RULE = { id: 'budget', kind: 'budget', on: true, severity: 'warning', scope: { kind: 'all' }, thresholds: [50, 80, 100], cooldownMinutes: 60, dailyCap: 20 } as const;
+
+/** Their examples (examples.ts). */
+export const USAGE_ALERT_EVENT_EXAMPLES = {
+  'usage_alert.raised': { alertId: ALERT, rule: 'budget', kind: 'budget', severity: 'warning', budget: 'jobTokens', subject: 'job:f3b1c2d4-0000-4000-8000-000000000001', period: '', threshold: 80, used: 812000, cap: 1000000, unit: 'tokens', repo: 'acme/app', text: 'The job reached 80% of its token budget: 812,000 of 1,000,000 tokens.' },
+  'usage_alert.cleared': { alertId: ALERT, rule: 'budget', subject: 'job:f3b1c2d4-0000-4000-8000-000000000001', why: 'superseded' },
+  'usage_alert.acknowledged': { alertId: ALERT, by: 'Pat' },
+  'usage_alert.snoozed': { alertId: ALERT, until: '2026-12-02T12:00:00.000Z', by: 'Pat' },
+  'usage_alert.rules_changed': { from: { rules: [RULE] }, to: { rules: [{ ...RULE, thresholds: [80, 100] }] }, by: 'Pat' },
+} as const;

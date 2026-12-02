@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "alertId": {
+      "type": "string"
+    },
+    "rule": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "budget"
+      ]
+    },
+    "severity": {
+      "type": "string",
+      "enum": [
+        "info",
+        "warning",
+        "critical"
+      ]
+    },
+    "budget": {
+      "type": "string",
+      "enum": [
+        "jobTokens",
+        "jobCostUsd",
+        "dayTokens",
+        "dayCostUsd",
+        "repoDayTokens",
+        "repoDayCostUsd"
+      ]
+    },
+    "subject": {
+      "type": "string"
+    },
+    "period": {
+      "type": "string"
+    },
+    "threshold": {
+      "type": "number"
+    },
+    "used": {
+      "type": "number"
+    },
+    "cap": {
+      "type": "number"
+    },
+    "unit": {
+      "type": "string",
+      "enum": [
+        "tokens",
+        "USD"
+      ]
+    },
+    "repo": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "alertId",
+    "rule",
+    "kind",
+    "severity",
+    "budget",
+    "subject",
+    "period",
+    "threshold",
+    "used",
+    "cap",
+    "unit",
+    "text"
+  ],
+  "additionalProperties": false
+}

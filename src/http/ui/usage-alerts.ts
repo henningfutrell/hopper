@@ -1,0 +1,77 @@
+// Usage alerts (issue #3023, design.md "Usage alerts"): GET /api/usage/alerts, the user's raised alerts — open, snoozed or
+// all —; a person's acknowledge or snooze of one (POST /ui/api/usage-alerts/:id, least role operator); and the rules, read
+// at GET /api/usage-alerts/rules and replaced whole by an admin (POST /ui/api/usage-alerts/rules). `hopper usage alerts`
+// calls them. Read at each checkpoint, so a change applies without a restart.
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import { USAGE_ALERT_STATES, usageAlertRulesProblem, usageAlertsOf, type UsageAlert, type UsageAlertSettings } from '../../domain/usage-alerts.ts';
+import { USAGE_ALERT_RULE } from '../../events/usage-alert-schemas.ts';
+import { HttpError, parseWith } from '../errors.ts';
+import type { Operation } from '../openapi-operation.ts';
+import { signedInOf, type TenantParts } from '../tenants.ts';
+import { personOf } from './sessions.ts';
+
+type Guard = { onRequest: (req: FastifyRequest, reply: FastifyReply) => Promise<unknown> };
+
+export const usageAlertsQuery = z.object({
+  state: z.enum(USAGE_ALERT_STATES).default('open').meta({ description: '`open` (default: open and not snoozed), `snoozed`, or `all`, cleared ones too' }),
+  rule: z.string().min(1).optional(),
+  job: z.string().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(200),
+});
+export const usageAlertRulesBody = z.strictObject({ rules: z.array(USAGE_ALERT_RULE) });
+export const usageAlertActBody = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('acknowledge') }),
+  z.strictObject({ action: z.literal('snooze'), minutes: z.number().int().min(1).max(10_080) }),
+]);
+
+export const USAGE_ALERT_OPERATIONS: Operation[] = [
+  { method: 'get', path: '/api/usage/alerts', tag: 'Machines and usage', summary: 'The usage alerts', description: 'Issue #3023: the alerts the usage alert rules raised, newest first, at most `limit` (default 200). Each: `rule`, `kind` (`budget`), `severity`, `budget` (a cap of the token budget), `subject` (`job:<id>`, `day`, `repo:<owner/name>`), `jobId`, `repo`, `period` (the UTC day of a day budget), `threshold` (percent), `used` of `cap` in `unit`, `text`, `raisedAt`, and when it cleared (`clearedAt`, `cleared`: `superseded`, `under`, `off`), was acknowledged (`acknowledgedAt`, `acknowledgedBy`) or is snoozed (`snoozedUntil`). Numbers only: never the text of a prompt. `hopper usage alerts` reads it.', query: usageAlertsQuery, returns: '`{ alerts: UsageAlert[] }`', errors: [400] },
+  { method: 'post', path: '/ui/api/usage-alerts/:id', tag: 'Machines and usage', summary: 'Acknowledge or snooze a usage alert', description: 'Issue #3023. `acknowledge`: marked, it stays open until it clears (`usage_alert.acknowledged`). `snooze` with `minutes` (1 to 10080): the open list leaves it out until then (`usage_alert.snoozed`). 404: no such alert.', role: 'operator', body: usageAlertActBody, returns: '`UsageAlert`', errors: [400, 404] },
+  { method: 'get', path: '/api/usage-alerts/rules', tag: 'Machines and usage', summary: 'The usage alert rules', description: 'Issue #3023: each rule — `id`, `kind` (`budget`: notify at shares of the token budget before the budget pause or hold fires), `on`, `severity` (`info`, `warning`, `critical`), `scope` (`all`, or `repo` with `repo`), `thresholds` (percent, default 50, 80 and 100), `cooldownMinutes` (default 60: a key that cleared is not raised again sooner), `dailyCap` (default 20 alerts a UTC day). Default: one `budget` rule, on.', returns: '`UsageAlertSettings`' },
+  { method: 'post', path: '/ui/api/usage-alerts/rules', tag: 'Machines and usage', summary: 'Replace the usage alert rules', description: 'Issue #3023: the whole list, at most 50 rules, each id once (`usage_alert.rules_changed`). An empty list turns every alert off. Applies from the next checkpoint; the open alerts of a rule turned off or taken away clear then.', role: 'admin', body: usageAlertRulesBody, returns: '`UsageAlertSettings`', errors: [400] },
+];
+
+export const usageAlertRulesView = (t: Pick<TenantParts, 'store'>): UsageAlertSettings => usageAlertsOf(t.store.settings.getUsageAlerts());
+
+export function registerUsageAlertRoutes(app: FastifyInstance, o: { operator: Guard; admin: Guard; tenant: (req: FastifyRequest) => TenantParts; clock: { now(): Date } }): void {
+  app.get('/api/usage/alerts', async (req): Promise<{ alerts: UsageAlert[] }> => {
+    const q = parseWith(usageAlertsQuery, req.query);
+    return { alerts: o.tenant(req).store.usageAlerts.list({ state: q.state, now: o.clock.now().toISOString(), limit: q.limit, ...(q.rule ? { rule: q.rule } : {}), ...(q.job ? { jobId: q.job } : {}) }) };
+  });
+  app.post('/ui/api/usage-alerts/:id', o.operator, async (req) => {
+    const s = signedInOf(req);
+    if (!s) throw new HttpError(401, 'sign in to act on a usage alert');
+    const { id } = req.params as { id: string };
+    const b = parseWith(usageAlertActBody, req.body);
+    const t = o.tenant(req), now = o.clock.now(), by = personOf(s);
+    return t.store.tx(() => {
+      if (!t.store.usageAlerts.get(id)) throw new HttpError(404, `no usage alert ${id}`);
+      if (b.action === 'acknowledge') {
+        const a = t.store.usageAlerts.update(id, { acknowledgedAt: now.toISOString(), acknowledgedBy: by })!;
+        t.store.events.append({ type: 'usage_alert.acknowledged', ...(a.subject.startsWith('job:') && a.jobId ? { jobId: a.jobId } : {}), data: { alertId: id, by } });
+        return a;
+      }
+      const until = new Date(now.getTime() + b.minutes * 60_000).toISOString();
+      const a = t.store.usageAlerts.update(id, { snoozedUntil: until })!;
+      t.store.events.append({ type: 'usage_alert.snoozed', ...(a.subject.startsWith('job:') && a.jobId ? { jobId: a.jobId } : {}), data: { alertId: id, until, by } });
+      return a;
+    });
+  });
+  app.get('/api/usage-alerts/rules', async (req) => usageAlertRulesView(o.tenant(req)));
+  app.post('/ui/api/usage-alerts/rules', o.admin, async (req) => {
+    const s = signedInOf(req);
+    if (!s) throw new HttpError(401, 'sign in to change the usage alert rules');
+    const to = parseWith(usageAlertRulesBody, req.body) as UsageAlertSettings;
+    const problem = usageAlertRulesProblem(to);
+    if (problem) throw new HttpError(400, problem);
+    const t = o.tenant(req);
+    t.store.tx(() => {
+      const from = usageAlertRulesView(t);
+      if (JSON.stringify(from) === JSON.stringify(to)) return;
+      t.store.settings.setUsageAlerts(to);
+      t.store.events.append({ type: 'usage_alert.rules_changed', data: { from, to, by: personOf(s) } });
+    });
+    return usageAlertRulesView(t);
+  });
+}
