@@ -4391,6 +4391,53 @@ Version 1 (`docs/schemas/routing_policy.changed.v1.json`). A routing policy reco
 }
 ```
 
+## `usage_pricing.settings_changed`
+
+Version 1 (`docs/schemas/usage_pricing.settings_changed.v1.json`). An admin changed the price book or the billing modes (issue #3021): the user's own prices (`prices`: each model's US dollars per million tokens from its `validFrom` day) and each account's billing (`accounts`: `mode` `subscription`, `usage-based` or `api-key`, and `seatFeeUsd`). `from` and `to`, each whole. `repriced`: each price added, changed or removed whose `validFrom` is before the day of the change, so spend already kept is priced again; absent: none was.
+
+| field | type | required |
+|---|---|---|
+| `from` | object | yes |
+| `to` | object | yes |
+| `repriced` | object[] | no |
+| `by` | string | yes |
+
+```json
+{
+  "from": {
+    "prices": [],
+    "accounts": []
+  },
+  "to": {
+    "prices": [
+      {
+        "model": "claude-opus-5-5",
+        "provider": "anthropic",
+        "validFrom": "2026-12-01",
+        "input": 3.5,
+        "output": 18,
+        "cacheRead": 0.18,
+        "cacheWrite5m": 4.375,
+        "cacheWrite1h": 7
+      }
+    ],
+    "accounts": [
+      {
+        "account": "seat@example.com",
+        "mode": "usage-based"
+      }
+    ]
+  },
+  "repriced": [
+    {
+      "model": "claude-opus-5-5",
+      "validFrom": "2026-12-01"
+    }
+  ],
+  "by": "admin"
+}
+```
+
 ## `preemption.settings_changed`
 
 Version 1 (`docs/schemas/preemption.settings_changed.v1.json`). An admin changed the preemption settings (issue #1525): whether a job of higher priority takes the lane of a running job of lower priority (`enabled`), and how many minutes a job runs before it may be preempted (`minRunMinutes`). `from` and `to`.

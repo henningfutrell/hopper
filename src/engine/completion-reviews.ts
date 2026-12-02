@@ -9,7 +9,7 @@
 // the job again with it (issue #2846 part 3), and the model review sweep (src/completion-reviews/) may review it after.
 import { completionReviewOf, completionReviewSettingsOf, shouldReview, type CompletionReview } from '../domain/completion-review.ts';
 import type { UserStore } from '../domain/store.ts';
-import { jobTokenView } from '../domain/token-usage.ts';
+import { jobTokenView } from '../domain/token-usage.ts'; import { bookOfStore } from './usage-pricing.ts';
 import { TERMINAL_STATUSES, type Job } from '../domain/types.ts';
 
 export const COMPLETION_REVIEWS_EVERY_MS = 60_000;
@@ -27,7 +27,7 @@ const jobsOf = (store: UserStore, job: Job): number => (job.source?.key ? Math.m
 /** The review of one ended job, from what the store keeps. */
 export function reviewJob(store: UserStore, job: Job, jobs: number, at: Date): CompletionReview {
   const events = store.events.recent(EVENTS, undefined, job.id).reverse().map((e) => ({ type: e.type, at: e.at, data: e.data }));
-  const view = jobTokenView(job.id, store.tokenLedger.list({ jobId: job.id }));
+  const view = jobTokenView(job.id, store.tokenLedger.list({ jobId: job.id }), bookOfStore(store));
   const causeId = store.failures.forJob(job.id)?.causeId;
   return completionReviewOf({
     job: { ...job, commits: job.checkpoint?.commits.length ?? 0 }, events, ...(view.sessions > 0 ? { tokens: view.total } : {}), jobs,

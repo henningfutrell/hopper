@@ -23,7 +23,7 @@ const amount = (s: string | undefined): number | undefined => {
   return Number(s);
 };
 
-function fileBody(file: string): unknown {
+export function fileBody(file: string): unknown {
   let text: string;
   try { text = readFileSync(file, 'utf8'); } catch (e) { throw new OperatorRefusal(`--file ${file}: ${(e as Error).message}`); }
   try { return JSON.parse(text); } catch (e) { throw new OperatorRefusal(`--file ${file}: not JSON (${(e as Error).message})`); }

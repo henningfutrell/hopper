@@ -10,7 +10,7 @@ import type { TokenTotals } from '../../src/domain/token-usage.ts';
 const T0 = Date.parse('2026-10-26T10:00:00.000Z');
 const at = (min: number): string => new Date(T0 + min * 60_000).toISOString();
 const ev = (min: number, type: string, data?: unknown): ReviewEvent => ({ type, at: at(min), ...(data !== undefined ? { data } : {}) });
-const totals = (o: Partial<TokenTotals>): TokenTotals => ({ turns: 10, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0, costKnown: true, ...o });
+const totals = (o: Partial<TokenTotals>): TokenTotals => ({ turns: 10, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0, costKnown: true, cost: { equivalentUsd: 0, billedUsd: 0, costKnown: true, unpricedTokens: 0 }, ...o });
 const input = (o: Partial<CompletionReviewInput> & { end?: number; status?: string } = {}): CompletionReviewInput => ({
   job: { id: 'j1', status: o.status ?? 'finished', createdAt: at(0), finishedAt: at(o.end ?? 60), updatedAt: at(o.end ?? 60), attempts: 1 },
   events: [], jobs: 1, at: at(70), ...o,

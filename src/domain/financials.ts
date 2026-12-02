@@ -2,9 +2,11 @@
 // model, model tier, job kind, account, machine, day or job over a range, against the period before; a run-rate forecast to
 // the range's end; the unit cost of a merged pull request with its spread; the model mix and the oversized jobs (a small job
 // on the strong tier, issue #2848, and what the cheap tier would have cost); the cache read ratio and its sharp drops. Every
-// cost is the ledger's estimate at list price (`estimatedCostUsd`). Counts and metadata only. Pure.
+// cost is the ledger's list-price equivalent, priced by the user's price book (issue #3021, `pricing`; absent: the shipped
+// prices). Counts and metadata only. Pure.
 import type { BudgetUse } from './financials-budgets.ts';
 import { estimatedCostUsd, sumTokenUse, type TokenLedgerEntry, type TokenTotals } from './token-usage.ts';
+import type { Pricing } from './price-book.ts';
 
 export const FINANCIAL_GROUPS = ['repo', 'model', 'tier', 'kind', 'account', 'machine', 'day', 'job'] as const;
 export type FinancialGroup = (typeof FINANCIAL_GROUPS)[number];
@@ -112,11 +114,11 @@ function grouped(entries: readonly TokenLedgerEntry[], by: FinancialGroup, facts
 }
 
 /** The range's rows per group, the costliest first, then by key, each against the same group in the period before. */
-export function financialRows(current: readonly TokenLedgerEntry[], previous: readonly TokenLedgerEntry[], by: FinancialGroup, facts: FactsOf, r: FinancialRange, now: Date): FinancialRow[] {
-  const total = sumTokenUse(current).costUsd;
+export function financialRows(current: readonly TokenLedgerEntry[], previous: readonly TokenLedgerEntry[], by: FinancialGroup, facts: FactsOf, r: FinancialRange, now: Date, pricing?: Pricing): FinancialRow[] {
+  const total = sumTokenUse(current, pricing).costUsd;
   const before = grouped(previous, by, facts);
   return [...grouped(current, by, facts)].map(([key, rows]): FinancialRow => {
-    const t = sumTokenUse(rows), p = sumTokenUse(before.get(key) ?? []);
+    const t = sumTokenUse(rows, pricing), p = sumTokenUse(before.get(key) ?? [], pricing);
     const ratio = cacheReadRatio(t), pRatio = cacheReadRatio(p);
     return {
       key, ...t, jobs: new Set(rows.map((e) => e.jobId)).size, tokens: tokensOf(t), share: total > 0 ? t.costUsd / total : 0,
@@ -162,11 +164,11 @@ export interface UnitCost extends Spread { key: string; meanTokens: number }
  * The unit cost of a merged pull request per group: each pull request's rows of that group summed, then spread over the
  * pull requests. `by` absent: one row, `all`, each pull request's whole cost.
  */
-export function unitCosts(merged: readonly MergedWork[], facts: FactsOf, by?: FinancialGroup): UnitCost[] {
+export function unitCosts(merged: readonly MergedWork[], facts: FactsOf, by?: FinancialGroup, pricing?: Pricing): UnitCost[] {
   const per = new Map<string, { costs: number[]; tokens: number }>();
   for (const pr of merged) {
     for (const [key, rows] of by ? grouped(pr.entries, by, facts) : new Map([['all', [...pr.entries]]])) {
-      const t = sumTokenUse(rows), g = per.get(key) ?? { costs: [], tokens: 0 };
+      const t = sumTokenUse(rows, pricing), g = per.get(key) ?? { costs: [], tokens: 0 };
       g.costs.push(t.costUsd); g.tokens += tokensOf(t);
       per.set(key, g);
     }
@@ -181,14 +183,14 @@ export function unitCosts(merged: readonly MergedWork[], facts: FactsOf, by?: Fi
  */
 export interface OversizedJob { jobId: string; title?: string; repo?: string; kind?: string; costUsd: number; tokens: number; cheapModel: string; cheapCostUsd?: number; savingUsd?: number }
 
-export function oversizedJobs(entries: readonly TokenLedgerEntry[], facts: FactsOf, cheapModel: string): OversizedJob[] {
+export function oversizedJobs(entries: readonly TokenLedgerEntry[], facts: FactsOf, cheapModel: string, pricing?: Pricing): OversizedJob[] {
   const model = modelOfAlias(cheapModel);
   const out: OversizedJob[] = [];
   for (const [jobId, rows] of grouped(entries, 'job', facts)) {
     const f = facts(jobId);
     if (f?.size !== 'small' || f.tier !== 'strong') continue;
-    const t = sumTokenUse(rows);
-    const cheap = rows.reduce<number | undefined>((sum, e) => { const c = estimatedCostUsd(model, e); return sum === undefined || c === undefined ? undefined : sum + c }, 0);
+    const t = sumTokenUse(rows, pricing);
+    const cheap = rows.reduce<number | undefined>((sum, e) => { const c = estimatedCostUsd(model, e, pricing, entryAt(e)); return sum === undefined || c === undefined ? undefined : sum + c }, 0);
     out.push({
       jobId, ...(f.title ? { title: f.title } : {}), ...(f.repo ? { repo: f.repo } : {}), ...(f.kind ? { kind: f.kind } : {}), costUsd: t.costUsd, tokens: tokensOf(t), cheapModel: model,
       ...(cheap !== undefined ? { cheapCostUsd: cheap, savingUsd: Math.max(0, t.costUsd - cheap) } : {}),
