@@ -55,6 +55,10 @@ describe('the token ledger of a print-mode Claude job', () => {
     await a.waitForStatus(job.id, 'finished');
     const tokens = await a.api<{ total: TokenTotals; sessions: number }>('GET', `/api/jobs/${job.id}/tokens`);
     expect(tokens.body).toMatchObject({ sessions: 1, total: { turns: 4, input: 6, output: 60, cacheRead: 600, cacheWrite: 40, costKnown: true } });
+    // Each turn is a usage event too (issue #3019), and they sum to the ledger.
+    const events = a.user().store.usageEvents.list({ jobId: job.id });
+    expect(events.map((e) => [e.harness, e.source, e.model, e.session])).toEqual([['claude-code', 'print', 'claude-opus-5-5', 'claude-session-1'], ['claude-code', 'print', 'claude-opus-5-5', 'claude-session-1']]);
+    expect(events.reduce((n, e) => n + e.input, 0)).toBe(6);
   });
 });
 

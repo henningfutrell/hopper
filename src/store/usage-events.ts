@@ -1,0 +1,86 @@
+// The usage events (issue #3019, tenant migration 112): one row per model call of a job's harness, counts and identifiers
+// only — no column holds text of a prompt or an answer. An event read again (the same job, session and id) is passed over,
+// so a session read at each checkpoint, or again on another machine, keeps each call once. The cost is NUMERIC: never rounded.
+import type { UsageEvent, UsageEventRepository } from '../domain/usage-events.ts';
+import type { StoreContext } from './context.ts';
+import type { Param, Row } from './db.ts';
+
+export const USAGE_EVENT_TABLE = `
+  CREATE TABLE usage_events (
+    job_id TEXT NOT NULL, session TEXT NOT NULL, id TEXT NOT NULL, at TEXT, read_at TEXT NOT NULL, harness TEXT NOT NULL, source TEXT NOT NULL,
+    provider TEXT, requested_model TEXT, model TEXT NOT NULL, effort TEXT, speed TEXT, turn TEXT, machine_id TEXT, account TEXT,
+    input BIGINT NOT NULL, output BIGINT NOT NULL, cache_read BIGINT NOT NULL, cache_write BIGINT NOT NULL, cache_write_1h BIGINT NOT NULL,
+    reasoning BIGINT NOT NULL, duration_ms BIGINT, status TEXT, retries INTEGER NOT NULL, tool_calls INTEGER NOT NULL, cost_usd NUMERIC,
+    PRIMARY KEY (job_id, session, id)
+  );
+  CREATE INDEX usage_events_at ON usage_events (COALESCE(at, read_at), id)`;
+
+/** Every column, in the order `add` writes them. */
+export const USAGE_EVENT_COLUMNS = ['job_id', 'session', 'id', 'at', 'read_at', 'harness', 'source', 'provider', 'requested_model', 'model', 'effort', 'speed', 'turn', 'machine_id', 'account',
+  'input', 'output', 'cache_read', 'cache_write', 'cache_write_1h', 'reasoning', 'duration_ms', 'status', 'retries', 'tool_calls', 'cost_usd'] as const;
+
+const values = (e: UsageEvent): Param[] => [e.jobId, e.session, e.id, e.at ?? null, e.readAt, e.harness, e.source, e.provider ?? null, e.requestedModel ?? null, e.model,
+  e.effort ?? null, e.speed ?? null, e.turn ?? null, e.machineId ?? null, e.account ?? null, e.input, e.output, e.cacheRead, e.cacheWrite, e.cacheWrite1h ?? 0, e.reasoning ?? 0,
+  e.durationMs ?? null, e.status ?? null, e.retries ?? 0, e.toolCalls ?? 0, e.costUsd ?? null];
+
+const opt = (k: string, v: unknown): Record<string, string> => (v !== null && v !== undefined ? { [k]: String(v) } : {});
+const pos = (k: string, v: unknown): Record<string, number> => (Number(v) ? { [k]: Number(v) } : {});
+
+function eventOf(r: Row): UsageEvent {
+  return {
+    jobId: String(r.job_id), session: String(r.session), id: String(r.id), readAt: String(r.read_at), harness: String(r.harness) as UsageEvent['harness'],
+    source: String(r.source) as UsageEvent['source'], model: String(r.model), ...opt('at', r.at), ...opt('provider', r.provider), ...opt('requestedModel', r.requested_model),
+    ...opt('effort', r.effort), ...opt('speed', r.speed), ...opt('turn', r.turn), ...opt('machineId', r.machine_id), ...opt('account', r.account),
+    input: Number(r.input), output: Number(r.output), cacheRead: Number(r.cache_read), cacheWrite: Number(r.cache_write), ...pos('cacheWrite1h', r.cache_write_1h),
+    ...pos('reasoning', r.reasoning), ...(r.duration_ms !== null ? { durationMs: Number(r.duration_ms) } : {}), ...(r.status !== null ? { status: String(r.status) as 'ok' | 'error' } : {}),
+    ...pos('retries', r.retries), ...pos('toolCalls', r.tool_calls), ...(r.cost_usd !== null ? { costUsd: Number(r.cost_usd) } : {}),
+  };
+}
+
+/** The most rows one page answers. */
+export const USAGE_EVENT_PAGE_MAX = 500;
+
+export function createUsageEventRepository(c: StoreContext): UsageEventRepository {
+  return {
+    add(events) {
+      if (events.length === 0) return 0;
+      return c.tx(() => {
+        // One read of the ids kept, then only the new events written: a long session's checkpoint writes only its new calls.
+        const kept = new Set<string>();
+        for (const [job = '', session = ''] of [...new Set(events.map((e) => `${e.jobId}\n${e.session}`))].map((k) => k.split('\n'))) {
+          for (const r of c.db.all('SELECT id FROM usage_events WHERE job_id = ? AND session = ?', job, session)) kept.add(`${job}\n${session}\n${String(r.id)}`);
+        }
+        let added = 0;
+        for (const e of events) {
+          const key = `${e.jobId}\n${e.session}\n${e.id}`;
+          if (kept.has(key)) continue;
+          kept.add(key);
+          c.db.run(`INSERT INTO usage_events (${USAGE_EVENT_COLUMNS.join(', ')}) VALUES (${USAGE_EVENT_COLUMNS.map(() => '?').join(', ')}) ON CONFLICT DO NOTHING`, ...values(e));
+          added++;
+        }
+        return added;
+      });
+    },
+    jobIds() {
+      return c.db.all('SELECT DISTINCT job_id FROM usage_events').map((r) => String(r.job_id));
+    },
+    list(q = {}) {
+      const where: string[] = [], args: Param[] = [];
+      const at = 'COALESCE(at, read_at)';
+      if (q.jobId !== undefined) { where.push('job_id = ?'); args.push(q.jobId); }
+      if (q.jobIds !== undefined) { if (q.jobIds.length === 0) return []; where.push(`job_id IN (${q.jobIds.map(() => '?').join(', ')})`); args.push(...q.jobIds); }
+      if (q.harness !== undefined) { where.push('harness = ?'); args.push(q.harness); }
+      if (q.model !== undefined) { where.push('model = ?'); args.push(q.model); }
+      if (q.since !== undefined) { where.push(`${at} >= ?`); args.push(q.since); }
+      if (q.until !== undefined) { where.push(`${at} < ?`); args.push(q.until); }
+      if (q.before !== undefined) {
+        const cut = q.before.lastIndexOf('|');
+        where.push(`(${at} < ? OR (${at} = ? AND id < ?))`);
+        args.push(q.before.slice(0, cut), q.before.slice(0, cut), q.before.slice(cut + 1));
+      }
+      const limit = Math.min(Math.max(1, q.limit ?? USAGE_EVENT_PAGE_MAX), USAGE_EVENT_PAGE_MAX);
+      const sql = `SELECT * FROM usage_events${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY ${at} DESC, id DESC LIMIT ${limit}`;
+      return c.db.all(sql, ...args).map(eventOf);
+    },
+  };
+}

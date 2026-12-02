@@ -1,0 +1,48 @@
+// The usage events' pure part (issue #3019): the calls a Claude print-mode answer and a session log give, the identifiers
+// an event may keep, and how an executor's jobs are metered.
+import { describe, expect, it } from 'vitest';
+import { printTurnTokenUse, sessionTokenUse } from '../../src/domain/token-usage.ts';
+import { ident, meteringOf, requestedModelOf, usageEvent, type UsageEvent } from '../../src/domain/usage-events.ts';
+
+const AT = { jobId: 'j1', session: 's1', harness: 'claude-code', source: 'log', readAt: '2026-12-02T10:00:00.000Z' } as const;
+const TEXT = 'Fix the shed door, my key is hunter2';
+
+describe('usage events', () => {
+  it('reads one call per model of a print-mode answer, its id the answer\'s own', () => {
+    const use = printTurnTokenUse({ uuid: 'u-1', session_id: 's1', duration_api_ms: 1200, num_turns: 3, result: TEXT,
+      modelUsage: { 'claude-opus-5-5': { inputTokens: 10, outputTokens: 20, cacheReadInputTokens: 30, cacheCreationInputTokens: 40 } } }, { first: '2026-12-02T09:00:00.000Z', last: '2026-12-02T09:01:00.000Z' });
+    expect(use?.calls).toEqual([{ id: 'u-1:claude-opus-5-5', turn: 'u-1', model: 'claude-opus-5-5', at: '2026-12-02T09:00:00.000Z', input: 10, output: 20, cacheRead: 30, cacheWrite: 40, status: 'ok', durationMs: 1200 }]);
+    expect(JSON.stringify(use)).not.toContain('hunter2');
+  });
+
+  it('counts a message\'s tool uses across the lines it streamed on, each once', () => {
+    const line = (content: object[]): string => JSON.stringify({ type: 'assistant', requestId: 'req_1', timestamp: '2026-12-02T09:00:00.000Z', message: { id: 'm1', model: 'claude-opus-5-5', content, usage: { input_tokens: 1, output_tokens: 2 } } });
+    const use = sessionTokenUse([line([{ type: 'tool_use', id: 't1', name: 'Read', input: {} }]), line([{ type: 'tool_use', id: 't2', name: 'Bash', input: { command: TEXT } }]), line([{ type: 'tool_use', id: 't1', name: 'Read', input: {} }])].join('\n'));
+    expect(use.calls).toEqual([{ id: 'req_1', model: 'claude-opus-5-5', at: '2026-12-02T09:00:00.000Z', input: 1, output: 2, cacheRead: 0, cacheWrite: 0, toolCalls: 2 }]);
+  });
+
+  it('keeps identifiers only: a value with text in it is dropped, and a call with no id or model is no event', () => {
+    expect(ident('claude-opus-5-5[1m]')).toBe('claude-opus-5-5[1m]');
+    expect(ident('req_011CV@x/y:z')).toBe('req_011CV@x/y:z');
+    expect(ident(TEXT)).toBeUndefined();
+    expect(ident('x'.repeat(201))).toBeUndefined();
+    const e = usageEvent({ id: 'r1', model: 'claude-opus-5-5', turn: TEXT, at: TEXT, input: 1, output: 0, cacheRead: 0, cacheWrite: 0 }, { ...AT, account: TEXT, requestedModel: TEXT });
+    expect(e).toEqual({ id: 'r1', model: 'claude-opus-5-5', input: 1, output: 0, cacheRead: 0, cacheWrite: 0, ...AT, costUsd: 4 / 1e6 } satisfies UsageEvent);
+    expect(usageEvent({ id: TEXT, model: 'claude-opus-5-5', input: 1, output: 0, cacheRead: 0, cacheWrite: 0 }, AT)).toBeUndefined();
+    // A model with no known price has no cost, not a cost of zero.
+    expect(usageEvent({ id: 'r2', model: 'gpt-9', input: 1, output: 0, cacheRead: 0, cacheWrite: 0 }, AT)).not.toHaveProperty('costUsd');
+  });
+
+  it('meters the Claude executors, and says why another is not', () => {
+    expect(meteringOf('herdr-claude')).toEqual({ metered: true, harness: 'claude-code', sources: ['log'] });
+    expect(meteringOf('claude')).toEqual({ metered: true, harness: 'claude-code', sources: ['print'] });
+    expect(meteringOf('codex')).toEqual({ metered: false, why: 'no harness adapter reads the codex executor yet' });
+    expect(meteringOf(undefined)).toEqual({ metered: false, why: 'its executor is not configured now' });
+  });
+
+  it('takes the model routing chose over the payload\'s', () => {
+    expect(requestedModelOf({ spec: { payload: { model: 'sonnet' } } })).toBe('sonnet');
+    expect(requestedModelOf({ spec: { modelRoute: { model: 'claude-opus-5-5' }, payload: { model: 'sonnet' } } })).toBe('claude-opus-5-5');
+    expect(requestedModelOf({ spec: { modelRoute: { model: '' }, payload: {} } })).toBeUndefined();
+  });
+});

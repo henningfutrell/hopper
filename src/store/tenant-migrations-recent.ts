@@ -43,6 +43,7 @@ import { GRADE_TABLES, ITEM_GRADE_TABLES } from './grades.ts'; import { COMPLETI
 import { MEMORY_ENTRY_TABLE } from './repo-memories.ts';
 import { WORK_PLAN_TABLES } from './work-plans.ts'; import { VAULT_SCOPE_GRANT_TABLE } from './vault-scope-grants.ts'; import { DAILY_USAGE_TABLE } from './daily-usage.ts';
 import { usageMeterOption } from './migration-usage-meter.ts';
+import { USAGE_EVENT_TABLE } from './usage-events.ts';
 
 export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 48: Job checkpoints (issue #921): each job's latest patch and agent session. A table only: the build before runs on it.
@@ -248,4 +249,7 @@ export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 111: The claude-plan option noLimits becomes meter (issue #2966): noLimits on is meter analytics, off is taken off. The
   // build before runs on it: it drops the option it does not know.
   usageMeterOption,
+  // 112: The usage events (issue #3019): one row per model call of a job's harness, counts and identifiers only. A table
+  // only: the build before runs on it, and never reads it.
+  USAGE_EVENT_TABLE,
 ];
