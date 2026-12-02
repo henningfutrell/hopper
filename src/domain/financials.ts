@@ -211,3 +211,11 @@ export function financialCsv(rows: readonly FinancialRow[]): string {
   const lines = rows.map((r) => FINANCIAL_CSV_COLUMNS.map((c) => cell(c === 'forecastUsd' ? r.forecast?.forecastUsd : r[c])).join(','));
   return `${[FINANCIAL_CSV_COLUMNS.join(','), ...lines].join('\n')}\n`;
 }
+
+/** The financials of a range as `GET /api/usage/financials` answers them; `jobs` only for a drill down (`key`). */
+export interface FinancialsView {
+  range: FinancialRange; by: string;
+  total: TokenTotals & { tokens: number; previousCostUsd: number; change?: number; forecast: Forecast };
+  rows: FinancialRow[]; tiers: FinancialRow[]; unitCost: { all?: UnitCost; rows: UnitCost[] }; oversized: OversizedJob[]; cacheShifts: CacheShift[];
+  jobs?: (TokenTotals & { jobId: string; title?: string; repo?: string; tokens: number })[];
+}

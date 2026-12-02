@@ -43,6 +43,7 @@ import { Grades } from '@/views/grades';
 import { Settings } from '@/views/settings';
 import { Sources } from '@/views/sources';
 import { Usage } from '@/views/usage';
+import { Financials } from '@/views/financials';
 import { Accounts } from '@/views/accounts';
 import { CriticalTracker } from './critical-tracker';
 import { Header } from './header';
@@ -64,7 +65,7 @@ const VIEW: Record<View, () => React.ReactNode> = {
   ask: AskHopper,
   activity: tabs('activity', { events: Events, decisions: Decisions }),
   machines: tabs('machines', { machines: Machines, accounts: Accounts, logins: Logins }),
-  usage: tabs('usage', { usage: Usage, resources: Resources }),
+  usage: tabs('usage', { usage: Usage, resources: Resources, financials: Financials }),
 };
 
 function Loading() {

@@ -1,0 +1,68 @@
+// The financials' words (issue #3022 part 2, design.md "Financials"): the query of GET /api/usage/financials, the rows
+// sorted and filtered as the Financials view shows them, and the forecast and the unit cost with their inputs, so a person
+// can check them on hover. Pure.
+import { tokenCount } from './token-ledger.ts';
+import type { FinancialGroup, FinancialRangeKind, FinancialRow, Forecast, UnitCost } from './wire.ts';
+
+export const GROUPS = ['repo', 'model', 'tier', 'kind', 'account', 'machine', 'day', 'job'] as const satisfies readonly FinancialGroup[];
+export const GROUP_NAMES: Record<FinancialGroup, string> = {
+  repo: 'Repository', model: 'Model', tier: 'Model tier', kind: 'Work kind', account: 'Account', machine: 'Machine', day: 'Day', job: 'Job',
+};
+export const RANGES = ['day', 'week', 'month', 'custom'] as const satisfies readonly FinancialRangeKind[];
+export const RANGE_NAMES: Record<FinancialRangeKind, string> = { day: 'Today', week: 'Last 7 days', month: 'This month', custom: 'Custom' };
+
+/** What the view asks for: a range (with its dates when custom), a group, a row's key to drill down, a format to export. */
+export interface FinancialsQuery { range: FinancialRangeKind; from?: string; to?: string; by: FinancialGroup; repo?: string; model?: string; key?: string; format?: 'csv' | 'json' }
+
+const ORDER = ['range', 'from', 'to', 'by', 'repo', 'model', 'key', 'format'] as const;
+
+/** The read of a query, its parameters in a fixed order, those not set left out. */
+export function financialsPath(q: Partial<Record<(typeof ORDER)[number], string | undefined>>): string {
+  const p = new URLSearchParams();
+  for (const k of ORDER) { const v = q[k]; if (v !== undefined && v !== '') p.set(k, v); }
+  return `/api/usage/financials?${p}`;
+}
+
+/** The columns a person sorts the rows by. */
+export const SORT_COLUMNS = ['key', 'jobs', 'tokens', 'costUsd', 'share', 'change', 'forecast', 'cacheReadRatio'] as const;
+export type SortColumn = (typeof SORT_COLUMNS)[number];
+export type SortDir = 'asc' | 'desc';
+
+const valueOf = (r: FinancialRow, c: SortColumn): number | string | undefined => (c === 'forecast' ? r.forecast?.forecastUsd : r[c]);
+
+/** The rows sorted by a column; a row with no value in it (no change, no forecast) last either way, then by key. */
+export function sortRows(rows: readonly FinancialRow[], by: SortColumn, dir: SortDir): FinancialRow[] {
+  const sign = dir === 'asc' ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    const x = valueOf(a, by), y = valueOf(b, by);
+    if (x === undefined || y === undefined) return x === y ? a.key.localeCompare(b.key) : x === undefined ? 1 : -1;
+    const c = typeof x === 'string' || typeof y === 'string' ? String(x).localeCompare(String(y)) : x - y;
+    return c * sign || a.key.localeCompare(b.key);
+  });
+}
+
+/** The rows whose key holds the text, case ignored; every row for no text. */
+export function filterRows(rows: readonly FinancialRow[], text: string): FinancialRow[] {
+  const t = text.trim().toLowerCase();
+  return t ? rows.filter((r) => r.key.toLowerCase().includes(t)) : [...rows];
+}
+
+export const money = (usd: number): string => `$${usd.toFixed(2)}`;
+export const percent = (n: number): string => `${Math.round(n * 100)}%`;
+
+/** The change against the period before: +12%, -5%, 0%, or new when the period before spent none. */
+export const changeText = (change: number | undefined): string =>
+  change === undefined ? 'new' : `${change > 0 ? '+' : ''}${Math.round(change * 100)}%`;
+
+/** The forecast's inputs, as its hover says them. */
+export const forecastTitle = (f: Forecast): string =>
+  `Run rate: ${money(f.spentUsd)} spent in ${f.elapsedDays.toFixed(1)} of ${f.days} days, so ${money(f.forecastUsd)} by the end of the range.`;
+
+/** The unit cost's inputs, as its hover says them. */
+export const spreadTitle = (u: UnitCost): string =>
+  `${u.count} merged pull request${u.count === 1 ? '' : 's'}: mean ${money(u.meanUsd)}, median ${money(u.medianUsd)}, worst decile ${money(u.worstDecileUsd)} (the 90th percentile), ${tokenCount(Math.round(u.meanTokens))} tokens on average.`;
+
+/** The groups the token ledger can split its days by (GET /api/usage/tokens `split`). */
+const SPLITS: readonly string[] = ['repo', 'model', 'account', 'machine'];
+/** What the chart of the range's days stacks by: the group, when the ledger can split by it, else the model. */
+export const chartSplit = (by: FinancialGroup): string => (SPLITS.includes(by) ? by : 'model');

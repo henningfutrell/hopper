@@ -21882,8 +21882,8 @@ answer count both turns in one session).
 ## Financials (issue #3022, 2026-12-02)
 
 Owner request: a page that answers who and what spends money, on which models, and whether it is worth it. Part 1 is the
-read, over the token ledger as it is ("The token ledger"); the view, the user and project groups, the price book and the
-billed cost come after the attribution issue (#3021).
+read, over the token ledger as it is ("The token ledger"); part 2 is the view. The user and project groups, the price book
+and the billed cost come after the attribution issue (#3021).
 
 - **What it reads.** The user's token ledger only (`job_token_use`): no new table, migration, setting or event. A user
   store holds one user's jobs, so a person reads only their own rows, in the API as in the CLI. Every cost is the ledger's
@@ -21909,6 +21909,16 @@ billed cost come after the attribution issue (#3021).
 - **Reads.** `GET /api/usage/financials` (`range`, `from`, `to`, `by`, `repo`, `model`; `key` adds `jobs`, the jobs of one
   row, the drill down; `format=csv` answers the rows as CSV, a cell a spreadsheet would run as a formula quoted as text) and
   `hopper usage financials` (`--csv` prints the CSV). Read only; counts and metadata only.
+- **The view** (part 2, `ui/src/views/financials.tsx`, `ui/src/model/financials.ts`). The Financials tab of Usage
+  (`#usage/financials`; `#financials` opens it). A tab, not a nav entry of its own: the sidebar holds 25 entries at most
+  ("Fits" above), and Usage is the one home of what the hopper's work uses. The range and group picked read
+  `GET /api/usage/financials`; the total shows its change against the period before and the forecast, its inputs on hover
+  (`title`). The range's days are stacked from `GET /api/usage/tokens?by=day&split=…`, by the group when the ledger splits
+  by it (`repo`, `model`, `account`, `machine`), else by model. The rows sort by any column (a row with no value last) and
+  filter by their key, in the browser; a row's key reads `key=` and lists its jobs, each linked to its job view and its
+  Tokens panel. Then the model mix, the unit cost (its spread on hover), the oversized jobs and the cache shifts. Export CSV
+  and Export JSON read the same query as a file. The Dashboard's **Financials** panel shows this month so far, its change
+  and forecast, and the three repositories that spent most, with a link to the view.
 
 ## Usage events (issue #3019, 2026-12-02)
 
