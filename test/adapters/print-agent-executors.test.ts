@@ -109,7 +109,8 @@ describe('the claude executor\'s token use', () => {
     const t = ctxFor({ prompt: 'Paint it', cwd: work });
     const before = new Date().toISOString();
     expect((await ex.run(t.ctx)).kind).toBe('question');
-    expect(t.tokens).toEqual([{ session: 'claude-session-1', use: { models: [{ model: 'claude-opus-5-5', turns: 2, input: 3, output: 30, cacheRead: 300, cacheWrite: 20 }], first: expect.any(String), last: expect.any(String) } }]);
+    expect(t.tokens).toEqual([{ session: 'claude-session-1', use: { models: [{ model: 'claude-opus-5-5', turns: 2, input: 3, output: 30, cacheRead: 300, cacheWrite: 20 }], first: expect.any(String), last: expect.any(String),
+      calls: [expect.objectContaining({ model: 'claude-opus-5-5', input: 3, output: 30, cacheRead: 300, cacheWrite: 20, status: 'ok' })] } }]);
     expect(t.tokens[0]!.use.first! >= before && t.tokens[0]!.use.last! >= t.tokens[0]!.use.first!).toBe(true);
   });
 
