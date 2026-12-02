@@ -32,7 +32,7 @@ export const PAGE_TABS = {
   ask: [{ id: 'direct-jobs', label: 'Run a job' }, { id: 'direct-queries', label: 'Ask a question' }],
   activity: [{ id: 'events', label: 'Events' }, { id: 'decisions', label: 'Decisions' }],
   machines: [{ id: 'machines', label: 'Machines' }, { id: 'accounts', label: 'Accounts' }, { id: 'logins', label: 'Logins' }],
-  usage: [{ id: 'usage', label: 'Usage' }, { id: 'resources', label: 'Resources' }],
+  usage: [{ id: 'usage', label: 'Usage' }, { id: 'resources', label: 'Resources' }, { id: 'financials', label: 'Financials' }],
 } as const satisfies Partial<Record<(typeof VIEWS)[number], readonly { id: string; label: string }[]>>;
 export type MergedPage = keyof typeof PAGE_TABS;
 export type Tab = (typeof PAGE_TABS)[MergedPage][number]['id'];
