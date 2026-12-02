@@ -33,7 +33,7 @@ async function boot(): Promise<TestApp> {
   cleanups.push(db.cleanup);
   const a = await startTestApp({
     dbPath: db.dbPath,
-    plugins: { executors: [{ name: 'test', plugin: 'test' }, { name: 'claude', plugin: 'claude', options: { bin: FAKE, args: [] } }], machines: [{ name: 'local', plugin: 'local', options: { lanes: 1, workTree: '~/print-work' } }] },
+    plugins: { executors: [{ name: 'test', plugin: 'test' }, ...(['claude', 'codex', 'omp'] as const).map((p) => ({ name: p, plugin: p, options: { bin: FAKE, args: [] } }))], machines: [{ name: 'local', plugin: 'local', options: { lanes: 1, workTree: '~/print-work' } }] },
     // No escalation level answers the question: a person does.
     seams: { levels: [] },
   });
@@ -87,6 +87,35 @@ describe('the budget of a print-mode Claude job', () => {
       expect(calls.at(-1)!.argv).not.toContain('--max-budget-usd');
     } finally {
       delete process.env.FAKE_AGENT_MODE;
+    }
+  });
+});
+
+// Issue #3019 part 2: the other print-mode CLIs say what each turn spent too, so a codex job and an omp job are metered,
+// each as its own harness: its calls are usage events that sum to its ledger rows. No sign-in or API key changes.
+describe('the usage events of a codex job and an omp job', () => {
+  it.each([
+    { kind: 'codex', model: 'gpt-5.5', provider: 'openai', session: 'thread-1', served: ['gpt-5.5'] },
+    { kind: 'omp', model: 'anthropic/claude-sonnet-4-5', provider: 'anthropic', session: 'omp-session-1', served: ['claude-sonnet-4-5'] },
+  ])('keeps each $kind call as a $kind event, summing to the ledger', async ({ kind, model, provider, session, served }) => {
+    const a = await boot();
+    process.env.FAKE_AGENT_KIND = kind;
+    process.env.FAKE_AGENT_REPLY = 'Painted it.\nHOPPER_DONE';
+    try {
+      const job = await a.pull({}, { executor: kind, prompt: 'Paint the shed', model, env: {} });
+      await a.waitForStatus(job.id, 'finished');
+      const rows = a.user().store.tokenLedger.list({ jobId: job.id });
+      const events = a.user().store.usageEvents.list({ jobId: job.id });
+      expect(rows.map((r) => [r.session, r.model])).toEqual(served.map((m) => [session, m]));
+      expect(events.length).toBeGreaterThan(0);
+      for (const e of events) expect(e).toMatchObject({ harness: kind, source: 'print', session, provider, requestedModel: model });
+      for (const e of events) expect(e).not.toHaveProperty('account');
+      const sum = (k: 'input' | 'output' | 'cacheRead' | 'cacheWrite') => events.reduce((n, e) => n + e[k], 0);
+      expect(rows.reduce((n, r) => n + r.input + r.output + r.cacheRead + r.cacheWrite, 0)).toBe(sum('input') + sum('output') + sum('cacheRead') + sum('cacheWrite'));
+      const usage = await a.api<{ metering: unknown; routing: { served: string[] } }>('GET', `/api/jobs/${job.id}/usage`);
+      expect(usage.body).toMatchObject({ metering: { metered: true, harness: kind, sources: ['print'] }, routing: { served } });
+    } finally {
+      process.env.FAKE_AGENT_KIND = 'claude';
     }
   });
 });
