@@ -1,6 +1,6 @@
 // The token budget (issue #2302, part 3, design.md "The token ledger"): the most one job may spend, in tokens or in
 // estimated cost, before it is paused; 0: no cap. Part 5: the most the jobs may spend in one UTC day, in all or per
-// repository, before a waiting job is held. An admin's; read at each checkpoint and each Decision, so a change applies
+// repository, before a waiting job is held; issue #3022 part 3, the same for a UTC calendar month. An admin's; read at each checkpoint and each Decision, so a change applies
 // without a restart. Read at GET /api/token-budget.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -14,14 +14,14 @@ type Guard = { onRequest: (req: FastifyRequest, reply: FastifyReply) => Promise<
 
 const tokens = z.number().int().min(0).max(MAX_BUDGET_TOKENS).optional();
 const cost = z.number().min(0).max(MAX_BUDGET_COST_USD).optional();
-const CAPS = ['jobTokens', 'jobCostUsd', 'dayTokens', 'dayCostUsd', 'repoDayTokens', 'repoDayCostUsd'] as const;
+const CAPS = ['jobTokens', 'jobCostUsd', 'dayTokens', 'dayCostUsd', 'repoDayTokens', 'repoDayCostUsd', 'monthTokens', 'monthCostUsd', 'repoMonthTokens', 'repoMonthCostUsd'] as const;
 
 /** Any of the caps; one left out keeps its value. */
-export const tokenBudgetBody = z.strictObject({ jobTokens: tokens, jobCostUsd: cost, dayTokens: tokens, dayCostUsd: cost, repoDayTokens: tokens, repoDayCostUsd: cost })
+export const tokenBudgetBody = z.strictObject({ jobTokens: tokens, jobCostUsd: cost, dayTokens: tokens, dayCostUsd: cost, repoDayTokens: tokens, repoDayCostUsd: cost, monthTokens: tokens, monthCostUsd: cost, repoMonthTokens: tokens, repoMonthCostUsd: cost })
   .refine((b) => CAPS.some((k) => b[k] !== undefined), { message: `name one of ${CAPS.join(', ')}` });
 
 export const TOKEN_BUDGET_OPERATIONS: Operation[] = [
-  { method: 'get', path: '/api/token-budget', tag: 'Machines and usage', summary: 'The token budget', description: 'Issue #2302: the most one job may spend before it is paused — `jobTokens` (every token: input, output, cache read and cache write) and `jobCostUsd` (the estimated cost); 0: no cap. Default: no cap. A running job whose token ledger reaches either cap at a checkpoint is parked, its work tree and agent session kept, and Needs you lists it (`budgetPaused` on the job). A person\'s pick up lets it go on: the cap then counts from what it had spent then (`budgetFrom`). Part 5, the day budgets: `dayTokens` and `dayCostUsd`, the most all the jobs may spend in one UTC day; `repoDayTokens` and `repoDayCostUsd`, the most the jobs of each repository may. A day is counted as the ledger\'s `day` group counts it (the UTC day of a session\'s last counted message). While one is reached, each waiting job it covers — new, or going on after a question or a pick up — is held with why (`holdReason`), until the next UTC day or a raise; a running job runs on.', returns: '`TokenBudgetSettings`' },
+  { method: 'get', path: '/api/token-budget', tag: 'Machines and usage', summary: 'The token budget', description: 'Issue #2302: the most one job may spend before it is paused — `jobTokens` (every token: input, output, cache read and cache write) and `jobCostUsd` (the estimated cost); 0: no cap. Default: no cap. A running job whose token ledger reaches either cap at a checkpoint is parked, its work tree and agent session kept, and Needs you lists it (`budgetPaused` on the job). A person\'s pick up lets it go on: the cap then counts from what it had spent then (`budgetFrom`). Part 5, the day budgets: `dayTokens` and `dayCostUsd`, the most all the jobs may spend in one UTC day; `repoDayTokens` and `repoDayCostUsd`, the most the jobs of each repository may. A day is counted as the ledger\'s `day` group counts it (the UTC day of a session\'s last counted message). While one is reached, each waiting job it covers — new, or going on after a question or a pick up — is held with why (`holdReason`), until the next UTC day or a raise; a running job runs on. Issue #3022 part 3, the month budgets: `monthTokens` and `monthCostUsd`, the most all the jobs may spend in one UTC calendar month; `repoMonthTokens` and `repoMonthCostUsd`, the most the jobs of each repository may; they hold a waiting job as the day budgets do, until the next UTC month or a raise.', returns: '`TokenBudgetSettings`' },
   { method: 'post', path: '/ui/api/token-budget', tag: 'Machines and usage', summary: 'Change the token budget', description: 'Any of the caps; one left out keeps its value (`token_budget.settings_changed`). 0 turns that cap off. Applies from the next checkpoint and the next Decision, without a restart.', role: 'admin', body: tokenBudgetBody, returns: '`TokenBudgetSettings`', errors: [400] },
 ];
 

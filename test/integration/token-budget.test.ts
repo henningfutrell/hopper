@@ -47,7 +47,7 @@ describe('the token budget', () => {
   it('is off by default; an admin changes it, and the change is an event', async () => {
     const a = await boot(createFakeHerdrClient({ session: 'jh-test', turns: [] }));
     const token = await a.login();
-    const off = { jobTokens: 0, jobCostUsd: 0, dayTokens: 0, dayCostUsd: 0, repoDayTokens: 0, repoDayCostUsd: 0 };
+    const off = { jobTokens: 0, jobCostUsd: 0, dayTokens: 0, dayCostUsd: 0, repoDayTokens: 0, repoDayCostUsd: 0, monthTokens: 0, monthCostUsd: 0, repoMonthTokens: 0, repoMonthCostUsd: 0 };
     expect((await a.api('GET', '/api/token-budget')).body).toEqual(off);
     const r = await setBudget(a, token, { jobCostUsd: 5 });
     expect(r.status).toBe(200);
@@ -124,7 +124,7 @@ describe('the day budgets', () => {
   it('the settings keep each day cap; a setting from before them reads them off', async () => {
     const a = await boot(createFakeHerdrClient({ session: 'jh-test', turns: [] }));
     const token = await a.login();
-    const off = { jobTokens: 0, jobCostUsd: 0, dayTokens: 0, dayCostUsd: 0, repoDayTokens: 0, repoDayCostUsd: 0 };
+    const off = { jobTokens: 0, jobCostUsd: 0, dayTokens: 0, dayCostUsd: 0, repoDayTokens: 0, repoDayCostUsd: 0, monthTokens: 0, monthCostUsd: 0, repoMonthTokens: 0, repoMonthCostUsd: 0 };
     expect((await a.api('GET', '/api/token-budget')).body).toEqual(off);
     const r = await setBudget(a, token, { dayTokens: 9, repoDayCostUsd: 1.5 });
     expect(r.body).toEqual({ ...off, dayTokens: 9, repoDayCostUsd: 1.5 });
@@ -155,5 +155,43 @@ describe('the day budgets', () => {
     expect((await a.waitForStatus(same.id, 'held', 5000)).holdReason).toMatch(/^Held by the token budget: the jobs of owner\/a used its day's token budget of 1,000 tokens on /);
     await setBudget(a, token, { repoDayTokens: 0 });
     await ran(a, same.id);
+  });
+});
+
+// Issue #3022 part 3: the month budgets. What the user's jobs spent this UTC month, in all or per repository, is read in
+// each Decision as the day's is; a waiting job is held while a month cap is reached. The financials show each cap on
+// against its spend.
+describe('the month budgets', () => {
+  const testItem = (repo: string) => ({ repo });
+  const ran = (a: TestApp, id: string) => a.waitForStatus(id, 'finished', 5000);
+  async function spent(a: TestApp): Promise<void> {
+    const job = await a.pull({ op: 'echo' }, testItem('owner/a'));
+    await ran(a, job.id);
+    const now = new Date().toISOString();
+    a.user().store.tokenLedger.put(job.id, 'session-1', { models: [{ model: 'claude-opus-5-5', turns: 1, input: 10, output: 100, cacheRead: 1000, cacheWrite: 500 }], first: now, last: now }, { readAt: now });
+  }
+
+  it('holds only the jobs of a repository whose month\'s budget is used, and the financials show it', async () => {
+    const a = await boot(createFakeHerdrClient({ session: 'jh-test', turns: [] }));
+    const token = await a.login();
+    await spent(a);
+    await setBudget(a, token, { repoMonthTokens: 1000, monthTokens: 1_000_000 });
+    const same = await a.pull({ op: 'echo' }, testItem('owner/a'));
+    const other = await a.pull({ op: 'echo' }, testItem('owner/b'));
+    await ran(a, other.id);
+    expect((await a.waitForStatus(same.id, 'held', 5000)).holdReason).toMatch(/^Held by the token budget: the jobs of owner\/a used its month's token budget of 1,000 tokens in \d{4}-\d{2} \(UTC\)\./);
+    const budgets = (await a.api<{ budgets: { cap: string; key: string; used: number; reached: boolean }[] }>('GET', '/api/usage/financials')).body.budgets;
+    expect(budgets.map((b) => [b.cap, b.key, b.used, b.reached])).toEqual([['repoMonthTokens', 'owner/a', 1610, true], ['monthTokens', 'all', 1610, false]]);
+    await setBudget(a, token, { repoMonthTokens: 0 });
+    await ran(a, same.id);
+  });
+
+  it('holds every waiting job once the month\'s cost budget is used', async () => {
+    const a = await boot(createFakeHerdrClient({ session: 'jh-test', turns: [] }));
+    const token = await a.login();
+    await spent(a);
+    await setBudget(a, token, { monthCostUsd: 0.000001 });
+    const job = await a.pull({ op: 'echo' }, testItem('owner/b'));
+    expect((await a.waitForStatus(job.id, 'held', 5000)).holdReason).toMatch(/^Held by the token budget: the jobs used the month's cost budget of \$0\.00 in /);
   });
 });

@@ -21883,7 +21883,8 @@ answer count both turns in one session).
 ## Financials (issue #3022, 2026-12-02)
 
 Owner request: a page that answers who and what spends money, on which models, and whether it is worth it. Part 1 is the
-read, over the token ledger as it is ("The token ledger"); part 2 is the view. The user and project groups, the price book
+read, over the token ledger as it is ("The token ledger"); part 2 is the view; part 3 the month budgets and the budget
+view. The user and project groups, the price book
 and the billed cost come after the attribution issue (#3021).
 
 - **What it reads.** The user's token ledger only (`job_token_use`): no new table, migration, setting or event. A user
@@ -21920,6 +21921,24 @@ and the billed cost come after the attribution issue (#3021).
   Tokens panel. Then the model mix, the unit cost (its spread on hover), the oversized jobs and the cache shifts. Export CSV
   and Export JSON read the same query as a file. The Dashboard's **Financials** panel shows this month so far, its change
   and forecast, and the three repositories that spent most, with a link to the view.
+- **Month budgets** (part 3), an input of admission as the day budgets are ("The token ledger", part 5).
+  `TokenBudgetSettings` also has `monthTokens` and `monthCostUsd` (the most all the user's jobs may spend in one UTC calendar
+  month) and `repoMonthTokens` and `repoMonthCostUsd` (the same cap for each repository), 0 for no cap, off by default; a
+  setting stored before them reads them off (`tokenBudgetOf`), so no record changes, and the token budget's event takes them
+  as optional fields of version 1. A month counts the rows whose session's last counted message is in it (`monthSpendOf`).
+  `budgetHeldOf` reads the ledger from the month's start only while a month cap is on, and holds a waiting job a reached cap
+  covers with why (`monthBudgetHold`), after the day caps; the hold ends on the next UTC month or a raise. "Per user" is the
+  user's own token budget: each user's store holds its own. "Per project" is per repository until the attribution issue
+  (#3021) names projects. Set in Settings → Token budget, `POST /ui/api/token-budget` and `hopper usage budget set
+  --month-tokens|--month-cost|--repo-month-tokens|--repo-month-cost`.
+- **The budget view** (part 3, `budgetUses`, `src/domain/financials-budgets.ts`, pure). `GET /api/usage/financials` answers
+  `budgets`: each cap of the user's token budget that is on, against what it counts now, whatever the query's range and
+  filters — each running job against the job caps (from `budgetFrom` when a person let it go on), today against the day caps,
+  this month against the month caps, in all and per repository with spend —, with its `share`, `reached`, and for a month cap
+  its run-rate `forecast` to the month's end, its inputs given. The job caps are the user's: a job's model route, job budget
+  or routing policy can set its own (`capsOf`), and the view does not show those. With every cap off it reads nothing. The
+  Financials view lists them in a **Budgets** panel, the reached ones marked, a month cap's forecast on hover, a job's linked
+  to its job view. The account day budgets (issue #2966) stay on Usage, with their usage source.
 
 ## Usage events (issue #3019, 2026-12-02)
 

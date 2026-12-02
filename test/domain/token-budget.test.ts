@@ -1,7 +1,7 @@
 // Issue #2302, part 3: the token budget. A job whose token use since its run began — or since a person let it go on past
 // its budget — reaches the user's per-job cap, in tokens or in estimated cost, is paused. Pure.
 import { describe, expect, it } from 'vitest';
-import { budgetReached, dayBudgetHold, daySpendOf, spendOf, tokenBudgetOf, DEFAULT_TOKEN_BUDGET, type TokenBudgetSettings } from '../../src/domain/token-budget.ts';
+import { budgetReached, dayBudgetHold, daySpendOf, monthBudgetHold, monthBudgetOn, monthSpendOf, spendOf, tokenBudgetOf, DEFAULT_TOKEN_BUDGET, type TokenBudgetSettings } from '../../src/domain/token-budget.ts';
 import type { TokenLedgerEntry, TokenTotals } from '../../src/domain/token-usage.ts';
 
 const totals = (o: Partial<TokenTotals>): TokenTotals => ({ turns: 1, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0, costKnown: true, ...o });
@@ -12,7 +12,7 @@ describe('the token budget (issue #2302, part 3)', () => {
   });
 
   it('is off by default: no cap is reached', () => {
-    expect(DEFAULT_TOKEN_BUDGET).toEqual({ jobTokens: 0, jobCostUsd: 0, dayTokens: 0, dayCostUsd: 0, repoDayTokens: 0, repoDayCostUsd: 0 });
+    expect(DEFAULT_TOKEN_BUDGET).toEqual({ jobTokens: 0, jobCostUsd: 0, dayTokens: 0, dayCostUsd: 0, repoDayTokens: 0, repoDayCostUsd: 0, monthTokens: 0, monthCostUsd: 0, repoMonthTokens: 0, repoMonthCostUsd: 0 });
     expect(budgetReached({ tokens: 1e12, costUsd: 1e6 }, undefined, DEFAULT_TOKEN_BUDGET)).toBeUndefined();
   });
 
@@ -87,5 +87,44 @@ describe('the day budgets (issue #2302, part 5)', () => {
     expect(dayBudgetHold('owner/new', spend, s)).toBeUndefined();
     expect(dayBudgetHold(undefined, spend, s)).toBeUndefined();
     expect(dayBudgetHold('owner/b', spend, { ...DEFAULT_TOKEN_BUDGET, repoDayCostUsd: 0.0015 })).toMatch(/^Held by the token budget: the jobs of owner\/b used its day's cost budget of /);
+  });
+});
+
+// Issue #3022 part 3: the month budgets. What the user's jobs spent in one UTC calendar month, in all and per repository;
+// a waiting job is held while a month cap is reached, as a day cap holds it.
+describe('the month budgets (issue #3022 part 3)', () => {
+  const spend = monthSpendOf([
+    entry('a', '2026-10-01T00:00:00.000Z', { output: 1000 }),
+    entry('b', '2026-10-31T23:59:59.000Z', { input: 400 }),
+    entry('a', '2026-09-30T23:59:59.000Z', { input: 1_000_000 }),
+    entry('b', '2026-11-01T00:00:00.000Z', { input: 1_000_000 }),
+  ], '2026-10', (id) => repos[id]);
+
+  it('sums the month\'s spend in all and per repository; other months do not count', () => {
+    expect(spend.month).toBe('2026-10');
+    expect(spend.total.tokens).toBe(1400);
+    expect(spend.repos['owner/a']!.tokens).toBe(1000);
+    expect(spend.repos['owner/b']!.tokens).toBe(400);
+  });
+
+  it('is on only with a month cap', () => {
+    expect(monthBudgetOn(DEFAULT_TOKEN_BUDGET)).toBe(false);
+    expect(monthBudgetOn({ ...DEFAULT_TOKEN_BUDGET, dayTokens: 5 })).toBe(false);
+    expect(monthBudgetOn({ ...DEFAULT_TOKEN_BUDGET, repoMonthCostUsd: 5 })).toBe(true);
+    expect(monthBudgetHold('owner/a', spend, { ...DEFAULT_TOKEN_BUDGET, dayTokens: 1 })).toBeUndefined();
+  });
+
+  it('holds every waiting job once the month\'s spend reaches the month cap, and says when it goes on', () => {
+    const why = 'Held by the token budget: the jobs used the month\'s token budget of 1,400 tokens in 2026-10 (UTC). No job starts or goes on until the next UTC month, or until an admin raises the budget.';
+    expect(monthBudgetHold('owner/b', spend, { ...DEFAULT_TOKEN_BUDGET, monthTokens: 1400 })).toBe(why);
+    expect(monthBudgetHold(undefined, spend, { ...DEFAULT_TOKEN_BUDGET, monthTokens: 1400 })).toBe(why);
+    expect(monthBudgetHold('owner/b', spend, { ...DEFAULT_TOKEN_BUDGET, monthTokens: 1401 })).toBeUndefined();
+  });
+
+  it('holds only the jobs of a repository whose month\'s spend reaches the repository cap', () => {
+    const s = { ...DEFAULT_TOKEN_BUDGET, repoMonthTokens: 1000 };
+    expect(monthBudgetHold('owner/a', spend, s)).toBe('Held by the token budget: the jobs of owner/a used its month\'s token budget of 1,000 tokens in 2026-10 (UTC). No job of owner/a starts or goes on until the next UTC month, or until an admin raises the budget.');
+    expect(monthBudgetHold('owner/b', spend, s)).toBeUndefined();
+    expect(monthBudgetHold(undefined, spend, s)).toBeUndefined();
   });
 });
