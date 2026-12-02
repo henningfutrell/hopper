@@ -1,0 +1,213 @@
+// The financials (issue #3022, design.md "Financials"): the token ledger (issue #2302) read as money — spend by repository,
+// model, model tier, job kind, account, machine, day or job over a range, against the period before; a run-rate forecast to
+// the range's end; the unit cost of a merged pull request with its spread; the model mix and the oversized jobs (a small job
+// on the strong tier, issue #2848, and what the cheap tier would have cost); the cache read ratio and its sharp drops. Every
+// cost is the ledger's estimate at list price (`estimatedCostUsd`). Counts and metadata only. Pure.
+import { estimatedCostUsd, sumTokenUse, type TokenLedgerEntry, type TokenTotals } from './token-usage.ts';
+
+export const FINANCIAL_GROUPS = ['repo', 'model', 'tier', 'kind', 'account', 'machine', 'day', 'job'] as const;
+export type FinancialGroup = (typeof FINANCIAL_GROUPS)[number];
+export const FINANCIAL_RANGES = ['day', 'week', 'month', 'custom'] as const;
+export type FinancialRangeKind = (typeof FINANCIAL_RANGES)[number];
+
+/** The thresholds of the financials. */
+export const FINANCIALS = {
+  /** A cache shift: the cache read ratio fell to at most this share of the period before's… */
+  cacheDropShare: 0.5,
+  /** …which was at least this ratio, over at least this many tokens in each period. */
+  cacheMinRatio: 0.2, cacheMinTokens: 1_000_000,
+  /** The most rows of a drill down, of the oversized jobs and of the top spenders. */
+  drillRows: 100, oversizedRows: 20,
+} as const;
+
+/** A model alias as an agent CLI takes it, as the price list names its newest model. */
+const ALIASES: Record<string, string> = { opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-4-5', fable: 'claude-fable-5-1' };
+export const modelOfAlias = (model: string): string => ALIASES[model] ?? model;
+
+/** A range of UTC time, `from` inclusive, `to` exclusive, and the period before it. `days`: its length. */
+export interface FinancialRange { range: FinancialRangeKind; from: string; to: string; days: number; previous: { from: string; to: string; days: number } }
+
+const DAY_MS = 86_400_000;
+const midnight = (d: Date): number => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+const iso = (ms: number): string => new Date(ms).toISOString();
+const dateMs = (s: string): number => Date.parse(`${s}T00:00:00.000Z`);
+
+/**
+ * The range a request names, at `now`. `day`: today (UTC); `week`: the last 7 UTC days, today in them; `month` (the
+ * default): this calendar month, so far, against the whole month before; `custom`: from `from` to `to`, both UTC dates and
+ * both in it, against as many days before it. Undefined for a custom range with no dates or `to` before `from`.
+ */
+export function financialRange(range: FinancialRangeKind, now: Date, custom?: { from?: string | undefined; to?: string | undefined }): FinancialRange | undefined {
+  const today = midnight(now);
+  const span = (from: number, to: number, pFrom: number): FinancialRange => ({
+    range, from: iso(from), to: iso(to), days: Math.round((to - from) / DAY_MS), previous: { from: iso(pFrom), to: iso(from), days: Math.round((from - pFrom) / DAY_MS) },
+  });
+  switch (range) {
+    case 'day': return span(today, today + DAY_MS, today - DAY_MS);
+    case 'week': return span(today - 6 * DAY_MS, today + DAY_MS, today - 13 * DAY_MS);
+    case 'month': {
+      const y = now.getUTCFullYear(), m = now.getUTCMonth();
+      return span(Date.UTC(y, m, 1), Date.UTC(y, m + 1, 1), Date.UTC(y, m - 1, 1));
+    }
+    case 'custom': {
+      if (!custom?.from || !custom.to) return undefined;
+      const from = dateMs(custom.from), to = dateMs(custom.to) + DAY_MS;
+      if (!(to > from)) return undefined;
+      return span(from, to, from - (to - from));
+    }
+  }
+}
+
+/** When a ledger row counts: its session's last counted message, as the ledger's `day` group counts it. */
+export const entryAt = (e: TokenLedgerEntry): string => e.last ?? e.readAt;
+export const inRange = (e: TokenLedgerEntry, r: { from: string; to: string }): boolean => entryAt(e) >= r.from && entryAt(e) < r.to;
+
+/** What the financials need to know of a job: its repository, its work kind, size and model tier (issue #2848), its title. */
+export interface FinancialJobFacts { repo?: string | undefined; kind?: string | undefined; size?: string | undefined; tier?: string | undefined; title?: string | undefined }
+export type FactsOf = (jobId: string) => FinancialJobFacts | undefined;
+
+const NONE = '(none)';
+
+export function groupKey(e: TokenLedgerEntry, by: FinancialGroup, facts: FactsOf): string {
+  switch (by) {
+    case 'repo': return facts(e.jobId)?.repo ?? NONE;
+    case 'model': return e.model;
+    case 'tier': return facts(e.jobId)?.tier ?? NONE;
+    case 'kind': return facts(e.jobId)?.kind ?? NONE;
+    case 'account': return e.account ?? NONE;
+    case 'machine': return e.machineId ?? NONE;
+    case 'day': return entryAt(e).slice(0, 10);
+    case 'job': return e.jobId;
+  }
+}
+
+/** Every token: input, output, cache read and cache write. */
+export const tokensOf = (t: TokenTotals): number => t.input + t.output + t.cacheRead + t.cacheWrite;
+/** What share of the input the cache answered: cache read over input, cache read and cache write; undefined with none. */
+export const cacheReadRatio = (t: TokenTotals): number | undefined => { const all = t.input + t.cacheRead + t.cacheWrite; return all > 0 ? t.cacheRead / all : undefined };
+
+/** A run-rate forecast: the spend so far, over the days gone of the range, times the range's days. Its inputs, to check it. */
+export interface Forecast { method: 'run_rate'; spentUsd: number; elapsedDays: number; days: number; forecastUsd: number }
+
+export function runRate(spentUsd: number, r: FinancialRange, now: Date): Forecast {
+  const elapsedDays = Math.min(r.days, Math.max((now.getTime() - Date.parse(r.from)) / DAY_MS, 1 / 24));
+  return { method: 'run_rate', spentUsd, elapsedDays, days: r.days, forecastUsd: elapsedDays > 0 ? (spentUsd / elapsedDays) * r.days : spentUsd };
+}
+
+/**
+ * One group of the financials: the range's totals and jobs, every token (`tokens`), its share of the range's cost, the
+ * period before's cost and tokens, `change` (cost over the period before's, less 1; absent when that was none), its
+ * cache read ratio and the period before's, and its forecast (not for `day` or `job`).
+ */
+export interface FinancialRow extends TokenTotals {
+  key: string; jobs: number; tokens: number; share: number; previousCostUsd: number; previousTokens: number; change?: number;
+  cacheReadRatio?: number; previousCacheReadRatio?: number; forecast?: Forecast;
+}
+
+function grouped(entries: readonly TokenLedgerEntry[], by: FinancialGroup, facts: FactsOf): Map<string, TokenLedgerEntry[]> {
+  const out = new Map<string, TokenLedgerEntry[]>();
+  for (const e of entries) { const k = groupKey(e, by, facts); out.set(k, [...(out.get(k) ?? []), e]) }
+  return out;
+}
+
+/** The range's rows per group, the costliest first, then by key, each against the same group in the period before. */
+export function financialRows(current: readonly TokenLedgerEntry[], previous: readonly TokenLedgerEntry[], by: FinancialGroup, facts: FactsOf, r: FinancialRange, now: Date): FinancialRow[] {
+  const total = sumTokenUse(current).costUsd;
+  const before = grouped(previous, by, facts);
+  return [...grouped(current, by, facts)].map(([key, rows]): FinancialRow => {
+    const t = sumTokenUse(rows), p = sumTokenUse(before.get(key) ?? []);
+    const ratio = cacheReadRatio(t), pRatio = cacheReadRatio(p);
+    return {
+      key, ...t, jobs: new Set(rows.map((e) => e.jobId)).size, tokens: tokensOf(t), share: total > 0 ? t.costUsd / total : 0,
+      previousCostUsd: p.costUsd, previousTokens: tokensOf(p), ...(p.costUsd > 0 ? { change: t.costUsd / p.costUsd - 1 } : {}),
+      ...(ratio !== undefined ? { cacheReadRatio: ratio } : {}), ...(pRatio !== undefined ? { previousCacheReadRatio: pRatio } : {}),
+      ...(by !== 'day' && by !== 'job' ? { forecast: runRate(t.costUsd, r, now) } : {}),
+    };
+  }).sort((a, b) => b.costUsd - a.costUsd || a.key.localeCompare(b.key));
+}
+
+/** A group whose cache read ratio fell sharply against the period before (`FINANCIALS`), with why. */
+export interface CacheShift { key: string; cacheReadRatio: number; previousCacheReadRatio: number; why: string }
+
+const pct = (n: number): string => `${Math.round(n * 100)}%`;
+
+export function cacheShifts(rows: readonly FinancialRow[]): CacheShift[] {
+  return rows.flatMap((r) => {
+    const now = r.cacheReadRatio, was = r.previousCacheReadRatio;
+    if (now === undefined || was === undefined || was < FINANCIALS.cacheMinRatio || now > was * FINANCIALS.cacheDropShare) return [];
+    if (r.tokens < FINANCIALS.cacheMinTokens || r.previousTokens < FINANCIALS.cacheMinTokens) return [];
+    return [{ key: r.key, cacheReadRatio: now, previousCacheReadRatio: was, why: `The cache answered ${pct(now)} of the input, against ${pct(was)} in the period before.` }];
+  });
+}
+
+/** The spread of a set of costs: how many, their mean, median and worst decile (the 90th percentile, nearest rank). */
+export interface Spread { count: number; meanUsd: number; medianUsd: number; worstDecileUsd: number }
+
+export function spreadOf(costs: readonly number[]): Spread | undefined {
+  if (costs.length === 0) return undefined;
+  const s = [...costs].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  const median = s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
+  return { count: s.length, meanUsd: s.reduce((a, b) => a + b, 0) / s.length, medianUsd: median, worstDecileUsd: s[Math.max(0, Math.ceil(s.length * 0.9) - 1)]! };
+}
+
+/** A pull request merged in the range, and every ledger row of the jobs that worked on it: its cost is all of their work. */
+export interface MergedWork { pullRequest: string; entries: readonly TokenLedgerEntry[] }
+
+/** The unit cost of one group: the merged pull requests it took part in, their mean tokens and the spread of their cost. */
+export interface UnitCost extends Spread { key: string; meanTokens: number }
+
+/**
+ * The unit cost of a merged pull request per group: each pull request's rows of that group summed, then spread over the
+ * pull requests. `by` absent: one row, `all`, each pull request's whole cost.
+ */
+export function unitCosts(merged: readonly MergedWork[], facts: FactsOf, by?: FinancialGroup): UnitCost[] {
+  const per = new Map<string, { costs: number[]; tokens: number }>();
+  for (const pr of merged) {
+    for (const [key, rows] of by ? grouped(pr.entries, by, facts) : new Map([['all', [...pr.entries]]])) {
+      const t = sumTokenUse(rows), g = per.get(key) ?? { costs: [], tokens: 0 };
+      g.costs.push(t.costUsd); g.tokens += tokensOf(t);
+      per.set(key, g);
+    }
+  }
+  return [...per].flatMap(([key, g]) => { const s = spreadOf(g.costs); return s ? [{ key, ...s, meanTokens: g.tokens / g.costs.length }] : [] })
+    .sort((a, b) => b.meanUsd - a.meanUsd || a.key.localeCompare(b.key));
+}
+
+/**
+ * A small job that ran on the strong tier (issue #2848): its cost, what the cheap tier's model would have cost for the
+ * same tokens at list price, and the saving; `cheapCostUsd` absent when that model has no known price.
+ */
+export interface OversizedJob { jobId: string; title?: string; repo?: string; kind?: string; costUsd: number; tokens: number; cheapModel: string; cheapCostUsd?: number; savingUsd?: number }
+
+export function oversizedJobs(entries: readonly TokenLedgerEntry[], facts: FactsOf, cheapModel: string): OversizedJob[] {
+  const model = modelOfAlias(cheapModel);
+  const out: OversizedJob[] = [];
+  for (const [jobId, rows] of grouped(entries, 'job', facts)) {
+    const f = facts(jobId);
+    if (f?.size !== 'small' || f.tier !== 'strong') continue;
+    const t = sumTokenUse(rows);
+    const cheap = rows.reduce<number | undefined>((sum, e) => { const c = estimatedCostUsd(model, e); return sum === undefined || c === undefined ? undefined : sum + c }, 0);
+    out.push({
+      jobId, ...(f.title ? { title: f.title } : {}), ...(f.repo ? { repo: f.repo } : {}), ...(f.kind ? { kind: f.kind } : {}), costUsd: t.costUsd, tokens: tokensOf(t), cheapModel: model,
+      ...(cheap !== undefined ? { cheapCostUsd: cheap, savingUsd: Math.max(0, t.costUsd - cheap) } : {}),
+    });
+  }
+  return out.sort((a, b) => (b.savingUsd ?? 0) - (a.savingUsd ?? 0) || b.costUsd - a.costUsd).slice(0, FINANCIALS.oversizedRows);
+}
+
+/** The columns of the CSV export of a view's rows, in order. */
+export const FINANCIAL_CSV_COLUMNS = ['key', 'jobs', 'tokens', 'input', 'output', 'cacheRead', 'cacheWrite', 'costUsd', 'costKnown', 'share', 'previousCostUsd', 'change', 'forecastUsd', 'cacheReadRatio'] as const;
+
+const cell = (v: unknown): string => {
+  const s = v === undefined ? '' : String(v);
+  // A cell a spreadsheet would read as a formula is quoted as text.
+  const safe = /^[=+\-@\t\r]/.test(s) && !/^-?\d/.test(s) ? `'${s}` : s;
+  return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+};
+
+/** A view's rows as CSV, one line per row, with a header line. */
+export function financialCsv(rows: readonly FinancialRow[]): string {
+  const lines = rows.map((r) => FINANCIAL_CSV_COLUMNS.map((c) => cell(c === 'forecastUsd' ? r.forecast?.forecastUsd : r[c])).join(','));
+  return `${[FINANCIAL_CSV_COLUMNS.join(','), ...lines].join('\n')}\n`;
+}

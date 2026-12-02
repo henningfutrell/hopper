@@ -1,0 +1,92 @@
+// The financials' read (issue #3022 part 1, design.md "Financials"): GET /api/usage/financials, the request's user's token
+// ledger read as money over a range — rows per group against the period before, the run-rate forecast, the unit cost of a
+// merged pull request, the model mix, the oversized jobs, the cache shifts — as JSON or CSV, and with `key` the jobs of one
+// row. A user store holds one user's jobs only, so a person reads only their own rows. Counts and metadata only. Read only.
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import {
+  cacheShifts, FINANCIAL_GROUPS, FINANCIAL_RANGES, financialCsv, financialRange, financialRows, FINANCIALS, groupKey, inRange, oversizedJobs, runRate, tokensOf, unitCosts,
+  type CacheShift, type FinancialJobFacts, type FinancialRange, type FinancialRow, type Forecast, type MergedWork, type OversizedJob, type UnitCost,
+} from '../domain/financials.ts';
+import { modelRoutingOf } from '../domain/model-routing.ts';
+import type { Clock } from '../domain/ports.ts';
+import { sumTokenUse, type TokenLedgerEntry, type TokenTotals } from '../domain/token-usage.ts';
+import { HttpError, parseWith } from './errors.ts';
+import type { Operation } from './openapi-operation.ts';
+import type { TenantParts } from './tenants.ts';
+
+export const financialsQuery = z.object({
+  range: z.enum(FINANCIAL_RANGES).default('month'),
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+  by: z.enum(FINANCIAL_GROUPS).default('repo'),
+  repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/).optional(),
+  model: z.string().min(1).max(200).optional(),
+  key: z.string().min(1).max(500).optional(),
+  format: z.enum(['json', 'csv']).default('json'),
+}).refine((q) => (q.range === 'custom') === (q.from !== undefined && q.to !== undefined) && (q.range === 'custom' || (q.from === undefined && q.to === undefined)), { message: 'a custom range needs from and to, and only a custom range takes them' });
+
+export const FINANCIALS_OPERATIONS: Operation[] = [
+  { method: 'get', path: '/api/usage/financials', tag: 'Machines and usage', summary: 'The financials: spend by repository, model, tier, job kind, account, machine, day or job, with trends, forecast and unit cost', description: 'The request\'s user\'s token ledger (issue #2302) read as money (issue #3022). Every cost is the ledger\'s estimate at list price (`costUsd`, `costKnown`), not a bill. `range`: `day` (today, UTC), `week` (the last 7 UTC days), `month` (default: this calendar month, against the whole month before) or `custom` with `from` and `to` (UTC dates, both in it, against as many days before it); `range` answers its `from` and `to` (exclusive) and `previous`. A row counts on its session\'s last counted message, as the ledger\'s `day` group. `by`: `repo` (default), `model`, `tier` (the model tier model routing chose, `cheap` or `strong`, issue #2848), `kind` (the work kind: `code`, `research`, `proposal`, `tend`), `account`, `machine`, `day` or `job`; a group the ledger cannot name is `(none)`. Filters: `repo` (`owner/name`), `model`. `total`: the range\'s totals with `tokens`, `previousCostUsd`, `change` and `forecast`. `rows`: per group, the costliest first: `jobs`, `tokens`, `share` of the cost, `previousCostUsd`, `previousTokens`, `change` (absent when the period before spent none), `cacheReadRatio` and `previousCacheReadRatio`, `forecast` (not for `day` or `job`). A forecast is the run rate: `{ method: run_rate, spentUsd, elapsedDays, days, forecastUsd }`, its inputs given so a person can check it. `tiers`: the rows by tier, the model mix. `unitCost`: the pull requests merged in the range — each one\'s cost is every ledger row of the jobs that recorded its merge, of any time — as `all` and per `by` group: `count`, `meanUsd`, `medianUsd`, `worstDecileUsd` (the 90th percentile), `meanTokens`. `oversized`: the range\'s small jobs on the strong tier, at most 20, with `cheapModel` (the cheap tier\'s model, an alias as the price list names it), `cheapCostUsd` and `savingUsd` at list price (absent when that model has no price). `cacheShifts`: the rows whose cache read ratio fell to half or less of a ratio of at least 20% in the period before, over at least 1M tokens in each, with `why`. `key` (a row\'s key): also `jobs`, the jobs of that row, the costliest first, at most 100, with their title and repository: the drill down. `format=csv`: the rows as CSV (`text/csv`), a header line first. Counts only. 400: a bad query.', query: financialsQuery, returns: '`FinancialsView` `{ range, by, total, rows: FinancialRow[], tiers: FinancialRow[], unitCost: { all?: UnitCost, rows: UnitCost[] }, oversized: OversizedJob[], cacheShifts: CacheShift[], jobs?: (TokenTotals & { jobId, title?, repo?, tokens })[] }`, or CSV', errors: [400] },
+];
+
+export interface FinancialsView {
+  range: FinancialRange; by: string;
+  total: TokenTotals & { tokens: number; previousCostUsd: number; change?: number; forecast: Forecast };
+  rows: FinancialRow[]; tiers: FinancialRow[]; unitCost: { all?: UnitCost; rows: UnitCost[] }; oversized: OversizedJob[]; cacheShifts: CacheShift[];
+  jobs?: (TokenTotals & { jobId: string; title?: string; repo?: string; tokens: number })[];
+}
+
+/** The financials of a user's store for a query, at `now`; undefined for a custom range that ends before it starts. */
+export function financialsOf(store: TenantParts['store'], q: z.infer<typeof financialsQuery>, now: Date): FinancialsView | undefined {
+  const range = financialRange(q.range, now, q);
+  if (!range) return undefined;
+  const facts = new Map<string, FinancialJobFacts | undefined>();
+  const factsOf = (jobId: string): FinancialJobFacts | undefined => {
+    if (!facts.has(jobId)) {
+      const job = store.jobs.get(jobId), route = job?.spec.modelRoute;
+      facts.set(jobId, job ? { repo: job.source?.repo, title: job.source?.title, kind: route?.kind, size: route?.size, tier: route?.choice } : undefined);
+    }
+    return facts.get(jobId);
+  };
+  const kept = (e: TokenLedgerEntry): boolean => (!q.repo || factsOf(e.jobId)?.repo === q.repo) && (!q.model || e.model === q.model);
+  const all = store.tokenLedger.list({ since: range.previous.from }).filter(kept);
+  const current = all.filter((e) => inRange(e, range)), previous = all.filter((e) => inRange(e, range.previous));
+  const t = sumTokenUse(current), p = sumTokenUse(previous);
+  // Each merged pull request of the range, and the jobs that recorded its merge.
+  const mergedJobs = new Map<string, Set<string>>();
+  for (const e of store.events.between(['job.pull_request_merged'], range.from)) {
+    if (!e.jobId || e.at >= range.to || (q.repo && factsOf(e.jobId)?.repo !== q.repo)) continue;
+    const pr = (e.data as { pullRequest: string }).pullRequest;
+    mergedJobs.set(pr, (mergedJobs.get(pr) ?? new Set()).add(e.jobId));
+  }
+  const merged: MergedWork[] = [...mergedJobs].map(([pullRequest, jobs]) => ({ pullRequest, entries: [...jobs].flatMap((jobId) => store.tokenLedger.list({ jobId })).filter((e) => !q.model || e.model === q.model) }));
+  const rows = financialRows(current, previous, q.by, factsOf, range, now);
+  const view: FinancialsView = {
+    range, by: q.by,
+    total: { ...t, tokens: tokensOf(t), previousCostUsd: p.costUsd, ...(p.costUsd > 0 ? { change: t.costUsd / p.costUsd - 1 } : {}), forecast: runRate(t.costUsd, range, now) },
+    rows, tiers: financialRows(current, previous, 'tier', factsOf, range, now),
+    unitCost: { ...(unitCosts(merged, factsOf)[0] ? { all: unitCosts(merged, factsOf)[0]! } : {}), rows: unitCosts(merged, factsOf, q.by) },
+    oversized: oversizedJobs(current, factsOf, modelRoutingOf(store.settings.getModelRouting()).cheap.model), cacheShifts: cacheShifts(rows),
+  };
+  if (q.key !== undefined) {
+    const of = current.filter((e) => groupKey(e, q.by, factsOf) === q.key);
+    const byJob = new Map<string, TokenLedgerEntry[]>();
+    for (const e of of) byJob.set(e.jobId, [...(byJob.get(e.jobId) ?? []), e]);
+    view.jobs = [...byJob].map(([jobId, es]) => {
+      const f = factsOf(jobId), s = sumTokenUse(es);
+      return { jobId, ...(f?.title ? { title: f.title } : {}), ...(f?.repo ? { repo: f.repo } : {}), ...s, tokens: tokensOf(s) };
+    }).sort((a, b) => b.costUsd - a.costUsd || a.jobId.localeCompare(b.jobId)).slice(0, FINANCIALS.drillRows);
+  }
+  return view;
+}
+
+export function financialsRoutes(app: FastifyInstance, o: { tenant: (req: FastifyRequest) => TenantParts; clock: Clock }): void {
+  app.get('/api/usage/financials', async (req, reply) => {
+    const q = parseWith(financialsQuery, req.query);
+    const view = financialsOf(o.tenant(req).store, q, o.clock.now());
+    if (!view) throw new HttpError(400, 'to is before from');
+    if (q.format === 'csv') return reply.type('text/csv; charset=utf-8').header('content-disposition', `attachment; filename="financials-${q.by}-${view.range.from.slice(0, 10)}.csv"`).send(financialCsv(view.rows));
+    return view;
+  });
+}
