@@ -1,9 +1,8 @@
 // The engine as a SourceHost (ports.ts): everything the sync loop may do to the hopper. Each
 // write is one store.tx that re-reads the job (compare-and-set), so a re-sort can never land on a
 // job a Decision has just claimed. design.md "Job sources".
-import { dependenciesIn } from '../domain/waiting-room.ts'; import { followLabels } from './waiting-room.ts';
 import type { RerunResult, SourceHost, SourceItem, SourceRef } from '../domain/ports.ts';
-import { SPECIALTY_LABEL } from '../domain/elbow-in.ts';
+import { SPECIALTY_LABEL } from '../domain/elbow-in.ts'; import { dependenciesIn } from '../domain/waiting-room.ts'; import { followLabels } from './waiting-room.ts';
 import { asksOf, isRerunnable, machineRanOn, PUSHABLE_ENDS, reworkBrief, REVIEW_SECTIONS, TERMINAL_STATUSES } from '../domain/types.ts';
 import type { Job, JobSourceRef, JobSpec, RoutedBy, SpecFromConfig } from '../domain/types.ts';
 import { settleLiveAgain } from '../failures/continued.ts';
