@@ -77,10 +77,11 @@ export interface ExecutionContext {
   /**
    * A turn's token use the agent's own answer gave (issue #2302, part 6: a print-mode Claude turn, which keeps no agent
    * session the checkpoint reads), by its session: kept in the token ledger, added to that session's. Absent → not kept.
+   * `harness` (issue #3019 part 2): the harness that answered, whose usage events the calls are.
    * `budgetLeftUsd` (issue #2848 part 3): what is left of the job's cost budget in US dollars, a print-mode turn's own cap
    * (it has no park); 0: none is left; undefined: no cost cap.
    */
-  tokenUse?(session: string, use: import('./token-usage.ts').SessionTokenUse): void; budgetLeftUsd?(): number | undefined;
+  tokenUse?(session: string, use: import('./token-usage.ts').SessionTokenUse, harness: import('./usage-events.ts').Harness): void; budgetLeftUsd?(): number | undefined;
 }
 
 /**
