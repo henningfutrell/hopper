@@ -37,7 +37,7 @@ import { JobPromotion } from './direct-job-promotion';
 import { JobNotes } from './job-notes';
 import { JobTerminal } from './job-terminal';
 import { JobTranscript } from './job-transcript';
-import { JobTokens } from './job-tokens'; import { JobCompletionReview } from './job-completion-review'; import { JobGrade } from './job-grade';
+import { JobTokens } from './job-tokens'; import { JobUsageEvents } from './job-usage-events'; import { JobCompletionReview } from './job-completion-review'; import { JobGrade } from './job-grade';
 import { JobDelivery } from './job-delivery';
 import { JobTrust } from './job-trust';
 import { JobCritical } from './job-critical';
@@ -170,6 +170,7 @@ export function JobView() {
       {read.state === 'found' && <JobPolicy job={read.job} />}
       {read.state === 'found' && <JobTokens job={read.job} />}
       {read.state === 'found' && <JobUsageAlerts jobId={read.job.id} />}
+      {read.state === 'found' && <JobUsageEvents job={read.job} />}
       {read.state === 'found' && <JobCompletionReview job={read.job} />}
       {read.state === 'found' && <JobGrade job={read.job} />}
       {read.state === 'found' && <JobNotes job={read.job} />}

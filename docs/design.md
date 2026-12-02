@@ -22082,12 +22082,22 @@ what each harness already writes, never from a gateway that calls models for it.
   `routing`: the model asked for, the models served, `differs` when one served is not the one asked for — a fallback, an
   escalation or a harness default; an alias asked for, such as `sonnet`, is served by a model whose name has it as one
   part, issue #3023 part 6). `hopper usage events [filters]` and `hopper usage events --job <id>` read them.
+- **The usage event settings** (part 3, `usageEvents` in the user's settings, `src/http/ui/usage-event-settings.ts`), an
+  admin's in Settings → Usage events: `off`, the harnesses whose events are not kept, and `retentionDays` (default 90, 1 to
+  3650). Read at each `keepTokenUse`, so a change applies without a restart. A harness that is off keeps no new event — the
+  token ledger still counts its jobs — and its jobs' metering says `metered: false` with why ("usage events are off for the
+  codex harness in Settings"). An event older than the retention (its own time, else its read time) is not kept, and each keep
+  removes the events past it, one `DELETE` per keep; a save removes them at once and answers how many (`pruned`).
+  `GET /api/usage/event-settings`, `POST /ui/api/usage/event-settings` (`usage_events.settings_changed`).
+- **The job page's Model calls panel** (part 3, `ui/src/views/job-usage-events.tsx`), beside the Tokens panel: how the job is
+  metered (an unmetered job says its use is not known, not zero), the model asked for next to the models that ran (a warning
+  when they differ), and one row per call, newest first: time, harness, model, tokens, estimated cost, duration, tool calls.
 - **Left for the next parts.** The local OpenTelemetry receiver (Claude Code's `claude_code.api_request`, codex's
-  `codex.api_request` and `codex.sse_event`), pointed at by each job's own environment and scoped by a job token; the
-  cursor-agent adapter (its print answer has no use); codex's and opencode's served model, which only the receiver or their
-  session logs say; adapters as a plugin role; the Settings knobs (adapters per harness,
-  receiver port and bind address, retention, sampling, redaction; a receiver secret in the vault); the events table on the job
-  page; prompt text export, off unless an admin turns it on, and never stored; the optional pass-through proxy, off by default.
+  `codex.api_request` and `codex.sse_event`), pointed at by each job's own environment and scoped by a job token, with its
+  knobs (port and bind address, sampling, redaction level; a receiver secret in the vault); the cursor-agent adapter (its
+  print answer has no use); codex's and opencode's served model, which only the receiver or their session logs say; adapters
+  as a plugin role; a `user` filter across users for an instance admin; prompt text export, off unless an admin turns it on,
+  and never stored; the optional pass-through proxy, off by default.
 
 ## Value metrics (issue #3021 part 4, 2026-12-03)
 

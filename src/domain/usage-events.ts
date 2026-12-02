@@ -47,10 +47,27 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, { harness: Harness; sourc
 /** The harness of an executor plugin, when an adapter reads it. */
 export const harnessOf = (plugin: string): Harness | undefined => HARNESS_ADAPTERS[plugin]?.harness;
 
+/**
+ * The usage event settings (part 3), an admin's: the harnesses whose events are not kept (`off`; the token ledger still counts
+ * their jobs), and how many days an event is kept (`retentionDays`). Read at each keep, so a change applies without a restart.
+ */
+export interface UsageEventSettings { off: Harness[]; retentionDays: number }
+export const DEFAULT_USAGE_EVENT_SETTINGS: UsageEventSettings = { off: [], retentionDays: 90 };
+export const MAX_USAGE_EVENT_RETENTION_DAYS = 3650;
+
+/** The settings as kept, over the defaults; a harness the build does not know is dropped. */
+export function usageEventSettingsOf(s: Partial<UsageEventSettings> | undefined): UsageEventSettings {
+  return { off: (s?.off ?? []).filter((h) => (HARNESSES as readonly string[]).includes(h)), retentionDays: s?.retentionDays ?? DEFAULT_USAGE_EVENT_SETTINGS.retentionDays };
+}
+
+/** The time before which an event is past the retention. */
+export const retentionCut = (s: UsageEventSettings, now: Date): string => new Date(now.getTime() - s.retentionDays * 86_400_000).toISOString();
+
 /** How the jobs of an executor plugin are metered; `plugin` undefined: the executor is not configured now. */
-export function meteringOf(plugin: string | undefined): Metering {
+export function meteringOf(plugin: string | undefined, settings?: UsageEventSettings): Metering {
   if (plugin === undefined) return { metered: false, why: 'its executor is not configured now' };
   const a = HARNESS_ADAPTERS[plugin];
+  if (a && settings?.off.includes(a.harness)) return { metered: false, why: `usage events are off for the ${a.harness} harness in Settings` };
   return a ? { metered: true, harness: a.harness, sources: [...a.sources] } : { metered: false, why: `no harness adapter reads the ${plugin} executor yet` };
 }
 
@@ -129,6 +146,8 @@ export interface UsageEventRepository {
   minuteTotals(from: string, to: string, jobIds?: readonly string[]): { minute: number; tokens: number; costUsd: number }[];
   /** The model calls at or after `since`, up to and with `until`, by job, then time, then id; at most `limit`. */
   replayCalls(since: string, until: string, limit: number): ReplayCall[];
+  /** Removes the events from before `before` (an ISO time; an event with no time of its own by its read time). Answers how many. */
+  prune(before: string): number;
 }
 
 /** An event's paging key: its time (its read time when it has none) and its id. */

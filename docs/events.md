@@ -4206,6 +4206,32 @@ Version 1 (`docs/schemas/token_budget.settings_changed.v1.json`). An admin chang
 }
 ```
 
+## `usage_events.settings_changed`
+
+Version 1 (`docs/schemas/usage_events.settings_changed.v1.json`). An admin changed the usage event settings (issue #3019 part 3): `off`, the harnesses whose usage events are not kept (the token ledger still counts their jobs), and `retentionDays`, how many days a usage event is kept. `from` and `to`, each whole.
+
+| field | type | required |
+|---|---|---|
+| `from` | object | yes |
+| `to` | object | yes |
+| `by` | string | yes |
+
+```json
+{
+  "from": {
+    "off": [],
+    "retentionDays": 90
+  },
+  "to": {
+    "off": [
+      "codex"
+    ],
+    "retentionDays": 30
+  },
+  "by": "admin"
+}
+```
+
 ## `model_routing.settings_changed`
 
 Version 1 (`docs/schemas/model_routing.settings_changed.v1.json`). An admin changed model routing (issue #2848): on or off, the executors it routes, each model choice's model and budget (`cheap`, `strong`), the model rules, the repositories' budgets, whether a failed cheap job escalates, and (part 3) tuning from grades (`tune`: `on`, `minSamples`, `margin`; absent in an event from before it). `from` and `to`, each whole.
