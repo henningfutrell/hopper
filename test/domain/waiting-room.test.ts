@@ -6,11 +6,12 @@ import {
   DEFAULT_WAITING_ROOM, dependenciesIn, dependencyCycles, effectiveRoom, roomHoldOf, waitingRoomProblem, type RoomDependency, type WaitingRoomSettings,
 } from '../../src/domain/waiting-room.ts';
 
-const job = (o: { id?: string; labels?: string[]; repo?: string; number?: number; source?: string; dependsOn?: RoomDependency[]; roomHeld?: true }): Pick<Job, 'id' | 'source' | 'dependsOn' | 'roomHeld'> => {
+const job = (o: { id?: string; labels?: string[]; repo?: string; number?: number; source?: string; dependsOn?: RoomDependency[]; roomHeld?: true; tend?: true }): Pick<Job, 'id' | 'source' | 'dependsOn' | 'roomHeld' | 'spec'> => {
   const repo = o.repo ?? 'octo/app';
   const number = o.number ?? 1;
   return {
     id: o.id ?? 'j1',
+    spec: { executor: 'test', payload: {}, ...(o.tend ? { tend: true as const } : {}) },
     source: { source: o.source ?? 'github', kind: 'github-account', key: `https://github.com/${repo}/issues/${number}`, repo, number, labels: o.labels ?? ['hopper'] },
     ...(o.dependsOn ? { dependsOn: o.dependsOn } : {}),
     ...(o.roomHeld ? { roomHeld: o.roomHeld } : {}),
@@ -74,6 +75,12 @@ describe('why a job waits in the room (issue #3025)', () => {
   it('a missing upstream or a cycle is flagged for a person, not launched', () => {
     expect(roomHoldOf(job({ dependsOn: [dep('octo/app', 404, 'not_found')] }), launch)).toEqual({ kind: 'flagged', reason: 'waiting room: flagged for a person: octo/app#404 cannot be read', on: ['octo/app#404'] });
     expect(roomHoldOf(job({ dependsOn: [dep('octo/app', 2)] }), launch, new Set(['j1']))).toEqual({ kind: 'flagged', reason: 'waiting room: flagged for a person: its dependencies make a cycle', on: ['octo/app#2'] });
+  });
+
+  it('a tend job never waits; a direct job does not wait by default, but a wait tag holds it', () => {
+    expect(roomHoldOf(job({ tend: true, labels: ['hopper:wait'], dependsOn: [dep('octo/app', 4)] }), DEFAULT_WAITING_ROOM)).toBeUndefined();
+    expect(roomHoldOf(job({ source: 'direct' }), DEFAULT_WAITING_ROOM)).toBeUndefined();
+    expect(roomHoldOf(job({ source: 'direct', labels: ['wait'] }), DEFAULT_WAITING_ROOM)?.kind).toBe('wait-tag');
   });
 
   it('a person\'s hold keeps it, whatever else', () => {
