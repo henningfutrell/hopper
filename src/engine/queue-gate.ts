@@ -9,6 +9,7 @@ import { nowIso, type EngineContext } from './context.ts';
 import { cleanupDue } from './cleanup.ts';
 import { EngineError } from './errors.ts';
 import { queueOrder } from './queue-order.ts';
+import { judgeRoom, roomHolds } from './waiting-room.ts';
 
 const HOUR_MS = 3_600_000;
 /** The most recent acceptances read to count the last hour's: well past any useful throttle. */
@@ -68,7 +69,8 @@ function allowance(c: EngineContext, gate: QueueGate): number {
 export function autoAccept(c: EngineContext): void {
   const gate = gateOf(c);
   if (gate.mode !== 'auto-accept') return;
-  const unaccepted = unacceptedJobs(c);
+  // The waiting room (issue #3025) holds what it holds: the pre-sort takes only the rest.
+  const unaccepted = judgeRoom(c, unacceptedJobs(c));
   if (unaccepted.length) applyPreSort(c, unaccepted, preSort(c, unaccepted), allowance(c, gate));
 }
 
@@ -167,7 +169,10 @@ export function createQueueGateCommands(c: EngineContext, cleanup: (jobId: strin
     },
 
     acceptPreSort() {
-      const unaccepted = unacceptedJobs(c);
+      // A person's bulk act takes what the room holds by its default, never a job tagged to wait, held or blocked (issue #3025).
+      const all = unacceptedJobs(c);
+      const holds = roomHolds(c, all);
+      const unaccepted = all.filter((j) => (holds.get(j.id)?.kind ?? 'default') === 'default');
       const p = preSort(c, unaccepted);
       if (unaccepted.length) applyPreSort(c, unaccepted, p, Infinity);
       return p;

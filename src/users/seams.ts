@@ -17,6 +17,8 @@ import type { GitHubApi } from '../sources/index.ts';
 
 /** Doubles at ports.ts seams for one user's parts, for integration tests. Production passes none. */
 export interface UserSeams {
+  /** The waiting room's disposition while the user never set the room (issue #3025); default `wait`. */
+  waitingRoom?: import('../domain/waiting-room.ts').RoomDisposition;
   /** Replaces the herdr CLI client of every herdr-claude executor instance (detection then says available). */
   herdr?: HerdrClient;
   /** A herdr of its own for each named herdr session of this machine (a machine added with `session`), so each fails apart (issue #1569). Others: `herdr`. */

@@ -102,7 +102,7 @@ export function decide(inputs: DecisionInputs, decisionId: string): Decision {
     }
     if (job.accepted === false) {
       // At the queue gate (issue #159): nothing else is judged until it is accepted.
-      hold.push({ jobId: job.id, reason: AWAITING_ACCEPTANCE });
+      hold.push({ jobId: job.id, reason: job.roomReason ? `${AWAITING_ACCEPTANCE}: ${job.roomReason}` : AWAITING_ACCEPTANCE });
       continue;
     }
     const budget = inputs.budgetHeld?.find((h) => h.jobId === job.id);

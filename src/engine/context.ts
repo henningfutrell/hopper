@@ -120,12 +120,14 @@ export interface EngineOptions {
   jobLeaseMs?: number;
   /** What a wait check of items reads (issue #1694, wait-checks.ts): the job's source. Absent: such a check reads nothing, and waits for its deadline. */
   waitReads?: WaitReads;
+  /** The waiting room's disposition while the user never set the room (issue #3025). Absent: `wait`. Tests pass `auto-launch`. */
+  waitingRoomDefault?: import('../domain/waiting-room.ts').RoomDisposition;
 }
 
 /** What the engine's modules share. */
-export interface EngineContext extends Required<Omit<EngineOptions, 'fakeUsage' | 'tickMs' | 'sweepCheckMs' | 'lease' | 'jobMoves' | 'jobRuns' | 'jobLeaseMs' | 'waitReads'>> {
+export interface EngineContext extends Required<Omit<EngineOptions, 'fakeUsage' | 'tickMs' | 'sweepCheckMs' | 'lease' | 'jobMoves' | 'jobRuns' | 'jobLeaseMs' | 'waitReads' | 'waitingRoomDefault'>> {
   fakeUsage?: SettableUsageSource;
-  jobMoves?: EngineOptions['jobMoves']; jobRuns?: EngineOptions['jobRuns']; waitReads?: WaitReads;
+  jobMoves?: EngineOptions['jobMoves']; jobRuns?: EngineOptions['jobRuns']; waitReads?: WaitReads; waitingRoomDefault?: EngineOptions['waitingRoomDefault'];
   /** Ask for a Decision; coalesces with one already running. */
   trigger(reason: string): void;
   /** True once stop() began: nothing may write to the store after this. */

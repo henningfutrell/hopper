@@ -16,7 +16,7 @@ import type { MachineDrains } from './machines.ts';
 import type { SandboxHost } from './sandbox-host.ts';
 import type { CloudLinkSettings, CloudRegistrationCode } from './cloud-link.ts';
 import type { TelemetrySettings } from './telemetry-settings.ts';
-import type { GradeSettings } from './grades.ts';
+import type { GradeSettings } from './grades.ts'; import type { WaitingRoomSettings } from './waiting-room.ts';
 import type { MemoryAlert } from './machine-history.ts'; import type { DiskBudget } from './hopper-disk.ts'; import type { DiskDefaults } from './disk-defaults.ts'; import type { HeaderBadgeSettings } from './header-badges.ts'; import type { PushRequirement } from './push-requirements.ts';
 import type {
   AutoAnswerSettings, PreemptionSettings, ComponentWatcherSettings, GitHubWatchSettings, BlastRadiusSettings, ConnectedAccountKey, LaneId, LaneDismissals, LaneTuningSettings, DiscoveryRecord, FailureSettings, LoginExpiryAction, MinorDecisionSettings, NamedCause, PhaseShiftSettings,
@@ -56,6 +56,8 @@ export interface UserSettingsRepository {
   /** The hosts this user's jobs may connect out to (issue #2849); the hopper's defaults only when never set. */
   getJobEgress(): JobEgressSettings; setJobEgress(egress: JobEgressSettings): void;
   /** The grade settings (issue #2845): the defaults, grade routing off, for what was never set; and the grading part the grade pass last graded with (`gradingPartOf`). */
+  /** The waiting room (issue #3025); undefined until a person sets it. */
+  getWaitingRoom(): WaitingRoomSettings | undefined; setWaitingRoom(room: WaitingRoomSettings): void;
   getGradeSettings(): GradeSettings; setGradeSettings(s: GradeSettings): void; getGradedWith(): string | undefined; setGradedWith(part: string): void;
   getMemoryAlert(): MemoryAlert | undefined;
   setMemoryAlert(alert: MemoryAlert | null): void;
