@@ -5,6 +5,7 @@
 // waits, and the cycles among waiting jobs' dependencies. Pure.
 import type { Job } from './types.ts';
 import { refsIn } from './watched-items.ts';
+import { DIRECT_SOURCE } from './direct-jobs.ts';
 
 /** What a job the gate would auto-accept does: `wait` in the room (the default), or `auto-launch` onto the queue as before. */
 export type RoomDisposition = 'wait' | 'auto-launch';
@@ -55,7 +56,7 @@ export interface JobRoomFields {
   roomReason?: string;
 }
 
-type RoomJob = Pick<Job, 'id' | 'source' | 'dependsOn' | 'roomHeld'>;
+type RoomJob = Pick<Job, 'id' | 'source' | 'dependsOn' | 'roomHeld'> & { spec?: Pick<Job['spec'], 'tend'> };
 
 const LINE = /\b(?:depends\s+on|blocked\s+by)\b:?([^\n]*)/gi;
 const BARE = /(?<![\w/#-])#(\d+)\b/g;
@@ -105,6 +106,8 @@ const labelIn = (job: Pick<Job, 'source'>, names: readonly string[]): string | u
 /** Why `job` waits in the room, or undefined: it may go on. `cycles`: the waiting jobs whose dependencies make a cycle. */
 export function roomHoldOf(job: RoomJob, s: WaitingRoomSettings, cycles: ReadonlySet<string> = new Set()): RoomHold | undefined {
   if (job.roomHeld) return { kind: 'held', reason: 'waiting room: held by a person' };
+  // Tending (issue #967) fixes a pull request that is open already: it never waits in the room.
+  if (job.spec?.tend) return undefined;
   const room = effectiveRoom(s, job);
   const hot = labelIn(job, room.hotLabels);
   const wait = labelIn(job, room.waitLabels);
@@ -115,7 +118,8 @@ export function roomHoldOf(job: RoomJob, s: WaitingRoomSettings, cycles: Readonl
   const open = deps.filter((d) => d.state === 'open').map(dependencyName);
   if (open.length && cycles.has(job.id)) return { kind: 'flagged', reason: 'waiting room: flagged for a person: its dependencies make a cycle', on: open };
   if (open.length) return { kind: 'blocked', reason: `waiting room: blocked on ${open.join(', ')}`, on: open };
-  if (hot || room.disposition === 'auto-launch') return undefined;
+  // A direct job is a person's own submission (issue #901): it waits only for a tag, a dependency or a person.
+  if (hot || room.disposition === 'auto-launch' || job.source?.source === DIRECT_SOURCE) return undefined;
   return { kind: 'default', reason: 'waiting room: the default is to wait; release it, or tag it hopper:hot' };
 }
 

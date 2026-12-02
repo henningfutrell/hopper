@@ -9615,6 +9615,10 @@ job waits for a person, as before. In the room, a job waits while, first match:
 4. it is **blocked**: an issue it depends on is open (a **dependency hold**; the hot tag does not pass it);
 5. the **disposition** is `wait` and it carries no **hot tag**.
 
+Two kinds of job are not new work from a source: a **tend** job (issue #967, it fixes a pull request that is open
+already) never waits in the room; a **direct job** (issue #901, a person's own submission) does not wait by the
+disposition, only for a person's hold, a wait tag or a dependency.
+
 **Settings** (`settings` row `waitingRoom`, absent → `disposition: wait`, `waitLabels: [hopper:wait, wait]`, `hotLabels:
 [hopper:hot, hot]`, `dependencyHolds: true`, no overrides): `POST /ui/api/waiting-room/settings` (admin),
 `waiting_room.changed`. An **override** sets the disposition or the label names for an organisation (a repository's owner),
