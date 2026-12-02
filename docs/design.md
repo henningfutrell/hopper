@@ -22140,11 +22140,10 @@ executor, model, effort and speed that a job starts with, within a policy, and r
   An org change is an instance event, in every user's log.
 - **Reading it.** `GET /api/routing-policy` (both records) and `GET /api/routing-policy/dry-run` (for work named in the
   query: the effective policy with the rule that set each field, model routing's choice, and the outcome). Changes nothing.
-- **Left for later parts**: the strategy seam
-  (`fixed`, `tiered`, `escalation`, the per-turn `stage` switch in the manner of Switchyard, `shadow` runs) and the
-  evaluation of NVIDIA Switchyard against a native port; per-turn choices for print-mode jobs; budgets per day and month,
-  per user and project; the service tier on usage events; the savings view. They need the usage events of issue #3019
-  and the price book of issue #3021.
+- **Left for later parts** (the strategy seam, `fixed`, `tiered`, `escalation`, shadow runs and the Switchyard evaluation
+  are part 3, "Routing strategies" below): the per-turn `stage` switch in the manner of Switchyard, a native port, with
+  per-turn choices for print-mode jobs; budgets per day and month, per user and project; the service tier on usage events;
+  the savings view. They need the usage events of issue #3019 and the price book of issue #3021.
 
 ### Settings, the job page and the CLI (part 2 of the issue)
 
@@ -22166,6 +22165,49 @@ executor, model, effort and speed that a job starts with, within a policy, and r
   <glob> --reason <text> --expires <ISO time> --widen <json>` and `hopper policy override remove <name>`: each the API call
   above, as every operator action is. The dry run's answer type (`PolicyDryRun`) moved to `src/domain/routing-policy.ts`
   so the UI reads it as a type.
+
+### Routing strategies (part 3 of the issue)
+
+- **One seam** (`src/domain/routing-strategies.ts`, pure). A **routing strategy** is `{ name, needs, choose(state) }`:
+  `choose` reads the job's state — the model it would start with before the policy, the item's own model, model routing's
+  model choice and its escalation, the item's job before it (its status, the side it ran on, whether its item escalated) and
+  the two models (the preferences' `frontier` and `efficient` over model routing's) — and answers a side (`efficient` or
+  `frontier`), a model and why. `needs` names where its choice can be applied: `start`, `resume` or `turn`. It does no I/O
+  and reads no clock, so it can run in the decider's place later. A new strategy is one more entry in `STRATEGIES`.
+- **Shipped**: `fixed` (every job on the frontier model, as before model routing), `tiered` (model routing's choice as it
+  is, issue #2848; the default when no preference names a strategy) and `escalation` (the efficient model first; after the
+  item's job on the efficient model failed, or model routing escalated the item, the frontier model, and the item stays
+  there). The item's own model, when its source names one, wins over every strategy. All three apply at a job's start.
+- **Knobs as preferences**: `prefer.strategy` (`fixed`, `tiered`, `escalation`) and `prefer.shadow` (`{ strategy, sample }`,
+  `sample` 0 to 1, default 0.1), in the policy records in the database, so they take the layers, versions, rollback and
+  audit of every other preference: the most specific layer wins. No `.env` setting.
+- **At intake** the strategy's model goes through the same guardrails as before (frontier off, allowed models, the
+  preferred order), then the effort and speed. With no strategy named, the choice and its words are as in part 1. When a
+  strategy's side is not model routing's choice, the job's model route takes that choice, with rule `strategy` (now a
+  reserved model rule name), so its budget, its escalation on a stall or on a pick-up and its record follow the model the
+  job starts on; a strategy escalation also writes `job.model_escalated`. The decision keeps `strategy` (`name`, `side`,
+  `escalated`, `needs`, `applied`, `why`).
+- **Shadow runs.** With `prefer.shadow` set, the policy computes that strategy's choice for the same state, keeps it within
+  the same guardrails, and records it on the decision (`shadow`: `strategy`, `model`, `side`, `same`, `refused` when the
+  guardrails allow no model for it, `why`). It changes nothing. The sample is a stable hash (FNV-1a) of the item's key, so
+  the decider keeps no randomness and an item's jobs are all in or all out. A dry run always computes it while the rate is
+  above 0. The job page and the dry run show it next to the model that ran.
+- **Job page and dry run**: a `Strategy` line (applied at the job's start, or advisory only and where it would apply) and a
+  `Shadow run` line (the model it would have started on, and whether that is the model that ran).
+
+**NVIDIA Switchyard against a native port (the evaluation the issue asks for first).** Read 2026-12-02 from the project's
+documentation (https://nvidia-nemo.github.io/Switchyard, https://github.com/NVIDIA-NeMo/Switchyard): a Rust library (libsy,
+Apache-2.0) with Python bindings and, since 2026-10-12, TypeScript bindings; pre-1.0 (libsy beta, its server a demo). It is
+called in process by a gateway or harness that holds the model clients: its input is the model request itself
+(`llm_request.messages` with the tools and settings), and its stage strategy reads the tool results of the last turns
+(critical errors, repeated failures, compaction markers) from those messages, with no provider call. **Choice: a native
+port of the stage signals behind this seam, not Switchyard.** Reason, as the dependency rule asks: the fit is genuinely poor.
+The hopper never holds a local executor's model request — it starts a signed-in agent CLI and reads its usage events
+(issue #3019) and session log afterwards —, so it would have to rebuild an OpenAI- or Anthropic-shaped request from a
+session log only to have the library read signals back out of it; the strategy must be a pure function of the hopper's own
+state, as the decider is; and a pre-1.0 native module with month-old bindings is a cost the five signals (tool errors,
+compaction, passing tests, turn depth, and image input) do not need. Revisit when the optional pass-through proxy (the usage
+events issue) is on: there the hopper holds the request, as Switchyard's host does.
 
 ## Stack resources (issue #947, 2026-10-12)
 
