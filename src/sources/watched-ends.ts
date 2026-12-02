@@ -17,7 +17,9 @@ export function watchedEnds(store: Pick<UserStore, 'jobs' | 'events'>) {
   /** Read the items the waits of `listed`, the source's jobs, name; record each job whose items all ended. */
   return async function ends(source: JobSource, listed: Job[]): Promise<void> {
     if (!source.endedWatched) return;
-    const jobs = listed.map((j) => store.jobs.get(j.id) ?? j).filter((j) => j.status === 'waiting_on' && woken.get(j.id) !== keyOf(j));
+    // One read of the waiting jobs, not one for each listed job (issue #1154).
+    const fresh = store.jobs.getMany(listed.map((j) => j.id));
+    const jobs = listed.map((j) => fresh.get(j.id) ?? j).filter((j) => j.status === 'waiting_on' && woken.get(j.id) !== keyOf(j));
     const watched = watchedItems(jobs);
     if (watched.length === 0) return;
     try {
