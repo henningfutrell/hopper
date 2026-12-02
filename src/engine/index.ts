@@ -27,7 +27,7 @@ import { createPriorityLanes, type PriorityLanes } from './priority-lanes.ts';
 import { DISCOVER_CHECK_MS, createBlastRadius, type BlastRadius } from './blast-radius.ts';
 import { SWEEP_CHECK_MS, createSweep } from './sweep.ts'; import { createLeftoverCheck } from './cleanup-leftovers.ts';
 import { createPassLeases } from './pass-leases.ts'; import { createMaids } from './maids.ts';
-import { CHECKPOINT_CHECK_MS, createCheckpoints, type Checkpoints } from './checkpoints.ts'; import { pauseForBudget } from './token-budget.ts'; import { alertBudgets } from './usage-alerts.ts';
+import { CHECKPOINT_CHECK_MS, createCheckpoints, type Checkpoints } from './checkpoints.ts'; import { pauseForBudget } from './token-budget.ts'; import { alertUsage } from './usage-alerts.ts';
 import { createPhaseShifts, type PhaseShifts } from './phase-shifts.ts';
 import { createLaneTuning, type LaneTuningService } from './lane-tuning.ts';
 import { createMachineDrains, drainedMachines, type MachineDrains } from './machine-drains.ts'; import { createSandboxHostSetting, sandboxHostMachines, type SandboxHostSetting } from './sandbox-host.ts';
@@ -174,7 +174,7 @@ export function createEngine(o: EngineOptions): Engine {
   });
   const paneAnswers = createPaneAnswers(c, (claim) => runner.reattach(claim));
   const sweep = createSweep(c); const leftoverCheck = createLeftoverCheck(c); const maids = createMaids(c);
-  const checkpoints = createCheckpoints(c, undefined, (jobId) => { alertBudgets(c, jobId); return pauseForBudget(c, jobId, (id) => runner.park(id) || c.leases.relay(id, { kind: 'park' })); });
+  const checkpoints = createCheckpoints(c, undefined, (jobId) => { const park = (id: string): boolean => runner.park(id) || c.leases.relay(id, { kind: 'park' }); alertUsage(c, jobId, park); return pauseForBudget(c, jobId, park); });
   c.checkpoints = checkpoints;
   // The signed-out move (issue #1211): a job held on a not-signed-in question goes on at a signed-in machine.
   const signedOutMove = createSignedOutMove(c);

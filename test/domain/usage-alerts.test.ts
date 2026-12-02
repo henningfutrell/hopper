@@ -8,7 +8,7 @@ import {
   budgetCrossings, DEFAULT_USAGE_ALERTS, planAlerts, usageAlertRulesProblem, usageAlertsOf, type UsageAlert, type UsageAlertRule,
 } from '../../src/domain/usage-alerts.ts';
 
-const rule: UsageAlertRule = DEFAULT_USAGE_ALERTS.rules[0]!;
+const rule = DEFAULT_USAGE_ALERTS.rules[0] as Extract<UsageAlertRule, { kind: 'budget' }>;
 const caps = (o: Partial<TokenBudgetSettings>): TokenBudgetSettings => ({ ...DEFAULT_TOKEN_BUDGET, ...o });
 const day = (o: Partial<DaySpend> = {}): DaySpend => ({ day: '2026-12-02', total: { tokens: 0, costUsd: 0 }, repos: {}, ...o });
 const job = (tokens: number, c: Partial<TokenBudgetSettings>, repo = 'owner/a') => ({ id: 'j1', repo, spend: { tokens, costUsd: 0 }, caps: caps(c) });
@@ -18,8 +18,8 @@ const alertOf = (c: ReturnType<typeof budgetCrossings>['crossings'][number], o: 
 });
 
 describe('the usage alert rules (issue #3023)', () => {
-  it('has one budget rule by default: on, at 50, 80 and 100 percent', () => {
-    expect(DEFAULT_USAGE_ALERTS.rules).toEqual([{ id: 'budget', kind: 'budget', on: true, severity: 'warning', scope: { kind: 'all' }, thresholds: [50, 80, 100], cooldownMinutes: 60, dailyCap: 20 }]);
+  it('has a budget rule by default: on, at 50, 80 and 100 percent', () => {
+    expect(DEFAULT_USAGE_ALERTS.rules.slice(0, 1)).toEqual([{ id: 'budget', kind: 'budget', on: true, severity: 'warning', scope: { kind: 'all' }, thresholds: [50, 80, 100], cooldownMinutes: 60, dailyCap: 20 }]);
     expect(usageAlertsOf(undefined)).toEqual(DEFAULT_USAGE_ALERTS);
     expect(usageAlertsOf({ rules: [] })).toEqual({ rules: [] });
   });

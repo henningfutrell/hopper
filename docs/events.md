@@ -8986,21 +8986,24 @@ Version 1 (`docs/schemas/step_schedule.run_failed.v1.json`). A run of a step sch
 
 ## `usage_alert.raised`
 
-Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised an alert (issue #3023): for a budget rule, a share of a budget (`threshold`, in percent) the spend reached at a checkpoint — `used` of `cap` in `unit` —, before the budget pause or hold fires. `subject`: `job:<id>` (the event is on the job's timeline), `day` or `repo:<owner/name>`; `period`: the UTC day of a day budget. Raised once per cause: not again while it is open, nor within the rule's cool-down after it cleared, nor past the rule's daily cap. Webhooks and the outbound channels can take it.
+Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised an alert (issue #3023): for a budget rule (`kind` `budget`, with `budget`), a share of a budget (`threshold`, in percent) the spend reached at a checkpoint — `used` of `cap` in `unit` —, before the budget pause or hold fires; for a runaway job rule (`kind` `runaway`, with `metric`, `windowMinutes` and `action`), a job whose `windowMinutes` up to its last model call held `used` of its `metric` — tokens, `costUsd`, model `calls` or `retries` —, the rule's limit (`cap`, also `threshold`) or more; with the action `park` the job is parked as the budget pause parks it. `subject`: `job:<id>` (the event is on the job's timeline), `day` or `repo:<owner/name>`; `period`: the UTC day of a day budget. Raised once per cause: not again while it is open, nor within the rule's cool-down after it cleared, nor past the rule's daily cap. Webhooks and the outbound channels can take it.
 
 | field | type | required |
 |---|---|---|
 | `alertId` | string | yes |
 | `rule` | string | yes |
-| `kind` | `budget` | yes |
+| `kind` | `budget` \| `runaway` | yes |
 | `severity` | `info` \| `warning` \| `critical` | yes |
-| `budget` | `jobTokens` \| `jobCostUsd` \| `dayTokens` \| `dayCostUsd` \| `repoDayTokens` \| `repoDayCostUsd` | yes |
+| `budget` | `jobTokens` \| `jobCostUsd` \| `dayTokens` \| `dayCostUsd` \| `repoDayTokens` \| `repoDayCostUsd` | no |
+| `metric` | `tokens` \| `costUsd` \| `calls` \| `retries` | no |
+| `windowMinutes` | number | no |
+| `action` | `notify` \| `park` | no |
 | `subject` | string | yes |
 | `period` | string | yes |
 | `threshold` | number | yes |
 | `used` | number | yes |
 | `cap` | number | yes |
-| `unit` | `tokens` \| `USD` | yes |
+| `unit` | `tokens` \| `USD` \| `calls` \| `retries` | yes |
 | `repo` | string | no |
 | `text` | string | yes |
 
@@ -9024,7 +9027,7 @@ Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised
 
 ## `usage_alert.cleared`
 
-Version 1 (`docs/schemas/usage_alert.cleared.v1.json`). A usage alert cleared (issue #3023): `superseded` — a higher share of the same budget took its place —, `under` — the spend is under every threshold again (a pick up, a raised cap, a new UTC day) —, or `off` — its rule is off or gone.
+Version 1 (`docs/schemas/usage_alert.cleared.v1.json`). A usage alert cleared (issue #3023): `superseded` — a higher share of the same budget took its place —, `under` — the spend is under every threshold again (a pick up, a raised cap, a new UTC day), or a runaway job's window under its limit —, or `off` — its rule is off or gone.
 
 | field | type | required |
 |---|---|---|

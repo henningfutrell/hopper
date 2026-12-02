@@ -1,0 +1,83 @@
+// The runaway job rule (issue #3023, part 2, design.md "Usage alerts"): a usage alert rule that looks at one job's usage
+// events in a short window — the `windowMinutes` that end at the job's last model call, so a checkpoint that reads late
+// still sees the burst — and raises an alert when the window holds the rule's `limit` or more of its metric: tokens, the
+// estimated cost, model calls (a job that loops on one tool call makes call after call), or retries. Its action: `notify`,
+// or `park` (as the budget pause parks a job, never a kill). Counts only, never the text of a prompt. Pure.
+import type { UsageEvent } from './usage-events.ts';
+import type { RuleEvaluation, UsageAlertFacts, UsageAlertRuleBase } from './usage-alerts.ts';
+
+export const RUNAWAY_METRICS = ['tokens', 'costUsd', 'calls', 'retries'] as const;
+export type RunawayMetric = (typeof RUNAWAY_METRICS)[number];
+export const USAGE_ALERT_ACTIONS = ['notify', 'park'] as const;
+export type UsageAlertAction = (typeof USAGE_ALERT_ACTIONS)[number];
+
+/** A runaway job rule: `limit` of `metric` in `windowMinutes`, and what it does then. */
+export interface RunawayAlertRule extends UsageAlertRuleBase {
+  kind: 'runaway';
+  metric: RunawayMetric;
+  /** Tokens, US dollars, calls or retries; a whole number but for the cost. */
+  limit: number;
+  windowMinutes: number;
+  action: UsageAlertAction;
+}
+
+/** The most model calls one window is read with: a calls limit is at most this. */
+export const RUNAWAY_WINDOW_CALLS = 500;
+
+/** What a problem with a runaway rule is, or undefined. */
+export function runawayRuleProblem(r: RunawayAlertRule): string | undefined {
+  if (!(r.limit > 0) || (r.metric !== 'costUsd' && !Number.isInteger(r.limit))) return `rule ${r.id}: the limit is more than 0, and a whole number but for a cost`;
+  if (r.metric === 'calls' && r.limit > RUNAWAY_WINDOW_CALLS) return `rule ${r.id}: a calls limit is at most ${RUNAWAY_WINDOW_CALLS}`;
+  return undefined;
+}
+
+/** A job's use in one window: `from` (not in it) to `to`, its last call. */
+export interface WindowUse { calls: number; tokens: number; costUsd: number; retries: number; from: string; to: string }
+
+const timeOf = (e: Pick<UsageEvent, 'at' | 'readAt'>): number => Date.parse(e.at ?? e.readAt);
+
+/** The use of the `minutes` that end at the last of these events; undefined with none. */
+export function windowUseOf(events: readonly UsageEvent[], minutes: number): WindowUse | undefined {
+  const times = events.map(timeOf).filter((t) => Number.isFinite(t));
+  if (times.length === 0) return undefined;
+  const to = Math.max(...times), from = to - minutes * 60_000;
+  const use = { calls: 0, tokens: 0, costUsd: 0, retries: 0, from: new Date(from).toISOString(), to: new Date(to).toISOString() };
+  for (const e of events) {
+    const t = timeOf(e);
+    if (!(t > from && t <= to)) continue;
+    use.calls += 1;
+    use.tokens += e.input + e.output + e.cacheRead + e.cacheWrite;
+    use.costUsd += e.costUsd ?? 0;
+    use.retries += e.retries ?? 0;
+  }
+  return use;
+}
+
+const whole = (n: number): string => Math.round(n).toLocaleString('en-US');
+const usd = (n: number): string => `$${n.toFixed(2)}`;
+const UNITS = { tokens: 'tokens', costUsd: 'USD', calls: 'calls', retries: 'retries' } as const;
+
+function words(metric: RunawayMetric, used: number, limit: number, minutes: number): string {
+  const tail = `in ${minutes} minutes, at the limit of ${metric === 'costUsd' ? usd(limit) : whole(limit)} or over it.`;
+  if (metric === 'tokens') return `The job used ${whole(used)} tokens ${tail}`;
+  if (metric === 'costUsd') return `The job spent ${usd(used)} ${tail}`;
+  if (metric === 'calls') return `The job made ${whole(used)} model calls ${tail}`;
+  return `The job retried model calls ${whole(used)} times ${tail}`;
+}
+
+/** The base the rule looks at for a job in its scope, and the crossing when its window holds the limit or more. */
+export function runawayCrossings(rule: RunawayAlertRule, input: { job: { id: string; repo?: string | undefined }; use: WindowUse | undefined }): RuleEvaluation {
+  const { job, use } = input;
+  if (rule.scope.kind === 'repo' && job.repo !== rule.scope.repo) return { bases: [], crossings: [] };
+  const base = `${rule.id}|${rule.metric}|job:${job.id}`;
+  const raw = use?.[rule.metric] ?? 0;
+  const used = rule.metric === 'costUsd' ? Math.round(raw * 100) / 100 : raw;
+  if (!use || raw < rule.limit) return { bases: [base], crossings: [] };
+  const facts: UsageAlertFacts = {
+    rule: rule.id, kind: 'runaway', severity: rule.severity, metric: rule.metric, windowMinutes: rule.windowMinutes, action: rule.action,
+    subject: `job:${job.id}`, jobId: job.id, ...(job.repo ? { repo: job.repo } : {}), period: '', threshold: rule.limit, used, cap: rule.limit,
+    unit: UNITS[rule.metric], base, key: `${base}||${rule.limit}`,
+    text: `${words(rule.metric, used, rule.limit, rule.windowMinutes)}${rule.action === 'park' ? ' Its rule parks it.' : ''}`,
+  };
+  return { bases: [base], crossings: [facts] };
+}
