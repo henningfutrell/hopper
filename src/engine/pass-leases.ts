@@ -33,6 +33,8 @@ export const PASS_LEASES = {
   completionReviews: 'completion-reviews',
   /** The plan sync (issue #2861). */
   planSync: 'plan-sync',
+  /** The spike pass of the usage alerts (issue #3023, part 3). */
+  usageSpikes: 'usage-spikes',
   /** The park-condition pass (issue #2890). */
   parkUntil: 'park-until',
   /** The dependency pass of the waiting room (issue #3025). */
