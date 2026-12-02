@@ -1,0 +1,111 @@
+// Usage events (issue #3019, design.md "Usage events"): one record per model call of a job's harness — the local, signed-in
+// agent CLI that ran it —, taken from what the harness already writes (its session log, its print-mode answer), never from
+// a call the hopper makes to a model. Counts and metadata only: an event holds no text of a prompt or an answer, and every
+// name in it is an identifier, checked here. The token ledger's rows (`job_token_use`) stay the rollup: a job's events sum to
+// them. Pure.
+import { estimatedCostUsd, type TokenCounts } from './token-usage.ts';
+
+/** The harnesses the hopper knows by name. A harness of an executor no adapter reads is `unmetered`. */
+export const HARNESSES = ['claude-code', 'codex', 'cursor-agent', 'opencode', 'omp'] as const;
+export type Harness = (typeof HARNESSES)[number];
+
+/** Where an event was read: the harness's session log, its print-mode answer. */
+export const USAGE_SOURCES = ['log', 'print'] as const;
+export type UsageSource = (typeof USAGE_SOURCES)[number];
+
+/**
+ * One model call, as its harness's adapter read it. `id`: stable — the harness's own request id where it gives one —, so an
+ * event read again is kept once. `model`: the model that served it; `requestedModel`: the one the job asked for. Tool calls:
+ * the tool uses the call asked for. `costUsd`: estimated at list price, unrounded; absent when the model has no known price.
+ */
+export interface UsageCall extends TokenCounts {
+  id: string; at?: string; model: string; turn?: string; reasoning?: number; durationMs?: number; status?: 'ok' | 'error'; retries?: number; toolCalls?: number;
+}
+
+/** A usage event as kept: the call, its job and session, the harness and adapter that read it, and where it ran. */
+export interface UsageEvent extends UsageCall {
+  jobId: string; session: string; harness: Harness; source: UsageSource; provider?: string; requestedModel?: string; effort?: string; speed?: string;
+  machineId?: string; account?: string; costUsd?: number; readAt: string;
+}
+
+/** How a job's harness is metered: by which adapters, or none. */
+export type Metering = { metered: true; harness: Harness; sources: UsageSource[] } | { metered: false; why: string };
+
+/**
+ * The harness adapters, by the executor plugin that runs the harness: what each harness already writes that the hopper
+ * reads. An executor plugin not listed here is unmetered: its jobs show "unmetered", never zero.
+ */
+export const HARNESS_ADAPTERS: Readonly<Record<string, { harness: Harness; sources: UsageSource[] }>> = {
+  'herdr-claude': { harness: 'claude-code', sources: ['log'] },
+  claude: { harness: 'claude-code', sources: ['print'] },
+};
+
+/** How the jobs of an executor plugin are metered; `plugin` undefined: the executor is not configured now. */
+export function meteringOf(plugin: string | undefined): Metering {
+  if (plugin === undefined) return { metered: false, why: 'its executor is not configured now' };
+  const a = HARNESS_ADAPTERS[plugin];
+  return a ? { metered: true, harness: a.harness, sources: [...a.sources] } : { metered: false, why: `no harness adapter reads the ${plugin} executor yet` };
+}
+
+/** The provider of a harness's models, when the harness has one. */
+export const PROVIDER: Partial<Record<Harness, string>> = { 'claude-code': 'anthropic' };
+
+/**
+ * An identifier as an event may keep it: a model, a request, session or turn id, an account label. Anything else — longer
+ * than 200 characters, or with a space or other character no identifier has — is dropped, so no text gets into an event.
+ */
+export function ident(v: unknown): string | undefined {
+  return typeof v === 'string' && v.length > 0 && v.length <= 200 && /^[\w.:@/[\]+-]+$/.test(v) ? v : undefined;
+}
+
+/** The model a job asked its harness for: model routing's choice (issue #2848), else its payload's; undefined: the harness's default. */
+export function requestedModelOf(job: { spec: { modelRoute?: { model: string }; payload: Record<string, unknown> } }): string | undefined {
+  const m = job.spec.modelRoute?.model || job.spec.payload.model;
+  return typeof m === 'string' && m ? m : undefined;
+}
+
+/** A time as an event keeps it: an ISO time only. */
+export const isoTime = (v: unknown): string | undefined => (typeof v === 'string' && /^\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)$/.test(v) ? v : undefined);
+
+/** A call as an event: its counts and ids checked, its cost estimated. */
+export function usageEvent(call: UsageCall, at: Omit<UsageEvent, keyof UsageCall | 'costUsd'>): UsageEvent | undefined {
+  const id = ident(call.id), model = ident(call.model);
+  if (!id || !model) return undefined;
+  const cost = estimatedCostUsd(model, call);
+  const time = isoTime(call.at), turn = ident(call.turn), requested = ident(at.requestedModel), account = ident(at.account);
+  return {
+    id, model, input: call.input, output: call.output, cacheRead: call.cacheRead, cacheWrite: call.cacheWrite,
+    ...(call.cacheWrite1h ? { cacheWrite1h: call.cacheWrite1h } : {}), ...(call.reasoning ? { reasoning: call.reasoning } : {}),
+    ...(time ? { at: time } : {}), ...(turn ? { turn } : {}), ...(call.durationMs !== undefined ? { durationMs: call.durationMs } : {}),
+    ...(call.status ? { status: call.status } : {}), ...(call.retries ? { retries: call.retries } : {}), ...(call.toolCalls ? { toolCalls: call.toolCalls } : {}),
+    jobId: at.jobId, session: at.session, harness: at.harness, source: at.source, readAt: at.readAt,
+    ...(at.provider ? { provider: at.provider } : {}), ...(requested ? { requestedModel: requested } : {}),
+    ...(ident(at.effort) ? { effort: at.effort } : {}), ...(ident(at.speed) ? { speed: at.speed } : {}),
+    ...(ident(at.machineId) ? { machineId: at.machineId } : {}), ...(account ? { account } : {}), ...(cost !== undefined ? { costUsd: cost } : {}),
+  };
+}
+
+/** A filter of the usage events; `before`: the paging cursor, the last event of the page before (`<at>|<id>`). */
+export interface UsageEventQuery { jobId?: string; jobIds?: readonly string[]; harness?: string; model?: string; since?: string; until?: string; before?: string; limit?: number }
+
+export interface UsageEventRepository {
+  /** The events not kept yet, by job and id: an event read again is passed over. Answers how many were new. */
+  add(events: readonly UsageEvent[]): number;
+  /** The jobs that have an event. */
+  jobIds(): string[];
+  /** The events the filter keeps, newest first. */
+  list(q?: UsageEventQuery): UsageEvent[];
+}
+
+/** An event's paging key: its time (its read time when it has none) and its id. */
+export const cursorOf = (e: UsageEvent): string => `${e.at ?? e.readAt}|${e.id}`;
+
+/** A job's events summed per model, as the token ledger counts them: to check that the two agree. */
+export function eventTotals(events: readonly UsageEvent[]): Map<string, TokenCounts & { calls: number }> {
+  const out = new Map<string, TokenCounts & { calls: number }>();
+  for (const e of events) {
+    const was = out.get(e.model) ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0 };
+    out.set(e.model, { input: was.input + e.input, output: was.output + e.output, cacheRead: was.cacheRead + e.cacheRead, cacheWrite: was.cacheWrite + e.cacheWrite, calls: was.calls + 1 });
+  }
+  return out;
+}

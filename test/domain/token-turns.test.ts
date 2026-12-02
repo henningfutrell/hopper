@@ -16,6 +16,9 @@ describe('the token use of a print-mode Claude turn (issue #2302)', () => {
       },
     };
     const use = printTurnTokenUse(result, AT)!;
+    // Its usage events (issue #3019): one call a model, test/domain/usage-events.test.ts.
+    expect(use.calls?.map((c) => c.id)).toEqual(['s1@2026-10-21T08:00:00.000Z:claude-haiku-4-5', 's1@2026-10-21T08:00:00.000Z:claude-opus-5-5']);
+    delete use.calls;
     expect(use).toEqual({
       ...AT,
       models: [

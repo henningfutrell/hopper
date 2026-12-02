@@ -11,8 +11,11 @@ export interface TokenCounts { input: number; output: number; cacheRead: number;
  */
 export interface ModelTokenUse extends TokenCounts { model: string; turns: number; failedTests?: number }
 
-/** An agent session's token use: per model, by model name, and the times of its first and last counted message. */
-export interface SessionTokenUse { models: ModelTokenUse[]; first?: string; last?: string }
+/**
+ * An agent session's token use: per model, by model name, and the times of its first and last counted message. `calls`:
+ * the same use one model call at a time (issue #3019, the usage events), counts and ids only; they sum to `models`.
+ */
+export interface SessionTokenUse { models: ModelTokenUse[]; first?: string; last?: string; calls?: import('./usage-events.ts').UsageCall[] }
 
 /** Token use summed, with its estimated cost; `costKnown` false when a model in it has no known price. */
 export interface TokenTotals extends TokenCounts { turns: number; costUsd: number; costKnown: boolean; failedTests?: number }
@@ -50,7 +53,7 @@ const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v)
  * failed test run, counted on the model that ran it.
  */
 export function sessionTokenUse(log: string): SessionTokenUse {
-  const byMessage = new Map<string, { model: string; at?: string; counts: TokenCounts }>();
+  const byMessage = new Map<string, { model: string; id: string; at?: string; counts: TokenCounts; tools: Set<string> }>();
   /** Each test run started, by its tool use id: the model that ran it. */
   const testRuns = new Map<string, string>();
   const failed = new Set<string>();
@@ -68,17 +71,22 @@ export function sessionTokenUse(log: string): SessionTokenUse {
     const m = o.message, u = m?.usage;
     if (o.type !== 'assistant' || !u || typeof m.model !== 'string' || m.model === '<synthetic>') continue;
     const content = (m as { content?: unknown }).content;
+    const key = `${typeof m.id === 'string' ? m.id : byMessage.size}:${typeof o.requestId === 'string' ? o.requestId : ''}`;
+    const was = byMessage.get(key);
+    // A message's content blocks may come on lines of their own: its tool uses are every line's, each once.
+    const tools = was?.tools ?? new Set<string>();
     if (Array.isArray(content)) {
       for (const b of content as { type?: unknown; id?: unknown; name?: unknown; input?: { command?: unknown } }[]) {
+        if (b.type === 'tool_use' && typeof b.id === 'string') tools.add(b.id);
         if (b.type === 'tool_use' && b.name === 'Bash' && typeof b.id === 'string' && typeof b.input?.command === 'string' && TEST_RUN.test(b.input.command)) testRuns.set(b.id, m.model);
       }
     }
     const hour = (u.cache_creation as Record<string, unknown> | undefined)?.ephemeral_1h_input_tokens;
     const counts: TokenCounts = { input: num(u.input_tokens), output: num(u.output_tokens), cacheRead: num(u.cache_read_input_tokens), cacheWrite: num(u.cache_creation_input_tokens), ...(num(hour) ? { cacheWrite1h: num(hour) } : {}) };
-    const key = `${typeof m.id === 'string' ? m.id : byMessage.size}:${typeof o.requestId === 'string' ? o.requestId : ''}`;
-    // A message is when it was first written.
-    const at = byMessage.get(key)?.at ?? (typeof o.timestamp === 'string' ? o.timestamp : undefined);
-    byMessage.set(key, { model: m.model, ...(at ? { at } : {}), counts });
+    // A message is when it was first written. Its event id: the request's, else the message's.
+    const at = was?.at ?? (typeof o.timestamp === 'string' ? o.timestamp : undefined);
+    const id = typeof o.requestId === 'string' ? o.requestId : typeof m.id === 'string' ? m.id : `message-${byMessage.size}`;
+    byMessage.set(key, { model: m.model, id, ...(at ? { at } : {}), counts, tools });
   }
   const models = new Map<string, ModelTokenUse>();
   let first: string | undefined, last: string | undefined;
@@ -92,7 +100,8 @@ export function sessionTokenUse(log: string): SessionTokenUse {
     const was = models.get(model);
     if (was && failed.has(id)) was.failedTests = (was.failedTests ?? 0) + 1;
   }
-  return { models: [...models.values()].sort((a, b) => a.model.localeCompare(b.model)), ...(first ? { first } : {}), ...(last ? { last } : {}) };
+  const calls = [...byMessage.values()].map(({ model, id, at, counts, tools }) => ({ id, model, ...(at ? { at } : {}), ...counts, ...(tools.size ? { toolCalls: tools.size } : {}) }));
+  return { models: [...models.values()].sort((a, b) => a.model.localeCompare(b.model)), ...(first ? { first } : {}), ...(last ? { last } : {}), calls };
 }
 
 function addCounts<T extends TokenCounts>(a: T, b: TokenCounts): T {
@@ -107,7 +116,7 @@ function addCounts<T extends TokenCounts>(a: T, b: TokenCounts): T {
  * given. `at`: when the turn started and ended. Undefined when it names no use. Counts only, never its text.
  */
 export function printTurnTokenUse(result: unknown, at: { first: string; last: string }): SessionTokenUse | undefined {
-  const r = (result && typeof result === 'object' ? result : {}) as { num_turns?: unknown; usage?: { cache_creation?: Record<string, unknown> }; modelUsage?: unknown };
+  const r = (result && typeof result === 'object' ? result : {}) as { num_turns?: unknown; uuid?: unknown; session_id?: unknown; is_error?: unknown; duration_api_ms?: unknown; usage?: { cache_creation?: Record<string, unknown> }; modelUsage?: unknown };
   const per = r.modelUsage && typeof r.modelUsage === 'object' ? Object.entries(r.modelUsage as Record<string, Record<string, unknown> | null>) : [];
   const models: ModelTokenUse[] = per.map(([model, u]) => ({ model, turns: 0, input: num(u?.inputTokens), output: num(u?.outputTokens), cacheRead: num(u?.cacheReadInputTokens), cacheWrite: num(u?.cacheCreationInputTokens) }))
     .filter((m) => m.input + m.output + m.cacheRead + m.cacheWrite > 0).sort((a, b) => a.model.localeCompare(b.model));
@@ -116,7 +125,13 @@ export function printTurnTokenUse(result: unknown, at: { first: string; last: st
   most.turns = Math.max(1, Math.floor(num(r.num_turns)));
   const hour = Math.min(num(r.usage?.cache_creation?.ephemeral_1h_input_tokens), models[0]!.cacheWrite);
   if (models.length === 1 && hour) models[0]!.cacheWrite1h = hour;
-  return { models, ...at };
+  // Its usage events (issue #3019): one a model, as the result sums no single call; its id the result's own, else its start.
+  const turn = typeof r.uuid === 'string' ? r.uuid : `${typeof r.session_id === 'string' ? r.session_id : 'turn'}@${at.first}`;
+  const ms = num(r.duration_api_ms);
+  const calls = models.map(({ model, turns: _, ...counts }) => ({
+    id: `${turn}:${model}`, turn, model, at: at.first, ...counts, status: r.is_error === true ? 'error' as const : 'ok' as const, ...(models.length === 1 && ms ? { durationMs: ms } : {}),
+  }));
+  return { models, ...at, calls };
 }
 
 /** A turn's use added to the ledger's rows of its session (part 6): a print-mode turn answers only its own use. */

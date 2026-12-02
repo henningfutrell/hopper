@@ -21910,6 +21910,44 @@ billed cost come after the attribution issue (#3021).
   row, the drill down; `format=csv` answers the rows as CSV, a cell a spreadsheet would run as a formula quoted as text) and
   `hopper usage financials` (`--csv` prints the CSV). Read only; counts and metadata only.
 
+## Usage events (issue #3019, 2026-12-02)
+
+Owner request: attribute token use to users and projects, with the models and everything else the local harnesses use,
+as a step toward a routing layer. The hopper does no direct inference against a provider's API: it keeps running the
+local, signed-in agent CLIs (the **harnesses**) on the user's own subscriptions. So it takes one record per model call from
+what each harness already writes, never from a gateway that calls models for it.
+
+- **The usage event** (`src/domain/usage-events.ts`, pure). One model call: its stable `id` (the harness's request id where
+  it gives one), the job, the agent session, the turn, the time, the harness (`claude-code`, `codex`, `cursor-agent`,
+  `opencode`, `omp`), the adapter's source (`log`, `print`), the provider, the model the job asked for (`requestedModel`:
+  model routing's choice, else its payload's) and the model that served it, the input, output, cache-read, cache-write
+  (one-hour part too) and reasoning tokens, the duration, the status, the retries, the tool calls, the machine, the
+  **last account**, and the estimated cost at list price, unrounded. Counts and identifiers only: `ident` keeps a value only
+  when it looks like an identifier (at most 200 characters, no spaces), so no text of a prompt, an answer or a command gets
+  into an event; a call with no id or no model is no event.
+- **Harness adapters.** `HARNESS_ADAPTERS` names, by executor plugin, the harness and what of it the hopper reads. Part 1
+  has two, both Claude Code's: the **session log** (`herdr-claude`): `sessionTokenUse` gives each counted message as a call
+  as well as the per-model sums, its id the message's request id, its tool calls each tool use of the message once — the
+  scrub worker counts it, as for the token ledger —; and the **print-mode answer** (`claude`): `printTurnTokenUse` gives one
+  call per model of the answer's `modelUsage`, its id the answer's `uuid` and the model, since the answer sums the turn's
+  calls. `keepTokenUse` (`src/engine/checkpoints.ts`) keeps both with the ledger's rows, in one transaction.
+- **Unmetered.** An executor plugin with no adapter (`codex`, `cursor-agent`, `opencode`, `omp`, `command`, `kubernetes`,
+  `test`) is **unmetered**: its jobs have no events, and `GET /api/jobs/:id/usage` says `metered: false` and why, never a
+  use of zero.
+- **What it keeps.** `usage_events` (tenant migration 112, `src/store/usage-events.ts`): one row per job, session and id. An
+  event read again — the same session at the next checkpoint, or on another machine after a resume — is passed over: the
+  store reads the session's kept ids once, then writes only the new ones. The cost is `NUMERIC`. The ledger's rows stay the
+  rollup: a job's events sum to them model by model (calls = `turns`), for the log within one checkpoint's lag.
+- **Reads.** `GET /api/usage/events` (filters `job`, `repo`, `harness`, `model`, `since`, `until`; newest first; `limit` up
+  to 500, `next` the `before` of the next page) and `GET /api/jobs/:id/usage` (the job's events, its **metering**, and
+  `routing`: the model asked for, the models served, `differs` when one served is not the one asked for — a fallback, an
+  escalation or a harness default). `hopper usage events [filters]` and `hopper usage events --job <id>` read them.
+- **Left for the next parts.** The local OpenTelemetry receiver (Claude Code's `claude_code.api_request`, codex's
+  `codex.api_request` and `codex.sse_event`), pointed at by each job's own environment and scoped by a job token; the print
+  parsers of codex, cursor-agent, opencode and omp; adapters as a plugin role; the Settings knobs (adapters per harness,
+  receiver port and bind address, retention, sampling, redaction; a receiver secret in the vault); the events table on the job
+  page; prompt text export, off unless an admin turns it on, and never stored; the optional pass-through proxy, off by default.
+
 ## Model routing (issue #2848, 2026-10-26)
 
 Owner request: the token ledger and the token budget (issue #2302) say what a job spent and cap it, but every job ran on
