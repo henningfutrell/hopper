@@ -218,6 +218,145 @@
             "budget"
           ],
           "additionalProperties": false
+        },
+        "routingPolicy": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string"
+            },
+            "effort": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "enum": [
+                    "low",
+                    "medium",
+                    "high",
+                    "xhigh",
+                    "max"
+                  ]
+                },
+                "applied": {
+                  "type": "boolean"
+                },
+                "why": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "value",
+                "applied",
+                "why"
+              ],
+              "additionalProperties": false
+            },
+            "speed": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "enum": [
+                    "standard",
+                    "fast"
+                  ]
+                },
+                "applied": {
+                  "type": "boolean"
+                },
+                "why": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "value",
+                "applied",
+                "why"
+              ],
+              "additionalProperties": false
+            },
+            "budget": {
+              "type": "object",
+              "properties": {
+                "jobTokens": {
+                  "type": "number"
+                },
+                "jobCostUsd": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "jobTokens",
+                "jobCostUsd"
+              ],
+              "additionalProperties": false
+            },
+            "why": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "fired": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "layer": {
+                    "type": "string",
+                    "enum": [
+                      "org",
+                      "project",
+                      "user",
+                      "job"
+                    ]
+                  },
+                  "rule": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "guardrail",
+                      "preference",
+                      "override"
+                    ]
+                  }
+                },
+                "required": [
+                  "layer",
+                  "rule",
+                  "kind"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "versions": {
+              "type": "object",
+              "properties": {
+                "org": {
+                  "type": "number"
+                },
+                "user": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "org",
+                "user"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "model",
+            "budget",
+            "why",
+            "fired",
+            "versions"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

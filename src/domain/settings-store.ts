@@ -141,6 +141,8 @@ export interface UserSettingsRepository {
   getTokenBudget(): Partial<import('./token-budget.ts').TokenBudgetSettings> | undefined;
   setTokenBudget(settings: import('./token-budget.ts').TokenBudgetSettings): void;
   /** Model routing (issue #2848); undefined: never saved. */
+  /** The user layer of the routing policy (issue #3020); never set: empty. */
+  getRoutingPolicy(): import('./routing-policy.ts').RoutingPolicyRecord; setRoutingPolicy(record: import('./routing-policy.ts').RoutingPolicyRecord): void;
   getModelRouting(): Partial<import('./model-routing.ts').ModelRoutingSettings> | undefined;
   setModelRouting(settings: import('./model-routing.ts').ModelRoutingSettings): void;
   /** Preemption (issue #1525): whether a higher-priority job takes a running job's lane, and its minimum run time; absent: never set (on, 10 min). */
@@ -249,6 +251,8 @@ export interface InstanceSettingsRepository {
   getSourceEmailMatch(): boolean;
   setSourceEmailMatch(on: boolean): void;
   /** Infra applies (issue #1722): whether the vault mints a write, sync or apply for an approved plan, and steps apply; never set: on. */
+  /** The org and project layers of the routing policy and its overrides (issue #3020); never set: empty. */
+  getRoutingPolicy(): import('./routing-policy.ts').RoutingPolicyRecord; setRoutingPolicy(record: import('./routing-policy.ts').RoutingPolicyRecord): void;
   getInfraApplies(): boolean;
   setInfraApplies(on: boolean): void;
   /** The telemetry setting (issue #1486): the OTLP export the admin set; never set: off. */

@@ -103,7 +103,7 @@ export interface UserRuntimeOptions {
   /** A GitHub account this user connected from Sources: link it, so signing in with it lands here (issue #214). */
   linkIdentity?(provider: ConnectedAccountProvider, subject: string): void;
   /** Whether the source email match is on (issue #1380), and infra applies (issue #1722): the instance's settings, read at each check. Absent: on. */
-  sourceEmailMatch?(): boolean; infraApplies?(): boolean;
+  sourceEmailMatch?(): boolean; infraApplies?(): boolean; routingPolicy?(): import('../domain/routing-policy.ts').RoutingPolicyRecord; // the routing policy's org record (issue #3020)
   /** Of these source keys, those another user of this hopper has a job for (issue #440): a claim may be theirs. */
   otherUsersKnow?(keys: string[]): Set<string>;
   /**
@@ -351,7 +351,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
   // The vault's view carries the system scope too (issue #658): the user's and the whole hopper's own secrets, and their audit trail.
   const vault = withLiveEgress(withSystemScope(await openUserVault({ ...o.config, env: o.env, user: user.id, store, access: o.access, ...(o.minter ? { minter: o.minter } : {}), clock, logger, targets: () => vaultTargets(host.targets()), holds: (p) => proxy.githubProxy.user.holds(p), backends: () => host.vaultBackends(), plans: proxy.githubProxy.infraPlans, ...(o.infraApplies ? { applies: () => o.infraApplies!() } : {}), ...(o.sharedSecrets ? { shared: o.sharedSecrets } : {}), ...(o.sandboxes ? { elsewhere: () => o.sandboxes!.elsewhere() } : {}) }), { system, ...(o.instanceSecrets ? { instance: o.instanceSecrets } : {}), events: store.events }), (hosts) => o.sandboxes?.allowEgress(hosts) ?? Promise.resolve()); // an approved egress host is live in the egress proxy before the approval ends (issue #2639 part 4)
   const engine: Engine = createEngine({
-    store, clock, executors, router, questions, reviews, logins, queueSorter: host.queueSorter, lease,
+    store, clock, executors, router, questions, reviews, logins, queueSorter: host.queueSorter, lease, ...(o.routingPolicy ? { routingPolicy: { org: () => o.routingPolicy!(), userId: user.id } } : {}),
     routing: { rules: () => host.routingRules(), machines: () => host.machineIds() }, configuredMachines: () => host.configuredMachineIds(),
     ...(seams.fakeUsage ? { fakeUsage: seams.fakeUsage } : {}),
     // Every machine follows the plugins config without a restart (issues #18, #74); the pinned host keys with it.

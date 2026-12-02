@@ -1,5 +1,5 @@
 // The engine: gather → decide → apply, on a tick and on the events that change admission.
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto'; import { EMPTY_POLICY } from '../domain/routing-policy.ts';
 import type { SourceHost } from '../domain/ports.ts'; import type { SagaStepContext } from '../sagas/coordinator.ts';
 import { settledBy } from '../domain/wait-on.ts';
 import { keptTreeOf, keptWorkOf, REVIEW_KINDS, REVIEW_SECTIONS, WORK_EVENTS, type ActingPerson, type Discarding, type EventType, type Job, type MachineSnapshot, type ReviewKind } from '../domain/types.ts';
@@ -153,7 +153,7 @@ export function createEngine(o: EngineOptions): Engine {
     usage: o.usage, router: o.router, queueSorter: o.queueSorter, routing: o.routing, policy: o.policy,
     questions: o.questions, reviews: o.reviews, logins: o.logins, maxQuestions: o.maxQuestions, keepPanes: o.keepPanes, reconnectGraceMs: o.reconnectGraceMs, linkGraceMs: o.linkGraceMs ?? 600000, doneRecheckMs: o.doneRecheckMs ?? 0, doneReadRetryMs: o.doneReadRetryMs ?? 5000, ownCommandGraceMs: o.ownCommandGraceMs ?? 300000, verdict: o.verdict, overAtSource: o.overAtSource ?? (async () => undefined), credentialRequests: o.credentialRequests ?? (() => []), jobProxy: o.jobProxy ?? (() => undefined), agentSignIn: o.agentSignIn ?? (async () => ({ none: true as const })), deliveredSecrets: o.deliveredSecrets ?? (async () => []), traceContext: o.traceContext ?? (() => ({})), boxRadius: o.boxRadius ?? (() => undefined), problems: o.problems, sandboxesHeld: o.sandboxesHeld ?? (() => []),
     machineLanes: o.machineLanes ?? (() => Promise.reject(new EngineError('conflict', 'a machine\'s lanes cannot be set here'))),
-    jevFirst: o.jevFirst ?? { decide: () => Promise.resolve({ asked: false }) },
+    jevFirst: o.jevFirst ?? { decide: () => Promise.resolve({ asked: false }) }, routingPolicy: o.routingPolicy ?? { org: () => EMPTY_POLICY, userId: '' },
     ...(o.fakeUsage ? { fakeUsage: o.fakeUsage } : {}), ...(o.jobMoves ? { jobMoves: o.jobMoves } : {}), ...(o.waitReads ? { waitReads: o.waitReads } : {}), ...(o.jobRuns ? { jobRuns: o.jobRuns } : {}),
     trigger: (reason) => serial.trigger(reason),
     stopping: () => stopping,

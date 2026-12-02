@@ -104,7 +104,8 @@ export interface JobSpec {
    * checks. It elbows in as a specialty job does, so a pull request's conflict never waits behind feature work for a lane.
    * `modelRoute`: what model routing chose at intake (issue #2848): the cheap or the strong model, why, and the job's budget. Absent: not routed.
    */
-  tend?: true; modelRoute?: import('./model-routing.ts').ModelRoute;
+  /** `routingPolicy`: what the routing policy decided at intake (issue #3020): the model, the advisory effort and speed, its caps, why, and the rules that fired. Absent: no rule fired. */
+  tend?: true; modelRoute?: import('./model-routing.ts').ModelRoute; routingPolicy?: import('./routing-policy.ts').PolicyDecision;
 }
 
 /** What a job's source and routing rules give its spec (issue #375); `cwd`, `model`: the payload's. */
