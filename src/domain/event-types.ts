@@ -49,7 +49,7 @@ export const EVENT_TYPES = [
   'landing_batch.canary_started', 'landing_batch.canary_held', 'landing_batch.canary_issue_filed', 'landing_batch.canary_promoted', 'landing_batch.beta_moved', 'landing_batch.stuck', 'landing_batch.restarted',
   'hopper.event_loop_stalled', 'job.egress_denied', 'job_egress.ask_answered', 'job_egress.changed',
   'push_requirements.evaluated', 'delivery_settings.changed', 'push_requirements.defaults_changed', 'delivery_expedite.changed', 'delivery_gate.cleared', 'delivery_track.no_deploy_marked', 'delivery_track.deploy_expected', 'delivery_track.held', 'delivery_track.released', 'push_requirements.summarized', 'push_requirements.ci_missed',
-  'job.room_released', 'job.room_held', 'job.dependency_ended', 'waiting_room.changed',
+  'job.room_released', 'job.room_held', 'job.dependency_ended', 'waiting_room.changed', 'waiting_room.ordered',
 ] as const;
 export type EventType = typeof EVENT_TYPES[number];
 
@@ -107,5 +107,5 @@ export const EVENT_SCHEMA_VERSIONS: Readonly<Record<EventType, number>> = {
   'landing_batch.canary_started': 1, 'landing_batch.canary_held': 1, 'landing_batch.canary_issue_filed': 1, 'landing_batch.canary_promoted': 1, 'landing_batch.beta_moved': 1, 'landing_batch.stuck': 1, 'landing_batch.restarted': 1,
   'hopper.event_loop_stalled': 1, 'job.egress_denied': 1, 'job_egress.ask_answered': 1, 'job_egress.changed': 1,
   'push_requirements.evaluated': 1, 'delivery_settings.changed': 1, 'push_requirements.defaults_changed': 1, 'delivery_expedite.changed': 1, 'delivery_gate.cleared': 1, 'delivery_track.no_deploy_marked': 1, 'delivery_track.deploy_expected': 1, 'delivery_track.held': 1, 'delivery_track.released': 1, 'push_requirements.summarized': 1, 'push_requirements.ci_missed': 1,
-  'job.room_released': 1, 'job.room_held': 1, 'job.dependency_ended': 1, 'waiting_room.changed': 1,
+  'job.room_released': 1, 'job.room_held': 1, 'job.dependency_ended': 1, 'waiting_room.changed': 1, 'waiting_room.ordered': 1,
 };

@@ -5,7 +5,7 @@
 // issues the room's jobs depend on, through the same reads as a wait check (`waitReads.endedWatched`), never a lane or an
 // agent session: an issue closed, or a pull request merged or closed, ends that hold.
 import type { Job, JobId, QueueGateMode } from '../domain/types.ts';
-import { DEFAULT_WAITING_ROOM, dependencyCycles, dependencyName, roomHoldOf, type RoomDependency, type RoomHold, type WaitingRoomSettings } from '../domain/waiting-room.ts';
+import { DEFAULT_WAITING_ROOM, dependencyCycles, dependencyName, roomHoldOf, type RoomDependency, type RoomEntry, type RoomHold, type WaitingRoomSettings, type WaitingRoomView } from '../domain/waiting-room.ts';
 import { NOT_FOUND, type WatchedRef } from '../domain/watched-items.ts';
 import type { EngineContext } from './context.ts';
 import { EngineError } from './errors.ts';
@@ -41,26 +41,19 @@ export function judgeRoom(c: EngineContext, unaccepted: readonly Job[]): Job[] {
   return unaccepted.filter((j) => !holds.has(j.id));
 }
 
-/** One job in the room, as the waiting room read shows it. `ready`: nothing but the default, a tag or a person holds it. */
-export interface RoomEntry {
-  jobId: JobId; title?: string; url?: string; repo?: string; source?: string; priority: number; queuedAt: string;
-  kind: RoomHold['kind'] | 'review'; reason: string; ready: boolean; on: string[]; dependsOn: RoomDependency[];
-}
-
-/** The waiting room read: its settings, the default ones, the queue gate's mode and each job in the room. */
-export interface WaitingRoomView { settings: WaitingRoomSettings; defaults: WaitingRoomSettings; gate: QueueGateMode; jobs: RoomEntry[] }
-
 /** Why the gate, not the room, holds a job: the gate is set to review, or the pre-sort did not take it yet (its hourly limit). */
 const gateReason = (mode: QueueGateMode): string => (mode === 'review' ? 'queue gate: review; accept it in the Queue view, or release it here' : 'queue gate: past its hourly limit, or not judged yet');
 
 export interface WaitingRoomCommands {
-  /** The room now: every waiting job not accepted, highest priority first, then oldest. */
+  /** The room now: every waiting job not accepted, the room order first, then highest priority, then oldest. */
   waitingRoomView(): WaitingRoomView;
   setWaitingRoom(room: WaitingRoomSettings, by: string): WaitingRoomSettings;
   /** Release these jobs from the room: each is accepted by the user, so it may take a lane. 409: one is not in the room. */
   releaseFromRoom(jobIds: readonly string[], by: string): Job[];
   /** Hold these waiting jobs in the room until a person releases them. 409: one has started or is not waiting. */
   holdInRoom(jobIds: readonly string[], by: string): Job[];
+  /** The room order: these jobs first, in this order; any other loses its place. 409: one is not in the room. */
+  orderRoom(jobIds: readonly string[], by: string): Job[];
 }
 
 const named = (c: EngineContext, ids: readonly string[], ok: (j: Job) => string | undefined): Job[] => ids.map((id) => {
@@ -82,10 +75,10 @@ export function createWaitingRoomCommands(c: EngineContext): WaitingRoomCommands
         const hold = holds.get(j.id);
         const kind = hold?.kind ?? 'review';
         return {
-          jobId: j.id, ...(j.source?.title ? { title: j.source.title } : {}), ...(j.source?.url ? { url: j.source.url } : {}), ...(j.source?.repo ? { repo: j.source.repo } : {}), ...(j.source ? { source: j.source.source } : {}),
-          priority: j.priority, queuedAt: j.createdAt, kind, reason: hold?.reason ?? gateReason(gate), ready: kind !== 'blocked' && kind !== 'flagged', on: hold?.on ?? [], dependsOn: j.dependsOn ?? [],
+          jobId: j.id, ...(j.source?.title ? { title: j.source.title } : {}), ...(j.source?.url ? { url: j.source.url } : {}), ...(j.source?.repo ? { repo: j.source.repo } : {}), ...(j.source?.number !== undefined ? { number: j.source.number } : {}), ...(j.source ? { source: j.source.source } : {}),
+          priority: j.priority, queuedAt: j.createdAt, kind, reason: hold?.reason ?? gateReason(gate), ready: kind !== 'blocked' && kind !== 'flagged', on: hold?.on ?? [], dependsOn: j.dependsOn ?? [], ...(j.roomRank !== undefined ? { roomRank: j.roomRank } : {}),
         };
-      }).sort((a, b) => b.priority - a.priority || a.queuedAt.localeCompare(b.queuedAt));
+      }).sort((a, b) => (a.roomRank ?? Infinity) - (b.roomRank ?? Infinity) || b.priority - a.priority || a.queuedAt.localeCompare(b.queuedAt));
       return { settings: waitingRoomOf(c), defaults: DEFAULT_WAITING_ROOM, gate, jobs };
     },
 
@@ -104,7 +97,7 @@ export function createWaitingRoomCommands(c: EngineContext): WaitingRoomCommands
         const holds = roomHolds(c, unacceptedJobs(c));
         return jobs.map((job) => {
           const reason = holds.get(job.id)?.reason ?? job.roomReason;
-          store.jobs.update(job.id, { roomHeld: undefined, roomReason: undefined });
+          store.jobs.update(job.id, { roomHeld: undefined, roomReason: undefined, roomRank: undefined });
           acceptJob(c, job, 'user');
           store.events.append({ type: 'job.room_released', jobId: job.id, data: { by, ...(reason ? { reason } : {}) } });
           return store.jobs.get(job.id)!;
@@ -124,6 +117,17 @@ export function createWaitingRoomCommands(c: EngineContext): WaitingRoomCommands
           store.events.append({ type: 'job.room_held', jobId: job.id, data: { by } });
           return next;
         });
+      });
+    },
+
+    orderRoom(jobIds, by) {
+      return store.tx(() => {
+        named(c, jobIds, (j) => (isWaiting(j) && j.accepted === false ? undefined : 'is not in the waiting room'));
+        const listed = new Set(jobIds);
+        for (const j of unacceptedJobs(c)) if (j.roomRank !== undefined && !listed.has(j.id)) store.jobs.update(j.id, { roomRank: undefined });
+        const jobs = jobIds.map((id, rank) => store.jobs.update(id, { roomRank: rank }));
+        store.events.append({ type: 'waiting_room.ordered', data: { by, jobIds: [...jobIds] } });
+        return jobs;
       });
     },
   };

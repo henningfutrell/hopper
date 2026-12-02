@@ -464,6 +464,7 @@
         "job.room_held",
         "job.dependency_ended",
         "waiting_room.changed",
+        "waiting_room.ordered",
         "jev.mode_changed",
         "router.mode_changed"
       ]

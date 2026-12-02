@@ -1,0 +1,1 @@
+- The waiting room now has its own list on the Jobs page. You can filter it, put the jobs in the order you want, see which jobs wait on other jobs, and let go, hold or reject many jobs at once. An admin can change how the waiting room works in Settings.
