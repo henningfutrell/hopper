@@ -55,6 +55,7 @@ export function createWorld(): World {
     jobs: {
       get: (id: string) => jobs.get(id),
       list: () => [...jobs.values()],
+      getMany: (ids: readonly string[]) => new Map(ids.flatMap((id) => { const j = jobs.get(id); return j ? [[id, j] as const] : []; })),
       getBySourceKey: (key: string) => [...jobs.values()].filter((j) => j.source?.key === key).at(-1),
     },
     // No work-item ledger here (issue #1067): nothing to record of a pull request's wait.
