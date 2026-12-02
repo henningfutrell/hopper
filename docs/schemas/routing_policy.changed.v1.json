@@ -1,0 +1,540 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "scope": {
+      "type": "string",
+      "enum": [
+        "org",
+        "user"
+      ]
+    },
+    "version": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "from": {
+      "type": "object",
+      "properties": {
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "layer": {
+                "type": "string",
+                "enum": [
+                  "org",
+                  "project",
+                  "user"
+                ]
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "match": {
+                "type": "object",
+                "properties": {
+                  "repo": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "guard": {
+                "type": "object",
+                "properties": {
+                  "harnesses": {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  },
+                  "models": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^$|^[A-Za-z0-9*][A-Za-z0-9._:*[\\]-]{0,99}$"
+                    }
+                  },
+                  "frontier": {
+                    "type": "boolean"
+                  },
+                  "fastMode": {
+                    "type": "string",
+                    "enum": [
+                      "standard",
+                      "block"
+                    ]
+                  },
+                  "maxEffort": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^$|^[A-Za-z0-9*][A-Za-z0-9._:*[\\]-]{0,99}$"
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "enum": [
+                        "low",
+                        "medium",
+                        "high",
+                        "xhigh",
+                        "max"
+                      ]
+                    }
+                  },
+                  "jobTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000000000
+                  },
+                  "jobCostUsd": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  }
+                },
+                "additionalProperties": false
+              },
+              "prefer": {
+                "type": "object",
+                "properties": {
+                  "frontier": {
+                    "type": "string",
+                    "pattern": "^$|^[A-Za-z0-9*][A-Za-z0-9._:*[\\]-]{0,99}$"
+                  },
+                  "efficient": {
+                    "type": "string",
+                    "pattern": "^$|^[A-Za-z0-9*][A-Za-z0-9._:*[\\]-]{0,99}$"
+                  },
+                  "models": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^$|^[A-Za-z0-9*][A-Za-z0-9._:*[\\]-]{0,99}$"
+                    }
+                  },
+                  "effort": {
+                    "type": "string",
+                    "enum": [
+                      "low",
+                      "medium",
+                      "high",
+                      "xhigh",
+                      "max"
+                    ]
+                  },
+                  "speed": {
+                    "type": "string",
+                    "enum": [
+                      "standard",
+                      "fast"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "name",
+              "layer",
+              "on",
+              "match"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "overrides": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "user": {
+                "type": "string"
+              },
+              "repo": {
+                "type": "string"
+              },
+              "widen": {
+                "type": "object",
+                "properties": {
+                  "harnesses": {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  },
+                  "models": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^$|^[A-Za-z0-9*][A-Za-z0-9._:*[\\]-]{0,99}$"
+                    }
+                  },
+                  "frontier": {
+                    "type": "boolean"
+                  },
+                  "fastMode": {
+                    "type": "string",
+                    "enum": [
+                      "standard",
+                      "block"
+                    ]
+                  },
+                  "maxEffort": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^$|^[A-Za-z0-9*][A-Za-z0-9._:*[\\]-]{0,99}$"
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "enum": [
+                        "low",
+                        "medium",
+                        "high",
+                        "xhigh",
+                        "max"
+                      ]
+                    }
+                  },
+                  "jobTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000000000
+                  },
+                  "jobCostUsd": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  }
+                },
+                "additionalProperties": false
+              },
+              "reason": {
+                "type": "string"
+              },
+              "expires": {
+                "type": "string"
+              },
+              "by": {
+                "type": "string"
+              },
+              "at": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "widen",
+              "reason",
+              "expires",
+              "by",
+              "at"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "rules",
+        "overrides"
+      ],
+      "additionalProperties": false
+    },
+    "to": {
+      "type": "object",
+      "properties": {
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "layer": {
+                "type": "string",
+                "enum": [
+                  "org",
+                  "project",
+                  "user"
+                ]
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "match": {
+                "type": "object",
+                "properties": {
+                  "repo": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "guard": {
+                "type": "object",
+                "properties": {
+                  "harnesses": {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  },
+                  "models": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^$|^[A-Za-z0-9*][A-Za-z0-9._:*[\\]-]{0,99}$"
+                    }
+                  },
+                  "frontier": {
+                    "type": "boolean"
+                  },
+                  "fastMode": {
+                    "type": "string",
+                    "enum": [
+                      "standard",
+                      "block"
+                    ]
+                  },
+                  "maxEffort": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^$|^[A-Za-z0-9*][A-Za-z0-9._:*[\\]-]{0,99}$"
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "enum": [
+                        "low",
+                        "medium",
+                        "high",
+                        "xhigh",
+                        "max"
+                      ]
+                    }
+                  },
+                  "jobTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000000000
+                  },
+                  "jobCostUsd": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  }
+                },
+                "additionalProperties": false
+              },
+              "prefer": {
+                "type": "object",
+                "properties": {
+                  "frontier": {
+                    "type": "string",
+                    "pattern": "^$|^[A-Za-z0-9*][A-Za-z0-9._:*[\\]-]{0,99}$"
+                  },
+                  "efficient": {
+                    "type": "string",
+                    "pattern": "^$|^[A-Za-z0-9*][A-Za-z0-9._:*[\\]-]{0,99}$"
+                  },
+                  "models": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^$|^[A-Za-z0-9*][A-Za-z0-9._:*[\\]-]{0,99}$"
+                    }
+                  },
+                  "effort": {
+                    "type": "string",
+                    "enum": [
+                      "low",
+                      "medium",
+                      "high",
+                      "xhigh",
+                      "max"
+                    ]
+                  },
+                  "speed": {
+                    "type": "string",
+                    "enum": [
+                      "standard",
+                      "fast"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "name",
+              "layer",
+              "on",
+              "match"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "overrides": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "user": {
+                "type": "string"
+              },
+              "repo": {
+                "type": "string"
+              },
+              "widen": {
+                "type": "object",
+                "properties": {
+                  "harnesses": {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  },
+                  "models": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^$|^[A-Za-z0-9*][A-Za-z0-9._:*[\\]-]{0,99}$"
+                    }
+                  },
+                  "frontier": {
+                    "type": "boolean"
+                  },
+                  "fastMode": {
+                    "type": "string",
+                    "enum": [
+                      "standard",
+                      "block"
+                    ]
+                  },
+                  "maxEffort": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^$|^[A-Za-z0-9*][A-Za-z0-9._:*[\\]-]{0,99}$"
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "enum": [
+                        "low",
+                        "medium",
+                        "high",
+                        "xhigh",
+                        "max"
+                      ]
+                    }
+                  },
+                  "jobTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000000000
+                  },
+                  "jobCostUsd": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  }
+                },
+                "additionalProperties": false
+              },
+              "reason": {
+                "type": "string"
+              },
+              "expires": {
+                "type": "string"
+              },
+              "by": {
+                "type": "string"
+              },
+              "at": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "widen",
+              "reason",
+              "expires",
+              "by",
+              "at"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "rules",
+        "overrides"
+      ],
+      "additionalProperties": false
+    },
+    "by": {
+      "type": "string"
+    },
+    "change": {
+      "type": "string",
+      "enum": [
+        "rules",
+        "override_granted",
+        "override_removed",
+        "rolled_back"
+      ]
+    },
+    "rolledBackTo": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "scope",
+    "version",
+    "from",
+    "to",
+    "by",
+    "change"
+  ],
+  "additionalProperties": false
+}

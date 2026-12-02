@@ -34,7 +34,7 @@ import { answerBody } from './job-bodies.ts';
 import { questionView } from '../questions.ts';
 import { ROUTE_GROUPS } from './route-groups.ts';
 import { registerAutoAnswerRoutes } from './auto-answer.ts';
-import { registerAccessRoutes } from './access.ts';
+import { registerAccessRoutes } from './access.ts'; import { registerRoutingPolicyRoutes } from './routing-policy.ts';
 import { registerSharedSecretRoutes } from './vault-shared.ts';
 import type { ArtifactEdge } from '../artifacts.ts';
 import type { Access } from '../../authz/service.ts';
@@ -46,7 +46,7 @@ export interface UiRouteOptions extends Pick<Parameters<typeof registerInstanceR
   /** The request's user's parts (the session's user). */
   tenant: (req: FastifyRequest) => TenantParts;
   tenants: Tenants;
-  instance: Pick<InstanceStore, 'loginCodes' | 'joinCodes' | 'lanePoolKeys' | 'users'>;
+  instance: Pick<InstanceStore, 'loginCodes' | 'joinCodes' | 'lanePoolKeys' | 'users' | 'settings'>; events?: Pick<import('../../domain/ports.ts').InstanceEvents, 'append'>; // the instance's events, every user's log (the routing policy's org changes, issue #3020)
   sessions: UiSessions;
   /** Grants (issue #881), and every scope a route needs. */
   grants: import('./api-grants.ts').ApiGrants; proofs: import('./dpop.ts').DpopProofs; scopeRegistry: import('../../domain/scope-registry.ts').ScopeRegistry;
@@ -314,6 +314,7 @@ export function registerUiRoutes(app: FastifyInstance, o: UiRouteOptions): void 
   for (const register of ROUTE_GROUPS) register(app, { operator, admin, tenant: o.tenant, tenants: o.tenants, grants: o.grants, edge: o.artifacts, access: o.access, clock: o.clock });
   registerAutoAnswerRoutes(app, { operator, admin, tenant: o.tenant, clock: o.clock });
   registerAccessRoutes(app, { instance, access: o.access, by: (req) => personOf(signedInOf(req)!) });
+  registerRoutingPolicyRoutes(app, { instance, admin, tenant: o.tenant, settings: o.instance.settings, ...(o.events ? { events: o.events } : {}), clock: o.clock }); // issue #3020
   registerSharedSecretRoutes(app, { instance, tenant: o.tenant });
   registerApiTokenRoutes(app, { allow, instance, sessions, grants: o.grants, proofs: o.proofs, registry: o.scopeRegistry, sessionOf, access: o.access, tenants: o.tenants, signIn, caller: o.caller, clock: o.clock });
 

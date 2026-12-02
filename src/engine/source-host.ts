@@ -7,7 +7,7 @@ import { asksOf, isRerunnable, machineRanOn, PUSHABLE_ENDS, reworkBrief, REVIEW_
 import type { Job, JobSourceRef, JobSpec, RoutedBy, SpecFromConfig } from '../domain/types.ts';
 import { settleLiveAgain } from '../failures/continued.ts';
 import { routeItem } from '../routing/index.ts';
-import { modelRouteOf, modelRoutingOf, type ModelRoute } from '../domain/model-routing.ts';
+import { modelRouteOf, modelRoutingOf, type ModelRoute } from '../domain/model-routing.ts'; import { policyFor } from './routing-policy.ts';
 import type { Commands } from './commands.ts';
 import { nowIso, priorityTagOf, type EngineContext } from './context.ts';
 import { awaitsOrigin } from '../domain/trust-stamp.ts';
@@ -48,9 +48,9 @@ const originFrom = (item: SourceItem, job: Job): SourceItem => (item.origin || !
  * What the item and the routing rule give a job's spec (issue #375). The job's own work tree is a routing
  * rule's, which pins the job to its machine (issues #324, #361); anything else runs in its machine's.
  */
-function fromConfigFor(item: SourceItem, routedBy: RoutedBy | undefined, graded?: GradeRoute, routed?: ModelRoute): SpecFromConfig {
+function fromConfigFor(item: SourceItem, routedBy: RoutedBy | undefined, graded?: GradeRoute, routed?: ModelRoute, policyModel?: string): SpecFromConfig { // the routing policy's model (issue #3020) over both
   return specFromConfig({
-    executor: routedBy?.set.executor ?? graded?.executor ?? item.executor, model: item.model || routed?.model || undefined, cwd: routedBy?.set.workTree,
+    executor: routedBy?.set.executor ?? graded?.executor ?? item.executor, model: (policyModel ?? (item.model || routed?.model)) || undefined, cwd: routedBy?.set.workTree,
     machineId: routedBy?.set.machine, rule: routedBy?.rule,
   });
 }
@@ -177,9 +177,11 @@ export function createSourceHost(c: EngineContext, commands: Pick<Commands, 'can
     const asked = { ...specFor(item, source, priority, routedBy, fromConfigFor(item, routedBy, graded), graded), ...(tend ? { tend: true as const } : {}) };
     // Model routing (issue #2848): the model and budget from the work's class, escalated after the item's failed cheap job.
     const modelRoute = modelRouteFor(c, item, asked, store.jobs.getBySourceKey(item.key), grades);
-    const fromConfig = fromConfigFor(item, routedBy, graded, modelRoute);
-    const spec = modelRoute ? { ...withParts(asked, fromConfig, routedBy, graded), modelRoute } : asked;
-    const invalid = problemWith(c, item, spec);
+    // The routing policy (issue #3020): its guardrails keep the model allowed, or refuse the job; its decision is kept on the job.
+    const policy = policyFor(c, item, asked, modelRoute), decided = policy?.ok ? policy.decision : undefined;
+    const fromConfig = fromConfigFor(item, routedBy, graded, modelRoute, decided?.model);
+    const spec = modelRoute || decided ? { ...withParts(asked, fromConfig, routedBy, graded), ...(modelRoute ? { modelRoute } : {}), ...(decided ? { routingPolicy: decided } : {}) } : asked;
+    const invalid = problemWith(c, item, spec) ?? (policy && !policy.ok ? policy.refused : undefined);
     return store.tx((): Job | null => {
       // Two hoppers that run one item again at once (issue #1892): the second waits here, then reads the first's new job.
       store.jobs.lockItem?.(item.key);
@@ -249,7 +251,7 @@ export function createSourceHost(c: EngineContext, commands: Pick<Commands, 'can
         const job = store.jobs.get(jobId);
         if (!job || TERMINAL_STATUSES.includes(job.status)) return false;
         // Its model route is the job's own from intake (issue #2848): a sync keeps its model.
-        const to = fromConfigFor(item, routedBy, graded, job.spec.modelRoute);
+        const to = fromConfigFor(item, routedBy, graded, job.spec.modelRoute, job.spec.routingPolicy?.model);
         let changed = false;
         // A job queued before origins were judged (issue #652, the backfill): its issue is offered once it is of a trusted
         // origin or a person approved it; the job takes that origin, and its hold goes.

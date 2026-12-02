@@ -4350,6 +4350,47 @@ Version 1 (`docs/schemas/model_routing.settings_changed.v1.json`). An admin chan
 }
 ```
 
+## `routing_policy.changed`
+
+Version 1 (`docs/schemas/routing_policy.changed.v1.json`). A routing policy record changed (issue #3020, the audit row): `scope` `org` (the hopper's, its org and project rules and overrides) or `user` (the user's rules); `version`, the new version; `from` and `to`, the record's `rules` and `overrides` before and after; `change`: `rules` (saved), `override_granted`, `override_removed` or `rolled_back` (to `rolledBackTo`); `by`, who. It applies to the next job at intake.
+
+| field | type | required |
+|---|---|---|
+| `scope` | `org` \| `user` | yes |
+| `version` | integer | yes |
+| `from` | object | yes |
+| `to` | object | yes |
+| `by` | string | yes |
+| `change` | `rules` \| `override_granted` \| `override_removed` \| `rolled_back` | yes |
+| `rolledBackTo` | integer | no |
+
+```json
+{
+  "scope": "org",
+  "version": 2,
+  "from": {
+    "rules": [],
+    "overrides": []
+  },
+  "to": {
+    "rules": [
+      {
+        "name": "no-frontier",
+        "layer": "org",
+        "on": true,
+        "match": {},
+        "guard": {
+          "frontier": false
+        }
+      }
+    ],
+    "overrides": []
+  },
+  "by": "admin",
+  "change": "rules"
+}
+```
+
 ## `preemption.settings_changed`
 
 Version 1 (`docs/schemas/preemption.settings_changed.v1.json`). An admin changed the preemption settings (issue #1525): whether a job of higher priority takes the lane of a running job of lower priority (`enabled`), and how many minutes a job runs before it may be preempted (`minRunMinutes`). `from` and `to`.

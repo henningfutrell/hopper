@@ -7,7 +7,7 @@
 import { budgetNear, budgetReached, dayBudgetHold, dayBudgetOn, daySpendOf, spendOf, tokenBudgetOf, type JobBudgetPaused, type TokenSpend, type TokenBudgetSettings } from '../domain/token-budget.ts';
 import { sumTokenUse, type TokenTotals } from '../domain/token-usage.ts';
 import { cheapStallOf, escalateOnPickUp, jobBudgetOf, modelRoutingOf } from '../domain/model-routing.ts';
-import { tokenWaste } from '../domain/token-waste.ts';
+import { tokenWaste } from '../domain/token-waste.ts'; import { policyCaps } from './routing-policy.ts';
 import { PROXY_PUSH_EVENTS, PUSHES_READ } from '../domain/kept-work.ts';
 import type { UserStore } from '../domain/ports.ts';
 import type { Job, JobId } from '../domain/types.ts';
@@ -17,7 +17,7 @@ import { nowIso, type EngineContext } from './context.ts';
 export const jobSpend = (store: Pick<UserStore, 'tokenLedger'>, jobId: string): TokenSpend => spendOf(sumTokenUse(store.tokenLedger.list({ jobId })));
 
 /** The caps that hold for a job: a person's job budget, else its model route's (issue #2848), over the user's job caps. */
-const capsOf = (store: Pick<UserStore, 'settings'>, job: Job): TokenBudgetSettings => jobBudgetOf(job.spec.modelRoute, tokenBudgetOf(store.settings.getTokenBudget()), job.jobBudget);
+const capsOf = (store: Pick<UserStore, 'settings'>, job: Job): TokenBudgetSettings => policyCaps(jobBudgetOf(job.spec.modelRoute, tokenBudgetOf(store.settings.getTokenBudget()), job.jobBudget), job.spec); // and the routing policy's caps (issue #3020)
 
 /** A cheap job's stall (issue #2848 part 3): why its waste signals pause it, or undefined. Reads its pushes only for a cheap job. */
 function stallOf(store: UserStore, job: Job, totals: TokenTotals): string | undefined {
