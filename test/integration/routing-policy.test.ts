@@ -5,7 +5,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { RoutingPolicyRecord } from '../../src/domain/routing-policy.ts';
 import { ADMIN_ID } from '../../src/domain/types.ts';
+import type { Job } from '../../src/domain/types.ts';
 import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
+import { waitFor } from '../support/wait.ts';
 
 const apps: TestApp[] = [];
 const cleanups: (() => void)[] = [];
@@ -96,5 +98,21 @@ describe('routing policy', () => {
     const dry = await a.api<{ outcome: { ok: boolean; decision: { model: string } } }>('GET', '/api/routing-policy/dry-run?repo=owner/a&model=haiku');
     expect(dry.body.outcome).toMatchObject({ ok: true, decision: { model: 'sonnet' } });
     expect((await policy(a)).org.history.map((h) => h.version)).toEqual([1, 2, 3]);
+  });
+  it('starts a job on its strategy\'s model, moves the item to the frontier model after a failure, and records a shadow run that changes nothing (part 3)', async () => {
+    const a = await boot();
+    const token = await a.login();
+    const rules = [{ name: 'cheap-first', layer: 'user', prefer: { strategy: 'escalation', shadow: { strategy: 'fixed', sample: 1 } } }];
+    expect((await a.ui('/ui/api/routing-policy/user', { rules }, { token })).status).toBe(200);
+    const first = await a.pull({ op: 'fail', ms: 0, message: 'tests fail' }, { title: 'Fix a typo', repo: 'owner/a' });
+    expect(first.spec.payload.model).toBe('sonnet');
+    expect(first.spec.routingPolicy).toMatchObject({ model: 'sonnet', strategy: { name: 'escalation', side: 'efficient', applied: true }, shadow: { strategy: 'fixed', model: '', side: 'frontier', same: false } });
+    const queued = (await a.events('types=job.queued')).find((e) => e.jobId === first.id)!;
+    expect(queued.data).toMatchObject({ spec: { routingPolicy: { strategy: { name: 'escalation' }, shadow: { strategy: 'fixed' } } } });
+    await a.waitForStatus(first.id, 'failed', 10_000);
+    expect((await a.ui(`/ui/api/jobs/${first.id}/rerun`, {}, { token })).status).toBe(202);
+    const next = await waitFor(async () => (await a.api<{ jobs: Job[] }>('GET', '/api/jobs?limit=1000')).body.jobs.find((j) => j.rerunOf === first.id), { what: 'the next job', timeoutMs: 10_000 });
+    expect(next.spec.routingPolicy).toMatchObject({ model: '', strategy: { name: 'escalation', side: 'frontier', escalated: true } });
+    expect(next.spec.payload.model).toBeUndefined();
   });
 });
