@@ -140,6 +140,8 @@ export interface UserSettingsRepository {
   /** The token budget (issue #2302, part 3): the most one job may spend before it is paused; absent: never set (no cap). */
   getTokenBudget(): Partial<import('./token-budget.ts').TokenBudgetSettings> | undefined;
   setTokenBudget(settings: import('./token-budget.ts').TokenBudgetSettings): void;
+  /** The usage alert rules (issue #3023); undefined: the default. */
+  getUsageAlerts(): Partial<import('./usage-alerts.ts').UsageAlertSettings> | undefined; setUsageAlerts(settings: import('./usage-alerts.ts').UsageAlertSettings): void;
   /** Model routing (issue #2848); undefined: never saved. */
   /** The user layer of the routing policy (issue #3020); never set: empty. */
   getRoutingPolicy(): import('./routing-policy.ts').RoutingPolicyRecord; setRoutingPolicy(record: import('./routing-policy.ts').RoutingPolicyRecord): void;

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "alertId": {
+      "type": "string"
+    },
+    "rule": {
+      "type": "string"
+    },
+    "subject": {
+      "type": "string"
+    },
+    "why": {
+      "type": "string",
+      "enum": [
+        "superseded",
+        "under",
+        "off"
+      ]
+    }
+  },
+  "required": [
+    "alertId",
+    "rule",
+    "subject",
+    "why"
+  ],
+  "additionalProperties": false
+}

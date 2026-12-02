@@ -37640,3 +37640,69 @@ live reads no windows as usage unknown; analytics reads another plan as no limit
 `test/plugins/host-usage-live.test.ts` (the implicit source starts and stops with the meter, is not in the plugins config,
 an explicit instance wins, a taken name), `test/cli/usage-limits.test.ts`, `test/store/migration-usage-meter.test.ts`,
 `test/ui/usage-meter.test.ts`.
+
+## Usage alerts (issue #3023, part 1, 2026-12-02)
+
+**Problem.** The hopper has caps (the token budget, the day budgets, the account day budget) and waste signals, but it
+tells nobody before a cap fires: the budget pause or hold is the first sign. Issue #3023 asks for an alert engine: budget,
+spike, runaway job, rogue prompt and price drift rules, routing, quiet hours and tuning. It depends on the usage events
+(#3019), the routing policy layers (#3020) and the attribution and price book (#3021), which are not merged yet. Part 1
+builds the engine on what is merged: the budget alert rule over the token ledger, the alert store, the events, the reads
+and the acts.
+
+**Rules** (glossary "Usage alert rule", `src/domain/usage-alerts.ts`). The settings record `usageAlerts`, `{ rules }`,
+replaced whole by an admin (`POST /ui/api/usage-alerts/rules`, `usage_alert.rules_changed`, `hopper usage alerts rules
+set <file>`), read at `GET /api/usage-alerts/rules`. A rule: `id`, `kind` (`budget` only in part 1), `on`, `severity`
+(`info`, `warning`, `critical`), `scope` (`all`, or `repo` with `repo`), `thresholds` (whole percent, 1 to 100),
+`cooldownMinutes` (0 to 10080) and `dailyCap` (1 to 1000). The default, with no record: one `budget` rule, on, `warning`,
+scope `all`, 50, 80 and 100 percent, a cool-down of 60 minutes, a daily cap of 20. An empty list turns every alert off.
+Each id once, at most 50 rules (`usageAlertRulesProblem`).
+
+**The budget rule** (`budgetCrossings`). It looks at the caps of the token budget: the job's own (`jobTokens`,
+`jobCostUsd`, as `capsOf` gives them: a person's job budget, else its model route's, over the user's), counted from
+`budgetFrom` as the budget pause counts them; the day's (`dayTokens`, `dayCostUsd`, scope `all` only); and the job's
+repository's day (`repoDayTokens`, `repoDayCostUsd`). For each cap that is on, the highest threshold the spend reached is
+a crossing: its **subject** (`job:<id>`, `day`, `repo:<owner/name>`), `period` (the UTC day of a day budget, empty for a
+job's), `threshold`, `used` of `cap` in `unit` (`tokens`, or `USD` rounded to the cent) and plain words. Its **base** is
+`rule|budget|subject`; its **key** adds the period and the threshold.
+
+**The plan** (`planAlerts`). Of the open alerts of the bases the rule looked at: one whose key no crossing has now
+clears — `superseded` when a higher threshold of the same base and period crossed, else `under` (a pick up, a raised cap,
+a cap turned off, a new UTC day) —; with the rule off, every one clears as `off`. A crossing is raised when no alert of
+its key is open, its key did not clear within the cool-down, and the rule raised fewer than its daily cap since the UTC
+day began. An open alert of a rule taken out of the list clears as `off`. So one cause alerts once, and nothing is sent
+while nothing is new.
+
+**When it runs** (`src/engine/usage-alerts.ts`, `alertBudgets`). In the checkpoint callback, before the budget pause
+(`pauseForBudget`), so the 100% alert is raised before the job parks: in one transaction, it reads the rules and the caps,
+and reads the token ledger (the job's rows, and today's) only while a cap is on or an alert of the job's subjects is
+open. It never throws: a failure is a warning in the log, and the checkpoint goes on. A day alert is so raised or cleared
+at a checkpoint of a job that counts toward it; a new UTC day clears yesterday's at the first checkpoint of the day.
+
+**The store** (tenant migration 112, `usage_alerts`, `src/store/usage-alerts.ts`). One row per raised alert, its fields
+as JSON with the columns read by (rule, key, base, job, raised, cleared, snoozed); a unique index over the open rows'
+keys makes "one open alert per key" hold across hoppers on one store. Numbers and plain words only: never the text of a
+prompt, a session or a log.
+
+**Events** (`src/events/usage-alert-schemas.ts`). `usage_alert.raised` (on the job's timeline for a job's own budget),
+`usage_alert.cleared`, `usage_alert.acknowledged`, `usage_alert.snoozed`, `usage_alert.rules_changed`. A webhook
+subscription that lists them, and so the Grok Bot routine, takes them.
+
+**Reads and acts.** `GET /api/usage/alerts?state=open|snoozed|all&rule=&job=&limit=`: newest first; `open` (the default)
+is open and not snoozed now. `POST /ui/api/usage-alerts/:id` (least role operator): `{ action: 'acknowledge' }` marks it
+(it stays open until it clears), `{ action: 'snooze', minutes }` leaves it out of the open list until then. `hopper usage
+alerts [--state …] [--rule …] [--job …]`, `ack <id>`, `snooze <id> --minutes <n>`, `rules [set <file>]`
+(`src/cli-operator-usage-alerts.ts`). The routes are in the API scope area `usage-alerts` and `usage` (section State
+and usage).
+
+**Left for later parts** (issue #3023): Needs you's Alerts row, Settings → Usage alerts, the Alerts list on the job view
+and on the Financials view (#3022); the account day budget's and the per-user and per-project monthly budgets' alerts;
+spike and anomaly rules against a trailing baseline; runaway job rules with the park and hold actions; rogue prompt
+checks (metadata first; the content checks opt-in, off by default); model and price drift; the outbound channels, quiet
+hours; the "would have fired" preview; rules in the policy layers of #3020.
+
+**Verification:** `test/domain/usage-alerts.test.ts` (defaults, rule checks, crossings by subject and scope, the plan:
+superseded, under, off, cool-down, daily cap), `test/integration/usage-alerts.test.ts` (rules replaced and refused; a
+running job's checkpoints raise the 50% alert once, the 100% one supersedes it before the pause; acknowledge, snooze,
+404; nothing raised with no budget on), `test/integration/token-budget.test.ts` (the budget pause as before),
+`test/cli/usage-alerts.test.ts`.
