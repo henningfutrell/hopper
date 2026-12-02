@@ -1,0 +1,1 @@
+- Jobs that run on codex, opencode or omp now also keep a record of each model call, with the model, the tokens and the estimated cost, in place of showing as not measured.

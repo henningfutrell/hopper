@@ -7,6 +7,7 @@
 // never runs the agent twice. As a herdr-claude job (issue #410): its own scratch dir, each turn in the
 // job's systemd user scope where the machine has one (the turn before stopped first), and the reap when
 // the job ends, through the machine's connection. How each CLI is called and read is print-agents.ts's.
+import { harnessOf } from '../domain/usage-events.ts';
 import { limitFailure, limitPromptIn } from '../domain/limit-prompts.ts';
 import { mkdirSync } from 'node:fs';
 import type { ExecutionContext, ExecutionOutcome, Executor, MachineShell } from '../domain/ports.ts';
@@ -193,8 +194,9 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
       if (r === 'timeout') return { kind: 'failed', error: `${label} on ${where} timed out after ${p.timeoutMs} ms` };
       // What the turn printed goes on as an error, a question or progress: never with a device code (issue #476).
       // What the turn spent (issue #2302, part 6), whatever it answered.
-      const spent = dialect.usage?.(r.stdout, { first, last: new Date().toISOString() });
-      if (spent) ctx.tokenUse?.(spent.session, spent.use);
+      const spent = dialect.usage?.(r.stdout, { first, last: new Date().toISOString(), model: p.model });
+      const harness = harnessOf(o.agent);
+      if (spent && harness) ctx.tokenUse?.(spent.session, spent.use, harness);
       // Stopped at its cap: paused, its session kept to go on when a person picks it up.
       const stopped = left !== undefined && spent ? dialect.capReached?.(r.stdout) : undefined;
       if (stopped !== undefined) {

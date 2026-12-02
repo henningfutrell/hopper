@@ -11,7 +11,7 @@
 // usage event (issue #3019).
 import type { JobCheckpoint } from '../domain/checkpoints.ts';
 import { withTurnUse, type SessionTokenUse } from '../domain/token-usage.ts';
-import { PROVIDER, requestedModelOf, usageEvent } from '../domain/usage-events.ts';
+import { PROVIDER, requestedModelOf, usageEvent, type Harness } from '../domain/usage-events.ts';
 import { CHECKPOINT_COMMITS } from '../domain/checkpoints.ts';
 import { PROXY_PUSH_EVENTS, PUSHES_READ, pushedBranchOf } from '../domain/kept-work.ts';
 import { TERMINAL_STATUSES, type Job } from '../domain/types.ts';
@@ -53,17 +53,20 @@ const unchanged = (k: JobCheckpoint, kept: { patch: Buffer; session?: Buffer }, 
 
 /**
  * A session's token use kept in the ledger: where it was read, and who that machine's Claude was signed in as then. `turn`:
- * a print-mode turn's own use (part 6), added to what the ledger holds of the session, since its answer counts that turn only.
+ * the harness of a print-mode turn's own use (part 6), added to what the ledger holds of the session, since its answer
+ * counts that turn only; absent: the Claude Code session log, read whole.
  */
-export function keepTokenUse(c: Pick<EngineContext, 'store' | 'clock'>, job: Job, session: string, use: SessionTokenUse, turn = false): void {
+export function keepTokenUse(c: Pick<EngineContext, 'store' | 'clock'>, job: Job, session: string, use: SessionTokenUse, turn?: Harness): void {
   const machineId = machineOf(c, job);
-  const account = c.store.lastAccounts.get(machineId, 'claude')?.identity;
+  const harness = turn ?? 'claude-code';
+  // The account is Claude's only: the hopper reads no other harness's sign-in yet.
+  const account = harness === 'claude-code' ? c.store.lastAccounts.get(machineId, 'claude')?.identity : undefined;
   const whole = turn ? withTurnUse(c.store.tokenLedger.list({ jobId: job.id }).filter((e) => e.session === session), use) : use;
   const readAt = nowIso(c);
   c.store.tokenLedger.put(job.id, session, whole, { readAt, machineId, ...(job.laneId ? { laneId: job.laneId } : {}), ...(account ? { account } : {}) });
-  // The same use one call at a time (issue #3019): the Claude Code harness, from its log or its print-mode answer.
-  const harness = 'claude-code', requested = requestedModelOf(job);
-  const at = { jobId: job.id, session, harness, source: turn ? 'print' : 'log', readAt, machineId, provider: PROVIDER[harness], ...(requested ? { requestedModel: requested } : {}), ...(account ? { account } : {}) } as const;
+  // The same use one call at a time (issue #3019): from the harness's log or its print-mode answer.
+  const requested = requestedModelOf(job), provider = PROVIDER[harness];
+  const at = { jobId: job.id, session, harness, source: turn ? 'print' : 'log', readAt, machineId, ...(provider ? { provider } : {}), ...(requested ? { requestedModel: requested } : {}), ...(account ? { account } : {}) } as const;
   c.store.usageEvents.add((use.calls ?? []).flatMap((call) => usageEvent(call, at) ?? []));
 }
 

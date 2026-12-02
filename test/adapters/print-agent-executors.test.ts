@@ -12,6 +12,7 @@ import type { ExecutionContext } from '../../src/domain/ports.ts';
 import type { Job, MachineSnapshot } from '../../src/domain/types.ts';
 import type { TaskCount } from '../../src/domain/task-count.ts';
 import type { SessionTokenUse } from '../../src/domain/token-usage.ts';
+import type { Harness } from '../../src/domain/usage-events.ts';
 import { createPrintAgentExecutor, type PrintAgent } from '../../src/executors/index.ts';
 import { STATUS_NOTE_NUDGE } from '../../src/executors/herdr/index.ts';
 import { userSystemd } from '../support/systemd.ts';
@@ -52,14 +53,14 @@ const reply = (text: string) => { process.env.FAKE_AGENT_REPLY = text; };
 function ctxFor(payload: Record<string, unknown>, o: { state?: Record<string, unknown>; signal?: AbortSignal; credentials?: Record<string, string>; budgetLeftUsd?: number } = {}) {
   const saved: Record<string, unknown>[] = [];
   const progress: { message?: string; tasks?: TaskCount }[] = [];
-  const tokens: { session: string; use: SessionTokenUse }[] = [];
+  const tokens: { session: string; use: SessionTokenUse; harness: Harness }[] = [];
   const job: Job = {
     id: ID, spec: { executor: 'agent', payload, machineId: HERE.id }, priority: 50, status: 'running', approved: false,
     createdAt: '', updatedAt: '', attempts: 1, ...(o.state ? { executorState: o.state } : {}),
   };
   const ctx: ExecutionContext = {
     job, laneId: 'local/lane-1', machine: HERE, signal: o.signal ?? new AbortController().signal, progress: (message, tasks) => { progress.push({ message, tasks }); }, saveState: (s) => { saved.push(s); },
-    workTree() {}, ...(o.credentials ? { credentials: async () => o.credentials! } : {}), tokenUse: (session, use) => { tokens.push({ session, use }); },
+    workTree() {}, ...(o.credentials ? { credentials: async () => o.credentials! } : {}), tokenUse: (session, use, harness) => { tokens.push({ session, use, harness }); },
     ...(o.budgetLeftUsd !== undefined ? { budgetLeftUsd: () => o.budgetLeftUsd } : {}),
   };
   return { ctx, saved, progress, tokens };
@@ -109,7 +110,7 @@ describe('the claude executor\'s token use', () => {
     const t = ctxFor({ prompt: 'Paint it', cwd: work });
     const before = new Date().toISOString();
     expect((await ex.run(t.ctx)).kind).toBe('question');
-    expect(t.tokens).toEqual([{ session: 'claude-session-1', use: { models: [{ model: 'claude-opus-5-5', turns: 2, input: 3, output: 30, cacheRead: 300, cacheWrite: 20 }], first: expect.any(String), last: expect.any(String),
+    expect(t.tokens).toEqual([{ session: 'claude-session-1', harness: 'claude-code', use: { models: [{ model: 'claude-opus-5-5', turns: 2, input: 3, output: 30, cacheRead: 300, cacheWrite: 20 }], first: expect.any(String), last: expect.any(String),
       calls: [expect.objectContaining({ model: 'claude-opus-5-5', input: 3, output: 30, cacheRead: 300, cacheWrite: 20, status: 'ok' })] } }]);
     expect(t.tokens[0]!.use.first! >= before && t.tokens[0]!.use.last! >= t.tokens[0]!.use.first!).toBe(true);
   });
@@ -151,6 +152,19 @@ describe.each(AGENTS)('the $agent executor', ({ agent, args, first, resumed, ses
     expect(call!.env).toEqual({ TMPDIR: `/tmp/hopper-${ID}`, HOPPER_JOB_ID: ID, CHECKPOINT_DISABLE: '1', GRADLE_OPTS: '-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx2g -Dorg.gradle.workers.max=2 -Dkotlin.compiler.execution.strategy=in-process -Dorg.gradle.daemon.idletimeout=300000', MAVEN_OPTS: '-Xmx2g', NODE_OPTIONS: `--report-on-fatalerror --report-compact --report-directory=/tmp/hopper-${ID}`, HOPPER_REPO: 'o/r', HOPPER_URL: 'http://hopper.test' });
     expect(sentBy(call!).argv).toEqual(first('m-1'));
     expect(sentBy(call!).text).toMatch(/^Write a greeting\n\n\[hopper publishing rule\][\s\S]*HOPPER_FAILED followed by the reason\.$/);
+  });
+
+  // Issue #3019 part 2: every print-mode CLI's turn says what it spent, as its own harness's calls.
+  it('reports the turn\'s token use by its session, as calls of its harness', async () => {
+    reply('Done.\nHOPPER_DONE');
+    const t = ctxFor({ prompt: 'Write a greeting', cwd: work, model: agent === 'opencode' ? 'anthropic/claude-sonnet-4-5' : 'claude-sonnet-4-5' });
+    expect((await ex.run(t.ctx)).kind).toBe('finished');
+    expect(t.tokens).toHaveLength(1);
+    const [{ session: said, use, harness }] = t.tokens as [typeof t.tokens[0]];
+    expect([said, harness]).toEqual([session, agent === 'claude' ? 'claude-code' : agent]);
+    const sum = (k: 'input' | 'output' | 'cacheRead' | 'cacheWrite') => (use.calls ?? []).reduce((n, c) => n + c[k], 0);
+    for (const m of use.models) expect(m).toMatchObject({ input: sum('input'), output: sum('output'), cacheRead: sum('cacheRead'), cacheWrite: sum('cacheWrite') });
+    expect(use.models.map((m) => m.model)).toEqual(['claude-sonnet-4-5']);
   });
 
   // Issue #794: the last task count the turn wrote is the job's progress.

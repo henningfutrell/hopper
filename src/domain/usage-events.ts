@@ -16,10 +16,10 @@ export type UsageSource = (typeof USAGE_SOURCES)[number];
 /**
  * One model call, as its harness's adapter read it. `id`: stable — the harness's own request id where it gives one —, so an
  * event read again is kept once. `model`: the model that served it; `requestedModel`: the one the job asked for. Tool calls:
- * the tool uses the call asked for. `costUsd`: estimated at list price, unrounded; absent when the model has no known price.
+ * the tool uses the call asked for. `provider`: the call's own, when its harness names one per call. `costUsd`: estimated at list price, unrounded; absent when the model has no known price.
  */
 export interface UsageCall extends TokenCounts {
-  id: string; at?: string; model: string; turn?: string; reasoning?: number; durationMs?: number; status?: 'ok' | 'error'; retries?: number; toolCalls?: number;
+  id: string; at?: string; model: string; provider?: string; turn?: string; reasoning?: number; durationMs?: number; status?: 'ok' | 'error'; retries?: number; toolCalls?: number;
 }
 
 /** A usage event as kept: the call, its job and session, the harness and adapter that read it, and where it ran. */
@@ -38,7 +38,14 @@ export type Metering = { metered: true; harness: Harness; sources: UsageSource[]
 export const HARNESS_ADAPTERS: Readonly<Record<string, { harness: Harness; sources: UsageSource[] }>> = {
   'herdr-claude': { harness: 'claude-code', sources: ['log'] },
   claude: { harness: 'claude-code', sources: ['print'] },
+  // Their print-mode answers (part 2): each model call codex, opencode and omp print in their JSON events.
+  codex: { harness: 'codex', sources: ['print'] },
+  opencode: { harness: 'opencode', sources: ['print'] },
+  omp: { harness: 'omp', sources: ['print'] },
 };
+
+/** The harness of an executor plugin, when an adapter reads it. */
+export const harnessOf = (plugin: string): Harness | undefined => HARNESS_ADAPTERS[plugin]?.harness;
 
 /** How the jobs of an executor plugin are metered; `plugin` undefined: the executor is not configured now. */
 export function meteringOf(plugin: string | undefined): Metering {
@@ -48,7 +55,17 @@ export function meteringOf(plugin: string | undefined): Metering {
 }
 
 /** The provider of a harness's models, when the harness has one. */
-export const PROVIDER: Partial<Record<Harness, string>> = { 'claude-code': 'anthropic' };
+export const PROVIDER: Partial<Record<Harness, string>> = { 'claude-code': 'anthropic', codex: 'openai' };
+
+/**
+ * The model a harness used when it does not name it: the one the job asked for, else `<harness>:default` — the harness's
+ * own default, which it did not say. A `provider/model` name (opencode, omp) is split: the provider goes on the event.
+ */
+export function modelNamed(harness: Harness, requested: string | undefined): { model: string; provider?: string } {
+  if (!requested) return { model: `${harness}:default` };
+  const slash = requested.indexOf('/');
+  return slash > 0 ? { model: requested.slice(slash + 1), provider: requested.slice(0, slash) } : { model: requested };
+}
 
 /**
  * An identifier as an event may keep it: a model, a request, session or turn id, an account label. Anything else — longer
@@ -68,7 +85,7 @@ export function requestedModelOf(job: { spec: { modelRoute?: { model: string }; 
 export const isoTime = (v: unknown): string | undefined => (typeof v === 'string' && /^\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)$/.test(v) ? v : undefined);
 
 /** A call as an event: its counts and ids checked, its cost estimated. */
-export function usageEvent(call: UsageCall, at: Omit<UsageEvent, keyof UsageCall | 'costUsd'>): UsageEvent | undefined {
+export function usageEvent(call: UsageCall, at: Omit<UsageEvent, Exclude<keyof UsageCall, 'provider'> | 'costUsd'>): UsageEvent | undefined {
   const id = ident(call.id), model = ident(call.model);
   if (!id || !model) return undefined;
   const cost = estimatedCostUsd(model, call);
@@ -79,7 +96,7 @@ export function usageEvent(call: UsageCall, at: Omit<UsageEvent, keyof UsageCall
     ...(time ? { at: time } : {}), ...(turn ? { turn } : {}), ...(call.durationMs !== undefined ? { durationMs: call.durationMs } : {}),
     ...(call.status ? { status: call.status } : {}), ...(call.retries ? { retries: call.retries } : {}), ...(call.toolCalls ? { toolCalls: call.toolCalls } : {}),
     jobId: at.jobId, session: at.session, harness: at.harness, source: at.source, readAt: at.readAt,
-    ...(at.provider ? { provider: at.provider } : {}), ...(requested ? { requestedModel: requested } : {}),
+    ...(ident(call.provider) ?? at.provider ? { provider: ident(call.provider) ?? at.provider } : {}), ...(requested ? { requestedModel: requested } : {}),
     ...(ident(at.effort) ? { effort: at.effort } : {}), ...(ident(at.speed) ? { speed: at.speed } : {}),
     ...(ident(at.machineId) ? { machineId: at.machineId } : {}), ...(account ? { account } : {}), ...(cost !== undefined ? { costUsd: cost } : {}),
   };
