@@ -11,7 +11,8 @@
     "kind": {
       "type": "string",
       "enum": [
-        "budget"
+        "budget",
+        "runaway"
       ]
     },
     "severity": {
@@ -33,6 +34,25 @@
         "repoDayCostUsd"
       ]
     },
+    "metric": {
+      "type": "string",
+      "enum": [
+        "tokens",
+        "costUsd",
+        "calls",
+        "retries"
+      ]
+    },
+    "windowMinutes": {
+      "type": "number"
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "notify",
+        "park"
+      ]
+    },
     "subject": {
       "type": "string"
     },
@@ -52,7 +72,9 @@
       "type": "string",
       "enum": [
         "tokens",
-        "USD"
+        "USD",
+        "calls",
+        "retries"
       ]
     },
     "repo": {
@@ -67,7 +89,6 @@
     "rule",
     "kind",
     "severity",
-    "budget",
     "subject",
     "period",
     "threshold",

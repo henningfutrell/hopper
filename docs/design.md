@@ -37695,14 +37695,40 @@ alerts [--state …] [--rule …] [--job …]`, `ack <id>`, `snooze <id> --minut
 (`src/cli-operator-usage-alerts.ts`). The routes are in the API scope area `usage-alerts` and `usage` (section State
 and usage).
 
+**Part 2: the runaway job rule** (2026-12-02, `src/domain/usage-alert-runaway.ts`). A rule of `kind` `runaway` has, in
+place of `thresholds`: `metric` (`tokens`, `costUsd`, `calls` — model calls —, or `retries`), `limit` (more than 0; a
+whole number but for a cost; a `calls` limit at most 500), `windowMinutes` (1 to 1440) and `action` (`notify` or
+`park`). It looks at one job's **usage events** (design.md "Usage events") in the window of `windowMinutes` that ends at
+the job's last model call, not at the time now: a checkpoint reads a session late (up to its checkpoint gap), and the
+burst is still seen in full (`windowUseOf`; an event with no time of its own counts at its read time). When the window
+holds `limit` or more of the metric, the crossing's subject is `job:<id>`, its base `rule|metric|job:<id>`, its key adds
+an empty period and the limit; `threshold` and `cap` are the limit, `used` the window's count, `unit` `tokens`, `USD`,
+`calls` or `retries`. The plan is the budget rule's: one open alert per key, cleared `under` when the window goes under
+the limit, the cool-down and the daily cap as before. A job with no usage event (an unmetered harness) crosses nothing.
+Defaults, added to the budget rule: `runaway-calls`, 200 model calls in 10 minutes, and `runaway-cost`, $25 in 10
+minutes, both `warning` and `notify`. A stored record keeps its own list: an admin adds them.
+
+**Park.** When a rule with the action `park` raises its alert for a running job that is not paused, the job is parked
+as the budget pause parks it (`parkRunaway`, `src/engine/usage-alerts.ts`): marked `budgetPaused` with the alert's words,
+then parked by its run here or relayed to the hopper that runs it; never killed. Needs you lists it; a person's pick up
+lets it go on, and its alert, still open while the window holds the burst, raises and parks nothing again. With no run to
+take the park, the mark goes, and a later alert of the key parks it. `alertUsage` runs both rule kinds in the checkpoint
+callback, before the budget pause. A runaway rule reads the events only while one is on or an alert of it is open for
+the job: one read of the newest event, one of the window (at most 500 events).
+
 **Left for later parts** (issue #3023): Needs you's Alerts row, Settings → Usage alerts, the Alerts list on the job view
 and on the Financials view (#3022); the account day budget's and the per-user and per-project monthly budgets' alerts;
-spike and anomaly rules against a trailing baseline; runaway job rules with the park and hold actions; rogue prompt
+spike and anomaly rules against a trailing baseline; the runaway job rule's `hold` action, and its repeated-call and
+no-push metrics (the same tool call N times, many turns with no push); a live check of the OTel receiver's events within
+a minute, once usage events come by OTel; rogue prompt
 checks (metadata first; the content checks opt-in, off by default); model and price drift; the outbound channels, quiet
 hours; the "would have fired" preview; rules in the policy layers of #3020.
 
 **Verification:** `test/domain/usage-alerts.test.ts` (defaults, rule checks, crossings by subject and scope, the plan:
-superseded, under, off, cool-down, daily cap), `test/integration/usage-alerts.test.ts` (rules replaced and refused; a
+superseded, under, off, cool-down, daily cap), `test/domain/usage-alert-runaway.test.ts` (part 2: the defaults, the
+rule checks, the window of use, the crossings by metric and scope, raise once and clear under),
+`test/integration/usage-alerts.test.ts` (rules replaced and refused; a job that loops on one tool call raises one runaway
+alert and runs on, or parks when its rule's action is `park`; a
 running job's checkpoints raise the 50% alert once, the 100% one supersedes it before the pause; acknowledge, snooze,
 404; nothing raised with no budget on), `test/integration/token-budget.test.ts` (the budget pause as before),
 `test/cli/usage-alerts.test.ts`.
