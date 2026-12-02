@@ -7,13 +7,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Job } from '../../src/domain/types.ts';
 import type { JobTokenView } from '../../src/domain/token-usage.ts';
 
-const totals = { turns: 12, input: 1500, output: 25_000, cacheRead: 2_400_000, cacheWrite: 180_000, costUsd: 2.5, costKnown: true };
+const totals = { turns: 12, input: 1500, output: 25_000, cacheRead: 2_400_000, cacheWrite: 180_000, costUsd: 2.5, costKnown: true, cost: { equivalentUsd: 2.5, billedUsd: 0, costKnown: true, unpricedTokens: 0 } };
 const VIEW: JobTokenView = {
-  jobId: 'j1', total: totals, sessions: 1, machines: ['m1'], accounts: ['someone@example.com'], first: '2026-10-21T08:00:00.000Z', last: '2026-10-21T09:00:00.000Z',
+  jobId: 'j1', total: totals, sessions: 1, machines: ['m1'], accounts: ['someone@example.com'], billingModes: ['subscription'], first: '2026-10-21T08:00:00.000Z', last: '2026-10-21T09:00:00.000Z',
   models: [{ model: 'claude-opus-5-5', ...totals, costUsd: 2.4 }, { model: 'claude-haiku-4-5', ...totals, turns: 2, costUsd: 0.1 }],
 };
 const WASTEFUL: JobTokenView = { ...VIEW, total: { ...totals, failedTests: 6 }, waste: [{ kind: 'failing_tests', why: '6 test runs failed.' }, { kind: 'resume_loop', why: 'Started 7 times: it resumed or started again many times.' }] };
-const NONE: JobTokenView = { jobId: 'j1', total: { turns: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0, costKnown: true }, sessions: 0, models: [], machines: [], accounts: [] };
+const NONE: JobTokenView = { jobId: 'j1', total: { turns: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0, costKnown: true, cost: { equivalentUsd: 0, billedUsd: 0, costKnown: true, unpricedTokens: 0 } }, sessions: 0, models: [], machines: [], accounts: [], billingModes: [] };
 const job = { id: 'j1', status: 'finished', spec: { executor: 'herdr-claude', payload: {} } } as Job;
 const ROUTED = { ...job, spec: { ...job.spec, modelRoute: {
   choice: 'strong', model: 'opus', rule: 'escalated', why: 'Escalated: the cheap model\'s job j0 failed, so this job runs on the strong model.',
@@ -57,6 +57,19 @@ describe('a job\'s token use on its job view', () => {
     expect(models).toHaveLength(2);
     expect(models[0]).toContain('claude-opus-5-5');
     expect(models[0]).toContain('$2.40');
+  });
+
+  it('calls a subscription\'s cost a list-price equivalent, never billed, and says the billing mode (issue #3021)', async () => {
+    await boot(VIEW);
+    expect(text('job-tokens-total')).toContain('$2.50 list-price equivalent');
+    expect(text('job-tokens-total')).not.toContain('billed');
+    expect(text('job-tokens-billing')).toBe('Billing: subscription (seat fee, tokens not billed)');
+  });
+
+  it('says the billed cost of a usage-based account first, and the tokens with no price', async () => {
+    await boot({ ...VIEW, billingModes: ['usage-based'], total: { ...totals, costKnown: false, cost: { equivalentUsd: 2.5, billedUsd: 2.5, costKnown: false, unpricedTokens: 12_000 } } });
+    expect(text('job-tokens-total')).toContain('$2.50 billed · ~$2.50 list-price equivalent · 12k tokens with no price');
+    expect(text('job-tokens-billing')).toBe('Billing: usage-based (tokens billed)');
   });
 
   it('shows no waste signal for a job that has none', async () => {
