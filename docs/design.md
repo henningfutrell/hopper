@@ -22125,11 +22125,32 @@ executor, model, effort and speed that a job starts with, within a policy, and r
   An org change is an instance event, in every user's log.
 - **Reading it.** `GET /api/routing-policy` (both records) and `GET /api/routing-policy/dry-run` (for work named in the
   query: the effective policy with the rule that set each field, model routing's choice, and the outcome). Changes nothing.
-- **Left for later parts**: Settings UI, the job page's policy panel and `hopper policy …` in the CLI; the strategy seam
+- **Left for later parts**: the strategy seam
   (`fixed`, `tiered`, `escalation`, the per-turn `stage` switch in the manner of Switchyard, `shadow` runs) and the
   evaluation of NVIDIA Switchyard against a native port; per-turn choices for print-mode jobs; budgets per day and month,
   per user and project; the service tier on usage events; the savings view. They need the usage events of issue #3019
   and the price book of issue #3021.
+
+### Settings, the job page and the CLI (part 2 of the issue)
+
+- **Settings → Routing policy** (`ui/src/views/routing-policy.tsx`, group Jobs and agents, after Model routing): the org
+  record's rules (the org and project layers) and the user's rules, each edited as one JSON list, as model routing's rules
+  are, and saved whole (`POST /ui/api/routing-policy/org`, `.../user`); a save that changes nothing sends nothing. Under
+  each, its kept versions, newest first, the live one marked, each other one with **Roll back**. The overrides: each in one
+  line (whom it widens for, the guardrails it widens, until when or that it expired, the reason, who granted it) with
+  **Remove**, and a form to grant one (a name, a user or a repository, a reason, an expiry, the guardrails it widens as
+  JSON). A **dry run** form names a repository, labels, a kind, an executor and a model, and shows model routing's choice
+  and the policy's outcome in lines. The daemon checks every body again and answers why it refuses; only the hopper's
+  admin changes the org record. The words and forms are pure (`ui/src/model/routing-policy.ts`).
+- **The job page** (`ui/src/views/job-policy.tsx`): a **Routing policy** panel when the job has a policy decision — its
+  model, why, its effort and speed each **applied** or **advisory only** with why, its caps, the rules that fired (layer,
+  rule, kind) and the record versions. No panel when no rule fired.
+- **The CLI** (`src/cli-operator-policy.ts`): `hopper policy [show [org|user]]`, `hopper policy dry-run [--repo]
+  [--labels] [--title] [--kind] [--executor] [--model]`, `hopper policy org|user set --file <json>` (a JSON list, or an
+  object with `rules`), `hopper policy org|user rollback <version>`, `hopper policy override grant <name> --user <id>|--repo
+  <glob> --reason <text> --expires <ISO time> --widen <json>` and `hopper policy override remove <name>`: each the API call
+  above, as every operator action is. The dry run's answer type (`PolicyDryRun`) moved to `src/domain/routing-policy.ts`
+  so the UI reads it as a type.
 
 ## Stack resources (issue #947, 2026-10-12)
 
