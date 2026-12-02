@@ -460,6 +460,10 @@
         "delivery_track.released",
         "push_requirements.summarized",
         "push_requirements.ci_missed",
+        "job.room_released",
+        "job.room_held",
+        "job.dependency_ended",
+        "waiting_room.changed",
         "jev.mode_changed",
         "router.mode_changed"
       ]
