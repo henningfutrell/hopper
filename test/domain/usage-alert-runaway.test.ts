@@ -1,0 +1,87 @@
+// Usage alerts (issue #3023, part 2): the runaway job rule. A rule looks at one job's usage events in a short window that
+// ends at the job's last model call — its tokens, its estimated cost, its model calls or its retries — and raises an alert
+// when the window holds the rule's limit or more. Its action is notify (the default) or park. One cause alerts once, as
+// the budget rule's alerts do. Pure.
+import { describe, expect, it } from 'vitest';
+import { runawayCrossings, windowUseOf, type RunawayAlertRule, type WindowUse } from '../../src/domain/usage-alert-runaway.ts';
+import { DEFAULT_USAGE_ALERTS, planAlerts, usageAlertRulesProblem, type UsageAlert } from '../../src/domain/usage-alerts.ts';
+import type { UsageEvent } from '../../src/domain/usage-events.ts';
+
+const rule: RunawayAlertRule = {
+  id: 'runaway-calls', kind: 'runaway', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'calls', limit: 3, windowMinutes: 10, action: 'notify', cooldownMinutes: 60, dailyCap: 20,
+};
+const use = (o: Partial<WindowUse> = {}): WindowUse => ({ calls: 0, tokens: 0, costUsd: 0, retries: 0, from: '2026-12-02T09:50:00.000Z', to: '2026-12-02T10:00:00.000Z', ...o });
+const job = { id: 'j1', repo: 'owner/a' };
+
+const event = (id: string, at: string, o: Partial<UsageEvent> = {}): UsageEvent => ({
+  id, at, jobId: 'j1', session: 's1', harness: 'claude-code', source: 'log', readAt: '2026-12-02T10:05:00.000Z', model: 'claude-opus-5-5',
+  input: 10, output: 20, cacheRead: 100, cacheWrite: 0, ...o,
+});
+
+describe('the default usage alert rules (issue #3023, part 2)', () => {
+  it('add two runaway rules that only notify: model calls and cost in 10 minutes', () => {
+    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost']);
+    expect(DEFAULT_USAGE_ALERTS.rules.slice(1)).toEqual([
+      { id: 'runaway-calls', kind: 'runaway', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'calls', limit: 200, windowMinutes: 10, action: 'notify', cooldownMinutes: 60, dailyCap: 20 },
+      { id: 'runaway-cost', kind: 'runaway', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'costUsd', limit: 25, windowMinutes: 10, action: 'notify', cooldownMinutes: 60, dailyCap: 20 },
+    ]);
+  });
+
+  it('refuses a runaway rule with no limit, or a part of a call or retry as its limit', () => {
+    expect(usageAlertRulesProblem({ rules: [rule] })).toBeUndefined();
+    expect(usageAlertRulesProblem({ rules: [{ ...rule, limit: 0 }] })).toMatch(/limit/);
+    expect(usageAlertRulesProblem({ rules: [{ ...rule, limit: 2.5 }] })).toMatch(/limit/);
+    expect(usageAlertRulesProblem({ rules: [{ ...rule, metric: 'costUsd', limit: 2.5 }] })).toBeUndefined();
+  });
+});
+
+describe('a job\'s window of use', () => {
+  it('sums the calls in the window that ends at its last call; none with no event', () => {
+    const events = [
+      event('e1', '2026-12-02T09:40:00.000Z', { input: 1000 }),
+      event('e2', '2026-12-02T09:55:00.000Z', { costUsd: 1.5, retries: 2 }),
+      event('e3', '2026-12-02T10:00:00.000Z', { costUsd: 0.5 }),
+    ];
+    expect(windowUseOf(events, 10)).toEqual({ calls: 2, tokens: 260, costUsd: 2, retries: 2, from: '2026-12-02T09:50:00.000Z', to: '2026-12-02T10:00:00.000Z' });
+    expect(windowUseOf([], 10)).toBeUndefined();
+  });
+
+  it('counts an event with no time of its own at the time it was read', () => {
+    const { at: _, ...noTime } = event('e1', '');
+    expect(windowUseOf([noTime], 5)).toMatchObject({ calls: 1, to: '2026-12-02T10:05:00.000Z' });
+  });
+});
+
+describe('the runaway crossings', () => {
+  it('names the job when its window holds the limit or more, with its numbers and plain words', () => {
+    expect(runawayCrossings(rule, { job, use: use({ calls: 2 }) })).toEqual({ bases: ['runaway-calls|calls|job:j1'], crossings: [] });
+    const r = runawayCrossings(rule, { job, use: use({ calls: 3 }) });
+    expect(r.crossings).toEqual([{
+      rule: 'runaway-calls', kind: 'runaway', severity: 'warning', metric: 'calls', windowMinutes: 10, action: 'notify', subject: 'job:j1', jobId: 'j1', repo: 'owner/a',
+      period: '', threshold: 3, used: 3, cap: 3, unit: 'calls', base: 'runaway-calls|calls|job:j1', key: 'runaway-calls|calls|job:j1||3',
+      text: 'The job made 3 model calls in 10 minutes, at the limit of 3 or over it.',
+    }]);
+  });
+
+  it('words each metric, and says when its rule parks the job', () => {
+    const text = (o: Partial<RunawayAlertRule>, u: Partial<WindowUse>): string | undefined => runawayCrossings({ ...rule, ...o }, { job, use: use(u) }).crossings[0]?.text;
+    expect(text({ metric: 'tokens', limit: 1_000_000 }, { tokens: 1_234_567 })).toBe('The job used 1,234,567 tokens in 10 minutes, at the limit of 1,000,000 or over it.');
+    expect(text({ metric: 'costUsd', limit: 20 }, { costUsd: 24.567 })).toBe('The job spent $24.57 in 10 minutes, at the limit of $20.00 or over it.');
+    expect(text({ metric: 'retries', limit: 5, action: 'park' }, { retries: 7 })).toBe('The job retried model calls 7 times in 10 minutes, at the limit of 5 or over it. Its rule parks it.');
+  });
+
+  it('looks only at a job in its scope; a job with no event in the window crosses nothing', () => {
+    expect(runawayCrossings({ ...rule, scope: { kind: 'repo', repo: 'owner/b' } }, { job, use: use({ calls: 99 }) })).toEqual({ bases: [], crossings: [] });
+    expect(runawayCrossings(rule, { job, use: undefined })).toEqual({ bases: ['runaway-calls|calls|job:j1'], crossings: [] });
+  });
+
+  it('raises once while the window holds it, and clears when the window goes under the limit', () => {
+    const now = '2026-12-02T10:00:00.000Z';
+    const gate = { now, lastClearedAt: () => undefined, raisedToday: 0 };
+    const over = runawayCrossings(rule, { job, use: use({ calls: 5 }) });
+    expect(planAlerts(rule, over, [], gate).raise).toHaveLength(1);
+    const open: UsageAlert = { id: 'a1', ...over.crossings[0]!, raisedAt: now };
+    expect(planAlerts(rule, runawayCrossings(rule, { job, use: use({ calls: 9 }) }), [open], gate)).toEqual({ raise: [], clear: [] });
+    expect(planAlerts(rule, runawayCrossings(rule, { job, use: use({ calls: 1 }) }), [open], gate).clear).toEqual([{ alert: open, why: 'under' }]);
+  });
+});
