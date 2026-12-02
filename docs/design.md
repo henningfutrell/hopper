@@ -22032,6 +22032,57 @@ tuned to the strong model; a stalled cheap job paused and escalated at its pick 
 `test/integration/token-ledger-print.test.ts` (a print-mode job parked at its budget, its session resumed on the strong
 model), `test/ui/model-routing.test.ts` (the tuning fields).
 
+## Routing policy (issue #3020, part 1, 2026-12-02)
+
+Owner request: move to a routing layer, with org rules and user rules, in the manner of Ramp's Router and its Switchyard
+strategy. The hopper keeps running local, signed-in agent CLIs and never calls a model API for them: routing chooses the
+executor, model, effort and speed that a job starts with, within a policy, and records why. It forwards no request.
+
+- **Policy layers** (`src/domain/routing-policy.ts`, pure). Widest first: **org** (the hopper's admins), **project** (an
+  admin's rule for a repository, `match.repo` a glob), **user** (the user's own rules) and **job** (the item's labels
+  `hopper:effort-<low|medium|high|xhigh|max>` and `hopper:speed-<standard|fast>`). The org and project rules and the
+  overrides are one record in the instance's settings (`routingPolicy`), so a hosted org (issue #466) can supply that
+  layer later; the user's rules are a record in the user's settings. A rule: `name`, `layer`, `on`, `match` (`repo`,
+  `label`), and `guard`, `prefer` or both.
+- **Guardrails** (deny or cap): `executors` (the executor instances a job may start on), `models` (globs; `*` alone also
+  allows the agent's own default), `frontier` (off: a job on the frontier model runs on the efficient one), `fastMode`
+  (`standard`: a fast ask is served at standard speed; `block`: refused), `maxEffort` per model glob, and the job caps
+  `jobTokens` and `jobCostUsd`. In each layer the first matching rule with guardrails narrows what the layers above left:
+  the executors are intersected, every layer's model list must allow the model, `frontier` off stays off, the stricter
+  fast mode and the lower effort and caps win. So a lower layer can only narrow.
+- **Policy overrides**: an admin's widening of the org layer for one user or one repository, with a `reason` and an
+  `expires` time (`POST /ui/api/routing-policy/overrides`). While it has not expired, its guardrails replace the org
+  rule's for that user or repository; the project and user layers still narrow. It is part of the org record, so it is
+  versioned and audited as a rule change. An API token grants no override and changes no org rule: agents and API tokens
+  can only narrow.
+- **Preferences** (pick): `frontier` and `efficient` (the **frontier model** and the **efficient model**, over the models of
+  model routing's strong and cheap model choices),
+  `models` (the order to try when the job's model is not allowed), `effort` and `speed`. The most specific layer wins,
+  field by field: job over user over project over org.
+- **At intake** (`policyFor`, `src/engine/routing-policy.ts`): after model routing (issue #2848) chose the job's model
+  choice and model, and with the item's own model when its source names one, the policy takes the preferred model of that choice, moves a
+  frontier job to the efficient model while frontier models are off, and, when the model is not allowed, takes the first
+  allowed of the preferred order, the efficient model and the frontier model. When none is allowed, or the executor is not
+  an allowed one, or fast mode is blocked and asked for, the job is refused: created and failed with the reason, as a
+  job whose executor cannot take its payload is, never started on something else. The model goes to `payload.model`; a
+  sync keeps it. The **policy decision** is kept on the job (`spec.routingPolicy`, in `job.queued`): the model, the effort
+  and speed with `applied` and why, the caps, why in words, the rules that fired (layer, rule, kind) and the record
+  versions. The caps join the token budget's pause: the lower cap holds. With no rule that fires, nothing changes and no
+  decision is kept: behaviour is as before.
+- **Applied or advisory.** Part 1 applies the model at the job's start. No agent is started with an effort or a speed
+  yet, so both are recorded as advisory only (`applied: false`, with why).
+- **Versions and audit.** Each save is a new version of its record, with the last 50 kept in its `history`; a rollback
+  (`POST /ui/api/routing-policy/org/rollback`, `.../user/rollback`) saves an earlier version's rules and overrides as a new
+  version. Every change is `routing_policy.changed` (`scope`, `version`, `from` and `to`, `change`, `by`): the audit row.
+  An org change is an instance event, in every user's log.
+- **Reading it.** `GET /api/routing-policy` (both records) and `GET /api/routing-policy/dry-run` (for work named in the
+  query: the effective policy with the rule that set each field, model routing's choice, and the outcome). Changes nothing.
+- **Left for later parts**: Settings UI, the job page's policy panel and `hopper policy …` in the CLI; the strategy seam
+  (`fixed`, `tiered`, `escalation`, the per-turn `stage` switch in the manner of Switchyard, `shadow` runs) and the
+  evaluation of NVIDIA Switchyard against a native port; per-turn choices for print-mode jobs; budgets per day and month,
+  per user and project; the service tier on usage events; the savings view. They need the usage events of issue #3019
+  and the price book of issue #3021.
+
 ## Stack resources (issue #947, 2026-10-12)
 
 Owner request: the hopper showed resource use per machine (issue #560), but nothing of its own database or the other

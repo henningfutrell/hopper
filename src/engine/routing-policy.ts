@@ -1,4 +1,4 @@
-// The routing policy at intake (issue #3020, design.md "Routing policy"): after model routing chose the job's tier and
+// The routing policy at intake (issue #3020, design.md "Routing policy"): after model routing chose the job's model choice and
 // model, the policy that holds for this user and this work — the instance's org and project layers and overrides, the
 // user's layer, the job's labels — keeps the model within its guardrails, takes its preferences, or refuses the job.
 import type { SourceItem } from '../domain/ports.ts';
@@ -13,10 +13,9 @@ export function policyFor(c: Pick<EngineContext, 'store' | 'clock' | 'routingPol
     org: c.routingPolicy.org(), user: c.store.settings.getRoutingPolicy(), userId: c.routingPolicy.userId, now: c.clock.now(),
     work: { ...(item.repo !== undefined ? { repo: item.repo } : {}), labels: item.labels },
   });
-  const tiers = modelRoutingOf(c.store.settings.getModelRouting());
+  const s = modelRoutingOf(c.store.settings.getModelRouting());
   return policyChoice(policy, {
-    executor: spec.executor, model: item.model || route?.model || '', tiers: { efficient: tiers.cheap.model, frontier: tiers.strong.model },
-    ...(route ? { tier: route.choice === 'cheap' ? 'efficient' as const : 'frontier' as const } : {}),
+    executor: spec.executor, model: item.model || route?.model || '', models: { efficient: s.cheap.model, frontier: s.strong.model }, ...(route ? { choice: route.choice } : {}),
   });
 }
 

@@ -9,7 +9,7 @@ import {
 const NOW = new Date('2026-12-02T12:00:00Z');
 const rec = (rules: PolicyRule[], overrides: PolicyOverride[] = []): RoutingPolicyRecord => ({ ...EMPTY_POLICY, version: 1, rules, overrides });
 const rule = (over: Partial<PolicyRule> & Pick<PolicyRule, 'name' | 'layer'>): PolicyRule => ({ on: true, match: {}, ...over });
-const ask = (over: Partial<PolicyAsk> = {}): PolicyAsk => ({ executor: 'claude', model: '', tiers: { efficient: 'sonnet', frontier: '' }, ...over });
+const ask = (over: Partial<PolicyAsk> = {}): PolicyAsk => ({ executor: 'claude', model: '', models: { efficient: 'sonnet', frontier: '' }, ...over });
 const choose = (org: PolicyRule[], user: PolicyRule[] = [], a: Partial<PolicyAsk> = {}, work = { repo: 'o/r', labels: [] as string[] }, overrides: PolicyOverride[] = []) =>
   policyChoice(effectivePolicy({ org: rec(org, overrides), user: rec(user), userId: 'u1', work, now: NOW }), ask(a));
 
@@ -27,7 +27,7 @@ describe('effectivePolicy and policyChoice', () => {
     expect(widened).toMatchObject({ ok: true, decision: { model: 'sonnet' } });
     expect(widened?.ok && widened.decision.why.join(' ')).toContain('org/ceiling allows sonnet, opus');
     // frontier off in the org layer stays off whatever the user says
-    const off = choose([rule({ name: 'no-frontier', layer: 'org', guard: { frontier: false } })], [rule({ name: 'on', layer: 'user', guard: { frontier: true } })], { model: '', tier: 'frontier' });
+    const off = choose([rule({ name: 'no-frontier', layer: 'org', guard: { frontier: false } })], [rule({ name: 'on', layer: 'user', guard: { frontier: true } })], { model: '', choice: 'strong' });
     expect(off).toMatchObject({ ok: true, decision: { model: 'sonnet' } });
   });
 
@@ -48,7 +48,7 @@ describe('effectivePolicy and policyChoice', () => {
   });
 
   it('refuses an executor the guardrails do not allow', () => {
-    const r = choose([rule({ name: 'harness', layer: 'org', guard: { harnesses: ['herdr-claude'] } })]);
+    const r = choose([rule({ name: 'harness', layer: 'org', guard: { executors: ['herdr-claude'] } })]);
     expect(r && !r.ok && r.refused).toContain('refuses executor claude: guardrail org/harness allows herdr-claude');
   });
 
@@ -58,7 +58,7 @@ describe('effectivePolicy and policyChoice', () => {
       rule({ name: 'proj', layer: 'project', match: { repo: 'o/*' }, prefer: { efficient: 'sonnet' } }),
       rule({ name: 'proj-late', layer: 'project', match: { repo: 'o/r' }, prefer: { efficient: 'other' } }),
     ];
-    const r = choose(org, [rule({ name: 'mine', layer: 'user', prefer: { effort: 'high' } })], { model: 'sonnet', tier: 'efficient' }, { repo: 'o/r', labels: ['hopper:effort-low'] });
+    const r = choose(org, [rule({ name: 'mine', layer: 'user', prefer: { effort: 'high' } })], { model: 'sonnet', choice: 'cheap' }, { repo: 'o/r', labels: ['hopper:effort-low'] });
     expect(r).toMatchObject({ ok: true, decision: { model: 'sonnet', effort: { value: 'low', applied: false } } });
     expect(r?.ok && r.decision.fired.map((f) => `${f.layer}/${f.rule}`)).toEqual(['org/pair', 'project/proj', 'user/mine', 'job/hopper:effort-low']);
   });

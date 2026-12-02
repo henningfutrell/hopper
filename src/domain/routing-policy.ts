@@ -1,13 +1,14 @@
-// Routing policy (issue #3020, design.md "Routing policy"): layered rules in the database that decide which harness,
+// Routing policy (issue #3020, design.md "Routing policy"): layered rules in the database that decide which executor,
 // model, effort and speed a job is started with. Layers, widest first: **org** (the hopper's admins, the instance's
 // record), **project** (an admin's rule for a repository, in the same record), **user** (the user's own record) and
 // **job** (its labels). Two kinds of rule. A **guardrail** denies or caps; the org layer is the ceiling and a lower layer
 // may only narrow it, but an admin's **policy override**, with a reason and an expiry, widens it for one user or one
 // repository. A **preference** picks; the most specific layer wins. In one layer the first matching rule wins. A
-// guardrail that leaves no allowed model refuses the job's start with its reason. The hopper runs local harnesses and
+// guardrail that leaves no allowed model refuses the job's start with its reason. The hopper runs local executors and
 // never calls a model API for them: the policy only chooses what a job starts with, and records why. Pure.
 import { z } from 'zod';
 import { glob } from './glob.ts';
+import type { ModelChoice } from './model-routing.ts';
 
 export const POLICY_LAYERS = ['org', 'project', 'user', 'job'] as const;
 export type PolicyLayer = typeof POLICY_LAYERS[number];
@@ -21,8 +22,8 @@ export type FastMode = typeof FAST_MODES[number];
 
 /** Deny or cap. Each field left out says nothing; a lower layer can only make each one narrower. */
 export interface Guardrails {
-  /** The executor instances (harnesses) a job may start on. */
-  harnesses?: string[];
+  /** The executor instances (executors) a job may start on. */
+  executors?: string[];
   /** The models a job may run on, as globs (`*` any run of characters; `*` alone also allows the agent's own default). */
   models?: string[];
   /** Off: a job on the frontier model runs on the efficient model. */
@@ -36,7 +37,7 @@ export interface Guardrails {
 
 /** Pick. The most specific layer wins, field by field. */
 export interface Preferences {
-  /** The tier pair: the model of the strong choice (frontier) and of the cheap choice (efficient), over model routing's. */
+  /** The frontier model (the strong model choice's) and the efficient model (the cheap one's), over model routing's. */
   frontier?: string; efficient?: string;
   /** The order to try models in when the job's model is not allowed. */
   models?: string[];
@@ -68,8 +69,8 @@ export interface FiredRule { layer: PolicyLayer; rule: string; kind: 'guardrail'
 interface ModelAllow { layer: PolicyLayer; rule: string; allow: string[] }
 /** The guardrails that hold for a job, each scalar with the rule that set it. */
 export interface EffectiveGuard {
-  harnesses?: string[]; models: ModelAllow[]; frontier: boolean; fastMode?: FastMode; maxEffort: Record<string, Effort>; jobTokens: number; jobCostUsd: number;
-  from: Partial<Record<'harnesses' | 'frontier' | 'fastMode' | 'maxEffort' | 'jobTokens' | 'jobCostUsd', string>>;
+  executors?: string[]; models: ModelAllow[]; frontier: boolean; fastMode?: FastMode; maxEffort: Record<string, Effort>; jobTokens: number; jobCostUsd: number;
+  from: Partial<Record<'executors' | 'frontier' | 'fastMode' | 'maxEffort' | 'jobTokens' | 'jobCostUsd', string>>;
 }
 export interface EffectivePolicy {
   guard: EffectiveGuard; prefer: Preferences; preferFrom: Partial<Record<keyof Preferences, string>>;
@@ -100,7 +101,7 @@ const lowest = (a: number, b: number | undefined) => (b !== undefined && b > 0 &
 
 function narrow(g: EffectiveGuard, by: Guardrails, layer: PolicyLayer, rule: string): void {
   const at = who(layer, rule);
-  if (by.harnesses) { g.harnesses = g.harnesses ? g.harnesses.filter((h) => by.harnesses!.includes(h)) : [...by.harnesses]; g.from.harnesses = at; }
+  if (by.executors) { g.executors = g.executors ? g.executors.filter((h) => by.executors!.includes(h)) : [...by.executors]; g.from.executors = at; }
   if (by.models) g.models.push({ layer, rule, allow: [...by.models] });
   if (by.frontier === false && g.frontier) { g.frontier = false; g.from.frontier = at; }
   if (by.fastMode && (g.fastMode === undefined || (g.fastMode === 'standard' && by.fastMode === 'block'))) { g.fastMode = by.fastMode; g.from.fastMode = at; }
@@ -150,7 +151,7 @@ export function effectivePolicy(o: { org?: RoutingPolicyRecord; user?: RoutingPo
 /** Whether every layer's model list allows the model ('' : the agent's own default, allowed only by a `*`). */
 export const modelAllowed = (g: EffectiveGuard, model: string): boolean => g.models.every((m) => m.allow.some((p) => glob(p, model)));
 
-/** One choice the job's harness cannot take at its start yet: kept on the job as advisory, with why. */
+/** One choice the job's agent cannot take at its start yet: kept on the job as advisory, with why. */
 export interface AdvisoryChoice<T> { value: T; applied: boolean; why: string }
 
 /** What the policy decided for a job, kept on its spec (`spec.routingPolicy`). */
@@ -164,23 +165,24 @@ export interface PolicyDecision {
 }
 export type PolicyOutcome = { ok: true; decision: PolicyDecision } | { ok: false; refused: string; fired: FiredRule[] };
 
-/** What a job would start with before the policy: its executor, its model, its tier (from model routing) and the tier pair. */
-export interface PolicyAsk { executor: string; model: string; tier?: 'efficient' | 'frontier'; tiers: { efficient: string; frontier: string } }
+/** What a job would start with before the policy: its executor, its model, its model choice (from model routing) and model routing's two models. */
+export interface PolicyAsk { executor: string; model: string; choice?: ModelChoice; models: { efficient: string; frontier: string } }
 
-const NOT_AT_START = 'advisory only: the harness is started with no such setting yet';
+const NOT_AT_START = 'advisory only: the agent is started with no such setting yet';
 const named = (m: string) => (m === '' ? "the agent's default model" : `model ${m}`);
 
 /** The policy's choice for one job, or its refusal. Undefined: no rule fired, so nothing changes (as before issue #3020). */
 export function policyChoice(p: EffectivePolicy, ask: PolicyAsk): PolicyOutcome | undefined {
   if (p.fired.length === 0) return undefined;
   const { guard: g, prefer, preferFrom } = p;
-  if (g.harnesses && !g.harnesses.includes(ask.executor)) {
-    return { ok: false, refused: `Routing policy refuses executor ${ask.executor}: guardrail ${g.from.harnesses} allows ${g.harnesses.length ? g.harnesses.join(', ') : 'no executor'}.`, fired: p.fired };
+  if (g.executors && !g.executors.includes(ask.executor)) {
+    return { ok: false, refused: `Routing policy refuses executor ${ask.executor}: guardrail ${g.from.executors} allows ${g.executors.length ? g.executors.join(', ') : 'no executor'}.`, fired: p.fired };
   }
   const why: string[] = [];
-  const efficient = prefer.efficient ?? ask.tiers.efficient, frontier = prefer.frontier ?? ask.tiers.frontier;
+  const efficient = prefer.efficient ?? ask.models.efficient, frontier = prefer.frontier ?? ask.models.frontier;
+  const side = ask.choice === 'cheap' ? 'efficient' as const : ask.choice === 'strong' ? 'frontier' as const : undefined;
   let model = ask.model;
-  if (ask.tier && prefer[ask.tier] !== undefined && prefer[ask.tier] !== model) { model = prefer[ask.tier]!; why.push(`Preference ${preferFrom[ask.tier]}: the ${ask.tier} model is ${named(model)}.`); }
+  if (side && prefer[side] !== undefined && prefer[side] !== model) { model = prefer[side]!; why.push(`Preference ${preferFrom[side]}: the ${side} model is ${named(model)}.`); }
   const blocked = (m: string) => !g.frontier && m === frontier;
   if (blocked(model)) { model = efficient; why.push(`Guardrail ${g.from.frontier}: frontier models are off, so ${named(model)}, the efficient one.`); }
   if (!modelAllowed(g, model) || blocked(model)) {
@@ -224,7 +226,7 @@ const text = z.string().trim().min(1).max(200);
 const model = z.string().regex(/^$|^[A-Za-z0-9*][A-Za-z0-9._:*[\]-]{0,99}$/, 'a model alias, id or glob');
 const caps = { jobTokens: z.number().int().min(0).max(1e10).optional(), jobCostUsd: z.number().min(0).max(1e6).optional() };
 export const GUARDRAILS = z.strictObject({
-  harnesses: z.array(text).max(50).optional(), models: z.array(model).max(100).optional(), frontier: z.boolean().optional(),
+  executors: z.array(text).max(50).optional(), models: z.array(model).max(100).optional(), frontier: z.boolean().optional(),
   fastMode: z.enum(FAST_MODES).optional(), maxEffort: z.record(model, z.enum(EFFORTS)).optional(), ...caps,
 });
 export const PREFERENCES = z.strictObject({ frontier: model.optional(), efficient: model.optional(), models: z.array(model).max(100).optional(), effort: z.enum(EFFORTS).optional(), speed: z.enum(SPEEDS).optional() });
