@@ -27,7 +27,7 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 type Room = { settings: { disposition: string }; jobs: { jobId: string; kind: string; reason: string; ready: boolean; on: string[] }[] };
 const room = async (a: TestApp): Promise<Room> => (await a.api<Room>('GET', '/api/waiting-room')).body;
 const entry = async (a: TestApp, id: string) => (await room(a)).jobs.find((j) => j.jobId === id);
-const inRoom = (a: TestApp, id: string, kind: string) => waitFor(async () => (await entry(a, id))?.kind === kind, 5000);
+const inRoom = (a: TestApp, id: string, kind: string) => waitFor(async () => (await entry(a, id))?.kind === kind, { timeoutMs: 5000 });
 
 /** Offer an item of `octo/app`, sync, and return its job. */
 const offer = (a: TestApp, number: number, o: { labels?: string[]; body?: string } = {}): Promise<Job> =>
