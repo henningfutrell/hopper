@@ -18,6 +18,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FinancialRow, FinancialsView, Forecast, UnitCost } from '../../src/domain/financials.ts';
 import type { BudgetUse } from '../../src/domain/financials-budgets.ts';
+import { DEFAULT_FINANCIALS_SETTINGS } from '../../src/domain/financials-settings.ts';
 
 const totals = (costUsd: number, input = costUsd * 1000) => ({ turns: 1, input, output: 0, cacheRead: input, cacheWrite: 0, costUsd, costKnown: true, cost: { equivalentUsd: costUsd, billedUsd: 0, costKnown: true, unpricedTokens: 0 } });
 const forecast = (spentUsd: number): Forecast => ({ method: 'run_rate', spentUsd, elapsedDays: 2, days: 31, forecastUsd: (spentUsd / 2) * 31 });
@@ -44,6 +45,7 @@ const VIEW: FinancialsView = {
     shadow: [{ strategy: 'escalation', runs: 4, same: 3, differ: 1, refused: 0, actualUsd: 0.5, wouldUsd: 2, unpriced: 0 }],
     turns: { efficient: 5, frontier: 1, signals: { routine: 5, 'repeated-tool-errors': 1 } },
   },
+  settings: DEFAULT_FINANCIALS_SETTINGS,
 };
 const DRILL: FinancialsView = { ...VIEW, jobs: [{ jobId: 'j1', title: 'first job', repo: 'o/a', ...totals(2), tokens: 4000 }, { jobId: 'j2', ...totals(1), tokens: 2000 }] };
 const TOKENS = { by: 'day', total: totals(4), groups: [{ key: '2026-12-02', jobs: 1, ...totals(4), parts: [{ key: 'o/a', jobs: 1, ...totals(3) }, { key: 'o/b', jobs: 1, ...totals(1) }] }], top: [], waste: [], perMerged: { pullRequests: 0 } };
@@ -172,7 +174,8 @@ describe('the budget view (part 3)', () => {
 describe('the Financials view', () => {
   it('reads this month by repository and shows the total, its change and forecast, the rows and the other tables', async () => {
     await render(VIEW_MODULE, 'Financials');
-    expect(financialsCalls()).toEqual(['/api/usage/financials?range=month&by=repo']);
+    // The first read leaves the range to the default of the financials settings (part 4); the daemon answers it.
+    expect(financialsCalls()).toEqual(['/api/usage/financials?by=repo']);
     expect(calls).toContain('/api/usage/tokens?by=day&split=repo&since=2026-12-01');
     expect(texts('financials-total')[0]).toContain('$4.00');
     expect(texts('financials-change')).toEqual(['+100% against $2.00 in the period before']);
@@ -203,7 +206,7 @@ describe('the Financials view', () => {
   it('a group, a range or custom dates read again', async () => {
     await render(VIEW_MODULE, 'Financials');
     await click(button(/^Model$/));
-    expect(financialsCalls().at(-1)).toBe('/api/usage/financials?range=month&by=model');
+    expect(financialsCalls().at(-1)).toBe('/api/usage/financials?by=model');
     await click(button(/^Last 7 days$/));
     expect(financialsCalls().at(-1)).toBe('/api/usage/financials?range=week&by=model');
     await click(button(/^Custom$/));
@@ -225,7 +228,7 @@ describe('the Financials view', () => {
   it('a row drills down to its jobs, each linked to its job view', async () => {
     await render(VIEW_MODULE, 'Financials');
     await click(document.querySelector<HTMLButtonElement>('[data-slot="financials-row-key"]')!);
-    expect(financialsCalls().at(-1)).toBe('/api/usage/financials?range=month&by=repo&key=o%2Fa');
+    expect(financialsCalls().at(-1)).toBe('/api/usage/financials?by=repo&key=o%2Fa');
     const links = [...document.querySelectorAll<HTMLAnchorElement>('[data-slot="financials-drill-job"] a')];
     expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['first job', '#job/j1'], ['j2', '#job/j2']]);
   });
@@ -234,7 +237,7 @@ describe('the Financials view', () => {
     await render(VIEW_MODULE, 'Financials');
     await click(button(/^Export CSV$/));
     await click(button(/^Export JSON$/));
-    expect(financialsCalls().slice(-2)).toEqual(['/api/usage/financials?range=month&by=repo&format=csv', '/api/usage/financials?range=month&by=repo&format=json']);
+    expect(financialsCalls().slice(-2)).toEqual(['/api/usage/financials?by=repo&format=csv', '/api/usage/financials?by=repo&format=json']);
     expect(saved).toEqual(['financials-repo-2026-12-01.csv', 'financials-repo.json']);
   });
 });
