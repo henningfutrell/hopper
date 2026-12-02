@@ -37672,7 +37672,7 @@ live reads no windows as usage unknown; analytics reads another plan as no limit
 an explicit instance wins, a taken name), `test/cli/usage-limits.test.ts`, `test/store/migration-usage-meter.test.ts`,
 `test/ui/usage-meter.test.ts`.
 
-## Usage alerts (issue #3023, part 1, 2026-12-02)
+## Usage alerts (issue #3023, parts 1 to 3, 2026-12-02)
 
 **Problem.** The hopper has caps (the token budget, the day budgets, the account day budget) and waste signals, but it
 tells nobody before a cap fires: the budget pause or hold is the first sign. Issue #3023 asks for an alert engine: budget,
@@ -37747,9 +37747,30 @@ take the park, the mark goes, and a later alert of the key parks it. `alertUsage
 callback, before the budget pause. A runaway rule reads the events only while one is on or an alert of it is open for
 the job: one read of the newest event, one of the window (at most 500 events).
 
+**Part 3: the spike rule** (2026-12-02, `src/domain/usage-alert-spike.ts`). A rule of `kind` `spike` has: `metric`
+(`tokens` or `costUsd`), `windowMinutes` (5 to 1440), `baselineDays` (1 to 30), `multiple` (more than 1) and `minimum`
+(0 or more, in tokens or US dollars). It sums the **usage events** of every job in its scope in the window that ends now,
+and in the same window on each of the `baselineDays` before (`spikeWindows`); the **baseline** is the median of those
+days (`medianOf`). The window crosses when it holds `multiple` times the baseline or more, and `minimum` at least, so a
+small number over a baseline near zero does not alert; `cap` is the higher of the two (the bar), `threshold` the
+multiple, `used` the window's sum, `baseline` and `baselineDays` on the alert and its event. Its subject is `all` (every
+job) or `repo:<owner/name>` (a repository rule counts only the jobs of that repository), its base
+`rule|metric|subject`, its key adds an empty period and the multiple: one cause alerts once, however many events or
+passes see it, and it clears `under` when the window goes under the bar again. Defaults: `spike-tokens` (2,000,000
+tokens at least) and `spike-cost` ($10 at least), each 1 hour against the median of the same hour over 14 days, 3 times,
+`warning`, notify only. A stored record keeps its own list: an admin adds them.
+
+**The spike pass.** A spike is about a scope, not one job, and it must clear when no job runs: so it runs on the engine
+tick, every minute (`SPIKES_EVERY_MS`), on the host that holds its pass lease (`usage-spikes`), not at a checkpoint
+(`alertSpikes`, `src/engine/usage-alerts.ts`). Per rule that is on, one statement sums every window
+(`UsageEventRepository.windowTotals`, a sum per window over the index of the event times); a repository rule first reads
+the jobs with an event since the oldest window. With no spike rule on and no spike alert open, the pass reads nothing. An
+open spike alert of a rule taken away clears `off`. The events come at checkpoints, so a window sees a job's calls up to
+its checkpoint gap late; the window ends at the time now, so the burst still counts once read.
+
 **Left for later parts** (issue #3023): Needs you's Alerts row, Settings → Usage alerts, the Alerts list on the job view
 and on the Financials view (#3022); the account day budget's and the per-user and per-project monthly budgets' alerts;
-spike and anomaly rules against a trailing baseline; the runaway job rule's `hold` action, and its repeated-call and
+the spike rule's tokens per minute on one job; the runaway job rule's `hold` action, and its repeated-call and
 no-push metrics (the same tool call N times, many turns with no push); a live check of the OTel receiver's events within
 a minute, once usage events come by OTel; rogue prompt
 checks (metadata first; the content checks opt-in, off by default); model and price drift; the outbound channels, quiet
@@ -37757,7 +37778,11 @@ hours; the "would have fired" preview; rules in the policy layers of #3020.
 
 **Verification:** `test/domain/usage-alerts.test.ts` (defaults, rule checks, crossings by subject and scope, the plan:
 superseded, under, off, cool-down, daily cap), `test/domain/usage-alert-runaway.test.ts` (part 2: the defaults, the
-rule checks, the window of use, the crossings by metric and scope, raise once and clear under),
+rule checks, the window of use, the crossings by metric and scope, raise once and clear under), `test/domain/usage-alert-spike.test.ts`
+(part 3: the defaults, the rule checks, the windows, the median, the crossings, the minimum, raise once and clear
+under), `test/integration/usage-alert-spikes.test.ts` (part 3: a spike against a seeded baseline raises one alert over
+many events and two passes and clears when the numbers go back; a repository rule counts only its jobs; a rule taken
+away clears),
 `test/integration/usage-alerts.test.ts` (rules replaced and refused; a job that loops on one tool call raises one runaway
 alert and runs on, or parks when its rule's action is `park`; a
 running job's checkpoints raise the 50% alert once, the 100% one supersedes it before the pause; acknowledge, snooze,

@@ -91,8 +91,10 @@ export interface UsageEventQuery { jobId?: string; jobIds?: readonly string[]; h
 export interface UsageEventRepository {
   /** The events not kept yet, by job and id: an event read again is passed over. Answers how many were new. */
   add(events: readonly UsageEvent[]): number;
-  /** The jobs that have an event. */
-  jobIds(): string[];
+  /** The jobs that have an event; with `since`, an event at or after it. */
+  jobIds(since?: string): string[];
+  /** The tokens and the estimated cost of the events in each window (after `from`, up to and with `to`), of these jobs or all. */
+  windowTotals(windows: readonly { from: string; to: string }[], jobIds?: readonly string[]): { tokens: number; costUsd: number }[];
   /** The events the filter keeps, newest first. */
   list(q?: UsageEventQuery): UsageEvent[];
 }

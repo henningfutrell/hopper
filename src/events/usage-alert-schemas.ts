@@ -3,6 +3,7 @@
 // EVENT_SCHEMAS (schemas.ts), with their docs (docs.ts) and examples (examples.ts). The rule's schema is the route's too.
 import { z } from 'zod';
 import { RUNAWAY_METRICS, USAGE_ALERT_ACTIONS } from '../domain/usage-alert-runaway.ts';
+import { SPIKE_METRICS } from '../domain/usage-alert-spike.ts';
 import { USAGE_ALERT_KINDS, USAGE_ALERT_SEVERITIES } from '../domain/usage-alerts.ts';
 
 const strict = z.strictObject;
@@ -16,6 +17,7 @@ const common = {
 export const USAGE_ALERT_RULE = z.discriminatedUnion('kind', [
   strict({ kind: z.literal('budget'), ...common, thresholds: z.array(z.number().int().min(1).max(100)).max(10) }),
   strict({ kind: z.literal('runaway'), ...common, metric: z.enum(RUNAWAY_METRICS), limit: z.number().positive(), windowMinutes: z.number().int().min(1).max(1440), action: z.enum(USAGE_ALERT_ACTIONS) }),
+  strict({ kind: z.literal('spike'), ...common, metric: z.enum(SPIKE_METRICS), windowMinutes: z.number().int().min(5).max(1440), baselineDays: z.number().int().min(1).max(30), multiple: z.number().gt(1), minimum: z.number().min(0) }),
 ]);
 const rules = strict({ rules: z.array(USAGE_ALERT_RULE) });
 const budget = z.enum(['jobTokens', 'jobCostUsd', 'dayTokens', 'dayCostUsd', 'repoDayTokens', 'repoDayCostUsd']);
@@ -23,7 +25,8 @@ const budget = z.enum(['jobTokens', 'jobCostUsd', 'dayTokens', 'dayCostUsd', 're
 export const USAGE_ALERT_EVENT_SCHEMAS = {
   'usage_alert.raised': strict({
     alertId: z.string(), rule: z.string(), kind: z.enum(USAGE_ALERT_KINDS), severity: z.enum(USAGE_ALERT_SEVERITIES), budget: budget.optional(),
-    metric: z.enum(RUNAWAY_METRICS).optional(), windowMinutes: z.number().optional(), action: z.enum(USAGE_ALERT_ACTIONS).optional(), subject: z.string(),
+    metric: z.enum(RUNAWAY_METRICS).optional(), windowMinutes: z.number().optional(), action: z.enum(USAGE_ALERT_ACTIONS).optional(),
+    baselineDays: z.number().optional(), baseline: z.number().optional(), subject: z.string(),
     period: z.string(), threshold: z.number(), used: z.number(), cap: z.number(), unit: z.enum(['tokens', 'USD', 'calls', 'retries']), repo: z.string().optional(), text: z.string(),
   }),
   'usage_alert.cleared': strict({ alertId: z.string(), rule: z.string(), subject: z.string(), why: z.enum(['superseded', 'under', 'off']) }),
@@ -34,11 +37,11 @@ export const USAGE_ALERT_EVENT_SCHEMAS = {
 
 /** Their part of the event reference (docs.ts). */
 export const USAGE_ALERT_EVENT_DOCS = {
-  'usage_alert.raised': 'A usage alert rule raised an alert (issue #3023): for a budget rule (`kind` `budget`, with `budget`), a share of a budget (`threshold`, in percent) the spend reached at a checkpoint — `used` of `cap` in `unit` —, before the budget pause or hold fires; for a runaway job rule (`kind` `runaway`, with `metric`, `windowMinutes` and `action`), a job whose `windowMinutes` up to its last model call held `used` of its `metric` — tokens, `costUsd`, model `calls` or `retries` —, the rule\'s limit (`cap`, also `threshold`) or more; with the action `park` the job is parked as the budget pause parks it. `subject`: `job:<id>` (the event is on the job\'s timeline), `day` or `repo:<owner/name>`; `period`: the UTC day of a day budget. Raised once per cause: not again while it is open, nor within the rule\'s cool-down after it cleared, nor past the rule\'s daily cap. Webhooks and the outbound channels can take it.',
-  'usage_alert.cleared': 'A usage alert cleared (issue #3023): `superseded` — a higher share of the same budget took its place —, `under` — the spend is under every threshold again (a pick up, a raised cap, a new UTC day), or a runaway job\'s window under its limit —, or `off` — its rule is off or gone.',
+  'usage_alert.raised': 'A usage alert rule raised an alert (issue #3023): for a budget rule (`kind` `budget`, with `budget`), a share of a budget (`threshold`, in percent) the spend reached at a checkpoint — `used` of `cap` in `unit` —, before the budget pause or hold fires; for a runaway job rule (`kind` `runaway`, with `metric`, `windowMinutes` and `action`), a job whose `windowMinutes` up to its last model call held `used` of its `metric` — tokens, `costUsd`, model `calls` or `retries` —, the rule\'s limit (`cap`, also `threshold`) or more; with the action `park` the job is parked as the budget pause parks it; for a spike rule (`kind` `spike`, with `metric` — tokens or `costUsd` —, `windowMinutes`, `baselineDays` and `baseline`), the jobs of its scope used `used` in the `windowMinutes` that end now, the rule\'s multiple (`threshold`) of `baseline` — the median of the same window on each of the `baselineDays` before — and its minimum or more (`cap`: the higher of the two). `subject`: `job:<id>` (the event is on the job\'s timeline), `day`, `all` (a spike rule\'s, every job) or `repo:<owner/name>`; `period`: the UTC day of a day budget. Raised once per cause: not again while it is open, nor within the rule\'s cool-down after it cleared, nor past the rule\'s daily cap. Webhooks and the outbound channels can take it.',
+  'usage_alert.cleared': 'A usage alert cleared (issue #3023): `superseded` — a higher share of the same budget took its place —, `under` — the spend is under every threshold again (a pick up, a raised cap, a new UTC day), a runaway job\'s window under its limit, or a spike rule\'s window under its bar —, or `off` — its rule is off or gone.',
   'usage_alert.acknowledged': 'A person acknowledged a usage alert (issue #3023), from the UI, the API or `hopper usage alerts ack`. It stays open until it clears.',
   'usage_alert.snoozed': 'A person snoozed a usage alert until `until` (issue #3023): the open list leaves it out until then.',
-  'usage_alert.rules_changed': 'An admin replaced the usage alert rules (issue #3023), from Settings, the API or `hopper usage alerts rules set`. Applies from the next checkpoint.',
+  'usage_alert.rules_changed': 'An admin replaced the usage alert rules (issue #3023), from Settings, the API or `hopper usage alerts rules set`. Applies from the next checkpoint (a spike rule: from the next spike pass, each minute).',
 } as const;
 
 const ALERT = '7c1d9e2a-0000-4000-8000-000000003023';

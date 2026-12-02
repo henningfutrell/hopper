@@ -27,7 +27,7 @@ import { createPriorityLanes, type PriorityLanes } from './priority-lanes.ts';
 import { DISCOVER_CHECK_MS, createBlastRadius, type BlastRadius } from './blast-radius.ts';
 import { SWEEP_CHECK_MS, createSweep } from './sweep.ts'; import { createLeftoverCheck } from './cleanup-leftovers.ts';
 import { createPassLeases } from './pass-leases.ts'; import { createMaids } from './maids.ts';
-import { CHECKPOINT_CHECK_MS, createCheckpoints, type Checkpoints } from './checkpoints.ts'; import { pauseForBudget } from './token-budget.ts'; import { alertUsage } from './usage-alerts.ts';
+import { CHECKPOINT_CHECK_MS, createCheckpoints, type Checkpoints } from './checkpoints.ts'; import { pauseForBudget } from './token-budget.ts'; import { SPIKES_EVERY_MS, alertSpikes, alertUsage } from './usage-alerts.ts';
 import { createPhaseShifts, type PhaseShifts } from './phase-shifts.ts';
 import { createLaneTuning, type LaneTuningService } from './lane-tuning.ts';
 import { createMachineDrains, drainedMachines, type MachineDrains } from './machine-drains.ts'; import { createSandboxHostSetting, sandboxHostMachines, type SandboxHostSetting } from './sandbox-host.ts';
@@ -185,7 +185,7 @@ export function createEngine(o: EngineOptions): Engine {
   let busyMovedAt = 0;
   // The delivery ledger pass (issue #2554 part 6): its first pass one interval after the start.
   let ledgerAt = c.clock.now().getTime();
-  let keptTracksAt = 0, gradesAt = 0; // the kept-track pass (issue #2775) and the grade pass (issue #2845): their first pass at the first tick
+  let keptTracksAt = 0, gradesAt = 0, spikesAt = 0; // the kept-track pass (issue #2775), the grade pass (issue #2845) and the usage alerts' spike pass (issue #3023): their first pass at the first tick
   // The completion review pass (issue #2846): its first pass at the first tick.
   let reviewsAt = 0; const completionReviews = createCompletionReviews(store);
   let planSyncAt = c.clock.now().getTime(); // the plan sync (issue #2861): its first pass one interval after the start
@@ -348,6 +348,7 @@ export function createEngine(o: EngineOptions): Engine {
           gradesAt = c.clock.now().getTime();
           try { keepGrades(store, c.clock.now()); } catch (e) { console.error('hopper: the grade pass failed', e); }
         }
+        if (c.clock.now().getTime() - spikesAt >= SPIKES_EVERY_MS && passes.held('usageSpikes')) { spikesAt = c.clock.now().getTime(); alertSpikes(c); }
         if (c.clock.now().getTime() - reviewsAt >= COMPLETION_REVIEWS_EVERY_MS && passes.held('completionReviews')) {
           reviewsAt = c.clock.now().getTime();
           try { completionReviews(c.clock.now()); } catch (e) { console.error('hopper: the completion review pass failed', e); }

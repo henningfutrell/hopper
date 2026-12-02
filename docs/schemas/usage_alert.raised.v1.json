@@ -12,7 +12,8 @@
       "type": "string",
       "enum": [
         "budget",
-        "runaway"
+        "runaway",
+        "spike"
       ]
     },
     "severity": {
@@ -52,6 +53,12 @@
         "notify",
         "park"
       ]
+    },
+    "baselineDays": {
+      "type": "number"
+    },
+    "baseline": {
+      "type": "number"
     },
     "subject": {
       "type": "string"

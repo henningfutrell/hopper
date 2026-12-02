@@ -61,8 +61,22 @@ export function createUsageEventRepository(c: StoreContext): UsageEventRepositor
         return added;
       });
     },
-    jobIds() {
-      return c.db.all('SELECT DISTINCT job_id FROM usage_events').map((r) => String(r.job_id));
+    jobIds(since) {
+      if (since === undefined) return c.db.all('SELECT DISTINCT job_id FROM usage_events').map((r) => String(r.job_id));
+      return c.db.all('SELECT DISTINCT job_id FROM usage_events WHERE COALESCE(at, read_at) >= ?', since).map((r) => String(r.job_id));
+    },
+    windowTotals(windows, jobIds) {
+      // One statement for every window (the spike pass, issue #3023): a sum per window, over the index of the times.
+      if (windows.length === 0 || jobIds?.length === 0) return windows.map(() => ({ tokens: 0, costUsd: 0 }));
+      const at = 'COALESCE(at, read_at)', inWindow = `${at} > ? AND ${at} <= ?`, args: Param[] = [];
+      const sums = windows.map((w, i) => {
+        args.push(w.from, w.to, w.from, w.to);
+        return `SUM(CASE WHEN ${inWindow} THEN input + output + cache_read + cache_write ELSE 0 END) AS t${i}, SUM(CASE WHEN ${inWindow} THEN COALESCE(cost_usd, 0) ELSE 0 END) AS c${i}`;
+      });
+      const where = [`(${windows.map((w) => { args.push(w.from, w.to); return `(${inWindow})`; }).join(' OR ')})`];
+      if (jobIds) { where.push(`job_id IN (${jobIds.map(() => '?').join(', ')})`); args.push(...jobIds); }
+      const r = c.db.get(`SELECT ${sums.join(', ')} FROM usage_events WHERE ${where.join(' AND ')}`, ...args);
+      return windows.map((_, i) => ({ tokens: Number(r?.[`t${i}`] ?? 0), costUsd: Number(r?.[`c${i}`] ?? 0) }));
     },
     list(q = {}) {
       const where: string[] = [], args: Param[] = [];
