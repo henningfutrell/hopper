@@ -35,6 +35,8 @@ export const PASS_LEASES = {
   planSync: 'plan-sync',
   /** The park-condition pass (issue #2890). */
   parkUntil: 'park-until',
+  /** The dependency pass of the waiting room (issue #3025). */
+  dependencyHolds: 'dependency-holds',
   /** The wakes a stop lost (issue #1571). */
   missedWakes: 'missed-wakes',
 } as const;

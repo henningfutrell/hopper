@@ -1,0 +1,61 @@
+// The waiting room (issue #3025, design.md "The waiting room"): the hopper's pre-queue. The read lists every job in it, with
+// why it waits; a person releases jobs onto the active queue or holds waiting ones back (operator), and an admin sets the
+// room's disposition, its wait and hot label names, the dependency holds and the overrides. Kept in the database.
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import { ROOM_DISPOSITIONS, ROOM_SCOPES, waitingRoomProblem, type WaitingRoomSettings } from '../../domain/waiting-room.ts';
+import type { Operation } from '../openapi-operation.ts';
+import { HttpError, parseWith } from '../errors.ts';
+import { signedInOf, type TenantParts } from '../tenants.ts';
+import { personOf } from './sessions.ts';
+
+type Guard = { onRequest: (req: FastifyRequest, reply: FastifyReply) => Promise<unknown> };
+
+const labels = z.array(z.string().min(1).max(50)).max(20);
+export const waitingRoomBody = z.strictObject({
+  disposition: z.enum(ROOM_DISPOSITIONS),
+  waitLabels: labels,
+  hotLabels: labels,
+  dependencyHolds: z.boolean(),
+  overrides: z.array(z.strictObject({
+    scope: z.enum(ROOM_SCOPES), name: z.string().min(1).max(200),
+    disposition: z.enum(ROOM_DISPOSITIONS).optional(), waitLabels: labels.optional(), hotLabels: labels.optional(),
+  })).max(500),
+});
+export const roomJobsBody = z.strictObject({
+  jobIds: z.array(z.string().min(1)).min(1).max(500).refine((ids) => new Set(ids).size === ids.length, 'a job is named twice'),
+});
+
+const VIEW = '`settings` (the room now: the setting, else `defaults`), `defaults`, `gate` (the queue gate\'s mode) and `jobs`: each waiting job not accepted, highest priority first, then oldest — `jobId`, `title`, `url`, `repo`, `source`, `priority`, `queuedAt`, `kind` (`held` by a person, `wait-tag`, `flagged` for a person: a dependency cannot be read or the dependencies make a cycle, `blocked` on an open dependency, `default`: the disposition is `wait`, or `review`: the queue gate, not the room, holds it), `reason` (the words its hold reason shows), `ready` (false while it is `blocked` or `flagged`), `on` (the dependencies that hold it, `owner/name#N`) and `dependsOn` (each dependency its text named, with its `state`: `open`, `ended` or `not_found`).';
+
+export const WAITING_ROOM_OPERATIONS: Operation[] = [
+  { method: 'get', path: '/api/waiting-room', tag: 'Jobs', summary: 'The waiting room', description: `Issue #3025: the hopper's pre-queue. A job the queue gate would auto-accept waits here, unaccepted and with no lane, while a person holds it, it carries the wait tag, an issue it depends on is open (\`Depends on #N\`, \`Blocked by owner/name#N\` in its text), or the disposition is \`wait\` and it carries no hot tag. ${VIEW}`, returns: '`{ settings, defaults, gate, jobs }`' },
+  { method: 'post', path: '/ui/api/waiting-room/release', tag: 'Jobs', summary: 'Release jobs from the waiting room', description: 'Issue #3025: each job is accepted by the user (`job.accepted { by: user }`) and may take a lane, whatever held it — also a wait tag or an open dependency; recorded as `job.room_released`, with what held it. 404: a job is unknown. 409: a job is not in the waiting room (not waiting, or accepted already); then none is released.', role: 'operator', body: roomJobsBody, returns: '`{ jobs: Job[] }`', errors: [400, 404, 409] },
+  { method: 'post', path: '/ui/api/waiting-room/hold', tag: 'Jobs', summary: 'Hold jobs in the waiting room', description: 'Issue #3025: each waiting job that has not started goes back into the room (no longer accepted, its place in the user order gone) and stays there until a person releases it; recorded as `job.room_held`. 404: a job is unknown. 409: a job is not waiting, or it has started (it ran before, or resumes with an answer); then none is held.', role: 'operator', body: roomJobsBody, returns: '`{ jobs: Job[] }`', errors: [400, 404, 409] },
+  { method: 'post', path: '/ui/api/waiting-room/settings', tag: 'Jobs', summary: 'Set the waiting room', description: `Issue #3025: the whole setting. \`disposition\`: what a job the queue gate would auto-accept does, \`wait\` in the room (the default) or \`auto-launch\` onto the queue; \`waitLabels\`, the wait tag's names (default \`hopper:wait\`, \`wait\`); \`hotLabels\`, the hot tag's (default \`hopper:hot\`, \`hot\`); \`dependencyHolds\`, whether an open dependency holds a job (default on); \`overrides\`, each \`{ scope, name, disposition?, waitLabels?, hotLabels? }\` for an organisation (\`org\`, the repositories' owner), a repository (\`repo\`, \`owner/name\`) or a job source (\`source\`, by its name) — a source's wins over a repository's, which wins over its organisation's. A change applies at the next Decision; a job that runs already is not touched. 400: a label with spaces at its ends, or two overrides of one scope and name. Recorded as \`waiting_room.changed\`. ${VIEW}`, role: 'admin', body: waitingRoomBody, returns: '`{ settings }`', errors: [400] },
+];
+
+const byOf = (req: FastifyRequest, what: string): string => {
+  const s = signedInOf(req);
+  if (!s) throw new HttpError(401, `sign in to ${what}`);
+  return personOf(s);
+};
+
+export function registerWaitingRoomRoutes(app: FastifyInstance, o: { operator: Guard; admin: Guard; tenant: (req: FastifyRequest) => TenantParts }): void {
+  app.get('/api/waiting-room', async (req) => o.tenant(req).engine.waitingRoomView());
+  app.post('/ui/api/waiting-room/release', o.operator, async (req) => {
+    const by = byOf(req, 'release jobs from the waiting room');
+    return { jobs: o.tenant(req).engine.releaseFromRoom(parseWith(roomJobsBody, req.body).jobIds, by) };
+  });
+  app.post('/ui/api/waiting-room/hold', o.operator, async (req) => {
+    const by = byOf(req, 'hold jobs in the waiting room');
+    return { jobs: o.tenant(req).engine.holdInRoom(parseWith(roomJobsBody, req.body).jobIds, by) };
+  });
+  app.post('/ui/api/waiting-room/settings', o.admin, async (req) => {
+    const by = byOf(req, 'set the waiting room');
+    const room: WaitingRoomSettings = parseWith(waitingRoomBody, req.body);
+    const problem = waitingRoomProblem(room);
+    if (problem) throw new HttpError(400, problem);
+    return { settings: o.tenant(req).engine.setWaitingRoom(room, by) };
+  });
+}

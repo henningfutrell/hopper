@@ -6,7 +6,7 @@ import type { ExecutorUnavailable, QueueOrder } from './plugins.ts';
 import type { RoutedBy } from './routing.ts'; import type { GradeRoute } from './grade-routing.ts';
 import type { DeciderPolicy } from './decider-policy.ts';
 import type { SignedOutTool, UnreadUsage, UsageLimitPair, UsageReading } from './usage.ts';
-import type { ResourceReading } from './machine-history.ts'; import type { JobMachineLink, MachineDrained, MachineHerdr, MachineInfraCredentials, MachineLaneHealth, MachineLeaving, PendingLoad, UpdateSwap } from './machines.ts'; import type { MachineSandboxHost } from './sandbox-host.ts';
+import type { ResourceReading } from './machine-history.ts'; import type { JobMachineLink, MachineDrained, MachineHerdr, MachineInfraCredentials, MachineLaneHealth, MachineLeaving, PendingLoad, UpdateSwap } from './machines.ts'; import type { MachineSandboxHost } from './sandbox-host.ts'; import type { JobRoomFields } from './waiting-room.ts';
 import type { ParkedElsewhere } from './checkpoints.ts'; import type { FailedProcessNote } from './failed-processes.ts';
 import type { ActingPerson, ContinuedBy, JobAssessment, JobLiveness, ProblemBlock } from './failures.ts';
 import type { PriorityLanesInput } from './priority.ts';
@@ -112,7 +112,7 @@ export interface JobSpec {
 export interface SpecFromConfig { executor: string; model?: string; cwd?: string; machineId?: MachineId; rule?: string }
 
 /** A job; its phase, switch and forks (issue #548) are declared in src/domain/phase.ts. */
-export interface Job extends JobPhaseFields, JobMachineLink {
+export interface Job extends JobPhaseFields, JobMachineLink, JobRoomFields {
   id: JobId;
   /** A follow-on of an accepted proposal (issue #651): the job, proposal and path it continues. */
   followOn?: FollowOnOf;

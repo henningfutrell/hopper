@@ -10331,3 +10331,83 @@ Version 1 (`docs/schemas/push_requirements.ci_missed.v1.json`). A CI run of the 
   "minutes": 47
 }
 ```
+
+## `job.room_released`
+
+Version 1 (`docs/schemas/job.room_released.v1.json`). A person released a job from the waiting room (issue #3025, `POST /ui/api/waiting-room/release`, `hopper waiting release`): it is accepted (`job.accepted { by: user }`) and may take a lane. `reason`: what held it, when something did (a wait tag, a dependency, the default disposition, a person's hold) — an early release of a dependency hold is recorded so. `by` is who.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `reason` | string | no |
+
+```json
+{
+  "by": "Pat",
+  "reason": "waiting room: blocked on octo/app#12"
+}
+```
+
+## `job.room_held`
+
+Version 1 (`docs/schemas/job.room_held.v1.json`). A person held a waiting job that has not started in the waiting room (issue #3025, `POST /ui/api/waiting-room/hold`, `hopper waiting hold`): it is no longer accepted, and nothing but a person's release lets it go. `by` is who.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+
+```json
+{
+  "by": "Pat"
+}
+```
+
+## `job.dependency_ended`
+
+Version 1 (`docs/schemas/job.dependency_ended.v1.json`). An issue a job in the waiting room depends on (its text said `Depends on` or `Blocked by` it) ended, as the dependency pass read it (issue #3025): `state` `ended` — the issue closed, or the pull request merged or closed —, or `not_found`, it cannot be read, and the job is flagged for a person. `dependency` is `owner/name#N`, `url` its link, `open` how many of the job's dependencies are still open. With none open the room lets the job go, unless something else holds it.
+
+| field | type | required |
+|---|---|---|
+| `dependency` | string | yes |
+| `url` | string | yes |
+| `state` | `ended` \| `not_found` | yes |
+| `open` | integer | yes |
+
+```json
+{
+  "dependency": "octo/app#12",
+  "url": "https://github.com/octo/app/issues/12",
+  "state": "ended",
+  "open": 0
+}
+```
+
+## `waiting_room.changed`
+
+Version 1 (`docs/schemas/waiting_room.changed.v1.json`). An admin set the user's waiting room (issue #3025, `POST /ui/api/waiting-room/settings`): `disposition`, what a job the queue gate would auto-accept does (`wait` in the room, or `auto-launch`); `waitLabels` and `hotLabels`, the label names of the wait tag and the hot tag; `dependencyHolds`, whether an open dependency holds a job; `overrides`, how many organisation, repository and source overrides there are. `by` is who.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `disposition` | `wait` \| `auto-launch` | yes |
+| `waitLabels` | string[] | yes |
+| `hotLabels` | string[] | yes |
+| `dependencyHolds` | boolean | yes |
+| `overrides` | integer | yes |
+
+```json
+{
+  "by": "Pat",
+  "disposition": "wait",
+  "waitLabels": [
+    "hopper:wait",
+    "wait"
+  ],
+  "hotLabels": [
+    "hopper:hot",
+    "hot"
+  ],
+  "dependencyHolds": true,
+  "overrides": 1
+}
+```
