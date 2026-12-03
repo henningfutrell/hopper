@@ -19,7 +19,8 @@ const settings = strict({
 
 const sink = strict({
   name: z.string(), on: z.boolean(), webhook: z.string(), read: z.enum(USAGE_SINK_READS), query: z.string(), format: z.enum(USAGE_PULL_FORMATS),
-  everyMinutes: z.number().int(), quietHours: strict({ from: z.string(), to: z.string(), timeZone: z.string() }).optional(), retries: z.number().int(),
+  // `monthly` came with issue #3022 part 12: a change kept before it has none.
+  everyMinutes: z.number().int(), monthly: z.literal(true).optional(), quietHours: strict({ from: z.string(), to: z.string(), timeZone: z.string() }).optional(), retries: z.number().int(),
 });
 const send = { sink: z.string(), webhook: z.string(), read: z.enum(USAGE_SINK_READS), format: z.enum(USAGE_PULL_FORMATS), due: z.string(), by: z.string().optional(), status: z.number().int().optional() };
 
@@ -38,7 +39,7 @@ export const USAGE_PULL_EVENT_DOCS = {
   'usage_pull.settings_changed': 'An admin changed the usage pull settings (issue #3076 part 2), from Settings → Usage pull or the API: the default range, grain or format of the usage stats and the usage pull, the page size or its cap, the most buckets, the follow interval, the usage metrics (on loopback, across the LAN, their range), or the usage OTLP export (part 5: on, its URL, signals, interval and batch size). Applies from the next read.',
   'usage_pull.metrics_token_minted': 'An admin minted the metrics token (issue #3076 part 4), from Settings → Usage pull or the API: a read-only token a scraper sends to read the usage metrics, across the LAN too, with no session. `replaced`: it replaced the token before, which no longer reads. Never the token or its hash.',
   'usage_pull.metrics_token_revoked': 'An admin revoked the metrics token (issue #3076 part 4): a scrape with it is refused from the next request.',
-  'usage_sink.changed': 'An admin added, changed or removed a usage sink (issue #3076 part 3), from Settings → Usage pull or the API: `to` with no `from` is a new sink, `from` with no `to` a removed one. A usage sink sends the answer of one usage stats or usage pull query to a webhook subscription every so many minutes.',
+  'usage_sink.changed': 'An admin added, changed or removed a usage sink (issue #3076 part 3), from Settings → Usage pull or the API: `to` with no `from` is a new sink, `from` with no `to` a removed one. A usage sink sends the answer of one usage stats, usage pull or financials query (issue #3022 part 12, the scheduled summary) to a webhook subscription every so many minutes, or with `monthly` on the first of each month.',
   'usage_sink.sent': 'A usage sink sent the answer of its query to its webhook subscription (issue #3076 part 3), and the receiver answered 2xx: `rows`, the stats rows or the usage events sent; a pull sink\'s new `watermark`, and `more` when its page was full, so it sends the rest at its next look. `due`: the due time it is the send of; `by`: who pressed Send now. Never the answer itself.',
   'usage_sink.failed': 'A usage sink\'s send failed (issue #3076 part 3): the query was refused, the webhook subscription is gone or not active, or the receiver did not answer 2xx, after `attempts` tries. The sink waits for its next due time; a pull sink keeps its watermark, so the next send has these events too. `by`: who pressed Send now.',
   'usage_otlp.exported': 'The usage OTLP export sent usage events to its OTLP URL as log records (issue #3076 part 5), and the collector answered 2xx: `events`, how many; `watermark`, the last event sent, where the next request starts; `more`, the request was full and the rest goes next. A metrics export records no event: the send log has it. Never the events themselves.',

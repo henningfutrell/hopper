@@ -9534,7 +9534,7 @@ Version 1 (`docs/schemas/usage_pull.metrics_token_revoked.v1.json`). An admin re
 
 ## `usage_sink.changed`
 
-Version 1 (`docs/schemas/usage_sink.changed.v1.json`). An admin added, changed or removed a usage sink (issue #3076 part 3), from Settings → Usage pull or the API: `to` with no `from` is a new sink, `from` with no `to` a removed one. A usage sink sends the answer of one usage stats or usage pull query to a webhook subscription every so many minutes.
+Version 1 (`docs/schemas/usage_sink.changed.v1.json`). An admin added, changed or removed a usage sink (issue #3076 part 3), from Settings → Usage pull or the API: `to` with no `from` is a new sink, `from` with no `to` a removed one. A usage sink sends the answer of one usage stats, usage pull or financials query (issue #3022 part 12, the scheduled summary) to a webhook subscription every so many minutes, or with `monthly` on the first of each month.
 
 | field | type | required |
 |---|---|---|
@@ -9568,7 +9568,7 @@ Version 1 (`docs/schemas/usage_sink.sent.v1.json`). A usage sink sent the answer
 |---|---|---|
 | `sink` | string | yes |
 | `webhook` | string | yes |
-| `read` | `stats` \| `pull` | yes |
+| `read` | `stats` \| `pull` \| `financials` | yes |
 | `format` | `json` \| `ndjson` \| `csv` | yes |
 | `due` | string | yes |
 | `by` | string | no |
@@ -9599,7 +9599,7 @@ Version 1 (`docs/schemas/usage_sink.failed.v1.json`). A usage sink's send failed
 |---|---|---|
 | `sink` | string | yes |
 | `webhook` | string | yes |
-| `read` | `stats` \| `pull` | yes |
+| `read` | `stats` \| `pull` \| `financials` | yes |
 | `format` | `json` \| `ndjson` \| `csv` | yes |
 | `due` | string | yes |
 | `by` | string | no |

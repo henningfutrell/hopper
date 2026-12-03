@@ -1,0 +1,1 @@
+- You can now get a Financials summary each day, each week or each month at one of your webhooks, as JSON or CSV. Add a usage sink that reads the financials in Settings, Usage pull, Usage sinks: a daily one sends the day that just ended, and a monthly one the month that just ended.

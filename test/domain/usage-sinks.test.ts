@@ -1,7 +1,7 @@
 // Usage sinks (issue #3076 part 3): a sink's checks, its due times, its waits before a try again, its quiet hours, and a
-// stored record read back.
+// stored record read back; part 12 of issue #3022, a financials sink and a monthly one.
 import { describe, expect, it } from 'vitest';
-import { sinkDue, sinkQuiet, sinkRetryMs, USAGE_SINK_RETRY_MAX_MS, usageSinkProblem, usageSinkSettingsOf, type UsageSink } from '../../src/domain/usage-sinks.ts';
+import { sinkAsAt, sinkDue, sinkDueOf, sinkQuiet, sinkRetryMs, USAGE_SINK_RETRY_MAX_MS, usageSinkProblem, usageSinkSettingsOf, type UsageSink } from '../../src/domain/usage-sinks.ts';
 
 const sink = (more: Partial<UsageSink> = {}): UsageSink => ({ name: 'models', on: true, webhook: 'warehouse', read: 'stats', query: 'range=day&groupBy=model', format: 'csv', everyMinutes: 60, retries: 3, ...more });
 
@@ -39,5 +39,23 @@ describe('usage sinks', () => {
   it('reads a stored record, leaving out what is not a sink', () => {
     expect(usageSinkSettingsOf(undefined)).toEqual({ sinks: [] });
     expect(usageSinkSettingsOf({ sinks: [sink(), { name: 'half' }, null] })).toEqual({ sinks: [sink()] });
+  });
+
+  it('takes a financials sink of JSON or CSV, its query checked as GET /api/usage/financials checks it (issue #3022 part 12)', () => {
+    const fin = (more: Partial<UsageSink> = {}) => sink({ read: 'financials', query: 'range=month&by=project', format: 'json', ...more });
+    expect(usageSinkProblem(fin(), ['warehouse'])).toBeUndefined();
+    expect(usageSinkProblem(fin({ format: 'csv', query: '' }), ['warehouse'])).toBeUndefined();
+    expect(usageSinkProblem(fin({ format: 'ndjson' }), ['warehouse'])).toContain('format: a financials sink sends json or csv');
+    expect(usageSinkProblem(fin({ query: 'by=colour' }), ['warehouse'])).toContain('by');
+    expect(usageSinkProblem(fin({ query: 'range=custom' }), ['warehouse'])).toContain('custom range');
+    expect(usageSinkProblem(fin({ query: 'format=csv' }), ['warehouse'])).toContain('names format');
+  });
+
+  it('a monthly sink is due at 00:00 UTC on the first of each month; a sink reads as at the instant before its due time', () => {
+    expect(sinkDueOf(sink({ monthly: true }), new Date('2026-12-03T10:59:59.000Z'))).toBe('2026-12-01T00:00:00.000Z');
+    expect(sinkDueOf(sink({ monthly: true }), new Date('2027-01-01T00:00:00.000Z'))).toBe('2027-01-01T00:00:00.000Z');
+    expect(sinkDueOf(sink(), new Date('2026-12-03T10:59:59.000Z'))).toBe('2026-12-03T10:00:00.000Z');
+    expect(sinkAsAt('2026-12-01T00:00:00.000Z').toISOString()).toBe('2026-11-30T23:59:59.999Z');
+    expect(usageSinkSettingsOf({ sinks: [sink({ monthly: true }), { ...sink({ name: 'bad' }), monthly: 'yes' }] })).toEqual({ sinks: [sink({ monthly: true })] });
   });
 });

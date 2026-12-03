@@ -24,4 +24,13 @@ describe('usage sinks model', () => {
     expect(usageSinkBody({ ...emptySinkDraft('w'), name: 'x', everyMinutes: '2' })).toMatchObject({ ok: false, error: expect.stringContaining('Every') });
     expect(usageSinkBody({ ...emptySinkDraft('w'), name: 'x', quietFrom: '22:00' })).toMatchObject({ ok: false, error: expect.stringContaining('Quiet hours') });
   });
+
+  it('a financials sink, the scheduled summary, and a monthly sink (issue #3022 part 12)', () => {
+    const fin: UsageSink = { ...sink, name: 'summary', read: 'financials', query: 'range=month&by=project', format: 'json', monthly: true };
+    expect(usageSinkSummary(fin)).toBe('Sends the financials as they stood at each send (range=month&by=project) as JSON to warehouse on the first of each month at 00:00 UTC.');
+    expect(usageSinkBody(sinkDraftOf(fin))).toEqual({ ok: true, body: fin });
+    expect(usageSinkBody({ ...sinkDraftOf(fin), monthly: false })).toEqual({ ok: true, body: { ...fin, monthly: undefined } });
+    expect(usageSinkBody({ ...sinkDraftOf(fin), format: 'ndjson' })).toMatchObject({ ok: false, error: expect.stringContaining('JSON or CSV') });
+  });
 });
+
