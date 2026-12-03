@@ -22560,6 +22560,26 @@ events issue) is on: there the hopper holds the request, as Switchyard's host do
 - **Not in this part.** The rogue-prompt guardrail waits for the rogue-prompt rules of the usage alerts (issue #3023). The
   retention of usage detail as a guardrail is a later part.
 
+### Routing savings (part 7 of the issue)
+
+- **What it shows.** `GET /api/usage/financials` answers `routing` (`RoutingSavings`, `src/domain/routing-savings.ts`), and
+  the Financials view shows it as the panel **Routing savings**. A **routed job** is a job of the range's ledger rows that
+  model routing (issue #2848) or the routing policy chose the model of (`spec.modelRoute` or `spec.routingPolicy`). For
+  each one: the models it ran on, its actual cost, and the **counterfactual cost** — the same tokens at its frontier model's
+  price, priced by the user's price book. The saving is the difference; below 0 it is a job that ran on a model that costs
+  more than the frontier model. The totals (`actualUsd`, `frontierUsd`, `savingUsd`, `savingShare`) sum only the jobs whose
+  frontier model has a price; `unpriced` counts the others. The rows: the largest saving first, at most 20
+  (`ROUTING_SAVINGS.rows`).
+- **A job's frontier model.** The decision now keeps the two models its choice was made between (`decision.models`,
+  `{ efficient, frontier }`). A job from before it uses its `stage` strategy's models, else model routing's current strong
+  model. An agent default (`''`) is no frontier model: the job is not counted.
+- **Shadow runs against what ran.** Per strategy: the sampled runs, how many chose the model that ran, another model, or one
+  the guardrails refused; for the runs that chose another model, what ran cost and what the shadow's model would have cost
+  for the same tokens (`wouldUsd`).
+- **Per-turn choices.** The range's `job.turn_routed` events of the range's jobs, counted by side and by signal. A ledger
+  row is per session, not per turn, so a turn has no cost of its own here.
+- The query's `repo` and `model` filters hold for it too. Read only; counts and metadata only.
+
 ## Stack resources (issue #947, 2026-10-12)
 
 Owner request: the hopper showed resource use per machine (issue #560), but nothing of its own database or the other
