@@ -68,4 +68,21 @@ describe('the price book', () => {
     expect(events.map((e) => (e.data as { repriced?: unknown }).repriced)).toContainEqual([{ model: 'claude-opus-5-5', validFrom: old }]);
     expect((await a.ui('/ui/api/usage/pricing', {}, { token })).status).toBe(400);
   });
+
+  it('prices a row\'s fast and batch parts as their calls on the job page and in every group (part 6)', async () => {
+    const a = await boot();
+    const at = new Date(Date.now() - DAY_MS).toISOString();
+    const job = await a.pull({ op: 'echo' }, { title: 'Paint the fence', repo: 'owner/fence' });
+    const M = 1_000_000, plain = { input: 0, output: M, cacheRead: 0, cacheWrite: 0 };
+    const parts = [{ ...plain, serviceTier: 'batch' }, { ...plain, speed: 'fast' }];
+    a.user().store.tokenLedger.put(job.id, 's1', { models: [{ model: 'claude-opus-5-5', turns: 3, input: 0, output: 3 * M, cacheRead: 0, cacheWrite: 0, parts }], first: at, last: at }, { readAt: at });
+    expect(a.user().store.tokenLedger.list({ jobId: job.id })[0]?.parts).toEqual(parts);
+    // Opus 5.5 output: 20 a million. Plain 20, fast 40, batch 10.
+    expect((await a.api<{ total: TokenTotals }>('GET', `/api/jobs/${job.id}/tokens`)).body.total.cost.equivalentUsd).toBe(70);
+    for (const by of ['day', 'model', 'project', 'user']) {
+      const read = await a.api<{ total: TokenTotals; groups: TokenRollupRow[] }>('GET', `/api/usage/tokens?by=${by}`);
+      expect(read.body.total.cost.equivalentUsd).toBe(70);
+      expect(read.body.groups.reduce((s, g) => s + g.cost.equivalentUsd, 0)).toBe(70);
+    }
+  });
 });

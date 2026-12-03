@@ -45,6 +45,7 @@ import { WORK_PLAN_TABLES } from './work-plans.ts'; import { VAULT_SCOPE_GRANT_T
 import { usageMeterOption } from './migration-usage-meter.ts';
 import { USAGE_EVENT_SERVICE_TIER, USAGE_EVENT_TABLE } from './usage-events.ts';
 import { WATCHER_ACT_TABLE } from './watcher-acts.ts';
+import { TOKEN_LEDGER_PRICED_PARTS_COLUMN } from './token-ledger.ts';
 
 export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 48: Job checkpoints (issue #921): each job's latest patch and agent session. A table only: the build before runs on it.
@@ -262,4 +263,7 @@ export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 115: The watcher trail (issue #3026): one row per act of the waiting room watcher. A table only: the build before runs on
   // it, and never reads it.
   WATCHER_ACT_TABLE,
+  // 116: The price parts of each token ledger row (issue #3021 part 6): calls priced apart (fast speed, the flex or batch tier,
+  // reasoning). A column only: the build before writes its columns by name, and never reads it.
+  TOKEN_LEDGER_PRICED_PARTS_COLUMN,
 ];

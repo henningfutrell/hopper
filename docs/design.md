@@ -22431,7 +22431,8 @@ amounts, and a ledger row does not know them. The usage events (#3019) keep each
   and `GET /api/jobs/:id/usage` price each event again at the read (`pricedEvent`), so a price changed since it was
   kept counts. Usage alerts read the cost kept with the event.
 - **The ledger is unchanged.** Its rows have no speed or reasoning, so its totals, groups and the job page's two cost
-  figures stay at the standard price. Every `by` still sums to the same total.
+  figures stay at the standard price. Every `by` still sums to the same total. Part 6 changes this: "The ledger's price
+  parts".
 - No migration: the new fields are optional in the `usagePricing` settings record, and `cost_usd` was already kept.
 
 Left for later parts: the ledger's cost from its events, where a job has them; how long attribution detail is kept; a
@@ -22440,6 +22441,40 @@ routing policy rule that sets a project or tags; `hopper usage reconcile`.
 Verification: `test/domain/call-cost.test.ts` (shipped multipliers; reasoning at its price and at the output price;
 region, speed and tier; an event priced by the user's book at its time and again at a read; a Claude call's speed from
 its log; the schema of the new fields), `test/executors/print-usage.test.ts` (opencode's reasoning in its output).
+
+## The ledger's price parts (issue #3021 part 6, 2026-12-03)
+
+Part 5 priced each usage event, but the token ledger stayed at the standard price, so the job page, the ledger's totals
+and every group left out fast mode, batch and reasoning. Part 6 keeps the part of each ledger row that its calls price
+apart, and prices the row from it.
+
+- **Price parts** (`src/domain/priced-parts.ts`, pure). When a session's use is kept (`keepTokenUse`), each model's calls
+  are summed by speed and service tier (`pricedParts`): a call at `fast` speed, a call of the `flex` or `batch` tier, and
+  a call with reasoning tokens is a **price part**; a plain call is none. A speed or tier that names no multiplier
+  (`standard`, `priority`) is plain. A print-mode turn's parts are added to its session's (`withTurnUse`).
+- **Kept with the row.** Tenant migration 116 adds `job_token_use.priced_parts`, a JSON list of counts, reasoning and the
+  speed or tier only (`partsOf` reads back only those). A column only: the build before writes its columns by name and
+  never reads it. A row kept before, or by the build before, has none and is priced as before.
+- **A row's cost** (`useCostUsd`): its parts priced as calls (`callCostUsd`), and the rest of its tokens at the plain
+  price, all times the price's `region`, at the price valid on the day of the row's last counted message. `sumTokenUse`
+  prices every row so, so the job page's two cost figures, `GET /api/usage/tokens` (every `by` and `split`),
+  reconciliation, value metrics, Financials and the token budgets all count them, and every group still sums to the same
+  total. A model with no price stays unpriced, its tokens counted in `unpricedTokens`.
+- **Why on the row, and not read from the events.** The events have a retention (#3019 part 3); a cost read from them
+  would change when old events go. The parts are the row's own facts, as its counts are, so a row's cost changes only
+  with a price.
+- **`hopper usage reconcile [--days <n>]`** reads `GET /api/usage/reconciliation` (part 3) from the command line.
+
+Decisions: the parts are summed per row, not kept per call: the row prices them at its own day, as it prices its counts.
+A routing policy rule that sets a project or tags is not built. The usage projects (part 2) already set a job's project
+and tags from rules on repositories, labels and job sources, and from the item's labels; a second place that sets them
+would make two answers to one question. No separate retention for attribution detail: attribution is computed at each
+read and not stored.
+
+Verification: `test/domain/priced-parts.test.ts` (parts from a session log, a fast and a batch call in the ledger and
+in each group, reasoning and region, a later price only later, an unpriced model, a print-mode turn's parts, what a row
+reads back), `test/integration/usage-pricing.test.ts` (the real daemon and database: the job page and the `day`,
+`model`, `project` and `user` groups), `test/cli/usage-attribution.test.ts` (`hopper usage reconcile`).
 
 ## Model routing (issue #2848, 2026-10-26)
 

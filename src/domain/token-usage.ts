@@ -3,15 +3,17 @@
 // Counts and metadata only: no text of the log is kept. Priced by the price book (issue #3021, src/domain/price-book.ts). Pure.
 import { isBilled, SHIPPED_PRICING, type Pricing } from './price-book.ts';
 import { UNATTRIBUTED, type TagKey, type UsageAttribution, type UsageTags } from './usage-attribution.ts';
+import { mergedParts, useCostUsd, type PricedPart } from './priced-parts.ts';
 
 /** Token counts. `cacheWrite1h`: the part of `cacheWrite` written to the one-hour cache, which costs more. */
 export interface TokenCounts { input: number; output: number; cacheRead: number; cacheWrite: number; cacheWrite1h?: number }
 
 /**
  * One model's token use: its counts and the assistant messages that spent them (`turns`). `failedTests`: the local test
- * runs its messages started that failed (part 4, a waste signal); absent when none.
+ * runs its messages started that failed (part 4, a waste signal); absent when none. `parts`: the part of it priced apart —
+ * fast speed, the flex or batch tier, reasoning — as its calls said (issue #3021 part 6, src/domain/priced-parts.ts).
  */
-export interface ModelTokenUse extends TokenCounts { model: string; turns: number; failedTests?: number }
+export interface ModelTokenUse extends TokenCounts { model: string; turns: number; failedTests?: number; parts?: PricedPart[] }
 
 /**
  * An agent session's token use: per model, by model name, and the times of its first and last counted message. `calls`:
@@ -139,12 +141,12 @@ export function printTurnTokenUse(result: unknown, at: { first: string; last: st
 /** A turn's use added to the ledger's rows of its session (part 6): a print-mode turn answers only its own use. */
 export function withTurnUse(before: readonly TokenLedgerEntry[], turn: SessionTokenUse): SessionTokenUse {
   const models = new Map<string, ModelTokenUse>();
-  for (const { model, turns, input, output, cacheRead, cacheWrite, cacheWrite1h, failedTests } of [...before, ...turn.models]) {
+  for (const { model, turns, input, output, cacheRead, cacheWrite, cacheWrite1h, failedTests, parts } of [...before, ...turn.models]) {
     const was = models.get(model);
-    const counts: ModelTokenUse = { model, turns, input, output, cacheRead, cacheWrite, ...(cacheWrite1h ? { cacheWrite1h } : {}), ...(failedTests ? { failedTests } : {}) };
+    const counts: ModelTokenUse = { model, turns, input, output, cacheRead, cacheWrite, ...(cacheWrite1h ? { cacheWrite1h } : {}), ...(failedTests ? { failedTests } : {}), ...(parts?.length ? { parts } : {}) };
     if (!was) { models.set(model, counts); continue; }
-    const failed = (was.failedTests ?? 0) + (failedTests ?? 0);
-    models.set(model, { ...addCounts(was, counts), turns: was.turns + turns, ...(failed ? { failedTests: failed } : {}) });
+    const failed = (was.failedTests ?? 0) + (failedTests ?? 0), merged = mergedParts([was, counts]);
+    models.set(model, { ...addCounts(was, counts), turns: was.turns + turns, ...(failed ? { failedTests: failed } : {}), ...(merged.length ? { parts: merged } : {}) });
   }
   const times = (pick: (u: { first?: string | undefined; last?: string | undefined }) => string | undefined): string[] => [...before, turn].flatMap((u) => { const t = pick(u); return t ? [t] : []; }).sort();
   const first = times((u) => u.first)[0], last = times((u) => u.last).at(-1);
@@ -153,12 +155,12 @@ export function withTurnUse(before: readonly TokenLedgerEntry[], turn: SessionTo
 
 /**
  * Model uses summed, each one priced at its own model's price on the day of its last counted message (a ledger row's; a
- * bare use: the newest price), and billed by its account's billing mode.
+ * bare use: the newest price), its price parts as their calls (part 6), and billed by its account's billing mode.
  */
 export function sumTokenUse(uses: readonly (ModelTokenUse & { last?: string | undefined; readAt?: string; account?: string | undefined })[], pricing: Pricing = SHIPPED_PRICING): TokenTotals {
   let total: TokenTotals = { turns: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0, costKnown: true, cost: { equivalentUsd: 0, billedUsd: 0, costKnown: true, unpricedTokens: 0 } };
   for (const u of uses) {
-    const cost = estimatedCostUsd(u.model, u, pricing, u.last ?? u.readAt);
+    const cost = useCostUsd(u.model, u, pricing, u.last ?? u.readAt);
     const failedTests = (total.failedTests ?? 0) + (u.failedTests ?? 0);
     const c = total.cost, known = c.costKnown && cost !== undefined;
     const next: TokenCost = {
