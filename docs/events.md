@@ -9284,6 +9284,74 @@ Version 1 (`docs/schemas/usage_alert.rules_changed.v1.json`). An admin replaced 
 }
 ```
 
+## `financials.settings_changed`
+
+Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed the financials settings (issue #3022 part 4), from Settings, the API or `hopper usage financials settings set`: the default range, the forecast method, the oversized-job and cache-shift thresholds, the columns or the decimals. Applies from the next read of the financials.
+
+| field | type | required |
+|---|---|---|
+| `from` | object | yes |
+| `to` | object | yes |
+| `by` | string | yes |
+
+```json
+{
+  "from": {
+    "defaultRange": "month",
+    "forecast": "run_rate",
+    "trailingDays": 7,
+    "oversized": {
+      "sizes": [
+        "small"
+      ],
+      "maxTokens": 0
+    },
+    "cacheShift": {
+      "dropShare": 0.5,
+      "minRatio": 0.2,
+      "minTokens": 1000000
+    },
+    "columns": [
+      "jobs",
+      "tokens",
+      "costUsd",
+      "share",
+      "change",
+      "forecast",
+      "cacheReadRatio"
+    ],
+    "decimals": 2
+  },
+  "to": {
+    "defaultRange": "month",
+    "forecast": "trailing_average",
+    "trailingDays": 14,
+    "oversized": {
+      "sizes": [
+        "small"
+      ],
+      "maxTokens": 0
+    },
+    "cacheShift": {
+      "dropShare": 0.5,
+      "minRatio": 0.2,
+      "minTokens": 1000000
+    },
+    "columns": [
+      "jobs",
+      "tokens",
+      "costUsd",
+      "share",
+      "change",
+      "forecast",
+      "cacheReadRatio"
+    ],
+    "decimals": 2
+  },
+  "by": "Pat"
+}
+```
+
 ## `repo_memory.learned`
 
 Version 1 (`docs/schemas/repo_memory.learned.v1.json`). A finished job wrote a memory line (issue #2847): `HOPPER_MEMORY <kind>[ <area>]: <text>` in its final message. A new entry is `proposed` while the repository's setting asks a person to approve it, else `approved`; `again`: the repository had the same entry, and it is now more `confident` and its age renewed.

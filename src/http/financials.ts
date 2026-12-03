@@ -1,13 +1,14 @@
 // The financials' read (issue #3022 part 1, design.md "Financials"): GET /api/usage/financials, the request's user's token
 // ledger read as money over a range — rows per group against the period before, the run-rate forecast, the unit cost of a
 // merged pull request, the model mix, the oversized jobs, the cache shifts — as JSON or CSV, and with `key` the jobs of one
-// row; the budget view (part 3), each cap of the token budget against its spend. A user store holds one user's jobs only, so a person reads only their own rows. Counts and metadata only. Read only.
+// row; the budget view (part 3), each cap of the token budget against its spend; part 4, the default range, the forecast method and the thresholds from the financials settings. A user store holds one user's jobs only, so a person reads only their own rows. Counts and metadata only. Read only.
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
-  cacheShifts, FINANCIAL_GROUPS, FINANCIAL_RANGES, financialCsv, financialRange, financialRows, FINANCIALS, groupKey, inRange, oversizedJobs, runRate, tokensOf, unitCosts,
-  type FinancialJobFacts, type FinancialsView, type MergedWork,
+  cacheShifts, entryAt, FINANCIAL_GROUPS, FINANCIAL_RANGES, financialCsv, financialRange, financialRows, FINANCIALS, forecastOf, groupKey, inRange, oversizedJobs, tokensOf, unitCosts,
+  type FinancialJobFacts, type FinancialsView, type MergedWork, type RowForecast,
 } from '../domain/financials.ts';
+import { financialsSettingsOf } from '../domain/financials-settings.ts';
 import { budgetUses } from '../domain/financials-budgets.ts';
 import { modelRoutingOf } from '../domain/model-routing.ts';
 import { frontierModelOf, routingSavings, type RoutedJob, type TurnChoice } from '../domain/routing-savings.ts';
@@ -21,7 +22,7 @@ import type { Operation } from './openapi-operation.ts';
 import type { TenantParts } from './tenants.ts';
 
 export const financialsQuery = z.object({
-  range: z.enum(FINANCIAL_RANGES).default('month'),
+  range: z.enum(FINANCIAL_RANGES).optional(),
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),
   by: z.enum(FINANCIAL_GROUPS).default('repo'),
@@ -32,7 +33,7 @@ export const financialsQuery = z.object({
 }).refine((q) => (q.range === 'custom') === (q.from !== undefined && q.to !== undefined) && (q.range === 'custom' || (q.from === undefined && q.to === undefined)), { message: 'a custom range needs from and to, and only a custom range takes them' });
 
 export const FINANCIALS_OPERATIONS: Operation[] = [
-  { method: 'get', path: '/api/usage/financials', tag: 'Machines and usage', summary: 'The financials: spend by repository, model, tier, job kind, account, machine, day or job, with trends, forecast and unit cost', description: 'The request\'s user\'s token ledger (issue #2302) read as money (issue #3022). Every cost is the ledger\'s estimate at list price (`costUsd`, `costKnown`), not a bill. `range`: `day` (today, UTC), `week` (the last 7 UTC days), `month` (default: this calendar month, against the whole month before) or `custom` with `from` and `to` (UTC dates, both in it, against as many days before it); `range` answers its `from` and `to` (exclusive) and `previous`. A row counts on its session\'s last counted message, as the ledger\'s `day` group. `by`: `repo` (default), `model`, `tier` (the model tier model routing chose, `cheap` or `strong`, issue #2848), `kind` (the work kind: `code`, `research`, `proposal`, `tend`), `account`, `machine`, `day` or `job`; a group the ledger cannot name is `(none)`. Filters: `repo` (`owner/name`), `model`. `total`: the range\'s totals with `tokens`, `previousCostUsd`, `change` and `forecast`. `rows`: per group, the costliest first: `jobs`, `tokens`, `share` of the cost, `previousCostUsd`, `previousTokens`, `change` (absent when the period before spent none), `cacheReadRatio` and `previousCacheReadRatio`, `forecast` (not for `day` or `job`). A forecast is the run rate: `{ method: run_rate, spentUsd, elapsedDays, days, forecastUsd }`, its inputs given so a person can check it. `tiers`: the rows by tier, the model mix. `unitCost`: the pull requests merged in the range — each one\'s cost is every ledger row of the jobs that recorded its merge, of any time — as `all` and per `by` group: `count`, `meanUsd`, `medianUsd`, `worstDecileUsd` (the 90th percentile), `meanTokens`. `oversized`: the range\'s small jobs on the strong tier, at most 20, with `cheapModel` (the cheap tier\'s model, an alias as the price list names it), `cheapCostUsd` and `savingUsd` at list price (absent when that model has no price). `cacheShifts`: the rows whose cache read ratio fell to half or less of a ratio of at least 20% in the period before, over at least 1M tokens in each, with `why`. `key` (a row\'s key): also `jobs`, the jobs of that row, the costliest first, at most 100, with their title and repository: the drill down. `budgets` (part 3): each cap of the token budget that is on, against what it counts now, whatever the range and filters — a running job against `jobTokens` and `jobCostUsd` (since it was let go on, when it was), today against the day caps and this UTC month against the month caps, in all (`key` `all`) and per repository —: `cap`, `window` (`job`, `day`, `month`), `key`, `period`, `unit` (`tokens`, `USD`), `limit`, `used`, `share`, `reached`, and for a month cap its run-rate `forecast` (`used`, `elapsedDays`, `days`, `forecastUsed`); the nearest to its cap first. `routing` (issue #3020 part 7): the routing savings of the range\'s routed jobs (a job model routing or the routing policy chose the model of): `jobs`, `actualUsd`, `frontierUsd` (the same tokens at each job\'s frontier model\'s price), `savingUsd`, `savingShare`, summed over the jobs whose frontier model has a price (`unpriced`: the others); `rows`, at most 20, the largest saving first: `jobId`, `title`, `repo`, `frontier`, `models`, `actualUsd`, `frontierUsd`, `savingUsd`; `shadow`, per strategy: `runs`, `same`, `differ`, `refused`, and for the runs that chose another model `actualUsd` and `wouldUsd`, `unpriced`; `turns`: the `stage` strategy\'s per-turn choices, `efficient`, `frontier` and `signals`. `format=csv`: the rows as CSV (`text/csv`), a header line first. Counts only. 400: a bad query.', query: financialsQuery, returns: '`FinancialsView` `{ range, by, total, rows: FinancialRow[], tiers: FinancialRow[], unitCost: { all?: UnitCost, rows: UnitCost[] }, oversized: OversizedJob[], cacheShifts: CacheShift[], budgets: BudgetUse[], routing: RoutingSavings, jobs?: (TokenTotals & { jobId, title?, repo?, tokens })[] }`, or CSV', errors: [400] },
+  { method: 'get', path: '/api/usage/financials', tag: 'Machines and usage', summary: 'The financials: spend by repository, model, tier, job kind, account, machine, day or job, with trends, forecast and unit cost', description: 'The request\'s user\'s token ledger (issue #2302) read as money (issue #3022). Every cost is the ledger\'s estimate at list price (`costUsd`, `costKnown`), not a bill. `range`: `day` (today, UTC), `week` (the last 7 UTC days), `month` (this calendar month, against the whole month before; with no `range`, the financials settings\' `defaultRange`, default `month`, `GET /api/financials-settings`) or `custom` with `from` and `to` (UTC dates, both in it, against as many days before it); `range` answers its `from` and `to` (exclusive) and `previous`. A row counts on its session\'s last counted message, as the ledger\'s `day` group. `by`: `repo` (default), `model`, `tier` (the model tier model routing chose, `cheap` or `strong`, issue #2848), `kind` (the work kind: `code`, `research`, `proposal`, `tend`), `account`, `machine`, `day` or `job`; a group the ledger cannot name is `(none)`. Filters: `repo` (`owner/name`), `model`. `total`: the range\'s totals with `tokens`, `previousCostUsd`, `change` and `forecast`. `rows`: per group, the costliest first: `jobs`, `tokens`, `share` of the cost, `previousCostUsd`, `previousTokens`, `change` (absent when the period before spent none), `cacheReadRatio` and `previousCacheReadRatio`, `forecast` (not for `day` or `job`). A forecast is by the settings\' method, its inputs given so a person can check it: the run rate, `{ method: run_rate, spentUsd, elapsedDays, days, forecastUsd }`, or the trailing average, `{ method: trailing_average, spentUsd, elapsedDays, days, trailingDays, trailingUsd, forecastUsd }` (the spend so far, and `trailingUsd` over `trailingDays` for each day left). `tiers`: the rows by tier, the model mix. `unitCost`: the pull requests merged in the range — each one\'s cost is every ledger row of the jobs that recorded its merge, of any time — as `all` and per `by` group: `count`, `meanUsd`, `medianUsd`, `worstDecileUsd` (the 90th percentile), `meanTokens`. `oversized`: the range\'s jobs on the strong tier of the settings\' sizes (default small) and most tokens (default any), at most 20, with `cheapModel` (the cheap tier\'s model, an alias as the price list names it), `cheapCostUsd` and `savingUsd` at list price (absent when that model has no price). `cacheShifts`: the rows whose cache read ratio fell to at most the settings\' share (default half) of a ratio of at least their minimum (default 20%) in the period before, over at least their tokens (default 1M) in each, with `why`. `settings`: the financials settings the view was read with. `key` (a row\'s key): also `jobs`, the jobs of that row, the costliest first, at most 100, with their title and repository: the drill down. `budgets` (part 3): each cap of the token budget that is on, against what it counts now, whatever the range and filters — a running job against `jobTokens` and `jobCostUsd` (since it was let go on, when it was), today against the day caps and this UTC month against the month caps, in all (`key` `all`) and per repository —: `cap`, `window` (`job`, `day`, `month`), `key`, `period`, `unit` (`tokens`, `USD`), `limit`, `used`, `share`, `reached`, and for a month cap its run-rate `forecast` (`used`, `elapsedDays`, `days`, `forecastUsed`); the nearest to its cap first. `routing` (issue #3020 part 7): the routing savings of the range\'s routed jobs (a job model routing or the routing policy chose the model of): `jobs`, `actualUsd`, `frontierUsd` (the same tokens at each job\'s frontier model\'s price), `savingUsd`, `savingShare`, summed over the jobs whose frontier model has a price (`unpriced`: the others); `rows`, at most 20, the largest saving first: `jobId`, `title`, `repo`, `frontier`, `models`, `actualUsd`, `frontierUsd`, `savingUsd`; `shadow`, per strategy: `runs`, `same`, `differ`, `refused`, and for the runs that chose another model `actualUsd` and `wouldUsd`, `unpriced`; `turns`: the `stage` strategy\'s per-turn choices, `efficient`, `frontier` and `signals`. `format=csv`: the rows as CSV (`text/csv`), a header line first. Counts only. 400: a bad query.', query: financialsQuery, returns: '`FinancialsView` `{ range, by, total, rows: FinancialRow[], tiers: FinancialRow[], unitCost: { all?: UnitCost, rows: UnitCost[] }, oversized: OversizedJob[], cacheShifts: CacheShift[], budgets: BudgetUse[], routing: RoutingSavings, settings: FinancialsSettings, jobs?: (TokenTotals & { jobId, title?, repo?, tokens })[] }`, or CSV', errors: [400] },
 ];
 
 
@@ -70,8 +71,10 @@ function savingsOf(store: TenantParts['store'], current: readonly TokenLedgerEnt
 
 /** The financials of a user's store for a query, at `now`; undefined for a custom range that ends before it starts. */
 export function financialsOf(store: TenantParts['store'], q: z.infer<typeof financialsQuery>, now: Date): FinancialsView | undefined {
-  const range = financialRange(q.range, now, q);
+  const settings = financialsSettingsOf(store.settings.getFinancials());
+  const range = financialRange(q.range ?? settings.defaultRange, now, q);
   if (!range) return undefined;
+  const trailingFrom = new Date(now.getTime() - settings.trailingDays * 86_400_000).toISOString();
   const facts = new Map<string, FinancialJobFacts | undefined>();
   const factsOf = (jobId: string): FinancialJobFacts | undefined => {
     if (!facts.has(jobId)) {
@@ -81,12 +84,18 @@ export function financialsOf(store: TenantParts['store'], q: z.infer<typeof fina
     return facts.get(jobId);
   };
   const kept = (e: TokenLedgerEntry): boolean => (!q.repo || factsOf(e.jobId)?.repo === q.repo) && (!q.model || e.model === q.model);
-  const all = store.tokenLedger.list({ since: range.previous.from }).filter(kept);
+  const since = settings.forecast === 'trailing_average' && trailingFrom < range.previous.from ? trailingFrom : range.previous.from;
+  const all = store.tokenLedger.list({ since }).filter(kept);
   const current = all.filter((e) => inRange(e, range)), previous = all.filter((e) => inRange(e, range.previous));
   // Priced by the user's price book, with each account's billing mode (issue #3021).
   const pricing = pricingOfStore(store);
   const routing = modelRoutingOf(store.settings.getModelRouting());
   const t = sumTokenUse(current, pricing), p = sumTokenUse(previous, pricing);
+  // The trailing days, up to now: what the trailing-average forecast counts.
+  const nowAt = now.toISOString();
+  const forecast: RowForecast = settings.forecast === 'trailing_average'
+    ? { method: 'trailing_average', trailingDays: settings.trailingDays, trailing: all.filter((e) => entryAt(e) >= trailingFrom && entryAt(e) < nowAt) }
+    : { method: 'run_rate' };
   // Each merged pull request of the range, and the jobs that recorded its merge.
   const mergedJobs = new Map<string, Set<string>>();
   for (const e of store.events.between(['job.pull_request_merged'], range.from)) {
@@ -95,15 +104,16 @@ export function financialsOf(store: TenantParts['store'], q: z.infer<typeof fina
     mergedJobs.set(pr, (mergedJobs.get(pr) ?? new Set()).add(e.jobId));
   }
   const merged: MergedWork[] = [...mergedJobs].map(([pullRequest, jobs]) => ({ pullRequest, entries: [...jobs].flatMap((jobId) => store.tokenLedger.list({ jobId })).filter((e) => !q.model || e.model === q.model) }));
-  const rows = financialRows(current, previous, q.by, factsOf, range, now, pricing);
+  const rows = financialRows(current, previous, q.by, factsOf, range, now, forecast, pricing);
   const allUnit = unitCosts(merged, factsOf, undefined, pricing)[0];
+  const totalBasis = forecast.method === 'trailing_average' ? { method: forecast.method, trailingDays: forecast.trailingDays, trailingUsd: sumTokenUse(forecast.trailing, pricing).costUsd } : forecast;
   const view: FinancialsView = {
     range, by: q.by,
-    total: { ...t, tokens: tokensOf(t), previousCostUsd: p.costUsd, ...(p.costUsd > 0 ? { change: t.costUsd / p.costUsd - 1 } : {}), forecast: runRate(t.costUsd, range, now) },
-    rows, tiers: financialRows(current, previous, 'tier', factsOf, range, now, pricing),
+    total: { ...t, tokens: tokensOf(t), previousCostUsd: p.costUsd, ...(p.costUsd > 0 ? { change: t.costUsd / p.costUsd - 1 } : {}), forecast: forecastOf(totalBasis, t.costUsd, range, now) },
+    rows, tiers: financialRows(current, previous, 'tier', factsOf, range, now, forecast, pricing),
     unitCost: { ...(allUnit ? { all: allUnit } : {}), rows: unitCosts(merged, factsOf, q.by, pricing) },
-    oversized: oversizedJobs(current, factsOf, routing.cheap.model, pricing), cacheShifts: cacheShifts(rows), budgets: budgetsOf(store, now, pricing),
-    routing: savingsOf(store, current, range, routing.strong.model, pricing),
+    oversized: oversizedJobs(current, factsOf, routing.cheap.model, settings.oversized, pricing), cacheShifts: cacheShifts(rows, settings.cacheShift),
+    budgets: budgetsOf(store, now, pricing), routing: savingsOf(store, current, range, routing.strong.model, pricing), settings,
   };
   if (q.key !== undefined) {
     const of = current.filter((e) => groupKey(e, q.by, factsOf) === q.key);

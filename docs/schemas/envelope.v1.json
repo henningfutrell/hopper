@@ -419,6 +419,7 @@
         "usage_alert.acknowledged",
         "usage_alert.snoozed",
         "usage_alert.rules_changed",
+        "financials.settings_changed",
         "repo_memory.learned",
         "repo_memory.flagged",
         "repo_memory.changed",

@@ -1,8 +1,9 @@
 // The financials' words (issue #3022 part 2, design.md "Financials"): the query of GET /api/usage/financials, the rows
 // sorted and filtered as the Financials view shows them, and the forecast and the unit cost with their inputs, so a person
-// can check them on hover; part 3, each budget against its spend. Pure.
+// can check them on hover; part 3, each budget against its spend; part 4, the columns shown and the decimals of money, from
+// the financials settings. Pure.
 import { tokenCount } from './token-ledger.ts';
-import type { BudgetUse, FinancialGroup, FinancialRangeKind, FinancialRow, Forecast, UnitCost } from './wire.ts';
+import type { BudgetUse, FinancialColumn, FinancialGroup, FinancialRangeKind, FinancialRow, Forecast, UnitCost } from './wire.ts';
 
 export const GROUPS = ['repo', 'model', 'tier', 'kind', 'account', 'machine', 'day', 'job'] as const satisfies readonly FinancialGroup[];
 export const GROUP_NAMES: Record<FinancialGroup, string> = {
@@ -11,8 +12,8 @@ export const GROUP_NAMES: Record<FinancialGroup, string> = {
 export const RANGES = ['day', 'week', 'month', 'custom'] as const satisfies readonly FinancialRangeKind[];
 export const RANGE_NAMES: Record<FinancialRangeKind, string> = { day: 'Today', week: 'Last 7 days', month: 'This month', custom: 'Custom' };
 
-/** What the view asks for: a range (with its dates when custom), a group, a row's key to drill down, a format to export. */
-export interface FinancialsQuery { range: FinancialRangeKind; from?: string; to?: string; by: FinancialGroup; repo?: string; model?: string; key?: string; format?: 'csv' | 'json' }
+/** What the view asks for: a range (with its dates when custom; none: the settings' default range), a group, a row's key to drill down, a format to export. */
+export interface FinancialsQuery { range?: FinancialRangeKind; from?: string; to?: string; by: FinancialGroup; repo?: string; model?: string; key?: string; format?: 'csv' | 'json' }
 
 const ORDER = ['range', 'from', 'to', 'by', 'repo', 'model', 'key', 'format'] as const;
 
@@ -27,6 +28,14 @@ export function financialsPath(q: Partial<Record<(typeof ORDER)[number], string 
 export const SORT_COLUMNS = ['key', 'jobs', 'tokens', 'costUsd', 'share', 'change', 'forecast', 'cacheReadRatio'] as const;
 export type SortColumn = (typeof SORT_COLUMNS)[number];
 export type SortDir = 'asc' | 'desc';
+
+/** The columns of the rows, in their order, with their headers. */
+export const COLUMNS: readonly { col: FinancialColumn; label: string }[] = [
+  { col: 'jobs', label: 'Jobs' }, { col: 'tokens', label: 'Tokens' }, { col: 'costUsd', label: 'Cost' }, { col: 'share', label: 'Share' },
+  { col: 'change', label: 'Change' }, { col: 'forecast', label: 'Forecast' }, { col: 'cacheReadRatio', label: 'Cache read' },
+];
+/** The columns the settings show, in their order. */
+export const shownColumns = (shown: readonly FinancialColumn[]): { col: FinancialColumn; label: string }[] => COLUMNS.filter((c) => shown.includes(c.col));
 
 const valueOf = (r: FinancialRow, c: SortColumn): number | string | undefined => (c === 'forecast' ? r.forecast?.forecastUsd : r[c]);
 
@@ -47,16 +56,22 @@ export function filterRows(rows: readonly FinancialRow[], text: string): Financi
   return t ? rows.filter((r) => r.key.toLowerCase().includes(t)) : [...rows];
 }
 
-export const money = (usd: number): string => `$${usd.toFixed(2)}`;
+/** US dollars with the decimals the financials settings name (default 2). */
+export const money = (usd: number, decimals = 2): string => `$${usd.toFixed(decimals)}`;
+/** A cost with the decimals, `~` before it when part of it has no known price. */
+export const cost = (t: { costUsd: number; costKnown: boolean }, decimals = 2): string => `${t.costKnown ? '' : '~'}${money(t.costUsd, decimals)}`;
+/** The decimals of money a view was read with (part 4); 2 from a daemon before them. */
+export const decimalsOf = (v: { settings?: { decimals: number } }): number => v.settings?.decimals ?? 2;
 export const percent = (n: number): string => `${Math.round(n * 100)}%`;
 
 /** The change against the period before: +12%, -5%, 0%, or new when the period before spent none. */
 export const changeText = (change: number | undefined): string =>
   change === undefined ? 'new' : `${change > 0 ? '+' : ''}${Math.round(change * 100)}%`;
 
-/** The forecast's inputs, as its hover says them. */
-export const forecastTitle = (f: Forecast): string =>
-  `Run rate: ${money(f.spentUsd)} spent in ${f.elapsedDays.toFixed(1)} of ${f.days} days, so ${money(f.forecastUsd)} by the end of the range.`;
+/** The forecast's inputs, as its hover says them: the run rate, or the trailing average (part 4). */
+export const forecastTitle = (f: Forecast, d = 2): string => f.method === 'run_rate'
+  ? `Run rate: ${money(f.spentUsd, d)} spent in ${f.elapsedDays.toFixed(1)} of ${f.days} days, so ${money(f.forecastUsd, d)} by the end of the range.`
+  : `Trailing average: ${money(f.trailingUsd, d)} in the last ${f.trailingDays} days, so ${money(f.trailingUsd / f.trailingDays, d)} a day for the ${Math.max(0, f.days - f.elapsedDays).toFixed(1)} days left, on top of the ${money(f.spentUsd, d)} spent: ${money(f.forecastUsd, d)} by the end of the range.`;
 
 /** The unit cost's inputs, as its hover says them. */
 export const spreadTitle = (u: UnitCost): string =>
