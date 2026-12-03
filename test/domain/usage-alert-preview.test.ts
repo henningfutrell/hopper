@@ -143,3 +143,11 @@ describe('the preview of a reasoning rule (issue #3023, part 16)', () => {
     expect(r.why).toMatch(/reasoning rule is not previewed/);
   });
 });
+
+describe('the preview of a size rule (issue #3023, part 17)', () => {
+  it('is not previewed yet, with its reason', () => {
+    const r = notPreviewed({ id: 'prompt-size', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'size', windowMinutes: 60, baselineDays: 14, limit: 4, minimum: 400_000, cooldownMinutes: 60, dailyCap: 20 });
+    expect(r).toMatchObject({ rule: 'prompt-size', previewed: false, raised: 0 });
+    expect(r.why).toMatch(/size rule is not previewed/);
+  });
+});

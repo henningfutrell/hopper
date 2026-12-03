@@ -20,7 +20,7 @@ const event = (id: string, at: string, o: Partial<UsageEvent> = {}): UsageEvent 
 
 describe('the default usage alert rules (issue #3023, part 2)', () => {
   it('add two runaway rules that only notify: model calls and cost in 10 minutes', () => {
-    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served', 'prompt-bloat', 'prompt-growth', 'prompt-reasoning', 'reconcile-cost']);
+    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served', 'prompt-bloat', 'prompt-growth', 'prompt-reasoning', 'prompt-size', 'reconcile-cost']);
     expect(DEFAULT_USAGE_ALERTS.rules.slice(1, 3)).toEqual([
       { id: 'runaway-calls', kind: 'runaway', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'calls', limit: 200, windowMinutes: 10, action: 'notify', cooldownMinutes: 60, dailyCap: 20 },
       { id: 'runaway-cost', kind: 'runaway', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'costUsd', limit: 25, windowMinutes: 10, action: 'notify', cooldownMinutes: 60, dailyCap: 20 },

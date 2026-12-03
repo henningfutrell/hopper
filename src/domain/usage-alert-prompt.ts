@@ -7,11 +7,14 @@
 // tokens at least. One alert per job and check; it clears when the window no longer holds it. Part 16: `reasoning`, a
 // model's calls in the window used `minimum` reasoning tokens or more, where its calls in the baseline — the
 // `baselineDays` before the window, of the jobs of the job's repository (every job's when it has none) — were `limit` at
-// least and used none (hidden reasoning, as after a dependency upgrade). One alert per model and job. Pure.
+// least and used none (hidden reasoning, as after a dependency upgrade). One alert per model and job. Part 17: `size`, the
+// largest context of a call in the window is `limit` times the usual size or more — the median context of the calls in the
+// baseline, of the same jobs and days as `reasoning`'s, PROMPT_SIZE_BASELINE_CALLS of them at least — and `minimum` tokens
+// at least (a prompt far above the scope's usual size). One alert per job. Pure.
 import type { UsageEvent } from './usage-events.ts';
 import type { RuleEvaluation, UsageAlertFacts, UsageAlertRuleBase } from './usage-alerts.ts';
 
-export const PROMPT_CHECKS = ['bloat', 'growth', 'reasoning'] as const;
+export const PROMPT_CHECKS = ['bloat', 'growth', 'reasoning', 'size'] as const;
 export type PromptCheck = (typeof PROMPT_CHECKS)[number];
 
 /** The most calls in a row a growth limit names: a window is read with at most that many calls. */
@@ -22,22 +25,24 @@ export const PROMPT_GROWTH_MAX = 500;
  * input to output (more than 1) for `bloat`, the calls in a row (a whole number, 2 to 500) for `growth`. `minimum`: tokens
  * — the window's fresh input for `bloat`, the last call's context for `growth`, a model's reasoning tokens for `reasoning`
  * — under which the rule does not cross. `reasoning` (part 16): `limit` is the fewest calls of the model in the baseline
- * (a whole number, 2 or more), and `baselineDays` (1 to 90, only on this check) how many days before the window it reads.
+ * (a whole number, 2 or more), and `baselineDays` (1 to 90, only on this check and `size`) how many days before the window it
+ * reads. `size` (part 17): `limit` is the multiple (more than 1) of the baseline's median context; `minimum` the largest
+ * context's tokens.
  */
 export interface PromptAlertRule extends UsageAlertRuleBase { kind: 'prompt'; check: PromptCheck; windowMinutes: number; limit: number; minimum: number; baselineDays?: number }
 
-/** The most days a reasoning rule's baseline reads. */
+/** The most days a reasoning or size rule's baseline reads. */
 export const PROMPT_BASELINE_DAYS_MAX = 90;
 
 /** What a problem with a rogue prompt rule is, or undefined. */
 export function promptRuleProblem(r: PromptAlertRule): string | undefined {
   if (!Number.isInteger(r.windowMinutes) || r.windowMinutes < 1 || r.windowMinutes > 1440) return `rule ${r.id}: the window is a whole number of minutes from 1 to 1440`;
-  if (r.check === 'bloat' && !(r.limit > 1)) return `rule ${r.id}: a bloat limit is a ratio of more than 1`;
+  if ((r.check === 'bloat' || r.check === 'size') && !(r.limit > 1)) return `rule ${r.id}: a ${r.check} limit is a ratio of more than 1`;
   if (r.check === 'growth' && (!Number.isInteger(r.limit) || r.limit < 2 || r.limit > PROMPT_GROWTH_MAX)) return `rule ${r.id}: a growth limit is a whole number of calls from 2 to ${PROMPT_GROWTH_MAX}`;
-  if (r.check === 'reasoning') {
-    if (!Number.isInteger(r.limit) || r.limit < 2) return `rule ${r.id}: a reasoning limit is a whole number of baseline calls, 2 or more`;
+  if (r.check === 'reasoning' && (!Number.isInteger(r.limit) || r.limit < 2)) return `rule ${r.id}: a reasoning limit is a whole number of baseline calls, 2 or more`;
+  if (r.check === 'reasoning' || r.check === 'size') {
     if (!Number.isInteger(r.baselineDays) || r.baselineDays! < 1 || r.baselineDays! > PROMPT_BASELINE_DAYS_MAX) return `rule ${r.id}: the baseline is a whole number of days from 1 to ${PROMPT_BASELINE_DAYS_MAX}`;
-  } else if (r.baselineDays !== undefined) return `rule ${r.id}: only a reasoning check has a baseline`;
+  } else if (r.baselineDays !== undefined) return `rule ${r.id}: only a reasoning or size check has a baseline`;
   if (!Number.isInteger(r.minimum) || r.minimum < 0) return `rule ${r.id}: the minimum is a whole number of tokens, 0 or more`;
   return undefined;
 }
@@ -48,11 +53,17 @@ export type PromptCall = Pick<UsageEvent, 'id' | 'input' | 'output' | 'cacheRead
 /** A model's calls in a reasoning rule's baseline: how many, and how many of them used reasoning tokens. */
 export interface ReasoningBaseline { calls: number; reasoningCalls: number }
 
+/** The fewest calls a size rule's baseline holds; with fewer, it has no usual size and does not cross. */
+export const PROMPT_SIZE_BASELINE_CALLS = 20;
+
+/** A size rule's baseline: how many calls, and the median of their contexts (input, cache reads and cache writes), in tokens. */
+export interface SizeBaseline { calls: number; median: number }
+
 /**
  * What a rogue prompt rule is given: the job, and its window's calls. `baseline` (a reasoning rule's): a model's calls in the
- * baseline, undefined when it has none; absent, no model crosses.
+ * baseline, undefined when it has none; absent, no model crosses. `usual` (a size rule's): its baseline; absent, it does not cross.
  */
-export interface PromptInput { job: { id: string; repo?: string | undefined }; calls: readonly PromptCall[]; baseline?: (model: string) => ReasoningBaseline | undefined }
+export interface PromptInput { job: { id: string; repo?: string | undefined }; calls: readonly PromptCall[]; baseline?: (model: string) => ReasoningBaseline | undefined; usual?: SizeBaseline }
 
 /** The models of the calls that used reasoning tokens, in the order first seen: those whose baseline a reasoning rule reads. */
 export const reasoningModels = (calls: readonly PromptCall[]): string[] => [...new Set(calls.filter((c) => c.model && (c.reasoning ?? 0) > 0).map((c) => c.model!))];
@@ -102,12 +113,27 @@ function reasoningCrossings(rule: PromptAlertRule, input: PromptInput, base: str
   });
 }
 
+/** A size rule's crossing: the window's largest context against the baseline's median. */
+function sizeCrossings(rule: PromptAlertRule, input: PromptInput, base: string): UsageAlertFacts[] {
+  const { job, usual } = input, days = rule.baselineDays ?? 0;
+  if (!usual || usual.calls < PROMPT_SIZE_BASELINE_CALLS || usual.median <= 0 || input.calls.length === 0) return [];
+  const largest = Math.max(...input.calls.map(context)), ratio = Math.round((largest / usual.median) * 10) / 10;
+  if (largest < rule.minimum || largest < rule.limit * usual.median) return [];
+  return [{
+    rule: rule.id, kind: 'prompt', severity: rule.severity, check: 'size', windowMinutes: rule.windowMinutes, baselineDays: days, baseline: usual.median,
+    subject: `job:${job.id}`, jobId: job.id, ...(job.repo ? { repo: job.repo } : {}), period: '', threshold: rule.limit, used: ratio, cap: rule.limit, unit: 'ratio',
+    base, key: base,
+    text: `A prompt of the job read ${tokens(largest)} tokens in ${rule.windowMinutes} minutes: ${ratio} times the median of ${tokens(usual.median)} tokens of ${job.repo ? 'its repository\'s' : 'every job\'s'} calls in the ${days} days before.`,
+  }];
+}
+
 /** The base the rule looks at for a job in its scope, and its crossing: one per job and check (per model for `reasoning`). */
 export function promptCrossings(rule: PromptAlertRule, input: PromptInput): RuleEvaluation {
   const { job } = input;
   if (rule.scope.kind === 'repo' && job.repo !== rule.scope.repo) return { bases: [], crossings: [] };
   const base = `${rule.id}|${rule.check}|job:${job.id}`;
   if (rule.check === 'reasoning') return { bases: [base], crossings: reasoningCrossings(rule, input, base) };
+  if (rule.check === 'size') return { bases: [base], crossings: sizeCrossings(rule, input, base) };
   const c = crossed(rule, input.calls);
   if (!c) return { bases: [base], crossings: [] };
   return {

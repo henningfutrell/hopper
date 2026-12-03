@@ -577,7 +577,8 @@
                     "enum": [
                       "bloat",
                       "growth",
-                      "reasoning"
+                      "reasoning",
+                      "size"
                     ]
                   },
                   "windowMinutes": {
@@ -1322,7 +1323,8 @@
                     "enum": [
                       "bloat",
                       "growth",
-                      "reasoning"
+                      "reasoning",
+                      "size"
                     ]
                   },
                   "windowMinutes": {

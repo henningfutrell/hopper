@@ -4,7 +4,7 @@
 // the context (input, cache reads and cache writes) grew at each of the job's last calls, the limit of them in a row, with
 // no compaction. One alert per job and check; it clears when the window no longer holds it. Pure.
 import { describe, expect, it } from 'vitest';
-import { promptCrossings, reasoningModels, type PromptAlertRule, type PromptCall } from '../../src/domain/usage-alert-prompt.ts';
+import { PROMPT_SIZE_BASELINE_CALLS, promptCrossings, reasoningModels, type PromptAlertRule, type PromptCall } from '../../src/domain/usage-alert-prompt.ts';
 import { DEFAULT_USAGE_ALERTS, planAlerts, usageAlertRulesProblem, type UsageAlert } from '../../src/domain/usage-alerts.ts';
 
 const rule = (check: PromptAlertRule['check'], o: Partial<PromptAlertRule> = {}): PromptAlertRule => ({
@@ -17,7 +17,7 @@ const call = (o: Partial<PromptCall> = {}): PromptCall => ({ id: `c${++n}`, inpu
 
 describe('the default rogue prompt rules (issue #3023, part 7)', () => {
   it('add two rules that notify: prompt bloat and a context that grows with no compaction', () => {
-    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served', 'prompt-bloat', 'prompt-growth', 'prompt-reasoning', 'reconcile-cost']);
+    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served', 'prompt-bloat', 'prompt-growth', 'prompt-reasoning', 'prompt-size', 'reconcile-cost']);
     expect(DEFAULT_USAGE_ALERTS.rules.slice(8, 10)).toEqual([
       { id: 'prompt-bloat', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'bloat', windowMinutes: 60, limit: 20, minimum: 1_000_000, cooldownMinutes: 60, dailyCap: 20 },
       { id: 'prompt-growth', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'growth', windowMinutes: 60, limit: 30, minimum: 300_000, cooldownMinutes: 60, dailyCap: 20 },
@@ -149,6 +149,50 @@ describe('the new reasoning check (issue #3023, part 16)', () => {
   it('is a default rule that notifies', () => {
     expect(DEFAULT_USAGE_ALERTS.rules.find((r) => r.id === 'prompt-reasoning')).toEqual({
       id: 'prompt-reasoning', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'reasoning', windowMinutes: 60, baselineDays: 14, limit: 20, minimum: 50_000, cooldownMinutes: 60, dailyCap: 20,
+    });
+  });
+});
+
+// Part 17: the `size` check — a prompt far above the usual size: the largest context of a call in the window is `limit`
+// times the median context of the calls of the job's repository in the `baselineDays` before, and `minimum` tokens at least.
+// One alert per job. A baseline with fewer than PROMPT_SIZE_BASELINE_CALLS calls is no baseline.
+describe('the new size check (issue #3023, part 17)', () => {
+  const size = (o: Partial<PromptAlertRule> = {}): PromptAlertRule => rule('size', { limit: 4, minimum: 10_000, baselineDays: 14, ...o });
+  const base = 'prompt-size|size|job:j1';
+  const usual = { calls: PROMPT_SIZE_BASELINE_CALLS, median: 5_000 };
+
+  it('crosses when the largest prompt of the window is the limit times the usual size and the minimum or more', () => {
+    const calls = [call({ input: 2_000, cacheRead: 3_000 }), call({ input: 1_000, cacheRead: 20_000, cacheWrite: 1_000 }), call({ input: 4_000 })];
+    expect(promptCrossings(size(), { job, calls, usual })).toEqual({
+      bases: [base],
+      crossings: [{
+        rule: 'prompt-size', kind: 'prompt', severity: 'info', check: 'size', windowMinutes: 60, baselineDays: 14, baseline: 5_000,
+        subject: 'job:j1', jobId: 'j1', repo: 'owner/a', period: '', threshold: 4, used: 4.4, cap: 4, unit: 'ratio', base, key: base,
+        text: 'A prompt of the job read 22,000 tokens in 60 minutes: 4.4 times the median of 5,000 tokens of its repository\'s calls in the 14 days before.',
+      }],
+    });
+  });
+
+  it('does not cross under the limit, under the minimum, or with no baseline or too few baseline calls', () => {
+    const calls = [call({ input: 22_000 })];
+    expect(promptCrossings(size({ limit: 5 }), { job, calls, usual }).crossings).toEqual([]);
+    expect(promptCrossings(size({ minimum: 30_000 }), { job, calls, usual }).crossings).toEqual([]);
+    expect(promptCrossings(size(), { job, calls, usual: { calls: PROMPT_SIZE_BASELINE_CALLS - 1, median: 5_000 } }).crossings).toEqual([]);
+    expect(promptCrossings(size(), { job, calls, usual: { calls: 50, median: 0 } }).crossings).toEqual([]);
+    expect(promptCrossings(size(), { job, calls }).crossings).toEqual([]);
+    expect(promptCrossings(size(), { job, calls: [], usual })).toEqual({ bases: [base], crossings: [] });
+  });
+
+  it('refuses a rule with no baseline days or a limit of 1 or less, and takes a baseline on size and reasoning only', () => {
+    expect(usageAlertRulesProblem({ rules: [size()] })).toBeUndefined();
+    expect(usageAlertRulesProblem({ rules: [size({ baselineDays: undefined })] })).toMatch(/baseline/);
+    expect(usageAlertRulesProblem({ rules: [size({ limit: 1 })] })).toMatch(/limit/);
+    expect(usageAlertRulesProblem({ rules: [rule('growth', { baselineDays: 14 })] })).toMatch(/baseline/);
+  });
+
+  it('is a default rule that notifies', () => {
+    expect(DEFAULT_USAGE_ALERTS.rules.find((r) => r.id === 'prompt-size')).toEqual({
+      id: 'prompt-size', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'size', windowMinutes: 60, baselineDays: 14, limit: 4, minimum: 400_000, cooldownMinutes: 60, dailyCap: 20,
     });
   });
 });

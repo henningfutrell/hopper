@@ -24,7 +24,7 @@ import { budgetCrossings, planAlerts, usageAlertsOf, type BudgetAlertRule, type 
 import { spikeCrossings, spikeWindows, type SpikeAlertRule } from '../domain/usage-alert-spike.ts';
 import { driftCrossings, windowCallsOf, type DriftAlertRule } from '../domain/usage-alert-drift.ts';
 import { promptCrossings, type PromptAlertRule } from '../domain/usage-alert-prompt.ts';
-import { reasoningBaselineOf } from './usage-alert-reasoning.ts';
+import { reasoningBaselineOf, sizeBaselineOf } from './usage-alert-reasoning.ts';
 import { quietEnded } from '../domain/usage-alert-quiet.ts';
 import { usageGuardOf } from '../domain/routing-policy.ts';
 import type { UsageEvent } from '../domain/usage-events.ts';
@@ -73,7 +73,8 @@ export function alertUsage(c: AlertContext, jobId: string, park: (jobId: string)
     alertDrift(c, jobId, all.filter((r): r is DriftAlertRule => r.kind === 'drift'));
     alertWindows(c, jobId, all.filter((r): r is PromptAlertRule => r.kind === 'prompt'), (rule, job, calls, j) => {
       const read = usageGuardOf(j.spec.routingPolicy).promptRules ? calls : [];
-      return promptCrossings(rule, { job, calls: read, ...(rule.check === 'reasoning' ? { baseline: reasoningBaselineOf(c.store, rule, job.repo, read) } : {}) });
+      const usual = rule.check === 'size' ? sizeBaselineOf(c.store, rule, job.repo, read) : undefined;
+      return promptCrossings(rule, { job, calls: read, ...(rule.check === 'reasoning' ? { baseline: reasoningBaselineOf(c.store, rule, job.repo, read) } : {}), ...(usual ? { usual } : {}) });
     });
   } catch (e) {
     console.warn(`hopper: the usage alerts of job ${jobId} could not be checked: ${(e as Error).message}`);
