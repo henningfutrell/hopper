@@ -1,5 +1,5 @@
 // How each print-mode agent CLI is called and how its answer is read (design.md "Print-mode agent
-// executors", issues #142, #307 and #533): Cursor's agent and Claude Code print one JSON result; codex, opencode
+// executors", issues #142, #307 and #533): Claude Code prints one JSON result; Cursor's agent, codex, opencode
 // and omp print JSON events, one per line. The shapes are the real CLIs' (cursor-agent 2026.10, codex-cli 0.160,
 // opencode 2.1, omp 18.7, claude 2.1.292). Only the call and the reading differ; the turn is print-agent.ts's.
 
@@ -33,6 +33,8 @@ export interface Dialect {
   argv(c: TurnCall): string[];
   /** The CLI reads the text on stdin: an argument would reach the model changed (issue #2856). */
   textOnStdin?: true;
+  /** Variables a job's turn sets for the CLI, under the job's own (cursor-agent's per-call usage, issue #3019 part 8). */
+  env?: Readonly<Record<string, string>>;
   /**
    * The token use the turn's output says, by its session (issue #2302, part 6; codex, opencode and omp: issue #3019 part 2,
    * cursor-agent: part 6; `print-usage.ts`), `at.model` the model the turn asked for; absent: the CLI says none the hopper reads.
@@ -75,7 +77,7 @@ function dialect(argv: Dialect['argv'], said: Dialect['said'], what: string): Di
   };
 }
 
-/** One JSON result: `result` the last message, `session_id` the session, `is_error` the CLI's own error. Cursor's agent and Claude Code alike. */
+/** One JSON result: `result` the last message, `session_id` the session, `is_error` the CLI's own error. Cursor's agent's last event and Claude Code's answer alike. */
 function readResult(stdout: string): TurnSaid {
   let r: Json;
   try { r = obj(JSON.parse(stdout.trim())); } catch { return { unreadable: `printed no JSON result: ${stdout.trim()}` }; }
@@ -85,12 +87,22 @@ function readResult(stdout: string): TurnSaid {
   return { text: said, ...(session ? { session } : {}) };
 }
 
+/**
+ * `cursor-agent -p --output-format stream-json` (issue #3019 part 8): JSON events, one per line, the last its result, the
+ * same object the `json` mode prints. With CURSOR_EMIT_MODEL_CALL_USAGE=1 (2026.11.05 and later) it also prints each model
+ * call's usage; an older CLI ignores the variable.
+ */
 const cursor: Dialect = {
   ...dialect(
-    (c) => [c.bin, '-p', '--output-format', 'json', '--workspace', c.cwd, ...c.args, ...model(c), ...(c.session ? ['--resume', c.session] : []), '--', c.text],
-    readResult, 'chat id',
+    (c) => [c.bin, '-p', '--output-format', 'stream-json', '--workspace', c.cwd, ...c.args, ...model(c), ...(c.session ? ['--resume', c.session] : []), '--', c.text],
+    (stdout) => {
+      const result = events(stdout).findLast((e) => e.type === 'result');
+      return result ? readResult(JSON.stringify(result)) : { unreadable: `printed no result: ${stdout.trim().split('\n').at(-1) ?? ''}` };
+    },
+    'chat id',
   ),
-  // Its result's `usage` (issue #3019 part 6): the turn's tokens.
+  env: { CURSOR_EMIT_MODEL_CALL_USAGE: '1' },
+  // Each model call's `usage` line, else its result's `usage` (issue #3019 parts 6 and 8).
   usage: cursorUsage,
 };
 
