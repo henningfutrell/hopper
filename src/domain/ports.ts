@@ -143,7 +143,8 @@ export interface PaneAnswer { answer?: string; lapsed?: true; executorState: Rec
  * engine, but adapters should report their own failures.
  */
 export interface Executor extends ExecutorTerminal {
-  readonly name: string;
+  /** `harness`: its plugin's harness adapter (issue #3019 part 7), set by the host: a turn's `tokenUse` calls are kept only under it. */
+  readonly name: string; readonly harness?: import('./usage-events.ts').HarnessAdapter;
   /**
    * Safe to run again from scratch after a daemon restart? Default true. A non-idempotent job
    * running at a restart is never re-run: it is reattached (below) or cleaned up and failed.

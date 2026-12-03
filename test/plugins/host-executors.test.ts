@@ -70,6 +70,19 @@ describe('executor instances', () => {
     expect(r.executors).not.toHaveProperty('pending');
   });
 
+  it('says the harness adapter each executor plugin declares (issue #3019 part 7)', async () => {
+    const { host } = start();
+    await host.start();
+    const harness = (id: string) => host.report().plugins.find((p) => p.id === id)!.harness;
+    expect(harness('codex')).toEqual({ harness: 'codex', sources: ['print'] });
+    expect(harness('herdr-claude')).toEqual({ harness: 'claude-code', sources: ['log'] });
+    expect(harness('command')).toBeUndefined();
+    expect(harness('self-named')).toBeUndefined();
+    // The executor the host builds carries it: the engine keeps a turn's calls only under that harness.
+    expect(host.executors().find((e) => e.spec.name === 'herdr-claude')!.executor!.harness).toEqual({ harness: 'claude-code', sources: ['log'] });
+    expect(host.executors().find((e) => e.spec.name === 'test')!.executor!.harness).toBeUndefined();
+  });
+
   it('the plugins config `executors:` wins over the env', async () => {
     const { host } = start({ file: { version: 1, executors: [{ name: 't2', plugin: 'test' }] } });
     await host.start();

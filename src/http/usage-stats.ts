@@ -4,7 +4,7 @@
 // JSON, NDJSON or CSV. Counts and identifiers only: no text of a prompt or an answer. Read only.
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { HARNESSES, pricedEvent } from '../domain/usage-events.ts';
+import { HARNESS_NAME, pricedEvent } from '../domain/usage-events.ts';
 import {
   bucketsOf, isJobDimension, JOB_DIMENSIONS, ndjson, NO_VALUE, USAGE_DIMENSIONS, USAGE_GRAINS, USAGE_METRICS, USAGE_RANGES, usagePullCsv, usageRangeOf, usageStats, usageStatsCsv,
   type EventDimension, type JobDimensions, type PulledEvent, type UsageDimension, type UsageGrain, type UsageMetric, type UsagePullView, type UsageStat, type UsageStatsView,
@@ -23,7 +23,7 @@ const when = z.union([z.iso.date(), z.iso.datetime({ offset: true })]).transform
 /** A comma list of values, each an identifier. */
 const list = <O extends string>(item: z.ZodType<O, string>) => z.string().min(1).max(2000).transform((s) => s.split(',').map((v) => v.trim()).filter(Boolean)).pipe(z.array(item).min(1));
 const value = z.string().min(1).max(200);
-const filters = Object.fromEntries(USAGE_DIMENSIONS.map((d) => [d, list(d === 'harness' ? z.enum(HARNESSES) : value).optional()])) as unknown as Record<UsageDimension, z.ZodOptional<z.ZodType<string[], string>>>;
+const filters = Object.fromEntries(USAGE_DIMENSIONS.map((d) => [d, list(d === 'harness' ? z.string().regex(HARNESS_NAME) : value).optional()])) as unknown as Record<UsageDimension, z.ZodOptional<z.ZodType<string[], string>>>;
 /** The page asked for; the settings' cap is checked at the read (`limitOf`). */
 const limit = z.coerce.number().int().min(1).max(USAGE_PULL_BOUNDS.pageMax[1]).optional();
 const format = z.enum(USAGE_PULL_FORMATS).optional();

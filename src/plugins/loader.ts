@@ -5,6 +5,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ROLES } from '../domain/types.ts';
+import { harnessAdapterProblem } from '../domain/usage-events.ts';
 import type { PluginDefinition } from './sdk.ts';
 
 export interface LoadedPlugin { definition: PluginDefinition; path: string }
@@ -23,6 +24,9 @@ export function definitionProblem(x: unknown): string | undefined {
   if (d.options !== undefined && typeof d.options !== 'function') return 'options must be a function (z) => schema';
   if (typeof d.detect !== 'function') return 'detect must be a function';
   if (typeof d.create !== 'function') return 'create must be a function';
+  // A harness adapter (issue #3019 part 7): an executor's only.
+  if (d.harness !== undefined && d.role !== 'executor') return 'harness may be declared by an executor only';
+  if (d.harness !== undefined) return harnessAdapterProblem(d.harness);
   return undefined;
 }
 

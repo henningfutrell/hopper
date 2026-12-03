@@ -186,6 +186,8 @@ export interface PluginsReport {
   vaultBackends: { instances: InstanceStatus[] };
   plugins: {
     id: string; role: Role; describe: string; builtin: boolean; path?: string;
+    /** An executor's harness adapter (issue #3019 part 7): the harness it runs and where its model calls are read. Absent: unmetered. */
+    harness?: import('./usage-events.ts').HarnessAdapter;
     detection: Detection;
     /** The options as JSON Schema. */
     options: Record<string, unknown>;

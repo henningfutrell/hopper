@@ -3477,6 +3477,13 @@ export default {
   instances of this plugin, with these parsed options, take the same work. False when either is off. A second such
   instance is refused (409) when it is added or turned on, and one configured already shows as a duplicate
   (`SourceStatus.duplicateOf`). Absent: never the same work.
+- **Harness adapter** (issue #3019 part 7, "Usage events") `harness: { harness, sources }`, optional, an executor's only:
+  the harness it runs (a harness name: lowercase letters, digits and dashes, at most 64) and where its model calls are read
+  (`log`, `print`; the usage receiver's `otel` is the hopper's, never a plugin's). Its executor reports each turn's token
+  use with its calls through `ExecutionContext.tokenUse(session, use, harness)`. The host gives the built executor its
+  plugin's adapter (`Executor.harness`), and the engine keeps a turn's calls as usage events only under that harness name;
+  the token ledger counts the turn either way. Reported in `GET /api/plugins` `plugins[].harness`. A loaded plugin with a
+  bad adapter, or an adapter on another role, is refused. Absent: its jobs are **unmetered**.
 - **Pass calls** (issue #1264, "The call log") `passCalls()`, optional, on a job source that runs passes (`RunsPasses`,
   `src/domain/source-item.ts`): the calls to its service its last pass made, which the sync loop records in the call
   log. Absent: not counted.
@@ -22199,8 +22206,8 @@ what each harness already writes, never from a gateway that calls models for it.
   **last account**, and the estimated cost at list price, unrounded. Counts and identifiers only: `ident` keeps a value only
   when it looks like an identifier (at most 200 characters, no spaces), so no text of a prompt, an answer or a command gets
   into an event; a call with no id or no model is no event.
-- **Harness adapters.** `HARNESS_ADAPTERS` names, by executor plugin, the harness and what of it the hopper reads. Part 1
-  has two, both Claude Code's: the **session log** (`herdr-claude`): `sessionTokenUse` gives each counted message as a call
+- **Harness adapters.** Each executor plugin declares the adapter that reads the harness it runs (part 7: `harness` in the
+  plugin contract, "Plugin contract"; until part 6 a fixed table by plugin id). Part 1 has two, both Claude Code's: the **session log** (`herdr-claude`): `sessionTokenUse` gives each counted message as a call
   as well as the per-model sums, its id the message's request id, its tool calls each tool use of the message once — the
   scrub worker counts it, as for the token ledger —; and the **print-mode answer** (`claude`): `printTurnTokenUse` gives one
   call per model of the answer's `modelUsage`, its id the answer's `uuid` and the model, since the answer sums the turn's
@@ -22226,6 +22233,20 @@ what each harness already writes, never from a gateway that calls models for it.
   job asked for, else `cursor-agent:default`. Its reasoning is taken as a part of its output, as codex's is. Its
   `stream-json` mode also prints one `usage` line per model call (`model_call_id`); the hopper reads the JSON result, which
   its drafts and probes read too, so per-call records of cursor-agent are a later step.
+- **Adapters through the plugin contract** (part 7). A harness adapter is part of its executor plugin's definition, as
+  options and detection are: `herdr-claude` declares `claude-code` from the session log, each print-mode agent plugin
+  (`printAgentPlugin`) its harness from its answer (`PRINT_AGENT_HARNESS`). A custom executor plugin that runs a harness of
+  its own declares one too, and its jobs are metered as a built-in's are: its executor reports each turn's calls through
+  `ExecutionContext.tokenUse` under its harness name, and the hopper keeps, prices, filters and turns off those events as
+  any other. So a harness is a harness name, not a closed list: `HARNESSES` names only the built-ins', for their order in
+  Settings and their labels in the UI; the reads' `harness` filter and the settings' `off` take any harness name
+  (`HARNESS_NAME`), and `GET /api/usage/event-settings` adds `harnesses`, the built-ins' then each declared one, which
+  Settings lists. Two guards keep metering and events in step: the engine keeps a turn's calls only under the harness the
+  executor's plugin declares (a plugin that declares none, or reports another name, adds to the token ledger only), and an
+  event whose harness is no harness name is not kept. The usage receiver stays the hopper's: it reads the built-in
+  executors it sets up (`RECEIVER_EXECUTORS`), never a custom plugin that names the same harness. Not a role of its own:
+  an adapter reads what one executor's harness writes, so it lives with that executor, and a separate instance would need
+  a pairing nobody asked for.
 - **Unmetered.** An executor plugin with no adapter (`command`, `kubernetes`, `test`) is **unmetered**: its jobs have no events, and `GET /api/jobs/:id/usage` says `metered: false` and
   why, never a use of zero.
 - **What it keeps.** `usage_events` (tenant migration 112, `src/store/usage-events.ts`): one row per job, session and id. An
@@ -22303,9 +22324,9 @@ what each harness already writes, never from a gateway that calls models for it.
     answer's rollup either way, and the calls of a turn sum to its `turn.completed` use (checked with the real CLI against the
     fake model server).
   - **Metering** says `sources: ['print', 'otel']` for a codex job while the receiver is on for codex.
-- **Left for the next parts.** opencode's served model; the
-  cursor-agent adapter (its print answer has no use); adapters as a plugin role; a `user` filter across users for an instance
-  admin; prompt text export, off unless an admin turns it on, only for the alert checks and never stored; the optional
+- **Left for the next parts.** opencode's served model (its `--format json` events name no model, checked with opencode
+  2.4.2 against the fake model server; its session export is a second process per turn); per-call records of cursor-agent;
+  a `user` filter across users for an instance admin; prompt text export, off unless an admin turns it on, only for the alert checks and never stored; the optional
   pass-through proxy, off by default.
 
 ## Value metrics (issue #3021 part 4, 2026-12-03)

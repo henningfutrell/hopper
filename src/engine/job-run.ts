@@ -225,7 +225,11 @@ export function contextOf(c: EngineContext, e: RunEntry, d: JobRunData, j: Job, 
     // A missed heartbeat of its machine (issue #1569): its checkpoint now, while the machine may still answer.
     missedHeartbeat: () => c.checkpoints?.soon(j.id),
     // A print-mode turn's token use (issue #2302, part 6), kept even when the job ended meanwhile.
-    tokenUse: (session, use, harness) => store.tx(() => { const now = store.jobs.get(j.id); if (now) keepTokenUse(c, now, session, use, harness); }),
+    // Its calls are usage events only under the harness its executor's plugin declares (issue #3019 part 7); the ledger counts the turn either way.
+    tokenUse: (session, use, harness) => store.tx(() => {
+      const now = store.jobs.get(j.id), own = executor?.harness?.harness === harness;
+      if (now) keepTokenUse(c, now, session, own ? use : { models: use.models, ...(use.first ? { first: use.first } : {}), ...(use.last ? { last: use.last } : {}) }, harness);
+    }),
     // What is left of its cost budget (issue #2848 part 3): a print-mode turn's own cap.
     budgetLeftUsd: () => budgetLeftUsd(c, j.id),
     // The model of each turn after the first, for a job whose routing strategy chooses at each turn (issue #3020 part 4).

@@ -5,7 +5,7 @@ import { Activity } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Empty, Panel } from '@/components/panel';
 import { get } from '@/lib/api';
-import { eventCells, HARNESS_NAMES, meteringLine, routingLine, type JobUsage } from '@/model/usage-events';
+import { eventCells, harnessName, meteringLine, routingLine, type JobUsage } from '@/model/usage-events';
 import type { Job } from '@/model/wire';
 
 /** The most rows shown; the rest are counted. */
@@ -36,7 +36,7 @@ export function JobUsageEvents({ job }: { job: Job }) {
                 const c = eventCells(e);
                 return (
                   <tr key={`${e.session}|${e.id}`} data-slot="job-usage-event" className={e.status === 'error' ? 'text-bad' : undefined}>
-                    <td className="pr-3 font-mono">{c.at}</td><td className="pr-3">{HARNESS_NAMES[e.harness]}</td><td className="pr-3 font-mono">{c.model}</td>
+                    <td className="pr-3 font-mono">{c.at}</td><td className="pr-3">{harnessName(e.harness)}</td><td className="pr-3 font-mono">{c.model}</td>
                     <td className="pr-3">{c.tokens}</td><td className="pr-3">{c.cost}</td><td className="pr-3">{c.took}</td><td>{c.tools}</td>
                   </tr>
                 );

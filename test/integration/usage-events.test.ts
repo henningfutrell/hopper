@@ -112,7 +112,7 @@ describe('the usage events', () => {
     expect((await a.api<Page>(`GET`, `/api/usage/events?job=${job.id}`)).body.events).toHaveLength(2);
     // The test job names no repository.
     expect((await a.api<Page>('GET', '/api/usage/events?repo=o/shed')).body.events).toEqual([]);
-    expect((await a.api('GET', '/api/usage/events?harness=colour')).status).toBe(400);
+    expect((await a.api('GET', '/api/usage/events?harness=Not%20a%20harness')).status).toBe(400);
 
     const usage = await a.api<JobUsage>('GET', `/api/jobs/${job.id}/usage`);
     expect(usage.status).toBe(200);
@@ -127,8 +127,8 @@ describe('the usage events', () => {
     const herdr = createFakeHerdrClient(Object.assign(machine, { session: 'jh-test', turns: [WORKING], repositories: [tree()] }));
     const a = await boot(herdr);
     const token = await a.login();
-    type Settings = { off: string[]; retentionDays: number; receiver: string[]; pruned?: number };
-    expect((await a.api<Settings>('GET', '/api/usage/event-settings')).body).toEqual({ off: [], retentionDays: 90, receiver: [] });
+    type Settings = { off: string[]; retentionDays: number; receiver: string[]; pruned?: number; harnesses?: string[] };
+    expect((await a.api<Settings>('GET', '/api/usage/event-settings')).body).toEqual({ off: [], retentionDays: 90, receiver: [], harnesses: ['claude-code', 'codex', 'cursor-agent', 'opencode', 'omp'] });
 
     const job = await a.pull({}, item);
     await a.waitForStatus(job.id, 'running');
@@ -159,11 +159,11 @@ describe('the usage events', () => {
     expect(store.usageEvents.list({ jobId: job.id })).toEqual([]);
 
     expect((await a.ui('/ui/api/usage/event-settings', { retentionDays: 0 }, { token })).status).toBe(400);
-    expect((await a.ui('/ui/api/usage/event-settings', { off: ['colour'] }, { token })).status).toBe(400);
+    expect((await a.ui('/ui/api/usage/event-settings', { off: ['Not a harness'] }, { token })).status).toBe(400);
     expect((await a.ui('/ui/api/usage/event-settings', {}, { token })).status).toBe(400);
     // The receiver (part 4): on for Claude Code, kept, and a harness it does not read refused; codex it reads (part 5).
     expect((await a.ui<Settings>('/ui/api/usage/event-settings', { receiver: ['claude-code'] }, { token })).body).toEqual({ off: [], retentionDays: 30, receiver: ['claude-code'], pruned: 0 });
-    expect((await a.api<Settings>('GET', '/api/usage/event-settings')).body).toEqual({ off: [], retentionDays: 30, receiver: ['claude-code'] });
+    expect((await a.api<Settings>('GET', '/api/usage/event-settings')).body).toMatchObject({ off: [], retentionDays: 30, receiver: ['claude-code'] });
     expect((await a.ui('/ui/api/usage/event-settings', { receiver: ['opencode'] }, { token })).status).toBe(400);
     expect((await a.ui<Settings>('/ui/api/usage/event-settings', { receiver: ['codex', 'claude-code'] }, { token })).body).toMatchObject({ receiver: ['claude-code', 'codex'] });
   });

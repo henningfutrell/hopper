@@ -4,7 +4,7 @@
 // machine, a box of its agent's image among them (issue #865). The agent signs in on each machine it
 // runs on: the hopper holds no credential of theirs.
 import { join } from 'node:path';
-import { createPrintAgentExecutor, type PrintAgent } from '../../executors/index.ts';
+import { createPrintAgentExecutor, PRINT_AGENT_HARNESS, type PrintAgent } from '../../executors/index.ts';
 import { hopperSshAuth } from '../../executors/ssh.ts';
 import type { PluginDefinition } from '../sdk.ts';
 
@@ -15,6 +15,8 @@ export function printAgentPlugin(p: { id: PrintAgent; describe: string; bin: str
     id: p.id,
     role: 'executor',
     describe: p.describe,
+    // Each turn's answer says the turn's model calls (issue #3019): its token use is kept as its harness's.
+    harness: { harness: PRINT_AGENT_HARNESS[p.id], sources: ['print'] },
     options: (z) => z.object({
       bin: z.string().min(1).default(p.bin).meta({ commandBearing: true, description: p.binIs }),
       args: z.array(z.string()).default(p.args).meta({ commandBearing: true, description: p.argsAre }),

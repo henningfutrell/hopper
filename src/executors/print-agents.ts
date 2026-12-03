@@ -4,11 +4,14 @@
 // opencode 2.1, omp 18.7, claude 2.1.292). Only the call and the reading differ; the turn is print-agent.ts's.
 
 import { printTurnTokenUse, type SessionTokenUse } from '../domain/token-usage.ts';
+import type { Harness } from '../domain/usage-events.ts';
 import { codexUsage, cursorUsage, ompUsage, opencodeUsage, type TurnAt } from './print-usage.ts';
 
 /** The agent CLIs a print-mode executor runs, by the id of its executor plugin. */
 export const PRINT_AGENTS = ['cursor-agent', 'codex', 'opencode', 'omp', 'claude'] as const;
 export type PrintAgent = (typeof PRINT_AGENTS)[number];
+/** The harness each print-mode agent runs (issue #3019): what its plugin declares and its turns' token use is kept as. */
+export const PRINT_AGENT_HARNESS: Readonly<Record<PrintAgent, Harness>> = { 'cursor-agent': 'cursor-agent', codex: 'codex', opencode: 'opencode', omp: 'omp', claude: 'claude-code' };
 
 /**
  * One turn's call: the CLI, its own arguments, the model, the session to resume, the text to send, and the most the turn
