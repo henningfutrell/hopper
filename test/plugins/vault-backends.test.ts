@@ -3,6 +3,7 @@
 // reach. Each reads the value a reference points at, at each call; checks a reference's form without the network;
 // takes its credential from the runtime (the variable its `tokenEnv` names, or that variable's `_FILE`); and says why
 // it cannot read, never with a value.
+import { hopperSshAuth } from '../../src/executors/ssh.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PluginContext, PluginDefinition, VaultBackend } from '../../src/plugins/sdk.ts';
 import hashicorpVault from '../../src/plugins/vault-backend/hashicorp-vault/index.ts';
@@ -18,7 +19,7 @@ afterAll(async () => { await vault?.stop(); });
 function ctx(env: Record<string, string>): PluginContext {
   return {
     clock: { now: () => new Date() }, logger: { info: () => {}, warn: () => {} }, dataDir: '/nonexistent', scratchDir: '/nonexistent', instanceName: 'b',
-    env: (name) => env[name], secretName: (name) => name, userEnv: {},
+    env: (name) => env[name], secretName: (name) => name, userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir: '/nonexistent' }),
   };
 }
 

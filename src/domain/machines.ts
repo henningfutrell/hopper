@@ -233,9 +233,10 @@ export interface MachinesConfig {
    * The detected ssh targets: the Host aliases of ~/.ssh/config; `notes` say what could not be read;
    * `here` (issue #275) those that are this machine, which a machine edit adds as this machine, no ssh;
    * `publicKey` (issue #293) the hopper's own key, to add to a machine's authorized_keys — absent when the
-   * runtime mounts the hopper's key, or none could be minted.
+   * runtime mounts the hopper's key, or none could be minted; `actingPersonCa` (issue #3149 part 5) the acting person
+   * ssh CA's public line, which a machine trusts to log the person who acts — absent before the first certificate.
    */
-  ssh: { targets: string[]; notes: string[]; here: string[]; publicKey?: string };
+  ssh: { targets: string[]; notes: string[]; here: string[]; publicKey?: string; actingPersonCa?: string };
   /** The daemon's own port (issue #308): where a sandbox box on its network dials in. Absent: not said. */
   port?: number;
   /**

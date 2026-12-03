@@ -5,7 +5,6 @@
 // runs on: the hopper holds no credential of theirs.
 import { join } from 'node:path';
 import { createPrintAgentExecutor, PRINT_AGENT_HARNESS, type PrintAgent } from '../../executors/index.ts';
-import { hopperSshAuth } from '../../executors/ssh.ts';
 import type { PluginDefinition } from '../sdk.ts';
 
 export interface PrintAgentOptions { bin: string; args: string[]; sshBin: string }
@@ -28,7 +27,7 @@ export function printAgentPlugin(p: { id: PrintAgent; describe: string; bin: str
     },
     create: (ctx, o) => createPrintAgentExecutor({
       agent: p.id, name: ctx.instanceName, bin: o.bin, args: o.args, sshBin: o.sshBin, sshControlDir: join(ctx.dataDir, 'ssh'),
-      sshAuth: () => hopperSshAuth({ env: ctx.env, dataDir: ctx.dataDir }), userEnv: ctx.userEnv,
+      sshAuth: ctx.sshAuth, userEnv: ctx.userEnv,
       // A client target's link (issue #865), looked up at each call.
       client: (machine) => ctx.client(machine),
     }),

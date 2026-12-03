@@ -2,6 +2,7 @@
 // its own claude locked down. The level that names the client, and the level that names none where the
 // client is the only machine that can run it (a container hopper: no `local`, no ssh), answer; the trail
 // says which machine and why. A container target is still refused. The client is real; claude is the fake.
+import { hopperSshAuth } from '../../src/executors/ssh.ts';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -47,7 +48,7 @@ async function level(raw: Record<string, unknown>, machines: MachineSnapshot[], 
   const p = parseOptions(claudeCli, { bin: '/nonexistent/claude', ...raw });
   if (!p.ok) throw new Error(p.error);
   return claudeCli.create({
-    clock: fixedClock, logger: { info() {}, warn() {} }, dataDir: dir, userEnv: {}, secretName: (n: string) => n, scratchDir: join(dir, 'scratch'), instanceName: 'level-1',
+    clock: fixedClock, logger: { info() {}, warn() {} }, dataDir: dir, userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir: dir }), secretName: (n: string) => n, scratchDir: join(dir, 'scratch'), instanceName: 'level-1',
     env: () => undefined, machine: async (id: string) => machines.find((m) => m.id === id), machines: async () => machines, escalationMachine: () => undefined,
     client: (id: string) => (id === 'studio' && o.dialledIn !== false ? tc!.transport(TOKEN, 'studio') : undefined),
   }, p.options as never);

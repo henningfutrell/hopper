@@ -1,6 +1,7 @@
 // The built-in usage source `claude-analytics` (issue #2966, design.md "Daily usage from the Analytics API"): Claude
 // Enterprise accounts' daily usage from the Analytics API, with the user's analytics key. Informational: no reading,
 // never unknown usage. Against a fake Analytics API on loopback (fake-claude-analytics.ts); never a real URL.
+import { hopperSshAuth } from '../../src/executors/ssh.ts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { unreadUsageOf } from '../../src/decider/usage.ts';
 import { systemBackendRefusal, systemSecretKind } from '../../src/domain/vault.ts';
@@ -39,7 +40,7 @@ describe('claude-analytics usage source', () => {
   });
 
   const ctx = () => ({
-    clock: { now: () => now }, logger: { info() {}, warn() {} }, dataDir: '/nowhere', userEnv: {}, secretName: (n: string) => n, scratchDir: '/nowhere',
+    clock: { now: () => now }, logger: { info() {}, warn() {} }, dataDir: '/nowhere', userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir: '/nowhere' }), secretName: (n: string) => n, scratchDir: '/nowhere',
     instanceName: 'analytics', env: () => undefined, machine: async () => undefined, machines: async () => [], client: () => undefined,
     analytics: { key: () => { if (keyThrows) throw keyThrows; return key; }, accounts: () => accounts, keep: (r: unknown) => { kept.push(r); } },
   });

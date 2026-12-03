@@ -3,7 +3,7 @@
 // POST /ui/api/machines and an Edit form to POST /ui/api/plugins, and why it may not yet.
 import { describe, expect, it } from 'vitest';
 import type { MachinesConfig } from '../../src/domain/types.ts';
-import { actingPersonText, addBody, addProblem, authorizedKeysLine, joinLine, hostKeyCheck, loopbackOnly, podRunnerCommands, clientReleaseText, clientUpdateLine, diskText, reservedText, defaultsBody, DETAILS, editBody, editDraft, editProblem, hasThisMachine, isThisMachineTarget, kindOf, mayAddThisMachine, localBody, newDraft, newThisDraft, thisBody, thisProblem, type MachineDraft } from '../../ui/src/model/machines.ts';
+import { actingPersonCaLine, actingPersonText, addBody, addProblem, authorizedKeysLine, joinLine, hostKeyCheck, loopbackOnly, podRunnerCommands, clientReleaseText, clientUpdateLine, diskText, reservedText, defaultsBody, DETAILS, editBody, editDraft, editProblem, hasThisMachine, isThisMachineTarget, kindOf, mayAddThisMachine, localBody, newDraft, newThisDraft, thisBody, thisProblem, type MachineDraft } from '../../ui/src/model/machines.ts';
 
 const CONFIG: MachinesConfig = {
   version: 'v1',
@@ -86,6 +86,12 @@ describe('a typed ssh target', () => {
   it('the line to add to the machine\'s authorized_keys: the hopper\'s key, restricted', () => {
     expect(authorizedKeysLine({ ...CONFIG, ssh: { ...CONFIG.ssh, publicKey: 'ssh-ed25519 AAAA hopper' } })).toBe('restrict ssh-ed25519 AAAA hopper');
     expect(authorizedKeysLine(CONFIG)).toBeNull();
+  });
+
+  it('the line that trusts the acting person ssh CA (issue #3149 part 5): a certificate authority, restricted', () => {
+    expect(actingPersonCaLine({ ...CONFIG, ssh: { ...CONFIG.ssh, actingPersonCa: 'ssh-ed25519 BBBB hopper acting person CA' } }))
+      .toBe('cert-authority,restrict ssh-ed25519 BBBB hopper acting person CA');
+    expect(actingPersonCaLine(CONFIG)).toBeNull();
   });
 });
 

@@ -9,7 +9,6 @@ import { join } from 'node:path';
 import type { HerdrClient, RemoteHerdr } from '../../../executors/herdr/index.ts';
 import { claudeArgsFor, createHerdrClaudeExecutor, createHerdrCliClient } from '../../../executors/herdr/index.ts';
 import type { ClientTransport } from '../../../executors/client.ts';
-import { hopperSshAuth } from '../../../executors/ssh.ts';
 import type { PluginDefinition } from '../../sdk.ts';
 
 export interface HerdrClaudeOptions {
@@ -97,7 +96,7 @@ export function herdrClaudePlugin(seam?: HerdrClient, sessionSeams?: Readonly<Re
             ? createHerdrCliClient({ client: clientOf(there.client.machine) })
             : createHerdrCliClient({
               session: there.session,
-              ssh: { target: there.ssh, controlDir: join(ctx.dataDir, 'ssh'), auth: () => hopperSshAuth({ env: ctx.env, dataDir: ctx.dataDir }) },
+              ssh: { target: there.ssh, controlDir: join(ctx.dataDir, 'ssh'), auth: ctx.sshAuth },
             }));
           remotes.set(key, client);
         }
