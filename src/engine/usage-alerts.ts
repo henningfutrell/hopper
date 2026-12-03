@@ -15,6 +15,7 @@
 // Part 13: an alert raised in quiet hours is sent when they end (`alertQuietEnded`, with the spike pass). Part 14: the
 // reconciliation pass is `usage-alert-reconcile.ts`, which raises and clears through `raise` and `clear` here. Part 15:
 // the budget rules also look at each usage source's account day budget (issue #2966), from its state and the day's ledger.
+// Part 16: a rogue prompt rule's `reasoning` check reads its baseline (`usage-alert-reasoning.ts`).
 import { randomUUID } from 'node:crypto';
 import { accountDays, dayBudgetsOn, daySpendOf, monthBudgetOn, monthSpendOf, spendOf, tokenBudgetOf } from '../domain/token-budget.ts';
 import { sumTokenUse } from '../domain/token-usage.ts';
@@ -23,6 +24,7 @@ import { budgetCrossings, planAlerts, usageAlertsOf, type BudgetAlertRule, type 
 import { spikeCrossings, spikeWindows, type SpikeAlertRule } from '../domain/usage-alert-spike.ts';
 import { driftCrossings, windowCallsOf, type DriftAlertRule } from '../domain/usage-alert-drift.ts';
 import { promptCrossings, type PromptAlertRule } from '../domain/usage-alert-prompt.ts';
+import { reasoningBaselineOf } from './usage-alert-reasoning.ts';
 import { quietEnded } from '../domain/usage-alert-quiet.ts';
 import { usageGuardOf } from '../domain/routing-policy.ts';
 import type { UsageEvent } from '../domain/usage-events.ts';
@@ -69,7 +71,10 @@ export function alertUsage(c: AlertContext, jobId: string, park: (jobId: string)
     const why = alertRunaway(c, jobId, all.filter((r): r is RunawayAlertRule => r.kind === 'runaway'));
     if (why) parkRunaway(c, jobId, why, park);
     alertDrift(c, jobId, all.filter((r): r is DriftAlertRule => r.kind === 'drift'));
-    alertWindows(c, jobId, all.filter((r): r is PromptAlertRule => r.kind === 'prompt'), (rule, job, calls, j) => promptCrossings(rule, { job, calls: usageGuardOf(j.spec.routingPolicy).promptRules ? calls : [] }));
+    alertWindows(c, jobId, all.filter((r): r is PromptAlertRule => r.kind === 'prompt'), (rule, job, calls, j) => {
+      const read = usageGuardOf(j.spec.routingPolicy).promptRules ? calls : [];
+      return promptCrossings(rule, { job, calls: read, ...(rule.check === 'reasoning' ? { baseline: reasoningBaselineOf(c.store, rule, job.repo, read) } : {}) });
+    });
   } catch (e) {
     console.warn(`hopper: the usage alerts of job ${jobId} could not be checked: ${(e as Error).message}`);
   }

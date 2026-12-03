@@ -2,7 +2,7 @@
 // acknowledged or snoozed, the critical ones first —, an alert's state in words and the acts it offers, the reads of the job
 // view's and the Financials view's Alerts panels, and the rules in Settings, one line each and as JSON. Numbers and the
 // alert's own plain words only: an alert holds no prompt text. Part 5: the "would have fired" preview of the rules being
-// edited (POST /ui/api/usage-alerts/preview), in words. Part 6: the drift rule's line. Part 7: the rogue prompt rule's line. Part 14: the reconciliation rule's line. Pure.
+// edited (POST /ui/api/usage-alerts/preview), in words. Part 6: the drift rule's line. Part 7: the rogue prompt rule's line (part 16: its reasoning check). Part 14: the reconciliation rule's line. Pure.
 import type { RulePreview, UsageAlert, UsageAlertPreview, UsageAlertRule, UsageAlertSeverity } from './wire.ts';
 
 /** Needs you's read: open and not snoozed. */
@@ -80,6 +80,7 @@ export function ruleLine(r: UsageAlertRule): string {
         : r.kind === 'drift' ? `${DRIFT[r.check]}, in ${r.windowMinutes} min of one job`
           : r.kind === 'reconcile' ? `the token ledger ${r.direction === 'above' ? 'over' : 'over or under'} the Analytics API's daily report by more than ${r.share}% and $${r.minimum.toFixed(2)}, on each of ${r.days} days`
           : r.check === 'bloat' ? `fresh input ${r.limit}× the output or more, ${amount('tokens', r.minimum)} at least, in ${r.windowMinutes} min of one job`
+            : r.check === 'reasoning' ? `${r.minimum.toLocaleString('en-US')} reasoning tokens or more from a model whose ${r.limit} calls or more in the ${r.baselineDays ?? 0} days before used none, in ${r.windowMinutes} min of one job`
             : `a context that grew at ${r.limit} model calls in a row, to ${amount('tokens', r.minimum)} at least, in ${r.windowMinutes} min of one job`;
   return [r.id, r.on ? 'on' : 'off', r.severity, scope, what, `cool-down ${r.cooldownMinutes} min`, `at most ${r.dailyCap} a day`,
     ...(r.quietHours ? [`quiet ${r.quietHours.from}–${r.quietHours.to} ${r.quietHours.timeZone}`] : [])].join(' · ');

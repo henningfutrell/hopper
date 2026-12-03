@@ -4,7 +4,7 @@
 // the context (input, cache reads and cache writes) grew at each of the job's last calls, the limit of them in a row, with
 // no compaction. One alert per job and check; it clears when the window no longer holds it. Pure.
 import { describe, expect, it } from 'vitest';
-import { promptCrossings, type PromptAlertRule, type PromptCall } from '../../src/domain/usage-alert-prompt.ts';
+import { promptCrossings, reasoningModels, type PromptAlertRule, type PromptCall } from '../../src/domain/usage-alert-prompt.ts';
 import { DEFAULT_USAGE_ALERTS, planAlerts, usageAlertRulesProblem, type UsageAlert } from '../../src/domain/usage-alerts.ts';
 
 const rule = (check: PromptAlertRule['check'], o: Partial<PromptAlertRule> = {}): PromptAlertRule => ({
@@ -17,7 +17,7 @@ const call = (o: Partial<PromptCall> = {}): PromptCall => ({ id: `c${++n}`, inpu
 
 describe('the default rogue prompt rules (issue #3023, part 7)', () => {
   it('add two rules that notify: prompt bloat and a context that grows with no compaction', () => {
-    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served', 'prompt-bloat', 'prompt-growth', 'reconcile-cost']);
+    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served', 'prompt-bloat', 'prompt-growth', 'prompt-reasoning', 'reconcile-cost']);
     expect(DEFAULT_USAGE_ALERTS.rules.slice(8, 10)).toEqual([
       { id: 'prompt-bloat', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'bloat', windowMinutes: 60, limit: 20, minimum: 1_000_000, cooldownMinutes: 60, dailyCap: 20 },
       { id: 'prompt-growth', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'growth', windowMinutes: 60, limit: 30, minimum: 300_000, cooldownMinutes: 60, dailyCap: 20 },
@@ -101,5 +101,54 @@ describe('the rogue prompt crossings', () => {
   it('keep no text of a prompt: every field is a number, a name of the hopper\'s or the hopper\'s own words', () => {
     const [c] = promptCrossings(rule('bloat'), { job, calls: [call({ input: 20_000, output: 100 })] }).crossings;
     expect(Object.keys(c!).sort()).toEqual(['base', 'cap', 'check', 'jobId', 'key', 'kind', 'period', 'repo', 'rule', 'severity', 'subject', 'text', 'threshold', 'unit', 'used', 'windowMinutes']);
+  });
+});
+
+// Part 16: the `reasoning` check — reasoning tokens from a model that used none in the baseline (the job's repository, the
+// `baselineDays` before the window), such as hidden reasoning after a dependency upgrade. One alert per model and job.
+describe('the new reasoning check (issue #3023, part 16)', () => {
+  const reasoning = (o: Partial<PromptAlertRule> = {}): PromptAlertRule => rule('reasoning', { limit: 5, minimum: 1_000, baselineDays: 14, ...o });
+  const base = 'prompt-reasoning|reasoning|job:j1';
+  const none = { calls: 20, reasoningCalls: 0 };
+
+  it('crosses per model that used the minimum of reasoning tokens or more, where its baseline calls used none', () => {
+    const calls = [call({ model: 'm-a', output: 2_000, reasoning: 800 }), call({ model: 'm-a', output: 900, reasoning: 400 }), call({ model: 'm-b', output: 100 })];
+    const r = promptCrossings(reasoning(), { job, calls, baseline: (m) => (m === 'm-a' ? none : undefined) });
+    expect(r).toEqual({
+      bases: [base],
+      crossings: [{
+        rule: 'prompt-reasoning', kind: 'prompt', severity: 'info', check: 'reasoning', model: 'm-a', windowMinutes: 60, baselineDays: 14, baseline: 20,
+        subject: 'job:j1', jobId: 'j1', repo: 'owner/a', period: '', threshold: 1_000, used: 1_200, cap: 1_000, unit: 'tokens', base, key: `${base}|m-a`,
+        text: 'The job\'s calls of model m-a used 1,200 reasoning tokens in 60 minutes; its 20 calls in the 14 days before used none.',
+      }],
+    });
+  });
+
+  it('does not cross under the minimum, with too few baseline calls, or when the baseline used reasoning too', () => {
+    const calls = [call({ model: 'm-a', output: 2_000, reasoning: 1_500 })];
+    expect(promptCrossings(reasoning({ minimum: 2_000 }), { job, calls, baseline: () => none }).crossings).toEqual([]);
+    expect(promptCrossings(reasoning(), { job, calls, baseline: () => ({ calls: 4, reasoningCalls: 0 }) }).crossings).toEqual([]);
+    expect(promptCrossings(reasoning(), { job, calls, baseline: () => ({ calls: 20, reasoningCalls: 1 }) }).crossings).toEqual([]);
+    expect(promptCrossings(reasoning(), { job, calls, baseline: () => undefined }).crossings).toEqual([]);
+    expect(promptCrossings(reasoning(), { job, calls }).crossings).toEqual([]);
+  });
+
+  it('names the models whose baseline it needs: those with reasoning tokens in the window', () => {
+    const calls = [call({ model: 'm-a', reasoning: 10 }), call({ model: 'm-b' }), call({ model: 'm-a', reasoning: 5 }), call({ reasoning: 7 })];
+    expect(reasoningModels(calls)).toEqual(['m-a']);
+  });
+
+  it('refuses a rule with no baseline days or too few baseline calls, and a baseline on another check', () => {
+    expect(usageAlertRulesProblem({ rules: [reasoning()] })).toBeUndefined();
+    expect(usageAlertRulesProblem({ rules: [reasoning({ baselineDays: undefined })] })).toMatch(/baseline/);
+    expect(usageAlertRulesProblem({ rules: [reasoning({ baselineDays: 91 })] })).toMatch(/baseline/);
+    expect(usageAlertRulesProblem({ rules: [reasoning({ limit: 2.5 })] })).toMatch(/limit/);
+    expect(usageAlertRulesProblem({ rules: [rule('bloat', { baselineDays: 14 })] })).toMatch(/baseline/);
+  });
+
+  it('is a default rule that notifies', () => {
+    expect(DEFAULT_USAGE_ALERTS.rules.find((r) => r.id === 'prompt-reasoning')).toEqual({
+      id: 'prompt-reasoning', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'reasoning', windowMinutes: 60, baselineDays: 14, limit: 20, minimum: 50_000, cooldownMinutes: 60, dailyCap: 20,
+    });
   });
 });

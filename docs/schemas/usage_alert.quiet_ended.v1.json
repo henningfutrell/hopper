@@ -76,7 +76,8 @@
         "unpriced",
         "served",
         "bloat",
-        "growth"
+        "growth",
+        "reasoning"
       ]
     },
     "model": {
