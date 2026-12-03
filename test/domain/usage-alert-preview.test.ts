@@ -80,7 +80,7 @@ describe('previewRunaway (issue #3023, part 5)', () => {
     const calls = [loop(50, 'aaaaaaaaaaaaaaaa'), loop(49, 'bbbbbbbbbbbbbbbb'), loop(48, 'aaaaaaaaaaaaaaaa'), loop(47), loop(46, 'aaaaaaaaaaaaaaaa'), loop(20, 'aaaaaaaaaaaaaaaa')];
     const p = previewRunaway({ ...RUNAWAY, metric: 'repeats' }, calls, () => undefined, range(60));
     expect(p).toMatchObject({ raised: 1 });
-    expect(p.alerts[0]).toMatchObject({ raisedAt: iso(46), used: 3, metric: 'repeats', clearedAt: iso(20), cleared: 'under' });
+    expect(p.alerts[0]).toMatchObject({ raisedAt: iso(46), used: 3, unit: 'calls', clearedAt: iso(20), cleared: 'under' });
   });
 
   it('reads the calls before the range for its first windows, but steps only in the range', () => {

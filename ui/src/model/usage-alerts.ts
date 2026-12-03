@@ -66,6 +66,7 @@ const METRIC: Record<string, (n: number) => string> = {
   costUsd: (n) => `$${n.toFixed(2)}`,
   calls: (n) => `${n.toLocaleString('en-US')} model calls`,
   retries: (n) => `${n.toLocaleString('en-US')} retries`,
+  repeats: (n) => `${n.toLocaleString('en-US')} times the same tool call`,
 };
 const amount = (metric: string, n: number): string => (METRIC[metric] ?? ((x: number) => `${x} ${metric}`))(n);
 

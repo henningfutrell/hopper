@@ -43,7 +43,7 @@ import { GRADE_TABLES, ITEM_GRADE_TABLES } from './grades.ts'; import { COMPLETI
 import { MEMORY_ENTRY_TABLE } from './repo-memories.ts';
 import { WORK_PLAN_TABLES } from './work-plans.ts'; import { VAULT_SCOPE_GRANT_TABLE } from './vault-scope-grants.ts'; import { DAILY_USAGE_TABLE } from './daily-usage.ts'; import { USAGE_ALERT_TABLE } from './usage-alerts.ts';
 import { usageMeterOption } from './migration-usage-meter.ts';
-import { USAGE_EVENT_PRUNE_AFTER, USAGE_EVENT_SERVICE_TIER, USAGE_EVENT_TABLE } from './usage-events.ts'; import { USAGE_EVENT_SEQ } from './usage-stats.ts';
+import { USAGE_EVENT_PRUNE_AFTER, USAGE_EVENT_SERVICE_TIER, USAGE_EVENT_TABLE, USAGE_EVENT_TOOL_HASH } from './usage-events.ts'; import { USAGE_EVENT_SEQ } from './usage-stats.ts';
 import { WATCHER_ACT_TABLE } from './watcher-acts.ts';
 import { TOKEN_LEDGER_PRICED_PARTS_COLUMN } from './token-ledger.ts';
 
@@ -272,4 +272,7 @@ export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 118: The time after which a usage event goes, when its job's routing policy keeps usage events fewer days (issue #3020
   // part 8). A column only: the build before writes its columns by name, and never reads it.
   USAGE_EVENT_PRUNE_AFTER,
+  // 119: The tool hash of each usage event (issue #3023 part 20), the runaway rule's repeated tool call: 16 hex characters
+  // of the call's tool uses, never their text. A column only: the build before writes its columns by name, and never reads it.
+  USAGE_EVENT_TOOL_HASH,
 ];
