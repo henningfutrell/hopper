@@ -12,6 +12,7 @@
 //     Then the text and the keys reach the pane, and the events say how much was typed, never what
 //   Scenario: no terminal without a pane, a valid input or Access
 import { afterEach, describe, expect, it } from 'vitest';
+import { machineActor } from '../../src/auth/acting-person.ts';
 import type { DomainEvent } from '../../src/domain/types.ts';
 import { createFakeHerdrClient, type FakeHerdrClient, type FakeTurn } from '../../src/executors/herdr/index.ts';
 import { lanes, startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
@@ -82,6 +83,29 @@ describe('the job terminal', () => {
       { sessionId: first.body.sessionId, person: expect.any(String), via: 'ui', keys: ['esc', 'enter'] },
     ]);
     expect(JSON.stringify(events)).not.toContain(SECRET_TEXT);
+  });
+
+  it('the machine\'s calls of a terminal read and input carry the person who attached (issue #3149 part 2); a job\'s own calls carry none', async () => {
+    const herdr = createFakeHerdrClient({ session: 'jh-test', turns: [LONG] });
+    const seen: { call: string; actor: unknown }[] = [];
+    const { read, sendText } = herdr;
+    herdr.read = (...args) => { seen.push({ call: 'read', actor: machineActor() }); return read.apply(herdr, args); };
+    herdr.sendText = (...args) => { seen.push({ call: 'sendText', actor: machineActor() }); return sendText.apply(herdr, args); };
+    const { a } = await boot(herdr);
+    const token = await a.login();
+    const job = await a.pull({}, item);
+    await a.waitForStatus(job.id, 'running', 8000);
+    await waitFor(() => herdr.prompts.length === 1);
+    const jobOwn = seen.length;
+    expect(seen.every((c) => c.actor === undefined)).toBe(true);
+
+    expect((await a.ui(`/ui/api/jobs/${job.id}/terminal/screen`, {}, { token })).status).toBe(200);
+    expect((await a.ui(`/ui/api/jobs/${job.id}/terminal/input`, { text: 'hi' }, { token })).status).toBe(200);
+    const opened = (await ofJob(a, job.id)).find((e) => e.type === 'terminal.opened')!;
+    const person = { person: opened.data.person, via: 'ui' };
+    const attached = seen.slice(jobOwn).filter((c) => c.actor !== undefined);
+    expect(attached.map((c) => c.call)).toEqual(expect.arrayContaining(['read', 'sendText']));
+    for (const c of attached) expect(c.actor).toEqual(person);
   });
 
   it('refuses a job with no pane, an input that is not one, a key herdr has no name for, and a use Access denies', async () => {
