@@ -1,10 +1,10 @@
 // Outbound sends (issue #1014, design.md "Outbound sends"): every POST the hopper makes to a webhook — a webhook
-// subscription's delivery, the Grok Bot routine notifier's post — passes the outbound guard of its destination: a rate
+// subscription's delivery, the Grok Bot routine notifier's post, the usage OTLP export's request — passes the outbound guard of its destination: a rate
 // limit, a dedupe, and a circuit that opens on a runaway. Each send, and each send the guard held, goes into the user's
 // send log. Types and the guard's arithmetic, pure: the time is passed in.
 
-/** Who made the send: a webhook subscription's delivery, or a notifier's post. */
-export type OutboundSender = 'webhook' | 'notifier';
+/** Who made the send: a webhook subscription's delivery, a notifier's post, or the usage OTLP export's (issue #3076 part 5). */
+export type OutboundSender = 'webhook' | 'notifier' | 'usage-otlp';
 
 /**
  * What became of a send: `sent` (a 2xx answered), `failed` (another answer, or none), or held by the guard and never

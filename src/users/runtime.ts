@@ -45,7 +45,7 @@ import { createUserLink, type UserLink } from './link.ts';
 
 import { createHistoryRecorders, type ResourceRecorder, type UsageRecorder } from './history.ts'; import type { WindowsLinkWatch } from '../machines/windows-link-watch.ts';
 import { createWebhooksEditor, type WebhooksEditor } from '../webhooks/edit.ts';
-import { createWebhookDispatcher, createWebhookSecrets } from '../webhooks/index.ts'; import { createOutbound, type Outbound, type OutboundGuard } from '../outbound/index.ts'; import { soleLease, type SweepLease } from '../domain/leases.ts'; import type { HostLeases } from '../sagas/index.ts'; import { createUsageSinks, type UsageSinks } from '../engine/usage-sinks.ts';
+import { createWebhookDispatcher, createWebhookSecrets } from '../webhooks/index.ts'; import { createOutbound, type Outbound, type OutboundGuard } from '../outbound/index.ts'; import { soleLease, type SweepLease } from '../domain/leases.ts'; import type { HostLeases } from '../sagas/index.ts'; import { createUsageSinks, type UsageSinks } from '../engine/usage-sinks.ts'; import { createUsageOtlp, type UsageOtlp } from '../engine/usage-otlp.ts';
 import { approvalWait, clientTargets as vaultTargets, openUserVault, reconcilePass, type Vault } from '../vault/index.ts';
 import type { JobStream } from '../job-stream/index.ts';
 import { openJobStream } from './job-stream.ts';
@@ -154,7 +154,7 @@ export interface UserRuntime {
   typesafeKey: TypesafeKey; analyticsKey: AnalyticsKey; // the Claude Analytics API key (issue #2966): its view, set and remove; never the key
   /** The TL;DR of every long card (issue #569): its sweep. */
   tldrs: Tldrs; modelReviews: ModelReviews; watcherRuns: WatcherRuns | undefined; // the model review of each completion review (issue #2846 part 3): its sweep; the waiting room watcher's runs (issue #3026 part 2), undefined when a seam turned them off
-  dispatcher: WebhookDispatcher; executors: ExecutorRegistry; outbound: Outbound; usageSinks: UsageSinks; // the user's outbound sends (issue #1014); the usage sinks' sends (issue #3076 part 3)
+  dispatcher: WebhookDispatcher; executors: ExecutorRegistry; outbound: Outbound; usageSinks: UsageSinks; usageOtlp: UsageOtlp; // the user's outbound sends (issue #1014); the usage sinks' sends (issue #3076 part 3); the usage OTLP export (part 5)
   directJobs: DirectJobs; // issue #901: jobs a person submits straight to the hopper, with no GitHub issue
   /** The user's connected GitHub account (issue #214). */
   connectedAccounts: AccountSet;
@@ -313,7 +313,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
   const levels = (): readonly EscalationLevel[] => seams.levels ?? host.levels();
   // The webhook signing secrets (issues #451, #658): system secrets in the user's vault. A subscription from before reads its variable.
   const webhookSecrets = createWebhookSecrets({ store, system, runtime: runtimeSecrets(o.env), prefix: user.secretPrefix });
-  const dispatcher = createWebhookDispatcher({ store, clock, secretOf: (sub) => webhookSecrets.of(sub), outbound, baseMs: config.webhookBaseMs }), usageSinks = createUsageSinks({ store, clock, logger, outbound, secretOf: (sub) => webhookSecrets.of(sub), owner: () => user.name, lease: lease('usage-sinks') }); // issue #3076 part 3
+  const dispatcher = createWebhookDispatcher({ store, clock, secretOf: (sub) => webhookSecrets.of(sub), outbound, baseMs: config.webhookBaseMs }), usageSinks = createUsageSinks({ store, clock, logger, outbound, secretOf: (sub) => webhookSecrets.of(sub), owner: () => user.name, lease: lease('usage-sinks') }), usageOtlp = createUsageOtlp({ store, clock, logger, outbound, owner: () => user.name, lease: lease('usage-otlp') }); // issue #3076 parts 3 and 5
   // The service calls the engine and the engine calls the service: the engine's handlers are
   // reached through closures that run only after `engine` exists (design.md "Construction
   // contract added").
@@ -411,7 +411,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
   const search = createUserSearch({ scope: { instance: o.search?.instanceId ?? 'local', user: user.id }, store, index: o.search?.index, access: o.search?.access, clock, logger, url: (type, ref, job) => { const route = searchHitRoute(type, ref, job); return route === undefined ? ref : uiUrl(route); }, intake: (key) => intakeOutcomeOf(sync.statuses(), key) }); searchChanged = (keys) => search.changed(keys); let started = false, stopped: Promise<void> | undefined, recovering: Promise<void> = Promise.resolve();
   return {
     search, jobStream, artifacts, githubProxy: proxy.githubProxy, windowsSteps, podmanHost: (name) => { const h = readPodmanHosts(store.config).find((x) => x.name === name); return h && createPodmanHostRuntime(h, { auth: sshAuth, sshDir: join(dataDir, 'ssh') }); }, podmanHostSocket: (name) => { const h = readPodmanHosts(store.config).find((x) => x.name === name); return h && podmanHostSocket(h, { auth: sshAuth, sshDir: join(dataDir, 'ssh') }); }, needSteps, bastions, stepSchedules, directJobs, sandboxRequests, heavyGate: createHeavyGate({ clock, idGen: randomUUID, machines: () => host.machines().list(), machineOf: (job) => store.lanes.list().find((l) => l.id === job.laneId)?.machineId, peaks: (job) => (job.source?.repo ? store.reads.memoryPeaks(job.source.repo, new Date(clock.now().getTime() - HEAVY_HISTORY_DAYS * 86_400_000).toISOString(), HEAVY_HISTORY_JOBS) : Promise.resolve([])) }), // issue #2622 parts 3, 4
-    user, store, engine, sources: sync, registry: withFixedStatuses(sync, () => fixed, (name) => host.duplicateJobSources().get(name)), plugins, host, questions, reviews, logins, signIns, failures, minorDecisions, typesafeKey, analyticsKey, tldrs, modelReviews, watcherRuns, dispatcher, usageSinks, executors, outbound, terminal: createJobTerminal({ store, executors, clock }), machineTerminal: createMachineTerminal({ store, executors, clock, machines: () => host.machines().list() }),
+    user, store, engine, sources: sync, registry: withFixedStatuses(sync, () => fixed, (name) => host.duplicateJobSources().get(name)), plugins, host, questions, reviews, logins, signIns, failures, minorDecisions, typesafeKey, analyticsKey, tldrs, modelReviews, watcherRuns, dispatcher, usageSinks, usageOtlp, executors, outbound, terminal: createJobTerminal({ store, executors, clock }), machineTerminal: createMachineTerminal({ store, executors, clock, machines: () => host.machines().list() }),
     levelNames: () => levels().map((l) => l.name), connectedAccounts, gitlabAccount,
     ...history.recorders, windowsLink: history.windowsLink,
     webhooksEditor: createWebhooksEditor({ store, secrets: webhookSecrets, logger }),
@@ -423,7 +423,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
       search.start(); await engine.start(); // search first: every job event from here on marks its job for the index
       await failures.backfill.once(); // the done-check backfill (issue #637), before the sync and the assessor judge the same failures
       sync.start();
-      history.start(); minorDecisions.start(); tldrs.start(); modelReviews.start(); watcherRuns?.start(); usageSinks.start(); failures.start(); recovering = proxy.githubProxy.promotions.recover().catch((e: unknown) => { logger.warn(`hopper: Promote to GitHub: the sends a stop left could not be looked for: ${(e as Error).message}`); }); // the promotions' sends a stop left (issue #1591): each linked to what GitHub made, or gone
+      history.start(); minorDecisions.start(); tldrs.start(); modelReviews.start(); watcherRuns?.start(); usageSinks.start(); usageOtlp.start(); failures.start(); recovering = proxy.githubProxy.promotions.recover().catch((e: unknown) => { logger.warn(`hopper: Promote to GitHub: the sends a stop left could not be looked for: ${(e as Error).message}`); }); // the promotions' sends a stop left (issue #1591): each linked to what GitHub made, or gone
       connectedAccounts.start(); mintReconcile.start(); // the renewer (issue #441); the sandboxes' tokens a hopper that stopped left bound, unbound at start, then every 5 minutes (issue #1371): a token that expired while the hopper was down renews at once
       sandboxHolds.start(); stepSchedules.start(); jobStream.start(); itemReconciler.start(); proxy.githubProxy.bugReports.start(); proxy.githubProxy.watches.start(); proxy.githubProxy.componentWatchers.start(); proxy.githubProxy.landingBatches.start(); proxy.githubProxy.ledgerFallbackRead.start(); proxy.githubProxy.repoChecks.start(); proxy.githubProxy.pendingApprovals.start(); proxy.githubProxy.subIssueLinks.start(); // Report a bug's kept reports (issue #694), the GitHub watches (issue #427), the component watchers (issue #1077), the landing batches (issue #1073), the ledger's fallback read (issue #1067), the repositories' checks' schedule (issue #1250), the pending approvals' (issue #2088), the kept sub-issue links (issue #1607)
 
@@ -432,7 +432,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
       stopped ??= (async () => {
         await search.stop(); jobStream.stop(); itemReconciler.stop(); await recovering; await proxy.githubProxy.bugReports.stop(); await proxy.githubProxy.watches.stop(); await proxy.githubProxy.componentWatchers.stop(); await proxy.githubProxy.landingBatches.stop(); await proxy.githubProxy.ledgerFallbackRead.stop(); await proxy.githubProxy.repoChecks.stop(); await proxy.githubProxy.pendingApprovals.stop(); await proxy.githubProxy.subIssueLinks.stop();
         await failures.stop(); signIns.stop(); await bastions.stopAll(); await mintReconcile.stop(); sandboxHolds.stop(); stepSchedules.stop();
-        minorDecisions.stop(); await tldrs.stop(); await modelReviews.stop(); await watcherRuns?.stop(); await usageSinks.stop();
+        minorDecisions.stop(); await tldrs.stop(); await modelReviews.stop(); await watcherRuns?.stop(); await usageSinks.stop(); await usageOtlp.stop();
         await sync.stop();
         history.stop(); connectedAccounts.stop();
         await questions.stop();

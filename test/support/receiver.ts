@@ -1,7 +1,7 @@
 // A real loopback HTTP receiver for webhook deliveries.
 import { createServer, type IncomingHttpHeaders } from 'node:http';
 
-export interface Received { headers: IncomingHttpHeaders; body: string }
+export interface Received { headers: IncomingHttpHeaders; body: string; path: string }
 
 export interface Receiver {
   url: string;
@@ -16,7 +16,7 @@ export async function startReceiver(status = 200): Promise<Receiver> {
     req.setEncoding('utf8');
     req.on('data', (c) => (body += c));
     req.on('end', () => {
-      received.push({ headers: req.headers, body });
+      received.push({ headers: req.headers, body, path: req.url ?? '' });
       res.statusCode = status;
       res.end();
     });
