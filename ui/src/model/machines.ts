@@ -355,6 +355,20 @@ export function thisBody(d: ThisDraft, version: string): MachineEdit {
 }
 
 /** A client target's client release, as the Machines view says it (issue #70); null before a probe found it online, or for any other machine. */
+/**
+ * What a client target does with who acts on it (issue #3149 part 4): its own acting person mode, set on the machine
+ * (HOPPER_CLIENT_ACTING_PERSON), and how many allow rules it has. Null until its client says (an older client, not probed).
+ */
+export function actingPersonText(client: MachineSnapshot['client']): string | null {
+  const a = client?.actingPerson;
+  if (!a) return null;
+  if (a.mode === 'off') return 'off: the machine does not check who acts (HOPPER_CLIENT_ACTING_PERSON on the machine)';
+  const rules = a.rules ? `${a.rules} allow rule${a.rules === 1 ? '' : 's'}` : 'it allows every person the hopper signs for';
+  return a.mode === 'log'
+    ? `log: the machine checks and logs who acts, and refuses no call; ${rules}`
+    : `required: the machine refuses a call with no valid acting person, or one its allow rules do not allow; ${rules}`;
+}
+
 export function clientReleaseText(client: MachineSnapshot['client']): string | null {
   if (client?.current === undefined) return null;
   if (!client.release) return 'none: older than releases, add it again: Add machine';

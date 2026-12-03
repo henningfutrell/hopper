@@ -12,6 +12,7 @@ import { REAP_TIMEOUT_MS, SURVEY_TIMEOUT_MS } from '../client/reap.ts';
 import { LEFTOVER_REMOVE_TIMEOUT_MS, LEFTOVERS_TIMEOUT_MS } from '../client/leftovers.ts';
 import { PRUNE_TIMEOUT_MS } from '../client/prune.ts'; import { TRIM_TIMEOUT_MS } from '../client/trim.ts'; import { CACHES_TIMEOUT_MS } from '../client/caches.ts';
 import { infraCredentialsOf } from '../client/infra-credentials.ts';
+import { actingPersonSettingOf, type ActingPersonSetting } from '../client/acting-person.ts';
 import { SIGN_IN_PASTE_MS, SIGN_IN_URL_MS, type SignInRun } from '../client/sign-in.ts';
 import { connect, type ClientHttp2Session } from 'node:http2';
 import type { Duplex } from 'node:stream';
@@ -143,8 +144,8 @@ export function clientLevel(t: ClientTransport, call: { model: string; effort?: 
  * client before issue #323 does not). `jobs`: the jobs running there, which the client stops when cut off from the
  * hopper too long; its answer says the jobs it stopped so (issue #752).
  */
-export async function clientRunningRelease(t: ClientTransport, jobs: readonly string[]): Promise<{ release: string; manifest: boolean; home?: string; disk?: DiskReading; resources?: ResourceReading; infraCredentials?: string[]; vault?: string; door?: string; isolationStops?: IsolationStop[] }> {
-  const { release, loads, home, disk, resources, infraCredentials, vault, door, isolationStops } = await clientCall<{ release?: unknown; loads?: unknown; home?: unknown; disk?: unknown; resources?: unknown; infraCredentials?: unknown; vault?: unknown; door?: unknown; isolationStops?: unknown }>(t, '/release', { jobs }, 15000);
+export async function clientRunningRelease(t: ClientTransport, jobs: readonly string[]): Promise<{ release: string; manifest: boolean; home?: string; disk?: DiskReading; resources?: ResourceReading; infraCredentials?: string[]; vault?: string; door?: string; actingPerson?: ActingPersonSetting; isolationStops?: IsolationStop[] }> {
+  const { release, loads, home, disk, resources, infraCredentials, vault, door, actingPerson, isolationStops } = await clientCall<{ release?: unknown; loads?: unknown; home?: unknown; disk?: unknown; resources?: unknown; infraCredentials?: unknown; vault?: unknown; door?: unknown; actingPerson?: unknown; isolationStops?: unknown }>(t, '/release', { jobs }, 15000);
   if (typeof release !== 'string') throw new ClientError(`client ${t.machine}: no release in its answer`);
   // The disk its home is on (issue #401): a client older than this says none.
   const d = disk as { freeBytes?: unknown; totalBytes?: unknown } | undefined;
@@ -158,8 +159,10 @@ export async function clientRunningRelease(t: ClientTransport, jobs: readonly st
   const helper = typeof vault === 'string' && vault.startsWith('/') && !/[\n\0]/.test(vault) && vault.length <= 4096 ? { vault } : {};
   // Its client door (issue #695): a loopback URL there; a client older than this says none.
   const open = typeof door === 'string' && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(door) ? { door } : {};
+  // Its acting person mode and its count of allow rules (issue #3149 part 4): a client older than this says none.
+  const acting = actingPersonSettingOf(actingPerson);
   const stops = isolationStopsOf(isolationStops);
-  return { release, manifest: loads === 'manifest', ...(at ? { home: at } : {}), ...read, ...(res ? { resources: res } : {}), ...(creds ? { infraCredentials: creds } : {}), ...helper, ...open, ...(stops.length ? { isolationStops: stops } : {}) };
+  return { release, manifest: loads === 'manifest', ...(at ? { home: at } : {}), ...read, ...(res ? { resources: res } : {}), ...(creds ? { infraCredentials: creds } : {}), ...helper, ...open, ...(acting ? { actingPerson: acting } : {}), ...(stops.length ? { isolationStops: stops } : {}) };
 }
 
 /** The isolation stops a client said (issue #752): each a job id, a time and a duration; anything else is dropped. */

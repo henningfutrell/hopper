@@ -11,7 +11,7 @@ import { Panel } from '@/components/panel';
 import { StatusBadge, TEXT } from '@/components/status';
 import { Button } from '@/components/ui/button';
 import { useNow } from '@/hooks/use-now';
-import { clientReleaseText, clientUpdateLine, diskText, herdrText, kindOf, ownedHerdrText, offNetwork, reservedText, templateText, workTreeText, workTreesText, type MachineKind } from '@/model/machines';
+import { actingPersonText, clientReleaseText, clientUpdateLine, diskText, herdrText, kindOf, ownedHerdrText, offNetwork, reservedText, templateText, workTreeText, workTreesText, type MachineKind } from '@/model/machines';
 import { allocFailureBurst, heavyStepLines, machineBadges, nodeText } from '@/model/machine-list';
 import { jobsUseText, resourcesText } from '@/model/machine-history';
 import { cachesText, cleanupLeftoversText, hopperDiskText, jobsDiskText, storageText } from '@/model/hopper-disk';
@@ -97,6 +97,7 @@ export function MachineCard({ m, ctx }: { m: MachineView; ctx: Ctx }) {
         {m.client && <Fact label="connection">client, dialled in</Fact>}
         {templateText(m) && <Fact label="template">{templateText(m)}</Fact>}
         {clientReleaseText(m.client) && <Fact label="client release">{clientReleaseText(m.client)}</Fact>}
+        {actingPersonText(m.client) && <Fact label="acting person">{actingPersonText(m.client)}</Fact>}
         {reservedText(m) && <Fact label="reserved lanes">{reservedText(m)}</Fact>}
         {res && <Fact label="CPU">{res.cpu}</Fact>}
         {res && <Fact label="memory">{res.memory}</Fact>}

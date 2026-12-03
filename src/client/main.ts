@@ -12,7 +12,8 @@
 //   HOPPER_CLIENT_ACTING_PERSON     off (default), log or required: what it does with a /herdr or /turn call whose acting
 //                          person token is missing, not valid or not allowed (acting-person.ts, issue #3149); required refuses it
 //   HOPPER_CLIENT_ACTING_PERSON_ALLOW  comma-separated allow rules: email:<address>, email:*@<domain>, sub:<user id> (the user);
-//                                      actor:<person>, actor:*@<domain> (the person who attached a terminal)
+//                                      actor:<person>, actor:*@<domain>, group:<name> (the person who attached a terminal);
+//                                      realm:<name> (the sign-in realm that person signed in through)
 //   HOPPER_CLIENT_MAX_ISOLATION_MS  cut off from the hopper this long, it stops the jobs the hopper last named there
 //                          (issue #752, isolation.ts; default 30 min, 0: never)
 //   on Windows, the client starts its herdr session's server itself, its panes in Git Bash (herdr-session.ts, issue #2802)
@@ -65,7 +66,7 @@ export function startLinkedClient(o: { dir: string; actingPerson?: ActingPersonS
   const door = startDoor({ url: link.url, ...(o.log ? { log: o.log } : {}) }).then((d) => { open = d; return d; });
   door.catch((e: unknown) => o.log?.(`hopper-client: the client door could not be opened: ${(e as Error).message}`));
   const client = startClient({
-    ...rest, ...gate, vaultHelper: join(dir, HELPER_FILE), door: () => open?.url, token: () => token, isolationFile: join(dir, ISOLATION_FILE),
+    ...rest, ...gate, actingPersonSetting: { mode: who?.mode ?? 'off', rules: who?.allow.length ?? 0 }, vaultHelper: join(dir, HELPER_FILE), door: () => open?.url, token: () => token, isolationFile: join(dir, ISOLATION_FILE),
     dial: dialIn({ url: link.url, user: link.user, key: link.key, token: () => token }),
     windowsLink: createWindowsLinkCheck({ url: link.url }),
   });

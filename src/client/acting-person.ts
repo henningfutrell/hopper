@@ -6,7 +6,8 @@
 // call's HMAC (signature.ts), so nobody on the way can swap the token. What the client does with a call that has no
 // valid token is the machine's own setting, never the hopper's (`HOPPER_CLIENT_ACTING_PERSON`): off (the default), log, or
 // required. A call a person makes through the hopper — a terminal read or input (part 2) — also names that person as
-// the token's actor (`act`, RFC 8693 4.1): `sub` stays the user the machine belongs to. node:crypto only: the client is installed as plain files, with no node_modules (signature.ts).
+// the token's actor (`act`, RFC 8693 4.1): `sub` stays the user the machine belongs to; `act` also names the sign-in
+// realm the person signed in through and their groups there (part 3). node:crypto only: the client is installed as plain files, with no node_modules (signature.ts).
 // Imports nothing of hopper: it is one of the client's files.
 import { createPublicKey, verify, type KeyObject } from 'node:crypto';
 
@@ -20,6 +21,10 @@ export const ISSUER_PREFIX = 'urn:hopper:instance:';
 export const ACTING_PERSON_TTL_S = 60;
 /** Seconds of clock difference between the hopper and the machine a token's times may carry. */
 const CLOCK_TOLERANCE_S = 30;
+/** The most characters the actor's groups take in a token, as JSON: the hopper keeps the first groups that fit. */
+export const ACTOR_GROUPS_MAX_CHARS = 2048;
+/** The longest acting person token the client reads. */
+const TOKEN_MAX_CHARS = 8192;
 /** The calls that carry an acting person token. */
 export const ACTING_PERSON_PATHS: readonly string[] = ['/herdr', '/turn'];
 
@@ -30,15 +35,31 @@ export const actingPersonAudience = (machineKey: string): string => `hopper-clie
 export type ActingPersonMode = 'off' | 'log' | 'required';
 export const ACTING_PERSON_MODES: readonly ActingPersonMode[] = ['off', 'log', 'required'];
 
+/**
+ * The machine's acting person setting as its client says it in `/release` (part 4): its mode and how many allow rules it
+ * has, never the rules themselves. The hopper shows it on the Machines page; it changes nothing on the hopper.
+ */
+export interface ActingPersonSetting { mode: ActingPersonMode; rules: number }
+/** The most allow rules a client's setting may say; a larger count is no setting. */
+const MAX_RULES_SAID = 10_000;
+/** A client's `/release` field read as its setting: a known mode and a whole count; anything else (a client older than part 4) is none. */
+export function actingPersonSettingOf(v: unknown): ActingPersonSetting | undefined {
+  const { mode, rules } = (v ?? {}) as { mode?: unknown; rules?: unknown };
+  if (typeof mode !== 'string' || !(ACTING_PERSON_MODES as readonly string[]).includes(mode)) return undefined;
+  if (typeof rules !== 'number' || !Number.isInteger(rules) || rules < 0 || rules > MAX_RULES_SAID) return undefined;
+  return { mode: mode as ActingPersonMode, rules };
+}
+
 /** A JWK's public half, as a JWK set carries it. */
 export interface PublicJwk { kty: string; crv?: string; x?: string; kid?: string; alg?: string; use?: string }
 
 /**
  * Who acts, as a valid token says: the hopper's user (`sub`), their name and verified email, the issuer, and — for a call a
  * person made, such as a terminal read or input — that person (`act.sub`: their verified email, else their sign-in name)
- * and the way they acted (`act.via`: ui, api or cli).
+ * and the way they acted (`act.via`: ui, api or cli), the sign-in realm they signed in through (`act.realm`) and their
+ * groups there (`act.groups`).
  */
-export interface ActingPerson { iss: string; sub: string; name?: string; email?: string; jti?: string; act?: { sub: string; via?: string } }
+export interface ActingPerson { iss: string; sub: string; name?: string; email?: string; jti?: string; act?: { sub: string; via?: string; realm?: string; groups?: string[] } }
 
 export type TokenCheck = { ok: true; person: ActingPerson } | { ok: false; why: string; unknownKey?: boolean };
 
@@ -62,7 +83,7 @@ function keyOf(jwk: PublicJwk): KeyObject | undefined {
  * trusted to pick another), its issuer, its audience (`audience` exactly), its times, and that it names a subject.
  */
 export function checkActingPersonToken(token: unknown, keys: readonly PublicJwk[], audience: string, nowMs: number): TokenCheck {
-  if (typeof token !== 'string' || token.length > 4096) return { ok: false, why: 'the acting person token is not a JWT' };
+  if (typeof token !== 'string' || token.length > TOKEN_MAX_CHARS) return { ok: false, why: 'the acting person token is not a JWT' };
   const parts = token.split('.');
   if (parts.length !== 3) return { ok: false, why: 'the acting person token is not a JWT' };
   const [h, p, s] = parts as [string, string, string];
@@ -89,8 +110,10 @@ export function checkActingPersonToken(token: unknown, keys: readonly PublicJwk[
     const a = claims.act as Record<string, unknown> | null;
     const sub = typeof a === 'object' && a !== null ? str(a.sub) : undefined;
     if (!sub) return { ok: false, why: 'the acting person token\'s actor (act) names no subject' };
-    const via = str(a!.via);
-    act = { sub, ...(via ? { via } : {}) };
+    const via = str(a!.via), realm = str(a!.realm);
+    const groups = a!.groups;
+    if (groups !== undefined && !(Array.isArray(groups) && groups.every((g) => typeof g === 'string'))) return { ok: false, why: 'the acting person token\'s actor groups (act.groups) are not a list of names' };
+    act = { sub, ...(via ? { via } : {}), ...(realm ? { realm } : {}), ...(groups ? { groups: groups as string[] } : {}) };
   }
   return { ok: true, person: { iss: claims.iss, sub: claims.sub, ...(name ? { name } : {}), ...(email ? { email } : {}), ...(jti ? { jti } : {}), ...(act ? { act } : {}) } };
 }
@@ -98,10 +121,11 @@ export function checkActingPersonToken(token: unknown, keys: readonly PublicJwk[
 /**
  * One allow rule of the machine. User rules judge the user a call acts for: `email:<address>`, `email:*@<domain>` or
  * `sub:<the hopper's user id>`. Actor rules judge the person who acts, in a call that names one: `actor:<person>`
- * (their verified email or sign-in name) or `actor:*@<domain>`.
+ * (their verified email or sign-in name), `actor:*@<domain>` or `group:<name>` (one of their groups). Realm rules,
+ * `realm:<name>`, judge the sign-in realm the actor signed in through.
  */
-export type AllowRule = { kind: 'email' | 'email-domain' | 'sub' | 'actor' | 'actor-domain'; value: string };
-const ACTOR_KINDS: readonly AllowRule['kind'][] = ['actor', 'actor-domain'];
+export type AllowRule = { kind: 'email' | 'email-domain' | 'sub' | 'actor' | 'actor-domain' | 'group' | 'realm'; value: string };
+const ACTOR_KINDS: readonly AllowRule['kind'][] = ['actor', 'actor-domain', 'group'];
 
 /** The allow rules `HOPPER_CLIENT_ACTING_PERSON_ALLOW` names, comma-separated. Throws, saying what a rule must be. */
 export function parseAllowRules(text: string | undefined): AllowRule[] {
@@ -113,21 +137,27 @@ export function parseAllowRules(text: string | undefined): AllowRule[] {
     if (kind === 'email' && /^[^@\s*]+@[^@\s]+$/.test(value)) return { kind: 'email', value: value.toLowerCase() };
     if (kind === 'actor' && /^\*@[^@\s]+$/.test(value)) return { kind: 'actor-domain', value: value.slice(2).toLowerCase() };
     if (kind === 'actor' && value && !value.includes('*')) return { kind: 'actor', value: value.toLowerCase() };
-    throw new Error(`HOPPER_CLIENT_ACTING_PERSON_ALLOW: ${JSON.stringify(r)} is not a rule: write email:<address>, email:*@<domain>, sub:<user id>, actor:<person> or actor:*@<domain>`);
+    if ((kind === 'group' || kind === 'realm') && value) return { kind, value: value.toLowerCase() };
+    throw new Error(`HOPPER_CLIENT_ACTING_PERSON_ALLOW: ${JSON.stringify(r)} is not a rule: write email:<address>, email:*@<domain>, sub:<user id>, actor:<person>, actor:*@<domain>, group:<name> or realm:<name>`);
   });
 }
 
 /**
  * Whether the rules allow the call: its user must match a user rule, when there are any; and its actor, when it names
- * one, must match an actor rule, when there are any. No rules allow every person a valid token names.
+ * one, must match an actor rule, when there are any, and a realm rule, when there are any. No rules allow every person
+ * a valid token names.
  */
 export function allowed(rules: readonly AllowRule[], p: ActingPerson): boolean {
-  const users = rules.filter((r) => !ACTOR_KINDS.includes(r.kind)), actors = rules.filter((r) => ACTOR_KINDS.includes(r.kind));
+  const actors = rules.filter((r) => ACTOR_KINDS.includes(r.kind)), realms = rules.filter((r) => r.kind === 'realm');
+  const users = rules.filter((r) => !ACTOR_KINDS.includes(r.kind) && r.kind !== 'realm');
   const email = p.email?.toLowerCase();
   const user = !users.length || users.some((r) => (r.kind === 'sub' ? r.value === p.sub : r.kind === 'email' ? r.value === email : email?.endsWith(`@${r.value}`) === true));
-  const who = p.act?.sub.toLowerCase();
-  const actor = who === undefined || !actors.length || actors.some((r) => (r.kind === 'actor' ? r.value === who : who.endsWith(`@${r.value}`)));
-  return user && actor;
+  if (!user) return false;
+  if (!p.act) return true;
+  const who = p.act.sub.toLowerCase(), realm = p.act.realm?.toLowerCase();
+  const groups = new Set((p.act.groups ?? []).map((g) => g.toLowerCase()));
+  const actor = !actors.length || actors.some((r) => (r.kind === 'actor' ? r.value === who : r.kind === 'group' ? groups.has(r.value) : who.endsWith(`@${r.value}`)));
+  return actor && (!realms.length || realms.some((r) => r.value === realm));
 }
 
 /** The mode `HOPPER_CLIENT_ACTING_PERSON` names; default off. Throws on any other word. */
@@ -195,8 +225,8 @@ export function createActingPersonGate(o: ActingPersonGateOptions): (path: strin
       return refuse(path, `${userOk && p.act ? p.act.sub : p.email ?? p.sub} is not allowed on this machine (HOPPER_CLIENT_ACTING_PERSON_ALLOW)`);
     }
     const user = `${p.sub}${p.email ? ` <${p.email}>` : ''}${p.name ? ` (${p.name})` : ''}`;
-    const who = p.act ? `${p.act.sub}${p.act.via ? ` via ${p.act.via}` : ''}, for ${user}` : user;
-    once(`acted\n${path}\n${p.iss}\n${p.sub}\n${p.act?.sub ?? ''}\n${p.act?.via ?? ''}`, `hopper-client: acting person ${who} on ${path}, issuer ${p.iss}${p.jti ? `, token ${p.jti}` : ''}`, path === '/turn');
+    const who = p.act ? `${p.act.sub}${p.act.via ? ` via ${p.act.via}` : ''}${p.act.realm ? `, realm ${p.act.realm}` : ''}, for ${user}` : user;
+    once(`acted\n${path}\n${p.iss}\n${p.sub}\n${p.act?.sub ?? ''}\n${p.act?.via ?? ''}\n${p.act?.realm ?? ''}`, `hopper-client: acting person ${who} on ${path}, issuer ${p.iss}${p.jti ? `, token ${p.jti}` : ''}`, path === '/turn');
     return undefined;
   };
 }

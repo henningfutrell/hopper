@@ -39567,3 +39567,71 @@ does not; the actor rules; the gate logs the actor and refuses one not allowed),
 (a real link: a call made for an actor runs and is logged with them, one for an actor not allowed is refused 403, the
 job's own call passes on the user rule), `test/integration/job-terminal.test.ts` (the real daemon: the herdr calls of a
 terminal read and input run as the person who attached; the job's own calls name no one).
+
+### Part 3: the actor's realm and groups (2026-12-03)
+
+Part 2 named the person who attached a terminal, but not how they signed in. The issue asks for allow rules on org and
+groups. The session already holds both: its identity's sign-in realm and the groups the realm gave (`Identity.groups`,
+read with the realm's `groups` claim or attribute).
+
+**Decisions** (taken in this part, none asked):
+- **The realm is the org.** A hopper has no org of its own: the sign-in realm a person signed in through (an OIDC
+  issuer, an LDAP directory, GitHub) is the boundary a machine can name. The token's `act` carries `realm` (the realm's
+  name in the sign-in config) and `groups` (as the realm gave them, in their order). A job's own calls name no actor, so
+  no realm and no groups.
+- **Groups are bounded.** A directory can give hundreds of groups. The hopper keeps the first that fit in 2 KiB of JSON
+  (`ACTOR_GROUPS_MAX_CHARS`), and the client reads a token up to 8 KiB. A group cut off can only make a `group:` rule
+  refuse, never allow.
+- **Two new rules.** `group:<name>` is an actor rule: it passes when the actor's groups hold the name. `realm:<name>` is a
+  class of its own, which must also pass beside the actor rules: `realm:corp-okta, group:ops` lets only ops of that realm
+  attach, never a person of another realm whose group has the same name. Both compare without case.
+- **The log line names the realm**, never the groups: `acting person <actor> via <via>, realm <realm>, for <user> ...`.
+- **The terminal events do not change.** `terminal.opened` and `terminal.typed` keep `person` and `via`; the realm and
+  groups go only into the token (`machineActorOf`, `src/http/ui/sessions.ts`).
+
+**As built.** `src/auth/acting-person.ts` (`MachineActor`, `groupsThatFit`, `act.realm` and `act.groups`),
+`src/http/ui/sessions.ts` (`machineActorOf`), `src/http/ui/job-terminal.ts` and `src/http/ui/machine-terminal.ts` (their
+calls run as `machineActorOf` the session), `src/client/acting-person.ts` (reads them, `group:` and `realm:` rules, the
+log line).
+
+**Left for later parts.** A mapping of the person to a local OS user or work dir; the hopper-side view of each machine's
+mode on the Machines page, and global or per-machine issuer and audience settings; the identity provider's token through
+RFC 8693 token exchange, per issuer; ssh targets: OpenPubkey ssh (`opkssh`) or short-lived ssh certificates from the
+token.
+
+Verification: `test/client/acting-person.test.ts` (the realm and groups in `act`, read by the client; groups cut to the
+budget in their order; `group:` and `realm:` rules, a realm rule that must also pass; the gate refuses a group not
+allowed and logs the realm), `test/integration/job-terminal.test.ts` (the real daemon: the terminal's herdr calls carry
+the session's realm and groups).
+
+### Part 4: each machine's mode on the Machines page (2026-12-03)
+
+The mode is the machine's own setting, so a person on the hopper could not see whether a machine checks who acts. Now
+the client says it, and the machine's card shows it.
+
+**Decisions** (taken in this part, none asked):
+- **The client says it in `/release`**, which the hopper already reads at each probe: `actingPerson`, the mode (`off`,
+  `log` or `required`) and `rules`, how many allow rules the machine has. A client that predates this part says none,
+  and the card shows no line. The hopper keeps it on the machine's `client` (`MachineSnapshot`), as it keeps `vault` and
+  `door`.
+- **A count, not the rules.** The rules name people (email addresses, groups) and stay on the machine. The count tells a
+  person whether the machine allows every person the hopper signs for. A count that is not a whole number from 0 to 10 000,
+  or a mode not known, is no setting (`actingPersonSettingOf`).
+- **It changes nothing on the hopper.** The hopper still signs a token for every call, whatever the machine says: the
+  machine judges each call, and a hopper that reads the mode wrong cannot turn the check off.
+- **The card's line is "acting person"**, beside "client release": `off`, `log` or `required`, what that does, and the
+  count of allow rules or that it allows every person the hopper signs for.
+
+**As built.** `src/client/acting-person.ts` (`ActingPersonSetting`, `actingPersonSettingOf`), `src/client/server.ts`
+(`actingPerson` in the `/release` answer), `src/client/main.ts` (a linked client says its setting, `off` when none is
+set), `src/executors/client.ts` (`clientRunningRelease` reads it), `src/machines/client-release.ts` (kept on the
+machine's `client`), `ui/src/model/machines.ts` (`actingPersonText`), `ui/src/views/machine-card.tsx` (the line).
+
+**Left for later parts.** A mapping of the person to a local OS user or work dir; global or per-machine issuer and
+audience settings, with the identity provider's token through RFC 8693 token exchange, per issuer; ssh targets:
+OpenPubkey ssh (`opkssh`) or short-lived ssh certificates from the token.
+
+Verification: `test/client/acting-person.test.ts` (the setting read: a known mode and a whole count only, never more
+fields), `test/adapters/client-acting-person.test.ts` (a real link: the client says its mode and count, the hopper reads
+them), `test/integration/client-release.test.ts` (the real daemon: a client with no setting shows `off` and no rules on
+its machine), `test/ui/machines.test.ts` (the card's text for each mode).
