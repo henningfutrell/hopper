@@ -23,7 +23,7 @@ describe('the financials settings (issue #3022 part 4)', () => {
       cacheShift: { dropShare: 0.5, minRatio: 0.2, minTokens: 1_000_000 },
       columns: ['jobs', 'tokens', 'costUsd', 'billedUsd', 'share', 'change', 'forecast', 'cacheReadRatio'], decimals: 2,
       seats: { idleValue: 0.5, heavyValue: 2 }, reasoningShift: { riseFactor: 2, minShare: 0.1, minTokens: 100_000 },
-      currency: { code: 'USD', perUsd: 1 },
+      currency: { code: 'USD', perUsd: 1 }, workUnits: [],
     });
     expect(financialsSettingsOf(undefined)).toEqual(DEFAULT_FINANCIALS_SETTINGS);
     expect(financialsSettingsOf({ defaultRange: 'week', forecast: 'trailing_average', trailingDays: 14, decimals: 0 }))

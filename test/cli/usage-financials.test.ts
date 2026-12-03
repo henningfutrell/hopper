@@ -44,10 +44,15 @@ describe('hopper usage financials settings (issue #3022 part 4)', () => {
       .toEqual({ reasoningShift: { riseFactor: 3, minShare: 0.2, minTokens: 5000 } });
     // Part 9: the currency.
     expect(await usageCall(['financials', 'settings', 'set', '--currency', 'EUR', '--currency-rate', '0.92']).body!(async () => ({}))).toEqual({ currency: { code: 'EUR', perUsd: 0.92 } });
+    // Part 11: the work units, the whole list; none clears it.
+    expect(await usageCall(['financials', 'settings', 'set', '--work-units', 'Merged=pull_request_merged; Reports=job_finished:research+proposal']).body!(async () => ({})))
+      .toEqual({ workUnits: [{ name: 'Merged', outcome: 'pull_request_merged', kinds: [] }, { name: 'Reports', outcome: 'job_finished', kinds: ['research', 'proposal'] }] });
+    expect(await usageCall(['financials', 'settings', 'set', '--work-units', 'none']).body!(async () => ({}))).toEqual({ workUnits: [] });
   });
 
   it('refuses a set with nothing to set, or a number that is not one', () => {
     expect(() => usageCall(['financials', 'settings', 'set'])).toThrow(/usage: hopper usage financials settings/);
     expect(() => usageCall(['financials', 'settings', 'set', '--trailing-days', 'many'])).toThrow(/usage: hopper usage financials settings/);
+    expect(() => usageCall(['financials', 'settings', 'set', '--work-units', 'Shipped=release'])).toThrow(/"release" is no outcome/);
   });
 });
