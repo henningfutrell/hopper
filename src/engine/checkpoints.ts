@@ -44,7 +44,7 @@ export interface Checkpoints {
   tokens(jobId: string): Promise<void>;
 }
 
-const machineOf = (c: Pick<EngineContext, 'store'>, job: Job): string =>
+export const machineOf = (c: Pick<EngineContext, 'store'>, job: Job): string =>
   (job.laneId ? c.store.lanes.list().find((l) => l.id === job.laneId)?.machineId : undefined) ?? job.resumeOn ?? job.spec.machineId ?? 'local';
 
 /** The checkpoint taken is the one kept: the same commits, patch and agent session (both gzip, which is deterministic). */

@@ -11,7 +11,7 @@ import { mintLinkKey } from '../../src/client/link.ts';
 // route is off (issue #2849).
 const noSkills = {
   events: { recent: () => [], append: () => undefined }, skillLibrary: { getWorkSkills: () => undefined, versions: () => [] },
-  settings: { getJobEgress: () => ({ route: false }) },
+  settings: { getJobEgress: () => ({ route: false }), getUsageEvents: () => undefined },
 };
 const proxy = createUserGitHubProxy({
   user: { id: 'u1', name: 'u1' } as never, store: noSkills as never, linkPrivateKey: mintLinkKey().privateKey, accounts: { endpoints: () => ({ url: 'https://github.com', apiUrl: 'https://api.github.com' }) } as never,

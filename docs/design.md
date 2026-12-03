@@ -22045,7 +22045,7 @@ what each harness already writes, never from a gateway that calls models for it.
 
 - **The usage event** (`src/domain/usage-events.ts`, pure). One model call: its stable `id` (the harness's request id where
   it gives one), the job, the agent session, the turn, the time, the harness (`claude-code`, `codex`, `cursor-agent`,
-  `opencode`, `omp`), the adapter's source (`log`, `print`), the provider, the model the job asked for (`requestedModel`:
+  `opencode`, `omp`), the adapter's source (`log`, `print`, `otel` for the usage receiver), the provider, the model the job asked for (`requestedModel`:
   model routing's choice, else its payload's) and the model that served it, the input, output, cache-read, cache-write
   (one-hour part too) and reasoning tokens, the duration, the status, the retries, the tool calls, the machine, the
   **last account**, and the estimated cost at list price, unrounded. Counts and identifiers only: `ident` keeps a value only
@@ -22092,12 +22092,41 @@ what each harness already writes, never from a gateway that calls models for it.
 - **The job page's Model calls panel** (part 3, `ui/src/views/job-usage-events.tsx`), beside the Tokens panel: how the job is
   metered (an unmetered job says its use is not known, not zero), the model asked for next to the models that ran (a warning
   when they differ), and one row per call, newest first: time, harness, model, tokens, estimated cost, duration, tool calls.
-- **Left for the next parts.** The local OpenTelemetry receiver (Claude Code's `claude_code.api_request`, codex's
-  `codex.api_request` and `codex.sse_event`), pointed at by each job's own environment and scoped by a job token, with its
-  knobs (port and bind address, sampling, redaction level; a receiver secret in the vault); the cursor-agent adapter (its
-  print answer has no use); codex's and opencode's served model, which only the receiver or their session logs say; adapters
-  as a plugin role; a `user` filter across users for an instance admin; prompt text export, off unless an admin turns it on,
-  and never stored; the optional pass-through proxy, off by default.
+- **The usage receiver** (part 4, `src/http/job-otel.ts`, `src/domain/otel-usage.ts`, `src/engine/usage-receiver.ts`). The
+  session log is read at a checkpoint, every 10 minutes: a runaway job shows late. The receiver takes each model call as it
+  happens, from the harness's own OpenTelemetry export, still with no call to a model and no change to how the harness signs in.
+  - **On per harness, off by default.** `receiver` in the usage event settings: the harnesses whose jobs export to it. Part 4
+    reads Claude Code only, and only for `herdr-claude` jobs: print mode keeps its answer, whose events have other ids, so no
+    call counts twice. Off, the hopper behaves as before: the job gets no URL and the route keeps nothing (403).
+  - **How a job exports.** With it on, a job's start gives it `HOPPER_OTEL_LOGS_URL` (the hopper's URL and
+    `/job/otel/v1/logs`). herdr-claude starts Claude with `--settings` (`src/executors/herdr/usage-receiver.ts`), joined to the
+    yolo settings: telemetry on, logs as OTLP over HTTP with JSON to that URL every 5 seconds, metrics and traces off, and
+    `OTEL_LOG_USER_PROMPTS`, `OTEL_LOG_ASSISTANT_RESPONSES`, `OTEL_LOG_TOOL_DETAILS` and `OTEL_LOG_RAW_API_BODIES` set to `0`,
+    whatever the machine's own settings say. Settings on the command line rank over the machine's user settings, and a
+    repository's settings cannot point the export elsewhere. The header is the job's own **proxy token**: Claude's
+    `otelHeadersHelper` reads it from `HOPPER_TOKEN_FILE` as it sends, so the token is in no variable, no setting and no saga
+    data. An instance whose `args` name a settings file is left alone: its jobs are read from the log as before. The URL is the
+    hopper's own, which a job already reaches outside the egress allowlist, so the receiver needs no port, bind address or
+    secret of its own.
+  - **The route.** `POST /job/otel/v1/logs`, the job's proxy token, only while the job is at work: 401 else; 415 protobuf (the
+    settings ask for JSON); 400 a body that is not JSON. It answers `{}`, or OTLP's `partialSuccess` with the records of a harness
+    it does not read now. It changes no job, question, webhook or setting.
+  - **What it reads.** `otlpUsageCalls` takes `claude_code.api_request` (one call: `request_id`, `model`, the four token kinds and
+    the one-hour cache write, `duration_ms`, `prompt.id` as the turn, `effort`, `speed`, the time) and `claude_code.api_error`
+    (a failed call with no tokens, its `attempt` less one as its retries). Every other record, and every attribute that holds
+    text (`prompt`, `response`, `error`), is passed over; values still go through `ident`. A call with no request id is no
+    event: the session log reads it.
+  - **Once, with the log.** An event's key is its job, session and id. The receiver's id is the provider's request id, which is
+    the session log's id for the same call, and its session Claude's `session.id`, the job's agent session. So whichever reads a
+    call first keeps it, and the other is passed over; a call the receiver kept first takes its tool calls from the log, which
+    counts them. The token ledger is not touched by the receiver: the log stays its rollup, and the events still sum to it.
+  - **Metering** says `sources: ['log', 'otel']` for a herdr-claude job while the receiver is on. Usage alerts read the events,
+    so they see a call within seconds.
+- **Left for the next parts.** Codex's export (`codex.api_request`, `codex.sse_event`, from its `[otel]` config through `-c`,
+  which needs its headers from a helper too), which also gives the model codex served; opencode's served model; the
+  cursor-agent adapter (its print answer has no use); adapters as a plugin role; a `user` filter across users for an instance
+  admin; prompt text export, off unless an admin turns it on, only for the alert checks and never stored; the optional
+  pass-through proxy, off by default.
 
 ## Value metrics (issue #3021 part 4, 2026-12-03)
 
