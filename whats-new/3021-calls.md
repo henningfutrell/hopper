@@ -1,0 +1,1 @@
+- Each model call's cost now counts fast mode, batch work and reasoning at their own prices, and an admin can set those prices and a regional surcharge for each model.

@@ -52,7 +52,7 @@ const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v)
  * failed test run, counted on the model that ran it.
  */
 export function sessionTokenUse(log: string): SessionTokenUse {
-  const byMessage = new Map<string, { model: string; id: string; at?: string; counts: TokenCounts; tools: Set<string>; tier?: string }>();
+  const byMessage = new Map<string, { model: string; id: string; at?: string; counts: TokenCounts; tools: Set<string>; tier?: string; speed?: string }>();
   /** Each test run started, by its tool use id: the model that ran it. */
   const testRuns = new Map<string, string>();
   const failed = new Set<string>();
@@ -86,7 +86,9 @@ export function sessionTokenUse(log: string): SessionTokenUse {
     const at = was?.at ?? (typeof o.timestamp === 'string' ? o.timestamp : undefined);
     const id = typeof o.requestId === 'string' ? o.requestId : typeof m.id === 'string' ? m.id : `message-${byMessage.size}`;
     const tier = typeof u.service_tier === 'string' ? u.service_tier : was?.tier;
-    byMessage.set(key, { model: m.model, id, ...(at ? { at } : {}), counts, tools, ...(tier ? { tier } : {}) });
+    // Its speed (issue #3021 part 5): fast mode is priced apart.
+    const speed = typeof u.speed === 'string' ? u.speed : undefined;
+    byMessage.set(key, { model: m.model, id, ...(at ? { at } : {}), ...(speed ? { speed } : {}), counts, tools, ...(tier ? { tier } : {}) });
   }
   const models = new Map<string, ModelTokenUse>();
   let first: string | undefined, last: string | undefined;
@@ -100,7 +102,7 @@ export function sessionTokenUse(log: string): SessionTokenUse {
     const was = models.get(model);
     if (was && failed.has(id)) was.failedTests = (was.failedTests ?? 0) + 1;
   }
-  const calls = [...byMessage.values()].map(({ model, id, at, counts, tools, tier }) => ({ id, model, ...(at ? { at } : {}), ...counts, ...(tools.size ? { toolCalls: tools.size } : {}), ...(tier ? { serviceTier: tier } : {}) }));
+  const calls = [...byMessage.values()].map(({ model, id, at, speed, counts, tools, tier }) => ({ id, model, ...(at ? { at } : {}), ...(speed ? { speed } : {}), ...counts, ...(tools.size ? { toolCalls: tools.size } : {}), ...(tier ? { serviceTier: tier } : {}) }));
   return { models: [...models.values()].sort((a, b) => a.model.localeCompare(b.model)), ...(first ? { first } : {}), ...(last ? { last } : {}), calls };
 }
 

@@ -48,13 +48,13 @@ describe('opencode usage', () => {
     { type: 'step_finish', timestamp: 1796251005080, sessionID: s, part: { id: 'prt_4', sessionID: s, messageID: 'msg_2', type: 'step-finish', reason: 'stop', cost: 0, tokens: { input: 3, output: 4, reasoning: 2, cache: { read: 50, write: 6 } } } },
   );
 
-  it('reads each step as one call, its provider from the model the job asked for', () => {
+  it('reads each step as one call, its provider from the model the job asked for, its reasoning counted in its output', () => {
     const got = opencodeUsage(out, { ...AT, model: 'anthropic/claude-sonnet-4-5' });
     expect(got?.session).toBe(s);
-    expect(got?.use.models).toEqual([{ model: 'claude-sonnet-4-5', turns: 2, input: 13, output: 14, cacheRead: 50, cacheWrite: 6 }]);
+    expect(got?.use.models).toEqual([{ model: 'claude-sonnet-4-5', turns: 2, input: 13, output: 16, cacheRead: 50, cacheWrite: 6 }]);
     expect(got?.use.calls).toEqual([
       { id: 'prt_2', turn: 'msg_1', at: new Date(1796251005058).toISOString(), model: 'claude-sonnet-4-5', provider: 'anthropic', input: 10, output: 10, cacheRead: 0, cacheWrite: 0, toolCalls: 1, status: 'ok' },
-      { id: 'prt_4', turn: 'msg_2', at: new Date(1796251005080).toISOString(), model: 'claude-sonnet-4-5', provider: 'anthropic', input: 3, output: 4, cacheRead: 50, cacheWrite: 6, reasoning: 2, status: 'ok' },
+      { id: 'prt_4', turn: 'msg_2', at: new Date(1796251005080).toISOString(), model: 'claude-sonnet-4-5', provider: 'anthropic', input: 3, output: 6, cacheRead: 50, cacheWrite: 6, reasoning: 2, status: 'ok' },
     ]);
   });
 
