@@ -1,9 +1,9 @@
 // The "would have fired" preview (issue #3023, part 5): rules replayed over usage numbers with the functions the live rules
 // run. A spike rule at each whole minute against its baseline; a runaway rule at each model call of a job in its scope;
-// one cause alerts once, the cool-down and the daily cap hold; a budget rule is not previewed. Pure.
+// one cause alerts once, the cool-down and the daily cap hold; a reconciliation or content rule is not previewed. Pure.
 import { describe, expect, it } from 'vitest';
-import { minuteOf, notPreviewed, previewedPrompt, previewPrompt, previewRunaway, previewSpike, PREVIEW_ALERTS_MAX, PREVIEWED_PROMPT_CHECKS } from '../../src/domain/usage-alert-preview.ts';
-import type { PromptAlertRule } from '../../src/domain/usage-alert-prompt.ts';
+import { minuteOf, notPreviewed, previewedPrompt, previewPrompt, previewRunaway, previewSpike, PREVIEW_ALERTS_MAX } from '../../src/domain/usage-alert-preview.ts';
+import type { PromptAlertRule, Tier } from '../../src/domain/usage-alert-prompt.ts';
 import type { RunawayAlertRule } from '../../src/domain/usage-alert-runaway.ts';
 import type { SpikeAlertRule, SpikeTotals } from '../../src/domain/usage-alert-spike.ts';
 import { DEFAULT_USAGE_ALERTS } from '../../src/domain/usage-alerts.ts';
@@ -29,7 +29,7 @@ function minutes(pairs: [number, number][]): Map<number, SpikeTotals> {
 }
 
 const call = (jobId: string, ago: number, n = 0, counts: Partial<Pick<ReplayCall, 'input' | 'output' | 'cacheRead' | 'cacheWrite' | 'promptHash'>> = {}): ReplayCall =>
-  ({ jobId, id: `${jobId}-${ago}-${n}`, at: iso(ago), tokens: 10, costUsd: 0.01, retries: 0, input: 5, output: 5, cacheRead: 0, cacheWrite: 0, ...counts });
+  ({ jobId, id: `${jobId}-${ago}-${n}`, at: iso(ago), model: 'claude-opus-5-5', tokens: 10, costUsd: 0.01, retries: 0, input: 5, output: 5, cacheRead: 0, cacheWrite: 0, ...counts });
 
 describe('previewSpike (issue #3023, part 5)', () => {
   // The baseline: 1,000 tokens in the hour before 10:00 on each of the 3 days before.
@@ -106,22 +106,12 @@ describe('previewRunaway (issue #3023, part 5)', () => {
 });
 
 describe('notPreviewed (issue #3023, part 5)', () => {
-  it('says why a budget rule is not previewed', () => {
-    const budget = DEFAULT_USAGE_ALERTS.rules.find((r) => r.kind === 'budget')!;
-    expect(notPreviewed(budget)).toMatchObject({ rule: 'budget', kind: 'budget', previewed: false, raised: 0, alerts: [] });
-    expect(notPreviewed(budget).why).toMatch(/not previewed/);
-  });
-
-  it('says why a drift rule is not previewed (part 6)', () => {
-    const drift = DEFAULT_USAGE_ALERTS.rules.find((r) => r.kind === 'drift')!;
-    expect(notPreviewed(drift)).toMatchObject({ rule: 'drift-policy', kind: 'drift', previewed: false, raised: 0, alerts: [] });
-    expect(notPreviewed(drift).why).toBe('A drift rule is not previewed yet: it reads the routing policy and the price book as they are now, not as they were on the days before.');
-  });
-
-  it('says why a spike rule per job is not previewed (part 22)', () => {
-    const perJob = DEFAULT_USAGE_ALERTS.rules.find((r) => r.id === 'spike-job-tokens')!;
-    expect(notPreviewed(perJob)).toMatchObject({ rule: 'spike-job-tokens', kind: 'spike', previewed: false, raised: 0, alerts: [] });
-    expect(notPreviewed(perJob).why).toBe('A spike rule per job is not previewed yet: it reads the calls on the days before each window, not only the calls of the range.');
+  it('says why a reconciliation or a content rule is not previewed', () => {
+    const reconcile = DEFAULT_USAGE_ALERTS.rules.find((r) => r.kind === 'reconcile')!;
+    expect(notPreviewed(reconcile)).toMatchObject({ rule: 'reconcile-cost', kind: 'reconcile', previewed: false, raised: 0, alerts: [] });
+    expect(notPreviewed(reconcile).why).toMatch(/Analytics API/);
+    const content = DEFAULT_USAGE_ALERTS.rules.find((r) => r.kind === 'content')!;
+    expect(notPreviewed(content).why).toMatch(/no prompt text/);
   });
 });
 
@@ -177,38 +167,30 @@ describe('previewPrompt (issue #3023, part 12)', () => {
   });
 });
 
-describe('the preview of a reasoning rule (issue #3023, part 16)', () => {
-  it('is not previewed yet, with its reason', () => {
-    const r = notPreviewed({ id: 'prompt-reasoning', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'reasoning', windowMinutes: 60, baselineDays: 14, limit: 20, minimum: 50_000, cooldownMinutes: 60, dailyCap: 20 });
-    expect(r).toMatchObject({ rule: 'prompt-reasoning', previewed: false, raised: 0 });
-    expect(r.why).toMatch(/reasoning rule is not previewed/);
-  });
-});
+describe('the preview of a model above the tier rule (issue #3023, parts 19 and 29)', () => {
+  const TIER: PromptAlertRule = { id: 'prompt-tier', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'tier', windowMinutes: 10, limit: 1.5, minimum: 10, cooldownMinutes: 0, dailyCap: 20 };
+  const ran = (jobId: string, ago: number, model: string): ReplayCall => ({ ...call(jobId, ago), id: `${jobId}-${ago}-${model}`, model });
+  const prices: Record<string, number> = { 'claude-sonnet-5-5': 3, 'claude-opus-5-5': 6, 'claude-haiku-5-5': 1 };
+  const on = (): boolean => true;
+  const cheap = (jobId: string, window: readonly { model?: string }[]): Tier | undefined =>
+    jobId === 'j1' && window.length > 0 ? { model: 'sonnet', input: 3, priceOf: (m) => prices[m] } : undefined;
 
-describe('the preview of a size rule (issue #3023, part 17)', () => {
-  it('is not previewed yet, with its reason', () => {
-    const r = notPreviewed({ id: 'prompt-size', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'size', windowMinutes: 60, baselineDays: 14, limit: 4, minimum: 400_000, cooldownMinutes: 60, dailyCap: 20 });
-    expect(r).toMatchObject({ rule: 'prompt-size', previewed: false, raised: 0 });
-    expect(r.why).toMatch(/size rule is not previewed/);
-  });
-});
-
-describe('the preview of a new model or harness rule (issue #3023, part 18)', () => {
-  it('is not previewed yet, with its reason', () => {
-    const r = notPreviewed({ id: 'prompt-new', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'new', windowMinutes: 60, baselineDays: 14, limit: 20, minimum: 10_000, cooldownMinutes: 60, dailyCap: 20 });
-    expect(r).toMatchObject({ rule: 'prompt-new', previewed: false, raised: 0 });
-    expect(r.why).toMatch(/new model or harness rule is not previewed/);
-  });
-});
-
-describe('the preview of a model above the tier rule (issue #3023, part 19)', () => {
-  it('is not previewed yet, with its reason', () => {
-    const r = notPreviewed({ id: 'prompt-tier', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'tier', windowMinutes: 60, limit: 1.5, minimum: 100_000, cooldownMinutes: 60, dailyCap: 20 });
-    expect(r).toMatchObject({ rule: 'prompt-tier', previewed: false, raised: 0 });
-    expect(r.why).toMatch(/model above the tier rule is not previewed/);
+  it('is previewed (part 29)', () => {
+    expect(previewedPrompt(TIER)).toBe(true);
   });
 
-  it('previews only the bloat, growth and repeat checks of a rogue prompt rule (repeat: part 23)', () => {
-    expect(PREVIEWED_PROMPT_CHECKS).toEqual(['bloat', 'growth', 'repeat']);
+  it('replays the tier check at each model call with the job\'s tier: one alert per model, cleared when the window no longer holds it', () => {
+    const calls = [ran('j1', 50, 'claude-sonnet-5-5'), ran('j1', 49, 'claude-opus-5-5'), ran('j1', 48, 'claude-haiku-5-5'), ran('j1', 30, 'claude-sonnet-5-5'), ran('j2', 50, 'claude-opus-5-5')];
+    const p = previewPrompt(TIER, calls, () => undefined, on, range(60), cheap);
+    expect(p).toMatchObject({ rule: 'prompt-tier', kind: 'prompt', previewed: true, raised: 1 });
+    expect(p.alerts[0]).toMatchObject({ jobId: 'j1', raisedAt: iso(49), used: 2, unit: 'ratio', clearedAt: iso(30), cleared: 'under' });
+    expect(p.alerts[0]!.text).toBe('The job is routed to the cheap model sonnet, and ran model claude-opus-5-5 for 10 tokens in 10 minutes: 2 times its price per input token.');
   });
+
+  it('raises nothing for a job with no tier, or whose routing policy turns rogue prompt rules off', () => {
+    const calls = [ran('j1', 50, 'claude-opus-5-5'), ran('j2', 50, 'claude-opus-5-5')];
+    expect(previewPrompt(TIER, calls, () => undefined, (id) => id === 'j2', range(60), cheap).raised).toBe(0);
+    expect(previewPrompt(TIER, calls, () => undefined, on, range(60)).raised).toBe(0);
+  });
+
 });

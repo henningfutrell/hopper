@@ -2,6 +2,7 @@
 // live rule does on the same events — the spike pass run at each whole minute, the runaway rule at a checkpoint after
 // each model call, the rogue prompt rules (part 12) likewise. POST /ui/api/usage-alerts/preview checks the rules as a save does, and keeps, raises and sends nothing.
 import { afterEach, describe, expect, it } from 'vitest';
+import { DEFAULT_MODEL_ROUTING } from '../../src/domain/model-routing.ts';
 import type { UsageAlertPreview } from '../../src/domain/usage-alert-preview.ts';
 import type { UsageAlert, UsageAlertRule } from '../../src/domain/usage-alerts.ts';
 import type { UsageEvent } from '../../src/domain/usage-events.ts';
@@ -129,6 +130,76 @@ describe('the "would have fired" preview (issue #3023, part 5)', () => {
     }
   });
 
+  it('matches the drift rules run at a checkpoint after each model call, with the routing policy as it is now (part 28)', async () => {
+    const a = await boot();
+    const token = await a.login();
+    const policy = { id: 'policy', kind: 'drift', on: true, severity: 'warning', scope: { kind: 'all' }, check: 'policy', windowMinutes: 10, cooldownMinutes: 0, dailyCap: 20 } as UsageAlertRule;
+    const unpriced = { ...policy, id: 'unpriced', check: 'unpriced' } as UsageAlertRule;
+    const served = { ...policy, id: 'served', check: 'served' } as UsageAlertRule;
+    expect((await a.ui('/ui/api/usage-alerts/rules', { rules: [policy, unpriced, served] }, { token })).status).toBe(200);
+    expect((await a.ui('/ui/api/routing-policy/user', { rules: [{ name: 'sonnet-only', layer: 'user', guard: { models: ['sonnet', 'claude-sonnet-*'] } }] }, { token })).status).toBe(200);
+    const one = await a.pull({ op: 'echo' }, { repo: 'owner/a' });
+    const two = await a.pull({ op: 'echo' }, { repo: 'owner/b' });
+    const { store } = a.user();
+    const calls = [[one.id, 50, 'claude-sonnet-5-5', 'sonnet'], [one.id, 49, 'claude-opus-5-5', 'sonnet'], [two.id, 48, 'claude-mystery-9', undefined], [one.id, 30, 'claude-sonnet-5-5', undefined], [two.id, 20, 'claude-sonnet-5-5', undefined]] as const;
+    for (const [jobId, minutes, model, requestedModel] of calls) {
+      store.usageEvents.add([{ ...event(jobId, ago(minutes), 10), model, ...(requestedModel ? { requestedModel } : {}) }]);
+      alertUsage({ store, clock: { now: () => new Date(ago(minutes)) } }, jobId, () => false);
+    }
+
+    const live = store.usageAlerts.list({ state: 'all', now: ago(0) });
+    const p = previewUsageAlerts(store, [policy, unpriced, served], { from: ago(60), to: ago(0) });
+    for (const [i, rule] of ['policy', 'unpriced', 'served'].entries()) {
+      const own = kept(live.filter((x) => x.rule === rule));
+      expect(own.length).toBeGreaterThan(0);
+      expect(p.rules[i]).toMatchObject({ rule, kind: 'drift', previewed: true, raised: own.length });
+      expect(previewed(p, i)).toEqual(own);
+    }
+  });
+
+  it('matches the tier rule run at a checkpoint after each model call, with each job\'s model route (part 29)', async () => {
+    const db = tempDbPath();
+    cleanups.push(db.cleanup);
+    const a = await startTestApp({ dbPath: db.dbPath });
+    apps.push(a);
+    const tier = { id: 'tier', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'tier', windowMinutes: 10, limit: 1.5, minimum: 10, cooldownMinutes: 0, dailyCap: 20 } as UsageAlertRule;
+    const { store } = a.user();
+    store.settings.setUsageAlerts({ rules: [tier] });
+    store.settings.setModelRouting({ ...DEFAULT_MODEL_ROUTING, on: true, executors: ['scripted'], strong: { model: 'opus', jobTokens: 0, jobCostUsd: 0 } });
+    const cheap = await a.pull({ op: 'echo' }, { title: 'Fix a typo', body: 'One word is wrong.', repo: 'owner/a' });
+    expect(cheap.spec.modelRoute).toMatchObject({ choice: 'cheap', model: 'sonnet' });
+    const long = Array.from({ length: 12 }, (_, i) => `- [ ] step ${i}: change the module and its tests`).join('\n');
+    const other = await a.pull({ op: 'echo' }, { title: 'Split the store', body: long, repo: 'owner/b' });
+    expect(other.spec.modelRoute).toMatchObject({ choice: 'strong' });
+    // The cheap job runs opus twice, each time beside a sonnet call that gives the tier its price; the strong job's opus raises nothing.
+    const calls = [[cheap.id, 50, 'claude-sonnet-5-5'], [cheap.id, 49, 'claude-opus-5-5'], [other.id, 48, 'claude-opus-5-5'], [cheap.id, 30, 'claude-sonnet-5-5'], [cheap.id, 21, 'claude-sonnet-5-5'], [cheap.id, 20, 'claude-opus-5-5']] as const;
+    for (const [jobId, minutes, model] of calls) {
+      store.usageEvents.add([{ ...event(jobId, ago(minutes), 10), model }]);
+      alertUsage({ store, clock: { now: () => new Date(ago(minutes)) } }, jobId, () => false);
+    }
+
+    const live = kept(store.usageAlerts.list({ state: 'all', now: ago(0) }));
+    expect(live.length).toBe(2);
+    const p = previewUsageAlerts(store, [tier], { from: ago(60), to: ago(0) });
+    expect(p.rules[0]).toMatchObject({ rule: 'tier', kind: 'prompt', previewed: true, raised: 2 });
+    expect(previewed(p)).toEqual(live);
+  });
+
+  it('previews a drift rule at POST /ui/api/usage-alerts/preview with the org\'s routing policy (part 28)', async () => {
+    const a = await boot();
+    const token = await a.login();
+    expect((await a.ui('/ui/api/routing-policy/org', { rules: [{ name: 'sonnet-only', layer: 'org', guard: { models: ['sonnet', 'claude-sonnet-*'] } }] }, { token })).status).toBe(200);
+    const job = await a.pull({ op: 'echo' });
+    const { store } = a.user();
+    store.usageEvents.add([{ ...event(job.id, new Date(Date.now() - 10 * 60_000).toISOString(), 10), model: 'claude-opus-5-5' }]);
+    const policy = { id: 'policy', kind: 'drift', on: true, severity: 'warning', scope: { kind: 'all' }, check: 'policy', windowMinutes: 60, cooldownMinutes: 0, dailyCap: 20 };
+    const r = await a.ui('/ui/api/usage-alerts/preview', { rules: [policy], days: 1 }, { token });
+    expect(r.status).toBe(200);
+    expect((r.body as UsageAlertPreview).rules[0]).toMatchObject({ rule: 'policy', previewed: true, raised: 1 });
+    expect((r.body as UsageAlertPreview).rules[0]!.alerts[0]).toMatchObject({ jobId: job.id, text: 'The job ran model claude-opus-5-5, which its routing policy does not allow: 1 model call in 60 minutes.' });
+    expect(store.usageAlerts.list({ state: 'all', now: new Date().toISOString() })).toEqual([]);
+  });
+
   it('answers at POST /ui/api/usage-alerts/preview, checks the rules, and keeps, raises and sends nothing', async () => {
     const a = await boot();
     const token = await a.login();
@@ -140,7 +211,7 @@ describe('the "would have fired" preview (issue #3023, part 5)', () => {
     expect(r.status).toBe(200);
     const p = r.body as UsageAlertPreview;
     expect(Date.parse(p.to) - Date.parse(p.from)).toBe(DAY * 60_000);
-    expect(p).toMatchObject({ truncated: false, rules: [{ rule: 'loop', previewed: true, raised: 1 }, { rule: 'budget', previewed: false, raised: 0 }] });
+    expect(p).toMatchObject({ truncated: false, rules: [{ rule: 'loop', previewed: true, raised: 1 }, { rule: 'budget', previewed: true, raised: 0 }] });
     expect(p.rules[0]!.alerts[0]).toMatchObject({ jobId: job.id, used: 3, unit: 'calls' });
     expect(store.usageAlerts.list({ state: 'all', now: new Date().toISOString() })).toEqual([]);
     expect(await a.events('types=usage_alert.raised')).toEqual([]);

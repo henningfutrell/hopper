@@ -179,9 +179,10 @@ export function createUsageEventRepository(c: StoreContext): UsageEventRepositor
     },
     replayCalls(since, until, limit) {
       const at = 'COALESCE(at, read_at)';
-      return c.db.all(`SELECT job_id, id, ${at} AS at, input + output + cache_read + cache_write AS tokens, COALESCE(cost_usd, 0) AS cost, retries,
-        input, output, cache_read, cache_write, tool_hash, prompt_hash FROM usage_events WHERE ${at} >= ? AND ${at} <= ? ORDER BY job_id, ${at}, id LIMIT ?`, since, until, limit)
-        .map((r) => ({ jobId: String(r.job_id), id: String(r.id), at: String(r.at), tokens: Number(r.tokens), costUsd: Number(r.cost), retries: Number(r.retries),
+      return c.db.all(`SELECT job_id, id, ${at} AS at, input + output + cache_read + cache_write AS tokens, COALESCE(cost_usd, 0) AS cost, retries, model, requested_model,
+        harness, reasoning, input, output, cache_read, cache_write, tool_hash, prompt_hash FROM usage_events WHERE ${at} >= ? AND ${at} <= ? ORDER BY job_id, ${at}, id LIMIT ?`, since, until, limit)
+        .map((r) => ({ jobId: String(r.job_id), id: String(r.id), at: String(r.at), tokens: Number(r.tokens), costUsd: Number(r.cost), retries: Number(r.retries), model: String(r.model), ...opt('requestedModel', r.requested_model),
+          harness: String(r.harness), reasoning: Number(r.reasoning),
           input: Number(r.input), output: Number(r.output), cacheRead: Number(r.cache_read), cacheWrite: Number(r.cache_write), ...opt('toolHash', r.tool_hash), ...opt('promptHash', r.prompt_hash) }));
     },
   };

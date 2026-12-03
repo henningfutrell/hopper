@@ -43,6 +43,9 @@ export interface DriftInput {
   priced: (model: string, at: string) => boolean;
 }
 
+/** What a drift rule tests a job's models with: the routing policy's test and the price book's. */
+export type DriftTests = Pick<DriftInput, 'allowed' | 'priced'>;
+
 const isDefault = (model: string): boolean => model.endsWith(':default');
 
 /** Whether a call drifts by the check. */

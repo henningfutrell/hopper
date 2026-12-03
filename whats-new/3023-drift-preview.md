@@ -1,0 +1,1 @@
+- Preview in Settings, under Usage alerts, now also shows how many alerts each model rule would have raised in the last 30 days: a model the routing policy does not allow, a model with no price, or a model other than the one the job asked for.

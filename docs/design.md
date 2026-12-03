@@ -38762,8 +38762,8 @@ minutes is a sum of minutes), from its earliest baseline window, and prefix sums
 **runaway rule** is replayed at each time a job of its scope made a model call: the window that ends at that call, read
 as the checkpoint reads it (the newest 500 calls at or after its start). This is the rule as it runs when each call comes
 in on its own; with calls read at checkpoints, the live rule looks only at a checkpoint's last call, so it raises the
-same alerts or fewer. The runaway rules read at most 200,000 calls (`truncated`). A **budget rule** is not previewed: its
-caps and each job's budget start are read at checkpoints, and the events do not hold them. The answer, per rule: how many
+same alerts or fewer. The runaway rules read at most 200,000 calls (`truncated`). A **budget rule** is previewed since
+part 32, with the caps as they are now (below). The answer, per rule: how many
 alerts it would have raised, and the newest 100, each with when it would have cleared. Settings → Usage alerts has
 **Preview** beside Save: it sends the list being edited, saved or not, and shows each rule's count and its newest three
 alerts. `hopper usage alerts rules preview <file> [--days <n>]` calls it too.
@@ -38789,8 +38789,8 @@ One alert per model and job: subject `job:<id>`, base `rule|check|job:<id>`, key
 `cap` 1, `used` the window's calls of the model, `unit` `calls`, with `check` and `model` on the alert and its event. It
 clears `under` when the window holds no call of that model. Defaults: `drift-policy` (`warning`), `drift-unpriced` and
 `drift-served` (`info`), each over 60 minutes, notify only. A stored record keeps its own list: an admin adds them. A
-drift rule reads the events only while one is on or one of its alerts is open for the job, and it is not previewed yet:
-it reads the routing policy and the price book as they are now, not as they were on the days before. The reconciliation
+drift rule reads the events only while one is on or one of its alerts is open for the job. Part 28 previews it, with the
+routing policy as it is now (no earlier policy is kept) and the price book on the day of each call. The reconciliation
 of the cost with the Analytics API (#2966) is left for a later part.
 
 **Part 7: the rogue prompt rule, metadata checks** (2026-12-02, `src/domain/usage-alert-prompt.ts`). A rule of `kind`
@@ -39098,9 +39098,88 @@ passed over; the `otel.log_user_prompt` override on only when told to) and `test
 (against the real daemon with the receiver on for codex: a codex prompt with a secret raises one alert with its hash, and
 no row the hopper keeps holds the text; with every content check off, no alert and no text kept).
 
+**Part 28: the preview of the drift rules** (2026-12-03, `src/domain/usage-alert-preview.ts` `previewDrift`,
+`src/engine/usage-alert-preview.ts`). The "would have fired" preview now replays a drift rule as it replays a runaway rule:
+at each model call of a job of its scope, the window that ends at that call, its models tested by `driftCrossings`, then the
+plan with the cool-down and the daily cap. The replayed calls now carry their `model` and `requestedModel` (model names
+only, never a prompt's text). A job's models are tested as the live rule tests them (`driftTestsOf`,
+`src/engine/usage-alerts.ts`, which the live drift pass uses too): `policy` with the job's routing policy as it is now, the
+org's and the user's — the hopper keeps no earlier policy, so a policy changed in the range is replayed as it is now —;
+`unpriced` with the price book on the day of each call; `served` from the call alone. A job that is gone is not tested.
+`POST /ui/api/usage-alerts/preview` reads the org's routing policy through the engine (`checkpoints.preview`).
+**Verification:** `test/domain/usage-alert-preview-drift.test.ts` (one alert per model at the call that first ran it,
+cleared when the window no longer holds it; each job its own policy; a model that serves an allowed requested model no
+miss; a price on the day of each call, never the agent's own default; a served alert; a repository rule's jobs only, and the
+calls before the range read for the first windows) and `test/integration/usage-alert-preview.test.ts` (over the real
+database the preview of the three checks matches the live drift rules run at a checkpoint after each model call, with the
+user's routing policy; the route previews a drift rule with the org's routing policy, and keeps no alert).
+
+**Part 29: the preview of the tier rule** (2026-12-03, `src/domain/usage-alert-preview.ts` `previewPrompt`,
+`src/engine/usage-alert-preview.ts`). The "would have fired" preview now replays the rogue prompt rule's `tier` check
+(`PREVIEWED_PROMPT_CHECKS`), as it replays its other window checks: at each model call of a job of its scope, the window that
+ends at that call, then the plan with the cool-down and the daily cap. The job's tier comes from `tierOf`, as in the live
+rule: the model route kept on the job when it was made, so it is the route the job ran with, and the price book on the day
+of each call (`tierPricingOf`, read once per preview). A job that is gone, or whose routing policy turns rogue prompt rules
+off, raises nothing, as in the live rule.
+**Verification:** `test/domain/usage-alert-preview.test.ts` (a tier rule previewed; one alert per model above the job's
+tier at the call that first ran it, cleared when the window no longer holds it; a job with no tier, or whose routing policy
+turns the rules off, none) and `test/integration/usage-alert-preview.test.ts` (over the real database the preview of a tier
+rule matches the live rule run at a checkpoint after each model call, for a job routed to the cheap model and one routed to
+the strong model).
+
+**Part 30: the preview of the baseline prompt checks** (2026-12-03, `src/domain/usage-alert-preview-baseline.ts`
+`promptBaselinesOf`, `src/domain/usage-alert-preview.ts` `previewPrompt`, `src/engine/usage-alert-preview.ts`). The "would
+have fired" preview now replays every check of the rogue prompt rule: also `reasoning`, `size` and `new`, which read a
+baseline. The engine reads the model calls from the rule's window and its `baselineDays` before the range's first window
+(`ReplayCall` gained `harness` and `reasoning`). At each step the baseline is the calls in [the window's start less
+`baselineDays`, the window's start), of the jobs of the job's repository, every job's when it has none, as the live rule
+reads them from the store (`engine/usage-alert-reasoning.ts`). The steps come in time order, so each repository's range only
+moves forward: a call goes in when the range reaches it and out when it passes it. `size` keeps the contexts in order for
+the median (`medianOf`, as `percentile_cont(0.5)`), `reasoning` a count per model, `new` the models and harnesses seen. A
+job whose routing policy turns rogue prompt rules off reads no baseline and raises nothing, as in the live rule.
+**Verification:** `test/domain/usage-alert-preview-baseline.test.ts` (the median; the baseline's range and repository; an
+empty window reads nothing; a reasoning alert per model, a size alert with 20 baseline calls at least and none with 19, a
+new harness and model alert in the repository's baseline only, each cleared when the window no longer holds it; every check
+previewed) and `test/integration/usage-alert-preview-baseline.test.ts` (over the real database the preview of the three
+checks matches the live rules run at a checkpoint after each model call).
+
+**Part 31: the preview of the spike rule per job** (2026-12-03, `src/domain/usage-alert-preview-baseline.ts`
+`minuteBaselinesOf`, `src/domain/usage-alert-preview.ts` `previewJobSpike`, `src/engine/usage-alert-preview.ts`). The
+"would have fired" preview now replays a spike rule per job too, at each model call of a job of its scope, as the live rule
+runs at the job's checkpoints: the job's rate a minute in the window that ends at the call (`jobRateOf`), against the usual
+minute (`jobSpikeCrossings`). The engine reads the model calls from the rule's window and its `baselineDays` before the
+range's first window. At each step the usual minute is taken from the calls in [the window's start less `baselineDays`, the
+window's start), of the jobs of the job's repository, every job's when it has none, as the store's `minuteBaseline` takes
+it: a sum per job and minute, then the median of those sums (`medianOf`, as `percentile_cont(0.5)`). The steps come in time
+order, so each repository's range only moves forward; a minute whose calls the range passed in part keeps the sum of the
+rest. **Verification:** `test/domain/usage-alert-preview-job-spike.test.ts` (the median of the minutes of the repository's
+jobs, every job's with no repository; a minute left in part; the median cost; one alert raised at the call whose rate
+crosses and cleared when it goes back; a repository rule's repository only) and
+`test/integration/usage-alert-preview-job-spike.test.ts` (over the real database the preview of a tokens rule and a cost
+rule of a repository matches the live rule run at a checkpoint after each model call).
+
+**Part 32: the preview of the budget rule** (2026-12-03, `src/domain/usage-alert-preview-budget.ts` `previewBudget`,
+`src/engine/usage-alert-preview.ts`). The "would have fired" preview now replays a budget rule too, at each time a job made
+a model call in the range, as at a checkpoint of that job: `budgetCrossings` and the plan of the live rule. No earlier caps
+are kept, so the replay uses the caps as they are now: the user's token budget and each job's own caps (`capsOf`), as a
+drift rule's replay uses the routing policy as it is now. The spend comes from the usage events, each call counted on its
+own UTC day and month: the job's from its first call, with one sum of what it spent before the calls read; the day's and
+each repository's day; and, only while a month cap is on (as the live rule reads the month), the month's, each
+repository's month and each project's month. The engine reads the calls from the start of the range's first UTC day, or
+month with a month cap on. Two things are not replayed: a person's go-on past a job's budget (the job keeps only the spend
+it counts from, not when), and an account day budget (it is read from a usage source's state now). The live rule counts a
+session on the day of its last message; the replay counts each call on its own day, so a session across a UTC midnight
+can differ. **Verification:** `test/domain/usage-alert-preview-budget.test.ts` (a job budget alert at each share, the higher
+in place of the lower; the spend before the calls read; the day and each repository's day, again from zero on the next
+day; the month, a repository's month and a project's month only with a month cap on; the cost to the cent and a repository
+rule's repository only; a job gone has no job budget, and calls before the range count but raise nothing) and
+`test/integration/usage-alert-preview-budget.test.ts` (over the real database, across a UTC midnight, the preview of an
+all rule and of a repository rule matches the live rule run at a checkpoint after each model call, for the job, day,
+repository day and month budgets).
+
 **Left for later parts** (issue #3023): per-project monthly budgets (none exist yet: the month budgets are the user's and each repository's); a
 tool hash and a prompt hash from the adapters other than the Claude Code session log (the usage receiver's, for an alert
-within a minute); the preview of a budget rule, a drift rule, a reasoning rule, a size rule, a new rule, a tier rule and a spike rule per job; a form editor for the rules.
+within a minute); a form editor for the rules.
 
 **Verification:** `test/domain/usage-alert-policy.test.ts`, `test/integration/usage-alert-policy.test.ts` and `test/integration/usage-alert-policy-content.test.ts` (part 25: no org record leaves the user's rules as before; org rules first; a user rule with an org id shadowed, so a lower layer cannot turn an org rule off; an override turns an org rule off for its user only until it expires; a user rule whose action the org does not allow notifies only; the record checks; against the real daemon the org layer saved and refused, a user rule with an org id refused, an org budget rule raises its alert for a user who turned every rule of their own off, an override clears it and its removal raises it again, each change an event; an org content rule turns a job's prompt export on and raises its alert with the hash only), `test/domain/usage-alert-content.test.ts` and `test/integration/usage-alert-content.test.ts` (part 24: the default rules off and last, the rule checks, each pattern check, an allowed host and its subdomains and local names not external, one crossing per prompt hash with no text, a repository scope; the prompts of an export, Claude Code's `user_prompt` text only; the job's prompt export only while a content rule is on; against the real daemon, off by default no prompt is exported, read or kept; with the secret check on the job exports its prompts, a prompt with a secret raises one alert with its hash, and no alert, event or usage event holds the text; a job whose routing policy says no content check reads it exports and raises nothing; a rule turned off clears its alert), `test/domain/usage-events.test.ts`, `test/domain/usage-alert-prompt-repeat.test.ts`, `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alert-prompt-repeat.test.ts` (part 23: the first call after a prompt has its hash, the same text as a text block or with space around it the same hash, a call after a tool result, the agent's own note or no prompt none, and no text is kept; the most calls with one prompt hash at the limit and the minimum or more cross, once per job, and clear when the window no longer holds them; the rule checks and the default; the preview from the replayed calls' prompt hashes; against the real daemon a job sent the same prompt three times raises one alert over two checkpoints, keeps the hashes and not the text, and runs on), `test/domain/usage-alert-runaway.test.ts`, `test/domain/usage-alert-preview.test.ts`, `test/integration/usage-alerts.test.ts` and `test/integration/usage-alert-preview.test.ts` (part 21: the calls of the window after the last push, all with no push; the push times from the proxy events, a push only; the words, the limit checks and the default; the preview at each call from the newest push before it; against the real daemon a job with no push raises one alert, and a push clears it; over the real database the preview matches the live rule run after each call and push), `test/domain/usage-events.test.ts`, `test/domain/usage-alert-runaway.test.ts`, `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alerts.test.ts` (part 20: the same tool uses in another order or on other lines have one tool hash, another input another, no tool use none, and no text is kept; the repeats of a window, calls with no hash no repeats; the words, the limit checks and the default; the preview from the replayed calls' hashes; against the real daemon a job that loops on one tool call raises one alert, keeps the hash and not the command, and is parked only when the rule's action is park), `test/domain/usage-alert-prompt.test.ts` and `test/integration/usage-alert-tier.test.ts` (part 19: the tier price from the cheap model, a window call that serves it, or the highest priced model that serves it; no tier with no route, the strong model, the agent's default or no price; one crossing per model above the tier with its multiple and tokens, a cheaper model and the agent's default never; under the limit or the minimum, or with no tier, none; the rule checks; over the real database one alert over two checkpoints for a job routed to the cheap model, none for a job routed to the strong model), `test/domain/usage-alert-preview.test.ts` (part 19: a tier rule not previewed, with its reason; only the bloat and growth checks replayed), `test/domain/usage-alert-prompt.test.ts` and `test/integration/usage-alert-new.test.ts` (part 18: a model or harness of the window that the baseline never used, with the minimum tokens or more, crosses, once per model or harness, with no text of a prompt; under the minimum, with too few baseline calls, no baseline or a model the baseline used does not; the rule checks; over the real database one alert for a new model and one for a new harness over two checkpoints, with the store's count and names, and none with too few baseline calls), `test/domain/usage-alert-prompt.test.ts` and `test/integration/usage-alert-size.test.ts` (part 17: the largest context of the window at the limit times the baseline's median and the minimum or more crosses, once per job, with no text of a prompt; under the limit or the minimum, with too few baseline calls or none does not; the rule checks; over the real database one alert over two checkpoints with the store's count and median, and none with too few baseline calls), `test/domain/usage-alert-prompt.test.ts` and `test/integration/usage-alert-reasoning.test.ts` (part 16: a model's reasoning tokens over the minimum against a baseline with none crosses, once per model, with no text of a prompt; under the minimum, too few baseline calls or a baseline with reasoning does not; the rule checks; over the real database one alert over two checkpoints, and none when the baseline used reasoning too or has too few calls), `test/domain/usage-alerts.test.ts`, `test/decider/account-day-budget.test.ts` and `test/integration/usage-alert-account-day.test.ts` (part 15: an account named by its hash, never its email, two sources of one account alert once at the highest share, a repository rule does not look at it, the account is its identity or else its machine; over the real database one alert at 80% over two checkpoints, 100% supersedes it at a lower cap, the cap turned off clears it), `test/domain/usage-alert-reconcile.test.ts` (part 14: the default, the account hash, a crossing over the share and minimum, the direction `either`, a day with no report, an unknown cost or outside the days skipped, a $0 report, the rule checks) and `test/integration/usage-alert-reconcile.test.ts` (part 14: over the real database one alert for a day the ledger is over the report, not one per pass, with no email in the alert or its event, cleared when the report agrees; the pass at most once an hour; a rule taken away clears), `test/domain/usage-alert-quiet.test.ts`, `test/integration/usage-alerts.test.ts` and `test/plugins/grokbot-usage-alerts.test.ts` (part 13: a quiet alert sent once its rule is out of its quiet hours, never twice, nor when cleared, acknowledged, snoozed, its rule off or gone, or not quiet; over the real database the pass in the quiet hours sends nothing and after them one `usage_alert.quiet_ended`, with no `quiet`; the Grok Bot routine posts it), `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alert-preview.test.ts` (part 12: a bloat alert raised at the call whose window crosses and cleared when the window no longer holds it, a growth alert after the limit of calls in a row, a job whose routing policy turns the rules off passed over, a repository rule's repository only, the calls before the range read for the first windows; over the real database the preview of both checks matches the live rules run at a checkpoint after each model call), `test/domain/usage-alert-runaway.test.ts` and `test/integration/usage-alerts.test.ts` (part 11: the hold's words, the waiting jobs of the runaway job's repository held, every one with no repository, none once acknowledged, while snoozed or when the rule no longer holds; against the real daemon a waiting job is held with the reason while the alert is open and starts to wait as usual once a person acknowledges it), `test/domain/usage-alerts.test.ts` and `test/integration/usage-alerts.test.ts` (part 10: the month's and a repository's month budget by UTC month, a repository rule's month, no month read leaves the month's bases alone; a checkpoint raises the month alert once and clears it when the cap is turned off), `test/integration/usage-alert-receiver.test.ts` (part 9: with the receiver on, a job that loops on one
 tool call raises its runaway alert within one minute of its calls, with no checkpoint, and only notifies; the same batch
