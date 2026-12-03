@@ -22398,7 +22398,7 @@ what each harness already writes, never from a gateway that calls models for it.
   `GET /api/usage/events` reads the user of the session alone, as every other read of a user's work does, and takes no
   `user` filter: within one user it would filter nothing, and across users it would break that line. Totals across users,
   when they are wanted, are instance totals ("What an admin sees"), not usage events.
-- **The pass-through proxy** is not part of the first version (the issue says so). It moves to its own issue, off by
+- **The pass-through proxy** is not part of the first version (the issue says so). It moves to issue #3108, off by
   default, evaluated per harness, behind the job egress allowlist. The usage event and the adapter seam stay as they are.
 
 ## Value metrics (issue #3021 part 4, 2026-12-03)
