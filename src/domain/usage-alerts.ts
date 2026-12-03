@@ -11,7 +11,7 @@
 // (`usage-alert-prompt.ts`): prompt bloat and a context that grows with no compaction, from token counts only. Part 8, quiet
 // hours (`usage-alert-quiet.ts`): an alert a rule raises in them is marked `quiet`, and the outbound channels do not send it; part 13 sends it when they end. Counts,
 // numbers and model names only, never the text of a prompt. Part 10: the budget rule also looks at the month budgets (the
-// month's and a repository's month, issue #3022 part 3). Part 14, the reconciliation rule (`usage-alert-reconcile.ts`): the token ledger's cost of a usage-based
+// month's and a repository's month, issue #3022 part 3; a project's month, issue #3022 part 14). Part 14, the reconciliation rule (`usage-alert-reconcile.ts`): the token ledger's cost of a usage-based
 // account's UTC day against the Analytics API's daily report. Pure.
 import type { AccountDay, DaySpend, MonthSpend, TokenBudgetSettings, TokenSpend } from './token-budget.ts';
 import { runawayRuleProblem, type RunawayAlertRule, type RunawayMetric, type UsageAlertAction } from './usage-alert-runaway.ts';
@@ -121,7 +121,7 @@ export interface UsageAlertFacts {
   model?: string;
   harness?: string;
   routedModel?: string;
-  /** `job:<id>`, `day` or `month` (every job's, a budget rule's), `all` (every job's, a spike rule's), `repo:<owner/name>`, or `account:<hash>` (a reconciliation rule's: a short hash of the account). */
+  /** `job:<id>`, `day` or `month` (every job's, a budget rule's), `project:<name>` (a project's month), `all` (every job's, a spike rule's), `repo:<owner/name>`, or `account:<hash>` (a reconciliation rule's: a short hash of the account). */
   subject: string;
   jobId?: string;
   repo?: string;
@@ -162,7 +162,7 @@ export type UsageAlertClearWhy = 'superseded' | 'under' | 'off';
 
 /** What a budget alert rule is given: the job a checkpoint read (its spend since a person let it go on, its own caps), the day. */
 export interface BudgetAlertInput {
-  job?: { id: string; repo?: string | undefined; spend: TokenSpend; caps: TokenBudgetSettings };
+  job?: { id: string; repo?: string | undefined; project?: string | undefined; spend: TokenSpend; caps: TokenBudgetSettings };
   day: DaySpend;
   /** The month's spend (part 10): absent while no month cap is on and no month alert is open, and the month is not looked at. */
   month?: MonthSpend;
@@ -181,7 +181,7 @@ const amount = (n: number, unit: 'tokens' | 'USD', cap: number): string => (unit
 
 const PAIRS = {
   job: ['jobTokens', 'jobCostUsd'], day: ['dayTokens', 'dayCostUsd'], repo: ['repoDayTokens', 'repoDayCostUsd'],
-  month: ['monthTokens', 'monthCostUsd'], repoMonth: ['repoMonthTokens', 'repoMonthCostUsd'],
+  month: ['monthTokens', 'monthCostUsd'], repoMonth: ['repoMonthTokens', 'repoMonthCostUsd'], projectMonth: ['projectMonthTokens', 'projectMonthCostUsd'],
 } as const;
 
 /** The shares of the budgets a budget alert rule's thresholds reached: the highest of each budget. */
@@ -219,6 +219,11 @@ export function budgetCrossings(rule: BudgetAlertRule, input: BudgetAlertInput):
   }
   if (month && repo !== undefined && inScope(repo)) {
     for (const b of PAIRS.repoMonth) look(b, `repo:${repo}`, month.month, month.repos[repo], input.caps[b], (s) => `The jobs of ${repo} reached ${s} its month's <which> budget in ${month.month} (UTC)`, { repo });
+  }
+  // Issue #3022 part 14: the job's project's month (a project can span repositories, so a rule of one repository does not look at it).
+  const project = job?.project;
+  if (month && project !== undefined && rule.scope.kind === 'all') {
+    for (const b of PAIRS.projectMonth) look(b, `project:${project}`, month.month, month.projects?.[project], input.caps[b], (s) => `The jobs of the project ${project} reached ${s} its month's <which> budget in ${month.month} (UTC)`, {});
   }
   // Part 15: an account is named by a short hash, never its email; two usage sources of one account alert once, at the highest share.
   const accounts = rule.scope.kind === 'all' ? [...(input.accounts ?? [])].sort((x, y) => y.used / y.cap - x.used / x.cap) : [];
