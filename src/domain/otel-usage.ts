@@ -7,7 +7,8 @@
 // over, and only counts and identifiers are read: no attribute that holds text (a prompt, a response, an error, an email)
 // is read. A Claude call with no request id is no call: the session log reads it, by the same id, so a call is never kept
 // twice. Part 24 of issue #3023: `otlpPrompts` reads the text of Claude Code's `user_prompt` records, for the content checks
-// only, and only while one is on; the text stays in memory. Codex gives no request id: a call's id is its conversation, its time and its place among the records of that time
+// only, and only while one is on; the text stays in memory; part 27, codex's `codex.user_prompt` records too (with
+// `otel.log_user_prompt` on; with it off, codex sends `[REDACTED]`, which is no text). Codex gives no request id: a call's id is its conversation, its time and its place among the records of that time
 // in the export, which is the same when the exporter sends the export again. Pure.
 import { ident, isoTime, type ReceiverHarness, type UsageCall } from './usage-events.ts';
 
@@ -128,11 +129,20 @@ export interface ReceivedPrompt { harness: ReceiverHarness; session: string; tex
 export function otlpPrompts(body: unknown): ReceivedPrompt[] {
   const out: ReceivedPrompt[] = [];
   for (const r of list((body as { resourceLogs?: unknown } | null)?.resourceLogs)) {
-    if (attributesOf((r.resource as { attributes?: unknown } | undefined)?.attributes).get('service.name') !== 'claude-code') continue;
+    const service = attributesOf((r.resource as { attributes?: unknown } | undefined)?.attributes).get('service.name');
+    const harness = typeof service === 'string' ? SERVICES[service] : undefined, p = harness ? PROMPTS[harness] : undefined;
+    if (!harness || !p) continue;
     for (const record of list(r.scopeLogs).flatMap((x) => list(x.logRecords))) {
-      const a = attributesOf(record.attributes), text = a.get('prompt'), session = ident(a.get('session.id'));
-      if (a.get('event.name') === 'user_prompt' && typeof text === 'string' && text.length > 0 && session) out.push({ harness: 'claude-code', session, text });
+      const a = attributesOf(record.attributes), text = a.get('prompt'), session = ident(a.get(p.session));
+      if (a.get('event.name') === p.event && typeof text === 'string' && text.length > 0 && text !== REDACTED && session) out.push({ harness, session, text });
     }
   }
   return out;
 }
+
+/** Each harness's prompt record: its event name and the attribute that names its session. */
+const PROMPTS: Readonly<Record<ReceiverHarness, { event: string; session: string } | undefined>> = {
+  'claude-code': { event: 'user_prompt', session: 'session.id' }, codex: { event: 'codex.user_prompt', session: 'conversation.id' },
+};
+/** What codex sends in place of a prompt's text while `otel.log_user_prompt` is off. */
+const REDACTED = '[REDACTED]';
