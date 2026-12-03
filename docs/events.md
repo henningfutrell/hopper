@@ -9142,7 +9142,7 @@ Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised
 | `budget` | `jobTokens` \| `jobCostUsd` \| `dayTokens` \| `dayCostUsd` \| `repoDayTokens` \| `repoDayCostUsd` \| `monthTokens` \| `monthCostUsd` \| `repoMonthTokens` \| `repoMonthCostUsd` | no |
 | `metric` | `tokens` \| `costUsd` \| `calls` \| `retries` | no |
 | `windowMinutes` | number | no |
-| `action` | `notify` \| `park` | no |
+| `action` | `notify` \| `park` \| `hold` | no |
 | `baselineDays` | number | no |
 | `baseline` | number | no |
 | `check` | `policy` \| `unpriced` \| `served` \| `bloat` \| `growth` | no |

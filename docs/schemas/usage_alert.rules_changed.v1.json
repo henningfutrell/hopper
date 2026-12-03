@@ -225,7 +225,8 @@
                     "type": "string",
                     "enum": [
                       "notify",
-                      "park"
+                      "park",
+                      "hold"
                     ]
                   }
                 },
@@ -840,7 +841,8 @@
                     "type": "string",
                     "enum": [
                       "notify",
-                      "park"
+                      "park",
+                      "hold"
                     ]
                   }
                 },
