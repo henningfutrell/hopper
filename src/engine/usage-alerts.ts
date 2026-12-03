@@ -33,7 +33,7 @@ const raisedData = (a: UsageAlert) => ({
   alertId: a.id, rule: a.rule, kind: a.kind, severity: a.severity, ...(a.budget ? { budget: a.budget } : {}),
   ...(a.metric ? { metric: a.metric, windowMinutes: a.windowMinutes } : {}), ...(a.action ? { action: a.action } : {}),
   ...(a.baselineDays !== undefined ? { baselineDays: a.baselineDays, baseline: a.baseline } : {}), ...(a.check ? { check: a.check, ...(a.model ? { model: a.model } : {}), windowMinutes: a.windowMinutes } : {}),
-  subject: a.subject, period: a.period,
+  subject: a.subject, period: a.period, ...(a.quiet ? { quiet: true as const } : {}),
   threshold: a.threshold, used: a.used, cap: a.cap, unit: a.unit, ...(a.repo ? { repo: a.repo } : {}), text: a.text,
 });
 

@@ -105,6 +105,10 @@
     },
     "text": {
       "type": "string"
+    },
+    "quiet": {
+      "type": "boolean",
+      "const": true
     }
   },
   "required": [

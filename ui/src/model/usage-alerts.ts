@@ -80,7 +80,8 @@ export function ruleLine(r: UsageAlertRule): string {
         : r.kind === 'drift' ? `${DRIFT[r.check]}, in ${r.windowMinutes} min of one job`
           : r.check === 'bloat' ? `fresh input ${r.limit}× the output or more, ${amount('tokens', r.minimum)} at least, in ${r.windowMinutes} min of one job`
             : `a context that grew at ${r.limit} model calls in a row, to ${amount('tokens', r.minimum)} at least, in ${r.windowMinutes} min of one job`;
-  return [r.id, r.on ? 'on' : 'off', r.severity, scope, what, `cool-down ${r.cooldownMinutes} min`, `at most ${r.dailyCap} a day`].join(' · ');
+  return [r.id, r.on ? 'on' : 'off', r.severity, scope, what, `cool-down ${r.cooldownMinutes} min`, `at most ${r.dailyCap} a day`,
+    ...(r.quietHours ? [`quiet ${r.quietHours.from}–${r.quietHours.to} ${r.quietHours.timeZone}`] : [])].join(' · ');
 }
 
 export const rulesText = (rules: readonly UsageAlertRule[]): string => JSON.stringify(rules, null, 2);

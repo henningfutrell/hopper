@@ -75,6 +75,26 @@
                     "minimum": 1,
                     "maximum": 1000
                   },
+                  "quietHours": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string"
+                      },
+                      "to": {
+                        "type": "string"
+                      },
+                      "timeZone": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to",
+                      "timeZone"
+                    ],
+                    "additionalProperties": false
+                  },
                   "thresholds": {
                     "maxItems": 10,
                     "type": "array",
@@ -162,6 +182,26 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 1000
+                  },
+                  "quietHours": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string"
+                      },
+                      "to": {
+                        "type": "string"
+                      },
+                      "timeZone": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to",
+                      "timeZone"
+                    ],
+                    "additionalProperties": false
                   },
                   "metric": {
                     "type": "string",
@@ -269,6 +309,26 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 1000
+                  },
+                  "quietHours": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string"
+                      },
+                      "to": {
+                        "type": "string"
+                      },
+                      "timeZone": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to",
+                      "timeZone"
+                    ],
+                    "additionalProperties": false
                   },
                   "metric": {
                     "type": "string",
@@ -378,6 +438,26 @@
                     "minimum": 1,
                     "maximum": 1000
                   },
+                  "quietHours": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string"
+                      },
+                      "to": {
+                        "type": "string"
+                      },
+                      "timeZone": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to",
+                      "timeZone"
+                    ],
+                    "additionalProperties": false
+                  },
                   "check": {
                     "type": "string",
                     "enum": [
@@ -470,6 +550,26 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 1000
+                  },
+                  "quietHours": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string"
+                      },
+                      "to": {
+                        "type": "string"
+                      },
+                      "timeZone": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to",
+                      "timeZone"
+                    ],
+                    "additionalProperties": false
                   },
                   "check": {
                     "type": "string",
@@ -590,6 +690,26 @@
                     "minimum": 1,
                     "maximum": 1000
                   },
+                  "quietHours": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string"
+                      },
+                      "to": {
+                        "type": "string"
+                      },
+                      "timeZone": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to",
+                      "timeZone"
+                    ],
+                    "additionalProperties": false
+                  },
                   "thresholds": {
                     "maxItems": 10,
                     "type": "array",
@@ -677,6 +797,26 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 1000
+                  },
+                  "quietHours": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string"
+                      },
+                      "to": {
+                        "type": "string"
+                      },
+                      "timeZone": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to",
+                      "timeZone"
+                    ],
+                    "additionalProperties": false
                   },
                   "metric": {
                     "type": "string",
@@ -784,6 +924,26 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 1000
+                  },
+                  "quietHours": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string"
+                      },
+                      "to": {
+                        "type": "string"
+                      },
+                      "timeZone": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to",
+                      "timeZone"
+                    ],
+                    "additionalProperties": false
                   },
                   "metric": {
                     "type": "string",
@@ -893,6 +1053,26 @@
                     "minimum": 1,
                     "maximum": 1000
                   },
+                  "quietHours": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string"
+                      },
+                      "to": {
+                        "type": "string"
+                      },
+                      "timeZone": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to",
+                      "timeZone"
+                    ],
+                    "additionalProperties": false
+                  },
                   "check": {
                     "type": "string",
                     "enum": [
@@ -985,6 +1165,26 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 1000
+                  },
+                  "quietHours": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string"
+                      },
+                      "to": {
+                        "type": "string"
+                      },
+                      "timeZone": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to",
+                      "timeZone"
+                    ],
+                    "additionalProperties": false
                   },
                   "check": {
                     "type": "string",

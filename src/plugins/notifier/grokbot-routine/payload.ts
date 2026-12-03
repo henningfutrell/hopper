@@ -134,6 +134,15 @@ export function artifactPayload(e: DomainEvent, job: Job | undefined, url: strin
   };
 }
 
+/**
+ * A usage alert a rule raised (issue #3023 part 8): its rule, kind (`alertKind`, as `kind` is the event's), severity, what it
+ * looked at and its numbers, and its words. Counts, numbers and model names only, never the text of a prompt.
+ */
+export function usageAlertPayload(e: DomainEvent, job: Job | undefined): Record<string, unknown> {
+  const { kind, quiet: _quiet, ...d } = e.data as Record<string, unknown>;
+  return { ...base(e.type, e.at, job, e.jobId), alertKind: kind, ...d };
+}
+
 /** A job's end (issue #795): what it came to, so Grok Bot is woken by it instead of polling. */
 export function jobPayload(e: DomainEvent, job: Job | undefined): Record<string, unknown> {
   const d = e.data as { result?: unknown; partlyDone?: string; error?: string };

@@ -15,7 +15,7 @@ import type { Clock, DomainEvent, Notifier, NotifierActionResult, NotifierEvents
 import { NOTIFIER_DELIVERY_KEEP_DAYS, type NotifierDelivery, type NotifierDeliveryRepository } from '../../../domain/notifier-deliveries.ts';
 import { createOutbound, createOutboundGuard, type Outbound, type OutboundRequest } from '../../../outbound/index.ts';
 import { memoryNotifierDeliveries } from './memory-deliveries.ts';
-import { artifactPayload, intakePayload, jobPayload, loginPayload, planPayload, questionPayload, reachablePayload, runCardPayload, testPayload } from './payload.ts';
+import { artifactPayload, intakePayload, jobPayload, loginPayload, planPayload, questionPayload, reachablePayload, runCardPayload, testPayload, usageAlertPayload } from './payload.ts';
 
 /** The routine's URL and bearer key now, or why there are none. */
 export type Routine = { url: string; key: string } | { problem: string };
@@ -64,6 +64,8 @@ function wanted(e: DomainEvent): boolean {
   if (e.type === 'machine.memory_low' || e.type === 'machine.memory_recovered') return true;
   if (e.type === 'machine.disk_over_budget' || e.type === 'machine.disk_within_budget' || e.type === 'machine.disk_low' || e.type === 'machine.disk_ok') return true;
   if (e.type === 'machine.offline' || e.type === 'machine.back_online' || e.type === 'machine.drained_idle') return true;
+  // A usage alert (issue #3023 part 8): not one raised in its rule's quiet hours; a cleared one is nothing new.
+  if (e.type === 'usage_alert.raised') return e.data.quiet !== true;
   // An apply (issue #870 part 4): a credential minted for a plan; its renewal is the same apply going on.
   if (e.type === 'vault.minted') return typeof e.data.plan === 'string' && e.data.renewal !== true;
   return e.type === 'question.escalated_to_human';
@@ -171,6 +173,7 @@ export function createGrokBotNotifier(o: GrokBotNotifierOptions): Notifier {
     if (e.type === 'infra.plan_recorded' || e.type === 'infra.plan_approved' || e.type === 'vault.minted') return planPayload(e, job, feed?.infraPlan?.(String(e.data.plan)), feed?.infraUrl?.());
     if (e.type === 'vault.run_card_opened') return runCardPayload(e, job, feed?.highPriority?.(), feed?.accessUrl?.());
     if (e.type === 'artifact.created') return artifactPayload(e, job, feed?.artifactUrl?.(String(e.data.artifact)));
+    if (e.type === 'usage_alert.raised') return usageAlertPayload(e, job);
     if (e.type !== 'question.escalated_to_human') return intakePayload(e, job, e.type === 'infra.out_of_band_recorded' ? feed?.infraUrl?.() : undefined);
     const q = feed?.question(String(e.data.questionId));
     if (!q) return 'question not found';
