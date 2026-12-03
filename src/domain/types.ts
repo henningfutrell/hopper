@@ -390,7 +390,7 @@ export interface MachineSnapshot extends MachineHerdr, MachineInfraCredentials, 
    * machine's own acting person mode and how many allow rules it has, as its client says (issue #3149 part 4; absent: a
    * client older than that). It changes nothing on the hopper: the machine judges each call.
    */
-  client?: { release?: string; current?: boolean; update?: { problem: string }; updateHold?: { since: string }; pendingLoad?: PendingLoad; swapped?: UpdateSwap; vault?: string; door?: string; actingPerson?: { mode: 'off' | 'log' | 'required'; rules: number; issuers?: number } };
+  client?: { release?: string; current?: boolean; update?: { problem: string }; updateHold?: { since: string }; pendingLoad?: PendingLoad; swapped?: UpdateSwap; vault?: string; door?: string; actingPerson?: { mode: 'off' | 'log' | 'required'; rules: number; issuers?: number; localUsers?: number } };
   /**
    * The disk its home is on, as last read (issue #401); `low` by its thresholds, and then it takes no new job (issue #410).
    * `critical` (issue #2494) by its critical thresholds: it takes no job at all, a job back to its pane included. Absent: not read (a container target, a client older than this).

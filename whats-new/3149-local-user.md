@@ -1,0 +1,1 @@
+- A machine shared by several people can now let each person act only as their own account on that machine.

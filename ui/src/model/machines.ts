@@ -366,7 +366,9 @@ export function actingPersonText(client: MachineSnapshot['client']): string | nu
   // Part 6: the identity providers the machine trusts for a person's call.
   const idps = !a.issuers ? '' : a.issuers === 1 ? '; a person\'s call also needs a token of the 1 identity provider it trusts'
     : `; a person's call also needs a token of one of the ${a.issuers} identity providers it trusts`;
-  const rules = `${a.rules ? `${a.rules} allow rule${a.rules === 1 ? '' : 's'}` : 'it allows every person the hopper signs for'}${idps}`;
+  // Part 8: the people the machine maps to local users.
+  const users = !a.localUsers ? '' : `; it maps people to local users with ${a.localUsers} entr${a.localUsers === 1 ? 'y' : 'ies'}, and refuses a person mapped to another user than the one it runs as`;
+  const rules = `${a.rules ? `${a.rules} allow rule${a.rules === 1 ? '' : 's'}` : 'it allows every person the hopper signs for'}${idps}${users}`;
   return a.mode === 'log'
     ? `log: the machine checks and logs who acts, and refuses no call; ${rules}`
     : `required: the machine refuses a call with no valid acting person, or one its allow rules do not allow; ${rules}`;
