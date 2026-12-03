@@ -16,9 +16,10 @@ export function createKeyOf(path: string, body: string): string | undefined {
   let v: unknown;
   try { v = JSON.parse(body); } catch { return undefined; }
   if (typeof v !== 'object' || v === null) return undefined;
-  const c = v as { args?: unknown; method?: unknown; path?: unknown; body?: unknown; actingPerson?: unknown };
-  // The acting person token (issue #3149) is new on each send: the same call sent again is the same call without it.
-  const { actingPerson: _token, ...rest } = c;
+  const c = v as { args?: unknown; method?: unknown; path?: unknown; body?: unknown; actingPerson?: unknown; actingPersonIdp?: unknown };
+  // The acting person token (issue #3149) and the identity provider's token (part 6) are new on each send: the same call
+  // sent again is the same call without them.
+  const { actingPerson: _token, actingPersonIdp: _idp, ...rest } = c;
   const call = createHash('sha256').update(JSON.stringify(rest)).digest('hex');
   if (path === '/herdr' && Array.isArray(c.args) && c.args[0] === 'tab' && c.args[1] === 'create') {
     const args = c.args as unknown[];

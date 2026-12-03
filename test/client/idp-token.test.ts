@@ -136,8 +136,9 @@ describe('the machine\'s gate with trusted issuers', () => {
     const lines: string[] = [];
     let idpReads = 0;
     let published = [k.jwk];
+    const clock = { ms: T0 };
     const g = createActingPersonGate({
-      mode, allow: parseAllowRules(allow), machineKey: KEY, log: (l) => lines.push(l), now: () => T0,
+      mode, allow: parseAllowRules(allow), machineKey: KEY, log: (l) => lines.push(l), now: () => clock.ms,
       readKeys: async () => (await s.jwks()).keys as PublicJwk[],
       issuers: trusted, readIssuerKeys: async (iss) => { idpReads++; expect(iss).toBe(ISSUER); return published; },
     });
@@ -146,7 +147,7 @@ describe('the machine\'s gate with trusted issuers', () => {
       const idpField = o.idp === null ? {} : { [IDP_TOKEN_FIELD]: o.idp ?? await idpToken(k) };
       return JSON.stringify({ args: ['pane', 'read'], timeoutMs: 1000, actingPerson: token, ...idpField });
     };
-    return { g, lines, call, k, reads: () => idpReads, publish: (keys: IdpJwk[]) => { published = keys; } };
+    return { g, lines, call, k, clock, reads: () => idpReads, publish: (keys: IdpJwk[]) => { published = keys; } };
   }
 
   it('required: a person\'s call runs only with a trusted provider\'s token that names the same person, and the log names the provider', async () => {
@@ -162,11 +163,12 @@ describe('the machine\'s gate with trusted issuers', () => {
   });
 
   it('reads the issuer\'s keys once, and again for a key it does not know', async () => {
-    const { g, call, reads, publish } = await gate('required');
+    const { g, call, reads, publish, clock } = await gate('required');
     expect(await g('/herdr', await call({ actor: 'alice@corp.example' }))).toBeUndefined();
     expect(await g('/herdr', await call({ actor: 'alice@corp.example' }))).toBeUndefined();
     expect(reads()).toBe(1);
-    // The provider rotated its key: the gate reads the keys again.
+    // The provider rotated its key: the gate reads the keys again, at most once a minute.
+    clock.ms += 61_000;
     const next = await idp('ec');
     publish([next.jwk]);
     expect(await g('/herdr', await call({ actor: 'alice@corp.example', idp: await idpToken(next) }))).toBeUndefined();
