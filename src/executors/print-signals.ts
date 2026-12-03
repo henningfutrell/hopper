@@ -2,7 +2,7 @@
 // strategy reads before the next turn — tool errors, a context compaction, passing tests, image input. Each CLI says what
 // it can in its own JSON; what a CLI does not print stays false or 0. Counts only: no text of an event is kept. The shapes
 // are the real CLIs' (claude 2.1 `permission_denials`, codex-cli 0.160 `command_execution`, opencode 2.1 `tool_use` and
-// `compaction` parts, omp 18.12 `toolResult` messages).
+// `compaction` parts, omp 18.12 `toolResult` messages, cursor-agent 2026.11 stream-json `tool_call` lines, issue #3019 part 9).
 import { TEST_RUN } from '../domain/token-usage.ts';
 import { NO_SIGNALS, type TurnSignals } from '../domain/routing-stage.ts';
 import type { PrintAgent } from './print-agents.ts';
@@ -28,6 +28,9 @@ function fromRuns(runs: [boolean, boolean][], more: Partial<TurnSignals> = {}): 
 
 const isTest = (command: unknown): boolean => typeof command === 'string' && TEST_RUN.test(command);
 
+/** A cursor-agent tool result's cases that say the call did not do its work (its ToolCall's proto JSON, 2026.11). */
+const CURSOR_FAILED = ['error', 'failure', 'rejected', 'timeout', 'spawnError', 'permissionDenied'];
+
 const READERS: Partial<Record<PrintAgent, (stdout: string) => TurnSignals>> = {
   // One JSON result: only the tool calls it refused are said.
   claude(stdout) {
@@ -43,6 +46,13 @@ const READERS: Partial<Record<PrintAgent, (stdout: string) => TurnSignals>> = {
       .map((p): [boolean, boolean] => [obj(p.state).status === 'error' || (typeof obj(obj(p.state).metadata).exit === 'number' && obj(obj(p.state).metadata).exit !== 0), isTest(obj(obj(p.state).input).command)]);
     return fromRuns(runs, { compacted: parts.some((p) => p.type === 'compaction') });
   },
+  // Each completed `tool_call` line holds one tool case (`shellToolCall`, `readToolCall`, ...) with its `args` and `result`.
+  // It prints no compaction and takes no image from the hopper.
+  'cursor-agent': (stdout) => fromRuns(events(stdout).filter((e) => e.type === 'tool_call' && e.subtype === 'completed')
+    .map((e) => obj(Object.values(obj(e.tool_call))[0])).map((t): [boolean, boolean] => {
+      const result = obj(t.result), exit = obj(result.success).exitCode;
+      return [CURSOR_FAILED.some((k) => k in result) || (typeof exit === 'number' && exit !== 0), isTest(obj(t.args).command)];
+    })),
   omp(stdout) {
     const messages = events(stdout).filter((e) => e.type === 'agent_end').flatMap((e) => list(e.messages));
     const calls = new Map(messages.flatMap((m) => list(m.content)).filter((c) => c.type === 'toolCall').map((c) => [c.id, obj(c.arguments).command]));

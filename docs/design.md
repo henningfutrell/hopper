@@ -22367,11 +22367,19 @@ what each harness already writes, never from a gateway that calls models for it.
     answer's rollup either way, and the calls of a turn sum to its `turn.completed` use (checked with the real CLI against the
     fake model server).
   - **Metering** says `sources: ['print', 'otel']` for a codex job while the receiver is on for codex.
+- **cursor-agent's turn signals** (part 9). The `stage` strategy reads a cursor-agent turn's tool errors and passing tests
+  from the `tool_call` lines of its stream-json answer ("Routing strategies", "Turn signals"). The line holds the CLI's
+  ToolCall as proto JSON: one tool case (`shellToolCall`, `readToolCall`, ...) with its `args` and `result`. The shape comes
+  from the cursor-agent 2026.11.22 bundle (its `toolCallCompleted` handler and the `ShellResult` message). cursor-agent prints
+  no compaction line, and the hopper gives it no image, so those signals stay false.
+- **Prompt text export moves to the usage alerts** (issue #3023, its content checks). The knob that turns a harness's prompt
+  export on is the content-check switch of the alerts: its checks run in memory on the receiver and keep no text. Until that
+  part lands, every adapter turns the export off (`OTEL_LOG_USER_PROMPTS=0`, `otel.log_user_prompt=false`,
+  `otel.log_agent_responses=false`), and the receiver reads no text field.
 - **Left for the next parts.** opencode's served model (its `--format json` events name no model, checked with opencode
   2.4.2 against the fake model server; its session export is a second process per turn); cursor-agent's served model (its
-  stream names only a display name) and its turn signals for the `stage` strategy (its `tool_call` lines);
-  a `user` filter across users for an instance admin; prompt text export, off unless an admin turns it on, only for the alert checks and never stored; the optional
-  pass-through proxy, off by default.
+  stream names only a display name); a `user` filter across users for an instance admin (it needs a decision first:
+  "What an admin sees" keeps each user's work apart); the optional pass-through proxy, off by default.
 
 ## Value metrics (issue #3021 part 4, 2026-12-03)
 
@@ -22842,7 +22850,9 @@ events issue) is on: there the hopper holds the request, as Switchyard's host do
   the `Strategy` line.
 - **Turn signals** (`src/executors/print-signals.ts`): read from what each CLI prints, counts only, never text. Tool errors:
   a codex command that exited non-zero, an opencode tool part with status `error` (or a bash exit code not 0), an omp
-  `toolResult` with `isError`, a tool call claude refused (`permission_denials`). Passing tests: a test command (the token
+  `toolResult` with `isError`, a tool call claude refused (`permission_denials`), a cursor-agent completed `tool_call` line
+  (stream-json, issue #3019 part 9) whose result is `error`, `failure`, `rejected`, `timeout`, `spawnError` or
+  `permissionDenied`, or a shell call's `exitCode` not 0 (its test command is `shellToolCall.args.command`). Passing tests: a test command (the token
   ledger's `TEST_RUN`) that passed, with none failed. Compaction: an opencode `compaction` part. Image input: an image in a
   turn's input (omp). A CLI that prints a signal not at all gives false or 0 for it. A resumed turn has no turn before in
   the process: no signals.

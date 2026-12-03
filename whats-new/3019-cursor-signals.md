@@ -1,0 +1,1 @@
+- Cursor jobs that switch models turn by turn now see failed tool calls and passing tests, as the other agents do.
