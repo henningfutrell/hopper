@@ -42,6 +42,12 @@ describe('the policy decision on the job page (issue #3020 part 2)', () => {
     const bare = decisionLines({ ...DECISION, model: '', effort: undefined, speed: undefined, budget: { jobTokens: 2_000_000, jobCostUsd: 0 }, why: [], fired: [] });
     expect(bare).toMatchObject({ model: 'Routing policy: the agent\'s default model', choices: [], caps: 'Policy caps: 2.0M tokens per job', fired: 'Rules that fired: none' });
     expect(decisionLines({ ...DECISION, budget: { jobTokens: 0, jobCostUsd: 0 } }).caps).toBeUndefined();
+    // part 5: the day and month caps, the user's or a project's
+    const spend = decisionLines({ ...DECISION, budget: { jobTokens: 0, jobCostUsd: 20 }, spend: [
+      { layer: 'org', rule: 'base', scope: 'user', period: 'day', unit: 'USD', limit: 5 },
+      { layer: 'project', rule: 'shed', scope: 'project', repo: 'octo/*', period: 'month', unit: 'tokens', limit: 1_000_000 },
+    ] });
+    expect(spend.caps).toBe('Policy caps: $20.00 per job · $5.00 per day for the user · 1.0M tokens per month for octo/*');
   });
 
   it('says the strategy, applied or advisory only, and a shadow run\'s choice next to what ran (part 3)', () => {
@@ -111,7 +117,7 @@ describe('the routing policy in Settings (issue #3020 part 2)', () => {
   it('asks a dry run for the work its form names, and says its answer', () => {
     expect(dryRunPath({ repo: ' octo/shed ', labels: 'docs, hopper:effort-high', kind: '', executor: '', model: '' })).toBe('/api/routing-policy/dry-run?repo=octo%2Fshed&labels=docs%2C+hopper%3Aeffort-high');
     expect(dryRunPath({ repo: '', labels: '', kind: 'research', executor: 'claude', model: 'opus' })).toBe('/api/routing-policy/dry-run?kind=research&executor=claude&model=opus');
-    const base: PolicyDryRun = { effective: { guard: { models: [], frontier: true, maxEffort: {}, jobTokens: 0, jobCostUsd: 0, from: {} }, prefer: {}, preferFrom: {}, fired: [], versions: { org: 0, user: 0 } } };
+    const base: PolicyDryRun = { effective: { guard: { models: [], frontier: true, maxEffort: {}, jobTokens: 0, jobCostUsd: 0, spend: [], from: {} }, prefer: {}, preferFrom: {}, fired: [], versions: { org: 0, user: 0 } } };
     expect(dryRunLines(base)).toEqual(['No rule fires: the job starts as model routing chooses.']);
     expect(dryRunLines({ ...base, outcome: { ok: false, refused: 'Routing policy allows no model for this job.', fired: DECISION.fired } }))
       .toEqual(['Refused: Routing policy allows no model for this job.', 'Rules that fired: org/base (guardrail) · user/mine (preference) · org/docs-week (override)']);

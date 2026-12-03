@@ -17,6 +17,9 @@ export const policyDecision = strict({
   model: z.string(), effort: advisory(EFFORTS).optional(), speed: advisory(SPEEDS).optional(),
   budget: strict({ jobTokens: z.number(), jobCostUsd: z.number() }), why: z.array(z.string()), fired: z.array(fired),
   versions: strict({ org: z.number(), user: z.number() }),
+  // part 5: the day and month caps that held at intake
+  spend: z.array(strict({ layer: z.enum(['org', 'project', 'user']), rule: z.string(), scope: z.enum(['user', 'project']), repo: z.string().optional(),
+    period: z.enum(['day', 'month']), unit: z.enum(['tokens', 'USD']), limit: z.number() })).optional(),
   // part 3: the strategy a preference named, and a sampled shadow run's choice
   strategy: strict({ name: z.enum(STRATEGY_NAMES), side: side.optional(), escalated: z.literal(true).optional(), needs: z.array(z.enum(STRATEGY_POINTS)), applied: z.boolean(), why: z.string(),
     // part 4: a strategy that chooses at each turn

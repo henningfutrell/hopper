@@ -348,6 +348,61 @@
               ],
               "additionalProperties": false
             },
+            "spend": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "layer": {
+                    "type": "string",
+                    "enum": [
+                      "org",
+                      "project",
+                      "user"
+                    ]
+                  },
+                  "rule": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "project"
+                    ]
+                  },
+                  "repo": {
+                    "type": "string"
+                  },
+                  "period": {
+                    "type": "string",
+                    "enum": [
+                      "day",
+                      "month"
+                    ]
+                  },
+                  "unit": {
+                    "type": "string",
+                    "enum": [
+                      "tokens",
+                      "USD"
+                    ]
+                  },
+                  "limit": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "layer",
+                  "rule",
+                  "scope",
+                  "period",
+                  "unit",
+                  "limit"
+                ],
+                "additionalProperties": false
+              }
+            },
             "strategy": {
               "type": "object",
               "properties": {

@@ -9,6 +9,7 @@
 import { z } from 'zod';
 import { glob } from './glob.ts';
 import type { ModelChoice } from './model-routing.ts';
+import { spendCapsOf, spendCapWhy, type PeriodCaps, type SpendCap } from './routing-budgets.ts';
 import { STAGE_KNOBS, stageKnobs, type StageKnobs } from './routing-stage.ts';
 import { SHADOW_SAMPLE_DEFAULT, STRATEGIES, STRATEGY_NAMES, shadowSampled, type EarlierChoice, type ModelSide, type StrategyName, type StrategyPoint, type StrategyState } from './routing-strategies.ts';
 
@@ -23,7 +24,7 @@ export const FAST_MODES = ['standard', 'block'] as const;
 export type FastMode = typeof FAST_MODES[number];
 
 /** Deny or cap. Each field left out says nothing; a lower layer can only make each one narrower. */
-export interface Guardrails {
+export interface Guardrails extends PeriodCaps {
   /** The executor instances (executors) a job may start on. */
   executors?: string[];
   /** The models a job may run on, as globs (`*` any run of characters; `*` alone also allows the agent's own default). */
@@ -33,7 +34,7 @@ export interface Guardrails {
   fastMode?: FastMode;
   /** The highest effort per model (a glob; `*` for every model). */
   maxEffort?: Record<string, Effort>;
-  /** A job's caps; 0 or absent: none from this rule. */
+  /** A job's caps; 0 or absent: none from this rule. The day and month caps (part 5, `PeriodCaps`) count the user's jobs, or a project rule's repositories'. */
   jobTokens?: number; jobCostUsd?: number;
 }
 
@@ -78,6 +79,8 @@ interface ModelAllow { layer: PolicyLayer; rule: string; allow: string[] }
 /** The guardrails that hold for a job, each scalar with the rule that set it. */
 export interface EffectiveGuard {
   executors?: string[]; models: ModelAllow[]; frontier: boolean; fastMode?: FastMode; maxEffort: Record<string, Effort>; jobTokens: number; jobCostUsd: number;
+  /** Every day and month cap of every layer (part 5): each holds, so a lower layer only narrows. */
+  spend: SpendCap[];
   from: Partial<Record<'executors' | 'frontier' | 'fastMode' | 'maxEffort' | 'jobTokens' | 'jobCostUsd', string>>;
 }
 export interface EffectivePolicy {
@@ -107,7 +110,7 @@ export const overrideApplies = (o: PolicyOverride, userId: string, w: PolicyWork
 const EFFORT_RANK = (e: Effort) => EFFORTS.indexOf(e);
 const lowest = (a: number, b: number | undefined) => (b !== undefined && b > 0 && (a === 0 || b < a) ? b : a);
 
-function narrow(g: EffectiveGuard, by: Guardrails, layer: PolicyLayer, rule: string): void {
+function narrow(g: EffectiveGuard, by: Guardrails, layer: Exclude<PolicyLayer, 'job'>, rule: string, repo: string | undefined): void {
   const at = who(layer, rule);
   if (by.executors) { g.executors = g.executors ? g.executors.filter((h) => by.executors!.includes(h)) : [...by.executors]; g.from.executors = at; }
   if (by.models) g.models.push({ layer, rule, allow: [...by.models] });
@@ -120,6 +123,7 @@ function narrow(g: EffectiveGuard, by: Guardrails, layer: PolicyLayer, rule: str
   const t = lowest(g.jobTokens, by.jobTokens), c = lowest(g.jobCostUsd, by.jobCostUsd);
   if (t !== g.jobTokens) { g.jobTokens = t; g.from.jobTokens = at; }
   if (c !== g.jobCostUsd) { g.jobCostUsd = c; g.from.jobCostUsd = at; }
+  g.spend.push(...spendCapsOf(by, layer, rule, repo));
 }
 
 /**
@@ -130,7 +134,7 @@ function narrow(g: EffectiveGuard, by: Guardrails, layer: PolicyLayer, rule: str
  */
 export function effectivePolicy(o: { org?: RoutingPolicyRecord; user?: RoutingPolicyRecord; userId: string; work: PolicyWork; now: Date }): EffectivePolicy {
   const org = o.org ?? EMPTY_POLICY, user = o.user ?? EMPTY_POLICY;
-  const guard: EffectiveGuard = { models: [], frontier: true, maxEffort: {}, jobTokens: 0, jobCostUsd: 0, from: {} };
+  const guard: EffectiveGuard = { models: [], frontier: true, maxEffort: {}, jobTokens: 0, jobCostUsd: 0, spend: [], from: {} };
   const prefer: Preferences = {}, preferFrom: EffectivePolicy['preferFrom'] = {}, fired: FiredRule[] = [];
   const rules = [...org.rules.filter((r) => r.layer === 'org'), ...org.rules.filter((r) => r.layer === 'project'), ...user.rules.filter((r) => r.layer === 'user')];
   const overrides = org.overrides.filter((x) => overrideApplies(x, o.userId, o.work, o.now));
@@ -139,7 +143,7 @@ export function effectivePolicy(o: { org?: RoutingPolicyRecord; user?: RoutingPo
     const g = here.find((r) => r.guard !== undefined);
     if (g) {
       const widened = layer === 'org' ? overrides.reduce<Guardrails>((acc, x) => ({ ...acc, ...x.widen }), g.guard!) : g.guard!;
-      narrow(guard, widened, layer, g.name); fired.push({ layer, rule: g.name, kind: 'guardrail' });
+      narrow(guard, widened, layer, g.name, g.match.repo); fired.push({ layer, rule: g.name, kind: 'guardrail' });
     }
     const p = here.find((r) => r.prefer !== undefined);
     if (p) {
@@ -169,6 +173,8 @@ export interface PolicyDecision {
   effort?: AdvisoryChoice<Effort>; speed?: AdvisoryChoice<Speed>;
   /** The guardrails' job caps; 0: none from the policy. */
   budget: { jobTokens: number; jobCostUsd: number };
+  /** The day and month caps that held at intake (part 5); admission reads the current policy's. Absent: none. */
+  spend?: SpendCap[];
   why: string[]; fired: FiredRule[]; versions: { org: number; user: number };
   /** The strategy a preference named (part 3): its side, where it is applied and whether it was, and why. Absent: `tiered`, none named. */
   strategy?: {
@@ -272,6 +278,7 @@ export function policyChoice(p: EffectivePolicy, ask: PolicyAsk): PolicyOutcome 
     const value: Speed = prefer.speed === 'fast' && g.fastMode === 'standard' ? 'standard' : prefer.speed;
     decision.speed = { value, applied: false, why: `${value === prefer.speed ? `Preference ${preferFrom.speed}` : `Guardrail ${g.from.fastMode} serves fast mode at standard speed`}; ${NOT_AT_START}.` };
   }
+  if (g.spend.length > 0) { decision.spend = g.spend; why.push(...g.spend.map(spendCapWhy)); }
   if (g.jobTokens > 0 || g.jobCostUsd > 0) why.push(`Guardrail caps the job at ${[g.jobTokens > 0 ? `${g.jobTokens} tokens (${g.from.jobTokens})` : '', g.jobCostUsd > 0 ? `$${g.jobCostUsd} (${g.from.jobCostUsd})` : ''].filter(Boolean).join(' and ')}.`);
   return { ok: true, decision };
 }
@@ -293,7 +300,8 @@ export const liveOverrides = (r: RoutingPolicyRecord, now: Date): PolicyOverride
 
 const text = z.string().trim().min(1).max(200);
 const model = z.string().regex(/^$|^[A-Za-z0-9*][A-Za-z0-9._:*[\]-]{0,99}$/, 'a model alias, id or glob');
-const caps = { jobTokens: z.number().int().min(0).max(1e10).optional(), jobCostUsd: z.number().min(0).max(1e6).optional() };
+const tokens = z.number().int().min(0).max(1e12).optional(), usd = z.number().min(0).max(1e6).optional();
+const caps = { jobTokens: tokens, jobCostUsd: usd, dayTokens: tokens, dayCostUsd: usd, monthTokens: tokens, monthCostUsd: usd };
 export const GUARDRAILS = z.strictObject({
   executors: z.array(text).max(50).optional(), models: z.array(model).max(100).optional(), frontier: z.boolean().optional(),
   fastMode: z.enum(FAST_MODES).optional(), maxEffort: z.record(model, z.enum(EFFORTS)).optional(), ...caps,

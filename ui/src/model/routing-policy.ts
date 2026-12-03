@@ -17,10 +17,13 @@ const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' 
 export const firedLine = (fired: readonly FiredRule[]): string =>
   `Rules that fired: ${fired.length === 0 ? 'none' : fired.map((f) => `${f.layer}/${f.rule} (${f.kind})`).join(' · ')}`;
 
-/** A policy decision's caps in one line; undefined: it caps nothing. */
-function capsLine(b: PolicyDecision['budget']): string | undefined {
-  const caps = [b.jobCostUsd > 0 ? `$${b.jobCostUsd.toFixed(2)}` : '', b.jobTokens > 0 ? `${tokenCount(b.jobTokens)} tokens` : ''].filter(Boolean);
-  return caps.length > 0 ? `Policy caps: ${caps.join(' and ')} per job` : undefined;
+/** A policy decision's caps in one line: per job, then each day and month cap (part 5); undefined: it caps nothing. */
+function capsLine(d: Pick<PolicyDecision, 'budget' | 'spend'>): string | undefined {
+  const b = d.budget, amount = (unit: string, n: number) => (unit === 'USD' ? `$${n.toFixed(2)}` : `${tokenCount(n)} tokens`);
+  const job = [b.jobCostUsd > 0 ? amount('USD', b.jobCostUsd) : '', b.jobTokens > 0 ? amount('tokens', b.jobTokens) : ''].filter(Boolean);
+  const caps = [job.length > 0 ? `${job.join(' and ')} per job` : '',
+    ...(d.spend ?? []).map((c) => `${amount(c.unit, c.limit)} per ${c.period} for ${c.scope === 'project' ? c.repo : 'the user'}`)].filter(Boolean);
+  return caps.length > 0 ? `Policy caps: ${caps.join(' · ')}` : undefined;
 }
 
 export interface DecisionLines { model: string; choices: string[]; why: string[]; caps?: string; fired: string; versions: string; strategy?: string; shadow?: string }
@@ -46,7 +49,7 @@ function shadowLine(s: NonNullable<PolicyDecision['shadow']>, ran: string): stri
 
 /** A job's policy decision as its job page says it. */
 export function decisionLines(d: PolicyDecision): DecisionLines {
-  const caps = capsLine(d.budget);
+  const caps = capsLine(d);
   return {
     model: `Routing policy: ${modelName(d.model)}`,
     choices: [d.effort ? choiceLine('Effort', d.effort) : '', d.speed ? choiceLine('Speed', d.speed) : ''].filter(Boolean),
