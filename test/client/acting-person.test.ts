@@ -112,7 +112,7 @@ describe('the machine\'s settings', () => {
     expect(() => modeOf('on')).toThrow(/off, log, required/);
     const rules = parseAllowRules('email:Ada@Corp.example, email:*@ops.example,sub:bob');
     expect(rules).toEqual([{ kind: 'email', value: 'ada@corp.example' }, { kind: 'email-domain', value: 'ops.example' }, { kind: 'sub', value: 'bob' }]);
-    expect(() => parseAllowRules('group:ops')).toThrow(/is not a rule/);
+    expect(() => parseAllowRules('team:ops')).toThrow(/is not a rule/);
     const p = (sub: string, email?: string) => ({ iss: 'urn:hopper:instance:i', sub, ...(email ? { email } : {}) });
     expect(allowed([], p('x'))).toBe(true);
     expect(allowed(rules, p('x', 'ada@corp.example'))).toBe(true);
