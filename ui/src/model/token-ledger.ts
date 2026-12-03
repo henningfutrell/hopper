@@ -2,7 +2,7 @@
 // day as the Dashboard's tokens over time stacks it (part 2); the token budget in Settings and Needs you (part 3); the waste
 // signals and tokens per merged pull request (part 4); a job's model route and its budget (issue #2848). Pure.
 import { goalOf } from './job.ts';
-import type { BillingMode, Job, PerMergedPullRequest, TokenBudgetSettings, TokenRollupRow, TokenTotals, TokenWasteKind } from './wire.ts';
+import type { BillingMode, Job, UsageAttribution, PerMergedPullRequest, TokenBudgetSettings, TokenRollupRow, TokenTotals, TokenWasteKind } from './wire.ts';
 
 /** A token count in short: 950, 12.3k, 2.4M. */
 export function tokenCount(n: number): string {
@@ -27,6 +27,13 @@ export function costLine(t: Pick<TokenTotals, 'costUsd' | 'costKnown' | 'cost'>)
 
 /** How a person reads each billing mode (issue #3021). */
 export const BILLING_NAMES: Record<BillingMode, string> = { subscription: 'subscription (seat fee, tokens not billed)', 'usage-based': 'usage-based (tokens billed)', 'api-key': 'API key (tokens billed)' };
+
+/** Who and what a job's spend is attributed to, in one line (issue #3021 part 2): project, user, harness, then its tags. */
+export function attributionLine(a: UsageAttribution, harness: string): string {
+  const named = (v: string) => (v === '(unattributed)' ? 'unattributed' : v);
+  const tags = Object.entries(a.tags).map(([k, v]) => `${k}: ${v}`).join(', ');
+  return [`Project: ${named(a.project)}`, `User: ${named(a.user)}`, `Harness: ${harness}`, ...(tags ? [tags] : [])].join(' · ');
+}
 
 /** Its counts in one line: turns, input, output, cache read and cache write; its failed test runs when it has some. */
 export const tokenLine = (t: TokenTotals): string =>

@@ -72,6 +72,16 @@ describe('a job\'s token use on its job view', () => {
     expect(text('job-tokens-billing')).toBe('Billing: usage-based (tokens billed)');
   });
 
+  it('says who and what its spend is attributed to: user, project, harness and tags (issue #3021 part 2)', async () => {
+    await boot({ ...VIEW, attribution: { user: 'ada@example.com', project: 'storefront', projectFrom: 'rule', tags: { team: 'web', environment: 'prod' } } });
+    expect(text('job-tokens-attribution')).toBe('Project: storefront · User: ada@example.com · Harness: herdr-claude · team: web, environment: prod');
+  });
+
+  it('says unattributed work so', async () => {
+    await boot({ ...VIEW, attribution: { user: '(unattributed)', project: '(unattributed)', projectFrom: 'none', tags: {} } });
+    expect(text('job-tokens-attribution')).toBe('Project: unattributed · User: unattributed · Harness: herdr-claude');
+  });
+
   it('shows no waste signal for a job that has none', async () => {
     await boot(VIEW);
     expect(document.querySelectorAll('[data-slot="job-tokens-waste"]')).toHaveLength(0);

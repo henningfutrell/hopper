@@ -4438,6 +4438,41 @@ Version 1 (`docs/schemas/usage_pricing.settings_changed.v1.json`). An admin chan
 }
 ```
 
+## `usage_attribution.settings_changed`
+
+Version 1 (`docs/schemas/usage_attribution.settings_changed.v1.json`). An admin changed the projects spend is attributed to (issue #3021 part 2): `projects`, in order, each with the `repos` (globs), `labels` and `sources` that put a job in it, its `owner` and default `tags`; `labels`: whether item labels (`project:<name>`, `<tag key>:<value>`) count. `from` and `to`, each whole. Attribution is read at each read, so the change also regroups earlier spend.
+
+| field | type | required |
+|---|---|---|
+| `from` | object | yes |
+| `to` | object | yes |
+| `by` | string | yes |
+
+```json
+{
+  "from": {
+    "projects": [],
+    "labels": true
+  },
+  "to": {
+    "projects": [
+      {
+        "name": "storefront",
+        "repos": [
+          "acme/shop-*"
+        ],
+        "owner": "lead@example.com",
+        "tags": {
+          "team": "web"
+        }
+      }
+    ],
+    "labels": true
+  },
+  "by": "admin"
+}
+```
+
 ## `preemption.settings_changed`
 
 Version 1 (`docs/schemas/preemption.settings_changed.v1.json`). An admin changed the preemption settings (issue #1525): whether a job of higher priority takes the lane of a running job of lower priority (`enabled`), and how many minutes a job runs before it may be preempted (`minRunMinutes`). `from` and `to`.

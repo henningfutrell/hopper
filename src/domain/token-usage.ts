@@ -2,6 +2,7 @@
 // log — the `usage` block of each assistant message, the same data ccusage reads —, never scraped from its terminal.
 // Counts and metadata only: no text of the log is kept. Priced by the price book (issue #3021, src/domain/price-book.ts). Pure.
 import { isBilled, SHIPPED_PRICING, type Pricing } from './price-book.ts';
+import { UNATTRIBUTED, type TagKey, type UsageAttribution, type UsageTags } from './usage-attribution.ts';
 
 /** Token counts. `cacheWrite1h`: the part of `cacheWrite` written to the one-hour cache, which costs more. */
 export interface TokenCounts { input: number; output: number; cacheRead: number; cacheWrite: number; cacheWrite1h?: number }
@@ -181,9 +182,10 @@ export interface TokenLedgerRepository {
 
 /**
  * What a rollup groups the ledger by. `day`: the UTC day of a session's last counted message. `harness`: the job's executor;
- * `provider`: the model's, as its price names it; `billing_mode`: the account's (issue #3021).
+ * `provider`: the model's, as its price names it; `billing_mode`: the account's (issue #3021). `user`, `project` and `tag`
+ * (one tag key's values): the job's attribution (part 2, src/domain/usage-attribution.ts); work it names none of is unattributed.
  */
-export const TOKEN_GROUPS = ['job', 'issue', 'repo', 'machine', 'lane', 'account', 'model', 'day', 'harness', 'provider', 'billing_mode'] as const;
+export const TOKEN_GROUPS = ['job', 'issue', 'repo', 'machine', 'lane', 'account', 'model', 'day', 'harness', 'provider', 'billing_mode', 'user', 'project', 'tag'] as const;
 export type TokenGroup = (typeof TOKEN_GROUPS)[number];
 
 /**
@@ -192,13 +194,13 @@ export type TokenGroup = (typeof TOKEN_GROUPS)[number];
  */
 export interface TokenRollupRow extends TokenTotals { key: string; jobs: number; parts?: TokenRollupRow[] }
 
-/** What a rollup needs to know of a job: its repository, its issue (`owner/name#N`) and its executor (`harness`). */
-export interface JobTokenFacts { repo?: string | undefined; issue?: string | undefined; harness?: string | undefined }
+/** What a rollup needs to know of a job: its repository, its issue (`owner/name#N`), its executor (`harness`) and its attribution. */
+export interface JobTokenFacts { repo?: string | undefined; issue?: string | undefined; harness?: string | undefined; user?: string | undefined; project?: string | undefined; tags?: UsageTags | undefined }
 
 const NONE = '(none)';
 
-/** The ledger's rows summed per group, the costliest first, then by key; with `split`, each group split by that one too. */
-export function tokenRollup(entries: readonly TokenLedgerEntry[], by: TokenGroup, facts: (jobId: string) => JobTokenFacts | undefined, split?: TokenGroup, pricing: Pricing = SHIPPED_PRICING): TokenRollupRow[] {
+/** The ledger's rows summed per group, the costliest first, then by key; with `split`, each group split by that one too. `tag`: the tag key of a `tag` group. */
+export function tokenRollup(entries: readonly TokenLedgerEntry[], by: TokenGroup, facts: (jobId: string) => JobTokenFacts | undefined, split?: TokenGroup, pricing: Pricing = SHIPPED_PRICING, tag?: TagKey): TokenRollupRow[] {
   const keyOf = (e: TokenLedgerEntry): string | undefined => {
     switch (by) {
       case 'job': return e.jobId;
@@ -212,6 +214,9 @@ export function tokenRollup(entries: readonly TokenLedgerEntry[], by: TokenGroup
       case 'harness': return facts(e.jobId)?.harness;
       case 'provider': return pricing.priceOf(e.model, e.last ?? e.readAt)?.provider;
       case 'billing_mode': return pricing.modeOf(e.account);
+      case 'user': return facts(e.jobId)?.user ?? UNATTRIBUTED;
+      case 'project': return facts(e.jobId)?.project ?? UNATTRIBUTED;
+      case 'tag': return (tag && facts(e.jobId)?.tags?.[tag]) || UNATTRIBUTED;
     }
   };
   const groups = new Map<string, { rows: TokenLedgerEntry[]; jobs: Set<string> }>();
@@ -222,15 +227,15 @@ export function tokenRollup(entries: readonly TokenLedgerEntry[], by: TokenGroup
     g.jobs.add(e.jobId);
     groups.set(key, g);
   }
-  return [...groups].map(([key, g]) => ({ key, ...sumTokenUse(g.rows, pricing), jobs: g.jobs.size, ...(split ? { parts: tokenRollup(g.rows, split, facts, undefined, pricing) } : {}) }))
+  return [...groups].map(([key, g]) => ({ key, ...sumTokenUse(g.rows, pricing), jobs: g.jobs.size, ...(split ? { parts: tokenRollup(g.rows, split, facts, undefined, pricing, tag) } : {}) }))
     .sort((a, b) => b.costUsd - a.costUsd || a.key.localeCompare(b.key));
 }
 
 /**
  * A job's token use, as its page and `GET /api/jobs/:id/tokens` show it: totals, per model, and where it was read.
- * `waste`: its waste signals (part 4, `src/domain/token-waste.ts`), which the route adds.
+ * `waste`: its waste signals (part 4, `src/domain/token-waste.ts`), and `attribution`: its user, project and tags (issue #3021), which the route adds.
  */
-export interface JobTokenView { jobId: string; total: TokenTotals; models: (TokenTotals & { model: string })[]; sessions: number; machines: string[]; accounts: string[]; billingModes: import('./price-book.ts').BillingMode[]; first?: string; last?: string; waste?: import('./token-waste.ts').TokenWaste[] }
+export interface JobTokenView { jobId: string; total: TokenTotals; models: (TokenTotals & { model: string })[]; sessions: number; machines: string[]; accounts: string[]; billingModes: import('./price-book.ts').BillingMode[]; first?: string; last?: string; waste?: import('./token-waste.ts').TokenWaste[]; attribution?: UsageAttribution }
 
 /** One job's ledger rows as its view. */
 export function jobTokenView(jobId: string, entries: readonly TokenLedgerEntry[], pricing: Pricing = SHIPPED_PRICING): JobTokenView {
