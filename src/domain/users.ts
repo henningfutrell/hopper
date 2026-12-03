@@ -81,4 +81,31 @@ export interface InstanceTotals {
   endedLastDay: Record<(typeof ENDED_STATUSES)[number], number>;
   /** Every user's usage readings summed per unit and usage window: no account, source or machine (issue #241). */
   usage: UsageTotal[];
+  /**
+   * The spend of every user's jobs in this UTC calendar month so far and in the whole month before, summed (issue #3022
+   * part 13): each user's token ledger priced by that user's own price book, as their financials read it. No user's share.
+   */
+  spend: { current: InstanceSpend; previous: InstanceSpend };
 }
+
+/** One UTC calendar month's spend summed over users (issue #3022 part 13): counts and sums only, nothing named. */
+export interface InstanceSpend {
+  /** `YYYY-MM`. */
+  month: string;
+  tokens: number;
+  /** The list-price equivalent, as the financials' `cost.equivalentUsd`. */
+  equivalentUsd: number;
+  /** The part on accounts whose billing mode bills tokens, as `cost.billedUsd`. */
+  billedUsd: number;
+  /** False when a model of some row has no price. */
+  costKnown: boolean;
+  /** Jobs with spend in the month. */
+  jobs: number;
+}
+
+/** `a` and `b` summed: the same month of two users. */
+export const addSpend = (a: InstanceSpend, b: Omit<InstanceSpend, 'month'>): InstanceSpend => ({
+  month: a.month, tokens: a.tokens + b.tokens, equivalentUsd: a.equivalentUsd + b.equivalentUsd, billedUsd: a.billedUsd + b.billedUsd,
+  costKnown: a.costKnown && b.costKnown, jobs: a.jobs + b.jobs,
+});
+

@@ -1,0 +1,1 @@
+- The hopper's admin now sees, under Users, what the jobs of all users together cost this month and last month. It shows no one user's part: each user still sees only their own costs in Financials.

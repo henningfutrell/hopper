@@ -50,7 +50,8 @@
         "costUsd",
         "calls",
         "retries",
-        "repeats"
+        "repeats",
+        "noPush"
       ]
     },
     "windowMinutes": {

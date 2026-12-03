@@ -7,6 +7,7 @@ import { PRICE_MULTIPLIERS, SHIPPED_PRICING, type Pricing } from './price-book.t
 import type { TokenCounts } from './token-usage.ts';
 import type { UsagePriceSums, UsagePullQuery, UsageStatsQuery, UsageStatsSums } from './usage-stats.ts';
 import type { ReasoningBaseline, SizeBaseline } from './usage-alert-prompt.ts';
+import type { MinuteBaseline } from './usage-alert-spike.ts';
 
 /**
  * The harnesses the built-in executor plugins run, in the order a person reads them. A custom executor plugin names its own
@@ -20,9 +21,9 @@ export const isHarness = (v: unknown): v is Harness => typeof v === 'string' && 
 
 /**
  * Where an event was read: the harness's session log, its print-mode answer, its OpenTelemetry export to the usage receiver
- * (part 4), or the model proxy's read of the provider's answer (issue #3108).
+ * (part 4), the model proxy's read of the provider's answer (issue #3108), or a usage collector (issue #3076 part 6).
  */
-export const USAGE_SOURCES = ['log', 'print', 'otel', 'proxy'] as const;
+export const USAGE_SOURCES = ['log', 'print', 'otel', 'proxy', 'collector'] as const;
 export type UsageSource = (typeof USAGE_SOURCES)[number];
 
 /**
@@ -239,6 +240,11 @@ export interface UsageEventRepository {
    * cache reads and cache writes; 0 with no call). Issue #3023 part 17, the rogue prompt rule's size baseline.
    */
   contextBaseline(since: string, until: string, jobIds?: readonly string[]): SizeBaseline;
+  /**
+   * The minutes with use of each job at or after `since` and before `until`, of these jobs or all: how many, and the median of
+   * their tokens and of their estimated cost (0 with none). Issue #3023 part 22, the spike rule per job's usual minute.
+   */
+  minuteBaseline(since: string, until: string, jobIds?: readonly string[]): MinuteBaseline;
   /**
    * The calls at or after `since` and before `until`, of these jobs or all: how many, and which of `models` and of `harnesses`
    * they used, each in name order. Issue #3023 part 18, the rogue prompt rule's new model or harness baseline.

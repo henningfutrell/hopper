@@ -55,7 +55,7 @@ describe('the usage alert rules (issue #3023)', () => {
     const a = await boot(createFakeHerdrClient({ session: 'jh-test', turns: [] }));
     const token = await a.login();
     const view = (await a.api('GET', '/api/usage-alerts/rules')).body as UsageAlertSettings;
-    expect(view.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'runaway-repeats', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served', 'prompt-bloat', 'prompt-growth', 'prompt-reasoning', 'prompt-size', 'prompt-new', 'prompt-tier', 'reconcile-cost']);
+    expect(view.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'runaway-repeats', 'runaway-no-push', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served', 'prompt-bloat', 'prompt-growth', 'prompt-reasoning', 'prompt-size', 'prompt-new', 'prompt-tier', 'reconcile-cost', 'spike-job-tokens']);
     const to = { rules: [{ ...view.rules[0]!, thresholds: [90] }] };
     const r = await a.ui<UsageAlertSettings>('/ui/api/usage-alerts/rules', to, { token });
     expect(r.status).toBe(200);
@@ -209,6 +209,18 @@ describe('the runaway job alerts (issue #3023, part 2)', () => {
     const { a, jobId } = await looping('park', { metric: 'repeats' });
     const parked = await a.waitForStatus(jobId, 'parked', 5000);
     expect(parked.budgetPaused?.why).toBe('The job made the same tool call 4 times in 10 minutes, at the limit of 3 or over it. Its rule parks it.');
+  });
+
+  it('raise one alert for model calls with no push, and clear it once the job pushes through the hopper (part 21)', async () => {
+    const { a, jobId } = await looping('notify', { metric: 'noPush' });
+    const raised = await a.events('types=usage_alert.raised');
+    expect(raised.map((e) => e.data)).toEqual([expect.objectContaining({ rule: 'loop', kind: 'runaway', metric: 'noPush', used: 4, cap: 3, unit: 'calls' })]);
+    expect((await alerts(a))[0]).toMatchObject({ jobId, text: 'The job made 4 model calls with no push in 10 minutes, at the limit of 3 or over it.' });
+    // A push after the window's calls: none of them is with no push now.
+    a.user().store.events.append({ type: 'github_proxy.done', jobId, data: { requestId: 'push-1', op: 'git.push', repo: 'octo/shed', refs: ['refs/heads/hopper/shed'], heads: ['c'.repeat(40)] } });
+    await a.user().engine.checkpoints.take(jobId);
+    expect(await a.events('types=usage_alert.cleared')).toHaveLength(1);
+    expect(await a.events('types=usage_alert.raised')).toHaveLength(1);
   });
 
   it('hold new work while its alert is open and nobody acknowledged it, when the rule\'s action is hold (part 11)', async () => {

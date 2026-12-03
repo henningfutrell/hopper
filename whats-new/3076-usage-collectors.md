@@ -1,0 +1,1 @@
+- An admin can now turn on usage collectors in Settings → Usage pull, so usage from a plugin that reads a usage or billing source shows up in your usage numbers next to the usage of your jobs.

@@ -68,3 +68,13 @@ describe('the usage OTLP export settings (issue #3076 part 5)', () => {
     expect(usageOtlpProblem({ ...o, on: true, url: 'http://c:4318' })).toBeUndefined();
   });
 });
+
+describe('the usage collectors settings (issue #3076 part 6)', () => {
+  it('has none on by default; a stored name that is no instance name is dropped, a bad number reads as its default', () => {
+    expect(S.collectors).toEqual({ on: [], intervalSeconds: 300, lookbackDays: 30 });
+    expect(usagePullSettingsOf({ collectors: { on: ['billing', 'billing', 'has space', 7 as unknown as string], intervalSeconds: 5, lookbackDays: 0 } }).collectors)
+      .toEqual({ on: ['billing'], intervalSeconds: 300, lookbackDays: 30 });
+    expect(usagePullSettingsPatch(S, { collectors: { on: ['a'], lookbackDays: 7 } }).collectors).toEqual({ on: ['a'], intervalSeconds: 300, lookbackDays: 7 });
+    expect(usagePullSettingsPatch({ ...S, collectors: { ...S.collectors, on: ['a'] } }, { collectors: { intervalSeconds: 60 } }).collectors.on).toEqual(['a']);
+  });
+});

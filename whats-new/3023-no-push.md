@@ -1,0 +1,1 @@
+- The hopper now raises an alert when a job makes many model calls and pushes none of its work, so a job that spends without progress shows.

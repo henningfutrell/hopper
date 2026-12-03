@@ -56,6 +56,8 @@ describe('an admin reads the totals, never a user\'s work', () => {
       lanes: { busy: 1, total: expect.any(Number) },
       endedLastDay: { finished: 0, failed: 0, cancelled: 0, rejected: 0 },
       usage: [{ unit: '%', used: 0, limit: 200, readings: 2 }],
+      // Issue #3022 part 13: the spend of every user, summed; none yet.
+      spend: { current: expect.objectContaining({ tokens: 0, jobs: 0, equivalentUsd: 0 }), previous: expect.objectContaining({ tokens: 0, jobs: 0 }) },
     });
     expect(JSON.stringify(r.body)).not.toMatch(new RegExp(`${adminJob.id}|${beaJob.id}|bea|Bea`));
     // Bea, added by login link, is admin of her own user only, not the instance admin (issue #240).

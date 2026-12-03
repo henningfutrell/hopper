@@ -9452,7 +9452,7 @@ shares one database login.
 |------|------|--------------|
 | **A user's own — sensitive** | jobs (payload, prompt, title, source item, result, failure), questions and answers, events, decisions, lanes and what runs in them, job sources, machines and their ssh names, executors, escalation levels, the rules record, routing, the queue gate and order, usage sources and their accounts (email, plan, usage), webhook subscriptions and deliveries, the `plugins` record and every option in it, every CLI's config in the user work dir, the user's secret variables, the event stream, the user schema | that user's own sessions only — never an admin of the instance, never a request without a session once there is more than one user |
 | **The instance's** | the users list (id, name, when added), the sign-in config (realms, password accounts and the user each signs in as, role rules — never a hash), the plugin store and its installs, self-update and its status, the instance schema | an admin (`GET /api/users`, `/api/realms`: the instance admin only since issue #240; `/api/plugin-store`, `/api/update`); loopback without a session reads them as before |
-| **Instance totals** | users; jobs not ended by status (`queued`, `held`, `claimed`, `running`, `waiting_answer`); open questions; lanes open and busy; jobs ended in the last 24 hours by how they ended (issue #241); usage readings summed per unit and usage window, with how many readings each sum holds (issue #241) — summed over every user | the instance admin (`GET /api/instance`, Users & access → Users; issue #240); never one user's share, nothing named — no account, source or machine |
+| **Instance totals** | users; jobs not ended by status (`queued`, `held`, `claimed`, `running`, `waiting_answer`); open questions; lanes open and busy; jobs ended in the last 24 hours by how they ended (issue #241); usage readings summed per unit and usage window, with how many readings each sum holds (issue #241); the spend of this month and the month before (issue #3022 part 13) — summed over every user | the instance admin (`GET /api/instance`, Users & access → Users; issue #240); never one user's share, nothing named — no account, source or machine |
 
 What crosses from a user's side to the instance's is a **count**, never a name or an id. The instance's
 own events (`update.*`, `plugin.installed`, `plugin.removed`) go to every user's event log, so they
@@ -22094,7 +22094,8 @@ answer count both turns in one session).
 Owner request: a page that answers who and what spends money, on which models, and whether it is worth it. Part 1 is the
 read, over the token ledger as it is ("The token ledger"); part 2 is the view; part 3 the month budgets and the budget
 view; part 4 the financials settings; part 5 the groups by attribution and the billed cost, after the attribution issue
-(#3021); part 6 the subscription value; part 7 the reasoning share, after the usage events issue (#3019).
+(#3021); part 6 the subscription value; part 7 the reasoning share, after the usage events issue (#3019); part 13 who sees
+per-user figures.
 
 - **What it reads.** The user's token ledger only (`job_token_use`): no new table, migration, setting or event. A user
   store holds one user's jobs, so a person reads only their own rows, in the API as in the CLI. Every cost is the ledger's
@@ -22167,7 +22168,7 @@ view; part 4 the financials settings; part 5 the groups by attribution and the b
   without a restart. The view's first read names no range, so the daemon's default applies, and it marks the range the
   daemon answered; a drill down and an export name the same query. The month budgets' forecast stays a run rate. The idle
   seat threshold (part 6), the currency (part 9), the summary schedule and who may see per-user figures wait for the parts they belong to
-  (subscription value, the price book, the scheduled summary, the user groups).
+  (subscription value, the price book, the scheduled summary; who may see per-user figures is settled by "What an admin sees", part 13).
 - **Groups by attribution and the billed cost** (part 5). The financials read each job's attribution as the token ledger
   does ("Usage attribution": `jobAttribution` under the current settings, so a project saved later also groups earlier
   spend), and group by `user` (the hopper user who owns the job), `project`, `tag` (the values of one tag key, `tag=`,
@@ -22178,7 +22179,7 @@ view; part 4 the financials settings; part 5 the groups by attribution and the b
   **Equivalent cost** and **Billed cost** apart (the settings column `billedUsd`; a stored `columns` list without it keeps
   hiding it, as the person chose). The view's days chart splits by these groups too, but a tag, which needs its key.
   "Per user" is still the user's own store: a user reads only their own jobs, so `by=user` has one row unless jobs move
-  between users, and who may see other users' figures waits for a cross-user read.
+  between users; who may see other users' figures is part 13's.
 - **Subscription value** (part 6, `src/domain/financials-value.ts`). `GET /api/usage/financials` answers `value`: the
   value metrics ("Value metrics", `usageValueOfMonths`) of the UTC calendar months the range touches (at most 12), of every
   account whatever the filters, since a seat fee is per account, not per repository or project. Each subscription account
@@ -22264,6 +22265,20 @@ view; part 4 the financials settings; part 5 the groups by attribution and the b
   Verification: `test/integration/usage-sinks-financials.test.ts` (the real daemon and a loopback receiver: a daily sink
   sends the day before, equal to `financialsOf` as at then; a monthly sink once a month; Send now of CSV equal to the API's
   export; NDJSON refused), `test/domain/usage-sinks.test.ts`, `test/ui/usage-sinks-model.test.ts`.
+- **Who sees per-user figures** (part 13). The issue asks for a knob: admins, the user themself, or everyone. The owner's
+  decision of issue #221 ("What an admin sees") settles it, so there is no knob: users are locked away from each other and
+  from admins, and what crosses from a user's side to the instance's is a count or a sum, never a name or an id. So each
+  user reads the financials of their own store only, in the API, the CSV, the CLI, a usage sink and the view, whatever
+  `by` and `key` ask: `by=user` holds only that user's jobs, and a drill down to another user's job finds none. The
+  instance admin reads the spend of every user as **instance totals** only: `GET /api/instance` answers `spend`, this UTC
+  calendar month so far (`current`) and the whole month before (`previous`), each `month`, `tokens`, `equivalentUsd`,
+  `billedUsd`, `costKnown` and `jobs` — each user's token ledger priced by that user's own price book and counted as their
+  `range=month` total is (`monthSpendOfStore`, `src/engine/financials.ts`), then summed (`addSpend`). Users & access →
+  Users shows the two months, in US dollars, as a user's currency is that user's. The residual risk of "What an admin
+  sees" applies: with two users, the admin's own financials and the sum give the other user's total. Verification:
+  `test/integration/financials-visibility.test.ts` (two users, the real daemon: each reads only their own rows by every
+  group; the admin's sum equals the two users' totals and names nobody; a user who is not the instance admin is refused),
+  `test/ui/users-panel.test.ts`.
 
 ## Usage events (issue #3019, 2026-12-02)
 
@@ -38950,13 +38965,38 @@ of L or over it." Its actions are the runaway rule's: notify, park or hold. The 
 each replayed call. Default: `runaway-repeats`, on, `warning`, 10 times in 10 minutes, notify. The other adapters (the
 print-mode answers, the receiver's records) give no tool hash yet: their calls are no repeats.
 
-**Left for later parts** (issue #3023): per-project monthly budgets (none exist yet: the month budgets are the user's and each repository's);
-the spike rule's tokens per minute on one job; the runaway job rule's no-push metric (many turns with no push), and a
+**Part 21: the runaway job rule's metric of calls with no push** (2026-12-03, metric `noPush` in
+`src/domain/usage-alert-runaway.ts`, `pushTimesOf`). It extends the `no_progress` waste signal ("The token ledger"),
+which only flags a job, into a rule that alerts and can act. The metric is the model calls of the window after the job's
+last git push through the hopper (`github_proxy.done` or `gitlab_proxy.done` with op `git.push`), all the calls of the
+window when the job did not push. A push clears the alert at the next read. A whole number, at most 500
+(`RUNAWAY_WINDOW_CALLS`), `unit` `calls`. Its words: "The job made N model calls with no push in M minutes, at the limit
+of L or over it." Its actions are the runaway rule's: notify, park or hold. The engine reads the job's pushes only while
+a rule of this metric is on. The preview replays it with each job's push times: at each call, the newest push at or
+before it. Default: `runaway-no-push`, on, `info`, 150 model calls in 60 minutes, notify. A commit with no push does not
+count: the hopper sees a job's commits only at a checkpoint, with no time.
+
+**Part 22: the spike rule per job, the tokens per minute of one job** (2026-12-03, `per: 'job'` on a spike rule in
+`src/domain/usage-alert-spike.ts`, `jobRateOf`, `jobSpikeCrossings`; the store's `usageEvents.minuteBaseline`; the engine's
+`minuteBaselineOf` in `src/engine/usage-alert-reasoning.ts`). The spike rule of part 3 looks at the sum of a scope's jobs;
+a spike rule with `per` `job` looks at one job, at its checkpoints, as the runaway rule does. The job's rate: its tokens (or
+its estimated cost) a minute in the `windowMinutes` (1 to 60) that end at its last model call. The usual minute: the median
+of the minutes with use of each job of the job's repository (every job's when it has none) in the `baselineDays` before
+the window, by one statement (the sums per job and minute, then `percentile_cont`). It raises one alert on the job when the
+rate is the rule's `multiple` of the usual minute or more, and at least its `minimum` a minute; with no baseline minute,
+the minimum is the bar. It clears when the rate goes back. Subject `job:<id>`, base `rule|metric|job:<id>`, the event on the
+job's timeline. Its words: "The job used N tokens a minute in its last M minutes: X times the median minute of the jobs of
+R in the D days before (B tokens)." The spike pass leaves a rule per job alone. Not previewed yet: it reads the calls on the
+days before each window. Default: `spike-job-tokens`, on, `info`, 5 times the usual minute, 1,000,000 tokens a minute at
+least, a window of 5 minutes over 14 days. It differs from a runaway rule of tokens, whose limit is a fixed number: this
+rule's bar moves with what the repository's jobs usually use.
+
+**Left for later parts** (issue #3023): per-project monthly budgets (none exist yet: the month budgets are the user's and each repository's); a
 tool hash from the adapters other than the Claude Code session log (the usage receiver's, for an alert within a minute);
 the other rogue prompt
-check (the same prompt hash repeated); the content checks, opt-in and off by default; the preview of a budget rule, a drift rule, a reasoning rule, a size rule, a new rule and a tier rule; rules in the policy layers of #3020.
+check (the same prompt hash repeated); the content checks, opt-in and off by default; the preview of a budget rule, a drift rule, a reasoning rule, a size rule, a new rule, a tier rule and a spike rule per job; rules in the policy layers of #3020.
 
-**Verification:** `test/domain/usage-events.test.ts`, `test/domain/usage-alert-runaway.test.ts`, `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alerts.test.ts` (part 20: the same tool uses in another order or on other lines have one tool hash, another input another, no tool use none, and no text is kept; the repeats of a window, calls with no hash no repeats; the words, the limit checks and the default; the preview from the replayed calls' hashes; against the real daemon a job that loops on one tool call raises one alert, keeps the hash and not the command, and is parked only when the rule's action is park), `test/domain/usage-alert-prompt.test.ts` and `test/integration/usage-alert-tier.test.ts` (part 19: the tier price from the cheap model, a window call that serves it, or the highest priced model that serves it; no tier with no route, the strong model, the agent's default or no price; one crossing per model above the tier with its multiple and tokens, a cheaper model and the agent's default never; under the limit or the minimum, or with no tier, none; the rule checks; over the real database one alert over two checkpoints for a job routed to the cheap model, none for a job routed to the strong model), `test/domain/usage-alert-preview.test.ts` (part 19: a tier rule not previewed, with its reason; only the bloat and growth checks replayed), `test/domain/usage-alert-prompt.test.ts` and `test/integration/usage-alert-new.test.ts` (part 18: a model or harness of the window that the baseline never used, with the minimum tokens or more, crosses, once per model or harness, with no text of a prompt; under the minimum, with too few baseline calls, no baseline or a model the baseline used does not; the rule checks; over the real database one alert for a new model and one for a new harness over two checkpoints, with the store's count and names, and none with too few baseline calls), `test/domain/usage-alert-prompt.test.ts` and `test/integration/usage-alert-size.test.ts` (part 17: the largest context of the window at the limit times the baseline's median and the minimum or more crosses, once per job, with no text of a prompt; under the limit or the minimum, with too few baseline calls or none does not; the rule checks; over the real database one alert over two checkpoints with the store's count and median, and none with too few baseline calls), `test/domain/usage-alert-prompt.test.ts` and `test/integration/usage-alert-reasoning.test.ts` (part 16: a model's reasoning tokens over the minimum against a baseline with none crosses, once per model, with no text of a prompt; under the minimum, too few baseline calls or a baseline with reasoning does not; the rule checks; over the real database one alert over two checkpoints, and none when the baseline used reasoning too or has too few calls), `test/domain/usage-alerts.test.ts`, `test/decider/account-day-budget.test.ts` and `test/integration/usage-alert-account-day.test.ts` (part 15: an account named by its hash, never its email, two sources of one account alert once at the highest share, a repository rule does not look at it, the account is its identity or else its machine; over the real database one alert at 80% over two checkpoints, 100% supersedes it at a lower cap, the cap turned off clears it), `test/domain/usage-alert-reconcile.test.ts` (part 14: the default, the account hash, a crossing over the share and minimum, the direction `either`, a day with no report, an unknown cost or outside the days skipped, a $0 report, the rule checks) and `test/integration/usage-alert-reconcile.test.ts` (part 14: over the real database one alert for a day the ledger is over the report, not one per pass, with no email in the alert or its event, cleared when the report agrees; the pass at most once an hour; a rule taken away clears), `test/domain/usage-alert-quiet.test.ts`, `test/integration/usage-alerts.test.ts` and `test/plugins/grokbot-usage-alerts.test.ts` (part 13: a quiet alert sent once its rule is out of its quiet hours, never twice, nor when cleared, acknowledged, snoozed, its rule off or gone, or not quiet; over the real database the pass in the quiet hours sends nothing and after them one `usage_alert.quiet_ended`, with no `quiet`; the Grok Bot routine posts it), `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alert-preview.test.ts` (part 12: a bloat alert raised at the call whose window crosses and cleared when the window no longer holds it, a growth alert after the limit of calls in a row, a job whose routing policy turns the rules off passed over, a repository rule's repository only, the calls before the range read for the first windows; over the real database the preview of both checks matches the live rules run at a checkpoint after each model call), `test/domain/usage-alert-runaway.test.ts` and `test/integration/usage-alerts.test.ts` (part 11: the hold's words, the waiting jobs of the runaway job's repository held, every one with no repository, none once acknowledged, while snoozed or when the rule no longer holds; against the real daemon a waiting job is held with the reason while the alert is open and starts to wait as usual once a person acknowledges it), `test/domain/usage-alerts.test.ts` and `test/integration/usage-alerts.test.ts` (part 10: the month's and a repository's month budget by UTC month, a repository rule's month, no month read leaves the month's bases alone; a checkpoint raises the month alert once and clears it when the cap is turned off), `test/integration/usage-alert-receiver.test.ts` (part 9: with the receiver on, a job that loops on one
+**Verification:** `test/domain/usage-alert-runaway.test.ts`, `test/domain/usage-alert-preview.test.ts`, `test/integration/usage-alerts.test.ts` and `test/integration/usage-alert-preview.test.ts` (part 21: the calls of the window after the last push, all with no push; the push times from the proxy events, a push only; the words, the limit checks and the default; the preview at each call from the newest push before it; against the real daemon a job with no push raises one alert, and a push clears it; over the real database the preview matches the live rule run after each call and push), `test/domain/usage-events.test.ts`, `test/domain/usage-alert-runaway.test.ts`, `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alerts.test.ts` (part 20: the same tool uses in another order or on other lines have one tool hash, another input another, no tool use none, and no text is kept; the repeats of a window, calls with no hash no repeats; the words, the limit checks and the default; the preview from the replayed calls' hashes; against the real daemon a job that loops on one tool call raises one alert, keeps the hash and not the command, and is parked only when the rule's action is park), `test/domain/usage-alert-prompt.test.ts` and `test/integration/usage-alert-tier.test.ts` (part 19: the tier price from the cheap model, a window call that serves it, or the highest priced model that serves it; no tier with no route, the strong model, the agent's default or no price; one crossing per model above the tier with its multiple and tokens, a cheaper model and the agent's default never; under the limit or the minimum, or with no tier, none; the rule checks; over the real database one alert over two checkpoints for a job routed to the cheap model, none for a job routed to the strong model), `test/domain/usage-alert-preview.test.ts` (part 19: a tier rule not previewed, with its reason; only the bloat and growth checks replayed), `test/domain/usage-alert-prompt.test.ts` and `test/integration/usage-alert-new.test.ts` (part 18: a model or harness of the window that the baseline never used, with the minimum tokens or more, crosses, once per model or harness, with no text of a prompt; under the minimum, with too few baseline calls, no baseline or a model the baseline used does not; the rule checks; over the real database one alert for a new model and one for a new harness over two checkpoints, with the store's count and names, and none with too few baseline calls), `test/domain/usage-alert-prompt.test.ts` and `test/integration/usage-alert-size.test.ts` (part 17: the largest context of the window at the limit times the baseline's median and the minimum or more crosses, once per job, with no text of a prompt; under the limit or the minimum, with too few baseline calls or none does not; the rule checks; over the real database one alert over two checkpoints with the store's count and median, and none with too few baseline calls), `test/domain/usage-alert-prompt.test.ts` and `test/integration/usage-alert-reasoning.test.ts` (part 16: a model's reasoning tokens over the minimum against a baseline with none crosses, once per model, with no text of a prompt; under the minimum, too few baseline calls or a baseline with reasoning does not; the rule checks; over the real database one alert over two checkpoints, and none when the baseline used reasoning too or has too few calls), `test/domain/usage-alerts.test.ts`, `test/decider/account-day-budget.test.ts` and `test/integration/usage-alert-account-day.test.ts` (part 15: an account named by its hash, never its email, two sources of one account alert once at the highest share, a repository rule does not look at it, the account is its identity or else its machine; over the real database one alert at 80% over two checkpoints, 100% supersedes it at a lower cap, the cap turned off clears it), `test/domain/usage-alert-reconcile.test.ts` (part 14: the default, the account hash, a crossing over the share and minimum, the direction `either`, a day with no report, an unknown cost or outside the days skipped, a $0 report, the rule checks) and `test/integration/usage-alert-reconcile.test.ts` (part 14: over the real database one alert for a day the ledger is over the report, not one per pass, with no email in the alert or its event, cleared when the report agrees; the pass at most once an hour; a rule taken away clears), `test/domain/usage-alert-quiet.test.ts`, `test/integration/usage-alerts.test.ts` and `test/plugins/grokbot-usage-alerts.test.ts` (part 13: a quiet alert sent once its rule is out of its quiet hours, never twice, nor when cleared, acknowledged, snoozed, its rule off or gone, or not quiet; over the real database the pass in the quiet hours sends nothing and after them one `usage_alert.quiet_ended`, with no `quiet`; the Grok Bot routine posts it), `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alert-preview.test.ts` (part 12: a bloat alert raised at the call whose window crosses and cleared when the window no longer holds it, a growth alert after the limit of calls in a row, a job whose routing policy turns the rules off passed over, a repository rule's repository only, the calls before the range read for the first windows; over the real database the preview of both checks matches the live rules run at a checkpoint after each model call), `test/domain/usage-alert-runaway.test.ts` and `test/integration/usage-alerts.test.ts` (part 11: the hold's words, the waiting jobs of the runaway job's repository held, every one with no repository, none once acknowledged, while snoozed or when the rule no longer holds; against the real daemon a waiting job is held with the reason while the alert is open and starts to wait as usual once a person acknowledges it), `test/domain/usage-alerts.test.ts` and `test/integration/usage-alerts.test.ts` (part 10: the month's and a repository's month budget by UTC month, a repository rule's month, no month read leaves the month's bases alone; a checkpoint raises the month alert once and clears it when the cap is turned off), `test/integration/usage-alert-receiver.test.ts` (part 9: with the receiver on, a job that loops on one
 tool call raises its runaway alert within one minute of its calls, with no checkpoint, and only notifies; the same batch
 again raises nothing; with the rule's action park, the job parks), `test/domain/usage-alert-quiet.test.ts` (part 8: the window, past midnight, in a time zone, the rule
 checks, a raise in quiet hours marked quiet), `test/plugins/grokbot-usage-alerts.test.ts` (part 8: a raised alert posted,
@@ -39155,3 +39195,45 @@ Verification: `test/integration/usage-otlp.test.ts` (the real daemon and a loopb
 the metrics equal to the usage metrics by model; the events in batches, as records with the pull's columns and no body; not
 again before the interval; the watermark read back by a new export; a failure recorded once, then the events sent again),
 `test/domain/usage-pull-settings.test.ts`, `test/ui/usage-otlp-model.test.ts`.
+
+### Usage pull, part 6: usage collectors (issue #3076, 2026-12-03)
+
+The harness adapters (issue #3019) take usage in from the jobs the hopper runs. A **usage collector** takes it in from a
+source the user already granted that is not a job: a usage or billing export, a provider's usage API, a file. It is the
+inbound side of the usage pull, behind the plugin seam, so a new provider or harness plugs in with no change to the query
+handlers and no Claude or Codex name in them.
+
+- **The seam** (`src/domain/usage-collectors.ts`, `UsageSource.collect` in `src/domain/ports.ts`, types in the plugin SDK). A
+  collector is a usage source instance whose plugin also has `collect({ since, lookbackFrom, signal })`. It answers
+  `{ calls, watermark, more? }`: the model calls after the watermark it was given (`since`; undefined at the first, which reads
+  from `lookbackFrom`), and its new watermark, a string of its own (a time, a cursor, an id). `more`: it has more now, so it
+  is collected again at the next look. It is added in Plugins as any usage source, so the plugin host builds, swaps and stops
+  it; `GET /api/usage/collectors` lists the instances that can collect. A new role was not added: a collector reads the same
+  kind of account a usage source reads, and often is one (its `poll` answers the budgets; its `collect`, the calls).
+- **Into the usage events**, not a table of its own. Each call is a usage event of no job: `job_id` empty, `session`
+  `collector:<instance>`, `source` `collector`, its `harness` the one the call names, else `collector`, priced by the user's
+  price book. `collectedEvents` checks each field (a plugin's call is not trusted to be well typed), and `usageEvent` drops a
+  name that is no identifier, so no text gets in. An event read again (the same session and id) is kept once. So the usage
+  stats, the usage pull, the usage metrics, the OTLP export and the sinks read it with no change; a stats row counts it in
+  `calls`, not in `jobs`. A job dimension (user, project, repository) has no value for it, so a filter on one leaves it out.
+- **The settings** are the usage pull settings' `collectors`: `on` (the instance names collected; none by default),
+  `intervalSeconds` (10 to 86 400, default 300) and `lookbackDays` (1 to 3650, default 30, how far back a first collect
+  reads). The usage event settings hold too: a harness turned off keeps none, and none older than the retention is kept.
+  Settings → Usage pull → Usage collectors. No `.env`.
+- **The runner** (`src/engine/usage-collectors.ts`), one per user, on the host that holds its lease (`usage-collectors`).
+  Each look, for each collector on and due, it calls `collect` (at most 60 s), keeps the events and records
+  `usage_collector.collected` (`collector`, `calls`, `kept`, `watermark`, `more`) in one transaction, when the collect
+  answered a call or a new watermark. The watermark is read back from those events when a host takes the lease, so a restart
+  or another host goes on after it, with no migration. A collect that throws, takes too long or answers no
+  `{ calls, watermark }` keeps the watermark, and is `usage_collector.failed` once, at the first failure after one that went
+  through.
+- **Reconciliation stays apart.** The Claude Analytics daily usage (issue #2966) stays in its own table, which #3021's
+  reconciliation reads: its calls are the same calls the harness logs already keep, so as usage events they would count
+  twice. A collector is for usage the hopper does not see otherwise.
+- A collector never calls a model, and reads only what the user granted, with the sign-in its plugin already has.
+
+Verification: `test/integration/usage-collectors.test.ts` (the real daemon and database, a fixture collector loaded from the
+plugin dir: listed; on; its calls in the usage pull, the usage stats and the usage metrics, a call older than the lookback
+or with no identifier left out; not again before the interval; the next collect from the watermark, also by a new runner
+after a restart; a failure recorded once with the watermark kept; off, not collected), `test/domain/usage-collectors.test.ts`,
+`test/domain/usage-pull-settings.test.ts`, `test/ui/usage-collectors-model.test.ts`.

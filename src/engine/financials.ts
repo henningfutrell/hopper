@@ -22,6 +22,7 @@ import { frontierModelOf, routingSavings, type RoutedJob, type TurnChoice } from
 import { dayBudgetReadings, dayBudgetsOn, daySpendOf, monthSpendOf, projectMonthBudgetOn, spendOf, tokenBudgetOf } from '../domain/token-budget.ts';
 import type { UsageSourceReport } from '../domain/usage.ts';
 import type { UserStore } from '../domain/ports.ts';
+import type { InstanceSpend } from '../domain/users.ts';
 import { sumTokenUse, type TokenLedgerEntry } from '../domain/token-usage.ts';
 import { bookOfStore, pricingOfStore } from './usage-pricing.ts';
 import { attributionSettingsOf, jobAttribution, projectOfJobs } from './usage-attribution.ts';
@@ -182,4 +183,19 @@ export function financialsOf(store: Store, q: FinancialsAsked, now: Date, owner?
     }).sort((a, b) => b.costUsd - a.costUsd || a.jobId.localeCompare(b.jobId)).slice(0, FINANCIALS.drillRows);
   }
   return view;
+}
+
+/**
+ * Part 13: the store's spend in this UTC calendar month so far and in the whole month before, as `financialsOf` of
+ * `range=month` with no filter counts its total — what `GET /api/instance` sums over users, nothing named.
+ */
+export function monthSpendOfStore(store: Store, now: Date): { current: InstanceSpend; previous: InstanceSpend } {
+  const range = financialRange('month', now)!;
+  const pricing = pricingOfStore(store);
+  const all = store.tokenLedger.list({ since: range.previous.from });
+  const spendIn = (r: { from: string; to: string }): InstanceSpend => {
+    const es = all.filter((e) => inRange(e, r)), t = sumTokenUse(es, pricing);
+    return { month: r.from.slice(0, 7), tokens: tokensOf(t), equivalentUsd: t.cost.equivalentUsd, billedUsd: t.cost.billedUsd, costKnown: t.cost.costKnown, jobs: new Set(es.map((e) => e.jobId)).size };
+  };
+  return { current: spendIn(range), previous: spendIn(range.previous) };
 }
