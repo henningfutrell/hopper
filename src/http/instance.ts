@@ -1,10 +1,12 @@
 // GET /api/instance (issues #221 and #241, design.md "What an admin sees"): the totals across every user —
 // users, jobs not ended by status, open questions, lanes, jobs ended in the last day, usage readings summed
-// per unit and usage window — never one user's share and nothing named. An instance read: the hopper's admin (issue #240),
+// per unit and usage window, the spend of this month and the month before (issue #3022 part 13) — never one user's share and nothing named. An instance read: the hopper's admin (issue #240),
 // or loopback without one (as GET /api/users).
 import type { FastifyInstance } from 'fastify';
 import type { Clock } from '../domain/ports.ts';
-import { ENDED_STATUSES, IN_FLIGHT_STATUSES, type InstanceTotals, type UsageReading, type UsageTotal } from '../domain/types.ts';
+import { financialRange } from '../domain/financials.ts';
+import { monthSpendOfStore } from '../engine/financials.ts';
+import { addSpend, ENDED_STATUSES, IN_FLIGHT_STATUSES, type InstanceSpend, type InstanceTotals, type UsageReading, type UsageTotal } from '../domain/types.ts';
 import { assertInstanceRead, type InstanceAdmin } from './instance-admin.ts';
 import type { Tenants } from './tenants.ts';
 
@@ -24,6 +26,8 @@ export function usageTotals(readings: readonly UsageReading[]): UsageTotal[] {
   return [...totals.values()];
 }
 
+const noSpend = (from: string): InstanceSpend => ({ month: from.slice(0, 7), tokens: 0, equivalentUsd: 0, billedUsd: 0, costKnown: true, jobs: 0 });
+
 export async function instanceTotals(tenants: Pick<Tenants, 'list' | 'user'>, now: Date): Promise<InstanceTotals> {
   const users = tenants.list();
   const since = now.getTime() - DAY_MS;
@@ -34,6 +38,7 @@ export async function instanceTotals(tenants: Pick<Tenants, 'list' | 'user'>, no
     lanes: { busy: 0, total: 0 },
     endedLastDay: Object.fromEntries(ENDED_STATUSES.map((s) => [s, 0])) as InstanceTotals['endedLastDay'],
     usage: [],
+    spend: { current: noSpend(financialRange('month', now)!.from), previous: noSpend(financialRange('month', now)!.previous.from) },
   };
   const readings: UsageReading[] = [];
   for (const u of users) {
@@ -49,6 +54,8 @@ export async function instanceTotals(tenants: Pick<Tenants, 'list' | 'user'>, no
     totals.lanes.total += lanes.length;
     totals.lanes.busy += lanes.filter((l) => l.jobId !== undefined).length;
     readings.push(...(await parts.engine.getUsageReport()).readings);
+    const spend = monthSpendOfStore(store, now);
+    totals.spend = { current: addSpend(totals.spend.current, spend.current), previous: addSpend(totals.spend.previous, spend.previous) };
   }
   totals.usage = usageTotals(readings);
   return totals;

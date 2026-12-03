@@ -631,7 +631,7 @@ export { API_TOKEN_MINUTES, API_TOKEN_PREFIX, DEVICE_CODE_PREFIX, DEVICE_GRANT, 
 
 // ---- Users (issue #158): src/domain/users.ts (re-exported here) ---------------------------
 
-export { ENDED_STATUSES, IN_FLIGHT_STATUSES, ADMIN_ID, type InstanceTotals, type UsageTotal, type User, type UserAdded, type UserView } from './users.ts';
+export { addSpend, ENDED_STATUSES, IN_FLIGHT_STATUSES, ADMIN_ID, type InstanceSpend, type InstanceTotals, type UsageTotal, type User, type UserAdded, type UserView } from './users.ts';
 
 // ---- Self-update (issue #44) ------------------------------------------------------------
 
