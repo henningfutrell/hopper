@@ -3,7 +3,7 @@
 // one cause alerts once, the cool-down and the daily cap hold; a budget rule is not previewed. Pure.
 import { describe, expect, it } from 'vitest';
 import { minuteOf, notPreviewed, previewedPrompt, previewPrompt, previewRunaway, previewSpike, PREVIEW_ALERTS_MAX, PREVIEWED_PROMPT_CHECKS } from '../../src/domain/usage-alert-preview.ts';
-import type { PromptAlertRule } from '../../src/domain/usage-alert-prompt.ts';
+import type { PromptAlertRule, Tier } from '../../src/domain/usage-alert-prompt.ts';
 import type { RunawayAlertRule } from '../../src/domain/usage-alert-runaway.ts';
 import type { SpikeAlertRule, SpikeTotals } from '../../src/domain/usage-alert-spike.ts';
 import { DEFAULT_USAGE_ALERTS } from '../../src/domain/usage-alerts.ts';
@@ -195,14 +195,33 @@ describe('the preview of a new model or harness rule (issue #3023, part 18)', ()
   });
 });
 
-describe('the preview of a model above the tier rule (issue #3023, part 19)', () => {
-  it('is not previewed yet, with its reason', () => {
-    const r = notPreviewed({ id: 'prompt-tier', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'tier', windowMinutes: 60, limit: 1.5, minimum: 100_000, cooldownMinutes: 60, dailyCap: 20 });
-    expect(r).toMatchObject({ rule: 'prompt-tier', previewed: false, raised: 0 });
-    expect(r.why).toMatch(/model above the tier rule is not previewed/);
+describe('the preview of a model above the tier rule (issue #3023, parts 19 and 29)', () => {
+  const TIER: PromptAlertRule = { id: 'prompt-tier', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'tier', windowMinutes: 10, limit: 1.5, minimum: 10, cooldownMinutes: 0, dailyCap: 20 };
+  const ran = (jobId: string, ago: number, model: string): ReplayCall => ({ ...call(jobId, ago), id: `${jobId}-${ago}-${model}`, model });
+  const prices: Record<string, number> = { 'claude-sonnet-5-5': 3, 'claude-opus-5-5': 6, 'claude-haiku-5-5': 1 };
+  const on = (): boolean => true;
+  const cheap = (jobId: string, window: readonly { model?: string }[]): Tier | undefined =>
+    jobId === 'j1' && window.length > 0 ? { model: 'sonnet', input: 3, priceOf: (m) => prices[m] } : undefined;
+
+  it('is previewed (part 29)', () => {
+    expect(previewedPrompt(TIER)).toBe(true);
   });
 
-  it('previews only the bloat, growth and repeat checks of a rogue prompt rule (repeat: part 23)', () => {
-    expect(PREVIEWED_PROMPT_CHECKS).toEqual(['bloat', 'growth', 'repeat']);
+  it('replays the tier check at each model call with the job\'s tier: one alert per model, cleared when the window no longer holds it', () => {
+    const calls = [ran('j1', 50, 'claude-sonnet-5-5'), ran('j1', 49, 'claude-opus-5-5'), ran('j1', 48, 'claude-haiku-5-5'), ran('j1', 30, 'claude-sonnet-5-5'), ran('j2', 50, 'claude-opus-5-5')];
+    const p = previewPrompt(TIER, calls, () => undefined, on, range(60), cheap);
+    expect(p).toMatchObject({ rule: 'prompt-tier', kind: 'prompt', previewed: true, raised: 1 });
+    expect(p.alerts[0]).toMatchObject({ jobId: 'j1', raisedAt: iso(49), used: 2, unit: 'ratio', clearedAt: iso(30), cleared: 'under' });
+    expect(p.alerts[0]!.text).toBe('The job is routed to the cheap model sonnet, and ran model claude-opus-5-5 for 10 tokens in 10 minutes: 2 times its price per input token.');
+  });
+
+  it('raises nothing for a job with no tier, or whose routing policy turns rogue prompt rules off', () => {
+    const calls = [ran('j1', 50, 'claude-opus-5-5'), ran('j2', 50, 'claude-opus-5-5')];
+    expect(previewPrompt(TIER, calls, () => undefined, (id) => id === 'j2', range(60), cheap).raised).toBe(0);
+    expect(previewPrompt(TIER, calls, () => undefined, on, range(60)).raised).toBe(0);
+  });
+
+  it('previews only the bloat, growth, repeat (part 23) and tier (part 29) checks of a rogue prompt rule', () => {
+    expect(PREVIEWED_PROMPT_CHECKS).toEqual(['bloat', 'growth', 'repeat', 'tier']);
   });
 });
