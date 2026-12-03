@@ -1,0 +1,1 @@
+- A machine that checks who acts can now also trust your company's sign-in service, and let a person act on it only with that service's proof of who they are.

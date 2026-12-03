@@ -363,7 +363,10 @@ export function actingPersonText(client: MachineSnapshot['client']): string | nu
   const a = client?.actingPerson;
   if (!a) return null;
   if (a.mode === 'off') return 'off: the machine does not check who acts (HOPPER_CLIENT_ACTING_PERSON on the machine)';
-  const rules = a.rules ? `${a.rules} allow rule${a.rules === 1 ? '' : 's'}` : 'it allows every person the hopper signs for';
+  // Part 6: the identity providers the machine trusts for a person's call.
+  const idps = !a.issuers ? '' : a.issuers === 1 ? '; a person\'s call also needs a token of the 1 identity provider it trusts'
+    : `; a person's call also needs a token of one of the ${a.issuers} identity providers it trusts`;
+  const rules = `${a.rules ? `${a.rules} allow rule${a.rules === 1 ? '' : 's'}` : 'it allows every person the hopper signs for'}${idps}`;
   return a.mode === 'log'
     ? `log: the machine checks and logs who acts, and refuses no call; ${rules}`
     : `required: the machine refuses a call with no valid acting person, or one its allow rules do not allow; ${rules}`;

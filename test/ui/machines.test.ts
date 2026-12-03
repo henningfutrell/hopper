@@ -208,6 +208,11 @@ describe('actingPersonText (issue #3149 part 4)', () => {
     expect(actingPersonText({ release: 'r', current: true, actingPerson: { mode: 'required', rules: 1 } }))
       .toBe('required: the machine refuses a call with no valid acting person, or one its allow rules do not allow; 1 allow rule');
     expect(actingPersonText({ release: 'r', current: true, actingPerson: { mode: 'required', rules: 3 } })).toMatch(/; 3 allow rules$/);
+    // Part 6: the identity providers the machine trusts.
+    expect(actingPersonText({ release: 'r', current: true, actingPerson: { mode: 'required', rules: 0, issuers: 1 } }))
+      .toMatch(/; a person's call also needs a token of the 1 identity provider it trusts$/);
+    expect(actingPersonText({ release: 'r', current: true, actingPerson: { mode: 'log', rules: 2, issuers: 2 } }))
+      .toMatch(/; 2 allow rules; a person's call also needs a token of one of the 2 identity providers it trusts$/);
     expect(actingPersonText({ release: 'r', current: true })).toBeNull();
     expect(actingPersonText(undefined)).toBeNull();
   });
