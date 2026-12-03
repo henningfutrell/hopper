@@ -4423,7 +4423,7 @@ Version 1 (`docs/schemas/routing_policy.changed.v1.json`). A routing policy reco
 
 ## `job.turn_routed`
 
-Version 1 (`docs/schemas/job.turn_routed.v1.json`). The routing policy's `stage` strategy (issue #3020 part 4) chose the model of a print-mode job's turn before the hopper started it: `turn` its number in the job, `side` `frontier` or `efficient` and `model` its model, `signal` the signal that decided it (`image`, `tool-errors`, `repeated-tool-errors`, `compaction`, `turn-depth`, `tests-passed`, `routine`, `ambiguous` — decided by the sensitivity —, or `price`: the efficient model costs more than the price ratio allows), `confidence` the turn's score, `errorTurns` the turns in a row with tool errors, and `signals` what the turn before showed (counts only, no text). The turn ran on that model.
+Version 1 (`docs/schemas/job.turn_routed.v1.json`). The routing policy's `stage` strategy (issue #3020 part 4) chose the model of a print-mode job's turn before the hopper started it: `turn` its number in the job, `side` `frontier` or `efficient` and `model` its model, `signal` the signal that decided it (`image`, `tool-errors`, `repeated-tool-errors`, `compaction`, `turn-depth`, `tests-passed`, `routine`, `ambiguous` — decided by the sensitivity —, or `price`: the efficient model costs more than the price ratio allows), `confidence` the turn's score, `errorTurns` the turns in a row with tool errors, and `signals` what the turn before showed (counts only, no text). The turn ran on that model; with `shadow` (part 9), the choice a sampled `stage` shadow run would have made, and the turn ran on the job's own model.
 
 | field | type | required |
 |---|---|---|
@@ -4435,6 +4435,7 @@ Version 1 (`docs/schemas/job.turn_routed.v1.json`). The routing policy's `stage`
 | `errorTurns` | integer | yes |
 | `why` | string | yes |
 | `signals` | object | yes |
+| `shadow` | boolean | no |
 
 ```json
 {

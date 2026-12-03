@@ -67,6 +67,10 @@
         "image"
       ],
       "additionalProperties": false
+    },
+    "shadow": {
+      "type": "boolean",
+      "const": true
     }
   },
   "required": [

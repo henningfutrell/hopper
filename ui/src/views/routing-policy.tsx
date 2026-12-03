@@ -134,6 +134,8 @@ function DryRun() {
         {field('repo', 'owner/name')}{field('labels', 'labels, with commas')}{field('kind', 'code, research, proposal or tend')}{field('executor', 'executor')}{field('model', 'model')}
         <Button size="sm" variant="outline" onClick={() => void run()}>Run</Button>
       </div>
+      <Textarea data-slot="routing-policy-dry-run-job" className="font-mono text-xs" rows={2} aria-label="Dry run: job rule" placeholder='Job rule, as a direct job takes it (JSON), for example {"guard":{"frontier":false}}'
+        value={draft.job} onChange={(e) => setDraft({ ...draft, job: e.target.value })} />
       {lines && <ul data-slot="routing-policy-dry-run-lines" className="space-y-0.5 text-xs">{lines.map((l) => <li key={l}>{l}</li>)}</ul>}
     </section>
   );

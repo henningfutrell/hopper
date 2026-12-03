@@ -70,6 +70,7 @@ describe('the stage strategy', () => {
   it('records a stage shadow run per turn, and the job keeps its own model (part 9)', async () => {
     const a = await boot();
     const token = await a.login();
+    rmSync(join(dir, 'agent-calls.jsonl'), { force: true });
     const rules = [{ name: 'shadow', layer: 'user', prefer: { strategy: 'fixed', shadow: { strategy: 'stage', sample: 1 }, efficient: 'gpt-5.5-mini', frontier: 'gpt-5.5' } }];
     expect((await a.ui('/ui/api/routing-policy/user', { rules }, { token })).status).toBe(200);
     process.env.FAKE_AGENT_REPLIES = JSON.stringify(['Looked around.', 'Two commands failed.', 'Done.\nHOPPER_DONE']);

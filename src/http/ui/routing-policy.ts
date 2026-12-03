@@ -1,6 +1,6 @@
 // The routing policy (issue #3020, design.md "Routing policy"): GET /api/routing-policy shows the org record (the
 // hopper's: its org and project rules and its overrides) and the user's record, each with its version history;
-// GET /api/routing-policy/dry-run answers which model and rules a job of this work would get, and changes nothing. The
+// GET /api/routing-policy/dry-run answers which model and rules a job of this work (and its own job rule) would get, and changes nothing. The
 // hopper's admin saves the org rules, grants and removes overrides, and rolls the org record back; the user's admin does
 // the same for the user's rules. An API token changes no org rule and grants no override: agents and API tokens can only
 // narrow, and the user layer only narrows. Every change is a new version and a `routing_policy.changed` event, the audit row.
@@ -8,7 +8,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { modelRouteOf, modelRoutingOf } from '../../domain/model-routing.ts';
 import {
-  ORG_RULES, OVERRIDE_BODY, USER_RULES, effectivePolicy, policyChoice, rolledBack, savedPolicy, type PolicyDryRun, type RoutingPolicyRecord,
+  JOB_POLICY, ORG_RULES, OVERRIDE_BODY, USER_RULES, effectivePolicy, type JobPolicy, policyChoice, rolledBack, savedPolicy, type PolicyDryRun, type RoutingPolicyRecord,
 } from '../../domain/routing-policy.ts';
 import type { Clock, InstanceEvents, InstanceSettingsRepository } from '../../domain/ports.ts';
 import { HttpError, parseWith } from '../errors.ts';
@@ -26,12 +26,23 @@ const rollbackBody = z.strictObject({ version: z.number().int().min(1) });
 const dryRunQuery = z.strictObject({
   repo: z.string().optional(), labels: z.string().optional(), title: z.string().optional(), body: z.string().optional(),
   executor: z.string().optional(), model: z.string().optional(), kind: z.enum(['code', 'research', 'proposal', 'tend']).optional(),
+  routingPolicy: z.string().optional(),
 });
+
+/** The dry run's job rule (part 9): the JSON a direct job's `routingPolicy` takes, checked the same way. */
+function jobRuleOf(text: string | undefined): JobPolicy | undefined {
+  if (text === undefined) return undefined;
+  let v: unknown;
+  try { v = JSON.parse(text); } catch (e) { throw new HttpError(400, `routingPolicy: not JSON (${(e as Error).message})`); }
+  const r = JOB_POLICY.safeParse(v);
+  if (!r.success) throw new HttpError(400, `routingPolicy: ${r.error.issues.map((i) => `${i.path.join('.') || 'rule'}: ${i.message}`).join('; ')}`);
+  return r.data as JobPolicy;
+}
 
 const DRY = 'Read only: it changes nothing.';
 export const ROUTING_POLICY_OPERATIONS: Operation[] = [
   { method: 'get', path: '/api/routing-policy', tag: 'Machines and usage', summary: 'Routing policy', description: 'Issue #3020: the routing policy\'s records — `org` (the hopper\'s: rules of the `org` and `project` layers, and the admin\'s `overrides`) and `user` (this user\'s rules, layer `user`) —, each with its `version` and `history` (each saved version, for rollback). A rule: `name`, `layer`, `on`, `match` (`repo`, a glob; `label`), and `guard` (guardrails: `executors`, `models` (globs), `frontier`, `fastMode` `standard` or `block`, `maxEffort` per model glob, `jobTokens`, `jobCostUsd`, `promptRules` and `contentChecks` (off: the rogue prompt rules do not look at the job\'s model calls; no content check may read its prompts), `usageRetentionDays` (1 to 3650: its usage events are kept at most that many days)) or `prefer` (preferences: `frontier` and `efficient` models, `models` order, `effort`, `speed`). Guardrails narrow from the org layer down; an unexpired override widens the org layer for its user or repository; preferences take the most specific layer (job labels `hopper:effort-<effort>`, `hopper:speed-<speed>` over user over project over org); in a layer the first matching rule wins. With no rule, nothing changes.', returns: '`{ org, user }`' },
-  { method: 'get', path: '/api/routing-policy/dry-run', tag: 'Machines and usage', summary: 'Routing policy dry run', description: `For work named by the query (\`repo\`, \`labels\` comma-separated, \`title\`, \`body\`, \`kind\`, \`executor\`, \`model\`): the effective policy (its guardrails and preferences, with the rule that set each, and every rule that fired), what model routing would choose, and the policy's outcome — the model, the advisory effort and speed, the caps and why, or the refusal. ${DRY}`, returns: '`PolicyDryRun`', errors: [400] },
+  { method: 'get', path: '/api/routing-policy/dry-run', tag: 'Machines and usage', summary: 'Routing policy dry run', description: `For work named by the query (\`repo\`, \`labels\` comma-separated, \`title\`, \`body\`, \`kind\`, \`executor\`, \`model\`, and \`routingPolicy\`: a job's own rule as JSON, as a direct job takes it — the job layer, after its labels): the effective policy (its guardrails and preferences, with the rule that set each, and every rule that fired), what model routing would choose, and the policy's outcome — the model, the advisory effort and speed, the caps and why, or the refusal. ${DRY}`, returns: '`PolicyDryRun`', errors: [400] },
   { method: 'post', path: '/ui/api/routing-policy/org', tag: 'Machines and usage', summary: 'Save the org routing rules', description: 'Only the instance admin, never with an API token. `rules`: the whole list of `org` and `project` rules (a project rule names `match.repo`), names unique. A new version and `routing_policy.changed`; the next job at intake reads it.', role: 'admin', body: orgRulesBody, returns: 'the org record', errors: [400, 403] },
   { method: 'post', path: '/ui/api/routing-policy/user', tag: 'Machines and usage', summary: 'Save the user routing rules', description: 'The whole list of `user` rules, names unique. A user rule can narrow a guardrail, never widen it. A new version and `routing_policy.changed`.', role: 'admin', body: userRulesBody, returns: 'the user record', errors: [400] },
   { method: 'post', path: '/ui/api/routing-policy/overrides', tag: 'Machines and usage', summary: 'Grant a routing policy override', description: 'Only the instance admin, never with an API token. `name`, `user` (a user id) or `repo` (a glob), `widen` (guardrails that replace the org layer\'s for it), `reason` and `expires` (an ISO time in the future). A name given again replaces that override. A new version and `routing_policy.changed` (`override_granted`).', role: 'admin', body: OVERRIDE_BODY, returns: 'the org record', errors: [400, 403] },
@@ -79,11 +90,11 @@ export function registerRoutingPolicyRoutes(app: FastifyInstance, o: {
   app.get('/api/routing-policy', async (req) => ({ org: o.settings.getRoutingPolicy(), user: o.tenant(req).store.settings.getRoutingPolicy() }));
   app.get('/api/routing-policy/dry-run', async (req): Promise<PolicyDryRun> => {
     const q = parseWith(dryRunQuery, req.query), { store } = o.tenant(req);
-    const labels = (q.labels ?? '').split(',').map((l) => l.trim()).filter(Boolean);
+    const labels = (q.labels ?? '').split(',').map((l) => l.trim()).filter(Boolean), job = jobRuleOf(q.routingPolicy);
     const work = { title: q.title ?? '', ...(q.body !== undefined ? { body: q.body } : {}), labels, ...(q.repo ? { repo: q.repo } : {}), research: q.kind === 'research', proposal: q.kind === 'proposal', tend: q.kind === 'tend' };
     const s = modelRoutingOf(store.settings.getModelRouting()), executor = q.executor ?? s.executors[0] ?? 'claude';
     const route = q.model ? undefined : modelRouteOf(s, work, executor);
-    const effective = effectivePolicy({ org: o.settings.getRoutingPolicy(), user: store.settings.getRoutingPolicy(), userId: signedInOf(req)?.userId ?? '', work: { ...(q.repo ? { repo: q.repo } : {}), labels }, now: o.clock.now() });
+    const effective = effectivePolicy({ org: o.settings.getRoutingPolicy(), user: store.settings.getRoutingPolicy(), userId: signedInOf(req)?.userId ?? '', work: { ...(q.repo ? { repo: q.repo } : {}), labels, ...(job ? { job } : {}) }, now: o.clock.now() });
     const outcome = policyChoice(effective, { executor, model: q.model ?? route?.model ?? '', models: { efficient: s.cheap.model, frontier: s.strong.model }, ...(route ? { choice: route.choice } : {}), ...(q.model ? { itemModel: q.model } : {}) });
     return { effective, ...(route ? { modelRoute: route } : {}), ...(outcome ? { outcome } : {}) };
   });

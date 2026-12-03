@@ -2,7 +2,8 @@
 // model, the policy that holds for this user and this work — the instance's org and project layers and overrides, the
 // user's layer, the job's labels — takes the strategy its preferences name (part 3), keeps the model within its
 // guardrails, takes its preferences, records a sampled shadow run, or refuses the job. Before each turn of a job whose strategy
-// chooses at each turn (`stage`, part 4), the turn's model from what the turn before showed, recorded (`job.turn_routed`).
+// chooses at each turn (`stage`, part 4), the turn's model from what the turn before showed, recorded (`job.turn_routed`); for a
+// job sampled for a `stage` shadow run (part 9), the model it would have chosen, recorded with `shadow` and not applied.
 import type { SourceItem } from '../domain/ports.ts';
 import type { Job, JobSpec } from '../domain/types.ts';
 import { modelRoutingOf, routeAs, type ModelRoute } from '../domain/model-routing.ts';
@@ -66,14 +67,18 @@ export const policyCaps = <T extends { jobTokens: number; jobCostUsd: number }>(
 /**
  * The model of a job's next turn (part 4), when its decision's strategy chooses at each turn and the job takes it: the stage
  * strategy's step from the turn before's signals and the job's last `job.turn_routed`, recorded as a new one. Undefined: the
- * job keeps its model.
+ * job keeps its model: so for a `stage` shadow run, whose step is recorded with `shadow` only.
  */
 export function turnModelFor(c: Pick<EngineContext, 'store'>, jobId: string, signals: TurnSignals): string | undefined {
-  const st = c.store.jobs.get(jobId)?.spec.routingPolicy?.strategy;
-  if (st?.name !== 'stage' || !st.turn?.applied || !st.stage) return undefined;
-  const { models, ...knobs } = st.stage;
+  const d = c.store.jobs.get(jobId)?.spec.routingPolicy, st = d?.strategy;
+  const run = st?.name === 'stage' && st.turn?.applied && st.stage ? st : undefined;
+  // A `stage` shadow run per turn (part 9): the same step, recorded with `shadow`, never applied.
+  const sh = !run && d?.shadow?.strategy === 'stage' && d.shadow.turn?.applied && d.shadow.stage ? d.shadow : undefined;
+  const at = run ?? sh;
+  if (!at?.stage) return undefined;
+  const { models, ...knobs } = at.stage;
   const last = c.store.events.recent(1, ['job.turn_routed'], jobId)[0]?.data as StageStep | undefined;
-  const step = stageStep({ turn: (last?.turn ?? 1) + 1, side: last?.side ?? st.side ?? 'efficient', errorTurns: last?.errorTurns ?? 0, signals, knobs, models });
-  c.store.events.append({ type: 'job.turn_routed', jobId, data: { ...step, signals } });
-  return step.model;
+  const step = stageStep({ turn: (last?.turn ?? 1) + 1, side: last?.side ?? at.side ?? 'efficient', errorTurns: last?.errorTurns ?? 0, signals, knobs, models });
+  c.store.events.append({ type: 'job.turn_routed', jobId, data: { ...step, signals, ...(sh ? { shadow: true } : {}) } });
+  return run ? step.model : undefined;
 }

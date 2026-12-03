@@ -24,7 +24,9 @@ export const policyDecision = strict({
   strategy: strict({ name: z.enum(STRATEGY_NAMES), side: side.optional(), escalated: z.literal(true).optional(), needs: z.array(z.enum(STRATEGY_POINTS)), applied: z.boolean(), why: z.string(),
     // part 4: a strategy that chooses at each turn
     turn: strict({ applied: z.boolean(), why: z.string() }).optional(), stage: stage.optional() }).optional(),
-  shadow: strict({ strategy: z.enum(STRATEGY_NAMES), model: z.string(), side: side.optional(), same: z.boolean(), refused: z.literal(true).optional(), why: z.string() }).optional(),
+  shadow: strict({ strategy: z.enum(STRATEGY_NAMES), model: z.string(), side: side.optional(), same: z.boolean(), refused: z.literal(true).optional(), why: z.string(),
+    // part 9: a `stage` shadow run per turn
+    turn: strict({ applied: z.boolean(), why: z.string() }).optional(), stage: stage.optional() }).optional(),
   // part 8: the usage guardrails that held at intake
   usage: strict({ promptRules: z.boolean(), contentChecks: z.boolean(), retentionDays: z.number().int().optional() }).optional(),
 });
@@ -40,6 +42,7 @@ export const ROUTING_POLICY_EVENT_SCHEMAS = {
   'job.turn_routed': strict({
     turn: z.number().int(), side, model: z.string(), signal: z.enum(STAGE_SIGNALS), confidence: z.number(), errorTurns: z.number().int(), why: z.string(),
     signals: strict({ toolErrors: z.number().int(), compacted: z.boolean(), testsPassed: z.boolean(), image: z.boolean() }),
+    shadow: z.literal(true).optional(),
   }),
   'routing_policy.changed': strict({
     scope: z.enum(['org', 'user']), version: z.number().int(), from: layers, to: layers, by: z.string(),

@@ -22840,7 +22840,27 @@ events issue) is on: there the hopper holds the request, as Switchyard's host do
   is added only: the build before writes its columns by name, and never reads it. An event keeps the retention its job
   had at intake; a later, shorter rule does not shorten it.
 - **Left for later parts**: per-turn choices for interactive pane jobs through the optional pass-through proxy, when that
-  proxy exists, and a `stage` shadow run per turn; a job rule in the dry run.
+  proxy exists, and a `stage` shadow run per turn; a job rule in the dry run. (Part 9 below.)
+
+### A job rule in the dry run, and a stage shadow run per turn (part 9 of the issue)
+
+- **A job rule in the dry run.** `GET /api/routing-policy/dry-run` takes `routingPolicy`: a job's own rule as JSON, the same
+  shape a direct job's `routingPolicy` takes (`JOB_POLICY`: guardrails with no day or month cap, preferences, or both). It
+  is the job layer, after the labels, as at intake (`job/api`). JSON that does not parse, or a rule the schema refuses, is a
+  400 that says why. The Settings dry run has a **Job rule** field; `hopper policy dry-run --routing-policy <json>` sends it.
+- **A `stage` shadow run per turn.** A job whose strategy is not `stage`, sampled for a `stage` shadow run, keeps on its
+  shadow (`decision.shadow`) the same `turn` and `stage` that a `stage` strategy keeps: the knobs with their defaults and
+  the two models within the guardrails. Where its executor starts each turn (`turn.applied`), before each turn after the
+  first the engine (`turnModelFor`) computes the step that `stage` would take from the turn before's signals, and records
+  it as a `job.turn_routed` with `shadow: true`. It returns no model: the turn runs on the job's own model. Elsewhere the
+  per-turn shadow is advisory only, and the decision says why. A shadow run whose model the guardrails refuse, or one of
+  the strategy that runs, records no turn.
+- **Savings.** The routing savings count a shadow run's turns apart (`shadowTurns`), by side and signal, next to the turns
+  that ran (`turns`). The Financials view shows them on a line of their own.
+- **Interactive pane jobs.** A per-turn choice for a pane job needs the optional pass-through proxy, which is part of the
+  usage events work (issue #3019, item 5), off by default and not built. Until then the decision says advisory only, as
+  part 4 does. When the proxy is built, it reads the same per-turn step (`turnModelFor`) for the turns it forwards; the
+  policy, its knobs and its record do not change.
 
 ## Stack resources (issue #947, 2026-10-12)
 

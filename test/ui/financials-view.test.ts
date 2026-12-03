@@ -44,6 +44,7 @@ const VIEW: FinancialsView = {
     rows: [{ jobId: 'j7', title: 'routed fix', repo: 'o/a', frontier: 'claude-opus-5-5', models: ['claude-sonnet-5-5'], actualUsd: 1, frontierUsd: 4, savingUsd: 3 }],
     shadow: [{ strategy: 'escalation', runs: 4, same: 3, differ: 1, refused: 0, actualUsd: 0.5, wouldUsd: 2, unpriced: 0 }],
     turns: { efficient: 5, frontier: 1, signals: { routine: 5, 'repeated-tool-errors': 1 } },
+    shadowTurns: { efficient: 3, frontier: 2, signals: { routine: 3, 'tool-errors': 2 } },
   },
   settings: DEFAULT_FINANCIALS_SETTINGS,
 };
@@ -208,6 +209,7 @@ describe('the Financials view', () => {
     expect(texts('financials-routing-shadow')[0]).toContain('escalation: 4 sampled · 3 same model · 1 another model');
     expect(texts('financials-routing-shadow')[0]).toContain('$0.50 ran, $2.00 on its choice');
     expect(texts('financials-routing-turns')[0]).toContain('5 on the efficient model, 1 on the frontier model');
+    expect(texts('financials-routing-shadow-turns')[0]).toContain('3 on the efficient model, 2 on the frontier model');
   });
 
   it('a group, a range or custom dates read again', async () => {
