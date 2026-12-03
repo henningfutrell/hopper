@@ -16,8 +16,8 @@ const everything = { allowed: () => true, priced: () => true };
 
 describe('the default drift rules (issue #3023, part 6)', () => {
   it('add three drift rules that notify: a model the policy does not allow, a model with no price, a served model that differs', () => {
-    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served']);
-    expect(DEFAULT_USAGE_ALERTS.rules.slice(5)).toEqual([
+    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served', 'prompt-bloat', 'prompt-growth']);
+    expect(DEFAULT_USAGE_ALERTS.rules.slice(5, 8)).toEqual([
       { id: 'drift-policy', kind: 'drift', on: true, severity: 'warning', scope: { kind: 'all' }, check: 'policy', windowMinutes: 60, cooldownMinutes: 60, dailyCap: 20 },
       { id: 'drift-unpriced', kind: 'drift', on: true, severity: 'info', scope: { kind: 'all' }, check: 'unpriced', windowMinutes: 60, cooldownMinutes: 60, dailyCap: 20 },
       { id: 'drift-served', kind: 'drift', on: true, severity: 'info', scope: { kind: 'all' }, check: 'served', windowMinutes: 60, cooldownMinutes: 60, dailyCap: 20 },
