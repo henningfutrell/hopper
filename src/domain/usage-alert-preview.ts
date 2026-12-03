@@ -6,11 +6,12 @@
 // not replayed (its caps and a job's budget start are read at checkpoints, which the events do not hold). A drift rule (part 28)
 // is replayed as a runaway rule is, at each model call, with the routing policy's test of a model as the policy is now (no
 // earlier policy is kept) and the price book's test on the day of each call. A rogue prompt rule (part 12) is replayed as a runaway
-// rule is, at each model call, with the window's token counts: only its `bloat`, `growth` and `repeat` (part 23) checks (`PREVIEWED_PROMPT_CHECKS`),
-// which read the window alone. A rule turned off is replayed as if it were on. Counts
+// rule is, at each model call, with the window's token counts: only its `bloat`, `growth` and `repeat` (part 23) checks, which
+// read the window alone, and its `tier` check (part 29), with each job's tier — the job's model route, kept on the job, and the
+// price book on the day of each call (`PREVIEWED_PROMPT_CHECKS`). A rule turned off is replayed as if it were on. Counts
 // only, never the text of a prompt. Pure.
 import { driftCrossings, type DriftAlertRule, type DriftTests } from './usage-alert-drift.ts';
-import { promptCrossings, type PromptAlertRule, type PromptCheck } from './usage-alert-prompt.ts';
+import { promptCrossings, type PromptAlertRule, type PromptCall, type PromptCheck, type Tier } from './usage-alert-prompt.ts';
 import { repeatsOf, runawayCrossings, RUNAWAY_WINDOW_CALLS, type RunawayAlertRule, type WindowUse } from './usage-alert-runaway.ts';
 import { spikeCrossings, type SpikeAlertRule, type SpikeTotals } from './usage-alert-spike.ts';
 import type { ReplayCall } from './usage-events.ts';
@@ -21,8 +22,8 @@ export const PREVIEW_DAYS_MAX = 30;
 /** The most alerts one rule's preview lists: the newest. */
 export const PREVIEW_ALERTS_MAX = 100;
 
-/** The rogue prompt checks the preview replays: those that read only the window's calls. */
-export const PREVIEWED_PROMPT_CHECKS: readonly PromptCheck[] = ['bloat', 'growth', 'repeat'];
+/** The rogue prompt checks the preview replays: those that read only the window's calls, and `tier` with the job's tier (part 29). */
+export const PREVIEWED_PROMPT_CHECKS: readonly PromptCheck[] = ['bloat', 'growth', 'repeat', 'tier'];
 
 /** Whether a rule is a rogue prompt rule the preview replays. */
 export const previewedPrompt = (r: UsageAlertRule): r is PromptAlertRule => r.kind === 'prompt' && PREVIEWED_PROMPT_CHECKS.includes(r.check);
@@ -84,7 +85,6 @@ export function notPreviewed(rule: UsageAlertRule): RulePreview {
   const why = rule.kind === 'spike' ? 'A spike rule per job is not previewed yet: it reads the calls on the days before each window, not only the calls of the range.'
     : rule.kind === 'content' ? 'A content rule is not previewed: the hopper keeps no prompt text to replay.'
     : rule.kind === 'reconcile' ? 'A reconciliation rule is not previewed: it reads whole past days of the Analytics API\'s daily report, not the usage events.'
-    : rule.kind === 'prompt' && rule.check === 'tier' ? 'A model above the tier rule is not previewed yet: it reads each job\'s model route and the price book as they are now.'
     : rule.kind === 'prompt' && rule.check === 'new' ? 'A new model or harness rule is not previewed yet: it reads the calls on the days before each window, not only the calls of the range.'
     : rule.kind === 'prompt' && rule.check === 'size' ? 'A size rule is not previewed yet: it reads the calls on the days before each window, not only the calls of the range.'
     : rule.kind === 'prompt' ? 'A reasoning rule is not previewed yet: it reads each model\'s calls on the days before each window, not only the calls of the range.'
@@ -167,13 +167,15 @@ export function previewRunaway(rule: RunawayAlertRule, calls: readonly ReplayCal
 /**
  * A rogue prompt rule replayed as a runaway rule is (`windowSteps`): at each model call, the window's token counts, its
  * crossings, then the plan. `promptRulesOn`: the job's routing policy lets rogue prompt rules read its calls; a job whose
- * policy does not is given no calls, as the live rule gives it none.
+ * policy does not is given no calls, as the live rule gives it none. `tierOf` (part 29, a tier rule's): the job's tier for the
+ * window's calls, as `tierOf` of the job's model route answers it; absent, nothing crosses.
  */
-export function previewPrompt(rule: PromptAlertRule, calls: readonly ReplayCall[], repoOf: (jobId: string) => string | undefined, promptRulesOn: (jobId: string) => boolean, range: { from: string; to: string }): RulePreview {
+export function previewPrompt(rule: PromptAlertRule, calls: readonly ReplayCall[], repoOf: (jobId: string) => string | undefined, promptRulesOn: (jobId: string) => boolean, range: { from: string; to: string }, tierOf?: (jobId: string, window: readonly PromptCall[]) => Tier | undefined): RulePreview {
   const r = replayer(rule);
   for (const s of windowSteps(rule, calls, repoOf, range)) {
     const window = promptRulesOn(s.jobId) ? s.window.map((c) => ({ ...c, readAt: c.at })) : [];
-    r.step(new Date(s.t).toISOString(), promptCrossings(rule, { job: { id: s.jobId, repo: repoOf(s.jobId) }, calls: window }));
+    const tier = rule.check === 'tier' && window.length > 0 ? tierOf?.(s.jobId, window) : undefined;
+    r.step(new Date(s.t).toISOString(), promptCrossings(rule, { job: { id: s.jobId, repo: repoOf(s.jobId) }, calls: window, ...(tier ? { tier } : {}) }));
   }
   return r.result();
 }

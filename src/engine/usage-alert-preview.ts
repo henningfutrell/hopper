@@ -1,10 +1,11 @@
 // The "would have fired" preview (issue #3023, part 5, design.md "Usage alerts"): reads the usage events a set of rules
 // needs over (`from`, `to`] — one sum by minute for each spike rule's scope, from its earliest baseline window; the model
 // calls of every job for the runaway, rogue prompt (part 12) and drift (part 28) rules, from their longest window before
-// `from` — and replays each rule (`usage-alert-preview.ts`). A drift rule tests each job's models with its routing policy as
+// `from` — and replays each rule (`usage-alert-preview.ts`). A tier rule (part 29) reads each job's model route and the price book. A drift rule tests each job's models with its routing policy as
 // it is now — the org's too when `c` gives it — and the price book (`driftTestsOf`). Reads only: nothing is kept, raised or sent.
 import { notPreviewed, previewDrift, previewedPrompt, previewPrompt, previewRunaway, previewSpike, type UsageAlertPreview } from '../domain/usage-alert-preview.ts';
-import type { PromptAlertRule } from '../domain/usage-alert-prompt.ts';
+import { tierOf, type PromptAlertRule, type PromptCall, type Tier } from '../domain/usage-alert-prompt.ts';
+import { tierPricingOf } from './usage-pricing.ts';
 import { usageGuardOf } from '../domain/routing-policy.ts';
 import type { DriftAlertRule } from '../domain/usage-alert-drift.ts';
 import type { RunawayAlertRule } from '../domain/usage-alert-runaway.ts';
@@ -68,11 +69,17 @@ export function previewUsageAlerts(store: UserStore, rules: readonly UsageAlertR
       if (!tests.has(jobId)) tests.set(jobId, testOf(job));
       return tests.get(jobId)!;
     };
+    // Part 29: a job's tier for a tier rule, by its model route, with the price book read once.
+    let pricing: ReturnType<typeof tierPricingOf> | undefined;
+    const tierOfJob = (jobId: string, window: readonly PromptCall[]): Tier | undefined => {
+      const job = jobs.get(jobId);
+      return job ? tierOf(job.spec.modelRoute, window, (pricing ??= tierPricingOf(store))) : undefined;
+    };
     return {
       from: range.from, to: range.to, truncated,
       rules: rules.map((r) => (r.kind === 'spike' && r.per !== 'job' ? previewSpike(r, totalsOf(r), range) : r.kind === 'runaway' ? previewRunaway(r, calls, repoOf, range, r.metric === 'noPush' ? pushesOf : undefined)
         : r.kind === 'drift' ? previewDrift(r, calls, repoOf, testsOf, range)
-        : previewedPrompt(r) ? previewPrompt(r, calls, repoOf, (id) => promptOn.has(id), range) : notPreviewed(r))),
+        : previewedPrompt(r) ? previewPrompt(r, calls, repoOf, (id) => promptOn.has(id), range, tierOfJob) : notPreviewed(r))),
     };
   });
 }
