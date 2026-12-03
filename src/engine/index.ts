@@ -27,18 +27,17 @@ import { createPriorityLanes, type PriorityLanes } from './priority-lanes.ts';
 import { DISCOVER_CHECK_MS, createBlastRadius, type BlastRadius } from './blast-radius.ts';
 import { SWEEP_CHECK_MS, createSweep } from './sweep.ts'; import { createLeftoverCheck } from './cleanup-leftovers.ts';
 import { createPassLeases } from './pass-leases.ts'; import { createMaids } from './maids.ts';
-import { CHECKPOINT_CHECK_MS, createCheckpoints, type Checkpoints } from './checkpoints.ts'; import { pauseForBudget } from './token-budget.ts'; import { alertUsage } from './usage-alerts.ts';
+import { CHECKPOINT_CHECK_MS, createCheckpoints, type Checkpoints } from './checkpoints.ts'; import { pauseForBudget } from './token-budget.ts'; import { SPIKES_EVERY_MS, alertSpikes, alertUsage } from './usage-alerts.ts';
 import { createPhaseShifts, type PhaseShifts } from './phase-shifts.ts';
 import { createLaneTuning, type LaneTuningService } from './lane-tuning.ts';
 import { createMachineDrains, drainedMachines, type MachineDrains } from './machine-drains.ts'; import { createSandboxHostSetting, sandboxHostMachines, type SandboxHostSetting } from './sandbox-host.ts';
 import { createReachHolds } from './reach-holds.ts'; import { createJobPeaks } from './job-peaks.ts'; import { createLaneHealth } from './lane-health.ts';
-import { createPlacementPicks } from './lane-calls.ts';
-import { createTrustChecks } from './trust-checks.ts';
+import { createPlacementPicks } from './lane-calls.ts'; import { createTrustChecks } from './trust-checks.ts';
 import { createKindChecks } from './kind-checks.ts';
 
 import { EngineError } from './errors.ts';
 import { createMissedWakes, wakeOn } from './wait.ts';
-import { createWaitChecks } from './wait-checks.ts';
+import { createWaitChecks } from './wait-checks.ts'; import { createDependencyChecks, createWaitingRoomCommands, DEPENDENCY_CHECK_TICKS, type WaitingRoomCommands } from './waiting-room.ts';
 export { EngineError };
 export type { EngineOptions } from './context.ts';
 export type { MachineView, QueueView } from './queries.ts';
@@ -68,10 +67,10 @@ const TRIGGERS: ReadonlySet<EventType> = new Set<EventType>([
   ...REVIEW_KINDS.flatMap((k) => (['submitted', 'revision_requested', 'accepted'] as const).map((s) => `${REVIEW_SECTIONS[k].prefix}.${s}` as EventType)),
   'machine.discovered', 'blast_radius.settings_changed', 'vault.approved', 'vault.revoked', 'job.gate_passed', 'job.forked',
   'template.saved', 'template.removed', 'template.profile_approved', 'template.checked', 'template.check_requested', 'vault.secret_set', 'vault.secret_removed',
-  'lanes.applied', 'lanes.undone',
+  'lanes.applied', 'lanes.undone', 'job.room_released', 'job.room_held', 'job.dependency_ended', 'waiting_room.changed',
 ]);
 
-export interface Engine extends Commands, QueueGateCommands, UsageLimitCommands, Queries, AnswerHandlers, ReviewHandlers {
+export interface Engine extends Commands, QueueGateCommands, WaitingRoomCommands, UsageLimitCommands, Queries, AnswerHandlers, ReviewHandlers {
   /** Ask a job that has not started for a review section's special job: a proposal (issue #537), research (issue #543). */
   askFor(kind: ReviewKind, id: string): Job;
   /** Registered executor names. */
@@ -154,7 +153,7 @@ export function createEngine(o: EngineOptions): Engine {
     questions: o.questions, reviews: o.reviews, logins: o.logins, maxQuestions: o.maxQuestions, keepPanes: o.keepPanes, reconnectGraceMs: o.reconnectGraceMs, linkGraceMs: o.linkGraceMs ?? 600000, doneRecheckMs: o.doneRecheckMs ?? 0, doneReadRetryMs: o.doneReadRetryMs ?? 5000, ownCommandGraceMs: o.ownCommandGraceMs ?? 300000, verdict: o.verdict, overAtSource: o.overAtSource ?? (async () => undefined), credentialRequests: o.credentialRequests ?? (() => []), jobProxy: o.jobProxy ?? (() => undefined), agentSignIn: o.agentSignIn ?? (async () => ({ none: true as const })), deliveredSecrets: o.deliveredSecrets ?? (async () => []), traceContext: o.traceContext ?? (() => ({})), boxRadius: o.boxRadius ?? (() => undefined), problems: o.problems, sandboxesHeld: o.sandboxesHeld ?? (() => []),
     machineLanes: o.machineLanes ?? (() => Promise.reject(new EngineError('conflict', 'a machine\'s lanes cannot be set here'))),
     jevFirst: o.jevFirst ?? { decide: () => Promise.resolve({ asked: false }) }, routingPolicy: o.routingPolicy ?? { org: () => EMPTY_POLICY, userId: '' },
-    ...(o.fakeUsage ? { fakeUsage: o.fakeUsage } : {}), ...(o.jobMoves ? { jobMoves: o.jobMoves } : {}), ...(o.waitReads ? { waitReads: o.waitReads } : {}), ...(o.jobRuns ? { jobRuns: o.jobRuns } : {}),
+    ...(o.fakeUsage ? { fakeUsage: o.fakeUsage } : {}), ...(o.jobMoves ? { jobMoves: o.jobMoves } : {}), ...(o.waitReads ? { waitReads: o.waitReads } : {}), ...(o.waitingRoomDefault ? { waitingRoomDefault: o.waitingRoomDefault } : {}), ...(o.jobRuns ? { jobRuns: o.jobRuns } : {}),
     trigger: (reason) => serial.trigger(reason),
     stopping: () => stopping,
     leases: createJobLeases({ store, ...(o.jobLeaseMs ? { leaseMs: o.jobLeaseMs } : {}) }),
@@ -185,7 +184,7 @@ export function createEngine(o: EngineOptions): Engine {
   let busyMovedAt = 0;
   // The delivery ledger pass (issue #2554 part 6): its first pass one interval after the start.
   let ledgerAt = c.clock.now().getTime();
-  let keptTracksAt = 0, gradesAt = 0; // the kept-track pass (issue #2775) and the grade pass (issue #2845): their first pass at the first tick
+  let keptTracksAt = 0, gradesAt = 0, spikesAt = 0; // the kept-track pass (issue #2775), the grade pass (issue #2845) and the usage alerts' spike pass (issue #3023): their first pass at the first tick
   // The completion review pass (issue #2846): its first pass at the first tick.
   let reviewsAt = 0; const completionReviews = createCompletionReviews(store);
   let planSyncAt = c.clock.now().getTime(); // the plan sync (issue #2861): its first pass one interval after the start
@@ -206,6 +205,8 @@ export function createEngine(o: EngineOptions): Engine {
   const missedWakes = createMissedWakes(c);
   // Issue #1694: each job's own wait gets its wait check, tested on each tick when due.
   const waitChecks = createWaitChecks(c);
+  // Issue #3025: the issues the waiting room's jobs depend on, read at most once a minute.
+  const dependencyChecks = createDependencyChecks(c, o.tickMs * DEPENDENCY_CHECK_TICKS);
   const wakeMissed = (): void => {
     if (!passes.held('missedWakes')) return;
     try {
@@ -240,7 +241,7 @@ export function createEngine(o: EngineOptions): Engine {
     },
     jobRunStep: (name, s) => runner.step(name, s),
     ...commands,
-    ...createQueueGateCommands(c, (jobId) => { void cleanup(jobId); }),
+    ...createQueueGateCommands(c, (jobId) => { void cleanup(jobId); }), ...createWaitingRoomCommands(c),
     ...createUsageLimitCommands(c),
     ...createQueries(c, (id, s) => sweep.disk(id, s), (id) => sweep.leftovers(id)),
     ...createAnswerHandlers(c, cleanup),
@@ -311,6 +312,7 @@ export function createEngine(o: EngineOptions): Engine {
         if (passes.held('classifier')) classifier.sweep();
         if (passes.held('paneAnswers')) void paneAnswers.sweep();
         void waitChecks.run();
+        if (passes.held('dependencyHolds')) void dependencyChecks.run().catch((e: unknown) => console.error('hopper: the dependency pass failed', e));
         // Each host tries again the cleanups it deferred; a host that takes the cleanups lease does every one owed.
         cleanups.retry();
         void resumeIfHeld();
@@ -348,6 +350,7 @@ export function createEngine(o: EngineOptions): Engine {
           gradesAt = c.clock.now().getTime();
           try { keepGrades(store, c.clock.now()); } catch (e) { console.error('hopper: the grade pass failed', e); }
         }
+        if (c.clock.now().getTime() - spikesAt >= SPIKES_EVERY_MS && passes.held('usageSpikes')) { spikesAt = c.clock.now().getTime(); alertSpikes(c); }
         if (c.clock.now().getTime() - reviewsAt >= COMPLETION_REVIEWS_EVERY_MS && passes.held('completionReviews')) {
           reviewsAt = c.clock.now().getTime();
           try { completionReviews(c.clock.now()); } catch (e) { console.error('hopper: the completion review pass failed', e); }

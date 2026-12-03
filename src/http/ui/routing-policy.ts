@@ -84,7 +84,7 @@ export function registerRoutingPolicyRoutes(app: FastifyInstance, o: {
     const s = modelRoutingOf(store.settings.getModelRouting()), executor = q.executor ?? s.executors[0] ?? 'claude';
     const route = q.model ? undefined : modelRouteOf(s, work, executor);
     const effective = effectivePolicy({ org: o.settings.getRoutingPolicy(), user: store.settings.getRoutingPolicy(), userId: signedInOf(req)?.userId ?? '', work: { ...(q.repo ? { repo: q.repo } : {}), labels }, now: o.clock.now() });
-    const outcome = policyChoice(effective, { executor, model: q.model ?? route?.model ?? '', models: { efficient: s.cheap.model, frontier: s.strong.model }, ...(route ? { choice: route.choice } : {}) });
+    const outcome = policyChoice(effective, { executor, model: q.model ?? route?.model ?? '', models: { efficient: s.cheap.model, frontier: s.strong.model }, ...(route ? { choice: route.choice } : {}), ...(q.model ? { itemModel: q.model } : {}) });
     return { effective, ...(route ? { modelRoute: route } : {}), ...(outcome ? { outcome } : {}) };
   });
   app.post('/ui/api/routing-policy/org', o.instance, async (req) => {

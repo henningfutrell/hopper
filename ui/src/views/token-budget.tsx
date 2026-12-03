@@ -1,6 +1,6 @@
 // The token budget (issue #2302, part 3), in Settings, an admin's: the most one job may spend, in tokens or in estimated
 // cost, before it is paused; 0 turns that cap off. Part 5: the most the jobs may spend in a UTC day, in all or per
-// repository, before a waiting job is held. Saved to the daemon (POST /ui/api/token-budget) and read at each checkpoint and
+// repository, before a waiting job is held; issue #3022 part 3, the same for a UTC month. Saved to the daemon (POST /ui/api/token-budget) and read at each checkpoint and
 // each Decision, without a restart. A paused job is parked, and Needs you lists it under Budgets.
 import { Coins } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -54,6 +54,14 @@ function Form({ view, onSaved }: { view: TokenBudgetSettings; onSaved: (v: Token
       {field('dayCostUsd', 'Estimated cost per day', 'US dollars')}
       {field('repoDayTokens', 'Tokens per repository per day', 'tokens')}
       {field('repoDayCostUsd', 'Estimated cost per repository per day', 'US dollars')}
+      <p className="text-xs text-muted-foreground">
+        A month cap counts what the jobs spent in the UTC calendar month, and holds jobs as a day cap does, until the next UTC month. Financials
+        shows each cap against what it counts now.
+      </p>
+      {field('monthTokens', 'Tokens per month', 'tokens')}
+      {field('monthCostUsd', 'Estimated cost per month', 'US dollars')}
+      {field('repoMonthTokens', 'Tokens per repository per month', 'tokens')}
+      {field('repoMonthCostUsd', 'Estimated cost per repository per month', 'US dollars')}
       {!checked.ok && <p role="alert" className="text-xs text-destructive">{checked.error}</p>}
       <Button size="sm" disabled={busy || !checked.ok || !checked.patch} onClick={() => void save()}>Save</Button>
     </div>

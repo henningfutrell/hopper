@@ -87,7 +87,8 @@ else if (kind === 'codex') {
   out({ type: 'item.completed', item: { id: 'item_0', type: 'agent_message', text: 'Looking at it.' } });
   out({ type: 'item.completed', item: { id: 'item_1', type: 'command_execution', command: 'ls', aggregated_output: toolOutput, exit_code: 0, status: 'completed' } });
   out({ type: 'item.completed', item: { id: 'item_2', type: 'agent_message', text: answer } });
-  out({ type: 'turn.completed', usage: { input_tokens: 1, cached_input_tokens: 0, output_tokens: 1 } });
+  // Its use (issue #3019 part 2), as codex-cli 0.160 prints it: input_tokens holds the cached input.
+  out({ type: 'turn.completed', usage: { input_tokens: 120, cached_input_tokens: 100, cache_write_input_tokens: 0, output_tokens: 30, reasoning_output_tokens: 5 } });
 } else if (kind === 'opencode') {
   const session = after('--session') ?? 'ses_1';
   if (mode === 'error') {
@@ -98,22 +99,28 @@ else if (kind === 'codex') {
   out({ type: 'step_start', timestamp: 1, sessionID: session, part: { id: 'p1', messageID: 'msg_1', sessionID: session, type: 'step-start' } });
   begun();
   out({ type: 'text', timestamp: 2, sessionID: session, part: { id: 'p2', messageID: 'msg_1', sessionID: session, type: 'text', text: `Looking at it.${toolOutput}` } });
-  out({ type: 'step_finish', timestamp: 3, sessionID: session, part: { id: 'p3', messageID: 'msg_1', sessionID: session, type: 'step-finish', reason: 'tool-calls' } });
+  out({ type: 'step_finish', timestamp: 3, sessionID: session, part: { id: 'p3', messageID: 'msg_1', sessionID: session, type: 'step-finish', reason: 'tool-calls', cost: 0, tokens: { input: 10, output: 20, reasoning: 0, cache: { read: 100, write: 5 } } } });
   out({ type: 'step_start', timestamp: 4, sessionID: session, part: { id: 'p4', messageID: 'msg_2', sessionID: session, type: 'step-start' } });
   const [head, ...rest] = answer.split('\n');
   out({ type: 'text', timestamp: 5, sessionID: session, part: { id: 'p5', messageID: 'msg_2', sessionID: session, type: 'text', text: head } });
   if (rest.length) out({ type: 'text', timestamp: 6, sessionID: session, part: { id: 'p6', messageID: 'msg_2', sessionID: session, type: 'text', text: `\n${rest.join('\n')}` } });
-  out({ type: 'step_finish', timestamp: 7, sessionID: session, part: { id: 'p7', messageID: 'msg_2', sessionID: session, type: 'step-finish', reason: 'stop' } });
+  out({ type: 'step_finish', timestamp: 7, sessionID: session, part: { id: 'p7', messageID: 'msg_2', sessionID: session, type: 'step-finish', reason: 'stop', cost: 0, tokens: { input: 1, output: 2, reasoning: 3, cache: { read: 110, write: 0 } } } });
 } else if (kind === 'omp') {
   const session = after('--resume') ?? 'omp-session-1';
   out({ type: 'session', version: 3, id: session, timestamp: '2026-10-07T00:00:00.000Z', cwd: process.cwd() });
   out({ type: 'agent_start' });
   begun();
   const user = { role: 'user', content: [{ type: 'text', text: argv.at(-1) }] };
+  // Each assistant message is one model call, with its use (issue #3019 part 2), as omp 18.12 prints it.
+  const call = (responseId, input, output, cacheRead, cacheWrite) => ({
+    api: 'anthropic-messages', provider: 'anthropic', model: 'claude-sonnet-4-5', responseId, timestamp: Date.parse('2026-10-07T00:00:01.000Z'), duration: 1200,
+    usage: { input, output, cacheRead, cacheWrite, totalTokens: input + output + cacheRead + cacheWrite, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+  });
   const assistant = mode === 'error'
     ? { role: 'assistant', content: [], stopReason: 'error', errorMessage: 'No API key found for anthropic' }
-    : { role: 'assistant', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: answer }], stopReason: 'stop' };
-  out({ type: 'agent_end', messages: [user, { role: 'assistant', content: [{ type: 'text', text: `Looking at it.${toolOutput}` }], stopReason: 'toolUse' }, assistant] });
+    : { role: 'assistant', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: answer }], ...call('resp_2', 1, 2, 300, 0), stopReason: 'stop' };
+  const looking = { role: 'assistant', content: [{ type: 'text', text: `Looking at it.${toolOutput}` }, { type: 'toolCall', id: 'call_1', name: 'bash', arguments: { command: 'ls' } }], ...call('resp_1', 10, 20, 0, 200), stopReason: 'toolUse' };
+  out({ type: 'agent_end', messages: [user, looking, assistant] });
 } else if (kind === 'claude') {
   // One JSON result, as claude 2.1.292 prints it (fields the hopper does not read left out); its own error says so with is_error.
   const session = after('--resume') ?? 'claude-session-1';

@@ -4,12 +4,14 @@
 // clears the open ones the numbers no longer hold (`usage_alert.cleared`). Reads the ledger only while a budget is on or an
 // alert of the job's subjects is open. Part 2: each runaway job rule looks at the job's usage events in its window; one
 // whose action is `park` parks the job as the budget pause does, when it raises its alert. Never throws: an alert is a
-// notice, never the reason a checkpoint fails.
+// notice, never the reason a checkpoint fails. Part 3: the spike pass (`alertSpikes`), every SPIKES_EVERY_MS on the host that
+// holds its lease, sums each spike rule's window and the same window on the days before, raises and clears; no job's.
 import { randomUUID } from 'node:crypto';
 import { daySpendOf, spendOf, tokenBudgetOf } from '../domain/token-budget.ts';
 import { sumTokenUse } from '../domain/token-usage.ts';
 import { RUNAWAY_WINDOW_CALLS, runawayCrossings, windowUseOf, type RunawayAlertRule, type WindowUse } from '../domain/usage-alert-runaway.ts';
 import { budgetCrossings, planAlerts, usageAlertsOf, type BudgetAlertRule, type UsageAlert, type UsageAlertClearWhy, type UsageAlertFacts } from '../domain/usage-alerts.ts';
+import { spikeCrossings, spikeWindows, type SpikeAlertRule } from '../domain/usage-alert-spike.ts';
 import type { UserStore } from '../domain/ports.ts';
 import type { Job } from '../domain/types.ts';
 import { capsOf, jobSpend } from './token-budget.ts';
@@ -19,7 +21,8 @@ const anyCap = (caps: object): boolean => Object.values(caps).some((v) => typeof
 
 const raisedData = (a: UsageAlert) => ({
   alertId: a.id, rule: a.rule, kind: a.kind, severity: a.severity, ...(a.budget ? { budget: a.budget } : {}),
-  ...(a.metric ? { metric: a.metric, windowMinutes: a.windowMinutes, action: a.action } : {}), subject: a.subject, period: a.period,
+  ...(a.metric ? { metric: a.metric, windowMinutes: a.windowMinutes } : {}), ...(a.action ? { action: a.action } : {}),
+  ...(a.baselineDays !== undefined ? { baselineDays: a.baselineDays, baseline: a.baseline } : {}), subject: a.subject, period: a.period,
   threshold: a.threshold, used: a.used, cap: a.cap, unit: a.unit, ...(a.repo ? { repo: a.repo } : {}), text: a.text,
 });
 
@@ -127,4 +130,43 @@ function parkRunaway(c: Pick<EngineContext, 'store' | 'clock'>, jobId: string, w
   if (!marked || park(jobId)) return;
   c.store.tx(() => { if (c.store.jobs.get(jobId)?.status === 'running') c.store.jobs.update(jobId, { budgetPaused: undefined }); });
   console.warn(`hopper: a runaway alert of job ${jobId} parks it, but no run here or elsewhere took the park`);
+}
+
+/** How often the spike pass runs. */
+export const SPIKES_EVERY_MS = 60_000;
+
+/**
+ * The spike pass: each spike rule's window that ends now against the median of the same window on the days before, by one
+ * sum of the usage events per rule; a repository rule's of that repository's jobs only. Raises and clears the spike alerts;
+ * an open one whose rule is gone clears. Never throws.
+ */
+export function alertSpikes(c: Pick<EngineContext, 'store' | 'clock'>): void {
+  const { store } = c;
+  try {
+    const rules = usageAlertsOf(store.settings.getUsageAlerts()).rules.filter((r): r is SpikeAlertRule => r.kind === 'spike');
+    store.tx(() => {
+      const open = store.usageAlerts.open().filter((a) => a.kind === 'spike');
+      if (!rules.some((r) => r.on) && open.length === 0) return;
+      const at = nowIso(c), day = at.slice(0, 10);
+      for (const a of open) if (!rules.some((r) => r.id === a.rule)) clear(store, a, at, 'off');
+      const repoJobs = new Map<string, string[]>();
+      const jobsOf = (repo: string, since: string): string[] => {
+        if (!repoJobs.has(repo)) {
+          const ids = store.usageEvents.jobIds(since), jobs = store.jobs.getMany(ids);
+          repoJobs.set(repo, ids.filter((id) => jobs.get(id)?.source?.repo === repo));
+        }
+        return repoJobs.get(repo)!;
+      };
+      for (const rule of rules) {
+        const windows = spikeWindows(at, rule);
+        // A rule turned off reads nothing: planAlerts clears its open alerts.
+        const totals = !rule.on ? [] : store.usageEvents.windowTotals(windows, rule.scope.kind === 'repo' ? jobsOf(rule.scope.repo, windows.at(-1)!.from) : undefined);
+        const plan = planAlerts(rule, spikeCrossings(rule, { totals }), open, { now: at, lastClearedAt: (k) => store.usageAlerts.lastClearedAt(k), raisedToday: store.usageAlerts.raisedSince(rule.id, `${day}T00:00:00.000Z`) });
+        for (const { alert, why } of plan.clear) clear(store, alert, at, why);
+        for (const f of plan.raise) raise(store, f, at);
+      }
+    });
+  } catch (e) {
+    console.warn(`hopper: the spike alerts could not be checked: ${(e as Error).message}`);
+  }
 }

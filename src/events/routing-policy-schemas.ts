@@ -2,16 +2,21 @@
 // EVENT_SCHEMAS (schemas.ts); the decision is part of a job's spec (parts.ts).
 import { z } from 'zod';
 import { EFFORTS, GUARDRAILS, POLICY_LAYERS, PREFERENCES, SPEEDS } from '../domain/routing-policy.ts';
+import { STRATEGY_NAMES, STRATEGY_POINTS } from '../domain/routing-strategies.ts';
 
 const strict = z.strictObject;
 const fired = strict({ layer: z.enum(POLICY_LAYERS), rule: z.string(), kind: z.enum(['guardrail', 'preference', 'override']) });
-const advisory = <T extends readonly [string, ...string[]]>(values: T) => strict({ value: z.enum(values), applied: z.boolean(), why: z.string() });
+const side = z.enum(['efficient', 'frontier']);
+const advisory =<T extends readonly [string, ...string[]]>(values: T) => strict({ value: z.enum(values), applied: z.boolean(), why: z.string() });
 
 /** What the routing policy decided for a job at intake: `spec.routingPolicy`. */
 export const policyDecision = strict({
   model: z.string(), effort: advisory(EFFORTS).optional(), speed: advisory(SPEEDS).optional(),
   budget: strict({ jobTokens: z.number(), jobCostUsd: z.number() }), why: z.array(z.string()), fired: z.array(fired),
   versions: strict({ org: z.number(), user: z.number() }),
+  // part 3: the strategy a preference named, and a sampled shadow run's choice
+  strategy: strict({ name: z.enum(STRATEGY_NAMES), side: side.optional(), escalated: z.literal(true).optional(), needs: z.array(z.enum(STRATEGY_POINTS)), applied: z.boolean(), why: z.string() }).optional(),
+  shadow: strict({ strategy: z.enum(STRATEGY_NAMES), model: z.string(), side: side.optional(), same: z.boolean(), refused: z.literal(true).optional(), why: z.string() }).optional(),
 });
 
 const rule = strict({

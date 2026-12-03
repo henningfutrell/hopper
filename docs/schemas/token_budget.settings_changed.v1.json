@@ -28,6 +28,22 @@
         "repoDayCostUsd": {
           "type": "number",
           "minimum": 0
+        },
+        "monthTokens": {
+          "type": "number",
+          "minimum": 0
+        },
+        "monthCostUsd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "repoMonthTokens": {
+          "type": "number",
+          "minimum": 0
+        },
+        "repoMonthCostUsd": {
+          "type": "number",
+          "minimum": 0
         }
       },
       "required": [
@@ -60,6 +76,22 @@
           "minimum": 0
         },
         "repoDayCostUsd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "monthTokens": {
+          "type": "number",
+          "minimum": 0
+        },
+        "monthCostUsd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "repoMonthTokens": {
+          "type": "number",
+          "minimum": 0
+        },
+        "repoMonthCostUsd": {
           "type": "number",
           "minimum": 0
         }

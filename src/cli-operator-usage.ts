@@ -30,17 +30,19 @@ export const USAGE_USAGE = `  hopper usage tokens [--repo <owner/repo>] [--since
   hopper usage budget                                the token budget: the most one job may spend before it is paused, and the
                                                      most the jobs, or each repository's, may spend in a UTC day before none starts
   hopper usage budget set [--job-tokens <n>] [--job-cost <usd>] [--day-tokens <n>] [--day-cost <usd>]
-                          [--repo-day-tokens <n>] [--repo-day-cost <usd>]
-                                                     change it; 0 turns that cap off
+                          [--repo-day-tokens <n>] [--repo-day-cost <usd>] [--month-tokens <n>] [--month-cost <usd>]
+                          [--repo-month-tokens <n>] [--repo-month-cost <usd>]
+                                                     change it; 0 turns that cap off; a month cap counts a UTC month
 ${FINANCIALS_USAGE}
 ${USAGE_ALERTS_USAGE}
 ${MODEL_ROUTING_USAGE}
 ${USAGE_LIMITS_USAGE}`;
 
-const LINE = 'usage tokens [--repo <owner/repo>] [--since <date>] [--by <group>] [--split <group>] | usage tokens --job <id> | usage budget [set [--job-tokens <n>] [--job-cost <usd>] [--day-tokens <n>] [--day-cost <usd>] [--repo-day-tokens <n>] [--repo-day-cost <usd>]]';
+const LINE = 'usage tokens [--repo <owner/repo>] [--since <date>] [--by <group>] [--split <group>] | usage tokens --job <id> | usage budget [set [--job-tokens <n>] [--job-cost <usd>] [--day-tokens <n>] [--day-cost <usd>] [--repo-day-tokens <n>] [--repo-day-cost <usd>] [--month-tokens <n>] [--month-cost <usd>] [--repo-month-tokens <n>] [--repo-month-cost <usd>]]';
 
 /** Each cap's option, and the field it sets. */
-const CAPS = [['job-tokens', 'jobTokens'], ['job-cost', 'jobCostUsd'], ['day-tokens', 'dayTokens'], ['day-cost', 'dayCostUsd'], ['repo-day-tokens', 'repoDayTokens'], ['repo-day-cost', 'repoDayCostUsd']] as const;
+const CAPS = [['job-tokens', 'jobTokens'], ['job-cost', 'jobCostUsd'], ['day-tokens', 'dayTokens'], ['day-cost', 'dayCostUsd'], ['repo-day-tokens', 'repoDayTokens'], ['repo-day-cost', 'repoDayCostUsd'],
+  ['month-tokens', 'monthTokens'], ['month-cost', 'monthCostUsd'], ['repo-month-tokens', 'repoMonthTokens'], ['repo-month-cost', 'repoMonthCostUsd']] as const;
 
 const ANALYTICS_LINE = 'usage analytics [--days <n>]';
 

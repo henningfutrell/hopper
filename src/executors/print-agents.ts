@@ -4,6 +4,7 @@
 // opencode 2.1, omp 18.7, claude 2.1.292). Only the call and the reading differ; the turn is print-agent.ts's.
 
 import { printTurnTokenUse, type SessionTokenUse } from '../domain/token-usage.ts';
+import { codexUsage, ompUsage, opencodeUsage, type TurnAt } from './print-usage.ts';
 
 /** The agent CLIs a print-mode executor runs, by the id of its executor plugin. */
 export const PRINT_AGENTS = ['cursor-agent', 'codex', 'opencode', 'omp', 'claude'] as const;
@@ -29,8 +30,11 @@ export interface Dialect {
   argv(c: TurnCall): string[];
   /** The CLI reads the text on stdin: an argument would reach the model changed (issue #2856). */
   textOnStdin?: true;
-  /** The token use the turn's output says, by its session (issue #2302, part 6); absent: the CLI says none the hopper reads. */
-  usage?(stdout: string, at: { first: string; last: string }): { session: string; use: SessionTokenUse } | undefined;
+  /**
+   * The token use the turn's output says, by its session (issue #2302, part 6; codex, opencode and omp: issue #3019 part 2,
+   * `print-usage.ts`), `at.model` the model the turn asked for; absent: the CLI says none the hopper reads.
+   */
+  usage?(stdout: string, at: TurnAt): { session: string; use: SessionTokenUse } | undefined;
   /** Whether the turn takes `maxBudgetUsd`, and what the CLI said when it stopped there; absent: it takes none. */
   capReached?(stdout: string): string | undefined;
   /** The answer and the session to resume: a job's turn. */
@@ -104,14 +108,14 @@ const claude: Dialect = {
   usage(stdout, at) {
     let r: Json;
     try { r = obj(JSON.parse(stdout.trim())); } catch { return undefined; }
-    const session = str(r.session_id), use = printTurnTokenUse(r, at);
+    const session = str(r.session_id), use = printTurnTokenUse(r, { first: at.first, last: at.last });
     return session && use ? { session, use } : undefined;
   },
 };
 
 
 /** `codex exec --json`: `thread.started` names the thread; each `agent_message` item is a message; `turn.failed` ends it. */
-const codex = dialect(
+const codex: Dialect = { usage: codexUsage, ...dialect(
   (c) => (c.session
     ? [c.bin, 'exec', 'resume', '--json', ...c.args, ...model(c), '--', c.session, c.text]
     : [c.bin, 'exec', '--json', ...c.args, ...model(c), '--', c.text]),
@@ -126,7 +130,7 @@ const codex = dialect(
     return text === undefined ? { unreadable: 'answered no message' } : { text, ...(session ? { session } : {}) };
   },
   'thread',
-);
+) };
 
 /**
  * `opencode run --format json`: every event names the session; the text parts of the last message are the answer.
@@ -158,10 +162,11 @@ const opencode: Dialect = {
     'session',
   ),
   textOnStdin: true,
+  usage: opencodeUsage,
 };
 
 /** `omp -p --mode json`: the `session` line names it; `agent_end` carries the messages, the last the answer. */
-const omp = dialect(
+const omp: Dialect = { usage: ompUsage, ...dialect(
   (c) => [c.bin, '-p', '--mode', 'json', '--no-title', ...c.args, ...model(c), ...(c.session ? ['--resume', c.session] : []), '--', c.text],
   (stdout) => {
     let session: string | undefined;
@@ -176,6 +181,6 @@ const omp = dialect(
     return { text: parts.map(obj).filter((p) => p.type === 'text').map((p) => str(p.text) ?? '').join(''), ...(session ? { session } : {}) };
   },
   'session',
-);
+) };
 
 export const DIALECTS: Readonly<Record<PrintAgent, Dialect>> = { 'cursor-agent': cursor, codex, opencode, omp, claude };

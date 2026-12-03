@@ -17,6 +17,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FinancialRow, FinancialsView, Forecast, UnitCost } from '../../src/domain/financials.ts';
+import type { BudgetUse } from '../../src/domain/financials-budgets.ts';
 
 const totals = (costUsd: number, input = costUsd * 1000) => ({ turns: 1, input, output: 0, cacheRead: input, cacheWrite: 0, costUsd, costKnown: true });
 const forecast = (spentUsd: number): Forecast => ({ method: 'run_rate', spentUsd, elapsedDays: 2, days: 31, forecastUsd: (spentUsd / 2) * 31 });
@@ -33,6 +34,10 @@ const VIEW: FinancialsView = {
   unitCost: { all: UNIT, rows: [{ ...UNIT, key: 'o/a' }] },
   oversized: [{ jobId: 'j9', title: 'small fix', repo: 'o/a', costUsd: 2, tokens: 4000, cheapModel: 'claude-sonnet-5-5', cheapCostUsd: 0.5, savingUsd: 1.5 }],
   cacheShifts: [{ key: 'o/b', cacheReadRatio: 0.1, previousCacheReadRatio: 0.6, why: 'The cache answered 10% of the input, against 60% in the period before.' }],
+  budgets: [
+    { cap: 'repoMonthCostUsd', window: 'month', key: 'o/a', repo: 'o/a', period: '2026-12', unit: 'USD', limit: 2, used: 3, share: 1.5, reached: true, forecast: { method: 'run_rate', used: 3, elapsedDays: 2, days: 31, forecastUsed: 46.5 } },
+    { cap: 'jobTokens', window: 'job', key: 'j1', title: 'first job', repo: 'o/a', unit: 'tokens', limit: 1_000_000, used: 400_000, share: 0.4, reached: false },
+  ],
 };
 const DRILL: FinancialsView = { ...VIEW, jobs: [{ jobId: 'j1', title: 'first job', repo: 'o/a', ...totals(2), tokens: 4000 }, { jobId: 'j2', ...totals(1), tokens: 2000 }] };
 const TOKENS = { by: 'day', total: totals(4), groups: [{ key: '2026-12-02', jobs: 1, ...totals(4), parts: [{ key: 'o/a', jobs: 1, ...totals(3) }, { key: 'o/b', jobs: 1, ...totals(1) }] }], top: [], waste: [], perMerged: { pullRequests: 0 } };
@@ -101,6 +106,8 @@ interface Model {
   forecastTitle(f: Forecast): string;
   spreadTitle(u: UnitCost): string;
   chartSplit(by: string): string;
+  budgetText(u: BudgetUse): string;
+  budgetTitle(u: BudgetUse): string | undefined;
 }
 
 describe('the financials model', () => {
@@ -133,6 +140,26 @@ describe('the financials model', () => {
   it('stacks the chart by the group when the token ledger can split by it, else by model', async () => {
     const { chartSplit } = (await import(MODEL)) as Model;
     expect(['repo', 'model', 'account', 'machine', 'tier', 'kind', 'day', 'job'].map(chartSplit)).toEqual(['repo', 'model', 'account', 'machine', 'model', 'model', 'model', 'model']);
+  });
+});
+
+describe('the budget view (part 3)', () => {
+  it('words each budget against its spend, and a month cap\'s forecast with its inputs', async () => {
+    const { budgetText, budgetTitle } = (await import(MODEL)) as Model;
+    expect(VIEW.budgets.map(budgetText)).toEqual([
+      'o/a, this month (2026-12): $3.00 of $2.00 (150%), reached',
+      'first job, this run: 400k of 1.0M tokens (40%)',
+    ]);
+    expect(budgetTitle(VIEW.budgets[0]!)).toBe('Run rate: $3.00 used in 2.0 of 31 days, so $46.50 by the end of the month.');
+    expect(budgetTitle(VIEW.budgets[1]!)).toBeUndefined();
+  });
+
+  it('the view lists each budget, the reached ones marked, a job\'s linked to its job view', async () => {
+    await render(VIEW_MODULE, 'Financials');
+    expect(texts('financials-budget')).toEqual(['o/a, this month (2026-12): $3.00 of $2.00 (150%), reached', 'first job, this run: 400k of 1.0M tokens (40%)']);
+    expect(document.querySelector('[data-slot="financials-budget"]')!.getAttribute('data-reached')).toBe('true');
+    expect(document.querySelector('[data-slot="financials-budget"]')!.getAttribute('title')).toBe('Run rate: $3.00 used in 2.0 of 31 days, so $46.50 by the end of the month.');
+    expect(document.querySelectorAll<HTMLAnchorElement>('[data-slot="financials-budget"] a')[0]!.getAttribute('href')).toBe('#job/j1');
   });
 });
 

@@ -3,6 +3,7 @@
 // the range's end; the unit cost of a merged pull request with its spread; the model mix and the oversized jobs (a small job
 // on the strong tier, issue #2848, and what the cheap tier would have cost); the cache read ratio and its sharp drops. Every
 // cost is the ledger's estimate at list price (`estimatedCostUsd`). Counts and metadata only. Pure.
+import type { BudgetUse } from './financials-budgets.ts';
 import { estimatedCostUsd, sumTokenUse, type TokenLedgerEntry, type TokenTotals } from './token-usage.ts';
 
 export const FINANCIAL_GROUPS = ['repo', 'model', 'tier', 'kind', 'account', 'machine', 'day', 'job'] as const;
@@ -217,5 +218,7 @@ export interface FinancialsView {
   range: FinancialRange; by: string;
   total: TokenTotals & { tokens: number; previousCostUsd: number; change?: number; forecast: Forecast };
   rows: FinancialRow[]; tiers: FinancialRow[]; unitCost: { all?: UnitCost; rows: UnitCost[] }; oversized: OversizedJob[]; cacheShifts: CacheShift[];
+  /** Each cap of the token budget that is on, against what it counts now (part 3). */
+  budgets: BudgetUse[];
   jobs?: (TokenTotals & { jobId: string; title?: string; repo?: string; tokens: number })[];
 }

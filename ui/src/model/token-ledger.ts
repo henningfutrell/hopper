@@ -100,10 +100,13 @@ export function tokenBudgetSummary(s: TokenBudgetSettings): string {
     return t && c ? `${t} or ${c}` : t ?? c;
   };
   const job = either(s.jobTokens, s.jobCostUsd), day = either(s.dayTokens, s.dayCostUsd), repo = either(s.repoDayTokens, s.repoDayCostUsd);
+  const month = either(s.monthTokens, s.monthCostUsd), repoMonth = either(s.repoMonthTokens, s.repoMonthCostUsd);
   const lines = [
     job && `A job is paused when it used ${job}${s.jobTokens > 0 && s.jobCostUsd > 0 ? ', whichever comes first' : ''}.`,
     day && `No job starts or goes on once the jobs used ${day} in a day (UTC).`,
     repo && `No job of a repository starts or goes on once its jobs used ${repo} in a day (UTC).`,
+    month && `No job starts or goes on once the jobs used ${month} in a month (UTC).`,
+    repoMonth && `No job of a repository starts or goes on once its jobs used ${repoMonth} in a month (UTC).`,
   ].filter((l): l is string => !!l);
   return lines.length ? lines.join(' ') : 'Off: no job is paused or held for what it spends.';
 }
@@ -111,6 +114,7 @@ export function tokenBudgetSummary(s: TokenBudgetSettings): string {
 /** Each cap of the token budget, and whether it counts tokens (a whole number) or US dollars. */
 export const TOKEN_BUDGET_CAPS = [
   ['jobTokens', true], ['jobCostUsd', false], ['dayTokens', true], ['dayCostUsd', false], ['repoDayTokens', true], ['repoDayCostUsd', false],
+  ['monthTokens', true], ['monthCostUsd', false], ['repoMonthTokens', true], ['repoMonthCostUsd', false],
 ] as const satisfies readonly (readonly [keyof TokenBudgetSettings, boolean])[];
 
 export type TokenBudgetDraft = Record<keyof TokenBudgetSettings, string>;

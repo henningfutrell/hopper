@@ -2,7 +2,7 @@
 // an event may keep, and how an executor's jobs are metered.
 import { describe, expect, it } from 'vitest';
 import { printTurnTokenUse, sessionTokenUse } from '../../src/domain/token-usage.ts';
-import { ident, meteringOf, requestedModelOf, usageEvent, type UsageEvent } from '../../src/domain/usage-events.ts';
+import { ident, meteringOf, modelNamed, requestedModelOf, usageEvent, type UsageEvent } from '../../src/domain/usage-events.ts';
 
 const AT = { jobId: 'j1', session: 's1', harness: 'claude-code', source: 'log', readAt: '2026-12-02T10:00:00.000Z' } as const;
 const TEXT = 'Fix the shed door, my key is hunter2';
@@ -33,11 +33,26 @@ describe('usage events', () => {
     expect(usageEvent({ id: 'r2', model: 'gpt-9', input: 1, output: 0, cacheRead: 0, cacheWrite: 0 }, AT)).not.toHaveProperty('costUsd');
   });
 
-  it('meters the Claude executors, and says why another is not', () => {
+  it('meters the Claude, codex, opencode and omp executors, and says why another is not', () => {
     expect(meteringOf('herdr-claude')).toEqual({ metered: true, harness: 'claude-code', sources: ['log'] });
     expect(meteringOf('claude')).toEqual({ metered: true, harness: 'claude-code', sources: ['print'] });
-    expect(meteringOf('codex')).toEqual({ metered: false, why: 'no harness adapter reads the codex executor yet' });
+    expect(meteringOf('codex')).toEqual({ metered: true, harness: 'codex', sources: ['print'] });
+    expect(meteringOf('opencode')).toEqual({ metered: true, harness: 'opencode', sources: ['print'] });
+    expect(meteringOf('omp')).toEqual({ metered: true, harness: 'omp', sources: ['print'] });
+    expect(meteringOf('cursor-agent')).toEqual({ metered: false, why: 'no harness adapter reads the cursor-agent executor yet' });
     expect(meteringOf(undefined)).toEqual({ metered: false, why: 'its executor is not configured now' });
+  });
+
+  it('names the model a harness did not name: the one asked for, its provider split off, else the harness\'s default', () => {
+    expect(modelNamed('opencode', 'anthropic/claude-sonnet-4-5')).toEqual({ model: 'claude-sonnet-4-5', provider: 'anthropic' });
+    expect(modelNamed('codex', 'gpt-5.5')).toEqual({ model: 'gpt-5.5' });
+    expect(modelNamed('codex', undefined)).toEqual({ model: 'codex:default' });
+  });
+
+  it('keeps a call\'s own provider over its harness\'s', () => {
+    const at = { jobId: 'j', session: 's', harness: 'omp', source: 'print', readAt: '2026-12-02T00:00:00.000Z', provider: 'anthropic' } as const;
+    expect(usageEvent({ id: 'r', model: 'fake-1', provider: 'fake', input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, at)?.provider).toBe('fake');
+    expect(usageEvent({ id: 'r', model: 'fake-1', input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, at)?.provider).toBe('anthropic');
   });
 
   it('takes the model routing chose over the payload\'s', () => {

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "by": {
+      "type": "string"
+    },
+    "disposition": {
+      "type": "string",
+      "enum": [
+        "wait",
+        "auto-launch"
+      ]
+    },
+    "waitLabels": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "hotLabels": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "dependencyHolds": {
+      "type": "boolean"
+    },
+    "overrides": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "by",
+    "disposition",
+    "waitLabels",
+    "hotLabels",
+    "dependencyHolds",
+    "overrides"
+  ],
+  "additionalProperties": false
+}

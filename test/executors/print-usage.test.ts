@@ -1,0 +1,99 @@
+// Issue #3019 part 2: the usage calls of a print-mode turn of codex, opencode and omp, read from the JSON events each CLI
+// prints. The lines are the real CLIs' (codex-cli 0.160, opencode 2.1, omp 18.12, run against the fake model server),
+// with the text fields shortened.
+import { describe, expect, it } from 'vitest';
+import { codexUsage, ompUsage, opencodeUsage } from '../../src/executors/print-usage.ts';
+
+const AT = { first: '2026-12-02T10:00:00.000Z', last: '2026-12-02T10:00:09.000Z' };
+const lines = (...l: unknown[]): string => `${l.map((x) => JSON.stringify(x)).join('\n')}\n`;
+
+describe('codex usage', () => {
+  const out = lines(
+    { type: 'thread.started', thread_id: '01a238e7-2cda-70b1-bb28-d597fdf2f5d0' },
+    { type: 'turn.started' },
+    { type: 'item.completed', item: { id: 'item_1', type: 'command_execution', command: 'printf x', aggregated_output: '', exit_code: 0, status: 'completed' } },
+    { type: 'item.completed', item: { id: 'item_2', type: 'agent_message', text: 'done' } },
+    { type: 'turn.completed', usage: { input_tokens: 120, cached_input_tokens: 100, cache_write_input_tokens: 0, output_tokens: 30, reasoning_output_tokens: 5 } },
+  );
+
+  it('reads the turn\'s use as one call of the model the job asked for: the cached input out of the input', () => {
+    const got = codexUsage(out, { ...AT, model: 'gpt-5.5' });
+    expect(got?.session).toBe('01a238e7-2cda-70b1-bb28-d597fdf2f5d0');
+    expect(got?.use.models).toEqual([{ model: 'gpt-5.5', turns: 1, input: 20, output: 30, cacheRead: 100, cacheWrite: 0 }]);
+    expect(got?.use.calls).toEqual([{
+      id: `01a238e7-2cda-70b1-bb28-d597fdf2f5d0@${AT.first}:0`, turn: `01a238e7-2cda-70b1-bb28-d597fdf2f5d0@${AT.first}`, at: AT.first, model: 'gpt-5.5',
+      input: 20, output: 30, cacheRead: 100, cacheWrite: 0, reasoning: 5, toolCalls: 1, status: 'ok',
+    }]);
+  });
+
+  it('names codex\'s own default when the job asked for no model, and reads nothing from a turn with no tokens', () => {
+    expect(codexUsage(out, AT)?.use.models[0]?.model).toBe('codex:default');
+    expect(codexUsage(lines({ type: 'thread.started', thread_id: 't1' }, { type: 'turn.completed', usage: { input_tokens: 0, output_tokens: 0 } }), AT)).toBeUndefined();
+    expect(codexUsage('not json\n', AT)).toBeUndefined();
+  });
+
+  it('counts a failed turn\'s tokens as an error call', () => {
+    const got = codexUsage(lines({ type: 'thread.started', thread_id: 't1' }, { type: 'turn.failed', error: { message: 'x' }, usage: { input_tokens: 5, output_tokens: 1 } }), AT);
+    expect(got?.use.calls?.[0]).toMatchObject({ status: 'error', input: 5, output: 1 });
+  });
+});
+
+describe('opencode usage', () => {
+  const s = 'ses_dc718d16affe1qlqXYBfkmP1m0';
+  const out = lines(
+    { type: 'step_start', timestamp: 1796251004972, sessionID: s, part: { id: 'prt_1', sessionID: s, messageID: 'msg_1', type: 'step-start' } },
+    { type: 'tool_use', timestamp: 1796251005049, sessionID: s, part: { sessionID: s, messageID: 'msg_1', type: 'tool', id: 'call_fake10', tool: 'shell', state: { status: 'completed' } } },
+    { type: 'step_finish', timestamp: 1796251005058, sessionID: s, part: { id: 'prt_2', sessionID: s, messageID: 'msg_1', type: 'step-finish', reason: 'tool-calls', cost: 0, tokens: { input: 10, output: 10, reasoning: 0, cache: { read: 0, write: 0 } } } },
+    { type: 'text', timestamp: 1796251005075, sessionID: s, part: { id: 'prt_3', sessionID: s, messageID: 'msg_2', type: 'text', text: 'done' } },
+    { type: 'step_finish', timestamp: 1796251005080, sessionID: s, part: { id: 'prt_4', sessionID: s, messageID: 'msg_2', type: 'step-finish', reason: 'stop', cost: 0, tokens: { input: 3, output: 4, reasoning: 2, cache: { read: 50, write: 6 } } } },
+  );
+
+  it('reads each step as one call, its provider from the model the job asked for', () => {
+    const got = opencodeUsage(out, { ...AT, model: 'anthropic/claude-sonnet-4-5' });
+    expect(got?.session).toBe(s);
+    expect(got?.use.models).toEqual([{ model: 'claude-sonnet-4-5', turns: 2, input: 13, output: 14, cacheRead: 50, cacheWrite: 6 }]);
+    expect(got?.use.calls).toEqual([
+      { id: 'prt_2', turn: 'msg_1', at: new Date(1796251005058).toISOString(), model: 'claude-sonnet-4-5', provider: 'anthropic', input: 10, output: 10, cacheRead: 0, cacheWrite: 0, toolCalls: 1, status: 'ok' },
+      { id: 'prt_4', turn: 'msg_2', at: new Date(1796251005080).toISOString(), model: 'claude-sonnet-4-5', provider: 'anthropic', input: 3, output: 4, cacheRead: 50, cacheWrite: 6, reasoning: 2, status: 'ok' },
+    ]);
+  });
+
+  it('names opencode\'s own default when the job asked for no model', () => {
+    expect(opencodeUsage(out, AT)?.use.models.map((m) => m.model)).toEqual(['opencode:default']);
+  });
+});
+
+describe('omp usage', () => {
+  const msg = (responseId: string, usage: Record<string, number>, extra: Record<string, unknown> = {}) => ({
+    role: 'assistant', content: [{ type: 'toolCall', id: 'call_fake2', name: 'bash', arguments: { command: 'printf x' } }], api: 'openai-completions', provider: 'fake', model: 'fake-1',
+    usage: { cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { total: 0 }, ...usage }, stopReason: 'toolUse', timestamp: 1796251066173, responseId, duration: 5.48, ...extra,
+  });
+  const out = lines(
+    { type: 'session', version: 3, id: '01a238e8-1daa-7095-9dc7-ba8845c6e2f8', timestamp: '2026-12-02T22:37:45.770Z', cwd: '/w' },
+    { type: 'agent_start' },
+    { type: 'agent_end', messages: [
+      { role: 'user', content: [{ type: 'text', text: 'Write greeting.txt.' }], timestamp: 1796251066129 },
+      msg('chatcmpl_fake1', { input: 10, output: 10 }),
+      { role: 'toolResult', toolCallId: 'call_fake2', toolName: 'bash', content: [{ type: 'text', text: '(no output)' }], isError: false, timestamp: 1796251066193 },
+      msg('chatcmpl_fake3', { input: 7, output: 8, cacheRead: 90 }, { content: [{ type: 'text', text: 'done' }], stopReason: 'stop', model: 'fake-2' }),
+    ] },
+  );
+
+  it('reads each assistant message as one call, with its own model, provider and response id', () => {
+    const got = ompUsage(out, { ...AT, model: 'fake/fake-1' });
+    expect(got?.session).toBe('01a238e8-1daa-7095-9dc7-ba8845c6e2f8');
+    expect(got?.use.models).toEqual([
+      { model: 'fake-1', turns: 1, input: 10, output: 10, cacheRead: 0, cacheWrite: 0 },
+      { model: 'fake-2', turns: 1, input: 7, output: 8, cacheRead: 90, cacheWrite: 0 },
+    ]);
+    expect(got?.use.calls).toEqual([
+      { id: 'chatcmpl_fake1', turn: `01a238e8-1daa-7095-9dc7-ba8845c6e2f8@${AT.first}`, at: new Date(1796251066173).toISOString(), model: 'fake-1', provider: 'fake', input: 10, output: 10, cacheRead: 0, cacheWrite: 0, durationMs: 5, toolCalls: 1, status: 'ok' },
+      { id: 'chatcmpl_fake3', turn: `01a238e8-1daa-7095-9dc7-ba8845c6e2f8@${AT.first}`, at: new Date(1796251066173).toISOString(), model: 'fake-2', provider: 'fake', input: 7, output: 8, cacheRead: 90, cacheWrite: 0, durationMs: 5, status: 'ok' },
+    ]);
+  });
+
+  it('reads nothing from a turn with no session or no use', () => {
+    expect(ompUsage(lines({ type: 'agent_end', messages: [msg('r', { input: 1, output: 1 })] }), AT)).toBeUndefined();
+    expect(ompUsage(lines({ type: 'session', id: 's' }, { type: 'agent_end', messages: [{ role: 'assistant', content: [], stopReason: 'error' }] }), AT)).toBeUndefined();
+  });
+});

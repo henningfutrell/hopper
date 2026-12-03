@@ -353,7 +353,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
   const engine: Engine = createEngine({
     store, clock, executors, router, questions, reviews, logins, queueSorter: host.queueSorter, lease, ...(o.routingPolicy ? { routingPolicy: { org: () => o.routingPolicy!(), userId: user.id } } : {}),
     routing: { rules: () => host.routingRules(), machines: () => host.machineIds() }, configuredMachines: () => host.configuredMachineIds(),
-    ...(seams.fakeUsage ? { fakeUsage: seams.fakeUsage } : {}),
+    ...(seams.fakeUsage ? { fakeUsage: seams.fakeUsage } : {}), ...(seams.waitingRoom ? { waitingRoomDefault: seams.waitingRoom } : {}),
     // Every machine follows the plugins config without a restart (issues #18, #74); the pinned host keys with it.
     machines: { list: () => { pinned(host.targets()); return host.machines().list(); } },
     // The usage sources follow the plugins config live (issue #356).

@@ -2,20 +2,19 @@
 // write is one store.tx that re-reads the job (compare-and-set), so a re-sort can never land on a
 // job a Decision has just claimed. design.md "Job sources".
 import type { RerunResult, SourceHost, SourceItem, SourceRef } from '../domain/ports.ts';
-import { SPECIALTY_LABEL } from '../domain/elbow-in.ts';
+import { SPECIALTY_LABEL } from '../domain/elbow-in.ts'; import { dependenciesIn } from '../domain/waiting-room.ts'; import { followLabels } from './waiting-room.ts';
 import { asksOf, isRerunnable, machineRanOn, PUSHABLE_ENDS, reworkBrief, REVIEW_SECTIONS, TERMINAL_STATUSES } from '../domain/types.ts';
 import type { Job, JobSourceRef, JobSpec, RoutedBy, SpecFromConfig } from '../domain/types.ts';
 import { settleLiveAgain } from '../failures/continued.ts';
 import { routeItem } from '../routing/index.ts';
-import { modelRouteOf, modelRoutingOf, type ModelRoute } from '../domain/model-routing.ts'; import { policyFor } from './routing-policy.ts';
+import { modelRouteOf, modelRoutingOf, type ModelRoute } from '../domain/model-routing.ts'; import { policyFor, strategyRoute } from './routing-policy.ts';
 import type { Commands } from './commands.ts';
 import { nowIso, priorityTagOf, type EngineContext } from './context.ts';
 import { awaitsOrigin } from '../domain/trust-stamp.ts';
 import { appendStamped } from './quarantine.ts';
-import { EngineError } from './errors.ts';
+import { EngineError } from './errors.ts'; import { carryNotes } from './notes.ts';
 import { recordCommentWake, recordConflictWake } from './wait.ts';
 import { changedSince, gateItem, holdForChange, recordSnapshot, refreshEdit, refreshText } from './item-snapshots.ts';
-import { carryNotes } from './notes.ts';
 import { gradedChoicesOf, gradeRouter, gradeRows } from './grade-route.ts';
 import type { GradeRow } from '../domain/grades.ts';
 import type { GradeRoute } from '../domain/grade-routing.ts';
@@ -176,9 +175,10 @@ export function createSourceHost(c: EngineContext, commands: Pick<Commands, 'can
     // Tending's job (issue #967): it may elbow in past a lane cap, so a pull request's conflict never waits for a lane.
     const asked = { ...specFor(item, source, priority, routedBy, fromConfigFor(item, routedBy, graded), graded), ...(tend ? { tend: true as const } : {}) };
     // Model routing (issue #2848): the model and budget from the work's class, escalated after the item's failed cheap job.
-    const modelRoute = modelRouteFor(c, item, asked, store.jobs.getBySourceKey(item.key), grades);
-    // The routing policy (issue #3020): its guardrails keep the model allowed, or refuse the job; its decision is kept on the job.
-    const policy = policyFor(c, item, asked, modelRoute), decided = policy?.ok ? policy.decision : undefined;
+    const earlier = store.jobs.getBySourceKey(item.key), routed = modelRouteFor(c, item, asked, earlier, grades);
+    // The routing policy (issue #3020): its strategy picks the model, its guardrails keep it allowed or refuse the job; its decision is kept on the job.
+    const policy = policyFor(c, item, asked, routed, earlier), decided = policy?.ok ? policy.decision : undefined;
+    const modelRoute = strategyRoute(c, routed, decided, item.repo, earlier?.id);
     const fromConfig = fromConfigFor(item, routedBy, graded, modelRoute, decided?.model);
     const spec = modelRoute || decided ? { ...withParts(asked, fromConfig, routedBy, graded), ...(modelRoute ? { modelRoute } : {}), ...(decided ? { routingPolicy: decided } : {}) } : asked;
     const invalid = problemWith(c, item, spec) ?? (policy && !policy.ok ? policy.refused : undefined);
@@ -201,7 +201,8 @@ export function createSourceHost(c: EngineContext, commands: Pick<Commands, 'can
       // the next sync judges its issue, stamps it again by the rules or opens its request card in Intake.
       if (invalid === undefined) {
         const pending = awaitsOrigin(job) ? { originPending: true as const } : {};
-        const queued = store.jobs.update(job.id, { accepted: false, fromConfig, ...pending, ...(known ? { rerunOf: known.id } : {}) });
+        const deps = dependenciesIn(item.text?.body ?? item.body, item.repo, item.number); // the waiting room holds it while one is open (issue #3025)
+        const queued = store.jobs.update(job.id, { accepted: false, fromConfig, ...pending, ...(deps.length ? { dependsOn: deps } : {}), ...(known ? { rerunOf: known.id } : {}) });
         // The notes its item's earlier job never delivered go on to this one (issue #997).
         if (!known) return queued;
         carryNotes(c, known, job.id);
@@ -268,6 +269,7 @@ export function createSourceHost(c: EngineContext, commands: Pick<Commands, 'can
         else if (refreshEdit(c, job, item, source)) changed = true;
         const was = job.fromConfig ?? fromSpec(job.spec);
         const waiting = job.status === 'queued' || job.status === 'held';
+        if (followLabels(c, job, item.labels)) changed = true; // a job in the waiting room follows its item's labels (issue #3025)
         if (waiting && job.attempts === 0 && job.pendingAnswer === undefined && !same(was, to)) {
           const spec = respecified(job, to, routedBy, graded);
           const invalid = problemWith(c, item, spec);

@@ -1,0 +1,121 @@
+// The token use a print-mode turn of codex, opencode and omp prints (issue #3019 part 2, design.md "Usage events"): each
+// model call, as the CLI's own JSON events give it, read into usage calls and summed into the turn's token use. The shapes
+// are the real CLIs' (codex-cli 0.160 `turn.completed`, opencode 2.1 `step_finish`, omp 18.12 `agent_end`). Counts and ids
+// only: no text of an event is read.
+import type { ModelTokenUse, SessionTokenUse } from '../domain/token-usage.ts';
+import { modelNamed, type UsageCall } from '../domain/usage-events.ts';
+
+type Json = Record<string, unknown>;
+const obj = (v: unknown): Json => (v && typeof v === 'object' ? v as Json : {});
+const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
+const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+/** A time in milliseconds since the epoch, after 2001, as an ISO time; undefined when it is no such time. */
+const msTime = (v: unknown): string | undefined => (typeof v === 'number' && Number.isFinite(v) && v > 1e12 && v < 1e14 ? new Date(v).toISOString() : undefined);
+
+/** When the turn ran, and the model the job asked for (`model`, undefined: the CLI's default). */
+export interface TurnAt { first: string; last: string; model?: string | undefined }
+
+/** Each line of `stdout` that is a JSON object. */
+function events(stdout: string): Json[] {
+  const out: Json[] = [];
+  for (const line of stdout.split('\n')) {
+    if (!line.startsWith('{')) continue;
+    try { out.push(obj(JSON.parse(line))); } catch { /* not an event */ }
+  }
+  return out;
+}
+
+/** The calls summed per model, as the token ledger keeps a session's use; each call a turn of its model. Undefined: no tokens. */
+export function useOfCalls(calls: UsageCall[], at: TurnAt): SessionTokenUse | undefined {
+  const spent = calls.filter((c) => c.input + c.output + c.cacheRead + c.cacheWrite > 0);
+  if (spent.length === 0) return undefined;
+  const models = new Map<string, ModelTokenUse>();
+  for (const c of spent) {
+    const was = models.get(c.model) ?? { model: c.model, turns: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+    models.set(c.model, { ...was, turns: was.turns + 1, input: was.input + c.input, output: was.output + c.output, cacheRead: was.cacheRead + c.cacheRead, cacheWrite: was.cacheWrite + c.cacheWrite });
+  }
+  return { models: [...models.values()].sort((a, b) => a.model.localeCompare(b.model)), first: at.first, last: at.last, calls: spent };
+}
+
+/**
+ * `codex exec --json`: one `turn.completed` a turn, its `usage` the turn's sum. `input_tokens` holds the cached input, so
+ * the cache read is taken out of it. The events name no model: it is the one the job asked for, else codex's default.
+ */
+export function codexUsage(stdout: string, at: TurnAt): { session: string; use: SessionTokenUse } | undefined {
+  let session: string | undefined;
+  const calls: UsageCall[] = [];
+  const { model, provider } = modelNamed('codex', at.model);
+  let tools = 0;
+  for (const e of events(stdout)) {
+    if (e.type === 'thread.started') session = str(e.thread_id);
+    else if (e.type === 'item.completed' && ['command_execution', 'mcp_tool_call', 'file_change', 'web_search'].includes(String(obj(e.item).type))) tools += 1;
+    else if (e.type === 'turn.completed' || e.type === 'turn.failed') {
+      const u = obj(e.usage), cached = num(u.cached_input_tokens);
+      if (!session) continue;
+      calls.push({
+        id: `${session}@${at.first}:${calls.length}`, turn: `${session}@${at.first}`, at: at.first, model, ...(provider ? { provider } : {}),
+        input: Math.max(0, num(u.input_tokens) - cached), output: num(u.output_tokens), cacheRead: cached, cacheWrite: num(u.cache_write_input_tokens),
+        ...(num(u.reasoning_output_tokens) ? { reasoning: num(u.reasoning_output_tokens) } : {}), ...(tools ? { toolCalls: tools } : {}),
+        status: e.type === 'turn.failed' ? 'error' : 'ok',
+      });
+      tools = 0;
+    }
+  }
+  const use = session ? useOfCalls(calls, at) : undefined;
+  return session && use ? { session, use } : undefined;
+}
+
+/**
+ * `opencode run --format json`: one `step_finish` a model call, its `tokens` that call's. The events name no model: it is
+ * the one the job asked for (`provider/model`), else opencode's default. Its tool calls: the `tool_use` events of its message.
+ */
+export function opencodeUsage(stdout: string, at: TurnAt): { session: string; use: SessionTokenUse } | undefined {
+  let session: string | undefined;
+  const calls: UsageCall[] = [];
+  const { model, provider } = modelNamed('opencode', at.model);
+  const tools = new Map<string, number>();
+  for (const e of events(stdout)) {
+    session ??= str(e.sessionID);
+    const part = obj(e.part), message = str(part.messageID) ?? '';
+    if (e.type === 'tool_use') tools.set(message, (tools.get(message) ?? 0) + 1);
+    if (e.type !== 'step_finish' || part.type !== 'step-finish') continue;
+    const t = obj(part.tokens), cache = obj(t.cache), id = str(part.id), time = msTime(e.timestamp);
+    if (!id) continue;
+    calls.push({
+      id, turn: message || id, at: time ?? at.first, model, ...(provider ? { provider } : {}),
+      input: num(t.input), output: num(t.output), cacheRead: num(cache.read), cacheWrite: num(cache.write),
+      ...(num(t.reasoning) ? { reasoning: num(t.reasoning) } : {}), ...(tools.get(message) ? { toolCalls: tools.get(message)! } : {}),
+      status: part.reason === 'error' ? 'error' : 'ok',
+    });
+    tools.delete(message);
+  }
+  const use = session ? useOfCalls(calls, at) : undefined;
+  return session && use ? { session, use } : undefined;
+}
+
+/**
+ * `omp -p --mode json`: `agent_end` carries the turn's messages; each assistant message is one model call, with its own
+ * `usage`, `model`, `provider` and `responseId`, and its tool calls in its content.
+ */
+export function ompUsage(stdout: string, at: TurnAt): { session: string; use: SessionTokenUse } | undefined {
+  let session: string | undefined;
+  const calls: UsageCall[] = [];
+  for (const e of events(stdout)) {
+    if (e.type === 'session') session = str(e.id);
+    if (e.type !== 'agent_end' || !Array.isArray(e.messages) || !session) continue;
+    for (const m of (e.messages as unknown[]).map(obj)) {
+      if (m.role !== 'assistant' || !m.usage) continue;
+      const u = obj(m.usage), named = str(m.model) ? { model: str(m.model)!, provider: str(m.provider) } : modelNamed('omp', at.model);
+      const time = msTime(m.timestamp), tools = Array.isArray(m.content) ? (m.content as unknown[]).filter((c) => obj(c).type === 'toolCall').length : 0;
+      calls.push({
+        id: str(m.responseId) ?? `${session}@${time ?? at.first}:${calls.length}`, turn: `${session}@${at.first}`, at: time ?? at.first,
+        model: named.model, ...(named.provider ? { provider: named.provider } : {}),
+        input: num(u.input), output: num(u.output), cacheRead: num(u.cacheRead), cacheWrite: num(u.cacheWrite),
+        ...(typeof m.duration === 'number' && m.duration >= 0 ? { durationMs: Math.round(m.duration) } : {}), ...(tools ? { toolCalls: tools } : {}),
+        status: m.stopReason === 'error' || m.stopReason === 'aborted' ? 'error' : 'ok',
+      });
+    }
+  }
+  const use = session ? useOfCalls(calls, at) : undefined;
+  return session && use ? { session, use } : undefined;
+}

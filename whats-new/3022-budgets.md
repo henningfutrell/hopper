@@ -1,0 +1,1 @@
+- You can now set a monthly token or cost budget for all your jobs, or for each repository, in Settings. When the jobs reach it, no new job starts until the next month or until you raise it. The Financials tab now shows each budget against what was spent, and when a monthly budget will run out at the current rate.

@@ -25,6 +25,8 @@ export interface ManualSource extends JobSource {
   openPullRequest(key: string): void;
   /** From now on `pullRequestOpen` fails, as a source that is down. */
   failPullRequestLookups(): void;
+  /** An issue another item names ended (issue #3025): `endedWatched` answers it with `state` (`closed`, `merged`, `not_found`). */
+  endWatched(repo: string, number: number, state: string): void;
 }
 
 let counter = 0;
@@ -45,6 +47,7 @@ export function createManualSource(name = 'manual'): ManualSource {
   const work = new Map<string, { item?: 'open' | 'done'; pullRequests: WorkPullRequest[] }>();
   const pullRequests = new Set<string>();
   let lookupsFail = false;
+  const watchedEnds = new Map<string, string>();
   let signals: SourceSignal[] = [];
   const reports: SourceReport[] = [];
   const resolutions: { jobId: string; resolution: HandoffResolution }[] = [];
@@ -68,6 +71,13 @@ export function createManualSource(name = 'manual'): ManualSource {
     },
     openPullRequest(key) { pullRequests.add(key); },
     failPullRequestLookups() { lookupsFail = true; },
+    endWatched(repo, number, state) { watchedEnds.set(`${repo.toLowerCase()}#${number}`, state); },
+    async endedWatched(refs) {
+      return refs.flatMap((ref) => {
+        const state = ref.kind === 'issue' ? watchedEnds.get(`${ref.repo.toLowerCase()}#${ref.number}`) : undefined;
+        return state ? [{ ref, url: `https://github.com/${ref.repo}/issues/${ref.kind === 'issue' ? ref.number : ref.runId}`, state }] : [];
+      });
+    },
     async pullRequestOpen(job) {
       if (lookupsFail) throw new Error('the source is down');
       return pullRequests.has(job.source!.key);

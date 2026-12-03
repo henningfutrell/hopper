@@ -76,6 +76,54 @@ describe('effectivePolicy and policyChoice', () => {
   });
 });
 
+describe('strategies and shadow runs (part 3)', () => {
+  const models = { efficient: 'sonnet', frontier: 'opus' };
+
+  it('with no strategy named, behaves as model routing chose (tiered) and records no strategy', () => {
+    const r = choose([rule({ name: 'cap', layer: 'org', guard: { jobCostUsd: 20 } })], [], { model: 'opus', choice: 'strong', models });
+    expect(r).toMatchObject({ ok: true, decision: { model: 'opus' } });
+    expect(r?.ok && r.decision.strategy).toBeUndefined();
+    expect(r?.ok && r.decision.shadow).toBeUndefined();
+  });
+
+  it('starts on the strategy\'s model and records the strategy, the side, why and that it was applied', () => {
+    const esc = [rule({ name: 'cheap-first', layer: 'org', prefer: { strategy: 'escalation' } })];
+    const r = choose(esc, [], { model: 'opus', choice: 'strong', models });
+    expect(r).toMatchObject({ ok: true, decision: { model: 'sonnet', strategy: { name: 'escalation', side: 'efficient', applied: true, needs: ['start'] } } });
+    expect(r?.ok && r.decision.why.join(' ')).toContain('Strategy escalation (org/cheap-first)');
+    const after = choose(esc, [], { model: 'sonnet', choice: 'cheap', models, earlier: { jobId: 'j1', status: 'failed', side: 'efficient' } });
+    expect(after).toMatchObject({ ok: true, decision: { model: 'opus', strategy: { side: 'frontier', escalated: true } } });
+  });
+
+  it('keeps a strategy\'s choice within the guardrails', () => {
+    const r = choose([rule({ name: 'no-frontier', layer: 'org', guard: { frontier: false }, prefer: { strategy: 'fixed' } })], [], { models });
+    expect(r).toMatchObject({ ok: true, decision: { model: 'sonnet', strategy: { name: 'fixed', side: 'frontier' } } });
+  });
+
+  it('lets a user preference pick another strategy than the org one', () => {
+    const r = choose([rule({ name: 'org', layer: 'org', prefer: { strategy: 'fixed' } })], [rule({ name: 'mine', layer: 'user', prefer: { strategy: 'escalation' } })], { models });
+    expect(r).toMatchObject({ ok: true, decision: { model: 'sonnet', strategy: { name: 'escalation' } } });
+  });
+
+  it('records a sampled shadow run\'s choice and changes nothing', () => {
+    const shadow = [rule({ name: 'watch', layer: 'org', prefer: { shadow: { strategy: 'escalation', sample: 1 } } })];
+    const r = choose(shadow, [], { model: 'opus', choice: 'strong', models, sample: 'o/r#1' });
+    expect(r).toMatchObject({ ok: true, decision: { model: 'opus', shadow: { strategy: 'escalation', model: 'sonnet', side: 'efficient', same: false } } });
+    expect(r?.ok && r.decision.strategy).toBeUndefined();
+    // a shadow run outside its sample records nothing; one whose choice the guardrails move records the model they keep
+    const none = choose([rule({ name: 'watch', layer: 'org', prefer: { shadow: { strategy: 'escalation', sample: 0 } } })], [], { model: 'opus', choice: 'strong', models, sample: 'o/r#1' });
+    expect(none?.ok && none.decision.shadow).toBeUndefined();
+    const kept = choose([rule({ name: 'w', layer: 'org', guard: { models: ['opus'] }, prefer: { shadow: { strategy: 'escalation', sample: 1 } } })], [], { model: 'opus', choice: 'strong', models: { efficient: 'sonnet', frontier: 'opus' }, sample: 'k' });
+    expect(kept).toMatchObject({ ok: true, decision: { model: 'opus', shadow: { strategy: 'escalation', model: 'opus', same: true } } });
+  });
+
+  it('checks the strategy and shadow preferences', () => {
+    expect(ORG_RULES.safeParse([{ name: 's', layer: 'org', prefer: { strategy: 'stage' } }]).success).toBe(false);
+    expect(ORG_RULES.safeParse([{ name: 's', layer: 'org', prefer: { shadow: { strategy: 'fixed', sample: 2 } } }]).success).toBe(false);
+    expect(ORG_RULES.safeParse([{ name: 's', layer: 'org', prefer: { strategy: 'escalation', shadow: { strategy: 'fixed' } } }]).success).toBe(true);
+  });
+});
+
 describe('saved versions and rollback', () => {
   it('keeps each save as a version and rolls back as a new one', () => {
     const a = savedPolicy(undefined, { rules: [rule({ name: 'a', layer: 'org', guard: { frontier: false } })], overrides: [] }, 't1', 'admin');

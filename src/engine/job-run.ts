@@ -224,7 +224,7 @@ export function contextOf(c: EngineContext, e: RunEntry, d: JobRunData, j: Job, 
     // A missed heartbeat of its machine (issue #1569): its checkpoint now, while the machine may still answer.
     missedHeartbeat: () => c.checkpoints?.soon(j.id),
     // A print-mode turn's token use (issue #2302, part 6), kept even when the job ended meanwhile.
-    tokenUse: (session, use) => store.tx(() => { const now = store.jobs.get(j.id); if (now) keepTokenUse(c, now, session, use, true); }),
+    tokenUse: (session, use, harness) => store.tx(() => { const now = store.jobs.get(j.id); if (now) keepTokenUse(c, now, session, use, harness); }),
     // What is left of its cost budget (issue #2848 part 3): a print-mode turn's own cap.
     budgetLeftUsd: () => budgetLeftUsd(c, j.id),
   };

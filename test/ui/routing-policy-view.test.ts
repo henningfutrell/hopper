@@ -43,6 +43,23 @@ describe('the policy decision on the job page (issue #3020 part 2)', () => {
     expect(bare).toMatchObject({ model: 'Routing policy: the agent\'s default model', choices: [], caps: 'Policy caps: 2.0M tokens per job', fired: 'Rules that fired: none' });
     expect(decisionLines({ ...DECISION, budget: { jobTokens: 0, jobCostUsd: 0 } }).caps).toBeUndefined();
   });
+
+  it('says the strategy, applied or advisory only, and a shadow run\'s choice next to what ran (part 3)', () => {
+    const l = decisionLines({
+      ...DECISION,
+      strategy: { name: 'escalation', side: 'efficient', needs: ['start'], applied: true, why: 'cheap first: a failure moves the item to the frontier model; this job starts on model sonnet.' },
+      shadow: { strategy: 'fixed', model: 'opus', side: 'frontier', same: false, why: 'every job starts on the frontier model, model opus.' },
+    });
+    expect(l.strategy).toBe('Strategy escalation: applied at the job\'s start. cheap first: a failure moves the item to the frontier model; this job starts on model sonnet.');
+    expect(l.shadow).toBe('Shadow run fixed: would have started on model opus, not model sonnet, which ran. Changes nothing.');
+    const same = decisionLines({ ...DECISION, shadow: { strategy: 'tiered', model: 'sonnet', same: true, why: 'x' } });
+    expect(same.shadow).toBe('Shadow run tiered: would have started on model sonnet too. Changes nothing.');
+    const refused = decisionLines({ ...DECISION, shadow: { strategy: 'fixed', model: 'opus', same: false, refused: true, why: 'x' } });
+    expect(refused.shadow).toBe('Shadow run fixed: model opus, which the guardrails refuse. Changes nothing.');
+    const advisory = decisionLines({ ...DECISION, strategy: { name: 'tiered', needs: ['turn'], applied: false, why: 'x' } });
+    expect(advisory.strategy).toBe('Strategy tiered: advisory only: this job takes no choice at each turn. x');
+    expect(decisionLines(DECISION).strategy).toBeUndefined();
+  });
 });
 
 describe('the routing policy in Settings (issue #3020 part 2)', () => {

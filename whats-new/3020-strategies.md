@@ -1,0 +1,1 @@
+- Routing rules can now pick how jobs choose their model: always the strongest model, the choice model routing makes, or the cheaper model first with a move to the strongest model after a failure. A rule can also try another way on a sample of jobs and only record what it would have chosen, next to what ran, on the job page.

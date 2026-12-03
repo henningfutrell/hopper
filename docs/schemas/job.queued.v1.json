@@ -347,6 +347,94 @@
                 "user"
               ],
               "additionalProperties": false
+            },
+            "strategy": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "enum": [
+                    "fixed",
+                    "tiered",
+                    "escalation"
+                  ]
+                },
+                "side": {
+                  "type": "string",
+                  "enum": [
+                    "efficient",
+                    "frontier"
+                  ]
+                },
+                "escalated": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "needs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "start",
+                      "resume",
+                      "turn"
+                    ]
+                  }
+                },
+                "applied": {
+                  "type": "boolean"
+                },
+                "why": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "needs",
+                "applied",
+                "why"
+              ],
+              "additionalProperties": false
+            },
+            "shadow": {
+              "type": "object",
+              "properties": {
+                "strategy": {
+                  "type": "string",
+                  "enum": [
+                    "fixed",
+                    "tiered",
+                    "escalation"
+                  ]
+                },
+                "model": {
+                  "type": "string"
+                },
+                "side": {
+                  "type": "string",
+                  "enum": [
+                    "efficient",
+                    "frontier"
+                  ]
+                },
+                "same": {
+                  "type": "boolean"
+                },
+                "refused": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "why": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "strategy",
+                "model",
+                "same",
+                "why"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [

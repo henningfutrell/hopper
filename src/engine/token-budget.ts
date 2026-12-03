@@ -4,7 +4,7 @@
 // a person's pick up lets it go on, and its budget then counts from what it had spent (`budgetFrom`, set by the unpark).
 // Issue #2848 part 3: a cheap job whose waste signals say it stalled is paused the same way, `stalled`; a job near its
 // budget is checkpointed each minute; a print-mode job gets what is left of its cost budget as its CLI's own cap.
-import { budgetNear, budgetReached, dayBudgetHold, dayBudgetOn, daySpendOf, spendOf, tokenBudgetOf, type JobBudgetPaused, type TokenSpend, type TokenBudgetSettings } from '../domain/token-budget.ts';
+import { budgetNear, budgetReached, dayBudgetHold, dayBudgetOn, daySpendOf, monthBudgetHold, monthBudgetOn, monthSpendOf, spendOf, tokenBudgetOf, type JobBudgetPaused, type TokenSpend, type TokenBudgetSettings } from '../domain/token-budget.ts';
 import { sumTokenUse, type TokenTotals } from '../domain/token-usage.ts';
 import { cheapStallOf, escalateOnPickUp, jobBudgetOf, modelRoutingOf } from '../domain/model-routing.ts';
 import { tokenWaste } from '../domain/token-waste.ts'; import { policyCaps } from './routing-policy.ts';
@@ -100,15 +100,21 @@ export function escalateStalled(c: Pick<EngineContext, 'store'>, job: Job): void
 
 /**
  * Part 5: the waiting jobs a day budget holds, with why — a Decision's input, so admission holds them as it holds a job for
- * its usage or memory. Reads the ledger only while a day cap is on and a job waits. A job's repository is its item's.
+ * its usage or memory. Issue #3022 part 3: a month budget holds them the same way. Reads the ledger only while a day or
+ * month cap is on and a job waits, from the month's start only while a month cap is on. A job's repository is its item's.
  */
 export function budgetHeldOf(c: Pick<EngineContext, 'store' | 'clock'>, waiting: readonly Job[]): { jobId: JobId; reason: string }[] {
   if (waiting.length === 0) return [];
   const budget = tokenBudgetOf(c.store.settings.getTokenBudget());
-  if (!dayBudgetOn(budget)) return [];
-  const day = nowIso(c).slice(0, 10);
-  const entries = c.store.tokenLedger.list({ since: `${day}T00:00:00.000Z` });
+  const dayOn = dayBudgetOn(budget), monthOn = monthBudgetOn(budget);
+  if (!dayOn && !monthOn) return [];
+  const now = nowIso(c), day = now.slice(0, 10), month = now.slice(0, 7);
+  const entries = c.store.tokenLedger.list({ since: monthOn ? `${month}-01T00:00:00.000Z` : `${day}T00:00:00.000Z` });
   const jobs = c.store.jobs.getMany([...new Set(entries.map((e) => e.jobId))]);
-  const spend = daySpendOf(entries, day, (id) => jobs.get(id)?.source?.repo);
-  return waiting.flatMap((j) => { const reason = dayBudgetHold(j.source?.repo, spend, budget); return reason ? [{ jobId: j.id, reason }] : []; });
+  const repoOf = (id: string) => jobs.get(id)?.source?.repo;
+  const daySpend = dayOn ? daySpendOf(entries, day, repoOf) : undefined, monthSpend = monthOn ? monthSpendOf(entries, month, repoOf) : undefined;
+  return waiting.flatMap((j) => {
+    const reason = (daySpend && dayBudgetHold(j.source?.repo, daySpend, budget)) ?? (monthSpend && monthBudgetHold(j.source?.repo, monthSpend, budget));
+    return reason ? [{ jobId: j.id, reason }] : [];
+  });
 }

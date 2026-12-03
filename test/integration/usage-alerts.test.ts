@@ -54,7 +54,7 @@ describe('the usage alert rules (issue #3023)', () => {
     const a = await boot(createFakeHerdrClient({ session: 'jh-test', turns: [] }));
     const token = await a.login();
     const view = (await a.api('GET', '/api/usage-alerts/rules')).body as UsageAlertSettings;
-    expect(view.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost']);
+    expect(view.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'spike-tokens', 'spike-cost']);
     const to = { rules: [{ ...view.rules[0]!, thresholds: [90] }] };
     const r = await a.ui<UsageAlertSettings>('/ui/api/usage-alerts/rules', to, { token });
     expect(r.status).toBe(200);
