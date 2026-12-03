@@ -149,7 +149,8 @@
                     "enum": [
                       "fixed",
                       "tiered",
-                      "escalation"
+                      "escalation",
+                      "stage"
                     ]
                   },
                   "shadow": {
@@ -160,7 +161,8 @@
                         "enum": [
                           "fixed",
                           "tiered",
-                          "escalation"
+                          "escalation",
+                          "stage"
                         ]
                       },
                       "sample": {
@@ -172,6 +174,33 @@
                     "required": [
                       "strategy"
                     ],
+                    "additionalProperties": false
+                  },
+                  "stage": {
+                    "type": "object",
+                    "properties": {
+                      "sensitivity": {
+                        "type": "string",
+                        "enum": [
+                          "conservative",
+                          "balanced",
+                          "aggressive"
+                        ]
+                      },
+                      "confidence": {
+                        "type": "number",
+                        "minimum": 0.5,
+                        "maximum": 1
+                      },
+                      "priceRatio": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "imageFrontier": {
+                        "type": "boolean"
+                      }
+                    },
                     "additionalProperties": false
                   }
                 },
@@ -427,7 +456,8 @@
                     "enum": [
                       "fixed",
                       "tiered",
-                      "escalation"
+                      "escalation",
+                      "stage"
                     ]
                   },
                   "shadow": {
@@ -438,7 +468,8 @@
                         "enum": [
                           "fixed",
                           "tiered",
-                          "escalation"
+                          "escalation",
+                          "stage"
                         ]
                       },
                       "sample": {
@@ -450,6 +481,33 @@
                     "required": [
                       "strategy"
                     ],
+                    "additionalProperties": false
+                  },
+                  "stage": {
+                    "type": "object",
+                    "properties": {
+                      "sensitivity": {
+                        "type": "string",
+                        "enum": [
+                          "conservative",
+                          "balanced",
+                          "aggressive"
+                        ]
+                      },
+                      "confidence": {
+                        "type": "number",
+                        "minimum": 0.5,
+                        "maximum": 1
+                      },
+                      "priceRatio": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "imageFrontier": {
+                        "type": "boolean"
+                      }
+                    },
                     "additionalProperties": false
                   }
                 },

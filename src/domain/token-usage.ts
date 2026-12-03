@@ -37,8 +37,11 @@ export function estimatedCostUsd(model: string, t: TokenCounts, pricing: Pricing
   return (t.input * p.input + t.output * p.output + t.cacheRead * p.cacheRead + (t.cacheWrite - hour) * p.cacheWrite5m + hour * p.cacheWrite1h) / 1_000_000;
 }
 
+/** A model's output price in US dollars per million tokens in the price book (shipped list prices by default); undefined: no price. */
+export const outputPriceUsd = (model: string, pricing: Pricing = SHIPPED_PRICING): number | undefined => pricing.priceOf(model)?.output;
+
 /** A shell command that runs a test suite: its failure is a failed test run. Only the count is kept, never the command. */
-const TEST_RUN = /(^|[\s;&|(])(npx |pnpm |yarn |bunx? )?(vitest|jest|mocha|pytest|playwright test|rspec|go test|cargo test|dotnet test|mvn( -\S+)* test|gradle test|(npm|pnpm|yarn|bun) (run )?test)\b/;
+export const TEST_RUN = /(^|[\s;&|(])(npx |pnpm |yarn |bunx? )?(vitest|jest|mocha|pytest|playwright test|rspec|go test|cargo test|dotnet test|mvn( -\S+)* test|gradle test|(npm|pnpm|yarn|bun) (run )?test)\b/;
 
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
 

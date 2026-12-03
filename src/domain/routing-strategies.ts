@@ -4,10 +4,11 @@
 // (every job on the frontier model, as before model routing), `tiered` (model routing's choice as it is, issue #2848) and
 // `escalation` (the efficient model first, the frontier model for the item after a failure). A **shadow run** is another
 // strategy's choice, computed and recorded, never applied; it is sampled by a stable hash of the job's key, so the decider
-// keeps no randomness. A later strategy (`stage`, a per-turn switch) is one more entry here. Pure.
+// keeps no randomness. `stage` (part 4) starts on the efficient model and moves each turn between the two models by the
+// turn before's signals (`src/domain/routing-stage.ts`), where the job takes a choice at each turn. Pure.
 import type { ModelChoice } from './model-routing.ts';
 
-export const STRATEGY_NAMES = ['fixed', 'tiered', 'escalation'] as const;
+export const STRATEGY_NAMES = ['fixed', 'tiered', 'escalation', 'stage'] as const;
 export type StrategyName = typeof STRATEGY_NAMES[number];
 /** Where a choice can be applied to a local executor: at the job's start, at a resume or checkpoint, or at each turn. */
 export const STRATEGY_POINTS = ['start', 'resume', 'turn'] as const;
@@ -69,6 +70,10 @@ export const STRATEGIES: Record<StrategyName, RoutingStrategy> = {
       if (e && e.status === 'failed' && e.side === 'efficient') return side(s, 'frontier', `the item's job ${e.jobId} failed on the efficient model, so`, true);
       return side(s, 'efficient', 'cheap first: a failure moves the item to the frontier model; this job starts on');
     },
+  },
+  stage: {
+    name: 'stage', needs: ['start', 'resume', 'turn'],
+    choose: (s) => own(s) ?? side(s, 'efficient', 'each turn moves between the frontier and efficient models by the signals of the turn before; the first turn runs on'),
   },
 };
 

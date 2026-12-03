@@ -22321,9 +22321,8 @@ executor, model, effort and speed that a job starts with, within a policy, and r
 - **Reading it.** `GET /api/routing-policy` (both records) and `GET /api/routing-policy/dry-run` (for work named in the
   query: the effective policy with the rule that set each field, model routing's choice, and the outcome). Changes nothing.
 - **Left for later parts** (the strategy seam, `fixed`, `tiered`, `escalation`, shadow runs and the Switchyard evaluation
-  are part 3, "Routing strategies" below): the per-turn `stage` switch in the manner of Switchyard, a native port, with
-  per-turn choices for print-mode jobs; budgets per day and month, per user and project; the service tier on usage events;
-  the savings view. They need the usage events of issue #3019 and the price book of issue #3021.
+  are part 3, "Routing strategies" below; the per-turn `stage` switch is part 4, "The stage strategy" below): budgets per
+  day and month, per user and project; the service tier on usage events; the savings view. They need the usage events of issue #3019 and the price book of issue #3021.
 
 ### Settings, the job page and the CLI (part 2 of the issue)
 
@@ -22388,6 +22387,42 @@ session log only to have the library read signals back out of it; the strategy m
 state, as the decider is; and a pre-1.0 native module with month-old bindings is a cost the five signals (tool errors,
 compaction, passing tests, turn depth, and image input) do not need. Revisit when the optional pass-through proxy (the usage
 events issue) is on: there the hopper holds the request, as Switchyard's host does.
+
+### The stage strategy (part 4 of the issue)
+
+- **What it is.** `stage` (`src/domain/routing-strategies.ts`, `src/domain/routing-stage.ts`, pure) is the native port of
+  Switchyard's stage signals. Its first turn runs on the **efficient model**. Before each later turn, the turn before's
+  **turn signals** and the turn depth move the job between the **frontier model** and the efficient model. `needs`:
+  `start`, `resume`, `turn`.
+- **Where a choice is applied.** An executor declares where it takes a model (`modelPoints` on the executor, `ports.ts`).
+  A print-mode executor (`claude`, `codex`, `opencode`, `omp`, Cursor's agent) starts every turn, so it takes `start`,
+  `resume` and `turn`: the decision keeps `strategy.turn` `{ applied: true }`. Any other executor (an interactive pane)
+  takes a model only at its start; with no pass-through proxy on, its per-turn choices are **advisory only**, and the
+  decision says why. A dry run starts no turn, so it says advisory only too. The job page shows a `Per-turn choice` part of
+  the `Strategy` line.
+- **Turn signals** (`src/executors/print-signals.ts`): read from what each CLI prints, counts only, never text. Tool errors:
+  a codex command that exited non-zero, an opencode tool part with status `error` (or a bash exit code not 0), an omp
+  `toolResult` with `isError`, a tool call claude refused (`permission_denials`). Passing tests: a test command (the token
+  ledger's `TEST_RUN`) that passed, with none failed. Compaction: an opencode `compaction` part. Image input: an image in a
+  turn's input (omp). A CLI that prints a signal not at all gives false or 0 for it. A resumed turn has no turn before in
+  the process: no signals.
+- **The choice.** In order: image input goes to the frontier model while `imageFrontier` is on; the efficient model is used
+  only while its output price is at most `priceRatio` of the frontier model's (both prices known, the token ledger's price
+  list; else not checked) — else every turn goes to the frontier model (`price`); passing tests with no tool error return to
+  the efficient model. Else a frontier score: tool errors over the sensitivity's limit (conservative 1, balanced 2,
+  aggressive 3), 1 for tool errors in two turns in a row, 0.6 for a compaction, 0.6 past the sensitivity's turn depth
+  (20, 40, 80). At or above `confidence` → frontier, with the signal of the highest score; at or below 1 − `confidence` →
+  efficient (`routine`); between → `ambiguous`, which the sensitivity decides: conservative frontier, aggressive efficient,
+  balanced the side the turn before ran on.
+- **Knobs** as a preference, `prefer.stage` (`sensitivity` default `balanced`, `confidence` 0.5 to 1 default 0.7,
+  `priceRatio` default 0.5, `imageFrontier` default on), with the layers, versions, rollback and audit of every preference.
+  At intake the decision keeps them with their defaults and the two models within the guardrails (`strategy.stage`): a
+  frontier model the guardrails refuse becomes the model they keep, so a turn never leaves the guardrails.
+- **Each turn is recorded.** The engine (`turnModelFor`, `src/engine/routing-policy.ts`) reads the job's last
+  `job.turn_routed` event (its turn number, side and tool-error streak), computes the step, and appends a new
+  `job.turn_routed` (`turn`, `side`, `model`, `signal`, `confidence`, `errorTurns`, `why`, `signals`). The turn runs with
+  `--model` of that model, and its usage events name it. A lost prompt cache when the model changes is a real cost, seen in
+  the usage events' cache counts.
 
 ## Stack resources (issue #947, 2026-10-12)
 

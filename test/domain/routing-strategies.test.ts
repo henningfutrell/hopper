@@ -7,10 +7,16 @@ import { STRATEGIES, STRATEGY_NAMES, shadowSampled, strategyNamed, type Strategy
 const state = (over: Partial<StrategyState> = {}): StrategyState => ({ asked: '', models: { efficient: 'sonnet', frontier: 'opus' }, ...over });
 
 describe('routing strategies', () => {
-  it('ships fixed, tiered and escalation behind one seam, each applied at a job start', () => {
-    expect(STRATEGY_NAMES).toEqual(['fixed', 'tiered', 'escalation']);
-    for (const n of STRATEGY_NAMES) expect(strategyNamed(n)).toMatchObject({ name: n, needs: ['start'] });
-    expect(strategyNamed('stage')).toBeUndefined();
+  it('ships fixed, tiered and escalation behind one seam, each applied at a job start, and stage at each turn', () => {
+    expect(STRATEGY_NAMES).toEqual(['fixed', 'tiered', 'escalation', 'stage']);
+    for (const n of ['fixed', 'tiered', 'escalation']) expect(strategyNamed(n)).toMatchObject({ name: n, needs: ['start'] });
+    expect(strategyNamed('stage')).toMatchObject({ needs: ['start', 'resume', 'turn'] });
+    expect(strategyNamed('switchyard')).toBeUndefined();
+  });
+
+  it('stage starts on the efficient model, and the item\'s own model wins', () => {
+    expect(STRATEGIES.stage.choose(state({ choice: 'strong' }))).toMatchObject({ side: 'efficient', model: 'sonnet' });
+    expect(STRATEGIES.stage.choose(state({ itemModel: 'haiku' }))).toMatchObject({ model: 'haiku' });
   });
 
   it('fixed starts every job on the frontier model, whatever model routing chose', () => {

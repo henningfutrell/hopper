@@ -80,8 +80,10 @@ export interface ExecutionContext {
    * `harness` (issue #3019 part 2): the harness that answered, whose usage events the calls are.
    * `budgetLeftUsd` (issue #2848 part 3): what is left of the job's cost budget in US dollars, a print-mode turn's own cap
    * (it has no park); 0: none is left; undefined: no cost cap.
+   * `turnModel` (issue #3020 part 4): asked before each turn after a job's first, with what the turn before showed (no
+   * signals after a resume): the model the job's per-turn routing strategy picks for it, recorded; undefined: none, keep the job's.
    */
-  tokenUse?(session: string, use: import('./token-usage.ts').SessionTokenUse, harness: import('./usage-events.ts').Harness): void; budgetLeftUsd?(): number | undefined;
+  tokenUse?(session: string, use: import('./token-usage.ts').SessionTokenUse, harness: import('./usage-events.ts').Harness): void; budgetLeftUsd?(): number | undefined; turnModel?(signals: import('./routing-stage.ts').TurnSignals): string | undefined;
 }
 
 /**
@@ -213,8 +215,10 @@ export interface Executor extends ExecutorTerminal {
    * An executor that cannot park, but whose ended job reopens in the work tree its state names (issue #1472 part 2): a
    * print-mode agent's. Push it continues the job (`ctx.job.continued`), and `resume` starts a fresh turn there, its task
    * first, then the brief. Absent → only an executor that parks reopens an ended job.
+   * `modelPoints` (issue #3020 part 4): where the executor takes a routing strategy's model — `start`, `resume`, `turn` (a
+   * print-mode agent's, which starts every turn). Absent → only at a job's start.
    */
-  reopensKept?: true;
+  reopensKept?: true; readonly modelPoints?: readonly import('./routing-strategies.ts').StrategyPoint[];
   /**
    * The lost-machine move (issue #1569): end the agent a job left on a machine it moved off, its pane named by `left` (the
    * job's executor state there), so it does no more work beside the job's new run. Its work tree stays. Idempotent; when

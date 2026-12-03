@@ -60,6 +60,15 @@ describe('the policy decision on the job page (issue #3020 part 2)', () => {
     expect(advisory.strategy).toBe('Strategy tiered: advisory only: this job takes no choice at each turn. x');
     expect(decisionLines(DECISION).strategy).toBeUndefined();
   });
+
+  it('says whether a per-turn strategy\'s choice is applied at each turn, or advisory only and why (part 4)', () => {
+    const stage = { sensitivity: 'balanced' as const, confidence: 0.7, priceRatio: 0.5, imageFrontier: true, models: { efficient: 'sonnet', frontier: 'opus' } };
+    const base = { name: 'stage' as const, side: 'efficient' as const, needs: ['start' as const, 'resume' as const, 'turn' as const], applied: true, why: 'x', stage };
+    const applied = decisionLines({ ...DECISION, strategy: { ...base, turn: { applied: true, why: 'executor codex starts each turn, so the model is chosen again before each one.' } } });
+    expect(applied.strategy).toBe('Strategy stage: applied at the job\'s start or a resume. x Per-turn choice: applied at each turn: executor codex starts each turn, so the model is chosen again before each one. Sensitivity balanced, threshold 0.7, price ratio 0.5.');
+    const pane = decisionLines({ ...DECISION, strategy: { ...base, turn: { applied: false, why: 'advisory only: executor herdr-claude takes a model only at a job\'s start (an interactive pane), and no pass-through proxy is on.' } } });
+    expect(pane.strategy).toContain('Per-turn choice: advisory only: executor herdr-claude takes a model only at a job\'s start');
+  });
 });
 
 describe('the routing policy in Settings (issue #3020 part 2)', () => {
