@@ -83,7 +83,8 @@ export function opencodeUsage(stdout: string, at: TurnAt): { session: string; us
     if (!id) continue;
     calls.push({
       id, turn: message || id, at: time ?? at.first, model, ...(provider ? { provider } : {}),
-      input: num(t.input), output: num(t.output), cacheRead: num(cache.read), cacheWrite: num(cache.write),
+      // opencode counts reasoning apart from the output; an event's reasoning is a part of its output (issue #3021 part 5).
+      input: num(t.input), output: num(t.output) + num(t.reasoning), cacheRead: num(cache.read), cacheWrite: num(cache.write),
       ...(num(t.reasoning) ? { reasoning: num(t.reasoning) } : {}), ...(tools.get(message) ? { toolCalls: tools.get(message)! } : {}),
       status: part.reason === 'error' ? 'error' : 'ok',
     });

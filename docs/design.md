@@ -22252,6 +22252,37 @@ sums to the `day` total; `repricedBy`; duplicates refused), `test/integration/us
 both figures, the billing mode group, reprice refused then allowed and recorded), `test/cli/usage-pricing.test.ts`,
 `test/ui/job-tokens-view.test.ts` (list-price equivalent, billed, billing modes).
 
+## Prices per call: reasoning, speed and region (issue #3021 part 5, 2026-12-03)
+
+The price book priced a ledger row at one price per token kind. Fast mode, a batch and reasoning tokens cost other
+amounts, and a ledger row does not know them. The usage events (#3019) keep each call, so part 5 prices each call.
+
+- **A price's new fields** (`ModelPrice`, all optional): `reasoning` (US dollars per million reasoning tokens; absent:
+  the output price), and the multipliers `fast`, `flex`, `batch` and `region` (absent: 1; each above 0, at most 100).
+  The hopper ships `batch: 0.5` on every Claude model and `fast: 2` on the models that offer fast mode (Fable 5.2,
+  Mythos 5.2, Opus 5.5, Opus 5, Opus 4.8). It also ships Fable 5.2, Mythos 5.2 and Haiku 5.5.
+- **A call's cost** (`callCostUsd`, `src/domain/usage-events.ts`, pure), at the price valid on the day of the call:
+  input, output, cache read and cache write as before, with the reasoning part of the output at `reasoning`; times
+  `region`; times the multiplier the call's `speed` (`fast`) or service tier (`flex`, `batch`) names, where the price
+  has one. A call with no such multiplier is priced at the standard price.
+- **Reasoning is a part of the output** on an event, as Claude and codex report it. opencode reports reasoning apart
+  from its output, so its adapter now adds it to the output. Events and ledger rows kept before stay as they are.
+- **Speed.** A Claude call's `speed` comes from its session log (`usage.speed`). The service tier comes from the
+  harness where it reports it (`serviceTier`, routing policy part 6, #3061); until that lands, no call names `batch`.
+- **Where.** A new event is priced with the user's price book at its time (`bookOfStore`). `GET /api/usage/events`
+  and `GET /api/jobs/:id/usage` price each event again at the read (`pricedEvent`), so a price changed since it was
+  kept counts. Usage alerts read the cost kept with the event.
+- **The ledger is unchanged.** Its rows have no speed or reasoning, so its totals, groups and the job page's two cost
+  figures stay at the standard price. Every `by` still sums to the same total.
+- No migration: the new fields are optional in the `usagePricing` settings record, and `cost_usd` was already kept.
+
+Left for later parts: the ledger's cost from its events, where a job has them; how long attribution detail is kept; a
+routing policy rule that sets a project or tags; `hopper usage reconcile`.
+
+Verification: `test/domain/call-cost.test.ts` (shipped multipliers; reasoning at its price and at the output price;
+region, speed and tier; an event priced by the user's book at its time and again at a read; a Claude call's speed from
+its log; the schema of the new fields), `test/executors/print-usage.test.ts` (opencode's reasoning in its output).
+
 ## Model routing (issue #2848, 2026-10-26)
 
 Owner request: the token ledger and the token budget (issue #2302) say what a job spent and cap it, but every job ran on

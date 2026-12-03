@@ -16,7 +16,17 @@ export interface ModelPrice {
   input: number; output: number; cacheRead: number;
   /** A cache write to the five-minute cache, and to the one-hour cache. */
   cacheWrite5m: number; cacheWrite1h: number;
+  /** Reasoning output, a part of the output (part 5); absent: the output price. */
+  reasoning?: number;
+  /**
+   * Multipliers of a call's cost (part 5): `fast`, a call at fast speed; `flex` and `batch`, a call of that service tier;
+   * `region`, every call at this price (a regional endpoint). Absent: 1.
+   */
+  fast?: number; flex?: number; batch?: number; region?: number;
 }
+
+/** The multipliers a call's speed or service tier picks, by name. */
+export const PRICE_MULTIPLIERS = ['fast', 'flex', 'batch'] as const;
 
 /** How one account is billed. `seatFeeUsd`: the seat's fee per month, a configured number. */
 export interface AccountBilling { account: string; mode: BillingMode; seatFeeUsd?: number }
@@ -38,18 +48,24 @@ export interface UsagePricingView { own: ModelPrice[]; shipped: readonly ModelPr
 /** The valid-from day of every shipped price: they hold for all spend kept. */
 export const SHIPPED_FROM = '2000-01-01';
 
-/** List prices in US dollars per million tokens: input, output, cache read. A cache write is 1.25 × input (5 minutes), 2 × (an hour). */
+/**
+ * List prices in US dollars per million tokens: input, output, cache read. A cache write is 1.25 × input (5 minutes), 2 ×
+ * (an hour). A batch is 0.5 × on every model; fast mode 2 × on the models in FAST, the only ones that offer it.
+ */
 const LIST: Record<string, readonly [number, number, number]> = {
-  'claude-fable-5-1': [10, 50, 0.25], 'claude-mythos-5-1': [10, 50, 0.25], 'claude-fable-5': [10, 50, 1], 'claude-mythos-5': [10, 50, 1],
+  'claude-fable-5-2': [8, 40, 0.2], 'claude-mythos-5-2': [8, 40, 0.2], 'claude-haiku-5-5': [0.1, 0.5, 0.01], 'claude-fable-5-1': [10, 50, 0.25], 'claude-mythos-5-1': [10, 50, 0.25], 'claude-fable-5': [10, 50, 1], 'claude-mythos-5': [10, 50, 1],
   'claude-opus-5-5': [4, 20, 0.2], 'claude-opus-5': [5, 25, 0.5], 'claude-opus-4-8': [5, 25, 0.5], 'claude-opus-4-7': [5, 25, 0.5],
   'claude-opus-4-6': [5, 25, 0.5], 'claude-opus-4-5': [5, 25, 0.5], 'claude-opus-4-1': [15, 75, 1.5], 'claude-opus-4': [15, 75, 1.5],
   'claude-sonnet-5-5': [2, 10, 0.2], 'claude-sonnet-5': [2, 10, 0.2], 'claude-sonnet-4-6': [3, 15, 0.3], 'claude-sonnet-4-5': [3, 15, 0.3],
   'claude-sonnet-4': [3, 15, 0.3], 'claude-haiku-4-5': [1, 5, 0.1], 'claude-3-5-haiku': [0.8, 4, 0.08],
 };
 
+const FAST = new Set(['claude-fable-5-2', 'claude-mythos-5-2', 'claude-opus-5-5', 'claude-opus-5', 'claude-opus-4-8']);
+
 /** The prices the hopper ships: the list prices of Claude models. */
 export const SHIPPED_PRICES: readonly ModelPrice[] = Object.entries(LIST).map(([model, [input, output, cacheRead]]) => ({
   model, provider: 'anthropic', validFrom: SHIPPED_FROM, input, output, cacheRead, cacheWrite5m: input * 1.25, cacheWrite1h: input * 2,
+  ...(FAST.has(model) ? { fast: 2 } : {}), batch: 0.5,
 }));
 
 /** A model id as the price book names it: no provider prefix, no date, no context marker. */
@@ -91,12 +107,14 @@ export const SHIPPED_PRICING: Pricing = pricingOf();
 export const isBilled = (mode: BillingMode): boolean => mode !== 'subscription';
 
 const usd = z.number().min(0).max(100_000);
+const times = z.number().positive().max(100);
 const day = z.iso.date();
 const name = z.string().trim().min(1).max(200);
 
 export const MODEL_PRICE = z.strictObject({
   model: name, provider: name.max(60), validFrom: day,
   input: usd, output: usd, cacheRead: usd, cacheWrite5m: usd, cacheWrite1h: usd,
+  reasoning: usd.optional(), fast: times.optional(), flex: times.optional(), batch: times.optional(), region: times.optional(),
 });
 
 export const ACCOUNT_BILLING = z.strictObject({ account: name, mode: z.enum(BILLING_MODES), seatFeeUsd: usd.optional() });

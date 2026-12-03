@@ -3,7 +3,8 @@
 // a call the hopper makes to a model. Counts and metadata only: an event holds no text of a prompt or an answer, and every
 // name in it is an identifier, checked here. The token ledger's rows (`job_token_use`) stay the rollup: a job's events sum to
 // them. Pure.
-import { estimatedCostUsd, type TokenCounts } from './token-usage.ts';
+import { PRICE_MULTIPLIERS, SHIPPED_PRICING, type Pricing } from './price-book.ts';
+import type { TokenCounts } from './token-usage.ts';
 
 /** The harnesses the hopper knows by name. A harness of an executor no adapter reads is `unmetered`. */
 export const HARNESSES = ['claude-code', 'codex', 'cursor-agent', 'opencode', 'omp'] as const;
@@ -16,11 +17,14 @@ export type UsageSource = (typeof USAGE_SOURCES)[number];
 /**
  * One model call, as its harness's adapter read it. `id`: stable — the harness's own request id where it gives one —, so an
  * event read again is kept once. `model`: the model that served it; `requestedModel`: the one the job asked for. Tool calls:
- * the tool uses the call asked for. `provider`: the call's own, when its harness names one per call. `serviceTier`: the
- * provider's service tier that served it (`standard`, `priority`, `batch`), where the harness reports it (issue #3020 part 6). `costUsd`: estimated at list price, unrounded; absent when the model has no known price.
+ * the tool uses the call asked for. `provider`: the call's own, when its harness names one per call. `reasoning`: the part of
+ * `output` that was reasoning. `speed`: the call's own, when its harness reports it (Claude's `usage.speed`).
+ * `serviceTier`: the provider's service tier that served it (`standard`, `priority`, `batch`), where the harness reports it
+ * (issue #3020 part 6). `costUsd`:
+ * the list-price equivalent by the user's price book (`callCostUsd`), unrounded; absent when the model has no price.
  */
 export interface UsageCall extends TokenCounts {
-  id: string; at?: string; model: string; provider?: string; turn?: string; reasoning?: number; durationMs?: number; status?: 'ok' | 'error'; retries?: number; toolCalls?: number; serviceTier?: string;
+  id: string; at?: string; model: string; provider?: string; turn?: string; reasoning?: number; speed?: string; durationMs?: number; status?: 'ok' | 'error'; retries?: number; toolCalls?: number; serviceTier?: string;
 }
 
 /** A usage event as kept: the call, its job and session, the harness and adapter that read it, and where it ran. */
@@ -110,11 +114,30 @@ export const serves = (served: string, requested: string): boolean =>
 /** A time as an event keeps it: an ISO time only. */
 export const isoTime = (v: unknown): string | undefined => (typeof v === 'string' && /^\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)$/.test(v) ? v : undefined);
 
-/** A call as an event: its counts and ids checked, its cost estimated. */
-export function usageEvent(call: UsageCall, at: Omit<UsageEvent, Exclude<keyof UsageCall, 'provider'> | 'costUsd'>): UsageEvent | undefined {
+/** What prices a call: its counts, the part of its output that was reasoning, and its speed and service tier. */
+export type PricedCall = TokenCounts & { reasoning?: number; speed?: string; serviceTier?: string };
+
+/**
+ * The list-price equivalent in US dollars of one model call (issue #3021 part 5), at the price of `model` valid on the day of
+ * `at`: its reasoning tokens at the price's reasoning price (else its output price), times its `region`, times the
+ * multiplier its speed (`fast`) or service tier (`flex`, `batch`) names, when the price has one. Undefined: no price.
+ */
+export function callCostUsd(model: string, c: PricedCall, pricing: Pricing = SHIPPED_PRICING, at?: string): number | undefined {
+  const p = pricing.priceOf(model, at);
+  if (!p) return undefined;
+  const hour = Math.min(c.cacheWrite1h ?? 0, c.cacheWrite), reasoning = Math.min(c.reasoning ?? 0, c.output);
+  const tokens = c.input * p.input + (c.output - reasoning) * p.output + reasoning * (p.reasoning ?? p.output) + c.cacheRead * p.cacheRead
+    + (c.cacheWrite - hour) * p.cacheWrite5m + hour * p.cacheWrite1h;
+  const named = PRICE_MULTIPLIERS.filter((m) => c.speed === m || c.serviceTier === m).reduce((x, m) => x * (p[m] ?? 1), 1);
+  return (tokens * (p.region ?? 1) * named) / 1_000_000;
+}
+
+/** A call as an event: its counts and ids checked, its cost by `pricing` (the user's price book) at the time of the call. */
+export function usageEvent(call: UsageCall, at: Omit<UsageEvent, Exclude<keyof UsageCall, 'provider' | 'speed'> | 'costUsd'>, pricing: Pricing = SHIPPED_PRICING): UsageEvent | undefined {
   const id = ident(call.id), model = ident(call.model);
   if (!id || !model) return undefined;
-  const cost = estimatedCostUsd(model, call);
+  const speed = ident(call.speed) ?? ident(at.speed);
+  const cost = callCostUsd(model, { ...call, ...(speed ? { speed } : {}) }, pricing, isoTime(call.at) ?? at.readAt);
   const time = isoTime(call.at), turn = ident(call.turn), tier = ident(call.serviceTier), requested = ident(at.requestedModel), account = ident(at.account);
   return {
     id, model, input: call.input, output: call.output, cacheRead: call.cacheRead, cacheWrite: call.cacheWrite,
@@ -124,9 +147,15 @@ export function usageEvent(call: UsageCall, at: Omit<UsageEvent, Exclude<keyof U
     ...(tier ? { serviceTier: tier } : {}),
     jobId: at.jobId, session: at.session, harness: at.harness, source: at.source, readAt: at.readAt,
     ...(ident(call.provider) ?? at.provider ? { provider: ident(call.provider) ?? at.provider } : {}), ...(requested ? { requestedModel: requested } : {}),
-    ...(ident(at.effort) ? { effort: at.effort } : {}), ...(ident(at.speed) ? { speed: at.speed } : {}),
+    ...(ident(at.effort) ? { effort: at.effort } : {}), ...(speed ? { speed } : {}),
     ...(ident(at.machineId) ? { machineId: at.machineId } : {}), ...(account ? { account } : {}), ...(cost !== undefined ? { costUsd: cost } : {}),
   };
+}
+
+/** A kept event priced again by `pricing` at the time of its call, as a read shows it: a price changed since it was kept counts. */
+export function pricedEvent(e: UsageEvent, pricing: Pricing): UsageEvent {
+  const { costUsd: _, ...rest } = e, cost = callCostUsd(e.model, e, pricing, e.at ?? e.readAt);
+  return cost === undefined ? rest : { ...rest, costUsd: cost };
 }
 
 /** A filter of the usage events; `before`: the paging cursor, the last event of the page before (`<at>|<id>`). */
