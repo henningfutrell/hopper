@@ -19,6 +19,8 @@ export const ACTING_PERSON_SSH_CA = 'acting-person.ssh-ca' satisfies SystemSecre
 export const SSH_CERTIFICATE_TTL_S = 300;
 /** A certificate is signed again when less than this is left of it. */
 const RENEW_S = 60;
+/** How long the CA is not tried again after it could not be kept or opened. */
+const RETRY_MS = 60_000;
 /** The longest key id: sshd logs it whole. */
 const KEY_ID_MAX = 256;
 const CA_COMMENT = 'hopper acting person CA';
@@ -61,12 +63,15 @@ function mint(dir: string, comment: string, keygenBin: string): { privateKey: st
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 /** The instance's CA, made on the first certificate. Without the master key none is kept, so none is signed: said once. */
-export function createActingPersonSshCa(o: { secrets: Secrets; dir: string; instanceId: () => string; keygenBin?: string; logger: { warn(line: string): void } }): ActingPersonSshCa {
+export function createActingPersonSshCa(o: { secrets: Secrets; dir: string; instanceId: () => string; keygenBin?: string; now?: () => number; logger: { warn(line: string): void } }): ActingPersonSshCa {
+  const now = o.now ?? Date.now;
   let held: { privateKey: string; publicKey: string } | undefined;
   let said = '';
+  let retryAt = 0; // after a failure, no new try (no ssh-keygen run) for RETRY_MS: every ssh connection asks
   const warn = (why: string): undefined => {
     if (why !== said) o.logger.warn(`hopper: no acting person ssh certificate is signed: ${why}`);
     said = why;
+    retryAt = now() + RETRY_MS;
     return undefined;
   };
   const read = (): { privateKey: string; publicKey: string } | undefined => {
@@ -78,6 +83,7 @@ export function createActingPersonSshCa(o: { secrets: Secrets; dir: string; inst
   };
   function load(mintOne: boolean): { privateKey: string; publicKey: string } | undefined {
     if (held) return held;
+    if (now() < retryAt) return undefined;
     try {
       let kept = read();
       if (!kept) {

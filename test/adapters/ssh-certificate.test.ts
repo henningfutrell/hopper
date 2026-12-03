@@ -34,10 +34,12 @@ function vault(o: { keepFails?: boolean } = {}) {
 function setUp(o: { keepFails?: boolean } = {}) {
   const warned: string[] = [];
   const secrets = vault(o);
-  const ca = createActingPersonSshCa({ secrets, dir: join(dir, 'ca'), instanceId: () => 'inst-1', logger: { warn: (l) => warned.push(l) } });
   const at = { ms: T0 };
+  let attempts = 0;
+  const counted = { open: secrets.open, keep: (...a: Parameters<typeof secrets.keep>) => { attempts += 1; return secrets.keep(...a); } };
+  const ca = createActingPersonSshCa({ secrets: counted, dir: join(dir, 'ca'), instanceId: () => 'inst-1', now: () => at.ms, logger: { warn: (l) => warned.push(l) } });
   const certs = createSshCertificates({ ca, dir: join(dir, 'user', 'ssh', 'acting'), now: () => at.ms, logger: { warn: (l) => warned.push(l) } });
-  return { secrets, ca, certs, warned, at };
+  return { secrets, ca, certs, warned, at, tries: () => attempts };
 }
 
 /** What ssh-keygen -L says of a certificate file. */
@@ -59,10 +61,14 @@ describe('the acting person ssh CA', () => {
     expect(kept.publicKey).toBe(ca.publicKey());
   });
 
-  it('with no master key: no certificate, said once, and the connection keeps the hopper\'s own key', () => {
-    const { certs, warned } = setUp({ keepFails: true });
+  it('with no master key: no certificate, said once, and tried again only a minute later (no ssh-keygen run per connection)', () => {
+    const { certs, warned, tries, at } = setUp({ keepFails: true });
     expect(certs.certificate('hopper', ada)).toBeUndefined();
     expect(certs.certificate('hopper', grace)).toBeUndefined();
+    expect(tries()).toBe(1);
+    at.ms += 61_000;
+    expect(certs.certificate('hopper', grace)).toBeUndefined();
+    expect(tries()).toBe(2);
     expect(warned).toEqual(['hopper: no acting person ssh certificate is signed: acting-person.ssh-ca cannot be kept: no master key']);
   });
 });

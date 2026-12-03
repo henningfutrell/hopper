@@ -39650,7 +39650,7 @@ certificates. This part takes the second, signed by the hopper, as part 1 does f
 - **One acting person ssh CA per hopper.** An ed25519 key, made by ssh-keygen on the first ssh connection that needs it
   and kept as the system secret `acting-person.ssh-ca` of the instance's vault (sealed, no last 4: its last characters
   are key material). Without the master key none is kept, no certificate is signed, the hopper warns once, and the
-  connection uses the hopper's own key only.
+  connection uses the hopper's own key only; the hopper tries again a minute later, not at each connection.
 - **A certificate for each connection, offered first.** Each ssh connection (`connection` in `ssh.ts`) asks for a
   certificate for its login user (`SshAuth.certificate`). The certificate's key id is `hopper <instance id> user <user>`,
   and for a call made inside `actingOnMachine` (a terminal read or input, part 2) ` actor <person> via <via>` and
