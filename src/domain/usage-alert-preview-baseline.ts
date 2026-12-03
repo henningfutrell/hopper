@@ -3,7 +3,10 @@
 // job's repository, every job's when it has none —, as the live rule reads them from the store (engine
 // `usage-alert-reasoning.ts`), here from the calls the preview read. The steps of a replay come in time order, so each
 // group of jobs keeps a range that only moves forward: a call goes in when the range reaches it and out when it passes
-// it, and each step reads its counts with no new scan. Counts only, never the text of a prompt. Pure.
+// it, and each step reads its counts with no new scan. Part 31: the spike rule per job's usual minute (`minuteBaselinesOf`)
+// the same way — the median use of a job's minute with use, as the store's `minuteBaseline` takes it. Counts only, never the
+// text of a prompt. Pure.
+import type { MinuteBaseline, SpikeAlertRule } from './usage-alert-spike.ts';
 import type { PromptAlertRule, PromptCall, PromptInput, ReasoningBaseline } from './usage-alert-prompt.ts';
 import type { ReplayCall } from './usage-events.ts';
 
@@ -70,6 +73,19 @@ function slider(check: PromptAlertRule['check'], calls: readonly ReplayCall[]) {
   };
 }
 
+/** The calls of each group of jobs — of the job's repository, every job's when it has none — by time, made into a slider once. */
+function grouped<T>(calls: readonly ReplayCall[], repoOf: (jobId: string) => string | undefined, make: (own: readonly ReplayCall[]) => T): (jobId: string) => T {
+  const groups = new Map<string | undefined, T>();
+  return (jobId) => {
+    const repo = repoOf(jobId);
+    if (!groups.has(repo)) {
+      const own = (repo === undefined ? [...calls] : calls.filter((c) => repoOf(c.jobId) === repo)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+      groups.set(repo, make(own));
+    }
+    return groups.get(repo)!;
+  };
+}
+
 /**
  * The baselines of a `reasoning`, `size` or `new` rule at each step of its replay: `at(jobId, t, window)` for the window of
  * the job's calls that ends at `t`, with the baseline [`t` less the window less `baselineDays`, `t` less the window). Steps
@@ -77,15 +93,53 @@ function slider(check: PromptAlertRule['check'], calls: readonly ReplayCall[]) {
  * rule's does; another check reads nothing.
  */
 export function promptBaselinesOf(rule: PromptAlertRule, calls: readonly ReplayCall[], repoOf: (jobId: string) => string | undefined): (jobId: string, t: number, window: readonly PromptCall[]) => PromptBaselines {
-  const groups = new Map<string | undefined, ReturnType<typeof slider>>();
+  const check = rule.check, group = grouped(calls, repoOf, (own) => slider(check, own));
   const span = rule.windowMinutes * MINUTE, days = (rule.baselineDays ?? 0) * DAY;
   return (jobId, t, window) => {
-    if (window.length === 0 || (rule.check !== 'reasoning' && rule.check !== 'size' && rule.check !== 'new')) return {};
-    const repo = repoOf(jobId);
-    if (!groups.has(repo)) {
-      const own = (repo === undefined ? [...calls] : calls.filter((c) => repoOf(c.jobId) === repo)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-      groups.set(repo, slider(rule.check, own));
-    }
-    return groups.get(repo)!(t - span - days, t - span);
+    if (window.length === 0 || (check !== 'reasoning' && check !== 'size' && check !== 'new')) return {};
+    return group(jobId)(t - span - days, t - span);
   };
+}
+
+/** The minutes with use of one group of jobs — a sum per job and minute (`floor` of its time in minutes) —, over a range that only moves forward. */
+function minuteSlider(calls: readonly ReplayCall[]) {
+  const times = calls.map((c) => Date.parse(c.at));
+  // Each minute's calls in the range, oldest first, and the sums of the minutes in order.
+  const minutes = new Map<string, ReplayCall[]>(), tokens: number[] = [], costs: number[] = [];
+  const sums = (cs: readonly ReplayCall[]): [number, number] => {
+    let t = 0, usd = 0;
+    for (const c of cs) { t += c.input + c.output + c.cacheRead + c.cacheWrite; usd += c.costUsd; }
+    return [t, usd];
+  };
+  const change = (i: number, add: boolean): void => {
+    const c = calls[i]!, key = `${c.jobId}|${Math.floor(times[i]! / MINUTE)}`, cs = minutes.get(key) ?? [];
+    if (cs.length > 0) {
+      const [t, usd] = sums(cs);
+      tokens.splice(lowerBound(tokens, t), 1);
+      costs.splice(lowerBound(costs, usd), 1);
+    }
+    if (add) cs.push(c);
+    else cs.shift();
+    if (cs.length === 0) { minutes.delete(key); return; }
+    minutes.set(key, cs);
+    const [t, usd] = sums(cs);
+    tokens.splice(lowerBound(tokens, t), 0, t);
+    costs.splice(lowerBound(costs, usd), 0, usd);
+  };
+  let lo = 0, hi = 0;
+  return (since: number, until: number): MinuteBaseline => {
+    for (; hi < calls.length && times[hi]! < until; hi++) change(hi, true);
+    for (; lo < hi && times[lo]! < since; lo++) change(lo, false);
+    return { minutes: minutes.size, tokens: medianOf(tokens), costUsd: medianOf(costs) };
+  };
+}
+
+/**
+ * Part 31: the usual minute of a spike rule per job at each step of its replay: `at(jobId, t)` for the window of the job's
+ * calls that ends at `t`, with the baseline [`t` less the window less `baselineDays`, `t` less the window). Steps must come in
+ * time order. `calls`: every call the preview read, of every job.
+ */
+export function minuteBaselinesOf(rule: SpikeAlertRule, calls: readonly ReplayCall[], repoOf: (jobId: string) => string | undefined): (jobId: string, t: number) => MinuteBaseline {
+  const group = grouped(calls, repoOf, minuteSlider), span = rule.windowMinutes * MINUTE, days = rule.baselineDays * DAY;
+  return (jobId, t) => group(jobId)(t - span - days, t - span);
 }

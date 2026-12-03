@@ -1,9 +1,9 @@
 // The "would have fired" preview (issue #3023, part 5, design.md "Usage alerts"): reads the usage events a set of rules
 // needs over (`from`, `to`] — one sum by minute for each spike rule's scope, from its earliest baseline window; the model
 // calls of every job for the runaway, rogue prompt (part 12) and drift (part 28) rules, from their longest window before
-// `from`, with a rogue prompt rule's baseline days (part 30) — and replays each rule (`usage-alert-preview.ts`). A tier rule (part 29) reads each job's model route and the price book. A drift rule tests each job's models with its routing policy as
+// `from`, with a rogue prompt rule's baseline days (part 30), and for a spike rule per job (part 31) with its baseline days — and replays each rule (`usage-alert-preview.ts`). A tier rule (part 29) reads each job's model route and the price book. A drift rule tests each job's models with its routing policy as
 // it is now — the org's too when `c` gives it — and the price book (`driftTestsOf`). Reads only: nothing is kept, raised or sent.
-import { notPreviewed, previewDrift, previewedPrompt, previewPrompt, previewRunaway, previewSpike, type UsageAlertPreview } from '../domain/usage-alert-preview.ts';
+import { notPreviewed, previewDrift, previewedPrompt, previewJobSpike, previewPrompt, previewRunaway, previewSpike, type UsageAlertPreview } from '../domain/usage-alert-preview.ts';
 import { tierOf, type PromptAlertRule, type PromptCall, type Tier } from '../domain/usage-alert-prompt.ts';
 import { tierPricingOf } from './usage-pricing.ts';
 import { usageGuardOf } from '../domain/routing-policy.ts';
@@ -34,9 +34,9 @@ export function previewUsageAlerts(store: UserStore, rules: readonly UsageAlertR
         if (usageGuardOf(job.spec.routingPolicy).promptRules) promptOn.add(id);
       }
     };
-    const windowed = rules.filter((r): r is RunawayAlertRule | PromptAlertRule | DriftAlertRule => r.kind === 'runaway' || r.kind === 'drift' || previewedPrompt(r));
-    // Part 30: a rogue prompt rule that reads a baseline reads the calls of its `baselineDays` before its window too.
-    const longest = Math.max(0, ...windowed.map((r) => r.windowMinutes + (r.kind === 'prompt' ? (r.baselineDays ?? 0) * 1440 : 0)));
+    const windowed = rules.filter((r): r is RunawayAlertRule | PromptAlertRule | DriftAlertRule | SpikeAlertRule => r.kind === 'runaway' || r.kind === 'drift' || previewedPrompt(r) || (r.kind === 'spike' && r.per === 'job'));
+    // Parts 30 and 31: a rogue prompt rule that reads a baseline, and a spike rule per job, read the calls of their `baselineDays` before their window too.
+    const longest = Math.max(0, ...windowed.map((r) => r.windowMinutes + (r.kind === 'prompt' || r.kind === 'spike' ? (r.baselineDays ?? 0) * 1440 : 0)));
     const calls = windowed.length === 0 ? [] : store.usageEvents.replayCalls(before(range.from, longest), range.to, PREVIEW_CALLS_MAX + 1);
     const truncated = calls.length > PREVIEW_CALLS_MAX;
     if (truncated) calls.length = PREVIEW_CALLS_MAX;
@@ -78,7 +78,7 @@ export function previewUsageAlerts(store: UserStore, rules: readonly UsageAlertR
     };
     return {
       from: range.from, to: range.to, truncated,
-      rules: rules.map((r) => (r.kind === 'spike' && r.per !== 'job' ? previewSpike(r, totalsOf(r), range) : r.kind === 'runaway' ? previewRunaway(r, calls, repoOf, range, r.metric === 'noPush' ? pushesOf : undefined)
+      rules: rules.map((r) => (r.kind === 'spike' ? (r.per === 'job' ? previewJobSpike(r, calls, repoOf, range) : previewSpike(r, totalsOf(r), range)) : r.kind === 'runaway' ? previewRunaway(r, calls, repoOf, range, r.metric === 'noPush' ? pushesOf : undefined)
         : r.kind === 'drift' ? previewDrift(r, calls, repoOf, testsOf, range)
         : previewedPrompt(r) ? previewPrompt(r, calls, repoOf, (id) => promptOn.has(id), range, tierOfJob) : notPreviewed(r))),
     };
