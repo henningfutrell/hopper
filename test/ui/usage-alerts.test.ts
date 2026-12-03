@@ -96,6 +96,9 @@ describe('the usage alert rules in Settings (issue #3023 part 4)', () => {
       'reconcile-cost · on · info · every usage-based account · the token ledger over the Analytics API\'s daily report by more than 10% and $1.00, on each of 7 days · cool-down 60 min · at most 20 a day',
       'spike-job-tokens · on · info · every job · 5× the median minute of the repository\'s jobs over 14 days, 1,000,000 tokens a minute at least, in 5 min of one job · cool-down 60 min · at most 20 a day',
       'prompt-repeat · on · info · every job · the same prompt 5 times or more, 10,000 tokens at least, in 60 min of one job · cool-down 60 min · at most 20 a day',
+      'content-secret · off · warning · every job · a prompt that holds a secret or a key, checked in memory, never kept · cool-down 60 min · at most 20 a day',
+      'content-override · off · warning · every job · a prompt that tells the agent to ignore its rules, checked in memory, never kept · cool-down 60 min · at most 20 a day',
+      'content-url · off · info · every job · a prompt with a URL to a host other than github.com, githubusercontent.com, checked in memory, never kept · cool-down 60 min · at most 20 a day',
     ]);
     const parked: UsageAlertRule = { id: 'loop', kind: 'runaway', on: false, severity: 'critical', scope: { kind: 'repo', repo: 'o/a' }, metric: 'retries', limit: 5, windowMinutes: 30, action: 'park', cooldownMinutes: 0, dailyCap: 1 };
     expect(ruleLine(parked)).toBe('loop · off · critical · repository o/a · 5 retries in 30 min of one job · park · cool-down 0 min · at most 1 a day');
