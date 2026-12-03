@@ -9919,6 +9919,48 @@ later part, with the trust and promotion rules.
 MCP-backed sources; trust and promotion rules for an external Signal, with `RoomScope` overrides; a person's own join; a
 joined job's item in the item saga (#1891, #1892); and the UI (the Signals, their groups and the signed webhooks).
 
+## Signals: rules (issue #3164 part 4, 2026-12-03)
+
+Before: a signed webhook's Signal became a job only by a person's Approve, and a Signal took the waiting room's fast path
+only when it carried a hot label. The issue asks that a trusted rule may allow an external Signal, and that configured
+promotion rules may give an urgent Signal the hot fast path, with org, repository and source overrides.
+
+**A Signal rule** (`SignalRule`, `src/domain/signal-rules.ts`) is the user's own: `{ name, scope?, target?, labels?, links?,
+minPriority?, approve, hot }`. `scope` and `target` say where it applies, as the waiting room's `RoomScope`: an
+organisation (`org`), a repository (`repo`, `owner/name`) or a signal source by its name (`source`); absent, every Signal.
+The repository of a Signal is its payload's, else its first repository link. Each condition given must hold: `labels`, the
+Signal carries one (case ignored); `links`, it names an entity of one of these kinds; `minPriority`, its priority is this or
+more. Of the rules that match, a source's is read first, then a repository's, an organisation's, every Signal's, then the
+order kept (`signalRuleFor`).
+
+**Set by an admin, applied live.** `GET /api/waiting-room/signal-rules` and `POST /ui/api/waiting-room/signal-rules` (the
+whole list, the admin role, under the `waiting-room` scope area). A user setting (`signalRules`), recorded as
+`waiting_room.signal_rules_changed` (counts only). The rules apply at the next sync and to the next delivery, with no restart;
+a job made already keeps what it got. 400 for a rule that does nothing, a scope with no target, two rules of one name, and
+a rule that approves with no scope and no condition: that rule would let any sender start jobs.
+
+**`approve`.** At each sync, the signed webhook source approves each pending Signal an approve rule matches, in place of a
+person: the text is kept as the item's snapshot, as a person's Approve keeps it, and `source.request_auto_approved` names
+the rule (`rule: signal-rule`, `actor`: the rule's name). The Signal is `approved`, and the same sync offers its one job, of
+origin `approved`. A declined Signal is never approved again. A forge issue is not touched: its trust stays with the trusted
+actors and auto-approval (#652, #1268), which a rule cannot widen.
+
+**`hot`.** At intake (`recordSignal`, in the transaction that makes the job), a hot rule that matches the kept Signal marks
+the job `roomHot: <rule name>`: the waiting room lets it go as it does a job with the hot tag. A wait tag still wins
+(`roomHoldOf`: "tagged hopper:wait (it wins over Signal rule …)"). The Signal's own `hot` is set too, at a delivery (the rule
+read then) and at intake for a new key. It applies to the Signal of any source, a forge issue's too: it is the same fast path
+the hot label gives, and a person's Release, hold and undo are unchanged.
+
+**Decisions.** The rules are their own setting, not a field of the waiting room setting: the waiting room's form sends the
+whole setting, and a separate one keeps each form from dropping the other's field. A rule approves only a signed webhook's
+Signal: a forge issue keeps its own trust rules, and AGENTS.md names the one exception. The approval reuses the auto-approval
+event with a new rule kind, so Intake and the history read it as they read an auto-approval. A hot rule is kept on the job
+(`roomHot`), not added as a label: a sync would take a label off again, and a forge issue would get a label nobody put on.
+
+**Left for later parts.** Slack and Teams threads, alerts (CloudWatch, Dynatrace, Sentry, PagerDuty), meeting transcripts and
+MCP-backed sources; a person's own join; a joined job's item in the item saga (#1891, #1892); and the UI (the Signals, their
+groups, the signed webhooks and the Signal rules).
+
 ## Config in the database: no config files (issue #198, 2026-10-05)
 
 Owner direction: the hopper does not do files for config — no YAML and no other config file. Config lives

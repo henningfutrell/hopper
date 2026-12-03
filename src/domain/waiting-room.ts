@@ -78,6 +78,8 @@ export interface JobRoomFields {
    * 2: related triggers are one work item): its act and why. A release or the act's undo ends it.
    */
   roomFlag?: { actId: string; kind: 'flag' | 'hold' | 'join'; reason: string; into?: string };
+  /** The Signal rule that gave it the hot fast path at intake (issue #3164 part 4), by its name; a wait tag still wins. */
+  roomHot?: string;
 }
 
 /** One job in the room, as the waiting room read (`GET /api/waiting-room`) shows it. `ready`: nothing but the default, a tag or a person holds it. `roomRank`: its place in the room order. */
@@ -97,7 +99,7 @@ export const sortRoom = <E extends Pick<RoomEntry, 'roomRank' | 'priority' | 'qu
 /** The waiting room read: its settings, the default ones, the queue gate's mode and each job in the room. */
 export interface WaitingRoomView { settings: WaitingRoomSettings; defaults: WaitingRoomSettings; gate: QueueGateMode; jobs: RoomEntry[] }
 
-type RoomJob = Pick<Job, 'id' | 'source' | 'dependsOn' | 'roomHeld' | 'roomFlag'> & { spec?: Pick<Job['spec'], 'tend'> };
+type RoomJob = Pick<Job, 'id' | 'source' | 'dependsOn' | 'roomHeld' | 'roomFlag' | 'roomHot'> & { spec?: Pick<Job['spec'], 'tend'> };
 
 const LINE = /\b(?:depends\s+on|blocked\s+by)\b:?([^\n]*)/gi;
 const BARE = /(?<![\w/#-])#(\d+)\b/g;
@@ -194,7 +196,7 @@ export function roomHoldOf(job: RoomJob, s: WaitingRoomSettings, cycles: Readonl
   // Tending (issue #967) fixes a pull request that is open already: it never waits in the room.
   if (job.spec?.tend) return undefined;
   const room = effectiveRoom(s, job);
-  const hot = labelIn(job, room.hotLabels);
+  const hot = labelIn(job, room.hotLabels) ?? (job.roomHot ? `Signal rule ${job.roomHot}` : undefined);
   const wait = labelIn(job, room.waitLabels);
   if (wait) return { kind: 'wait-tag', reason: `waiting room: tagged ${wait}${hot ? ` (it wins over ${hot})` : ''}` };
   if (job.roomFlag?.kind === 'flag') return { kind: 'flagged', reason: `waiting room: flagged for a person by the watcher: ${job.roomFlag.reason}` };

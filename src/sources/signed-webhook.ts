@@ -3,10 +3,12 @@
 // Intake: a pending one as a request card (`source.request_opened`, once), a declined one as declined. Approve and
 // Decline are a person's, through the Intake route; an approved Signal is offered once, with the text the person
 // approved, and its job lands in the waiting room as any job does. Nothing goes out: its reports stay on the job.
+// A Signal rule of the user's that approves (part 4) takes a pending Signal it matches in place of a person, at the sync.
 import { signalWebhookKey, SIGNED_WEBHOOK, webhookItem, webhookOutcome, webhookRequest } from '../domain/signal-webhook.ts';
 import type { IntakeContext, IntakeOutcome, IntakeTrust } from '../domain/intake.ts';
 import type { JobSource } from '../domain/ports.ts';
 import type { IntakeSignal, SignalRepository } from '../domain/signals.ts';
+import { signalRuleFor, type SignalRule } from '../domain/signal-rules.ts';
 import type { SourceItem } from '../domain/source-item.ts';
 import type { Job } from '../domain/types.ts';
 
@@ -21,6 +23,8 @@ export interface SignedWebhookSourceOptions {
   trust: IntakeTrust;
   intake?: Pick<IntakeContext, 'record' | 'requestOpened'>;
   knownKeys(keys: string[]): Set<string>;
+  /** The user's Signal rules (part 4), read at each sync; absent: none. */
+  rules?: () => readonly SignalRule[];
 }
 
 export function createSignedWebhookSource(o: SignedWebhookSourceOptions): JobSource {
@@ -35,7 +39,15 @@ export function createSignedWebhookSource(o: SignedWebhookSourceOptions): JobSou
     kind: SIGNED_WEBHOOK,
     describe: () => ({ path: `/signals/webhook/${o.name}` }),
     async discover() {
-      const signals = o.signals.withPrefix(prefix, READ);
+      let signals = o.signals.withPrefix(prefix, READ);
+      const rules = o.rules?.() ?? [];
+      const ruled = signals.filter((s) => s.trust === 'pending' && signalRuleFor(rules, s, 'approve'));
+      for (const s of ruled) {
+        const rule = signalRuleFor(rules, s, 'approve')!, request = webhookRequest(s);
+        o.trust.autoApprove?.(o.name, s.key, { title: request.title, body: request.body, comments: [] }, request, { rule: 'signal-rule', actor: rule.name });
+        o.signals.setTrust(s.key, 'approved');
+      }
+      if (ruled.length) signals = o.signals.withPrefix(prefix, READ);
       const known = o.knownKeys(signals.map((s) => s.key));
       outcomes = signals.filter((s) => s.trust !== 'approved' || !known.has(s.key)).map(webhookOutcome);
       for (const s of signals.filter((x) => x.trust === 'pending')) {

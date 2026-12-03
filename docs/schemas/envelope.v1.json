@@ -482,6 +482,7 @@
         "job.room_returned",
         "job.dependency_ended",
         "waiting_room.changed",
+        "waiting_room.signal_rules_changed",
         "waiting_room.ordered",
         "waiting_room.watcher_changed",
         "waiting_room.watcher_acted",

@@ -223,6 +223,8 @@ export interface JobSourceContext {
   intakeTrust: IntakeTrust;
   /** The user's Signals (issue #3164 part 3): what a signal source lists and offers. Absent: none kept here. */
   signals?: Pick<SignalRepository, 'withPrefix' | 'byKey' | 'setTrust'>;
+  /** The user's Signal rules (issue #3164 part 4), read at each call. Absent: none. */
+  signalRules?: () => readonly import('../domain/signal-rules.ts').SignalRule[];
   /** Whether a job on this repository (`owner/repo`) may merge its own pull request: the user's yolo mode (issue #579), read at each call. */
   yoloMode(repo: string): boolean;
   /** Whether the hopper merges nothing in this repository (issue #2752): none of the job repositories, and yolo mode not named on for it. Absent: never. */

@@ -20,7 +20,8 @@ export interface IntakeAutoApproval {
 
 export const DEFAULT_INTAKE_AUTO_APPROVAL: IntakeAutoApproval = { on: true, apps: [] };
 
-export const AUTO_APPROVE_RULES = ['reopened', 'author', 'app', 'high-label'] as const;
+/** `signal-rule` (issue #3164 part 4): a Signal rule of the user's that approves, by its name, matched a signed webhook's Signal. */
+export const AUTO_APPROVE_RULES = ['reopened', 'author', 'app', 'high-label', 'signal-rule'] as const;
 export type AutoApproveRule = typeof AUTO_APPROVE_RULES[number];
 
 /** Why the hopper approved a request card: the rule that matched, and who did the act it matched on. */
@@ -75,7 +76,7 @@ export function autoApproval(f: AutoApproveFacts, s: IntakeAutoApproval): AutoAp
 }
 
 const RULE_TEXT: Record<AutoApproveRule, string> = {
-  reopened: 'reopened by', author: 'written by', app: 'written by the trusted app', 'high-label': `labelled ${LABEL_HIGH} by`,
+  reopened: 'reopened by', author: 'written by', app: 'written by the trusted app', 'high-label': `labelled ${LABEL_HIGH} by`, 'signal-rule': 'matched the Signal rule',
 };
 
 /** The reason a card the hopper approved shows until the next sync takes it. */

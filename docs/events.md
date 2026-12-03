@@ -1923,7 +1923,7 @@ Version 1 (`docs/schemas/source.request_approved.v1.json`). A person approved a 
 
 ## `source.request_auto_approved`
 
-Version 1 (`docs/schemas/source.request_auto_approved.v1.json`). The hopper approved a request card a rule of the user's auto-approval matched (issue #1268), as a person's approval does: its text is the item's snapshot (`approved`), the next sync takes it, and its job runs that text. `rule`: `reopened` (a trusted actor or a listed app reopened the issue after its job was done), `author` (a trusted actor wrote it), `app` (a listed app or bot wrote it) or `high-label` (a trusted actor or a listed app added `hopper:high`); `actor`: who did that act. A GitLab card (issue #1642) by `author` or `high-label` only. `actors`: who wrote, labelled and assigned it, as on `source.request_approved`. Never the text.
+Version 1 (`docs/schemas/source.request_auto_approved.v1.json`). The hopper approved a request card a rule of the user's auto-approval matched (issue #1268), as a person's approval does: its text is the item's snapshot (`approved`), the next sync takes it, and its job runs that text. `rule`: `reopened` (a trusted actor or a listed app reopened the issue after its job was done), `author` (a trusted actor wrote it), `app` (a listed app or bot wrote it) or `high-label` (a trusted actor or a listed app added `hopper:high`) or `signal-rule` (issue #3164 part 4: a Signal rule of the user's that approves matched a signed webhook's Signal); `actor`: who did that act, or the Signal rule's name. A GitLab card (issue #1642) by `author` or `high-label` only. `actors`: who wrote, labelled and assigned it, as on `source.request_approved`. Never the text.
 
 | field | type | required |
 |---|---|---|
@@ -1931,7 +1931,7 @@ Version 1 (`docs/schemas/source.request_auto_approved.v1.json`). The hopper appr
 | `key` | string | yes |
 | `hash` | string | yes |
 | `author` | string | yes |
-| `rule` | `reopened` \| `author` \| `app` \| `high-label` | yes |
+| `rule` | `reopened` \| `author` \| `app` \| `high-label` \| `signal-rule` | yes |
 | `actor` | string | yes |
 | `actors` | object[] | yes |
 
@@ -11059,6 +11059,26 @@ Version 1 (`docs/schemas/waiting_room.changed.v1.json`). An admin set the user's
   "overrides": 1,
   "order": "priority",
   "priorityLevels": 3
+}
+```
+
+## `waiting_room.signal_rules_changed`
+
+Version 1 (`docs/schemas/waiting_room.signal_rules_changed.v1.json`). An admin set the user's Signal rules (issue #3164 part 4, `POST /ui/api/waiting-room/signal-rules`): `rules`, how many; `approve`, how many approve a signed webhook's pending Signal they match in place of a person (recorded on each as `source.request_auto_approved`, rule `signal-rule`); `hot`, how many give the job of a Signal they match the waiting room's hot fast path (a wait tag still wins). They apply at the next sync and to the next delivery. `by` is who. Never a rule's conditions.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `rules` | integer | yes |
+| `approve` | integer | yes |
+| `hot` | integer | yes |
+
+```json
+{
+  "by": "Pat",
+  "rules": 2,
+  "approve": 1,
+  "hot": 1
 }
 ```
 
