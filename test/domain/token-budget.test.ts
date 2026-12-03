@@ -12,7 +12,7 @@ describe('the token budget (issue #2302, part 3)', () => {
   });
 
   it('is off by default: no cap is reached', () => {
-    expect(DEFAULT_TOKEN_BUDGET).toEqual({ jobTokens: 0, jobCostUsd: 0, dayTokens: 0, dayCostUsd: 0, repoDayTokens: 0, repoDayCostUsd: 0, monthTokens: 0, monthCostUsd: 0, repoMonthTokens: 0, repoMonthCostUsd: 0 });
+    expect(DEFAULT_TOKEN_BUDGET).toEqual({ jobTokens: 0, jobCostUsd: 0, dayTokens: 0, dayCostUsd: 0, repoDayTokens: 0, repoDayCostUsd: 0, monthTokens: 0, monthCostUsd: 0, repoMonthTokens: 0, repoMonthCostUsd: 0, projectMonthTokens: 0, projectMonthCostUsd: 0 });
     expect(budgetReached({ tokens: 1e12, costUsd: 1e6 }, undefined, DEFAULT_TOKEN_BUDGET)).toBeUndefined();
   });
 
@@ -126,5 +126,40 @@ describe('the month budgets (issue #3022 part 3)', () => {
     expect(monthBudgetHold('owner/a', spend, s)).toBe('Held by the token budget: the jobs of owner/a used its month\'s token budget of 1,000 tokens in 2026-10 (UTC). No job of owner/a starts or goes on until the next UTC month, or until an admin raises the budget.');
     expect(monthBudgetHold('owner/b', spend, s)).toBeUndefined();
     expect(monthBudgetHold(undefined, spend, s)).toBeUndefined();
+  });
+});
+
+// Issue #3022 part 10: the month budgets per project. A project is the job's usage attribution (issue #3021): a named
+// project, else its repository. What each project's jobs spent this UTC month holds the waiting jobs of that project.
+describe('the month budgets per project (issue #3022 part 10)', () => {
+  const projects: Record<string, string> = { a: 'shed', b: 'shed', c: 'owner/c' };
+  const spend = monthSpendOf([
+    entry('a', '2026-10-01T00:00:00.000Z', { output: 1000 }),
+    entry('b', '2026-10-31T23:59:59.000Z', { input: 400 }),
+    entry('c', '2026-10-02T00:00:00.000Z', { input: 300 }),
+    entry('a', '2026-09-30T23:59:59.000Z', { input: 1_000_000 }),
+  ], '2026-10', (id) => repos[id], undefined, (id) => projects[id]);
+
+  it('sums the month\'s spend per project; with no project reader, none', () => {
+    expect(spend.projects).toEqual({ shed: { tokens: 1400, costUsd: expect.any(Number) }, 'owner/c': { tokens: 300, costUsd: expect.any(Number) } });
+    expect(monthSpendOf([], '2026-10', () => undefined).projects).toEqual({});
+  });
+
+  it('is on with a project cap', () => {
+    expect(monthBudgetOn({ ...DEFAULT_TOKEN_BUDGET, projectMonthTokens: 5 })).toBe(true);
+    expect(monthBudgetOn({ ...DEFAULT_TOKEN_BUDGET, projectMonthCostUsd: 5 })).toBe(true);
+  });
+
+  it('holds only the jobs of a project whose month\'s spend reaches the project cap', () => {
+    const s = { ...DEFAULT_TOKEN_BUDGET, projectMonthTokens: 1000 };
+    expect(monthBudgetHold('owner/b', spend, s, 'shed')).toBe('Held by the token budget: the jobs of the project shed used its month\'s token budget of 1,000 tokens in 2026-10 (UTC). No job of shed starts or goes on until the next UTC month, or until an admin raises the budget.');
+    expect(monthBudgetHold('owner/c', spend, s, 'owner/c')).toBeUndefined();
+    expect(monthBudgetHold('owner/b', spend, s)).toBeUndefined();
+    expect(monthBudgetHold('owner/b', spend, s, 'new')).toBeUndefined();
+  });
+
+  it('says the repository cap first when both are reached', () => {
+    const s = { ...DEFAULT_TOKEN_BUDGET, projectMonthTokens: 1000, repoMonthTokens: 300 };
+    expect(monthBudgetHold('owner/b', spend, s, 'shed')).toMatch(/^Held by the token budget: the jobs of owner\/b used/);
   });
 });

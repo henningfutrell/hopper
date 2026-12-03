@@ -64,3 +64,20 @@ describe('the account day budgets in the budget view (issue #3022 part 8)', () =
     expect(uses.map((u) => [u.cap, u.key])).toEqual([['accountDayCostUsd', 'claude-team'], ['dayCostUsd', 'all'], ['accountDayCostUsd', 'claude-solo']]);
   });
 });
+
+describe('the month budgets per project in the budget view (issue #3022 part 10)', () => {
+  it('shows each project\'s month cap against its spend this month, with a run-rate forecast', () => {
+    const byProject = { ...month, projects: { shed: { tokens: 7000, costUsd: 16 }, 'owner/b': { tokens: 3000, costUsd: 4 } } };
+    const uses = budgetUses({ budget: { ...DEFAULT_TOKEN_BUDGET, projectMonthCostUsd: 8 }, now, day, month: byProject, running: [] });
+    expect(uses.map((u) => [u.cap, u.key, u.project, u.used, u.share, u.reached])).toEqual([
+      ['projectMonthCostUsd', 'shed', 'shed', 16, 2, true],
+      ['projectMonthCostUsd', 'owner/b', 'owner/b', 4, 0.5, false],
+    ]);
+    expect(uses[0]).toMatchObject({ window: 'month', period: '2026-10', unit: 'USD', forecast: { method: 'run_rate', used: 16, elapsedDays: 10, days: 31 } });
+    expect(uses[0]!.repo).toBeUndefined();
+  });
+
+  it('shows none while the month\'s spend names no project', () => {
+    expect(budgetUses({ budget: { ...DEFAULT_TOKEN_BUDGET, projectMonthTokens: 8 }, now, day, month, running: [] })).toEqual([]);
+  });
+});
