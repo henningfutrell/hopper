@@ -15,6 +15,7 @@ import { nextRun, parseWatcherActs, RUN_ENDED, RUN_STARTED, WATCHER_RUN_LABEL, W
 import type { UserStore } from '../domain/store.ts';
 import { TERMINAL_STATUSES, type DomainEvent, type Job } from '../domain/types.ts';
 import type { RoomEntry } from '../domain/waiting-room.ts';
+import { relatedJobsOf, type RelatedJobs } from '../domain/signals.ts';
 import type { Engine } from '../engine/index.ts';
 import { WATCHER_BY } from '../engine/room-watcher.ts';
 
@@ -65,11 +66,17 @@ export function createWatcherRuns(o: WatcherRunsOptions): WatcherRuns {
     });
   }
 
+  /** The jobs among `jobIds` whose Signals share an entity link (issue #3164 part 2), in that order. */
+  function relatedOf(jobIds: readonly string[]): RelatedJobs[] {
+    const keys = new Set(jobIds.flatMap((id) => store.jobs.get(id)?.source?.key ?? []));
+    return relatedJobsOf([...keys].flatMap((k) => store.signals.byKey(k) ?? []), jobIds);
+  }
+
   /** Start a run: its look-only job, accepted at once, and the start on the trail, in one transaction. */
   function begin(s: RoomWatcherSettings, room: RoomEntry[], run: { trigger: WatcherTrigger; event?: string }): void {
     const atWork: AtWork[] = store.jobs.list({ status: AT_WORK }).filter((j) => !j.source?.labels?.includes(WATCHER_RUN_LABEL))
       .map((j) => ({ jobId: j.id, status: j.status, ...(j.source?.title ? { title: j.source.title } : {}), ...(j.source?.repo ? { repo: j.source.repo } : {}), ...(j.source?.number !== undefined ? { number: j.source.number } : {}), ...(j.source?.labels ? { labels: j.source.labels } : {}) }));
-    const question = watcherBrief({ room, atWork, ...run, at: o.clock.now().toISOString(), ...(o.lead ? { lead: o.lead(room) } : {}) });
+    const question = watcherBrief({ room, atWork, related: relatedOf([...room.map((e) => e.jobId), ...atWork.map((w) => w.jobId)]), ...run, at: o.clock.now().toISOString(), ...(o.lead ? { lead: o.lead(room) } : {}) });
     store.tx(() => {
       const asked = o.directJobs().ask({
         requestId: `room-watcher-${randomUUID()}`, question, labels: [WATCHER_RUN_LABEL], priority: WATCHER_RUN_PRIORITY,

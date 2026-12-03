@@ -56,6 +56,14 @@ describe('a watcher run\'s brief and acts (issue #3026 part 2)', () => {
     expect(brief).toContain('{"jobId":"w1","issue":"octo/app#30","title":"Change the schema","status":"running"}');
     expect(brief).toContain('```watcher-acts');
     expect(brief).toContain('trigger: event (job.queued)');
+    expect(brief).not.toContain('[related triggers]');
+  });
+
+  it('lists the related triggers, and says how to join them (issue #3164 part 2)', () => {
+    const brief = watcherBrief({ room: [entry], atWork: [], related: [{ link: { kind: 'pull-request', ref: 'octo/app#9' }, jobIds: ['j1', 'w1'] }], trigger: 'sweep', at: NOW.toISOString() });
+    expect(brief).toContain('[related triggers] 1 group(s)');
+    expect(brief).toContain('{"link":"pull-request:octo/app#9","jobIds":["j1","w1"]}');
+    expect(brief).toContain('join names "jobId" and "into"');
   });
 
   it('reads the acts of the block, drops what is no act, and takes at most the most', () => {
@@ -65,6 +73,7 @@ describe('a watcher run\'s brief and acts (issue #3026 part 2)', () => {
       '{"kind":"link","jobId":"j2","dependency":"#30","reason":"bad ref"}',
       'not json',
       '{"kind":"reorder","jobIds":["j2","j1"],"reason":"chain"}',
+      '{"kind":"join","jobId":"j3","into":"j1","reason":"the same pull request"}',
       '```', 'I promoted one job.'].join('\n');
     const got = parseWatcherActs({ summary: text, paneId: 'p' });
     expect(got).toMatchObject({ found: true, dropped: 2 });
@@ -72,6 +81,7 @@ describe('a watcher run\'s brief and acts (issue #3026 part 2)', () => {
       { kind: 'promote', jobId: 'j1', reason: 'ready' },
       { kind: 'link', jobId: 'j2', dependency: 'octo/app#30', reason: 'needs the schema' },
       { kind: 'reorder', jobIds: ['j2', 'j1'], reason: 'chain' },
+      { kind: 'join', jobId: 'j3', into: 'j1', reason: 'the same pull request' },
     ]);
     const many = ['```watcher-acts', ...Array.from({ length: MAX_RUN_ACTS + 2 }, (_, i) => JSON.stringify({ kind: 'flag', jobId: `j${i}`, reason: 'thin' }))].join('\n');
     expect(parseWatcherActs(many)).toMatchObject({ dropped: 2, acts: { length: MAX_RUN_ACTS } });

@@ -128,3 +128,18 @@ export function signalGroupsOf(signals: readonly IntakeSignal[]): SignalGroup[] 
   signals.forEach((s, i) => members.set(root(i), [...(members.get(root(i)) ?? []), s.id]));
   return [...members.entries()].filter(([, ids]) => ids.length > 1).sort(([a], [b]) => a - b).map(([r, signalIds]) => ({ link: linkOf.get(r)!, signalIds }));
 }
+
+/** The jobs of one Signal group: the shared link, and the jobs its Signals made, in the order asked. */
+export interface RelatedJobs { link: SignalLink; jobIds: string[] }
+
+/**
+ * Signal correlation as jobs (part 2, for the waiting room watcher): each group of `signals` named by the jobs among `jobIds`
+ * its Signals made, in the order of `jobIds`; a group with fewer than two such jobs is left out.
+ */
+export function relatedJobsOf(signals: readonly IntakeSignal[], jobIds: readonly string[]): RelatedJobs[] {
+  const byId = new Map(signals.map((s) => [s.id, s]));
+  return signalGroupsOf(signals).map((g) => {
+    const made = new Set(g.signalIds.flatMap((id) => byId.get(id)?.jobIds ?? []));
+    return { link: g.link, jobIds: jobIds.filter((id) => made.has(id)) };
+  }).filter((g) => new Set(g.jobIds).size > 1);
+}

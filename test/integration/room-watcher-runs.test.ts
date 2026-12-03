@@ -80,4 +80,18 @@ describe('the waiting room watcher\'s runs (issue #3026 part 2)', () => {
     expect(view.runs).toHaveLength(runs.length);
     expect(view.runs.at(-1)).toMatchObject({ jobId: started!.jobId, trigger: 'event', event: 'job.queued', room: 1, ended: { outcome: 'recorded', acts: 1, dropped: 0 } });
   });
+
+  // Issue #3164 part 2: the run's brief names the jobs whose Signals share an entity link, so the watcher can join them.
+  it('briefs the run with the related triggers of the room', async () => {
+    const { a, token } = await boot();
+    // Off until both jobs are in the room, so the first run sees both.
+    expect((await a.ui('/ui/api/waiting-room/watcher/settings', { level: 'off', sweepMinutes: 60, overrides: [], sources: [] }, { token })).status).toBe(200);
+    const pr = 'https://github.com/octo/app/pull/9';
+    const first = await a.pull({ op: 'echo' }, { key: 'https://github.com/octo/app/issues/1', repo: 'octo/app', number: 1, labels: ['hopper', 'hopper:wait'], body: 'work', linkedPulls: [{ url: pr, trusted: true }], origin: 'trusted' });
+    const second = await a.pull({ op: 'echo' }, { key: 'https://github.com/octo/app/issues/2', repo: 'octo/app', number: 2, labels: ['hopper', 'hopper:wait'], body: 'work', linkedPulls: [{ url: pr, trusted: true }], origin: 'trusted' });
+    expect((await a.ui('/ui/api/waiting-room/watcher/settings', { level: 'advisory', sweepMinutes: 60, overrides: [], sources: [], harness: 'scripted' }, { token })).status).toBe(200);
+    const brief = await waitFor(() => a.user(ADMIN_ID).store.directJobs.list().find((d) => d.labels.includes('hopper:room-watcher'))?.brief, { what: 'a run\'s brief' });
+    expect(brief).toContain('[related triggers] 1 group(s)');
+    expect(brief).toContain(JSON.stringify({ link: 'pull-request:octo/app#9', jobIds: [first.id, second.id] }));
+  });
 });

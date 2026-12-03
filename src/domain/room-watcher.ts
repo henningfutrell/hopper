@@ -32,16 +32,16 @@ export interface RoomWatcherSettings {
 
 export const DEFAULT_ROOM_WATCHER: RoomWatcherSettings = { level: 'advisory', sweepMinutes: 5, overrides: [], sources: [] };
 
-/** What a run proposes. */
-export type WatcherActKind = 'promote' | 'reorder' | 'link' | 'flag' | 'hold' | 'skip';
-export const WATCHER_ACT_KINDS: readonly WatcherActKind[] = ['promote', 'reorder', 'link', 'flag', 'hold', 'skip'];
+/** What a run proposes. A join (issue #3164 part 2): a job joins another job's work, so related triggers are one work item. */
+export type WatcherActKind = 'promote' | 'reorder' | 'link' | 'flag' | 'hold' | 'join' | 'skip';
+export const WATCHER_ACT_KINDS: readonly WatcherActKind[] = ['promote', 'reorder', 'link', 'flag', 'hold', 'join', 'skip'];
 
 /** What started a run: an event (its type in `event`), the sweep, or a person who sent one. */
 export type WatcherTrigger = 'event' | 'sweep' | 'person';
 export const WATCHER_TRIGGERS: readonly WatcherTrigger[] = ['event', 'sweep', 'person'];
 
-/** One act a run proposes. `jobIds`: the room order of a reorder. `dependency`: `owner/name#N`, a link's. */
-export interface WatcherActInput { kind: WatcherActKind; reason: string; jobId?: string; jobIds?: string[]; dependency?: string }
+/** One act a run proposes. `jobIds`: the room order of a reorder. `dependency`: `owner/name#N`, a link's. `into`: the job a join's job joins. */
+export interface WatcherActInput { kind: WatcherActKind; reason: string; jobId?: string; jobIds?: string[]; dependency?: string; into?: string }
 
 /** What the hopper did with an act: applied it, kept it for a person to confirm, or skipped it (`why`). */
 export type WatcherOutcome = 'applied' | 'suggested' | 'skipped';
@@ -84,7 +84,7 @@ export function inQuietHours(q: QuietHours | undefined, now: Date): boolean {
 }
 
 /** The least level that applies an act of `kind`: a promotion from auto-promote; a flag or a hold, which only keep work back, too; the rest at auto-reorder. */
-const APPLIES_AT: Record<Exclude<WatcherActKind, 'skip'>, WatcherLevel> = { promote: 'auto-promote', flag: 'auto-promote', hold: 'auto-promote', reorder: 'auto-reorder', link: 'auto-reorder' };
+const APPLIES_AT: Record<Exclude<WatcherActKind, 'skip'>, WatcherLevel> = { promote: 'auto-promote', flag: 'auto-promote', hold: 'auto-promote', reorder: 'auto-reorder', link: 'auto-reorder', join: 'auto-reorder' };
 
 /**
  * What the hopper does with an act at `level`, the room as it is: `skipped` with why when the act cannot apply — a promotion of
@@ -122,6 +122,8 @@ export function watcherActProblem(a: WatcherActInput): string | undefined {
   if (a.kind === 'reorder') return a.jobIds?.length ? undefined : 'a reorder names its jobs in jobIds';
   if (!a.jobId) return `a ${a.kind} names its job in jobId`;
   if (a.kind === 'link' && !parseDependency(a.dependency ?? '')) return 'a link names its dependency as owner/name#N';
+  if (a.kind === 'join' && !a.into) return 'a join names the job it joins in into';
+  if (a.kind === 'join' && a.into === a.jobId) return 'a job does not join itself';
   return undefined;
 }
 
