@@ -1,0 +1,1 @@
+- The hopper's admin can now set the usage alert rules for every user, the actions they may take, and the overrides in Settings, under Usage alerts, or from the command line. Each user sees there which rules apply to their jobs and why.

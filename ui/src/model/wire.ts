@@ -163,6 +163,8 @@ export type { BudgetUse } from '../../../src/domain/financials-budgets.ts';
 export type { RoutingSavings, SavedJob, ShadowComparison } from '../../../src/domain/routing-savings.ts';
 export type { AccountBilling, AccountBillingView, BillingMode, ModelPrice, UnpricedModel, UsagePricingSettings, UsagePricingView } from '../../../src/domain/price-book.ts'; export type { UsageReconciliation, ReconciliationRow } from '../../../src/domain/usage-reconciliation.ts'; export type { AccountMonthValue, ModeMonthValue, UsageValue } from '../../../src/domain/usage-value.ts';
 export type { UsageAlert, UsageAlertRule, UsageAlertSettings, UsageAlertSeverity } from '../../../src/domain/usage-alerts.ts';
+export type { EffectiveAlertRule, UsageAlertOverride, UsageAlertPolicy } from '../../../src/domain/usage-alert-policy.ts';
+export type { UsageAlertAction } from '../../../src/domain/usage-alert-runaway.ts';
 export type { UsageAlertPreview, RulePreview } from '../../../src/domain/usage-alert-preview.ts';
 export type { TokenBudgetSettings } from '../../../src/domain/token-budget.ts'; export type { JobBudget, ModelBudget, ModelRoutingSettings } from '../../../src/domain/model-routing.ts';
 export type { Harness, Metering, ProxyHarness, ReceiverHarness, UsageEvent, UsageEventSettings } from '../../../src/domain/usage-events.ts';
