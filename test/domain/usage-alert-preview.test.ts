@@ -2,7 +2,7 @@
 // run. A spike rule at each whole minute against its baseline; a runaway rule at each model call of a job in its scope;
 // one cause alerts once, the cool-down and the daily cap hold; a budget rule is not previewed. Pure.
 import { describe, expect, it } from 'vitest';
-import { minuteOf, notPreviewed, previewPrompt, previewRunaway, previewSpike, PREVIEW_ALERTS_MAX, PREVIEWED_PROMPT_CHECKS } from '../../src/domain/usage-alert-preview.ts';
+import { minuteOf, notPreviewed, previewedPrompt, previewPrompt, previewRunaway, previewSpike, PREVIEW_ALERTS_MAX, PREVIEWED_PROMPT_CHECKS } from '../../src/domain/usage-alert-preview.ts';
 import type { PromptAlertRule } from '../../src/domain/usage-alert-prompt.ts';
 import type { RunawayAlertRule } from '../../src/domain/usage-alert-runaway.ts';
 import type { SpikeAlertRule, SpikeTotals } from '../../src/domain/usage-alert-spike.ts';
@@ -28,7 +28,7 @@ function minutes(pairs: [number, number][]): Map<number, SpikeTotals> {
   return m;
 }
 
-const call = (jobId: string, ago: number, n = 0, counts: Partial<Pick<ReplayCall, 'input' | 'output' | 'cacheRead' | 'cacheWrite'>> = {}): ReplayCall =>
+const call = (jobId: string, ago: number, n = 0, counts: Partial<Pick<ReplayCall, 'input' | 'output' | 'cacheRead' | 'cacheWrite' | 'promptHash'>> = {}): ReplayCall =>
   ({ jobId, id: `${jobId}-${ago}-${n}`, at: iso(ago), tokens: 10, costUsd: 0.01, retries: 0, input: 5, output: 5, cacheRead: 0, cacheWrite: 0, ...counts });
 
 describe('previewSpike (issue #3023, part 5)', () => {
@@ -144,6 +144,16 @@ describe('previewPrompt (issue #3023, part 12)', () => {
     expect(p.alerts[0]).toMatchObject({ raisedAt: iso(48), used: 3, unit: 'calls' });
   });
 
+  it('replays the repeated prompt check by the calls\' prompt hashes (part 23)', () => {
+    const REPEAT: PromptAlertRule = { ...BLOAT, id: 'repeat', check: 'repeat', limit: 3, minimum: 0 };
+    const sent = (ago: number, promptHash?: string): ReplayCall => call('j1', ago, 0, promptHash ? { promptHash } : {});
+    const calls = [sent(50, 'aaaaaaaaaaaaaaaa'), sent(49, 'bbbbbbbbbbbbbbbb'), sent(48, 'aaaaaaaaaaaaaaaa'), sent(47), sent(46, 'aaaaaaaaaaaaaaaa'), sent(20, 'aaaaaaaaaaaaaaaa')];
+    expect(previewedPrompt(REPEAT)).toBe(true);
+    const p = previewPrompt(REPEAT, calls, () => undefined, on, range(60));
+    expect(p).toMatchObject({ rule: 'repeat', previewed: true, raised: 1 });
+    expect(p.alerts[0]).toMatchObject({ raisedAt: iso(46), used: 3, unit: 'calls', clearedAt: iso(20), cleared: 'under' });
+  });
+
   it('passes over the jobs whose routing policy turns rogue prompt rules off, and the jobs outside a repository rule\'s repository', () => {
     const calls = [call('j1', 50, 0, { input: 2000, output: 100 }), call('j2', 50, 0, { input: 2000, output: 100 })];
     expect(previewPrompt(BLOAT, calls, () => undefined, (id) => id === 'j2', range(60)).alerts.map((a) => a.jobId)).toEqual(['j2']);
@@ -198,7 +208,7 @@ describe('the preview of a model above the tier rule (issue #3023, part 19)', ()
     expect(r.why).toMatch(/model above the tier rule is not previewed/);
   });
 
-  it('previews only the bloat and growth checks of a rogue prompt rule', () => {
-    expect(PREVIEWED_PROMPT_CHECKS).toEqual(['bloat', 'growth']);
+  it('previews only the bloat, growth and repeat checks of a rogue prompt rule (repeat: part 23)', () => {
+    expect(PREVIEWED_PROMPT_CHECKS).toEqual(['bloat', 'growth', 'repeat']);
   });
 });

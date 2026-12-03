@@ -9,17 +9,17 @@ import { pricingOfStore } from './usage-pricing.ts';
 /** The value metrics of a user's store over `months` (`YYYY-MM`, oldest first); also the Financials view's subscription value (issue #3022 part 6). */
 export function usageValueOfMonths(store: UserStore, months: readonly string[]): UsageValue {
   const from = `${months[0]}-01T00:00:00.000Z`;
-  const accountsOf = new Map<string, string[]>();
-  const jobAccounts = (jobId: string): string[] => {
-    if (!accountsOf.has(jobId)) accountsOf.set(jobId, [...new Set(store.tokenLedger.list({ jobId }).flatMap((e) => (e.account ? [e.account] : [])))]);
-    return accountsOf.get(jobId)!;
-  };
+  const merges = store.events.between(['job.pull_request_merged'], from).filter((e) => e.jobId !== undefined);
+  // The accounts of the merging jobs, read in one batch (issue #3022 part 14), not one read a job.
+  const accountsOf = new Map<string, Set<string>>();
+  for (const e of store.tokenLedger.list({ jobIds: [...new Set(merges.map((m) => m.jobId!))] })) {
+    if (e.account) accountsOf.set(e.jobId, (accountsOf.get(e.jobId) ?? new Set()).add(e.account));
+  }
   // Each merged pull request once, its first merge; its accounts: those of every job that recorded its merge.
   const merged = new Map<string, MergedPullRequestSpend>();
-  for (const e of store.events.between(['job.pull_request_merged'], from)) {
-    if (!e.jobId) continue;
+  for (const e of merges) {
     const pr = (e.data as { pullRequest: string }).pullRequest, was = merged.get(pr);
-    merged.set(pr, { pullRequest: pr, at: was?.at ?? e.at, accounts: [...new Set([...(was?.accounts ?? []), ...jobAccounts(e.jobId)])] });
+    merged.set(pr, { pullRequest: pr, at: was?.at ?? e.at, accounts: [...new Set([...(was?.accounts ?? []), ...(accountsOf.get(e.jobId!) ?? [])])] });
   }
   const billing = usagePricingOf(store.settings.getUsagePricing()).accounts;
   return usageValue(store.tokenLedger.list({ since: from }), [...merged.values()], pricingOfStore(store), billing, months);

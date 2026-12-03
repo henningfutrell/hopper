@@ -11,17 +11,19 @@
 // (`usage-alert-prompt.ts`): prompt bloat and a context that grows with no compaction, from token counts only. Part 8, quiet
 // hours (`usage-alert-quiet.ts`): an alert a rule raises in them is marked `quiet`, and the outbound channels do not send it; part 13 sends it when they end. Counts,
 // numbers and model names only, never the text of a prompt. Part 10: the budget rule also looks at the month budgets (the
-// month's and a repository's month, issue #3022 part 3). Part 14, the reconciliation rule (`usage-alert-reconcile.ts`): the token ledger's cost of a usage-based
-// account's UTC day against the Analytics API's daily report. Pure.
+// month's and a repository's month, issue #3022 part 3; a project's month, issue #3022 part 14). Part 14, the reconciliation rule (`usage-alert-reconcile.ts`): the token ledger's cost of a usage-based
+// account's UTC day against the Analytics API's daily report. Part 24, the content rule (`usage-alert-content.ts`): opt-in and
+// off by default, a local pattern check of each prompt's text on the usage receiver, in memory; it keeps the prompt's hash only. Pure.
 import type { AccountDay, DaySpend, MonthSpend, TokenBudgetSettings, TokenSpend } from './token-budget.ts';
 import { runawayRuleProblem, type RunawayAlertRule, type RunawayMetric, type UsageAlertAction } from './usage-alert-runaway.ts';
 import { spikeRuleProblem, type SpikeAlertRule } from './usage-alert-spike.ts';
 import { driftRuleProblem, type DriftAlertRule, type DriftCheck } from './usage-alert-drift.ts';
 import { promptRuleProblem, type PromptAlertRule, type PromptCheck } from './usage-alert-prompt.ts';
 import { accountLabel, reconcileRuleProblem, type ReconcileAlertRule } from './usage-alert-reconcile.ts';
+import { contentRuleProblem, DEFAULT_ALLOWED_HOSTS, type ContentAlertRule, type ContentCheck } from './usage-alert-content.ts';
 import { inQuietHours, quietHoursProblem, type QuietHours } from './usage-alert-quiet.ts';
 
-export const USAGE_ALERT_KINDS = ['budget', 'runaway', 'spike', 'drift', 'prompt', 'reconcile'] as const;
+export const USAGE_ALERT_KINDS = ['budget', 'runaway', 'spike', 'drift', 'prompt', 'reconcile', 'content'] as const;
 export type UsageAlertKind = (typeof USAGE_ALERT_KINDS)[number];
 export const USAGE_ALERT_SEVERITIES = ['info', 'warning', 'critical'] as const;
 export type UsageAlertSeverity = (typeof USAGE_ALERT_SEVERITIES)[number];
@@ -46,8 +48,8 @@ export interface UsageAlertRuleBase {
 /** A budget alert rule. `thresholds`: the shares of a budget, in percent (1 to 100), it notifies at. */
 export interface BudgetAlertRule extends UsageAlertRuleBase { kind: 'budget'; thresholds: number[] }
 
-/** One usage alert rule: a budget rule, a runaway job rule, a spike rule, a drift rule, a rogue prompt rule or a reconciliation rule. */
-export type UsageAlertRule = BudgetAlertRule | RunawayAlertRule | SpikeAlertRule | DriftAlertRule | PromptAlertRule | ReconcileAlertRule;
+/** One usage alert rule: a budget rule, a runaway job rule, a spike rule, a drift rule, a rogue prompt rule, a reconciliation rule or a content rule. */
+export type UsageAlertRule = BudgetAlertRule | RunawayAlertRule | SpikeAlertRule | DriftAlertRule | PromptAlertRule | ReconcileAlertRule | ContentAlertRule;
 
 export interface UsageAlertSettings { rules: UsageAlertRule[] }
 
@@ -71,6 +73,11 @@ export const DEFAULT_USAGE_ALERTS: UsageAlertSettings = {
     { id: 'prompt-tier', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'tier', windowMinutes: 60, limit: 1.5, minimum: 100_000, cooldownMinutes: 60, dailyCap: 20 },
     { id: 'reconcile-cost', kind: 'reconcile', on: true, severity: 'info', scope: { kind: 'all' }, share: 10, minimum: 1, days: 7, direction: 'above', cooldownMinutes: 60, dailyCap: 20 },
     { id: 'spike-job-tokens', kind: 'spike', per: 'job', on: true, severity: 'info', scope: { kind: 'all' }, metric: 'tokens', windowMinutes: 5, baselineDays: 14, multiple: 5, minimum: 1_000_000, cooldownMinutes: 60, dailyCap: 20 },
+    { id: 'prompt-repeat', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'repeat', windowMinutes: 60, limit: 5, minimum: 10_000, cooldownMinutes: 60, dailyCap: 20 },
+    // Part 24: the content checks, off: an admin turns one on, and only then does a job export the text of its prompts.
+    { id: 'content-secret', kind: 'content', on: false, severity: 'warning', scope: { kind: 'all' }, check: 'secret', cooldownMinutes: 60, dailyCap: 20 },
+    { id: 'content-override', kind: 'content', on: false, severity: 'warning', scope: { kind: 'all' }, check: 'override', cooldownMinutes: 60, dailyCap: 20 },
+    { id: 'content-url', kind: 'content', on: false, severity: 'info', scope: { kind: 'all' }, check: 'url', allowedHosts: [...DEFAULT_ALLOWED_HOSTS], cooldownMinutes: 60, dailyCap: 20 },
   ],
 };
 
@@ -93,6 +100,7 @@ export function usageAlertRulesProblem(s: UsageAlertSettings): string | undefine
     if (r.kind === 'drift') { const p = driftRuleProblem(r); if (p) return p; continue; }
     if (r.kind === 'prompt') { const p = promptRuleProblem(r); if (p) return p; continue; }
     if (r.kind === 'reconcile') { const p = reconcileRuleProblem(r); if (p) return p; continue; }
+    if (r.kind === 'content') { const p = contentRuleProblem(r); if (p) return p; continue; }
     if (r.thresholds.length === 0 || r.thresholds.some((t) => !Number.isInteger(t) || t < 1 || t > 100)) return `rule ${r.id}: each threshold is a whole percent from 1 to 100, and there is one at least`;
   }
   return undefined;
@@ -116,11 +124,13 @@ export interface UsageAlertFacts {
   baselineDays?: number;
   baseline?: number;
   /** A drift rule's: what it checks, and the model that drifted; a rogue prompt rule's: what it checks; its new check's: the new model or harness; its tier check's: the costlier model, and the cheap model the job is routed to. */
-  check?: DriftCheck | PromptCheck;
+  check?: DriftCheck | PromptCheck | ContentCheck;
+  /** A content rule's: the hash of the prompt it matched (`promptHashOf`), never its text. */
+  promptHash?: string;
   model?: string;
   harness?: string;
   routedModel?: string;
-  /** `job:<id>`, `day` or `month` (every job's, a budget rule's), `all` (every job's, a spike rule's), `repo:<owner/name>`, or `account:<hash>` (a reconciliation rule's: a short hash of the account). */
+  /** `job:<id>`, `day` or `month` (every job's, a budget rule's), `project:<name>` (a project's month), `all` (every job's, a spike rule's), `repo:<owner/name>`, or `account:<hash>` (a reconciliation rule's: a short hash of the account). */
   subject: string;
   jobId?: string;
   repo?: string;
@@ -140,8 +150,8 @@ export interface UsageAlertFacts {
   quiet?: true;
 }
 
-/** `ratio`: a rogue prompt rule's fresh input to output. */
-export type UsageAlertUnit = 'tokens' | 'USD' | 'calls' | 'retries' | 'ratio';
+/** `ratio`: a rogue prompt rule's fresh input to output; `prompts`: a content rule's prompts. */
+export type UsageAlertUnit = 'tokens' | 'USD' | 'calls' | 'retries' | 'ratio' | 'prompts';
 
 /** A raised usage alert, as kept. `cleared`: why it cleared. */
 export interface UsageAlert extends UsageAlertFacts {
@@ -161,7 +171,7 @@ export type UsageAlertClearWhy = 'superseded' | 'under' | 'off';
 
 /** What a budget alert rule is given: the job a checkpoint read (its spend since a person let it go on, its own caps), the day. */
 export interface BudgetAlertInput {
-  job?: { id: string; repo?: string | undefined; spend: TokenSpend; caps: TokenBudgetSettings };
+  job?: { id: string; repo?: string | undefined; project?: string | undefined; spend: TokenSpend; caps: TokenBudgetSettings };
   day: DaySpend;
   /** The month's spend (part 10): absent while no month cap is on and no month alert is open, and the month is not looked at. */
   month?: MonthSpend;
@@ -180,7 +190,7 @@ const amount = (n: number, unit: 'tokens' | 'USD', cap: number): string => (unit
 
 const PAIRS = {
   job: ['jobTokens', 'jobCostUsd'], day: ['dayTokens', 'dayCostUsd'], repo: ['repoDayTokens', 'repoDayCostUsd'],
-  month: ['monthTokens', 'monthCostUsd'], repoMonth: ['repoMonthTokens', 'repoMonthCostUsd'],
+  month: ['monthTokens', 'monthCostUsd'], repoMonth: ['repoMonthTokens', 'repoMonthCostUsd'], projectMonth: ['projectMonthTokens', 'projectMonthCostUsd'],
 } as const;
 
 /** The shares of the budgets a budget alert rule's thresholds reached: the highest of each budget. */
@@ -218,6 +228,11 @@ export function budgetCrossings(rule: BudgetAlertRule, input: BudgetAlertInput):
   }
   if (month && repo !== undefined && inScope(repo)) {
     for (const b of PAIRS.repoMonth) look(b, `repo:${repo}`, month.month, month.repos[repo], input.caps[b], (s) => `The jobs of ${repo} reached ${s} its month's <which> budget in ${month.month} (UTC)`, { repo });
+  }
+  // Issue #3022 part 14: the job's project's month (a project can span repositories, so a rule of one repository does not look at it).
+  const project = job?.project;
+  if (month && project !== undefined && rule.scope.kind === 'all') {
+    for (const b of PAIRS.projectMonth) look(b, `project:${project}`, month.month, month.projects?.[project], input.caps[b], (s) => `The jobs of the project ${project} reached ${s} its month's <which> budget in ${month.month} (UTC)`, {});
   }
   // Part 15: an account is named by a short hash, never its email; two usage sources of one account alert once, at the highest share.
   const accounts = rule.scope.kind === 'all' ? [...(input.accounts ?? [])].sort((x, y) => y.used / y.cap - x.used / x.cap) : [];

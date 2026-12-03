@@ -122,11 +122,16 @@ export function financialsOf(store: Store, q: FinancialsAsked, now: Date, owner?
   if (!range) return undefined;
   const trailingFrom = new Date(now.getTime() - settings.trailingDays * 86_400_000).toISOString();
   const facts = new Map<string, FinancialJobFacts | undefined>();
+  const since = settings.forecast === 'trailing_average' && trailingFrom < range.previous.from ? trailingFrom : range.previous.from;
+  const read = store.tokenLedger.list({ since });
+  // Part 14: the jobs of the rows read in one batch, not one read a job, so 90 days of a busy instance read in a few seconds.
+  const jobsRead = store.jobs.getMany([...new Set(read.map((e) => e.jobId))]);
+  const jobOf = (jobId: string) => jobsRead.get(jobId) ?? store.jobs.get(jobId);
   // Part 5: each job's attribution (issue #3021) under the current settings, as the token ledger reads it.
   const attribution = attributionSettingsOf(store);
   const factsOf = (jobId: string): FinancialJobFacts | undefined => {
     if (!facts.has(jobId)) {
-      const job = store.jobs.get(jobId), route = job?.spec.modelRoute, a = job && jobAttribution(attribution, job, owner);
+      const job = jobOf(jobId), route = job?.spec.modelRoute, a = job && jobAttribution(attribution, job, owner);
       facts.set(jobId, job && a ? {
         repo: job.source?.repo, title: job.source?.title, kind: route?.kind, size: route?.size, tier: route?.choice,
         user: a.user, project: a.project, harness: job.spec.executor, ...(q.tag && a.tags[q.tag] ? { tag: a.tags[q.tag] } : {}),
@@ -135,11 +140,10 @@ export function financialsOf(store: Store, q: FinancialsAsked, now: Date, owner?
     return facts.get(jobId);
   };
   // A job's work kind: its model route's, else its spec's (a job routing did not route).
-  const kindOfJob = (jobId: string): string | undefined => factsOf(jobId)?.kind ?? ((j) => j && workKindOf(j.spec))(store.jobs.get(jobId));
+  const kindOfJob = (jobId: string): string | undefined => factsOf(jobId)?.kind ?? ((j) => j && workKindOf(j.spec))(jobOf(jobId));
   const ofWork = (jobId: string): boolean => (!q.repo || factsOf(jobId)?.repo === q.repo) && (!q.project || factsOf(jobId)?.project === q.project);
   const kept = (e: TokenLedgerEntry): boolean => ofWork(e.jobId) && (!q.model || e.model === q.model);
-  const since = settings.forecast === 'trailing_average' && trailingFrom < range.previous.from ? trailingFrom : range.previous.from;
-  const all = store.tokenLedger.list({ since }).filter(kept);
+  const all = read.filter(kept);
   const current = all.filter((e) => inRange(e, range)), previous = all.filter((e) => inRange(e, range.previous));
   // Priced by the user's price book, with each account's billing mode (issue #3021).
   const pricing = pricingOfStore(store);
@@ -157,7 +161,10 @@ export function financialsOf(store: Store, q: FinancialsAsked, now: Date, owner?
     const pr = (e.data as { pullRequest: string }).pullRequest;
     mergedJobs.set(pr, (mergedJobs.get(pr) ?? new Set()).add(e.jobId));
   }
-  const merged: MergedWork[] = [...mergedJobs].map(([pullRequest, jobs]) => ({ pullRequest, entries: [...jobs].flatMap((jobId) => store.tokenLedger.list({ jobId })).filter((e) => !q.model || e.model === q.model) }));
+  // Part 14: every row of the merged pull requests' jobs, of any time, in one read.
+  const rowsOfJob = new Map<string, TokenLedgerEntry[]>();
+  for (const e of store.tokenLedger.list({ jobIds: [...new Set([...mergedJobs.values()].flatMap((j) => [...j]))] })) rowsOfJob.set(e.jobId, [...(rowsOfJob.get(e.jobId) ?? []), e]);
+  const merged: MergedWork[] = [...mergedJobs].map(([pullRequest, jobs]) => ({ pullRequest, entries: [...jobs].flatMap((jobId) => rowsOfJob.get(jobId) ?? []).filter((e) => !q.model || e.model === q.model) }));
   const rows = financialRows(current, previous, q.by, factsOf, range, now, forecast, pricing);
   const allUnit = unitCosts(merged, factsOf, undefined, pricing)[0];
   const totalBasis = forecast.method === 'trailing_average' ? { method: forecast.method, trailingDays: forecast.trailingDays, trailingUsd: sumTokenUse(forecast.trailing, pricing).costUsd } : forecast;

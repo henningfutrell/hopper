@@ -586,7 +586,8 @@
                       "reasoning",
                       "size",
                       "new",
-                      "tier"
+                      "tier",
+                      "repeat"
                     ]
                   },
                   "windowMinutes": {
@@ -744,6 +745,120 @@
                   "minimum",
                   "days",
                   "direction"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "content"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "on": {
+                    "type": "boolean"
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": [
+                      "info",
+                      "warning",
+                      "critical"
+                    ]
+                  },
+                  "scope": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "all"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "repo"
+                          },
+                          "repo": {
+                            "type": "string",
+                            "pattern": "^[^/\\s]+\\/[^/\\s]+$"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "repo"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "cooldownMinutes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10080
+                  },
+                  "dailyCap": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "quietHours": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string"
+                      },
+                      "to": {
+                        "type": "string"
+                      },
+                      "timeZone": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to",
+                      "timeZone"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "check": {
+                    "type": "string",
+                    "enum": [
+                      "secret",
+                      "override",
+                      "url"
+                    ]
+                  },
+                  "allowedHosts": {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "on",
+                  "severity",
+                  "scope",
+                  "cooldownMinutes",
+                  "dailyCap",
+                  "check"
                 ],
                 "additionalProperties": false
               }
@@ -1340,7 +1455,8 @@
                       "reasoning",
                       "size",
                       "new",
-                      "tier"
+                      "tier",
+                      "repeat"
                     ]
                   },
                   "windowMinutes": {
@@ -1498,6 +1614,120 @@
                   "minimum",
                   "days",
                   "direction"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "content"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "on": {
+                    "type": "boolean"
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": [
+                      "info",
+                      "warning",
+                      "critical"
+                    ]
+                  },
+                  "scope": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "all"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "repo"
+                          },
+                          "repo": {
+                            "type": "string",
+                            "pattern": "^[^/\\s]+\\/[^/\\s]+$"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "repo"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "cooldownMinutes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10080
+                  },
+                  "dailyCap": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "quietHours": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string"
+                      },
+                      "to": {
+                        "type": "string"
+                      },
+                      "timeZone": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to",
+                      "timeZone"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "check": {
+                    "type": "string",
+                    "enum": [
+                      "secret",
+                      "override",
+                      "url"
+                    ]
+                  },
+                  "allowedHosts": {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "on",
+                  "severity",
+                  "scope",
+                  "cooldownMinutes",
+                  "dailyCap",
+                  "check"
                 ],
                 "additionalProperties": false
               }

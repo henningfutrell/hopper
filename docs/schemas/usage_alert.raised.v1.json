@@ -16,7 +16,8 @@
         "spike",
         "drift",
         "prompt",
-        "reconcile"
+        "reconcile",
+        "content"
       ]
     },
     "severity": {
@@ -40,6 +41,8 @@
         "monthCostUsd",
         "repoMonthTokens",
         "repoMonthCostUsd",
+        "projectMonthTokens",
+        "projectMonthCostUsd",
         "accountDayCostUsd"
       ]
     },
@@ -82,8 +85,16 @@
         "reasoning",
         "size",
         "new",
-        "tier"
+        "tier",
+        "repeat",
+        "secret",
+        "override",
+        "url"
       ]
+    },
+    "promptHash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$"
     },
     "model": {
       "type": "string"
@@ -116,7 +127,8 @@
         "USD",
         "calls",
         "retries",
-        "ratio"
+        "ratio",
+        "prompts"
       ]
     },
     "repo": {

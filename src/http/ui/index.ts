@@ -34,7 +34,7 @@ import { answerBody } from './job-bodies.ts';
 import { questionView } from '../questions.ts';
 import { ROUTE_GROUPS } from './route-groups.ts';
 import { registerAutoAnswerRoutes } from './auto-answer.ts';
-import { registerAccessRoutes } from './access.ts'; import { registerRoutingPolicyRoutes } from './routing-policy.ts';
+import { registerAccessRoutes } from './access.ts'; import { registerRoutingPolicyRoutes } from './routing-policy.ts'; import { registerUsageAlertPolicyRoutes } from './usage-alert-policy.ts';
 import { registerSharedSecretRoutes } from './vault-shared.ts';
 import type { ArtifactEdge } from '../artifacts.ts';
 import type { Access } from '../../authz/service.ts';
@@ -314,7 +314,7 @@ export function registerUiRoutes(app: FastifyInstance, o: UiRouteOptions): void 
   for (const register of ROUTE_GROUPS) register(app, { operator, admin, tenant: o.tenant, tenants: o.tenants, grants: o.grants, edge: o.artifacts, access: o.access, clock: o.clock });
   registerAutoAnswerRoutes(app, { operator, admin, tenant: o.tenant, clock: o.clock });
   registerAccessRoutes(app, { instance, access: o.access, by: (req) => personOf(signedInOf(req)!) });
-  registerRoutingPolicyRoutes(app, { instance, admin, tenant: o.tenant, settings: o.instance.settings, ...(o.events ? { events: o.events } : {}), clock: o.clock }); // issue #3020
+  registerRoutingPolicyRoutes(app, { instance, admin, tenant: o.tenant, settings: o.instance.settings, ...(o.events ? { events: o.events } : {}), clock: o.clock }); registerUsageAlertPolicyRoutes(app, { instance, tenant: o.tenant, settings: o.instance.settings, ...(o.events ? { events: o.events } : {}), clock: o.clock }); // issues #3020, #3023 part 25
   registerSharedSecretRoutes(app, { instance, tenant: o.tenant });
   registerApiTokenRoutes(app, { allow, instance, sessions, grants: o.grants, proofs: o.proofs, registry: o.scopeRegistry, sessionOf, access: o.access, tenants: o.tenants, signIn, caller: o.caller, clock: o.clock });
 
