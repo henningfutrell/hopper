@@ -67,6 +67,26 @@ describe('the stage strategy', () => {
     expect(new Set(used)).toEqual(new Set(['gpt-5.5-mini', 'gpt-5.5']));
   });
 
+  it('records a stage shadow run per turn, and the job keeps its own model (part 9)', async () => {
+    const a = await boot();
+    const token = await a.login();
+    const rules = [{ name: 'shadow', layer: 'user', prefer: { strategy: 'fixed', shadow: { strategy: 'stage', sample: 1 }, efficient: 'gpt-5.5-mini', frontier: 'gpt-5.5' } }];
+    expect((await a.ui('/ui/api/routing-policy/user', { rules }, { token })).status).toBe(200);
+    process.env.FAKE_AGENT_REPLIES = JSON.stringify(['Looked around.', 'Two commands failed.', 'Done.\nHOPPER_DONE']);
+    process.env.FAKE_AGENT_TOOL_ERRORS = JSON.stringify([0, 2, 0]);
+    const job = await a.pull({}, { executor: 'codex', prompt: 'Paint the shed', env: {} });
+    expect(job.spec.routingPolicy?.shadow).toMatchObject({ strategy: 'stage', model: 'gpt-5.5-mini', turn: { applied: true } });
+    expect(job.spec.payload.model).toBe('gpt-5.5');
+    await a.waitForStatus(job.id, 'finished', 15_000);
+    const calls = readFileSync(join(dir, 'agent-calls.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { argv: string[] });
+    expect(calls.map((c) => c.argv[c.argv.indexOf('--model') + 1])).toEqual(['gpt-5.5', 'gpt-5.5', 'gpt-5.5']);
+    const routed = (await a.events('types=job.turn_routed')).filter((e) => e.jobId === job.id).map((e) => e.data);
+    expect(routed).toEqual([
+      expect.objectContaining({ shadow: true, turn: 2, side: 'efficient', model: 'gpt-5.5-mini', signal: 'routine' }),
+      expect.objectContaining({ shadow: true, turn: 3, side: 'frontier', model: 'gpt-5.5', signal: 'tool-errors' }),
+    ]);
+  });
+
   it('says per-turn choices are advisory only for a job whose executor takes a model only at its start', async () => {
     const a = await boot();
     const token = await a.login();
