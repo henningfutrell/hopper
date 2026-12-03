@@ -17,7 +17,7 @@ export const RECEIVER_LIST: ReceiverHarness[] = ['claude-code', 'codex'];
 /** The harnesses the model proxy can carry (issue #3108). */
 export const PROXY_LIST: ProxyHarness[] = ['opencode'];
 
-const SOURCE_NAMES = { log: 'session log', print: 'print-mode answer', otel: 'OpenTelemetry export', proxy: 'calls through the model proxy' } as const;
+const SOURCE_NAMES = { log: 'session log', print: 'print-mode answer', otel: 'OpenTelemetry export', proxy: 'calls through the model proxy', collector: 'usage collector' } as const;
 
 /** How the job's use is read, or why it is not: an unmetered job's use is not known, never zero. */
 export const meteringLine = (m: Metering): string => (m.metered

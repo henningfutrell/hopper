@@ -51,7 +51,7 @@ export function usageStatsSums(db: Db, q: UsageStatsQuery): { sums: UsageStatsSu
   const by = (n: number) => Array.from({ length: n }, (_, i) => i + 1).join(', ');
   const keys = (r: Row) => Object.fromEntries(q.groupBy.map((d, i) => [d, r[`g${i}`] === null || r[`g${i}`] === undefined ? null : String(r[`g${i}`])]));
   const tokens = 'SUM(input) AS input, SUM(output) AS output, SUM(cache_read) AS cache_read, SUM(cache_write) AS cache_write, SUM(LEAST(reasoning, output)) AS reasoning';
-  const sums = db.all(`SELECT ${[bucket, ...groups].join(', ')}, COUNT(*) AS calls, COUNT(DISTINCT e.job_id) AS jobs,
+  const sums = db.all(`SELECT ${[bucket, ...groups].join(', ')}, COUNT(*) AS calls, COUNT(DISTINCT NULLIF(e.job_id, '')) AS jobs,
       COUNT(DISTINCT e.job_id || '|' || session || '|' || COALESCE(turn, id)) AS turns, ${tokens},
       SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END) AS errors, SUM(CASE WHEN retries > 0 THEN 1 ELSE 0 END) AS retried, SUM(retries) AS retries,
       COUNT(duration_ms) AS timed, AVG(duration_ms) AS mean_ms, percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms) AS p50,

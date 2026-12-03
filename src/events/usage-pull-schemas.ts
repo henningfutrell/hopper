@@ -1,6 +1,6 @@
 // The usage pull's events (issue #3076, design.md "Usage pull"): an admin's change of the usage pull settings (part 2); an
 // admin's change of a usage sink, and each send of a sink (part 3); an admin's mint or revoke of the metrics token (part 4);
-// the usage OTLP export's logs requests and its failures (part 5).
+// the usage OTLP export's logs requests and its failures (part 5); each collect of a usage collector and its failures (part 6).
 // Part of EVENT_SCHEMAS (schemas.ts), with their docs (docs.ts) and examples (examples.ts).
 import { z } from 'zod';
 import { DEFAULT_USAGE_PULL_SETTINGS, USAGE_OTLP_SIGNALS, USAGE_PULL_FORMATS } from '../domain/usage-pull-settings.ts';
@@ -15,6 +15,8 @@ const settings = strict({
   metrics: strict({ loopback: z.boolean(), lan: z.boolean(), range: z.enum(USAGE_RANGES), tokenOnLoopback: z.boolean().optional() }),
   // `otlp` came with part 5: a change kept before it has none.
   otlp: strict({ on: z.boolean(), url: z.string(), signals: z.array(z.enum(USAGE_OTLP_SIGNALS)), intervalSeconds: z.number().int(), batchSize: z.number().int() }).optional(),
+  // `collectors` came with part 6: a change kept before it has none.
+  collectors: strict({ on: z.array(z.string()), intervalSeconds: z.number().int(), lookbackDays: z.number().int() }).optional(),
 });
 
 const sink = strict({
@@ -33,6 +35,8 @@ export const USAGE_PULL_EVENT_SCHEMAS = {
   'usage_sink.failed': strict({ ...send, attempts: z.number().int(), error: z.string() }),
   'usage_otlp.exported': strict({ signal: z.literal('logs'), events: z.number().int(), watermark: z.string(), more: z.boolean(), status: z.number().int().optional() }),
   'usage_otlp.failed': strict({ signal: z.enum(USAGE_OTLP_SIGNALS), error: z.string(), status: z.number().int().optional() }),
+  'usage_collector.collected': strict({ collector: z.string(), calls: z.number().int(), kept: z.number().int(), watermark: z.string(), more: z.boolean() }),
+  'usage_collector.failed': strict({ collector: z.string(), error: z.string() }),
 } as const;
 
 export const USAGE_PULL_EVENT_DOCS = {
@@ -43,6 +47,8 @@ export const USAGE_PULL_EVENT_DOCS = {
   'usage_sink.sent': 'A usage sink sent the answer of its query to its webhook subscription (issue #3076 part 3), and the receiver answered 2xx: `rows`, the stats rows or the usage events sent; a pull sink\'s new `watermark`, and `more` when its page was full, so it sends the rest at its next look. `due`: the due time it is the send of; `by`: who pressed Send now. Never the answer itself.',
   'usage_sink.failed': 'A usage sink\'s send failed (issue #3076 part 3): the query was refused, the webhook subscription is gone or not active, or the receiver did not answer 2xx, after `attempts` tries. The sink waits for its next due time; a pull sink keeps its watermark, so the next send has these events too. `by`: who pressed Send now.',
   'usage_otlp.exported': 'The usage OTLP export sent usage events to its OTLP URL as log records (issue #3076 part 5), and the collector answered 2xx: `events`, how many; `watermark`, the last event sent, where the next request starts; `more`, the request was full and the rest goes next. A metrics export records no event: the send log has it. Never the events themselves.',
+  'usage_collector.collected': 'A usage collector collected (issue #3076 part 6): the usage source instance `collector` answered `calls` model calls after its watermark, of which `kept` were new usage events (of no job, source `collector`); `watermark`, its new watermark, where its next collect starts; `more`, it has more now and collects again soon. Recorded when it answered a call or a new watermark. Never the calls themselves.',
+  'usage_collector.failed': 'A collect of a usage collector failed (issue #3076 part 6): it threw, did not answer within the time, or its answer was not `{ calls, watermark }`. Recorded once, at the first failure after a collect that went through. It keeps its watermark and collects again at its next interval.',
   'usage_otlp.failed': 'A request of the usage OTLP export failed (issue #3076 part 5): the collector did not answer 2xx, did not answer, or the outbound guard held it. Recorded once, at the first failure of the signal after a request that went through. The export tries again at its next interval; the logs keep their watermark, so the next request has these events too.',
 } as const;
 
@@ -55,4 +61,6 @@ export const USAGE_PULL_EVENT_EXAMPLES = {
   'usage_sink.failed': { sink: 'daily-models', webhook: 'warehouse', read: 'stats', format: 'csv', due: '2026-12-03T00:00:00.000Z', status: 503, attempts: 4, error: 'HTTP 503' },
   'usage_otlp.exported': { signal: 'logs', events: 1000, watermark: '91873', more: true, status: 200 },
   'usage_otlp.failed': { signal: 'metrics', error: 'HTTP 503', status: 503 },
+  'usage_collector.collected': { collector: 'billing-export', calls: 120, kept: 118, watermark: '2026-12-03T10:00:00Z', more: false },
+  'usage_collector.failed': { collector: 'billing-export', error: 'HTTP 503' },
 };
