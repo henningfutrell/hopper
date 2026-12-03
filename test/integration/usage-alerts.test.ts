@@ -129,6 +129,36 @@ describe('the budget alerts (issue #3023)', () => {
   });
 });
 
+describe('the month budget alerts (issue #3023, part 10)', () => {
+  it('raise once at each share of the month\'s budget, by UTC month, and clear when the cap is turned off', async () => {
+    // Model calls of this month: the month's spend counts them.
+    const now = new Date().toISOString();
+    const lines = ONE.map((l) => l.replace('2026-10-21T08:00:00.000Z', now));
+    const herdr = createFakeHerdrClient({ session: 'jh-test', turns: [WORKING, WORKING], repositories: [`${homedir()}/shed`], checkpoint: capture(lines) });
+    const a = await boot(herdr);
+    const token = await a.login();
+    await a.ui('/ui/api/token-budget', { monthTokens: 3000 }, { token });
+    const job = await a.pull({}, item);
+    await a.waitForStatus(job.id, 'running');
+    await waitFor(() => herdr.prompts.length > 0, { what: 'the prompt sent' });
+
+    await a.user().engine.checkpoints.take(job.id);
+    await a.user().engine.checkpoints.take(job.id);
+    const raised = await a.events('types=usage_alert.raised');
+    expect(raised).toHaveLength(1);
+    expect(raised[0]!.jobId).toBeUndefined();
+    expect(raised[0]!.data).toMatchObject({ rule: 'budget', budget: 'monthTokens', subject: 'month', period: now.slice(0, 7), threshold: 50, used: 1610, cap: 3000 });
+    expect((await alerts(a))[0]!.text).toBe(`The jobs reached 50% of the month's token budget in ${now.slice(0, 7)} (UTC): 1,610 of 3,000 tokens.`);
+    expect((await a.job(job.id)).status).toBe('running');
+
+    // The cap turned off: the open month alert clears at the next checkpoint.
+    await a.ui('/ui/api/token-budget', { monthTokens: 0 }, { token });
+    await a.user().engine.checkpoints.take(job.id);
+    expect((await a.events('types=usage_alert.cleared'))[0]!.data).toMatchObject({ rule: 'budget', subject: 'month', why: 'under' });
+    expect(await alerts(a)).toEqual([]);
+  });
+});
+
 describe('the runaway job alerts (issue #3023, part 2)', () => {
   async function looping(action: 'notify' | 'park', extra: object = {}): Promise<{ a: TestApp; jobId: string }> {
     const herdr = createFakeHerdrClient({ session: 'jh-test', turns: [WORKING, WORKING], repositories: [`${homedir()}/shed`], checkpoint: capture(loop(4)) });
