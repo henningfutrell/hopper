@@ -31,4 +31,23 @@ describe('turn signals', () => {
     expect(turnSignals('claude', 'not json')).toMatchObject({ toolErrors: 0 });
     expect(turnSignals('cursor-agent', '{}')).toEqual({ toolErrors: 0, compacted: false, testsPassed: false, image: false });
   });
+
+  // cursor-agent 2026.11 stream-json (issue #3019 part 9): each completed `tool_call` line carries its ToolCall as proto JSON.
+  it('reads cursor-agent\'s completed tool calls: a failed or refused one as a tool error, a passing test run', () => {
+    const done = (tool: unknown) => ({ type: 'tool_call', subtype: 'completed', call_id: 'c', model_call_id: 'm', session_id: 's', tool_call: tool });
+    const shell = (command: string, result: unknown) => done({ shellToolCall: { args: { command }, result } });
+    const started = { type: 'tool_call', subtype: 'started', call_id: 'c', tool_call: { shellToolCall: { args: { command: 'npm test' } } } };
+    expect(turnSignals('cursor-agent', lines(
+      started,
+      shell('npm test', { success: { exitCode: 0 } }),
+      shell('cat x', { failure: { exitCode: 1 } }),
+      shell('rm -rf /', { rejected: { reason: 'no' } }),
+      done({ readToolCall: { args: { path: 'a' }, result: { error: { errorMessage: 'gone' } } } }),
+      done({ editToolCall: { args: { path: 'a' }, result: { success: {} } } }),
+      { type: 'result', subtype: 'success', result: 'done' },
+    ))).toEqual({ toolErrors: 3, compacted: false, testsPassed: true, image: false });
+    expect(turnSignals('cursor-agent', lines(shell('npm test', { failure: { exitCode: 1 } }), shell('npm test', { success: { exitCode: 0 } }))))
+      .toMatchObject({ toolErrors: 1, testsPassed: false });
+    expect(turnSignals('cursor-agent', lines(shell('vitest run', { timeout: { timeoutMs: 5 } })))).toMatchObject({ toolErrors: 1, testsPassed: false });
+  });
 });
