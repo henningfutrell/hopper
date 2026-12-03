@@ -2,7 +2,7 @@
 // run. A spike rule at each whole minute against its baseline; a runaway rule at each model call of a job in its scope;
 // one cause alerts once, the cool-down and the daily cap hold; a budget rule is not previewed. Pure.
 import { describe, expect, it } from 'vitest';
-import { minuteOf, notPreviewed, previewPrompt, previewRunaway, previewSpike, PREVIEW_ALERTS_MAX } from '../../src/domain/usage-alert-preview.ts';
+import { minuteOf, notPreviewed, previewPrompt, previewRunaway, previewSpike, PREVIEW_ALERTS_MAX, PREVIEWED_PROMPT_CHECKS } from '../../src/domain/usage-alert-preview.ts';
 import type { PromptAlertRule } from '../../src/domain/usage-alert-prompt.ts';
 import type { RunawayAlertRule } from '../../src/domain/usage-alert-runaway.ts';
 import type { SpikeAlertRule, SpikeTotals } from '../../src/domain/usage-alert-spike.ts';
@@ -157,5 +157,17 @@ describe('the preview of a new model or harness rule (issue #3023, part 18)', ()
     const r = notPreviewed({ id: 'prompt-new', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'new', windowMinutes: 60, baselineDays: 14, limit: 20, minimum: 10_000, cooldownMinutes: 60, dailyCap: 20 });
     expect(r).toMatchObject({ rule: 'prompt-new', previewed: false, raised: 0 });
     expect(r.why).toMatch(/new model or harness rule is not previewed/);
+  });
+});
+
+describe('the preview of a model above the tier rule (issue #3023, part 19)', () => {
+  it('is not previewed yet, with its reason', () => {
+    const r = notPreviewed({ id: 'prompt-tier', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'tier', windowMinutes: 60, limit: 1.5, minimum: 100_000, cooldownMinutes: 60, dailyCap: 20 });
+    expect(r).toMatchObject({ rule: 'prompt-tier', previewed: false, raised: 0 });
+    expect(r.why).toMatch(/model above the tier rule is not previewed/);
+  });
+
+  it('previews only the bloat and growth checks of a rogue prompt rule', () => {
+    expect(PREVIEWED_PROMPT_CHECKS).toEqual(['bloat', 'growth']);
   });
 });
