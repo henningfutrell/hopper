@@ -90,6 +90,7 @@ describe('the usage alert rules in Settings (issue #3023 part 4)', () => {
     ]);
     const parked: UsageAlertRule = { id: 'loop', kind: 'runaway', on: false, severity: 'critical', scope: { kind: 'repo', repo: 'o/a' }, metric: 'retries', limit: 5, windowMinutes: 30, action: 'park', cooldownMinutes: 0, dailyCap: 1 };
     expect(ruleLine(parked)).toBe('loop · off · critical · repository o/a · 5 retries in 30 min of one job · park · cool-down 0 min · at most 1 a day');
+    expect(ruleLine({ ...parked, quietHours: { from: '22:00', to: '07:00', timeZone: 'Europe/Berlin' } })).toBe('loop · off · critical · repository o/a · 5 retries in 30 min of one job · park · cool-down 0 min · at most 1 a day · quiet 22:00–07:00 Europe/Berlin');
   });
 
   it('edits the rules as JSON, and sends them only when they changed', () => {
