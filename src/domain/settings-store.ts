@@ -273,6 +273,8 @@ export interface InstanceSettingsRepository {
   /** Infra applies (issue #1722): whether the vault mints a write, sync or apply for an approved plan, and steps apply; never set: on. */
   /** The org and project layers of the routing policy and its overrides (issue #3020); never set: empty. */
   getRoutingPolicy(): import('./routing-policy.ts').RoutingPolicyRecord; setRoutingPolicy(record: import('./routing-policy.ts').RoutingPolicyRecord): void;
+  /** The org layer of the usage alert rules (issue #3023 part 25): its rules, allowed actions and overrides; never set: none. */
+  getUsageAlertPolicy(): import('./usage-alert-policy.ts').UsageAlertPolicy; setUsageAlertPolicy(policy: import('./usage-alert-policy.ts').UsageAlertPolicy): void;
   getInfraApplies(): boolean;
   setInfraApplies(on: boolean): void;
   /** The telemetry setting (issue #1486): the OTLP export the admin set; never set: off. */

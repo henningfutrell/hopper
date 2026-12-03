@@ -19,17 +19,19 @@
 // Part 19: its `tier` check reads the job's model route and the price book's input prices. Part 22: each spike rule per job
 // looks at the job's calls in its window against the usual minute (`minuteBaselineOf`); the spike pass leaves those rules alone.
 // Issue #3022 part 14: the budget rules also look at the month budget of the job's project, its usage attribution's.
+// Part 25: every pass reads the rules of the policy layers (`alertRulesOf`): the org layer's, then the user's own.
 import { randomUUID } from 'node:crypto';
 import { accountDays, dayBudgetsOn, daySpendOf, monthBudgetOn, monthSpendOf, projectMonthBudgetOn, spendOf, tokenBudgetOf } from '../domain/token-budget.ts';
 import { sumTokenUse } from '../domain/token-usage.ts';
 import { PROXY_PUSH_EVENTS, PUSHES_READ } from '../domain/kept-work.ts';
 import { pushTimesOf, RUNAWAY_WINDOW_CALLS, runawayCrossings, runawayHolds, windowUseOf, type RunawayAlertRule, type WindowUse } from '../domain/usage-alert-runaway.ts';
-import { budgetCrossings, planAlerts, usageAlertsOf, type BudgetAlertRule, type UsageAlert, type UsageAlertClearWhy, type UsageAlertFacts, type RuleEvaluation, type UsageAlertRule } from '../domain/usage-alerts.ts';
+import { budgetCrossings, planAlerts, type BudgetAlertRule, type UsageAlert, type UsageAlertClearWhy, type UsageAlertFacts, type RuleEvaluation, type UsageAlertRule } from '../domain/usage-alerts.ts';
 import { jobRateOf, jobSpikeCrossings, spikeCrossings, spikeWindows, type SpikeAlertRule } from '../domain/usage-alert-spike.ts';
 import { driftCrossings, windowCallsOf, type DriftAlertRule } from '../domain/usage-alert-drift.ts';
 import { promptCrossings, tierOf, type PromptAlertRule } from '../domain/usage-alert-prompt.ts';
 import { minuteBaselineOf, reasoningBaselineOf, seenBaselineOf, sizeBaselineOf } from './usage-alert-reasoning.ts';
 import { quietEnded } from '../domain/usage-alert-quiet.ts';
+import { effectiveAlertRules } from '../domain/usage-alert-policy.ts';
 import { usageGuardOf } from '../domain/routing-policy.ts';
 import type { UsageEvent } from '../domain/usage-events.ts';
 import { effectivePolicy, modelAllowed } from '../domain/routing-policy.ts';
@@ -41,7 +43,11 @@ import { projectOfJobs } from './usage-attribution.ts';
 import { nowIso, type EngineContext } from './context.ts';
 
 /** What the checkpoint's alerts read; the routing policy's org layer is absent where no instance gives one. */
-type AlertContext = Pick<EngineContext, 'store' | 'clock'> & Partial<Pick<EngineContext, 'routingPolicy' | 'usage'>>;
+export type AlertContext = Pick<EngineContext, 'store' | 'clock'> & Partial<Pick<EngineContext, 'routingPolicy' | 'usage'>>;
+
+/** The rules that apply to the user's jobs now (part 25): the org layer's, then the user's own, as the overrides leave them. */
+export const alertRulesOf = (c: AlertContext): UsageAlertRule[] =>
+  effectiveAlertRules({ ...(c.routingPolicy?.alerts ? { org: c.routingPolicy.alerts() } : {}), user: c.store.settings.getUsageAlerts(), userId: c.routingPolicy?.userId ?? '', now: c.clock.now() });
 
 const anyCap = (caps: object): boolean => Object.values(caps).some((v) => typeof v === 'number' && v > 0);
 
@@ -71,7 +77,7 @@ export function raise(store: UserStore, facts: UsageAlertFacts, at: string): Usa
  */
 export function alertUsage(c: AlertContext, jobId: string, park: (jobId: string) => boolean): void {
   try {
-    const all = usageAlertsOf(c.store.settings.getUsageAlerts()).rules;
+    const all = alertRulesOf(c);
     alertBudgets(c, jobId, all.filter((r): r is BudgetAlertRule => r.kind === 'budget'), all.map((r) => r.id));
     const why = alertRunaway(c, jobId, all.filter((r): r is RunawayAlertRule => r.kind === 'runaway'));
     if (why) parkRunaway(c, jobId, why, park);
@@ -166,9 +172,9 @@ function alertRunaway(c: Pick<EngineContext, 'store' | 'clock'>, jobId: string, 
  * Part 11: the waiting jobs an open runaway alert of a rule that holds holds, with why — a Decision's input, beside the
  * budget's holds. Reads the open alerts only while a job waits and a rule with the action `hold` is on.
  */
-export function alertHeldOf(c: Pick<EngineContext, 'store' | 'clock'>, waiting: readonly Job[]): { jobId: JobId; reason: string }[] {
+export function alertHeldOf(c: AlertContext, waiting: readonly Job[]): { jobId: JobId; reason: string }[] {
   if (waiting.length === 0) return [];
-  const rules = usageAlertsOf(c.store.settings.getUsageAlerts()).rules.filter((r): r is RunawayAlertRule => r.kind === 'runaway' && r.on && r.action === 'hold');
+  const rules = alertRulesOf(c).filter((r): r is RunawayAlertRule => r.kind === 'runaway' && r.on && r.action === 'hold');
   if (rules.length === 0) return [];
   return runawayHolds(rules, c.store.usageAlerts.open(), waiting.map((j) => ({ id: j.id, repo: j.source?.repo })), nowIso(c));
 }
@@ -251,10 +257,10 @@ export const SPIKES_EVERY_MS = 60_000;
  * sum of the usage events per rule; a repository rule's of that repository's jobs only. Raises and clears the spike alerts;
  * an open one whose rule is gone clears. Never throws.
  */
-export function alertSpikes(c: Pick<EngineContext, 'store' | 'clock'>): void {
+export function alertSpikes(c: AlertContext): void {
   const { store } = c;
   try {
-    const spikes = usageAlertsOf(store.settings.getUsageAlerts()).rules.filter((r): r is SpikeAlertRule => r.kind === 'spike');
+    const spikes = alertRulesOf(c).filter((r): r is SpikeAlertRule => r.kind === 'spike');
     // Part 22: a rule per job runs at the job's checkpoints, and its alerts clear there.
     const rules = spikes.filter((r) => r.per !== 'job');
     store.tx(() => {
@@ -289,10 +295,10 @@ export function alertSpikes(c: Pick<EngineContext, 'store' | 'clock'>): void {
  * channels send), unless a person acknowledged or snoozed it. Runs with the spike pass, each minute: one read of the open
  * alerts while a rule is on (a rule whose quiet hours were taken away still sends the alerts it raised in them). Never throws.
  */
-export function alertQuietEnded(c: Pick<EngineContext, 'store' | 'clock'>): void {
+export function alertQuietEnded(c: AlertContext): void {
   const { store } = c;
   try {
-    const rules = usageAlertsOf(store.settings.getUsageAlerts()).rules;
+    const rules = alertRulesOf(c);
     if (!rules.some((r) => r.on)) return;
     store.tx(() => {
       const at = nowIso(c);

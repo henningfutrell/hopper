@@ -1,5 +1,5 @@
 // The usage alerts' events (issue #3023, design.md "Usage alerts"): an alert a rule raised or cleared, a person's
-// acknowledge or snooze of one, and an admin's change of the rules. Numbers only, never the text of a prompt. Part of
+// acknowledge or snooze of one, and an admin's change of the rules (part 25: and of the org layer's). Numbers only, never the text of a prompt. Part of
 // EVENT_SCHEMAS (schemas.ts), with their docs (docs.ts) and examples (examples.ts). The rule's schema is the route's too.
 import { z } from 'zod';
 import { RUNAWAY_METRICS, USAGE_ALERT_ACTIONS } from '../domain/usage-alert-runaway.ts';
@@ -29,6 +29,10 @@ export const USAGE_ALERT_RULE = z.discriminatedUnion('kind', [
   strict({ kind: z.literal('content'), ...common, check: z.enum(CONTENT_CHECKS), allowedHosts: z.array(z.string()).max(CONTENT_ALLOWED_HOSTS_MAX).optional() }),
 ]);
 const rules = strict({ rules: z.array(USAGE_ALERT_RULE) });
+const policy = strict({
+  rules: z.array(USAGE_ALERT_RULE), actions: z.array(z.enum(USAGE_ALERT_ACTIONS)),
+  overrides: z.array(strict({ name: z.string(), rule: z.string(), user: z.string(), reason: z.string(), expires: z.string(), by: z.string(), at: z.string() })),
+});
 const budget = z.enum(['jobTokens', 'jobCostUsd', 'dayTokens', 'dayCostUsd', 'repoDayTokens', 'repoDayCostUsd', 'monthTokens', 'monthCostUsd', 'repoMonthTokens', 'repoMonthCostUsd', 'projectMonthTokens', 'projectMonthCostUsd', 'accountDayCostUsd']);
 
 const raisedFields = {
@@ -45,6 +49,7 @@ export const USAGE_ALERT_EVENT_SCHEMAS = {
   'usage_alert.acknowledged': strict({ alertId: z.string(), by: z.string() }),
   'usage_alert.snoozed': strict({ alertId: z.string(), until: z.string(), by: z.string() }),
   'usage_alert.rules_changed': strict({ from: rules, to: rules, by: z.string() }),
+  'usage_alert.policy_changed': strict({ from: policy, to: policy, by: z.string(), change: z.enum(['rules', 'override_granted', 'override_removed']) }),
 } as const;
 
 /** Their part of the event reference (docs.ts). */
@@ -55,6 +60,7 @@ export const USAGE_ALERT_EVENT_DOCS = {
   'usage_alert.quiet_ended': 'The quiet hours of a usage alert\'s rule ended while the alert, raised in them (`usage_alert.raised` with `quiet`), was still open, and no person acknowledged or snoozed it (issue #3023 part 13): the alert\'s fields as raised, and `raisedAt`. Sent once, at the first spike pass (each minute) out of the quiet hours. Webhooks and the outbound channels (the Grok Bot routine) take it.',
   'usage_alert.snoozed': 'A person snoozed a usage alert until `until` (issue #3023): the open list leaves it out until then.',
   'usage_alert.rules_changed': 'An admin replaced the usage alert rules (issue #3023), from Settings, the API or `hopper usage alerts rules set`. Applies from the next checkpoint (a spike rule: from the next spike pass, each minute).',
+  'usage_alert.policy_changed': 'The instance admin changed the org layer of the usage alert rules (issue #3023 part 25), in the instance\'s events: `change` `rules` (the org rules and the allowed `actions` replaced), `override_granted` (an override turns one org rule off for one user until it expires, with its reason) or `override_removed`; `from` and `to` are the whole org record. Applies from each user\'s next checkpoint or pass.',
 } as const;
 
 const ALERT = '7c1d9e2a-0000-4000-8000-000000003023';
@@ -68,4 +74,5 @@ export const USAGE_ALERT_EVENT_EXAMPLES = {
   'usage_alert.quiet_ended': { alertId: ALERT, rule: 'runaway-calls', kind: 'runaway', severity: 'warning', metric: 'calls', windowMinutes: 10, action: 'notify', subject: 'job:f3b1c2d4-0000-4000-8000-000000000001', period: '', threshold: 200, used: 250, cap: 200, unit: 'calls', repo: 'acme/app', text: 'The job made 250 model calls in 10 minutes, at the limit of 200 or over it.', raisedAt: '2026-12-02T23:00:00.000Z' },
   'usage_alert.snoozed': { alertId: ALERT, until: '2026-12-02T12:00:00.000Z', by: 'Pat' },
   'usage_alert.rules_changed': { from: { rules: [RULE] }, to: { rules: [{ ...RULE, thresholds: [80, 100] }] }, by: 'Pat' },
+  'usage_alert.policy_changed': { from: { rules: [], actions: ['notify', 'park', 'hold'], overrides: [] }, to: { rules: [{ ...RULE, id: 'org-budget' }], actions: ['notify', 'hold'], overrides: [] }, by: 'Pat', change: 'rules' },
 } as const;

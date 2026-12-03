@@ -4,12 +4,12 @@
 // pass runs at most once in RECONCILE_EVERY_MS, with the spike pass, on the host that holds its lease. It reads the ledger
 // and the daily usage only while a reconciliation rule is on or one of its alerts is open. Never throws.
 import { dailyUsageRange } from '../domain/daily-usage.ts';
-import { planAlerts, usageAlertsOf } from '../domain/usage-alerts.ts';
+import { planAlerts } from '../domain/usage-alerts.ts';
 import { reconcileCrossings, type ReconcileAlertRule } from '../domain/usage-alert-reconcile.ts';
 import { reconcileUsage } from '../domain/usage-reconciliation.ts';
 import type { UserStore } from '../domain/ports.ts';
-import { nowIso, type EngineContext } from './context.ts';
-import { clear, raise } from './usage-alerts.ts';
+import { nowIso } from './context.ts';
+import { alertRulesOf, clear, raise, type AlertContext } from './usage-alerts.ts';
 import { pricingOfStore } from './usage-pricing.ts';
 
 /** How often the reconciliation pass runs at most. */
@@ -19,13 +19,13 @@ export const RECONCILE_EVERY_MS = 60 * 60_000;
 const lastRun = new WeakMap<UserStore, number>();
 
 /** The reconciliation pass, unless it ran for this store less than `every` milliseconds before now (a clock that went back runs it). */
-export function alertReconcile(c: Pick<EngineContext, 'store' | 'clock'>, every = RECONCILE_EVERY_MS): void {
+export function alertReconcile(c: AlertContext, every = RECONCILE_EVERY_MS): void {
   const { store } = c;
   const now = c.clock.now().getTime(), last = lastRun.get(store);
   if (last !== undefined && now >= last && now - last < every) return;
   lastRun.set(store, now);
   try {
-    const all = usageAlertsOf(store.settings.getUsageAlerts()).rules;
+    const all = alertRulesOf(c);
     const rules = all.filter((r): r is ReconcileAlertRule => r.kind === 'reconcile');
     store.tx(() => {
       const open = store.usageAlerts.open().filter((a) => a.kind === 'reconcile');

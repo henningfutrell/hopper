@@ -9,11 +9,11 @@ import type { ReceivedPrompt } from '../domain/otel-usage.ts';
 import { usageGuardOf } from '../domain/routing-policy.ts';
 import { promptHashOf } from '../domain/token-usage.ts';
 import { contentChecksOn, contentCrossings, type ContentAlertRule } from '../domain/usage-alert-content.ts';
-import { planAlerts, usageAlertsOf } from '../domain/usage-alerts.ts';
+import { planAlerts } from '../domain/usage-alerts.ts';
 import type { Job } from '../domain/types.ts';
 import { maskSecrets } from '../secrets/mask.ts';
-import { nowIso, type EngineContext } from './context.ts';
-import { clear, raise } from './usage-alerts.ts';
+import { nowIso } from './context.ts';
+import { alertRulesOf, clear, raise, type AlertContext } from './usage-alerts.ts';
 
 /** An instruction to ignore the agent's rules: a verb of ignoring, then within a few words what it ignores; or a jailbreak's words. */
 const OVERRIDE = [
@@ -40,10 +40,10 @@ export function contentMatches(rule: ContentAlertRule, text: string): boolean {
 }
 
 /** The content alerts of one export of `job`'s prompts; `prompts` is called only while a content rule is on. Never throws. */
-export function alertContent(c: Pick<EngineContext, 'store' | 'clock'>, job: Job, prompts: () => readonly ReceivedPrompt[]): void {
+export function alertContent(c: AlertContext, job: Job, prompts: () => readonly ReceivedPrompt[]): void {
   const { store } = c;
   try {
-    const all = usageAlertsOf(store.settings.getUsageAlerts()).rules;
+    const all = alertRulesOf(c);
     const rules = all.filter((r): r is ContentAlertRule => r.kind === 'content' && r.on);
     store.tx(() => {
       const at = nowIso(c), day = at.slice(0, 10);

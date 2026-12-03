@@ -420,6 +420,7 @@
         "usage_alert.snoozed",
         "usage_alert.quiet_ended",
         "usage_alert.rules_changed",
+        "usage_alert.policy_changed",
         "financials.settings_changed",
         "usage_pull.settings_changed",
         "usage_pull.metrics_token_minted",
