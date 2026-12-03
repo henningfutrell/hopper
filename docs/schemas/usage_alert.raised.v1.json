@@ -14,7 +14,8 @@
         "budget",
         "runaway",
         "spike",
-        "drift"
+        "drift",
+        "prompt"
       ]
     },
     "severity": {
@@ -66,7 +67,9 @@
       "enum": [
         "policy",
         "unpriced",
-        "served"
+        "served",
+        "bloat",
+        "growth"
       ]
     },
     "model": {
@@ -93,7 +96,8 @@
         "tokens",
         "USD",
         "calls",
-        "retries"
+        "retries",
+        "ratio"
       ]
     },
     "repo": {
