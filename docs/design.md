@@ -37865,7 +37865,7 @@ live reads no windows as usage unknown; analytics reads another plan as no limit
 an explicit instance wins, a taken name), `test/cli/usage-limits.test.ts`, `test/store/migration-usage-meter.test.ts`,
 `test/ui/usage-meter.test.ts`.
 
-## Usage alerts (issue #3023, parts 1 to 3, 2026-12-02)
+## Usage alerts (issue #3023, parts 1 to 4, 2026-12-02)
 
 **Problem.** The hopper has caps (the token budget, the day budgets, the account day budget) and waste signals, but it
 tells nobody before a cap fires: the budget pause or hold is the first sign. Issue #3023 asks for an alert engine: budget,
@@ -37961,15 +37961,28 @@ the jobs with an event since the oldest window. With no spike rule on and no spi
 open spike alert of a rule taken away clears `off`. The events come at checkpoints, so a window sees a job's calls up to
 its checkpoint gap late; the window ends at the time now, so the burst still counts once read.
 
-**Left for later parts** (issue #3023): Needs you's Alerts row, Settings → Usage alerts, the Alerts list on the job view
-and on the Financials view (#3022); the account day budget's and the per-user and per-project monthly budgets' alerts;
+**Part 4: the alerts in the UI** (2026-12-02, `ui/src/model/usage-alerts.ts`). Needs you has an **Alerts** row, after
+Budgets, linked to the Financials view: one line per open alert that no person acknowledged and that is not snoozed now,
+the critical ones first, each with its words, its rule and when it was raised; a critical one marks the badge. Its read
+is `GET /api/usage/alerts?state=open`, again after each `usage_alert.` event, and judged against the minute, so a snooze
+that ends shows the alert again with no event. An acknowledged alert leaves the row (a person saw it) but stays open until
+it clears. The **Alerts panel** (`ui/src/views/usage-alerts.tsx`) lists alerts, open ones first, then the newest, each
+with its severity, its words, its state (open since, acknowledged by, snoozed until, or cleared and why) and its rule, and
+Acknowledge and Snooze 1 hour or 1 day while it is open (`POST /ui/api/usage-alerts/:id`, least role operator): on the
+job view, the job's own alerts (`?state=all&job=<id>&limit=50`), hidden when it has none; on the Financials view, under
+Budgets, the newest 50 of every scope, each linked to its job. **Settings → Usage alerts** (`ui/src/views/usage-alert-rules.tsx`,
+group Jobs and agents) lists the rules, one line each, and edits the whole list as JSON; Save sends it only when it changed,
+and the daemon checks it (an admin's, `POST /ui/api/usage-alerts/rules`). The UI reads only the alerts' numbers and their
+own words: an alert holds no prompt text.
+
+**Left for later parts** (issue #3023): the account day budget's and the per-user and per-project monthly budgets' alerts;
 the spike rule's tokens per minute on one job; the runaway job rule's `hold` action, and its repeated-call and
 no-push metrics (the same tool call N times, many turns with no push); a live check of the OTel receiver's events within
 a minute, once usage events come by OTel; rogue prompt
 checks (metadata first; the content checks opt-in, off by default); model and price drift; the outbound channels, quiet
 hours; the "would have fired" preview; rules in the policy layers of #3020.
 
-**Verification:** `test/domain/usage-alerts.test.ts` (defaults, rule checks, crossings by subject and scope, the plan:
+**Verification:** `test/ui/usage-alerts.test.ts` and `test/ui/usage-alerts-view.test.ts` (part 4: the Alerts row, an alert's state and acts, the panel's reads, Acknowledge and Snooze, the rules' lines and their save), `test/domain/usage-alerts.test.ts` (defaults, rule checks, crossings by subject and scope, the plan:
 superseded, under, off, cool-down, daily cap), `test/domain/usage-alert-runaway.test.ts` (part 2: the defaults, the
 rule checks, the window of use, the crossings by metric and scope, raise once and clear under), `test/domain/usage-alert-spike.test.ts`
 (part 3: the defaults, the rule checks, the windows, the median, the crossings, the minimum, raise once and clear

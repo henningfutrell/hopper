@@ -19,10 +19,12 @@
 // Schedules (issue #2716) counts the step schedules whose newest run failed, each with why: Needs you lists it until a run succeeds.
 // Bug reports (issue #2846 part 2) counts the bug-report recommendations of completion reviews that wait for approval, each by
 // its title: nothing is filed until a person approves it in Your reports.
+// Alerts (issue #3023 part 4) counts the open usage alerts no person acknowledged or snoozed, each in words; a critical one
+// marks the badge. Acknowledge or Snooze on the Financials view's or the job view's Alerts panel takes one off.
 // A machine's join takes no approval (a join code joins it at once); a machine whose box template waits counts in Access requests.
 import type { SectionKind } from './wire.ts';
 
-export const NEEDS_YOU_KINDS = ['intake', 'access', 'unknown-assets', 'egress', 'plans', 'questions', 'proposals', 'research', 'logins', 'accounts', 'machines', 'failures', 'budgets', 'pull-requests', 'checks', 'landing', 'tagged', 'schedules', 'bug-reports', 'sorting'] as const;
+export const NEEDS_YOU_KINDS = ['intake', 'access', 'unknown-assets', 'egress', 'plans', 'questions', 'proposals', 'research', 'logins', 'accounts', 'machines', 'failures', 'budgets', 'alerts', 'pull-requests', 'checks', 'landing', 'tagged', 'schedules', 'bug-reports', 'sorting'] as const;
 export type NeedsYouKind = (typeof NEEDS_YOU_KINDS)[number];
 
 export interface NeedsYouCounts {
@@ -48,6 +50,10 @@ export interface NeedsYouCounts {
   notReady: readonly string[];
   /** The jobs their token budget paused (issue #2302), one line each, with why; absent: none. */
   budgetPaused?: readonly string[];
+  /** The open usage alerts no person acknowledged or snoozed (issue #3023 part 4), one line each; absent: none. */
+  usageAlerts?: readonly string[];
+  /** Of those, the critical ones; absent: none. */
+  usageAlertsHigh?: number;
   /** The open pull requests the hopper gave up on (issue #927), one line each, with why. */
   gaveUp: readonly string[];
   /** The checks read problems (issue #1244), one line per repository, with the fix. */
@@ -86,6 +92,7 @@ const ROW: Record<NeedsYouKind, { label: string; href: string; what: string }> =
   machines: { label: 'Machines', href: '#machines', what: 'machines that are not ready and take no new job: give their jobs a dedicated user with no credentials, or a way to reach the hopper' },
   failures: { label: 'Failures', href: '#failures', what: 'open problems, jobs handed off to a person, and work not pushed' },
   budgets: { label: 'Budgets', href: '#parked', what: 'jobs paused because they reached their token budget: pick one up to let it go on, or cancel it' },
+  alerts: { label: 'Alerts', href: '#usage/financials', what: 'usage alerts: a budget nearly reached, a runaway job or a spike in use. Acknowledge or snooze each, or change the rule in Settings, Usage alerts' },
   'pull-requests': { label: 'Pull requests', href: '#pull-requests', what: 'pull requests the hopper gave up on: tend them again, fix them, or close them' },
   checks: { label: 'Checks', href: '#pull-requests', what: 'repositories whose pull request checks the hopper may not read: give its connection the permissions' },
   landing: { label: 'Landing', href: '#settings/landing-batches', what: 'landing passes that failed the same way several times in a row: nothing moves to the tested branch until you restart the batch or fix the cause' },
@@ -106,6 +113,7 @@ export function needsYouRows(c: NeedsYouCounts): NeedsYouRow[] {
     if (k === 'egress') { const asks = c.egressAsks ?? []; return { n: asks.length, high: 0, ...(asks.length ? { details: asks } : {}) }; }
     if (k === 'plans') return { n: c.plans, high: c.plansHigh ?? 0, ...(c.planLines?.length ? { details: c.planLines } : {}) };
     if (k === 'budgets') { const paused = c.budgetPaused ?? []; return { n: paused.length, high: 0, ...(paused.length ? { details: paused } : {}) }; }
+    if (k === 'alerts') { const a = c.usageAlerts ?? []; return { n: a.length, high: c.usageAlertsHigh ?? 0, ...(a.length ? { details: a } : {}) }; }
     if (k === 'pull-requests') return { n: c.gaveUp.length, high: 0, ...(c.gaveUp.length ? { details: c.gaveUp } : {}) };
     if (k === 'checks') return { n: c.checksUnread.length, high: 0, ...(c.checksUnread.length ? { details: c.checksUnread } : {}) };
     if (k === 'accounts') return { n: c.signedOut.length, high: 0, ...(c.signedOut.length ? { details: c.signedOut } : {}) };
