@@ -8,7 +8,7 @@ export const RANGE_CHOICES = ['day', 'week', 'month'] as const satisfies readonl
 export const RANGE_WORDS: Record<FinancialsSettings['defaultRange'], string> = { day: 'today', week: 'the last 7 days', month: 'this month' };
 export const FORECAST_CHOICES = ['run_rate', 'trailing_average'] as const satisfies readonly FinancialsSettings['forecast'][];
 export const SIZE_CHOICES = ['small', 'large'] as const satisfies readonly Size[];
-export const COLUMN_CHOICES = ['jobs', 'tokens', 'costUsd', 'share', 'change', 'forecast', 'cacheReadRatio'] as const satisfies readonly FinancialColumn[];
+export const COLUMN_CHOICES = ['jobs', 'tokens', 'costUsd', 'billedUsd', 'share', 'change', 'forecast', 'cacheReadRatio'] as const satisfies readonly FinancialColumn[];
 
 export function financialsSettingsSummary(s: FinancialsSettings): string {
   const how = s.forecast === 'run_rate' ? 'the run rate' : `the average of the last ${s.trailingDays} days`;

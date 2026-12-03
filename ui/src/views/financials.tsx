@@ -5,7 +5,8 @@
 // view and its Tokens panel; then the model mix, the unit cost, the oversized jobs and the cache shifts
 // (financials-parts.tsx); part 3, each budget against its spend (financials-budgets.tsx); the usage alerts (issue #3023 part 4,
 // usage-alerts.tsx); part 4, the first read leaves the range to the financials settings' default, and the rows show the columns
-// and the money the decimals those settings name. Export CSV or JSON reads the same query as a file. Every cost is the estimate at list price.
+// and the money the decimals those settings name; part 5, the groups by user, project, tag (with its key), provider, harness
+// and billing mode, and the billed cost apart from the equivalent. Export CSV or JSON reads the same query as a file.
 // Counts only. Read only.
 import { ArrowDown, ArrowUp, Download, Landmark } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -15,12 +16,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { download, get } from '@/lib/api';
 import {
-  changeText, chartSplit, cost, decimalsOf, filterRows, financialsPath, forecastTitle, GROUP_NAMES, GROUPS, money, percent, RANGE_NAMES, RANGES, shownColumns, sortRows,
+  changeText, chartSplit, cost, decimalsOf, filterRows, financialsPath, forecastTitle, GROUP_NAMES, GROUPS, money, percent, RANGE_NAMES, RANGES, shownColumns, sortRows, TAG_KEYS, TAG_NAMES,
   type FinancialsQuery, type SortColumn, type SortDir,
 } from '@/model/financials';
 import { jobHref } from '@/model/job';
 import { tokenCount, tokenDays, tokenLine } from '@/model/token-ledger';
-import type { FinancialGroup, FinancialRangeKind, FinancialRow, FinancialsView, TokenRollupRow } from '@/model/wire';
+import type { FinancialGroup, FinancialRangeKind, FinancialRow, FinancialsView, TagKey, TokenRollupRow } from '@/model/wire';
 import { FinancialsBudgets } from './financials-budgets';
 import { FinancialsParts } from './financials-parts';
 import { FinancialsAlerts } from './usage-alerts';
@@ -82,7 +83,7 @@ function Drill({ query, rowKey, decimals }: { query: FinancialsQuery; rowKey: st
       {read.jobs.map((j) => (
         <div key={j.jobId} data-slot="financials-drill-job" className="truncate text-xs">
           <a href={jobHref(j.jobId)} className="hover:underline">{j.title ?? j.jobId.slice(0, 8)}</a>
-          <span className="text-muted-foreground"> · {cost(j, decimals)} · {tokenCount(j.tokens)} tokens{j.repo ? ` · ${j.repo}` : ''}</span>
+          <span className="text-muted-foreground"> · {cost(j, decimals)}{j.cost ? ` (${money(j.cost.billedUsd, decimals)} billed)` : ''} · {tokenCount(j.tokens)} tokens{j.repo ? ` · ${j.repo}` : ''}</span>
         </div>
       ))}
     </div>
@@ -103,12 +104,13 @@ function Rows({ view, query }: { view: FinancialsView; query: FinancialsQuery })
     </th>
   );
   const d = decimalsOf(view);
-  const columns = shownColumns(view.settings?.columns ?? ['jobs', 'tokens', 'costUsd', 'share', 'change', 'forecast', 'cacheReadRatio']);
+  const columns = shownColumns(view.settings?.columns ?? ['jobs', 'tokens', 'costUsd', 'billedUsd', 'share', 'change', 'forecast', 'cacheReadRatio']);
   const cell = (r: FinancialRow, col: (typeof columns)[number]['col']) => {
     switch (col) {
       case 'jobs': return r.jobs;
       case 'tokens': return tokenCount(r.tokens);
       case 'costUsd': return cost(r, d);
+      case 'billedUsd': return r.cost ? money(r.cost.billedUsd, d) : '—';
       case 'share': return percent(r.share);
       case 'change': return <span title={`${money(r.previousCostUsd, d)} in the period before`}>{changeText(r.change)}</span>;
       case 'forecast': return r.forecast ? <span title={forecastTitle(r.forecast, d)}>{money(r.forecast.forecastUsd, d)}</span> : '—';
@@ -145,11 +147,12 @@ export function Financials() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [by, setBy] = useState<FinancialGroup>('repo');
+  const [tag, setTag] = useState<TagKey>('team');
   const [read, setRead] = useState<{ path: string; view: FinancialsView } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const custom = picked === 'custom';
   const ready = !custom || (from !== '' && to !== '');
-  const query: FinancialsQuery = { ...(picked ? { range: picked } : {}), ...(custom ? { from, to } : {}), by };
+  const query: FinancialsQuery = { ...(picked ? { range: picked } : {}), ...(custom ? { from, to } : {}), by, ...(by === 'tag' ? { tag } : {}) };
   const path = financialsPath(query);
   useEffect(() => {
     if (!ready) return;
@@ -169,6 +172,7 @@ export function Financials() {
         <Input type="date" data-slot="financials-to" aria-label="To" value={to} onChange={(e) => setTo(e.target.value)} className="h-8 w-36" />
       </>}
       <Choices label="Group by" options={GROUPS} value={by} name={(g) => GROUP_NAMES[g]} onChoose={setBy} />
+      {by === 'tag' && <Choices label="Tag key" options={TAG_KEYS} value={tag} name={(k) => TAG_NAMES[k]} onChoose={setTag} />}
     </div>
   );
   const exports = (
@@ -182,14 +186,14 @@ export function Financials() {
     <div className="space-y-3">
       <Panel title="Financials" icon={Landmark} action={exports} toolbar={toolbar} sticky bodyClassName="space-y-3 p-3 text-sm">
         <p className="text-xs text-muted-foreground">
-          What your jobs&apos; agents spent, from the token ledger, at list price: an estimate, not a bill. Pick a row to see its jobs.
+          What your jobs&apos; agents spent, from the token ledger. The equivalent cost is at list price: an estimate, not a bill. The billed cost is the part on accounts billed by tokens. Pick a row to see its jobs.
         </p>
         {error && <p className="text-xs text-bad">{error}</p>}
         {!ready ? <Empty>Pick the first and the last day.</Empty> : !view || !t ? <Empty>Loading…</Empty> : (
           <>
             <div className="grid gap-1">
               <div className="text-xs text-muted-foreground">{dateOf(view.range.from)} to {lastDay(view.range.to)}, against {dateOf(view.range.previous.from)} to {lastDay(view.range.previous.to)}</div>
-              <div data-slot="financials-total"><span className="text-base font-medium">{cost(t, d)}</span> estimated · {tokenCount(t.tokens)} tokens · {tokenLine(t)}</div>
+              <div data-slot="financials-total"><span className="text-base font-medium">{cost(t, d)}</span> equivalent{t.cost ? <> · <span data-slot="financials-billed">{money(t.cost.billedUsd, d)}</span> billed</> : null} · {tokenCount(t.tokens)} tokens · {tokenLine(t)}</div>
               <div className="flex flex-wrap gap-x-4 text-xs">
                 <span data-slot="financials-change">{changeText(t.change)} against {money(t.previousCostUsd, d)} in the period before</span>
                 <span data-slot="financials-forecast" title={forecastTitle(t.forecast, d)} className="underline decoration-dotted">Forecast: {money(t.forecast.forecastUsd, d)} by {lastDay(view.range.to)}</span>

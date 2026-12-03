@@ -9,7 +9,8 @@ export const FINANCIAL_DEFAULT_RANGES = ['day', 'week', 'month'] as const;
 export const FORECAST_METHODS = ['run_rate', 'trailing_average'] as const;
 export type ForecastMethod = (typeof FORECAST_METHODS)[number];
 /** The columns of the rows the Financials view can show, in their order. */
-export const FINANCIAL_COLUMNS = ['jobs', 'tokens', 'costUsd', 'share', 'change', 'forecast', 'cacheReadRatio'] as const;
+/** `costUsd`: the list-price equivalent; `billedUsd` (part 5): the part billed by tokens (issue #3021). */
+export const FINANCIAL_COLUMNS = ['jobs', 'tokens', 'costUsd', 'billedUsd', 'share', 'change', 'forecast', 'cacheReadRatio'] as const;
 export type FinancialColumn = (typeof FINANCIAL_COLUMNS)[number];
 
 /** The bounds of each number. */

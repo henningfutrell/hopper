@@ -145,6 +145,13 @@ describe('the financials model', () => {
     expect(spreadTitle(UNIT)).toBe('3 merged pull requests: mean $1.00, median $0.80, worst decile $2.50 (the 90th percentile), 1.2M tokens on average.');
   });
 
+  it('names a tag key and a project in the query, and sorts by the billed cost (part 5)', async () => {
+    const { financialsPath, sortRows } = (await import(MODEL)) as Model;
+    expect(financialsPath({ by: 'tag', tag: 'team', project: 'garden' })).toBe('/api/usage/financials?by=tag&tag=team&project=garden');
+    const billed = (key: string, costUsd: number, billedUsd: number) => { const r = row(key, costUsd); return { ...r, cost: { ...r.cost, billedUsd } }; };
+    expect(sortRows([billed('a', 3, 0), billed('b', 1, 1)], 'billedUsd', 'desc').map((r) => r.key)).toEqual(['b', 'a']);
+  });
+
   it('stacks the chart by the group when the token ledger can split by it, else by model', async () => {
     const { chartSplit } = (await import(MODEL)) as Model;
     expect(['repo', 'model', 'account', 'machine', 'tier', 'kind', 'day', 'job'].map(chartSplit)).toEqual(['repo', 'model', 'account', 'machine', 'model', 'model', 'model', 'model']);
@@ -213,6 +220,17 @@ describe('the Financials view', () => {
     await type(document.querySelector<HTMLInputElement>('[data-slot="financials-from"]')!, '2026-11-01');
     await type(document.querySelector<HTMLInputElement>('[data-slot="financials-to"]')!, '2026-11-30');
     expect(financialsCalls().at(-1)).toBe('/api/usage/financials?range=custom&from=2026-11-01&to=2026-11-30&by=model');
+  });
+
+  it('a tag group reads the tag key picked (part 5)', async () => {
+    await render(VIEW_MODULE, 'Financials');
+    await click(button(/^Tag$/));
+    expect(financialsCalls().at(-1)).toBe('/api/usage/financials?by=tag&tag=team');
+    await click(button(/^Cost center$/));
+    expect(financialsCalls().at(-1)).toBe('/api/usage/financials?by=tag&tag=cost_center');
+    await click(button(/^Project$/));
+    expect(financialsCalls().at(-1)).toBe('/api/usage/financials?by=project');
+    expect(texts('financials-billed')).toEqual(['$0.00']);
   });
 
   it('a column header sorts the rows, and the filter keeps the rows whose key holds its text', async () => {

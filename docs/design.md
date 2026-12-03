@@ -22067,8 +22067,8 @@ answer count both turns in one session).
 
 Owner request: a page that answers who and what spends money, on which models, and whether it is worth it. Part 1 is the
 read, over the token ledger as it is ("The token ledger"); part 2 is the view; part 3 the month budgets and the budget
-view; part 4 the financials settings. The user and project groups, the price book
-and the billed cost come after the attribution issue (#3021).
+view; part 4 the financials settings; part 5 the groups by attribution and the billed cost, after the attribution issue
+(#3021).
 
 - **What it reads.** The user's token ledger only (`job_token_use`): no new table, migration, setting or event. A user
   store holds one user's jobs, so a person reads only their own rows, in the API as in the CLI. Every cost is the ledger's
@@ -22139,6 +22139,17 @@ and the billed cost come after the attribution issue (#3021).
   daemon answered; a drill down and an export name the same query. The month budgets' forecast stays a run rate. The idle
   seat threshold, the currency, the summary schedule and who may see per-user figures wait for the parts they belong to
   (subscription value, the price book, the scheduled summary, the user groups).
+- **Groups by attribution and the billed cost** (part 5). The financials read each job's attribution as the token ledger
+  does ("Usage attribution": `jobAttribution` under the current settings, so a project saved later also groups earlier
+  spend), and group by `user` (the hopper user who owns the job), `project`, `tag` (the values of one tag key, `tag=`,
+  needed with it), `provider` (the model's, as its price names it), `harness` (the job's executor) and `billing_mode` (the
+  account's). Work attribution names none of is `(unattributed)`, a row of its own, so the rows of each group still sum to
+  the total. `project=` filters to one project's work, as `repo=` does, also in the unit cost. Each total, row and drilled
+  job carries the ledger's `cost` (`equivalentUsd`, `billedUsd`): the CSV has both as columns, and the view shows
+  **Equivalent cost** and **Billed cost** apart (the settings column `billedUsd`; a stored `columns` list without it keeps
+  hiding it, as the person chose). The view's days chart splits by these groups too, but a tag, which needs its key.
+  "Per user" is still the user's own store: a user reads only their own jobs, so `by=user` has one row unless jobs move
+  between users, and who may see other users' figures waits for a cross-user read.
 
 ## Usage events (issue #3019, 2026-12-02)
 
