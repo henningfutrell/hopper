@@ -22230,8 +22230,8 @@ per-user figures.
   it, after the month's and the repository's caps. As attribution reads the current settings, a project saved later counts
   the month's earlier spend too. The budget view lists each project with spend this month against the cap (`project`, the
   key its name), with its forecast; the Budgets panel says "Project <name>". Settings → Token budget, `POST
-  /ui/api/token-budget` and `hopper usage budget set --project-month-tokens|--project-month-cost`. A usage alert on a project
-  cap is left for later.
+  /ui/api/token-budget` and `hopper usage budget set --project-month-tokens|--project-month-cost`. Part 14: the budget alert
+  rule looks at a project cap too ("Usage alerts", part 10).
 - **Work units** (part 11, `src/domain/financials-units.ts`, the financials settings' `workUnits`). The issue's optional
   "work units the admin names", taken from job outcomes. A unit is a `name`, an `outcome` and `kinds`: `pull_request_merged`
   (`job.pull_request_merged`, once a pull request, its jobs the ones that recorded its merge), `job_finished` (`job.finished`,
@@ -38833,7 +38833,10 @@ the month hold counts it. It notifies at the rule's shares before the month hold
 a lower one, as for a day. A repository rule looks only at its repository's month. The checkpoint reads the token ledger
 from the month's start only while a month cap is on or a month alert of the job's subjects is open; else it reads the
 day's, as before, and leaves the month's bases alone. A month cap turned off clears its open alert at the next checkpoint
-(`under`).
+(`under`). Issue #3022 part 14: also the month budget of the checkpointed job's project (`projectMonthTokens`,
+`projectMonthCostUsd`, subject `project:<name>`), its usage attribution's as the project hold reads it (`projectOfJobs`): a
+named project, else its repository; work no project names has none. Only a rule of every job looks at it, since a project can
+span repositories. The checkpoint reads the job's attribution only while a project cap is on or a project alert is open.
 
 **Part 11: the runaway rule's `hold` action** (2026-12-02, `runawayHolds`, `alertHeldOf`). A runaway rule's `action` may
 be `hold`: when its alert is raised, the job runs on, and new work in the runaway job's repository does not start — every
