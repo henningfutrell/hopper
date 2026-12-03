@@ -172,7 +172,7 @@ describe('the usage events', () => {
     const herdr = createFakeHerdrClient({ session: 'jh-test', turns: [WORKING], repositories: [tree()], checkpoint: capture(TWO) });
     const a = await boot(herdr);
     const token = await a.login();
-    // The events are from 2026-10-21: 60 days keep them until 2026-12-20, past the settings' 90 days not.
+    // The events are from 2026-10-21: a 60-day retention keeps them until 2026-12-20; the settings' 90 days are longer.
     expect((await a.ui('/ui/api/routing-policy/org', { rules: [{ name: 'short', layer: 'org', guard: { usageRetentionDays: 60 } }] }, { token })).status).toBe(200);
     const job = await a.pull({}, item);
     await a.waitForStatus(job.id, 'running');

@@ -11,6 +11,7 @@ import { glob } from './glob.ts';
 import type { ModelChoice } from './model-routing.ts';
 import { spendCapsOf, spendCapWhy, type PeriodCaps, type SpendCap } from './routing-budgets.ts';
 import { STAGE_KNOBS, stageKnobs, type StageKnobs } from './routing-stage.ts';
+import { MAX_USAGE_EVENT_RETENTION_DAYS } from './usage-events.ts';
 import { SHADOW_SAMPLE_DEFAULT, STRATEGIES, STRATEGY_NAMES, shadowSampled, type EarlierChoice, type ModelSide, type StrategyName, type StrategyPoint, type StrategyState } from './routing-strategies.ts';
 
 export const POLICY_LAYERS = ['org', 'project', 'user', 'job'] as const;
@@ -36,7 +37,16 @@ export interface Guardrails extends PeriodCaps {
   maxEffort?: Record<string, Effort>;
   /** A job's caps; 0 or absent: none from this rule. The day and month caps (part 5, `PeriodCaps`) count the user's jobs, or a project rule's repositories'. */
   jobTokens?: number; jobCostUsd?: number;
+  /** Off: the rogue prompt rules of the usage alerts (issue #3023) do not look at the job's model calls (part 8). */
+  promptRules?: boolean;
+  /** Off: no content check may read the text of the job's prompts (part 8). The content checks themselves are opt-in, issue #3023. */
+  contentChecks?: boolean;
+  /** The most days the job's usage events are kept (part 8); the lower of it and the usage event settings' retention holds. */
+  usageRetentionDays?: number;
 }
+
+/** What the usage checks may do with a job's model calls (part 8), as its decision keeps it. */
+export interface UsageGuard { promptRules: boolean; contentChecks: boolean; retentionDays?: number }
 
 /** Pick. The most specific layer wins, field by field. */
 export interface Preferences {
@@ -90,7 +100,9 @@ export interface EffectiveGuard {
   executors?: string[]; models: ModelAllow[]; frontier: boolean; fastMode?: FastMode; maxEffort: Record<string, Effort>; jobTokens: number; jobCostUsd: number;
   /** Every day and month cap of every layer (part 5): each holds, so a lower layer only narrows. */
   spend: SpendCap[];
-  from: Partial<Record<'executors' | 'frontier' | 'fastMode' | 'maxEffort' | 'jobTokens' | 'jobCostUsd', string>>;
+  /** Part 8: the usage guardrails; `usageRetentionDays` 0 is none from the policy. */
+  promptRules: boolean; contentChecks: boolean; usageRetentionDays: number;
+  from: Partial<Record<'executors' | 'frontier' | 'fastMode' | 'maxEffort' | 'jobTokens' | 'jobCostUsd' | 'promptRules' | 'contentChecks' | 'usageRetentionDays', string>>;
 }
 export interface EffectivePolicy {
   guard: EffectiveGuard; prefer: Preferences; preferFrom: Partial<Record<keyof Preferences, string>>;
@@ -134,6 +146,10 @@ function narrow(g: EffectiveGuard, by: Guardrails, layer: PolicyLayer, rule: str
   const t = lowest(g.jobTokens, by.jobTokens), c = lowest(g.jobCostUsd, by.jobCostUsd);
   if (t !== g.jobTokens) { g.jobTokens = t; g.from.jobTokens = at; }
   if (c !== g.jobCostUsd) { g.jobCostUsd = c; g.from.jobCostUsd = at; }
+  if (by.promptRules === false && g.promptRules) { g.promptRules = false; g.from.promptRules = at; }
+  if (by.contentChecks === false && g.contentChecks) { g.contentChecks = false; g.from.contentChecks = at; }
+  const r = lowest(g.usageRetentionDays, by.usageRetentionDays);
+  if (r !== g.usageRetentionDays) { g.usageRetentionDays = r; g.from.usageRetentionDays = at; }
   if (layer !== 'job') g.spend.push(...spendCapsOf(by, layer, rule, repo));
 }
 
@@ -145,7 +161,7 @@ function narrow(g: EffectiveGuard, by: Guardrails, layer: PolicyLayer, rule: str
  */
 export function effectivePolicy(o: { org?: RoutingPolicyRecord; user?: RoutingPolicyRecord; userId: string; work: PolicyWork; now: Date }): EffectivePolicy {
   const org = o.org ?? EMPTY_POLICY, user = o.user ?? EMPTY_POLICY;
-  const guard: EffectiveGuard = { models: [], frontier: true, maxEffort: {}, jobTokens: 0, jobCostUsd: 0, spend: [], from: {} };
+  const guard: EffectiveGuard = { models: [], frontier: true, maxEffort: {}, jobTokens: 0, jobCostUsd: 0, spend: [], promptRules: true, contentChecks: true, usageRetentionDays: 0, from: {} };
   const prefer: Preferences = {}, preferFrom: EffectivePolicy['preferFrom'] = {}, fired: FiredRule[] = [];
   const rules = [...org.rules.filter((r) => r.layer === 'org'), ...org.rules.filter((r) => r.layer === 'project'), ...user.rules.filter((r) => r.layer === 'user')];
   const overrides = org.overrides.filter((x) => overrideApplies(x, o.userId, o.work, o.now));
@@ -205,7 +221,13 @@ export interface PolicyDecision {
   };
   /** A sampled shadow run: the model another strategy would have started the job on, within the guardrails, and whether it is the one that ran. */
   shadow?: { strategy: StrategyName; model: string; side?: ModelSide; same: boolean; refused?: true; why: string };
+  /** The usage guardrails that held at intake (part 8). Absent: none set, so every usage check may run and the settings' retention holds. */
+  usage?: UsageGuard;
 }
+
+/** What the usage checks may do with a job's model calls, from its decision (part 8); with none, all of it. */
+export const usageGuardOf = (d: Pick<PolicyDecision, 'usage'> | undefined): UsageGuard =>
+  ({ promptRules: d?.usage?.promptRules ?? true, contentChecks: d?.usage?.contentChecks ?? true, ...(d?.usage?.retentionDays ? { retentionDays: d.usage.retentionDays } : {}) });
 export type PolicyOutcome = { ok: true; decision: PolicyDecision } | { ok: false; refused: string; fired: FiredRule[] };
 
 /** What a job would start with before the policy: its executor, its model, its model choice (from model routing) and model routing's two models. */
@@ -298,6 +320,12 @@ export function policyChoice(p: EffectivePolicy, ask: PolicyAsk): PolicyOutcome 
     decision.speed = { value, applied: false, why: `${value === prefer.speed ? `Preference ${preferFrom.speed}` : `Guardrail ${g.from.fastMode} serves fast mode at standard speed`}; ${NOT_AT_START}.` };
   }
   if (g.spend.length > 0) { decision.spend = g.spend; why.push(...g.spend.map(spendCapWhy)); }
+  if (!g.promptRules || !g.contentChecks || g.usageRetentionDays > 0) {
+    decision.usage = { promptRules: g.promptRules, contentChecks: g.contentChecks, ...(g.usageRetentionDays > 0 ? { retentionDays: g.usageRetentionDays } : {}) };
+    if (!g.promptRules) why.push(`Guardrail ${g.from.promptRules}: the rogue prompt rules are off for this job.`);
+    if (!g.contentChecks) why.push(`Guardrail ${g.from.contentChecks}: no content check may read this job's prompts.`);
+    if (g.usageRetentionDays > 0) why.push(`Guardrail ${g.from.usageRetentionDays} keeps this job's usage events at most ${g.usageRetentionDays} days.`);
+  }
   if (g.jobTokens > 0 || g.jobCostUsd > 0) why.push(`Guardrail caps the job at ${[g.jobTokens > 0 ? `${g.jobTokens} tokens (${g.from.jobTokens})` : '', g.jobCostUsd > 0 ? `$${g.jobCostUsd} (${g.from.jobCostUsd})` : ''].filter(Boolean).join(' and ')}.`);
   return { ok: true, decision };
 }
@@ -324,6 +352,7 @@ const caps = { jobTokens: tokens, jobCostUsd: usd, dayTokens: tokens, dayCostUsd
 export const GUARDRAILS = z.strictObject({
   executors: z.array(text).max(50).optional(), models: z.array(model).max(100).optional(), frontier: z.boolean().optional(),
   fastMode: z.enum(FAST_MODES).optional(), maxEffort: z.record(model, z.enum(EFFORTS)).optional(), ...caps,
+  promptRules: z.boolean().optional(), contentChecks: z.boolean().optional(), usageRetentionDays: z.number().int().min(1).max(MAX_USAGE_EVENT_RETENTION_DAYS).optional(),
 });
 export const PREFERENCES = z.strictObject({ frontier: model.optional(), efficient: model.optional(), models: z.array(model).max(100).optional(), effort: z.enum(EFFORTS).optional(), speed: z.enum(SPEEDS).optional(),
   strategy: z.enum(STRATEGY_NAMES).optional(), shadow: z.strictObject({ strategy: z.enum(STRATEGY_NAMES), sample: z.number().min(0).max(1).optional() }).optional(), stage: STAGE_KNOBS.optional() });

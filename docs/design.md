@@ -22624,7 +22624,8 @@ executor, model, effort and speed that a job starts with, within a policy, and r
 - **Guardrails** (deny or cap): `executors` (the executor instances a job may start on), `models` (globs; `*` alone also
   allows the agent's own default), `frontier` (off: a job on the frontier model runs on the efficient one), `fastMode`
   (`standard`: a fast ask is served at standard speed; `block`: refused), `maxEffort` per model glob, and the job caps
-  `jobTokens` and `jobCostUsd`. In each layer the first matching rule with guardrails narrows what the layers above left:
+  `jobTokens` and `jobCostUsd` (and, from part 8, the usage guardrails: "Usage guardrails" below). In each layer the first
+  matching rule with guardrails narrows what the layers above left:
   the executors are intersected, every layer's model list must allow the model, `frontier` off stays off, the stricter
   fast mode and the lower effort and caps win. So a lower layer can only narrow.
 - **Policy overrides**: an admin's widening of the org layer for one user or one repository, with a `reason` and an
@@ -22814,6 +22815,32 @@ events issue) is on: there the hopper holds the request, as Switchyard's host do
 - **Per-turn choices.** The range's `job.turn_routed` events of the range's jobs, counted by side and by signal. A ledger
   row is per session, not per turn, so a turn has no cost of its own here.
 - The query's `repo` and `model` filters hold for it too. Read only; counts and metadata only.
+
+### Usage guardrails (part 8 of the issue)
+
+- **Three more guardrails** (`Guardrails` in `src/domain/routing-policy.ts`), each in every layer, the job's own rule
+  through the API too:
+  - `promptRules: false` — the **rogue prompt rules** of the usage alerts (issue #3023, part 7) do not look at the job's
+    model calls. At each checkpoint the prompt rules read no call of such a job, so they raise nothing for it and an open
+    alert of it clears (`src/engine/usage-alerts.ts`).
+  - `contentChecks: false` — no content check may read the text of the job's prompts. The content checks of the usage
+    alerts are a later, opt-in part of issue #3023; each reads this guardrail of the job (`usageGuardOf`) before it reads
+    a prompt.
+  - `usageRetentionDays` (1 to 3650) — the job's usage events are kept at most that many days. The lower of it and the
+    usage event settings' retention holds (`retentionDays`, part 3 of issue #3019).
+- **Only narrow.** Off stays off from the layer that turned it off down; the lowest retention of every layer wins. An admin's
+  **policy override** widens the org layer for one user or one repository (for example `promptRules: true` while a
+  runaway is looked into), as it widens every other guardrail.
+- **The decision keeps them** (`decision.usage`: `promptRules`, `contentChecks`, `retentionDays`), with a line each in
+  `why`, only when one of them is set. With none, every usage check may run and the settings' retention holds:
+  `usageGuardOf` answers that for a job with no decision.
+- **Retention per job.** At each checkpoint a job's events older than its own retention are not kept, and each event it
+  keeps gets the time after which it goes (`prune_after`, tenant migration 118). The prune at each checkpoint, and at a
+  change of the settings, removes the events past the settings' retention and those past their `prune_after`. The column
+  is added only: the build before writes its columns by name, and never reads it. An event keeps the retention its job
+  had at intake; a later, shorter rule does not shorten it.
+- **Left for later parts**: per-turn choices for interactive pane jobs through the optional pass-through proxy, when that
+  proxy exists, and a `stage` shadow run per turn; a job rule in the dry run.
 
 ## Stack resources (issue #947, 2026-10-12)
 

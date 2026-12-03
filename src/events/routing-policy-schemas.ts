@@ -25,6 +25,8 @@ export const policyDecision = strict({
     // part 4: a strategy that chooses at each turn
     turn: strict({ applied: z.boolean(), why: z.string() }).optional(), stage: stage.optional() }).optional(),
   shadow: strict({ strategy: z.enum(STRATEGY_NAMES), model: z.string(), side: side.optional(), same: z.boolean(), refused: z.literal(true).optional(), why: z.string() }).optional(),
+  // part 8: the usage guardrails that held at intake
+  usage: strict({ promptRules: z.boolean(), contentChecks: z.boolean(), retentionDays: z.number().int().optional() }).optional(),
 });
 
 const rule = strict({

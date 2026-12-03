@@ -570,6 +570,27 @@
                 "why"
               ],
               "additionalProperties": false
+            },
+            "usage": {
+              "type": "object",
+              "properties": {
+                "promptRules": {
+                  "type": "boolean"
+                },
+                "contentChecks": {
+                  "type": "boolean"
+                },
+                "retentionDays": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "promptRules",
+                "contentChecks"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [
