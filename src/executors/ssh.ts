@@ -37,11 +37,12 @@ export interface SshAuth {
   /** The pinned host keys, one line per ssh target (written by pinHostKeys). */
   knownHostsFile: string;
   /**
-   * An acting person ssh certificate for the login user `principal` (issue #3149 part 5, ssh-certificate.ts), asked at
-   * each connection: offered before every other key, and the connection is shared only with calls of the same one.
+   * The certificates for the login user `principal`, in the order ssh offers them, asked at each connection: a person's
+   * OpenPubkey ssh certificate (issue #3149 part 9, opkssh-certificate.ts), then the acting person ssh certificate (part 5,
+   * ssh-certificate.ts). Offered before every other key, and the connection is shared only with calls of the same ones.
    * Absent, or it gives none: the keys above only.
    */
-  certificate?: (principal: string) => SshCertificate | undefined;
+  certificates?: (principal: string) => SshCertificate[];
 }
 
 /** Reaching a target over ssh. */
@@ -142,22 +143,22 @@ function connection(t: SshTransport): { options: string[]; d: Destination } {
   if (!TARGET.test(t.target)) throw new Error(`bad ssh target: ${JSON.stringify(t.target)}`);
   const auth = t.auth();
   const d = resolveDestination(t.bin ?? 'ssh', t.target);
-  const cert = auth.certificate?.(d.user);
-  const keys = [...(cert ? [cert.identityFile] : []), ...(auth.identityFile ? [auth.identityFile]
+  const certs = auth.certificates?.(d.user) ?? [];
+  const keys = [...certs.map((c) => c.identityFile), ...(auth.identityFile ? [auth.identityFile]
     : [...(auth.ownKey ? [auth.ownKey] : []), ...d.identityFiles.filter((f) => f !== auth.ownKey && existsSync(f))])];
   if (keys.length === 0) {
     throw new Error(`no ssh key on this machine to reach ${t.target}: create one with ssh-keygen, then add its public key to ${t.target}'s ~/.ssh/authorized_keys (ssh-copy-id ${t.target})`);
   }
-  // A connection authenticated with one certificate is shared only with calls of the same one: a person's call never
+  // A connection authenticated with certificates is shared only with calls of the same ones: a person's call never
   // rides a connection a job or another person opened.
-  const control = t.controlDir ? controlPath(t.controlDir, d, cert?.tag) : undefined;
+  const control = t.controlDir ? controlPath(t.controlDir, d, certs.length ? certs.map((c) => c.tag).join('\0') : undefined) : undefined;
   const shared = control ? ['-o', 'ControlMaster=auto', '-o', `ControlPath=${control}`, '-o', 'ControlPersist=60'] : [];
   return {
     d,
     options: [
       '-F', '/dev/null', ...HARDENED_SSH_OPTIONS.flatMap((o) => ['-o', o]),
       ...keys.flatMap((k) => ['-i', plainPath('ssh key', k)]),
-      ...(cert ? ['-o', `CertificateFile=${plainPath('ssh certificate', cert.certificateFile)}`] : []),
+      ...certs.flatMap((c) => ['-o', `CertificateFile=${plainPath('ssh certificate', c.certificateFile)}`]),
       '-o', `UserKnownHostsFile=${plainPath('known_hosts', auth.knownHostsFile)}`, '-o', `HostKeyAlias=${t.target}`,
       ...shared,
     ],

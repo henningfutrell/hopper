@@ -23,6 +23,7 @@ import rateLimit from '@fastify/rate-limit';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { accountIdentity } from '../../auth/local-accounts.ts';
+import type { OpksshToken } from '../../auth/opkssh.ts';
 import { relyingParty, type Passkeys } from '../../auth/passkeys.ts';
 import { isSuperAdmin, LOCAL_IDENTITY, NO_SIGN_IN_IDENTITY, SignInRefused, type SignIn } from '../../auth/index.ts';
 import type { Clock, Connection, InstanceStore } from '../../domain/ports.ts';
@@ -102,6 +103,8 @@ export function registerSignInRoutes(parent: FastifyInstance, o: {
   connect: (userId: string, connection: Connection) => Promise<void> | undefined;
   /** Keeps a person's refresh token of an OIDC realm with its token exchange on, sealed in the user's vault (issue #3149 part 7). */
   keepIdpRefresh: (userId: string, realm: string, person: string, refreshToken: string) => void;
+  /** Keeps a person's PK token of an OIDC realm with OpenPubkey ssh on, with its key, sealed in the user's vault (issue #3149 part 9). */
+  keepOpkssh: (userId: string, realm: string, person: string, token: OpksshToken) => void;
   /** A user's name by id (a login code names its user by id). */
   userName: (id: string) => string;
   /** Whether a session is the hopper's admin's (issue #240). */
@@ -126,11 +129,12 @@ function routes(app: FastifyInstance, o: Parameters<typeof registerSignInRoutes>
   const { signIn, sessions } = o;
 
   /** A session for `who`, as its user, answered as JSON: the UI stores the token. A GitHub sign-in's connection becomes the user's. */
-  const started = async (reply: FastifyReply, who: Identity, role: UiRole, connection?: Connection, extra: Record<string, unknown> = {}, refreshToken?: string) => {
+  const started = async (reply: FastifyReply, who: Identity, role: UiRole, connection?: Connection, extra: Record<string, unknown> = {}, kept: { refreshToken?: string; opkssh?: OpksshToken } = {}) => {
     const user = await o.userFor(who);
     if (connection) await o.connect(user.id, connection);
     const s = sessions.create({ role, identity: who, userId: user.id });
-    if (refreshToken) o.keepIdpRefresh(user.id, who.realm, actingOf(s).person, refreshToken);
+    if (kept.refreshToken) o.keepIdpRefresh(user.id, who.realm, actingOf(s).person, kept.refreshToken);
+    if (kept.opkssh) o.keepOpkssh(user.id, who.realm, actingOf(s).person, kept.opkssh);
     const shown = sessionUser(s, user.name, isSuperAdmin(signIn.config(), who), o.instanceAdmin(s));
     console.warn(`hopper: UI session started: ${who.realm} ${shown.identity} as user ${user.id}, role ${role}`);
     return reply.header('cache-control', 'no-store').send({ ...extra, token: s.token, expiresAt: s.expiresAt, user: shown });
@@ -268,7 +272,7 @@ function routes(app: FastifyInstance, o: Parameters<typeof registerSignInRoutes>
     const { ticket, binding } = parseWith(completeBody, req.body);
     const r = signIn.complete(ticket, binding);
     if (!r) return o.refuse(req, reply, 'unknown, used or expired sign-in, or another browser began it');
-    return started(reply, r.who, r.role, r.connection, {}, r.refreshToken);
+    return started(reply, r.who, r.role, r.connection, {}, r);
   });
 
   app.get('/ui/auth/:name/metadata', async (req, reply) => {

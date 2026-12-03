@@ -1,0 +1,1 @@
+- A sign-in through your company's identity provider can now open ssh machines that check that sign-in themselves with OpenPubkey ssh: turn on "OpenPubkey ssh" for the realm in Settings → Sign-in.

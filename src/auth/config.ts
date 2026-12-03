@@ -67,6 +67,12 @@ export interface OidcRealmConfig extends RealmBase {
    * call it exchanges it at the issuer (RFC 8693) for a token for `audience`, which a machine that trusts the issuer checks.
    */
   tokenExchange?: { audience: string; requestedTokenType: string };
+  /**
+   * Opt-in (issue #3149 part 9, design.md "The acting person on a machine"): OpenPubkey ssh. At sign-in the hopper makes a
+   * key for the person and sends its hash as the nonce, so the ID token names the key; it keeps that PK token, sealed in
+   * the user's vault, and a person's ssh call offers the certificate that carries it, which a machine's opkssh checks.
+   */
+  opkssh?: boolean;
   roles: RoleRules;
 }
 /** The token type a realm's token exchange asks for unless it names another (RFC 8693 3). */
@@ -205,6 +211,7 @@ const oidc = z.strictObject({
   tokenExchange: z.strictObject({
     audience: z.string().min(1), requestedTokenType: z.string().regex(/^urn:ietf:params:oauth:token-type:[a-z0-9_-]+$/, 'must be a token type URN').default(EXCHANGE_TOKEN_TYPE),
   }).optional(),
+  opkssh: z.boolean().optional(),
   roles,
 });
 const github = z.strictObject({ ...base, type: z.literal('github'), roles });
