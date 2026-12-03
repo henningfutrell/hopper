@@ -54,7 +54,8 @@
         "calls",
         "retries",
         "repeats",
-        "noPush"
+        "noPush",
+        "cacheWrites"
       ]
     },
     "windowMinutes": {

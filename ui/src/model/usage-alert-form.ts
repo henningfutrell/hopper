@@ -10,7 +10,7 @@ type Kind = UsageAlertRule['kind'];
 export const FORM_CHOICES = {
   kinds: ['budget', 'runaway', 'spike', 'drift', 'prompt', 'reconcile', 'content'],
   severities: ['info', 'warning', 'critical'],
-  runawayMetrics: ['tokens', 'costUsd', 'calls', 'retries', 'repeats', 'noPush'],
+  runawayMetrics: ['tokens', 'costUsd', 'calls', 'retries', 'repeats', 'noPush', 'cacheWrites'],
   actions: ['notify', 'park', 'hold'],
   spikeMetrics: ['tokens', 'costUsd'],
   driftChecks: ['policy', 'unpriced', 'served'],
