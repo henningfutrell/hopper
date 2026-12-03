@@ -56,5 +56,27 @@ describe('the financials settings (issue #3022 part 4)', () => {
     expect((await a.ui('/ui/api/financials-settings', { other: 1 }, { token })).status).toBe(400);
     expect((await a.ui('/ui/api/financials-settings', {}, { token })).status).toBe(400);
     expect((await a.ui('/ui/api/financials-settings', { decimals: 1 })).status).toBe(403);
+    // Part 9: a code that is not a known currency, or a rate not above 0.
+    expect((await a.ui('/ui/api/financials-settings', { currency: { code: 'QQQ' } }, { token })).status).toBe(400);
+    expect((await a.ui('/ui/api/financials-settings', { currency: { perUsd: 0 } }, { token })).status).toBe(400);
+  });
+
+  it('keeps the currency (part 9): the view reads it, and the API still answers US dollars', async () => {
+    const a = await boot();
+    const token = await a.login();
+    const shed = await a.pull({}, { repo: 'octo/shed', number: 1, title: 'Paint the shed' });
+    const now = Date.now();
+    a.user().store.tokenLedger.put(shed.id, 's1', { models: [use(1000, 2000)], last: new Date(now - 1000).toISOString() }, { readAt: new Date(now).toISOString() });
+    const before = (await a.api<FinancialsView>('GET', '/api/usage/financials')).body;
+    const r = await a.ui<FinancialsSettings>('/ui/api/financials-settings', { currency: { code: 'EUR', perUsd: 0.5 } }, { token });
+    expect(r.status).toBe(200);
+    expect(r.body.currency).toEqual({ code: 'EUR', perUsd: 0.5 });
+    expect((await a.ui<FinancialsSettings>('/ui/api/financials-settings', { currency: { perUsd: 0.92 } }, { token })).body.currency).toEqual({ code: 'EUR', perUsd: 0.92 });
+    expect((await a.events('types=financials.settings_changed')).map((e) => (e.data as { to: FinancialsSettings }).to.currency))
+      .toEqual([{ code: 'EUR', perUsd: 0.5 }, { code: 'EUR', perUsd: 0.92 }]);
+    const v = (await a.api<FinancialsView>('GET', '/api/usage/financials')).body;
+    expect(v.settings.currency).toEqual({ code: 'EUR', perUsd: 0.92 });
+    expect(before.total.costUsd).toBeGreaterThan(0);
+    expect(v.total.costUsd).toBe(before.total.costUsd);
   });
 });

@@ -1,7 +1,7 @@
 // The financials settings (issue #3022 part 4), in Settings, an admin's: the range the Financials view opens on, its
 // forecast method, when a job counts as oversized, when a drop of the cache read ratio counts as a cache shift, the columns
 // of the rows and the decimals of money; part 6, when a subscription seat is idle or heavy; part 7, when a rise of the
-// reasoning share is a reasoning shift. Saved to the daemon (POST /ui/api/financials-settings) and read at each read of the
+// reasoning share is a reasoning shift; part 9, the currency of money and its rate. Saved to the daemon (POST /ui/api/financials-settings) and read at each read of the
 // financials, without a restart.
 import { Landmark } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -35,7 +35,7 @@ function Form({ view, onSaved }: { view: FinancialsSettings; onSaved: (v: Financ
     }
     setBusy(false);
   };
-  const number = (key: 'trailingDays' | 'decimals' | 'oversizedMaxTokens' | 'cacheDropPercent' | 'cacheMinPercent' | 'cacheMinTokens' | 'idleSeatPercent' | 'heavySeatPercent' | 'reasoningRiseFactor' | 'reasoningMinPercent' | 'reasoningMinTokens', label: string, unit: string) => (
+  const number = (key: 'currencyCode' | 'currencyRate' | 'trailingDays' | 'decimals' | 'oversizedMaxTokens' | 'cacheDropPercent' | 'cacheMinPercent' | 'cacheMinTokens' | 'idleSeatPercent' | 'heavySeatPercent' | 'reasoningRiseFactor' | 'reasoningMinPercent' | 'reasoningMinTokens', label: string, unit: string) => (
     <label className="flex flex-wrap items-center gap-2">
       <span className="min-w-56">{label}</span>
       <Input className="h-8 w-32" inputMode="decimal" aria-label={label} disabled={busy} value={draft[key]} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })} />
@@ -71,6 +71,12 @@ function Form({ view, onSaved }: { view: FinancialsSettings; onSaved: (v: Financ
       {number('trailingDays', 'Trailing days', 'days, 1 to 90')}
       {ticks('Columns', COLUMNS.map((c) => ({ value: c.col, name: c.label })), draft.columns, (columns) => setDraft({ ...draft, columns }))}
       {number('decimals', 'Decimals of money', '0 to 4')}
+      <p className="text-xs text-muted-foreground">
+        The currency the view shows money in, and how many of it one US dollar is. You set the rate: the hopper does not fetch one. The API, the
+        exports and the CLI still answer US dollars.
+      </p>
+      {number('currencyCode', 'Currency', 'a three-letter code, such as EUR')}
+      {number('currencyRate', 'Currency rate', 'of it to one US dollar')}
       <p className="text-xs text-muted-foreground">
         An oversized job ran on the strong tier, its work is of a size you tick, and it used at most the tokens you name (0: any number).
       </p>

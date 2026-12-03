@@ -5,6 +5,7 @@
 // Part 5: `--by` user, project, tag (with `--tag <key>`), provider, harness or billing_mode, and `--project`.
 // Part 6: `--idle-seat-value` and `--heavy-seat-value`, the seat thresholds of the subscription value.
 // Part 7: `--reasoning-rise-factor`, `--reasoning-min-share` and `--reasoning-min-tokens`, the reasoning shift thresholds.
+// Part 9: `--currency` and `--currency-rate`, the currency the view shows money in and how many of it one US dollar is.
 import { parseArgs } from 'node:util';
 import { usage, type Call } from './cli-operator-call.ts';
 
@@ -18,18 +19,20 @@ export const FINANCIALS_USAGE = `  hopper usage financials [--range day|week|mon
                                                      and reasoning share per model;
                                                      --key lists one row's jobs; --csv prints the rows as CSV; estimated cost
   hopper usage financials settings                   the financials settings: default range, forecast method, thresholds,
-                                                     columns, decimals, seat and reasoning shift thresholds
+                                                     columns, decimals, seat and reasoning shift thresholds, currency
   hopper usage financials settings set [--default-range day|week|month] [--forecast run_rate|trailing_average]
                           [--trailing-days <n>] [--columns <col,…>] [--decimals <n>] [--oversized-sizes small,large]
                           [--oversized-max-tokens <n>] [--cache-drop-share <0..1>] [--cache-min-ratio <0..1>]
                           [--cache-min-tokens <n>] [--idle-seat-value <n>] [--heavy-seat-value <n>]
                           [--reasoning-rise-factor <n>] [--reasoning-min-share <0..1>] [--reasoning-min-tokens <n>]
-                                                     change the ones named (admin)`;
+                          [--currency <code>] [--currency-rate <n>]
+                                                     change the ones named (admin); the currency and its rate per
+                                                     US dollar are the view's: the API and the CSV answer US dollars`;
 
 const LINE = 'usage financials [--range day|week|month|custom] [--from <date> --to <date>] [--by <group>] [--tag <key>] [--repo <owner/repo>] [--model <model>] [--project <name>] [--key <row>] [--csv]';
 
-const SETTINGS_LINE = 'usage financials settings [set [--default-range day|week|month] [--forecast run_rate|trailing_average] [--trailing-days <n>] [--columns <col,…>] [--decimals <n>] [--oversized-sizes small,large] [--oversized-max-tokens <n>] [--cache-drop-share <0..1>] [--cache-min-ratio <0..1>] [--cache-min-tokens <n>] [--idle-seat-value <n>] [--heavy-seat-value <n>] [--reasoning-rise-factor <n>] [--reasoning-min-share <0..1>] [--reasoning-min-tokens <n>]]';
-const SETTING_OPTIONS = ['default-range', 'forecast', 'trailing-days', 'columns', 'decimals', 'oversized-sizes', 'oversized-max-tokens', 'cache-drop-share', 'cache-min-ratio', 'cache-min-tokens', 'idle-seat-value', 'heavy-seat-value', 'reasoning-rise-factor', 'reasoning-min-share', 'reasoning-min-tokens'] as const;
+const SETTINGS_LINE = 'usage financials settings [set [--default-range day|week|month] [--forecast run_rate|trailing_average] [--trailing-days <n>] [--columns <col,…>] [--decimals <n>] [--oversized-sizes small,large] [--oversized-max-tokens <n>] [--cache-drop-share <0..1>] [--cache-min-ratio <0..1>] [--cache-min-tokens <n>] [--idle-seat-value <n>] [--heavy-seat-value <n>] [--reasoning-rise-factor <n>] [--reasoning-min-share <0..1>] [--reasoning-min-tokens <n>] [--currency <code>] [--currency-rate <n>]]';
+const SETTING_OPTIONS = ['default-range', 'forecast', 'trailing-days', 'columns', 'decimals', 'oversized-sizes', 'oversized-max-tokens', 'cache-drop-share', 'cache-min-ratio', 'cache-min-tokens', 'idle-seat-value', 'heavy-seat-value', 'reasoning-rise-factor', 'reasoning-min-share', 'reasoning-min-tokens', 'currency', 'currency-rate'] as const;
 
 /** `usage financials settings [set …]`: the body names only the options given; the daemon checks their bounds. */
 function settingsCall(args: string[]): Call {
@@ -58,6 +61,7 @@ function settingsCall(args: string[]): Call {
     cacheShift: defined({ dropShare: num(v['cache-drop-share']), minRatio: num(v['cache-min-ratio']), minTokens: num(v['cache-min-tokens']) }),
     seats: defined({ idleValue: num(v['idle-seat-value']), heavyValue: num(v['heavy-seat-value']) }),
     reasoningShift: defined({ riseFactor: num(v['reasoning-rise-factor']), minShare: num(v['reasoning-min-share']), minTokens: num(v['reasoning-min-tokens']) }),
+    currency: defined({ code: v.currency, perUsd: num(v['currency-rate']) }),
   });
   if (!body) throw usage(SETTINGS_LINE);
   return { role: 'admin', path: '/ui/api/financials-settings', body: async () => body };

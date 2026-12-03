@@ -2,7 +2,7 @@
 // model's price, the shadow runs against what ran, and the per-turn choices (a `stage` shadow run's apart, part 9). From GET /api/usage/financials `routing`.
 import { Route } from 'lucide-react';
 import { Empty, Panel } from '@/components/panel';
-import { decimalsOf, money as moneyAt, percent } from '@/model/financials';
+import { moneyOf, money as moneyAt, percent } from '@/model/financials';
 import { jobHref } from '@/model/job';
 import type { FinancialsView } from '@/model/wire';
 
@@ -19,7 +19,7 @@ function Turns({ slot, label, t }: { slot: string; label: string; t: FinancialsV
 }
 
 export function RoutingSavingsPanel({ view }: { view: FinancialsView }) {
-  const r = view.routing, d = decimalsOf(view);
+  const r = view.routing, d = moneyOf(view);
   const money = (usd: number) => moneyAt(usd, d);
   return (
     <Panel title="Routing savings" icon={Route} count={r.jobs || undefined} bodyClassName="grid gap-2 p-3 text-xs">
