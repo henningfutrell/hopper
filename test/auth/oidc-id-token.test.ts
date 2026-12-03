@@ -26,7 +26,7 @@ function realmOf(t: TestIssuer): RedirectRealm {
 async function signIn(realm: RedirectRealm, flowId = 'flow-1') {
   const { url, secrets } = await realm.start(flowId);
   const atIssuer = await fetch(url, { redirect: 'manual' });
-  return realm.finish({ url: new URL(atIssuer.headers.get('location')!) }, secrets);
+  return (await realm.finish({ url: new URL(atIssuer.headers.get('location')!) }, secrets)).who;
 }
 
 /** Moves the clock (Date only) on by `seconds`. */

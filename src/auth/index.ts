@@ -48,7 +48,7 @@ import { createGatewayRealm } from './gateway.ts';
 import { createLdapRealm } from './ldap.ts';
 import { createLocalAccountsRealm, type LocalAccounts } from './local-accounts.ts';
 import { createOidcRealm } from './oidc.ts';
-import type { FlowSecrets, FormRealm, GatewayRealm, RealmCallback, RedirectRealm } from './realm.ts';
+import type { ExchangedToken, FlowSecrets, FormRealm, GatewayRealm, RealmCallback, RedirectRealm } from './realm.ts';
 import { roleIn } from './role-of.ts';
 import { decideGateway } from './gateway-decide.ts';
 import { roleCheckOf, type RoleCheck } from './role-check.ts';
@@ -131,8 +131,10 @@ export interface SignIn {
   /** The identity provider URL to send the browser to. Throws SignInRefused. */
   begin(name: string, binding: string): Promise<string>;
   callback(name: string, cb: RealmCallback): Promise<CallbackOutcome>;
-  /** The identity and role behind a ticket, once, for the browser holding the binding; a GitHub sign-in's connection with them. */
-  complete(ticket: string, binding: string): { who: Identity; role: UiRole; connection?: Connection } | undefined;
+  /** The identity and role behind a ticket, once, for the browser holding the binding; a GitHub sign-in's connection, an OIDC realm's refresh token for its token exchange (issue #3149 part 7). */
+  complete(ticket: string, binding: string): { who: Identity; role: UiRole; connection?: Connection; refreshToken?: string } | undefined;
+  /** Realm `realm`'s token exchange with a person's refresh token (issue #3149 part 7); undefined: the realm is gone, off or has none. Throws the issuer's refusal. */
+  exchange(realm: string, refreshToken: string): Promise<ExchangedToken | undefined>;
   /**
    * The role the sign-in config grants this identity now; null: none, or its realm is gone or off. undefined: a
    * gateway realm's role provider decides it and has not been asked for it since the hopper started (issue #2986):
@@ -153,7 +155,7 @@ export class SignInRefused extends Error {
 }
 
 interface Flow { realm: string; binding: string; secrets: FlowSecrets; expires: number }
-interface Ticket { who: Identity; role: UiRole; binding: string; expires: number; connection?: Connection }
+interface Ticket { who: Identity; role: UiRole; binding: string; expires: number; connection?: Connection; refreshToken?: string }
 
 const hash = (s: string): Buffer => createHash('sha256').update(s, 'utf8').digest();
 const random = (): string => randomBytes(32).toString('hex');
@@ -389,16 +391,16 @@ export function createSignIn(o: {
       const flow = id === undefined ? undefined : flows.get(id);
       if (!flow || flow.realm !== name) return { ok: false, status: 400, error: 'unknown or expired sign-in; start again' };
       flows.delete(id!);
-      let who: Identity;
+      let who: Identity, refreshToken: string | undefined;
       try {
-        who = await r.finish(cb, flow.secrets);
+        ({ who, refreshToken } = await r.finish(cb, flow.secrets));
       } catch (e) {
         return { ok: false, status: 502, error: `${r.label} sign-in failed: ${(e as Error).message}` };
       }
       const role = roleOf(who) ?? null;
       if (role === null) return { ok: false, status: 403, error: 'signed in, but the sign-in config grants this account no role', who };
       const ticket = random();
-      tickets.set(ticket, { who, role, binding: flow.binding, expires: now() + TICKET_MS });
+      tickets.set(ticket, { who, role, binding: flow.binding, expires: now() + TICKET_MS, ...(refreshToken ? { refreshToken } : {}) });
       return { ok: true, ticket, who, role };
     },
     complete(ticket, binding) {
@@ -406,7 +408,8 @@ export function createSignIn(o: {
       const t = tickets.get(ticket);
       if (!t || !BINDING.test(binding) || !timingSafeEqual(hash(binding), Buffer.from(t.binding, 'hex'))) return undefined;
       tickets.delete(ticket);
-      return { who: t.who, role: t.role, ...(t.connection ? { connection: t.connection } : {}) };
+      return { who: t.who, role: t.role, ...(t.connection ? { connection: t.connection } : {}), ...(t.refreshToken ? { refreshToken: t.refreshToken } : {}) };
     },
+    exchange: async (realm, refreshToken) => redirect().get(realm)?.exchange?.(refreshToken),
   };
 }

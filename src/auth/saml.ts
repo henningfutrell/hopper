@@ -29,7 +29,7 @@ export function createSamlRealm(c: SamlRealmConfig, acsUrl: string, entityId: st
       const who: Identity = { realm: c.name, subject: profile.nameID, username: stringOf(attr(profile, c.attributes.username)) ?? profile.nameID, groups: stringList(attr(profile, c.attributes.groups)) };
       const email = stringOf(attr(profile, c.attributes.email)) ?? stringOf(profile.email) ?? stringOf(profile.mail);
       const name = stringOf(attr(profile, c.attributes.name));
-      return { ...who, ...(email ? { email } : {}), ...(name ? { name } : {}) };
+      return { who: { ...who, ...(email ? { email } : {}), ...(name ? { name } : {}) } };
     },
     metadata: () => saml.generateServiceProviderMetadata(null, null),
   };

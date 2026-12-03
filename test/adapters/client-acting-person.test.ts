@@ -17,7 +17,11 @@ import { startClient, type Client } from '../../src/client/server.ts';
 import { mintToken } from '../../src/client/signature.ts';
 import { clientHerdr, clientRunningRelease, clientTurn, type ClientTransport } from '../../src/executors/client.ts';
 import { actingPersonKeyRoutes } from '../../src/http/acting-person-keys.ts';
+import { createIdpTokens } from '../../src/auth/idp-tokens.ts';
+import { createOidcRealm } from '../../src/auth/oidc.ts';
+import { readIssuerKeys, type TrustedIssuer } from '../../src/client/idp-token.ts';
 import { testInstallDir } from '../support/client.ts';
+import { startTestIssuer } from '../support/oidc-issuer.ts';
 import { waitFor } from '../support/wait.ts';
 
 const HERDR = fileURLToPath(new URL('../herdr/fake-herdr-bin.mjs', import.meta.url));
@@ -40,7 +44,7 @@ function signerOf(): ActingPersonSigner {
   });
 }
 
-async function rig(o: { mode: Exclude<ActingPersonMode, 'off'>; allow?: string; machineKey?: string; signer?: ActingPersonSigner | false }): Promise<Rig> {
+async function rig(o: { mode: Exclude<ActingPersonMode, 'off'>; allow?: string; machineKey?: string; signer?: ActingPersonSigner | false; issuers?: TrustedIssuer[]; actingIdp?: () => Promise<string | undefined> }): Promise<Rig> {
   const signer = o.signer === false ? undefined : o.signer ?? signerOf();
   const app = Fastify();
   actingPersonKeyRoutes(app, { jwks: signer ? () => signer.jwks() : async () => ({ keys: [] }) });
@@ -56,13 +60,14 @@ async function rig(o: { mode: Exclude<ActingPersonMode, 'off'>; allow?: string; 
   const lines: string[] = [];
   const client: Client = startClient({
     token: () => TOKEN, herdrBin: HERDR, session: 'hopper', installDir: testInstallDir(), backoffMs: [20], dial, log: (l) => lines.push(l),
-    actingPerson: createActingPersonGate({ mode: o.mode, allow: parseAllowRules(o.allow), machineKey: MACHINE_KEY, readKeys: readHopperKeys(url), log: (l) => lines.push(l) }),
+    actingPerson: createActingPersonGate({ mode: o.mode, allow: parseAllowRules(o.allow), machineKey: MACHINE_KEY, readKeys: readHopperKeys(url), log: (l) => lines.push(l), ...(o.issuers ? { issuers: o.issuers, readIssuerKeys } : {}) }),
     actingPersonSetting: { mode: o.mode, rules: parseAllowRules(o.allow).length },
   });
   await waitFor(() => link, { timeoutMs: 5000, what: 'the client to dial in' });
   const transport: ClientTransport = {
     machine: 'studio', link: () => link, token: () => TOKEN,
     ...(signer ? { acting: () => signer.token(o.machineKey ?? MACHINE_KEY, { user: 'ada', name: 'Ada', email: 'ada@corp.example' }) } : {}),
+    ...(o.actingIdp ? { actingIdp: o.actingIdp } : {}),
   };
   return {
     transport, lines, app,
@@ -119,6 +124,36 @@ describe('the acting person on a client target', () => {
     await expect(actingOnMachine({ person: 'eve@evil.example', via: 'api' }, () => clientHerdr(t, ['pane', 'list'], 5000))).rejects.toThrow('eve@evil.example is not allowed on this machine');
     // The job's own call names no actor: the user rule lets it run.
     expect((await clientHerdr(t, ['pane', 'list'], 5000)).code).toBe(0);
+  });
+
+  it('trusted issuers: a person\'s call carries their identity provider\'s token, exchanged by the hopper, and runs; without one it is refused (issue #3149 part 7)', async () => {
+    const idp = await startTestIssuer('hopper');
+    try {
+      const realm = createOidcRealm({
+        name: 'corp', label: 'Corp SSO', type: 'oidc', enabled: true, issuer: idp.issuer, clientId: 'hopper', scopes: ['openid', 'email'],
+        claims: { email: 'email', username: 'preferred_username', name: 'name', groups: 'groups' }, trustUnverifiedEmail: false, roles: {},
+        tokenExchange: { audience: 'hopper-machines', requestedTokenType: 'urn:ietf:params:oauth:token-type:access_token' },
+      }, 'http://localhost:1/ui/auth/corp/callback');
+      const { url, secrets } = await realm.start('flow-1');
+      const back = await fetch(url, { redirect: 'manual' });
+      const { refreshToken } = await realm.finish({ url: new URL(back.headers.get('location')!) }, secrets);
+      const kept = new Map<string, string>();
+      const tokens = createIdpTokens({
+        secrets: { open: (n) => kept.get(n), keep: (n, v) => { kept.set(n, v); return { ok: true }; }, drop: (n) => kept.delete(n) },
+        exchange: (_r, rt) => realm.exchange!(rt), clock: { now: () => new Date() }, logger: { warn: () => undefined },
+      });
+      tokens.keep('corp', 'ada@example.com', refreshToken!);
+      r = await rig({ mode: 'required', allow: 'sub:ada, actor:*@example.com', issuers: [{ issuer: idp.issuer, audience: 'hopper-machines' }], actingIdp: () => tokens.token() });
+      const t = r.transport;
+      expect((await actingOnMachine({ person: 'ada@example.com', via: 'ui', realm: 'corp' }, () => clientHerdr(t, ['pane', 'list'], 5000))).code).toBe(0);
+      expect(r.lines.some((l) => l.startsWith('hopper-client: acting person ada@example.com via ui') && l.includes(`identity provider ${idp.issuer}`))).toBe(true);
+      // Another person of the realm signed in before the token exchange was on: no refresh token is kept, so no token goes.
+      await expect(actingOnMachine({ person: 'bob@example.com', via: 'ui', realm: 'corp' }, () => clientHerdr(t, ['pane', 'list'], 5000))).rejects.toThrow('bob@example.com acts with no identity provider token');
+      // The job's own call names no actor, and needs none.
+      expect((await clientHerdr(t, ['pane', 'list'], 5000)).code).toBe(0);
+    } finally {
+      await idp.stop();
+    }
   });
 
   it('log: a call with no token still runs, and the machine says it would refuse it', async () => {

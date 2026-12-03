@@ -7,9 +7,12 @@
 // valid token is the machine's own setting, never the hopper's (`HOPPER_CLIENT_ACTING_PERSON`): off (the default), log, or
 // required. A call a person makes through the hopper — a terminal read or input (part 2) — also names that person as
 // the token's actor (`act`, RFC 8693 4.1): `sub` stays the user the machine belongs to; `act` also names the sign-in
-// realm the person signed in through and their groups there (part 3). node:crypto only: the client is installed as plain files, with no node_modules (signature.ts).
+// realm the person signed in through and their groups there (part 3). A machine that trusts identity providers of its own
+// (part 6, idp-token.ts) also needs, for a call that names an actor, a token one of them signed for that person.
+// node:crypto only: the client is installed as plain files, with no node_modules (signature.ts).
 // Imports nothing of hopper: it is one of the client's files.
 import { createPublicKey, verify, type KeyObject } from 'node:crypto';
+import { IDP_TOKEN_FIELD, checkIdpToken, claimedIssuer, createIssuerKeys, idpName, namesActor, type IdpJwk, type TrustedIssuer } from './idp-token.ts';
 
 /** The body field of a `/herdr` or `/turn` call that holds the acting person token. */
 export const ACTING_PERSON_FIELD = 'actingPerson';
@@ -39,15 +42,21 @@ export const ACTING_PERSON_MODES: readonly ActingPersonMode[] = ['off', 'log', '
  * The machine's acting person setting as its client says it in `/release` (part 4): its mode and how many allow rules it
  * has, never the rules themselves. The hopper shows it on the Machines page; it changes nothing on the hopper.
  */
-export interface ActingPersonSetting { mode: ActingPersonMode; rules: number }
+export interface ActingPersonSetting {
+  mode: ActingPersonMode;
+  rules: number;
+  /** How many identity providers it trusts (part 6); absent from a client older than part 6, or none. */
+  issuers?: number;
+}
 /** The most allow rules a client's setting may say; a larger count is no setting. */
 const MAX_RULES_SAID = 10_000;
+const count = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= MAX_RULES_SAID;
 /** A client's `/release` field read as its setting: a known mode and a whole count; anything else (a client older than part 4) is none. */
 export function actingPersonSettingOf(v: unknown): ActingPersonSetting | undefined {
-  const { mode, rules } = (v ?? {}) as { mode?: unknown; rules?: unknown };
+  const { mode, rules, issuers } = (v ?? {}) as { mode?: unknown; rules?: unknown; issuers?: unknown };
   if (typeof mode !== 'string' || !(ACTING_PERSON_MODES as readonly string[]).includes(mode)) return undefined;
-  if (typeof rules !== 'number' || !Number.isInteger(rules) || rules < 0 || rules > MAX_RULES_SAID) return undefined;
-  return { mode: mode as ActingPersonMode, rules };
+  if (!count(rules)) return undefined;
+  return { mode: mode as ActingPersonMode, rules, ...(count(issuers) && issuers > 0 ? { issuers } : {}) };
 }
 
 /** A JWK's public half, as a JWK set carries it. */
@@ -174,6 +183,10 @@ export interface ActingPersonGateOptions {
   machineKey: string;
   /** Reads the hopper's JWK set (its `/.well-known/jwks.json`); rejects when it cannot. */
   readKeys: () => Promise<PublicJwk[]>;
+  /** The identity providers the machine trusts (part 6): a call that names an actor also needs one's token for that person. */
+  issuers?: readonly TrustedIssuer[];
+  /** Reads an issuer's keys (`readIssuerKeys`); rejects when it cannot. */
+  readIssuerKeys?: (issuer: string) => Promise<IdpJwk[]>;
   log: (line: string) => void;
   now?: () => number;
 }
@@ -209,24 +222,47 @@ export function createActingPersonGate(o: ActingPersonGateOptions): (path: strin
     once(`refused\n${path}\n${why}`, `hopper-client: ${o.mode === 'required' ? 'refused' : 'would refuse'} ${path}: ${why}`, o.mode === 'required');
     return o.mode === 'required' ? `refused: ${why}` : undefined;
   };
+  const issuers = o.issuers ?? [];
+  const issuerKeys = createIssuerKeys(o.readIssuerKeys ?? (async () => { throw new Error('no reader of an issuer\'s keys'); }), now, o.log);
+  /** The trusted issuer whose token names the actor, or the refusal. */
+  const viaIdp = async (actor: string, idpToken: unknown): Promise<{ issuer: string } | { why: string }> => {
+    if (idpToken === undefined) return { why: `${actor} acts with no identity provider token: this machine trusts ${issuers.length} issuer${issuers.length === 1 ? '' : 's'} (HOPPER_CLIENT_ACTING_PERSON_ISSUERS)` };
+    const claimed = claimedIssuer(idpToken);
+    if (claimed !== undefined && issuers.some((i) => i.issuer === claimed)) await issuerKeys.fresh(claimed);
+    let c = checkIdpToken(idpToken, issuers, issuerKeys.of, now());
+    if (!c.ok && c.unknownKey) { await issuerKeys.again(c.unknownKey); c = checkIdpToken(idpToken, issuers, issuerKeys.of, now()); }
+    if (!c.ok) return { why: c.why };
+    if (!namesActor(c.idp, actor)) return { why: `the identity provider token names ${idpName(c.idp)}, not the actor ${actor}` };
+    return { issuer: c.idp.iss };
+  };
   return async (path, body) => {
     if (!ACTING_PERSON_PATHS.includes(path)) return undefined;
-    let token: unknown;
-    try { token = (JSON.parse(body) as Record<string, unknown> | null)?.[ACTING_PERSON_FIELD]; } catch { token = undefined; }
+    let token: unknown, idpToken: unknown;
+    try {
+      const fields = JSON.parse(body) as Record<string, unknown> | null;
+      token = fields?.[ACTING_PERSON_FIELD];
+      idpToken = fields?.[IDP_TOKEN_FIELD];
+    } catch { token = undefined; }
     if (token === undefined) return refuse(path, `no acting person token: this machine ${o.mode === 'required' ? 'requires' : 'asks for'} one (HOPPER_CLIENT_ACTING_PERSON=${o.mode})`);
     if (now() - readAt >= KEYS_FOR_MS) await read();
     let c = checkActingPersonToken(token, keys, audience, now());
     if (!c.ok && c.unknownKey) { await read(); c = checkActingPersonToken(token, keys, audience, now()); }
     if (!c.ok) return refuse(path, c.why);
     const p = c.person;
+    let idp = '';
+    if (p.act && issuers.length) {
+      const v = await viaIdp(p.act.sub, idpToken);
+      if ('why' in v) return refuse(path, v.why);
+      idp = `, identity provider ${v.issuer}`;
+    }
     if (!allowed(o.allow, p)) {
       const { act: _act, ...asUser } = p;
       const userOk = allowed(o.allow, asUser);
       return refuse(path, `${userOk && p.act ? p.act.sub : p.email ?? p.sub} is not allowed on this machine (HOPPER_CLIENT_ACTING_PERSON_ALLOW)`);
     }
     const user = `${p.sub}${p.email ? ` <${p.email}>` : ''}${p.name ? ` (${p.name})` : ''}`;
-    const who = p.act ? `${p.act.sub}${p.act.via ? ` via ${p.act.via}` : ''}${p.act.realm ? `, realm ${p.act.realm}` : ''}, for ${user}` : user;
-    once(`acted\n${path}\n${p.iss}\n${p.sub}\n${p.act?.sub ?? ''}\n${p.act?.via ?? ''}\n${p.act?.realm ?? ''}`, `hopper-client: acting person ${who} on ${path}, issuer ${p.iss}${p.jti ? `, token ${p.jti}` : ''}`, path === '/turn');
+    const who = p.act ? `${p.act.sub}${p.act.via ? ` via ${p.act.via}` : ''}${p.act.realm ? `, realm ${p.act.realm}` : ''}${idp}, for ${user}` : user;
+    once(`acted\n${path}\n${p.iss}\n${p.sub}\n${p.act?.sub ?? ''}\n${p.act?.via ?? ''}\n${p.act?.realm ?? ''}\n${idp}`, `hopper-client: acting person ${who} on ${path}, issuer ${p.iss}${p.jti ? `, token ${p.jti}` : ''}`, path === '/turn');
     return undefined;
   };
 }

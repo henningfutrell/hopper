@@ -14,6 +14,8 @@
 //   HOPPER_CLIENT_ACTING_PERSON_ALLOW  comma-separated allow rules: email:<address>, email:*@<domain>, sub:<user id> (the user);
 //                                      actor:<person>, actor:*@<domain>, group:<name> (the person who attached a terminal);
 //                                      realm:<name> (the sign-in realm that person signed in through)
+//   HOPPER_CLIENT_ACTING_PERSON_ISSUERS  comma-separated identity providers it trusts, each <issuer URL> <audience> (idp-token.ts,
+//                          issue #3149 part 6): a call that names an actor also needs one's token for that person
 //   HOPPER_CLIENT_MAX_ISOLATION_MS  cut off from the hopper this long, it stops the jobs the hopper last named there
 //                          (issue #752, isolation.ts; default 30 min, 0: never)
 //   on Windows, the client starts its herdr session's server itself, its panes in Git Bash (herdr-session.ts, issue #2802)
@@ -37,11 +39,13 @@ import { startClient, type Client, type ClientOptions } from './server.ts';
 import { askHopper, HELPER_FILE, startVault } from './vault.ts';
 import { createWindowsLinkCheck } from './windows-link.ts';
 import { createActingPersonGate, modeOf, parseAllowRules, readHopperKeys, type ActingPersonMode, type AllowRule } from './acting-person.ts';
+import { parseTrustedIssuers, readIssuerKeys, type TrustedIssuer } from './idp-token.ts';
 
 /** The machine's acting person settings (issue #3149): HOPPER_CLIENT_ACTING_PERSON and HOPPER_CLIENT_ACTING_PERSON_ALLOW. */
-export interface ActingPersonSettings { mode: ActingPersonMode; allow: AllowRule[] }
-export const actingPersonSettings = (env: NodeJS.ProcessEnv): ActingPersonSettings =>
-  ({ mode: modeOf(env.HOPPER_CLIENT_ACTING_PERSON), allow: parseAllowRules(env.HOPPER_CLIENT_ACTING_PERSON_ALLOW) });
+export interface ActingPersonSettings { mode: ActingPersonMode; allow: AllowRule[]; issuers?: TrustedIssuer[] }
+export const actingPersonSettings = (env: NodeJS.ProcessEnv): ActingPersonSettings => ({
+  mode: modeOf(env.HOPPER_CLIENT_ACTING_PERSON), allow: parseAllowRules(env.HOPPER_CLIENT_ACTING_PERSON_ALLOW), issuers: parseTrustedIssuers(env.HOPPER_CLIENT_ACTING_PERSON_ISSUERS),
+});
 
 /** A machine's name as the hopper takes it: letters, digits, `_` and `-`. */
 export const machineName = (name: string): string => name.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^[-_]+|-+$/g, '') || 'machine';
@@ -58,15 +62,15 @@ export function startLinkedClient(o: { dir: string; actingPerson?: ActingPersonS
   const { dir, actingPerson: who, ...rest } = o;
   // The acting person (issue #3149): the machine's own setting, never the hopper's.
   const gate = who && who.mode !== 'off'
-    ? { actingPerson: createActingPersonGate({ mode: who.mode, allow: who.allow, machineKey: link.key, readKeys: readHopperKeys(link.url), log: o.log ?? (() => undefined) }) } : {};
-  if (who && who.mode !== 'off') o.log?.(`hopper-client: acting person ${who.mode}${who.allow.length ? `, ${who.allow.length} allow rule(s)` : ', every person the hopper signs for'}`);
+    ? { actingPerson: createActingPersonGate({ mode: who.mode, allow: who.allow, machineKey: link.key, readKeys: readHopperKeys(link.url), issuers: who.issuers ?? [], readIssuerKeys, log: o.log ?? (() => undefined) }) } : {};
+  if (who && who.mode !== 'off') o.log?.(`hopper-client: acting person ${who.mode}${who.allow.length ? `, ${who.allow.length} allow rule(s)` : ', every person the hopper signs for'}${who.issuers?.length ? `, identity providers ${who.issuers.map((i) => i.issuer).join(' ')}` : ''}`);
   const vault = startVault({ dir, installDir: o.installDir, ask: askHopper({ url: link.url, user: link.user, key: link.key, token: () => token }), ...(o.log ? { log: o.log } : {}) });
   vault.catch((e: unknown) => o.log?.(`hopper-client: the vault's socket could not be served: ${(e as Error).message}`));
   let open: Door | undefined;
   const door = startDoor({ url: link.url, ...(o.log ? { log: o.log } : {}) }).then((d) => { open = d; return d; });
   door.catch((e: unknown) => o.log?.(`hopper-client: the client door could not be opened: ${(e as Error).message}`));
   const client = startClient({
-    ...rest, ...gate, actingPersonSetting: { mode: who?.mode ?? 'off', rules: who?.allow.length ?? 0 }, vaultHelper: join(dir, HELPER_FILE), door: () => open?.url, token: () => token, isolationFile: join(dir, ISOLATION_FILE),
+    ...rest, ...gate, actingPersonSetting: { mode: who?.mode ?? 'off', rules: who?.allow.length ?? 0, ...(who?.issuers?.length ? { issuers: who.issuers.length } : {}) }, vaultHelper: join(dir, HELPER_FILE), door: () => open?.url, token: () => token, isolationFile: join(dir, ISOLATION_FILE),
     dial: dialIn({ url: link.url, user: link.user, key: link.key, token: () => token }),
     windowsLink: createWindowsLinkCheck({ url: link.url }),
   });
