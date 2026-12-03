@@ -404,6 +404,109 @@
                   "windowMinutes"
                 ],
                 "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "prompt"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "on": {
+                    "type": "boolean"
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": [
+                      "info",
+                      "warning",
+                      "critical"
+                    ]
+                  },
+                  "scope": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "all"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "repo"
+                          },
+                          "repo": {
+                            "type": "string",
+                            "pattern": "^[^/\\s]+\\/[^/\\s]+$"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "repo"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "cooldownMinutes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10080
+                  },
+                  "dailyCap": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "check": {
+                    "type": "string",
+                    "enum": [
+                      "bloat",
+                      "growth"
+                    ]
+                  },
+                  "windowMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "limit": {
+                    "type": "number",
+                    "exclusiveMinimum": 1
+                  },
+                  "minimum": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "on",
+                  "severity",
+                  "scope",
+                  "cooldownMinutes",
+                  "dailyCap",
+                  "check",
+                  "windowMinutes",
+                  "limit",
+                  "minimum"
+                ],
+                "additionalProperties": false
               }
             ]
           }
@@ -814,6 +917,109 @@
                   "dailyCap",
                   "check",
                   "windowMinutes"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "prompt"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "on": {
+                    "type": "boolean"
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": [
+                      "info",
+                      "warning",
+                      "critical"
+                    ]
+                  },
+                  "scope": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "all"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "repo"
+                          },
+                          "repo": {
+                            "type": "string",
+                            "pattern": "^[^/\\s]+\\/[^/\\s]+$"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "repo"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "cooldownMinutes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10080
+                  },
+                  "dailyCap": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "check": {
+                    "type": "string",
+                    "enum": [
+                      "bloat",
+                      "growth"
+                    ]
+                  },
+                  "windowMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "limit": {
+                    "type": "number",
+                    "exclusiveMinimum": 1
+                  },
+                  "minimum": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "on",
+                  "severity",
+                  "scope",
+                  "cooldownMinutes",
+                  "dailyCap",
+                  "check",
+                  "windowMinutes",
+                  "limit",
+                  "minimum"
                 ],
                 "additionalProperties": false
               }

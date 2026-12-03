@@ -23,10 +23,10 @@ export function driftRuleProblem(r: DriftAlertRule): string | undefined {
 /** What the rule reads of a model call. */
 export type DriftCall = Pick<UsageEvent, 'model' | 'requestedModel' | 'at' | 'readAt'>;
 
-const timeOf = (c: DriftCall): number => Date.parse(c.at ?? c.readAt);
+const timeOf = (c: Pick<DriftCall, 'at' | 'readAt'>): number => Date.parse(c.at ?? c.readAt);
 
 /** The calls of the `minutes` that end at the last of them. */
-export function windowCallsOf<T extends DriftCall>(calls: readonly T[], minutes: number): T[] {
+export function windowCallsOf<T extends Pick<DriftCall, 'at' | 'readAt'>>(calls: readonly T[], minutes: number): T[] {
   const times = calls.map(timeOf).filter((t) => Number.isFinite(t));
   if (times.length === 0) return [];
   const to = Math.max(...times), from = to - minutes * 60_000;

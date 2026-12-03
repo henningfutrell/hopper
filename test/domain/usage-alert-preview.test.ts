@@ -98,4 +98,10 @@ describe('notPreviewed (issue #3023, part 5)', () => {
     expect(notPreviewed(drift)).toMatchObject({ rule: 'drift-policy', kind: 'drift', previewed: false, raised: 0, alerts: [] });
     expect(notPreviewed(drift).why).toBe('A drift rule is not previewed yet: it reads the routing policy and the price book as they are now, not as they were on the days before.');
   });
+
+  it('says why a rogue prompt rule is not previewed (part 7)', () => {
+    const prompt = DEFAULT_USAGE_ALERTS.rules.find((r) => r.kind === 'prompt')!;
+    expect(notPreviewed(prompt)).toMatchObject({ rule: 'prompt-bloat', kind: 'prompt', previewed: false, raised: 0, alerts: [] });
+    expect(notPreviewed(prompt).why).toBe('A rogue prompt rule is not previewed yet: the replay reads only the tokens and the cost of each call, not its input, output and cache tokens.');
+  });
 });

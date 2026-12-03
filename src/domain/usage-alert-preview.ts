@@ -4,7 +4,8 @@
 // alert state of its own, in memory: nothing is kept, raised or sent. A spike rule is replayed at each whole minute, as
 // the spike pass runs; a runaway rule at each model call of a job, as when each call comes in on its own; a budget rule is
 // not replayed (its caps and a job's budget start are read at checkpoints, which the events do not hold), nor yet a drift rule
-// (it reads the routing policy and the price book as they are now). A rule turned
+// (it reads the routing policy and the price book as they are now), nor yet a rogue prompt rule (the replay reads only
+// each call's tokens and cost). A rule turned
 // off is replayed as if it were on. Counts only, never the text of a prompt. Pure.
 import { runawayCrossings, RUNAWAY_WINDOW_CALLS, type RunawayAlertRule, type WindowUse } from './usage-alert-runaway.ts';
 import { spikeCrossings, type SpikeAlertRule, type SpikeTotals } from './usage-alert-spike.ts';
@@ -72,6 +73,7 @@ function replayer(rule: UsageAlertRule) {
 export function notPreviewed(rule: UsageAlertRule): RulePreview {
   const why = rule.kind === 'drift'
     ? 'A drift rule is not previewed yet: it reads the routing policy and the price book as they are now, not as they were on the days before.'
+    : rule.kind === 'prompt' ? 'A rogue prompt rule is not previewed yet: the replay reads only the tokens and the cost of each call, not its input, output and cache tokens.'
     : 'A budget rule is not previewed: its caps and each job\'s budget start are read at checkpoints, and the usage events do not hold them.';
   return { rule: rule.id, kind: rule.kind, previewed: false, why, raised: 0, alerts: [] };
 }
