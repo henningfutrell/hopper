@@ -1,0 +1,1 @@
+- The Financials tab now shows each account's day budget next to the other budgets, with what the account's jobs spent today.
