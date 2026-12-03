@@ -78,7 +78,7 @@ export function UsageAlertRules() {
           <p className="text-xs text-muted-foreground">
             Each rule raises a usage alert when its condition holds, once per cause, and clears it when the numbers go back under. Kinds: budget (shares of
             the token budget, before the pause or hold fires), runaway (one job&apos;s use in a short window; action notify, park or hold), and spike (the use in a
-            window against the median of the same window on the days before). Each rule has on, severity (info, warning or critical), scope (all, or repo
+            window against the median of the same window on the days before; with per job, one job&apos;s use a minute against the usual minute of the repository&apos;s jobs). Each rule has on, severity (info, warning or critical), scope (all, or repo
             with repo), cooldownMinutes and dailyCap. An empty list turns every alert off. Needs you lists the open alerts; the Financials view and the job
             view list them with Acknowledge and Snooze.
           </p>

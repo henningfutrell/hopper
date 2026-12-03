@@ -78,6 +78,7 @@ export function ruleLine(r: UsageAlertRule): string {
   const scope = r.kind === 'reconcile' ? 'every usage-based account' : r.scope.kind === 'repo' ? `repository ${r.scope.repo}` : 'every job';
   const what = r.kind === 'budget' ? `at ${r.thresholds.join(', ')}% of each token budget`
     : r.kind === 'runaway' ? `${amount(r.metric, r.limit)} in ${r.windowMinutes} min of one job · ${r.action}`
+      : r.kind === 'spike' && r.per === 'job' ? `${r.multiple}× the median minute of the repository's jobs over ${r.baselineDays} days, ${amount(r.metric, r.minimum)} a minute at least, in ${r.windowMinutes} min of one job`
       : r.kind === 'spike' ? `${r.multiple}× the median of the same ${r.windowMinutes} min over ${r.baselineDays} days, ${amount(r.metric, r.minimum)} at least`
         : r.kind === 'drift' ? `${DRIFT[r.check]}, in ${r.windowMinutes} min of one job`
           : r.kind === 'reconcile' ? `the token ledger ${r.direction === 'above' ? 'over' : 'over or under'} the Analytics API's daily report by more than ${r.share}% and $${r.minimum.toFixed(2)}, on each of ${r.days} days`

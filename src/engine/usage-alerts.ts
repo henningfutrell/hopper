@@ -16,17 +16,18 @@
 // reconciliation pass is `usage-alert-reconcile.ts`, which raises and clears through `raise` and `clear` here. Part 15:
 // the budget rules also look at each usage source's account day budget (issue #2966), from its state and the day's ledger.
 // Part 16: a rogue prompt rule's `reasoning` check reads its baseline (`usage-alert-reasoning.ts`); so do `size` (part 17) and `new` (part 18).
-// Part 19: its `tier` check reads the job's model route and the price book's input prices.
+// Part 19: its `tier` check reads the job's model route and the price book's input prices. Part 22: each spike rule per job
+// looks at the job's calls in its window against the usual minute (`minuteBaselineOf`); the spike pass leaves those rules alone.
 import { randomUUID } from 'node:crypto';
 import { accountDays, dayBudgetsOn, daySpendOf, monthBudgetOn, monthSpendOf, spendOf, tokenBudgetOf } from '../domain/token-budget.ts';
 import { sumTokenUse } from '../domain/token-usage.ts';
 import { PROXY_PUSH_EVENTS, PUSHES_READ } from '../domain/kept-work.ts';
 import { pushTimesOf, RUNAWAY_WINDOW_CALLS, runawayCrossings, runawayHolds, windowUseOf, type RunawayAlertRule, type WindowUse } from '../domain/usage-alert-runaway.ts';
 import { budgetCrossings, planAlerts, usageAlertsOf, type BudgetAlertRule, type UsageAlert, type UsageAlertClearWhy, type UsageAlertFacts, type RuleEvaluation, type UsageAlertRule } from '../domain/usage-alerts.ts';
-import { spikeCrossings, spikeWindows, type SpikeAlertRule } from '../domain/usage-alert-spike.ts';
+import { jobRateOf, jobSpikeCrossings, spikeCrossings, spikeWindows, type SpikeAlertRule } from '../domain/usage-alert-spike.ts';
 import { driftCrossings, windowCallsOf, type DriftAlertRule } from '../domain/usage-alert-drift.ts';
 import { promptCrossings, tierOf, type PromptAlertRule } from '../domain/usage-alert-prompt.ts';
-import { reasoningBaselineOf, seenBaselineOf, sizeBaselineOf } from './usage-alert-reasoning.ts';
+import { minuteBaselineOf, reasoningBaselineOf, seenBaselineOf, sizeBaselineOf } from './usage-alert-reasoning.ts';
 import { quietEnded } from '../domain/usage-alert-quiet.ts';
 import { usageGuardOf } from '../domain/routing-policy.ts';
 import type { UsageEvent } from '../domain/usage-events.ts';
@@ -78,6 +79,10 @@ export function alertUsage(c: AlertContext, jobId: string, park: (jobId: string)
       const usual = rule.check === 'size' ? sizeBaselineOf(c.store, rule, job.repo, read) : undefined, seen = rule.check === 'new' ? seenBaselineOf(c.store, rule, job.repo, read) : undefined;
       const tier = rule.check === 'tier' && read.length > 0 ? tierOf(j.spec.modelRoute, read, tierPricingOf(c.store)) : undefined;
       return promptCrossings(rule, { job, calls: read, ...(rule.check === 'reasoning' ? { baseline: reasoningBaselineOf(c.store, rule, job.repo, read) } : {}), ...(usual ? { usual } : {}), ...(seen ? { seen } : {}), ...(tier ? { tier } : {}) });
+    });
+    alertWindows(c, jobId, all.filter((r): r is SpikeAlertRule => r.kind === 'spike' && r.per === 'job'), (rule, job, calls) => {
+      const baseline = minuteBaselineOf(c.store, rule, job.repo, calls);
+      return jobSpikeCrossings(rule, { job, ...(baseline ? { rate: jobRateOf(calls, rule.windowMinutes), baseline } : {}) });
     });
   } catch (e) {
     console.warn(`hopper: the usage alerts of job ${jobId} could not be checked: ${(e as Error).message}`);
@@ -243,12 +248,14 @@ export const SPIKES_EVERY_MS = 60_000;
 export function alertSpikes(c: Pick<EngineContext, 'store' | 'clock'>): void {
   const { store } = c;
   try {
-    const rules = usageAlertsOf(store.settings.getUsageAlerts()).rules.filter((r): r is SpikeAlertRule => r.kind === 'spike');
+    const spikes = usageAlertsOf(store.settings.getUsageAlerts()).rules.filter((r): r is SpikeAlertRule => r.kind === 'spike');
+    // Part 22: a rule per job runs at the job's checkpoints, and its alerts clear there.
+    const rules = spikes.filter((r) => r.per !== 'job');
     store.tx(() => {
-      const open = store.usageAlerts.open().filter((a) => a.kind === 'spike');
+      const open = store.usageAlerts.open().filter((a) => a.kind === 'spike' && !a.subject.startsWith('job:'));
       if (!rules.some((r) => r.on) && open.length === 0) return;
       const at = nowIso(c), day = at.slice(0, 10);
-      for (const a of open) if (!rules.some((r) => r.id === a.rule)) clear(store, a, at, 'off');
+      for (const a of open) if (!spikes.some((r) => r.id === a.rule && r.per !== 'job')) clear(store, a, at, 'off');
       const repoJobs = new Map<string, string[]>();
       const jobsOf = (repo: string, since: string): string[] => {
         if (!repoJobs.has(repo)) {

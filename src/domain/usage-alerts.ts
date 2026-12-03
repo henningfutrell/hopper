@@ -6,7 +6,7 @@
 // threshold, a cap turned off or a rule turned off clears it; a key cleared within the rule's cool-down is not raised
 // again; a rule raises at most its daily cap in a UTC day. Part 2, the runaway job rule (`usage-alert-runaway.ts`): one
 // job's use in a short window, with the action notify, park or hold (part 11). Part 3, the spike rule (`usage-alert-spike.ts`): a scope's use
-// in a window against the median of the same window on the days before. Part 6, the drift rule (`usage-alert-drift.ts`): a
+// in a window against the median of the same window on the days before; part 22, per job: one job's tokens per minute against the usual minute. Part 6, the drift rule (`usage-alert-drift.ts`): a
 // model the routing policy does not allow, a model with no price, a served model that differs. Part 7, the rogue prompt rule
 // (`usage-alert-prompt.ts`): prompt bloat and a context that grows with no compaction, from token counts only. Part 8, quiet
 // hours (`usage-alert-quiet.ts`): an alert a rule raises in them is marked `quiet`, and the outbound channels do not send it; part 13 sends it when they end. Counts,
@@ -70,6 +70,7 @@ export const DEFAULT_USAGE_ALERTS: UsageAlertSettings = {
     { id: 'prompt-new', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'new', windowMinutes: 60, baselineDays: 14, limit: 20, minimum: 10_000, cooldownMinutes: 60, dailyCap: 20 },
     { id: 'prompt-tier', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'tier', windowMinutes: 60, limit: 1.5, minimum: 100_000, cooldownMinutes: 60, dailyCap: 20 },
     { id: 'reconcile-cost', kind: 'reconcile', on: true, severity: 'info', scope: { kind: 'all' }, share: 10, minimum: 1, days: 7, direction: 'above', cooldownMinutes: 60, dailyCap: 20 },
+    { id: 'spike-job-tokens', kind: 'spike', per: 'job', on: true, severity: 'info', scope: { kind: 'all' }, metric: 'tokens', windowMinutes: 5, baselineDays: 14, multiple: 5, minimum: 1_000_000, cooldownMinutes: 60, dailyCap: 20 },
   ],
 };
 
