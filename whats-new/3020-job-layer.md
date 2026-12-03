@@ -1,0 +1,1 @@
+- When you submit a job straight to the hopper, you can now give it its own routing rule: it can only narrow the models the other rules allow, and its picks win. Usage records now also show the service tier that served each model call, where the agent reports it.
