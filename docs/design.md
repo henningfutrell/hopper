@@ -9688,7 +9688,54 @@ Hold and Reject (each job's own reject, confirmed). Settings → Waiting room (`
 admin's) edits the whole setting: the disposition, the wait and hot label names, the dependency holds, the overrides, the
 order and the priority levels (typed `high 75, normal 25, low 0`).
 
-The gardener that tends the room continuously is issue #3026, built on this one.
+The watcher that tends the room continuously is issue #3026, built on this one: "The waiting room watcher" below.
+
+## The waiting room watcher (issue #3026, 2026-12-02)
+
+Before: the waiting room (issue #3025) held, tagged and blocked jobs by fixed rules, and a person ordered, linked and released
+the rest by hand. Nothing walked the room to order it, see overlap, or promote ready jobs as lanes free.
+
+**The watcher gardens the room in short runs.** A run reads the room and the running jobs, sends **watcher acts**, and
+ends: it never holds a lane, and no agent session sits and waits. The deterministic dependency holds stay with #3025's
+dependency pass; a dependency the watcher links is one more of them, read the same way.
+
+**Acts** (`POST /ui/api/waiting-room/watcher/runs { trigger, event?, acts }`, operator; engine `recordWatcherRun`,
+`src/engine/room-watcher.ts`; pure: `judgeAct`, `src/domain/room-watcher.ts`). Each act `{ kind, reason, jobId?, jobIds?,
+dependency? }` is judged in the order sent, in one transaction, against the room as it is then:
+
+- An act on a job not in the room, or of a source the watcher does not garden (`sources`, empty: every one; level `off`),
+  is **skipped**, with why. So is a link the job holds already, or one to the job's own issue.
+- A **promotion** is applied only for a job that nothing but the default disposition holds (`roomHoldOf` kind `default`).
+  A job tagged to wait, flagged, blocked, held by a person or by the watcher, or under the queue gate's review is skipped
+  at every level: **the wait tag always wins.**
+- Else the **watcher level** that applies to the job decides (the user's, then the organisation's, repository's and
+  source's override; a reorder the least of its jobs'): `advisory` suggests each act; `auto-promote` applies promotions
+  and the flags and holds, which only keep work back; `auto-reorder` applies every act; in **quiet hours** (`HH:MM` to
+  `HH:MM`, UTC) a promotion is suggested.
+
+What an applied act does: `promote` accepts the job (`job.accepted { by: watcher }`) and records `job.room_released { by:
+waiting room watcher, reason }`; `reorder` sets the room order as a person's does (`waiting_room.ordered { by: waiting room
+watcher }`) and keeps the order it replaced; `link` adds `{ …, by: watcher }` to the job's `dependsOn`, a **dependency hold**;
+`flag` and `hold` set `roomFlag { actId, kind, reason }`, and the room holds the job `flagged` or `held`, after a wait tag. A
+person's Release ends a flag or a hold.
+
+**The watcher trail.** Each act is a row of `watcher_acts` (tenant migration 115) with its trigger, level, outcome and why,
+and a `waiting_room.watcher_acted` event (on its job). A person **confirms** an act (`POST
+/ui/api/waiting-room/watcher/acts/:id/confirm`, `hopper waiting confirm`): a suggestion is applied now as a person's act,
+whatever the level, but still never a promotion of a job that something else holds; or **undoes** it (`…/undo`, `hopper
+waiting undo`): a promotion is undone only before its job starts (it goes back into the room), a reorder puts back the
+order it replaced, a link is taken off, a flag or a hold lifted, and a suggestion is dropped. Each answer is kept on the act
+(`settled { how, by, at }`) and recorded as `waiting_room.watcher_act_settled`. A skipped act has no answer (409).
+`GET /api/waiting-room/watcher` (`jobId`, `limit`), `hopper waiting trail [<job id>]`, reads the trail, newest first.
+
+**Settings** (`settings` row `roomWatcher`, absent → `level: advisory`, `sweepMinutes: 5`, no overrides, every source):
+`POST /ui/api/waiting-room/watcher/settings` (admin), `waiting_room.watcher_changed`. Also `harness` and `model`, what its
+runs use (absent: the routing's choice), and `quietHours`.
+
+**Left for later parts.** The runs themselves: the hopper starts one on an event (a new item in the room, a merged pull
+request, a finished job, a freed lane, a tag change, a dependency that ended) and on the sweep, as a short hopper job through
+the harness, with the room, the running jobs and their areas in its prompt, and records the acts its result names; and the
+UI: the trail on each row of the room and as a room log, Confirm and Undo, and the setting in Settings → Waiting room.
 
 ## Config in the database: no config files (issue #198, 2026-10-05)
 

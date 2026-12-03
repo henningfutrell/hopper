@@ -797,7 +797,7 @@ Version 1 (`docs/schemas/job.accepted.v1.json`). A job passed the queue gate and
 
 | field | type | required |
 |---|---|---|
-| `by` | `user` \| `pre-sort` | yes |
+| `by` | `user` \| `pre-sort` \| `watcher` | yes |
 
 ```json
 {
@@ -811,7 +811,7 @@ Version 1 (`docs/schemas/job.rejected.v1.json`). A waiting job was turned away a
 
 | field | type | required |
 |---|---|---|
-| `by` | `user` \| `pre-sort` | yes |
+| `by` | `user` \| `pre-sort` \| `watcher` | yes |
 | `reason` | string | yes |
 
 ```json
@@ -10582,7 +10582,7 @@ Version 1 (`docs/schemas/waiting_room.changed.v1.json`). An admin set the user's
 
 ## `waiting_room.ordered`
 
-Version 1 (`docs/schemas/waiting_room.ordered.v1.json`). A person set the waiting room order (issue #3025, `POST /ui/api/waiting-room/order`): `jobIds`, the jobs in the room first, in this order; every other job in the room lost its place. A release takes a job out of the order. `by` is who.
+Version 1 (`docs/schemas/waiting_room.ordered.v1.json`). A person set the waiting room order (issue #3025, `POST /ui/api/waiting-room/order`): `jobIds`, the jobs in the room first, in this order; every other job in the room lost its place. A release takes a job out of the order. `by` is who: `waiting room watcher` when the watcher applied a reorder (issue #3026).
 
 | field | type | required |
 |---|---|---|
@@ -10596,5 +10596,82 @@ Version 1 (`docs/schemas/waiting_room.ordered.v1.json`). A person set the waitin
     "7d3c1e52-0000-4000-8000-000000000002",
     "7d3c1e52-0000-4000-8000-000000000001"
   ]
+}
+```
+
+## `waiting_room.watcher_changed`
+
+Version 1 (`docs/schemas/waiting_room.watcher_changed.v1.json`). An admin set the waiting room watcher (issue #3026, `POST /ui/api/waiting-room/watcher/settings`): `level`, its autonomy level (`off`, `advisory`, `auto-promote` or `auto-reorder`); `sweepMinutes`, how often a sweep starts a run; `overrides`, how many organisation, repository and source levels there are; `sources`, how many job sources it gardens (0: every source); `quietHours`, whether quiet hours are set. `by` is who.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `level` | `off` \| `advisory` \| `auto-promote` \| `auto-reorder` | yes |
+| `sweepMinutes` | integer | yes |
+| `overrides` | integer | yes |
+| `sources` | integer | yes |
+| `quietHours` | boolean | yes |
+
+```json
+{
+  "by": "Pat",
+  "level": "advisory",
+  "sweepMinutes": 5,
+  "overrides": 1,
+  "sources": 0,
+  "quietHours": false
+}
+```
+
+## `waiting_room.watcher_acted`
+
+Version 1 (`docs/schemas/waiting_room.watcher_acted.v1.json`). A run of the waiting room watcher sent an act, and the hopper judged it (issue #3026, the watcher trail): `kind` (`promote`, `reorder`, `link`, `flag`, `hold`, `skip`), `outcome` — `applied`, `suggested` for a person to confirm (the level or the quiet hours do not let it apply), or `skipped` with `why` (the job is not in the room, its source is not gardened, or something but the default disposition holds it: the watcher never promotes a job tagged to wait, flagged, blocked, held or under the queue gate's review) —, `trigger` (`event` with its `event` type, `sweep`, or `person`), the `level` in force and the run's `reason`. `jobIds` is a reorder's room order, `dependency` a link's `owner/name#N`. On the job it names, when it names one.
+
+| field | type | required |
+|---|---|---|
+| `actId` | string | yes |
+| `runId` | string | yes |
+| `kind` | `promote` \| `reorder` \| `link` \| `flag` \| `hold` \| `skip` | yes |
+| `outcome` | `applied` \| `suggested` \| `skipped` | yes |
+| `trigger` | `event` \| `sweep` \| `person` | yes |
+| `event` | string | no |
+| `level` | `off` \| `advisory` \| `auto-promote` \| `auto-reorder` | yes |
+| `reason` | string | yes |
+| `why` | string | no |
+| `jobIds` | string[] | no |
+| `dependency` | string | no |
+
+```json
+{
+  "actId": "3c1e52aa-0000-4000-8000-000000000001",
+  "runId": "3c1e52aa-0000-4000-8000-000000000000",
+  "kind": "link",
+  "outcome": "suggested",
+  "trigger": "event",
+  "event": "job.queued",
+  "level": "advisory",
+  "reason": "octo/app#31 builds on the schema octo/app#30 adds",
+  "why": "advisory only suggests it",
+  "dependency": "octo/app#30"
+}
+```
+
+## `waiting_room.watcher_act_settled`
+
+Version 1 (`docs/schemas/waiting_room.watcher_act_settled.v1.json`). A person answered an act of the waiting room watcher (issue #3026): `how` `confirmed` — a suggestion is applied now — or `undone` — an applied act is reverted (a promotion only before its job starts), a suggestion dropped. `by` is who.
+
+| field | type | required |
+|---|---|---|
+| `actId` | string | yes |
+| `kind` | `promote` \| `reorder` \| `link` \| `flag` \| `hold` \| `skip` | yes |
+| `how` | `confirmed` \| `undone` | yes |
+| `by` | string | yes |
+
+```json
+{
+  "actId": "3c1e52aa-0000-4000-8000-000000000001",
+  "kind": "link",
+  "how": "confirmed",
+  "by": "Pat"
 }
 ```

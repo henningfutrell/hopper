@@ -1,6 +1,7 @@
 // The waiting room's events (issue #3025, design.md "The waiting room"): a person's release and hold, a dependency that
-// ended, and the setting. Part of EVENT_SCHEMAS (schemas.ts), with its docs (docs.ts) and examples (examples.ts).
+// ended, and the setting; the waiting room watcher's setting, its acts and a person's answer to one (issue #3026). Part of EVENT_SCHEMAS (schemas.ts), with its docs (docs.ts) and examples (examples.ts).
 import { z } from 'zod';
+import { WATCHER_ACT_KINDS, WATCHER_LEVELS, WATCHER_TRIGGERS } from '../domain/room-watcher.ts';
 
 export const WAITING_ROOM_EVENT_SCHEMAS = {
   'job.room_released': z.strictObject({ by: z.string(), reason: z.string().optional() }),
@@ -9,6 +10,12 @@ export const WAITING_ROOM_EVENT_SCHEMAS = {
   'job.dependency_ended': z.strictObject({ dependency: z.string(), url: z.string(), state: z.enum(['ended', 'not_found']), open: z.number().int() }),
   'waiting_room.changed': z.strictObject({ by: z.string(), disposition: z.enum(['wait', 'auto-launch']), waitLabels: z.array(z.string()), hotLabels: z.array(z.string()), dependencyHolds: z.boolean(), overrides: z.number().int(), order: z.enum(['priority', 'oldest']).optional(), priorityLevels: z.number().int().optional() }),
   'waiting_room.ordered': z.strictObject({ by: z.string(), jobIds: z.array(z.string()) }),
+  'waiting_room.watcher_changed': z.strictObject({ by: z.string(), level: z.enum(WATCHER_LEVELS), sweepMinutes: z.number().int(), overrides: z.number().int(), sources: z.number().int(), quietHours: z.boolean() }),
+  'waiting_room.watcher_acted': z.strictObject({
+    actId: z.string(), runId: z.string(), kind: z.enum(WATCHER_ACT_KINDS), outcome: z.enum(['applied', 'suggested', 'skipped']), trigger: z.enum(WATCHER_TRIGGERS), event: z.string().optional(),
+    level: z.enum(WATCHER_LEVELS), reason: z.string(), why: z.string().optional(), jobIds: z.array(z.string()).optional(), dependency: z.string().optional(),
+  }),
+  'waiting_room.watcher_act_settled': z.strictObject({ actId: z.string(), kind: z.enum(WATCHER_ACT_KINDS), how: z.enum(['confirmed', 'undone']), by: z.string() }),
 } as const;
 
 /** Its part of the event reference (docs.ts). */
@@ -18,7 +25,10 @@ export const WAITING_ROOM_EVENT_DOCS = {
   'job.room_returned': 'A wait tag was added to the issue of an accepted job that has not started, as a sync read it (issue #3025 part 3): the job is no longer accepted and waits in the waiting room again, until the tag comes off or a person releases it. `label` is the wait tag, as the issue carries it.',
   'job.dependency_ended': 'An issue a job in the waiting room depends on (its text said `Depends on` or `Blocked by` it) ended, as the dependency pass read it (issue #3025; part 4: or it blocks the job\'s plan task in a kept work plan): `state` `ended` — the issue closed, or the pull request merged or closed —, or `not_found`, it cannot be read, and the job is flagged for a person. `dependency` is `owner/name#N`, `url` its link, `open` how many of the job\'s dependencies are still open. With none open the room lets the job go, unless something else holds it.',
   'waiting_room.changed': 'An admin set the user\'s waiting room (issue #3025, `POST /ui/api/waiting-room/settings`): `disposition`, what a job the queue gate would auto-accept does (`wait` in the room, or `auto-launch`); `waitLabels` and `hotLabels`, the label names of the wait tag and the hot tag; `dependencyHolds`, whether an open dependency holds a job; `overrides`, how many organisation, repository and source overrides there are; `order`, what orders the room after the room order (`priority` or `oldest`), and `priorityLevels`, how many priority levels there are (part 4; absent on an older event). `by` is who.',
-  'waiting_room.ordered': 'A person set the waiting room order (issue #3025, `POST /ui/api/waiting-room/order`): `jobIds`, the jobs in the room first, in this order; every other job in the room lost its place. A release takes a job out of the order. `by` is who.',
+  'waiting_room.ordered': 'A person set the waiting room order (issue #3025, `POST /ui/api/waiting-room/order`): `jobIds`, the jobs in the room first, in this order; every other job in the room lost its place. A release takes a job out of the order. `by` is who: `waiting room watcher` when the watcher applied a reorder (issue #3026).',
+  'waiting_room.watcher_changed': 'An admin set the waiting room watcher (issue #3026, `POST /ui/api/waiting-room/watcher/settings`): `level`, its autonomy level (`off`, `advisory`, `auto-promote` or `auto-reorder`); `sweepMinutes`, how often a sweep starts a run; `overrides`, how many organisation, repository and source levels there are; `sources`, how many job sources it gardens (0: every source); `quietHours`, whether quiet hours are set. `by` is who.',
+  'waiting_room.watcher_acted': 'A run of the waiting room watcher sent an act, and the hopper judged it (issue #3026, the watcher trail): `kind` (`promote`, `reorder`, `link`, `flag`, `hold`, `skip`), `outcome` — `applied`, `suggested` for a person to confirm (the level or the quiet hours do not let it apply), or `skipped` with `why` (the job is not in the room, its source is not gardened, or something but the default disposition holds it: the watcher never promotes a job tagged to wait, flagged, blocked, held or under the queue gate\'s review) —, `trigger` (`event` with its `event` type, `sweep`, or `person`), the `level` in force and the run\'s `reason`. `jobIds` is a reorder\'s room order, `dependency` a link\'s `owner/name#N`. On the job it names, when it names one.',
+  'waiting_room.watcher_act_settled': 'A person answered an act of the waiting room watcher (issue #3026): `how` `confirmed` — a suggestion is applied now — or `undone` — an applied act is reverted (a promotion only before its job starts), a suggestion dropped. `by` is who.',
 } as const;
 
 /** Its examples (examples.ts). */
@@ -29,4 +39,7 @@ export const WAITING_ROOM_EVENT_EXAMPLES = {
   'job.dependency_ended': { dependency: 'octo/app#12', url: 'https://github.com/octo/app/issues/12', state: 'ended', open: 0 },
   'waiting_room.changed': { by: 'Pat', disposition: 'wait', waitLabels: ['hopper:wait', 'wait'], hotLabels: ['hopper:hot', 'hot'], dependencyHolds: true, overrides: 1, order: 'priority', priorityLevels: 3 },
   'waiting_room.ordered': { by: 'Pat', jobIds: ['7d3c1e52-0000-4000-8000-000000000002', '7d3c1e52-0000-4000-8000-000000000001'] },
+  'waiting_room.watcher_changed': { by: 'Pat', level: 'advisory', sweepMinutes: 5, overrides: 1, sources: 0, quietHours: false },
+  'waiting_room.watcher_acted': { actId: '3c1e52aa-0000-4000-8000-000000000001', runId: '3c1e52aa-0000-4000-8000-000000000000', kind: 'link', outcome: 'suggested', trigger: 'event', event: 'job.queued', level: 'advisory', reason: 'octo/app#31 builds on the schema octo/app#30 adds', why: 'advisory only suggests it', dependency: 'octo/app#30' },
+  'waiting_room.watcher_act_settled': { actId: '3c1e52aa-0000-4000-8000-000000000001', kind: 'link', how: 'confirmed', by: 'Pat' },
 } as const;

@@ -18,7 +18,7 @@ const strict = z.strictObject;
 // A point from before (issue #679 removed `question-answer`) stays valid in the events that name it.
 const decisionPoint = z.enum(EVENT_DECISION_POINTS);
 const decisionPointSettings = z.strictObject({ mode: z.enum(MINOR_DECISION_MODES), threshold: z.number().min(0).max(1) });
-const gateActor = z.enum(['user', 'pre-sort']);
+const gateActor = z.enum(['user', 'pre-sort', 'watcher']);
 const queueGate = strict({ mode: z.enum(QUEUE_GATE_MODES), autoAcceptPerHour: z.number().int().min(1).nullable() });
 /** Who asked the GitHub proxy (issue #563): the request, the job's machine, whether the job is the hopper's own user's. */
 const skillAsked = { requestId: z.string(), machine: z.string().optional(), template: z.string().optional(), asset: z.string().optional() };

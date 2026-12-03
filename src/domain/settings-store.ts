@@ -58,6 +58,8 @@ export interface UserSettingsRepository {
   /** The grade settings (issue #2845): the defaults, grade routing off, for what was never set; and the grading part the grade pass last graded with (`gradingPartOf`). */
   /** The waiting room (issue #3025); undefined until a person sets it. */
   getWaitingRoom(): WaitingRoomSettings | undefined; setWaitingRoom(room: WaitingRoomSettings): void;
+  /** The waiting room watcher (issue #3026); undefined until a person sets it. */
+  getRoomWatcher(): import('./room-watcher.ts').RoomWatcherSettings | undefined; setRoomWatcher(watcher: import('./room-watcher.ts').RoomWatcherSettings): void;
   getGradeSettings(): GradeSettings; setGradeSettings(s: GradeSettings): void; getGradedWith(): string | undefined; setGradedWith(part: string): void;
   getMemoryAlert(): MemoryAlert | undefined;
   setMemoryAlert(alert: MemoryAlert | null): void;

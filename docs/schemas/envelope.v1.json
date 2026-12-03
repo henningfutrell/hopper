@@ -470,6 +470,9 @@
         "job.dependency_ended",
         "waiting_room.changed",
         "waiting_room.ordered",
+        "waiting_room.watcher_changed",
+        "waiting_room.watcher_acted",
+        "waiting_room.watcher_act_settled",
         "jev.mode_changed",
         "router.mode_changed"
       ]
