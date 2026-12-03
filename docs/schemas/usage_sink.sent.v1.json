@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "sink": {
+      "type": "string"
+    },
+    "webhook": {
+      "type": "string"
+    },
+    "read": {
+      "type": "string",
+      "enum": [
+        "stats",
+        "pull"
+      ]
+    },
+    "format": {
+      "type": "string",
+      "enum": [
+        "json",
+        "ndjson",
+        "csv"
+      ]
+    },
+    "due": {
+      "type": "string"
+    },
+    "by": {
+      "type": "string"
+    },
+    "status": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "rows": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "watermark": {
+      "type": "string"
+    },
+    "more": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "sink",
+    "webhook",
+    "read",
+    "format",
+    "due",
+    "rows"
+  ],
+  "additionalProperties": false
+}
