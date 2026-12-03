@@ -30,10 +30,24 @@ const otlp = (prompt: string, id: string) => ({
   }],
 });
 
-async function atWork(rules?: UsageAlertRule[], policy?: object[]) {
+// Part 27: codex-cli `exec`'s export, its prompt with `otel.log_user_prompt` on, then one completed response.
+const codexOtlp = (prompt: string, at: string) => {
+  const common = [s('event.timestamp', at), s('conversation.id', 'thread-1'), s('model', 'gpt-5.5')];
+  return {
+    resourceLogs: [{
+      resource: { attributes: [s('service.name', 'codex_exec')] },
+      scopeLogs: [{ scope: { name: 'codex_otel.log_only' }, logRecords: [
+        { attributes: [s('event.name', 'codex.user_prompt'), ...common, s('prompt_length', String(prompt.length)), s('prompt', prompt)] },
+        { attributes: [s('event.name', 'codex.sse_event'), ...common, s('event.kind', 'response.completed'), s('input_token_count', '10'), s('output_token_count', '10'), s('cached_token_count', '0')] },
+      ] }],
+    }],
+  };
+};
+
+async function atWork(rules?: UsageAlertRule[], policy?: object[], receiver: ('claude-code' | 'codex')[] = ['claude-code']) {
   const t = await start();
   const store = t.app.user(ADMIN_ID).store;
-  store.settings.setUsageEvents({ off: [], retentionDays: 90, receiver: ['claude-code'], proxy: [] });
+  store.settings.setUsageEvents({ off: [], retentionDays: 90, receiver, proxy: [] });
   if (rules) store.settings.setUsageAlerts({ rules });
   if (policy) expect((await t.app.ui('/ui/api/routing-policy/org', { rules: policy }, { token: await t.app.login() })).status).toBe(200);
   const r = await running(t);
@@ -80,6 +94,31 @@ describe('the rogue prompt content checks (issue #3023, part 24)', () => {
     expect(kept()).not.toContain(SECRET);
     expect(kept()).not.toContain('paint the shed');
     expect(kept()).not.toContain('paint the fence');
+  });
+
+  it('codex (part 27): with a secret check on, the job exports its prompts, and a codex prompt with a secret raises one alert with its hash, never its text', async () => {
+    const { r, store, send, kept } = await atWork(withSecretCheck, undefined, ['codex']);
+    expect(r.env.HOPPER_OTEL_HARNESSES).toBe('codex');
+    expect(r.env.HOPPER_OTEL_PROMPTS).toBe('1');
+    const now = Date.now();
+    await send(codexOtlp(PROMPT, new Date(now).toISOString()));
+    await send(codexOtlp('Now paint the fence', new Date(now + 1000).toISOString()));
+    expect(store.usageEvents.list({ jobId: r.job.id })).toHaveLength(2);
+    // Other default rules may see a codex model as new or not priced: only the content alerts count here.
+    const alerts = store.usageAlerts.list({ state: 'all', now: new Date().toISOString() }).filter((x) => x.kind === 'content');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({ rule: 'content-secret', kind: 'content', check: 'secret', subject: `job:${r.job.id}`, jobId: r.job.id, promptHash: promptHashOf(PROMPT) });
+    expect(kept()).not.toContain(SECRET);
+    expect(kept()).not.toContain('paint the shed');
+    expect(kept()).not.toContain('paint the fence');
+  });
+
+  it('codex (part 27) with every content check off: a codex prompt\'s text sent anyway is not read or kept', async () => {
+    const { r, store, send, kept } = await atWork(undefined, undefined, ['codex']);
+    expect(r.env.HOPPER_OTEL_PROMPTS).toBeUndefined();
+    await send(codexOtlp(PROMPT, new Date().toISOString()));
+    expect(store.usageAlerts.list({ state: 'all', now: new Date().toISOString() }).filter((x) => x.kind === 'content')).toEqual([]);
+    expect(kept()).not.toContain(SECRET);
   });
 
   it('a job whose routing policy says no content check may read its prompts exports none, and none is read (issue #3020 part 8)', async () => {

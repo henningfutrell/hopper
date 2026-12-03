@@ -1,0 +1,1 @@
+- The checks of the text of a job's prompts now also work for jobs that run codex. They are still off by default, and the hopper still keeps only which rule matched and a fingerprint of the prompt, never its text.
