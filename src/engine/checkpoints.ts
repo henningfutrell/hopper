@@ -72,7 +72,10 @@ export function keepTokenUse(c: Pick<EngineContext, 'store' | 'clock'>, job: Job
   const book = bookOfStore(c.store);
   // Not for a harness an admin turned off; past the retention, none is kept and the old ones go (part 3).
   const settings = usageEventSettingsOf(c.store.settings.getUsageEvents()), cut = retentionCut(settings, c.clock.now());
-  if (!settings.off.includes(harness)) c.store.usageEvents.add((use.calls ?? []).flatMap((call) => usageEvent(call, at, book) ?? []).filter((e) => (e.at ?? e.readAt) >= cut));
+  // A print turn whose calls the usage receiver kept as they happened (part 5, codex) adds no event: the same calls, read twice.
+  const received = turn !== undefined && (settings.receiver as readonly string[]).includes(turn) && use.first !== undefined
+    && c.store.usageEvents.list({ jobId: job.id, harness: turn, since: use.first }).some((e) => e.source === 'otel' && e.session === session);
+  if (!settings.off.includes(harness) && !received) c.store.usageEvents.add((use.calls ?? []).flatMap((call) => usageEvent(call, at, book) ?? []).filter((e) => (e.at ?? e.readAt) >= cut));
   c.store.usageEvents.prune(cut);
 }
 

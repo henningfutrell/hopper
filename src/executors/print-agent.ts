@@ -8,6 +8,7 @@
 // job's systemd user scope where the machine has one (the turn before stopped first), and the reap when
 // the job ends, through the machine's connection. How each CLI is called and read is print-agents.ts's.
 import { harnessOf } from '../domain/usage-events.ts';
+import { printReceiver } from './print-receiver.ts';
 import { limitFailure, limitPromptIn } from '../domain/limit-prompts.ts';
 import { mkdirSync } from 'node:fs';
 import type { ExecutionContext, ExecutionOutcome, Executor, MachineShell } from '../domain/ports.ts';
@@ -174,7 +175,9 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
     if (left !== undefined && left <= 0) return { kind: 'paused', why: 'none of the job\'s cost budget is left' };
     // A turn after the first takes the model its per-turn routing strategy picks (issue #3020 part 4), else the job's.
     const model = (chatId ? ctx.turnModel?.(signals) : undefined) ?? p.model;
-    const argv = dialect.argv({ bin: o.bin, args: o.args, cwd, ...(model ? { model } : {}), ...(chatId ? { session: chatId } : {}), text,
+    // The usage receiver (issue #3019 part 5): with it on for the agent's harness, the turn exports its model calls to the hopper.
+    const receiver = printReceiver(o.agent, credentials ?? {});
+    const argv = dialect.argv({ bin: o.bin, args: [...o.args, ...(receiver?.args ?? [])], cwd, ...(model ? { model } : {}), ...(chatId ? { session: chatId } : {}), text,
       ...(left !== undefined ? { maxBudgetUsd: Math.ceil(left * 10_000) / 10_000 } : {}) }).map(shellQuote);
     const textFile = `${scratch}/turn-text`;
     const writeText = dialect.textOnStdin ? `printf %s ${shellQuote(text)} >${shellQuote(textFile)} && ` : '';
@@ -182,7 +185,7 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
     // with the job's variables (its git through the hopper); what it says goes to stderr, never into the agent's answer.
     const checkout = !chatId && p.repo ? `( export ${vars.join(' ')}; ${makeJobWorktreeCommand(cwd, ctx.job.id, { repo: p.repo, ...(p.repoUrl ? { url: p.repoUrl } : {}), worktrees: false })} ) >&2; ` : '';
     // The job's own container runtime and its sandbox (issue #1295), in the turn's scope.
-    const isolated = isolatedTurn(ctx.job.id, scratch, `env ${vars.join(' ')} ${argv.join(' ')} <${dialect.textOnStdin ? shellQuote(textFile) : '/dev/null'}`);
+    const isolated = isolatedTurn(ctx.job.id, scratch, `env ${vars.join(' ')} ${[...(receiver?.exec.map(shellQuote) ?? []), ...argv].join(' ')} <${dialect.textOnStdin ? shellQuote(textFile) : '/dev/null'}`);
     const script = `${mkScratchCommand(cwd, ctx.job.id)} && ${writeText}${linkTmpCommand(scratch, ctx.job.id)} && cd ${shellQuote(cwd)} && ${checkout}{ ${turnCommand(ctx.job.id, `sh -c ${shellQuote(isolated)}`, limits)}; }`;
     const where = ctx.machine.id;
     try {

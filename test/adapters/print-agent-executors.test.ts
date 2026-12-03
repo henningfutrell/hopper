@@ -4,7 +4,7 @@
 // resuming the same session) or failed (design.md "Print-mode agent executors"). The CLIs are stand-ins
 // that print the JSON events each real one prints.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, lstatSync, readFileSync, readlinkSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, lstatSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -46,7 +46,7 @@ beforeEach(() => {
   rmSync(join(dir, 'agent-calls.jsonl'), { force: true });
 });
 
-interface Call { argv: string[]; stdin: string; cwd: string; env: Record<string, string | undefined>; sandbox: { sandboxed?: string; containerHost?: string; pid: number } }
+interface Call { argv: string[]; stdin: string; cwd: string; env: Record<string, string | undefined>; sandbox: { sandboxed?: string; containerHost?: string; pid: number }; otelHeaders?: string }
 const calls = (): Call[] => readFileSync(join(dir, 'agent-calls.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Call);
 const reply = (text: string) => { process.env.FAKE_AGENT_REPLY = text; };
 
@@ -133,6 +133,38 @@ describe('the claude executor\'s token use', () => {
     reply('Painted.\nHOPPER_DONE');
     expect((await ex.run(ctxFor({ prompt: 'Paint it', cwd: work }).ctx)).kind).toBe('finished');
     expect(calls().at(-1)!.argv).not.toContain('--max-budget-usd');
+  });
+});
+
+// Issue #3019 part 5: with the usage receiver on for codex, a codex turn exports its OpenTelemetry log events to the hopper,
+// the job's proxy token its header, read from the token file as the turn starts; a turn of another harness does not.
+describe('a print-mode turn and the usage receiver', () => {
+  const receiver = (harnesses: string) => {
+    const token = join(dir, 'proxy-token');
+    writeFileSync(token, 'hpt_job-token\n');
+    return { HOPPER_URL: 'http://hopper.test', HOPPER_OTEL_LOGS_URL: 'http://hopper.test/job/otel/v1/logs', HOPPER_OTEL_HARNESSES: harnesses, HOPPER_TOKEN_FILE: token };
+  };
+  const run = async (agent: PrintAgent, credentials: Record<string, string>) => {
+    process.env.FAKE_AGENT_KIND = agent;
+    reply('Done.\nHOPPER_DONE');
+    const ex = createPrintAgentExecutor({ agent, name: agent, bin: FAKE, args: ['--skip-git-repo-check'], sshAuth: () => { throw new Error('no ssh in this test'); } });
+    expect((await ex.run(ctxFor({ prompt: 'Write a greeting', cwd: work }, { credentials }).ctx)).kind).toBe('finished');
+    return calls().at(-1)!;
+  };
+
+  it('on for codex: the codex turn exports to the receiver with the job\'s token as its header, never in an argument', async () => {
+    const call = await run('codex', receiver('codex'));
+    expect(call.argv).toEqual(expect.arrayContaining(['-c', 'otel.exporter={otlp-http={endpoint="http://hopper.test/job/otel/v1/logs",protocol="json"}}', '-c', 'otel.log_user_prompt=false']));
+    expect(call.otelHeaders).toBe('Authorization=Bearer hpt_job-token');
+    expect(call.argv.join(' ')).not.toContain('hpt_job-token');
+  });
+
+  it('on for Claude Code only, or another agent: the turn does not export', async () => {
+    expect((await run('codex', receiver('claude-code'))).otelHeaders).toBeUndefined();
+    expect(calls().at(-1)!.argv.join(' ')).not.toContain('otel');
+    const omp = await run('omp', receiver('claude-code,codex'));
+    expect(omp.otelHeaders).toBeUndefined();
+    expect(omp.argv.join(' ')).not.toContain('otel');
   });
 });
 

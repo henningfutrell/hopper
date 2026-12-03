@@ -94,7 +94,7 @@ describe('otlpUsageCalls: codex', () => {
   });
 
   it('passes over a record with no conversation, no model or no time', () => {
-    const strip = (key: string) => ({ ...completed('2026-12-03T03:30:23.255Z', '10'), attributes: completed('2026-12-03T03:30:23.255Z', '10').attributes.filter((a) => a.key !== key) });
+    const strip = (key: string) => ({ ...completed('2026-12-03T03:30:23.255Z', '10'), attributes: (completed('2026-12-03T03:30:23.255Z', '10').attributes as { key: string }[]).filter((a) => a.key !== key) });
     expect(otlpUsageCalls(codexBody([strip('conversation.id'), strip('model'), strip('event.timestamp')]))).toEqual([]);
   });
 });
