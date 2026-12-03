@@ -86,6 +86,9 @@ else if (kind === 'codex') {
   }
   out({ type: 'item.completed', item: { id: 'item_0', type: 'agent_message', text: 'Looking at it.' } });
   out({ type: 'item.completed', item: { id: 'item_1', type: 'command_execution', command: 'ls', aggregated_output: toolOutput, exit_code: 0, status: 'completed' } });
+  // $FAKE_AGENT_TOOL_ERRORS (a JSON array): how many commands fail in each call (issue #3020 part 4, the stage strategy's signal).
+  const failing = (process.env.FAKE_AGENT_TOOL_ERRORS ? JSON.parse(process.env.FAKE_AGENT_TOOL_ERRORS) : [])[calls - 1] ?? 0;
+  for (let i = 0; i < failing; i++) out({ type: 'item.completed', item: { id: `item_e${i}`, type: 'command_execution', command: 'cat missing', aggregated_output: '', exit_code: 1, status: 'failed' } });
   out({ type: 'item.completed', item: { id: 'item_2', type: 'agent_message', text: answer } });
   // Its use (issue #3019 part 2), as codex-cli 0.160 prints it: input_tokens holds the cached input.
   out({ type: 'turn.completed', usage: { input_tokens: 120, cached_input_tokens: 100, cache_write_input_tokens: 0, output_tokens: 30, reasoning_output_tokens: 5 } });
