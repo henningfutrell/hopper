@@ -195,6 +195,12 @@ describe('the budget view (part 3)', () => {
     expect(budgetTitle(u)).toBe('The account day budget of the usage source claude-team: at it or over it, the jobs of its account run on the soft lanes only.');
   });
 
+  it('words a month cap per project (part 10) by its project', async () => {
+    const { budgetText } = (await import(MODEL)) as Model;
+    const u: BudgetUse = { cap: 'projectMonthTokens', window: 'month', key: 'shed', project: 'shed', period: '2026-12', unit: 'tokens', limit: 1000, used: 400, share: 0.4, reached: false };
+    expect(budgetText(u)).toBe('Project shed, this month (2026-12): 400 of 1.0k tokens (40%)');
+  });
+
   it('the view lists each budget, the reached ones marked, a job\'s linked to its job view', async () => {
     await render(VIEW_MODULE, 'Financials');
     expect(texts('financials-budget')).toEqual(['o/a, this month (2026-12): $3.00 of $2.00 (150%), reached', 'first job, this run: 400k of 1.0M tokens (40%)']);
