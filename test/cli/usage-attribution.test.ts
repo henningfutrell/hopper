@@ -38,3 +38,12 @@ describe('hopper usage value (issue #3021 part 4)', () => {
     expect(() => usageCall(['value', '--months', 'x'])).toThrow();
   });
 });
+
+describe('hopper usage reconcile (issue #3021 part 6)', () => {
+  it('reads the reconciliation of the last days', () => {
+    expect(usageCall(['reconcile'])).toEqual({ role: 'viewer', path: '/api/usage/reconciliation' });
+    expect(usageCall(['reconcile', '--days', '7'])).toEqual({ role: 'viewer', path: '/api/usage/reconciliation?days=7' });
+    expect(() => usageCall(['reconcile', 'now'])).toThrow();
+    expect(() => usageCall(['reconcile', '--days', 'x'])).toThrow();
+  });
+});

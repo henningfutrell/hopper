@@ -11,6 +11,7 @@
 // usage event (issue #3019).
 import type { JobCheckpoint } from '../domain/checkpoints.ts';
 import { withTurnUse, type SessionTokenUse } from '../domain/token-usage.ts';
+import { withPricedParts } from '../domain/priced-parts.ts';
 import { PROVIDER, requestedModelOf, retentionCut, usageEvent, usageEventSettingsOf, type Harness } from '../domain/usage-events.ts';
 import { CHECKPOINT_COMMITS } from '../domain/checkpoints.ts';
 import { PROXY_PUSH_EVENTS, PUSHES_READ, pushedBranchOf } from '../domain/kept-work.ts';
@@ -62,7 +63,9 @@ export function keepTokenUse(c: Pick<EngineContext, 'store' | 'clock'>, job: Job
   const harness = turn ?? 'claude-code';
   // The account is Claude's only: the hopper reads no other harness's sign-in yet.
   const account = harness === 'claude-code' ? c.store.lastAccounts.get(machineId, 'claude')?.identity : undefined;
-  const whole = turn ? withTurnUse(c.store.tokenLedger.list({ jobId: job.id }).filter((e) => e.session === session), use) : use;
+  // Each model's price parts from its calls (issue #3021 part 6), so the ledger's cost counts fast mode, batch and reasoning.
+  const priced = withPricedParts(use);
+  const whole = turn ? withTurnUse(c.store.tokenLedger.list({ jobId: job.id }).filter((e) => e.session === session), priced) : priced;
   const readAt = nowIso(c);
   c.store.tokenLedger.put(job.id, session, whole, { readAt, machineId, ...(job.laneId ? { laneId: job.laneId } : {}), ...(account ? { account } : {}) });
   // The same use one call at a time (issue #3019): from the harness's log or its print-mode answer.

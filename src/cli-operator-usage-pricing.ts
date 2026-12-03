@@ -2,7 +2,8 @@
 // /api/usage/pricing — the user's own prices, the shipped ones, each account's billing mode and the unpriced models —;
 // `set --file <json>` saves the fields the file names (`prices`, `accounts`), each whole — an admin's POST
 // /ui/api/usage/pricing —, and `--reprice` lets it reprice spend already kept. The daemon checks the file. `hopper usage
-// value [--months <n>]` (part 4) reads the value metrics, GET /api/usage/value.
+// value [--months <n>]` (part 4) reads the value metrics, GET /api/usage/value. `hopper usage reconcile [--days <n>]` (part 6)
+// reads the reconciliation of the ledger with the Analytics API's daily report, GET /api/usage/reconciliation.
 import { parseArgs } from 'node:util';
 import { usage, type Call } from './cli-operator-call.ts';
 import { fileBody } from './cli-operator-model-routing.ts';
@@ -47,4 +48,23 @@ export function usageValueCall(args: string[]): Call {
   const months = parsed.values.months;
   if (months !== undefined && !/^\d+$/.test(months)) throw usage(VALUE_LINE);
   return { role: 'viewer', path: months === undefined ? '/api/usage/value' : `/api/usage/value?months=${months}` };
+}
+
+export const USAGE_RECONCILE_USAGE = `  hopper usage reconcile [--days <n>]                the token ledger beside the Analytics API's daily report (issue #3021 part 6):
+                                                     each usage-based account's ledger cost and report cost per UTC day, and the
+                                                     difference; the last n days up to yesterday (default 30, at most 90)`;
+
+const RECONCILE_LINE = 'usage reconcile [--days <n>]';
+
+/** `hopper usage reconcile [--days <n>]`: GET /api/usage/reconciliation. The daemon checks the range and answers 400 for a bad one. */
+export function usageReconcileCall(args: string[]): Call {
+  let parsed;
+  try {
+    parsed = parseArgs({ args: args.slice(1), allowPositionals: false, strict: true, options: { days: { type: 'string' } } });
+  } catch {
+    throw usage(RECONCILE_LINE);
+  }
+  const days = parsed.values.days;
+  if (days !== undefined && !/^\d+$/.test(days)) throw usage(RECONCILE_LINE);
+  return { role: 'viewer', path: days === undefined ? '/api/usage/reconciliation' : `/api/usage/reconciliation?days=${days}` };
 }
