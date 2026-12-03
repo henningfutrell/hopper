@@ -2,7 +2,9 @@
 // "Usage events"): each model call, as the CLI's own JSON events give it, read into usage calls and summed into the turn's
 // token use. The shapes are the real CLIs' (codex-cli 0.160 `turn.completed`, opencode 2.1 `step_finish`, omp 18.12
 // `agent_end`, cursor-agent 2026.10 and later the result's `usage`, 2026.11.05 and later stream-json's `model_call` lines). Counts and ids only: no text of an event is read.
-import type { ModelTokenUse, SessionTokenUse } from '../domain/token-usage.ts';
+// Issue #3023 part 34: each call's tool hash from its tool uses' names and inputs (`toolHashOf`), and the turn's prompt hash
+// on its first call (`withPromptHash`); only the hashes are kept, never an input or the text.
+import { promptHashOf, toolHashOf, type ModelTokenUse, type SessionTokenUse } from '../domain/token-usage.ts';
 import { modelNamed, type UsageCall } from '../domain/usage-events.ts';
 
 type Json = Record<string, unknown>;
@@ -14,6 +16,24 @@ const msTime = (v: unknown): string | undefined => (typeof v === 'number' && Num
 
 /** When the turn ran, and the model the job asked for (`model`, undefined: the CLI's default). */
 export interface TurnAt { first: string; last: string; model?: string | undefined }
+
+/** One tool use as `toolHashOf` takes it, as the session log gives it: its name, then its input as JSON. */
+const toolUse = (name: unknown, input: unknown): string => `${String(name)}\n${JSON.stringify(input ?? null)}`;
+/** The tool hash of `uses`, as a call's field: none when it used no tool. */
+const hashed = (uses: Iterable<string>): { toolHash?: string } => { const h = toolHashOf(uses); return h ? { toolHash: h } : {}; };
+
+/** The input fields of each codex tool item (codex-cli 0.160): not its output, its exit code or its status. */
+const CODEX_INPUTS = ['command', 'server', 'tool', 'arguments', 'changes', 'query'] as const;
+
+/**
+ * The turn's use with its prompt hash (`promptHashOf` of the text the hopper sent) on its first call only, as the session
+ * log gives it to the first call after a prompt. A text that is only white space has none.
+ */
+export function withPromptHash(use: SessionTokenUse, text: string): SessionTokenUse {
+  const [first, ...rest] = use.calls ?? [];
+  if (!first || !text.trim()) return use;
+  return { ...use, calls: [{ ...first, promptHash: promptHashOf(text) }, ...rest] };
+}
 
 /** Each line of `stdout` that is a JSON object. */
 function events(stdout: string): Json[] {
@@ -45,20 +65,23 @@ export function codexUsage(stdout: string, at: TurnAt): { session: string; use: 
   let session: string | undefined;
   const calls: UsageCall[] = [];
   const { model, provider } = modelNamed('codex', at.model);
-  let tools = 0;
+  let tools: string[] = [];
   for (const e of events(stdout)) {
+    const item = obj(e.item);
     if (e.type === 'thread.started') session = str(e.thread_id);
-    else if (e.type === 'item.completed' && ['command_execution', 'mcp_tool_call', 'file_change', 'web_search'].includes(String(obj(e.item).type))) tools += 1;
+    else if (e.type === 'item.completed' && ['command_execution', 'mcp_tool_call', 'file_change', 'web_search'].includes(String(item.type))) {
+      tools.push(toolUse(item.type, Object.fromEntries(CODEX_INPUTS.filter((k) => k in item).map((k) => [k, item[k]]))));
+    }
     else if (e.type === 'turn.completed' || e.type === 'turn.failed') {
       const u = obj(e.usage), cached = num(u.cached_input_tokens);
       if (!session) continue;
       calls.push({
         id: `${session}@${at.first}:${calls.length}`, turn: `${session}@${at.first}`, at: at.first, model, ...(provider ? { provider } : {}),
         input: Math.max(0, num(u.input_tokens) - cached), output: num(u.output_tokens), cacheRead: cached, cacheWrite: num(u.cache_write_input_tokens),
-        ...(num(u.reasoning_output_tokens) ? { reasoning: num(u.reasoning_output_tokens) } : {}), ...(tools ? { toolCalls: tools } : {}),
+        ...(num(u.reasoning_output_tokens) ? { reasoning: num(u.reasoning_output_tokens) } : {}), ...(tools.length ? { toolCalls: tools.length } : {}), ...hashed(tools),
         status: e.type === 'turn.failed' ? 'error' : 'ok',
       });
-      tools = 0;
+      tools = [];
     }
   }
   const use = session ? useOfCalls(calls, at) : undefined;
@@ -73,11 +96,17 @@ export function opencodeUsage(stdout: string, at: TurnAt): { session: string; us
   let session: string | undefined;
   const calls: UsageCall[] = [];
   const { model, provider } = modelNamed('opencode', at.model);
-  const tools = new Map<string, number>();
+  const tools = new Map<string, number>(), uses = new Map<string, Map<string, string>>();
   for (const e of events(stdout)) {
     session ??= str(e.sessionID);
     const part = obj(e.part), message = str(part.messageID) ?? '';
-    if (e.type === 'tool_use') tools.set(message, (tools.get(message) ?? 0) + 1);
+    if (e.type === 'tool_use') {
+      tools.set(message, (tools.get(message) ?? 0) + 1);
+      // Its tool use by its call id, once: its tool and its input.
+      const of = uses.get(message) ?? new Map<string, string>();
+      of.set(str(part.id) ?? String(of.size), toolUse(part.tool, obj(part.state).input));
+      uses.set(message, of);
+    }
     if (e.type !== 'step_finish' || part.type !== 'step-finish') continue;
     const t = obj(part.tokens), cache = obj(t.cache), id = str(part.id), time = msTime(e.timestamp);
     if (!id) continue;
@@ -85,10 +114,11 @@ export function opencodeUsage(stdout: string, at: TurnAt): { session: string; us
       id, turn: message || id, at: time ?? at.first, model, ...(provider ? { provider } : {}),
       // opencode counts reasoning apart from the output; an event's reasoning is a part of its output (issue #3021 part 5).
       input: num(t.input), output: num(t.output) + num(t.reasoning), cacheRead: num(cache.read), cacheWrite: num(cache.write),
-      ...(num(t.reasoning) ? { reasoning: num(t.reasoning) } : {}), ...(tools.get(message) ? { toolCalls: tools.get(message)! } : {}),
+      ...(num(t.reasoning) ? { reasoning: num(t.reasoning) } : {}), ...(tools.get(message) ? { toolCalls: tools.get(message)! } : {}), ...hashed(uses.get(message)?.values() ?? []),
       status: part.reason === 'error' ? 'error' : 'ok',
     });
     tools.delete(message);
+    uses.delete(message);
   }
   const use = session ? useOfCalls(calls, at) : undefined;
   return session && use ? { session, use } : undefined;
@@ -107,12 +137,12 @@ export function ompUsage(stdout: string, at: TurnAt): { session: string; use: Se
     for (const m of (e.messages as unknown[]).map(obj)) {
       if (m.role !== 'assistant' || !m.usage) continue;
       const u = obj(m.usage), named = str(m.model) ? { model: str(m.model)!, provider: str(m.provider) } : modelNamed('omp', at.model);
-      const time = msTime(m.timestamp), tools = Array.isArray(m.content) ? (m.content as unknown[]).filter((c) => obj(c).type === 'toolCall').length : 0;
+      const time = msTime(m.timestamp), used = Array.isArray(m.content) ? (m.content as unknown[]).map(obj).filter((c) => c.type === 'toolCall') : [], tools = used.length;
       calls.push({
         id: str(m.responseId) ?? `${session}@${time ?? at.first}:${calls.length}`, turn: `${session}@${at.first}`, at: time ?? at.first,
         model: named.model, ...(named.provider ? { provider: named.provider } : {}),
         input: num(u.input), output: num(u.output), cacheRead: num(u.cacheRead), cacheWrite: num(u.cacheWrite),
-        ...(typeof m.duration === 'number' && m.duration >= 0 ? { durationMs: Math.round(m.duration) } : {}), ...(tools ? { toolCalls: tools } : {}),
+        ...(typeof m.duration === 'number' && m.duration >= 0 ? { durationMs: Math.round(m.duration) } : {}), ...(tools ? { toolCalls: tools } : {}), ...hashed(used.map((c) => toolUse(c.name, c.arguments))),
         status: m.stopReason === 'error' || m.stopReason === 'aborted' ? 'error' : 'ok',
       });
     }
@@ -140,14 +170,18 @@ export function cursorUsage(stdout: string, at: TurnAt): { session: string; use:
     input: num(u.inputTokens), output: num(u.outputTokens), cacheRead: num(u.cacheReadTokens), cacheWrite: num(u.cacheWriteTokens),
     ...(num(u.reasoningTokens) ? { reasoning: num(u.reasoningTokens) } : {}),
   });
-  const tools = new Map<string, number>();
+  const tools = new Map<string, number>(), uses = new Map<string, string[]>();
   for (const e of lines) {
     const call = str(e.model_call_id);
-    if (e.type === 'tool_call' && e.subtype === 'completed' && call) tools.set(call, (tools.get(call) ?? 0) + 1);
+    if (e.type !== 'tool_call' || e.subtype !== 'completed' || !call) continue;
+    tools.set(call, (tools.get(call) ?? 0) + 1);
+    // Its ToolCall as proto JSON: one field, its kind (`readToolCall`), whose `args` are its input; never its result.
+    const [kind, body] = Object.entries(obj(e.tool_call))[0] ?? ['', undefined];
+    uses.set(call, [...(uses.get(call) ?? []), toolUse(kind, obj(body).args)]);
   }
   const calls: UsageCall[] = lines.filter((e) => e.type === 'usage' && e.subtype === 'model_call' && str(e.model_call_id)).map((e) => {
     const id = str(e.model_call_id)!, used = tools.get(id) ?? 0;
-    return { id, turn, at: msTime(e.timestamp_ms) ?? at.first, model, ...(provider ? { provider } : {}), ...tokens(obj(e.usage)), ...(used ? { toolCalls: used } : {}), status: 'ok' };
+    return { id, turn, at: msTime(e.timestamp_ms) ?? at.first, model, ...(provider ? { provider } : {}), ...tokens(obj(e.usage)), ...(used ? { toolCalls: used } : {}), ...hashed(uses.get(id) ?? []), status: 'ok' };
   });
   if (calls.length === 0 && result.usage) {
     const duration = result.duration_api_ms ?? result.duration_ms;

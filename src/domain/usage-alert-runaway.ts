@@ -3,7 +3,8 @@
 // still sees the burst — and raises an alert when the window holds the rule's `limit` or more of its metric: tokens, the
 // estimated cost, model calls (a job that loops on one tool call makes call after call), retries, or repeats (part 20: the
 // most calls of the window that asked for the same tool uses, by their tool hash, `toolHashOf`), or calls with no push
-// (part 21: the calls of the window after the job's last git push through the hopper, `pushTimesOf`). Its action: `notify`,
+// (part 21: the calls of the window after the job's last git push through the hopper, `pushTimesOf`), or cache writes (part 34:
+// the tokens written to the cache, cache-write churn, the `cache_churn` waste signal in a short window). Its action: `notify`,
 // `park` (as the budget pause parks a job, never a kill), or `hold` (part 11: while its alert is open and no person
 // acknowledged or snoozed it, the waiting jobs of the runaway job's repository do not start). Counts only, never the text
 // of a prompt. Pure.
@@ -12,7 +13,7 @@ import type { DomainEvent } from './types.ts';
 import type { UsageEvent } from './usage-events.ts';
 import type { RuleEvaluation, UsageAlert, UsageAlertFacts, UsageAlertRuleBase } from './usage-alerts.ts';
 
-export const RUNAWAY_METRICS = ['tokens', 'costUsd', 'calls', 'retries', 'repeats', 'noPush'] as const;
+export const RUNAWAY_METRICS = ['tokens', 'costUsd', 'calls', 'retries', 'repeats', 'noPush', 'cacheWrites'] as const;
 export type RunawayMetric = (typeof RUNAWAY_METRICS)[number];
 export const USAGE_ALERT_ACTIONS = ['notify', 'park', 'hold'] as const;
 export type UsageAlertAction = (typeof USAGE_ALERT_ACTIONS)[number];
@@ -21,7 +22,7 @@ export type UsageAlertAction = (typeof USAGE_ALERT_ACTIONS)[number];
 export interface RunawayAlertRule extends UsageAlertRuleBase {
   kind: 'runaway';
   metric: RunawayMetric;
-  /** Tokens, US dollars, calls, retries, repeated calls or calls with no push; a whole number but for the cost. */
+  /** Tokens, US dollars, calls, retries, repeated calls, calls with no push or tokens written to the cache; a whole number but for the cost. */
   limit: number;
   windowMinutes: number;
   action: UsageAlertAction;
@@ -39,9 +40,10 @@ export function runawayRuleProblem(r: RunawayAlertRule): string | undefined {
 
 /**
  * A job's use in one window: `from` (not in it) to `to`, its last call. `repeats`: `repeatsOf` its calls' tool hashes.
- * `noPush`: its calls after the job's last push (all of them when it did not push).
+ * `noPush`: its calls after the job's last push (all of them when it did not push). `cacheWrites`: the tokens its calls
+ * wrote to the cache (part 34).
  */
-export interface WindowUse { calls: number; tokens: number; costUsd: number; retries: number; repeats: number; noPush: number; from: string; to: string }
+export interface WindowUse { calls: number; tokens: number; costUsd: number; retries: number; repeats: number; noPush: number; cacheWrites: number; from: string; to: string }
 
 /** Part 21: the times of a job's git pushes through the hopper, from its proxy events (any order), oldest first. */
 export function pushTimesOf(trail: readonly DomainEvent[]): string[] {
@@ -65,7 +67,7 @@ export function windowUseOf(events: readonly UsageEvent[], minutes: number, last
   if (times.length === 0) return undefined;
   const to = Math.max(...times), from = to - minutes * 60_000;
   const pushed = lastPushAt === undefined ? -Infinity : Date.parse(lastPushAt);
-  const use = { calls: 0, tokens: 0, costUsd: 0, retries: 0, repeats: 0, noPush: 0, from: new Date(from).toISOString(), to: new Date(to).toISOString() };
+  const use = { calls: 0, tokens: 0, costUsd: 0, retries: 0, repeats: 0, noPush: 0, cacheWrites: 0, from: new Date(from).toISOString(), to: new Date(to).toISOString() };
   const hashes: (string | undefined)[] = [];
   for (const e of events) {
     const t = timeOf(e);
@@ -75,6 +77,7 @@ export function windowUseOf(events: readonly UsageEvent[], minutes: number, last
     use.tokens += e.input + e.output + e.cacheRead + e.cacheWrite;
     use.costUsd += e.costUsd ?? 0;
     use.retries += e.retries ?? 0;
+    use.cacheWrites += e.cacheWrite;
     if (t > pushed) use.noPush += 1;
   }
   use.repeats = repeatsOf(hashes);
@@ -83,7 +86,7 @@ export function windowUseOf(events: readonly UsageEvent[], minutes: number, last
 
 const whole = (n: number): string => Math.round(n).toLocaleString('en-US');
 const usd = (n: number): string => `$${n.toFixed(2)}`;
-const UNITS = { tokens: 'tokens', costUsd: 'USD', calls: 'calls', retries: 'retries', repeats: 'calls', noPush: 'calls' } as const;
+const UNITS = { tokens: 'tokens', costUsd: 'USD', calls: 'calls', retries: 'retries', repeats: 'calls', noPush: 'calls', cacheWrites: 'tokens' } as const;
 
 function words(metric: RunawayMetric, used: number, limit: number, minutes: number): string {
   const tail = `in ${minutes} minutes, at the limit of ${metric === 'costUsd' ? usd(limit) : whole(limit)} or over it.`;
@@ -92,6 +95,7 @@ function words(metric: RunawayMetric, used: number, limit: number, minutes: numb
   if (metric === 'calls') return `The job made ${whole(used)} model calls ${tail}`;
   if (metric === 'repeats') return `The job made the same tool call ${whole(used)} times ${tail}`;
   if (metric === 'noPush') return `The job made ${whole(used)} model calls with no push ${tail}`;
+  if (metric === 'cacheWrites') return `The job wrote ${whole(used)} tokens to the cache ${tail}`;
   return `The job retried model calls ${whole(used)} times ${tail}`;
 }
 

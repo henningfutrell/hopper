@@ -211,7 +211,8 @@
                       "calls",
                       "retries",
                       "repeats",
-                      "noPush"
+                      "noPush",
+                      "cacheWrites"
                     ]
                   },
                   "limit": {
@@ -1080,7 +1081,8 @@
                       "calls",
                       "retries",
                       "repeats",
-                      "noPush"
+                      "noPush",
+                      "cacheWrites"
                     ]
                   },
                   "limit": {

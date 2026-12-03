@@ -25,6 +25,7 @@ import { jobScratchOf, jobTmpOf, jobToolEnv, linkTmpCommand, mkScratchCommand } 
 import { clientShell, localShell, sshShell } from './machine-shell.ts';
 import { clientTurn, type ClientTransport } from './client.ts';
 import { DIALECTS, PRINT_AGENT_HARNESS, type PrintAgent } from './print-agents.ts';
+import { withPromptHash } from './print-usage.ts';
 import { shellQuote, type SshAuth } from './ssh.ts';
 import { hideCodes } from '../logins/recognise.ts';
 import { watchRunOutput } from '../logins/run-output.ts';
@@ -204,7 +205,8 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
       // What the turn printed goes on as an error, a question or progress: never with a device code (issue #476).
       // What the turn spent (issue #2302, part 6), whatever it answered.
       const spent = dialect.usage?.(r.stdout, { first, last: new Date().toISOString(), model: model || undefined });
-      if (spent) ctx.tokenUse?.(spent.session, spent.use, PRINT_AGENT_HARNESS[o.agent]);
+      // Its first call with the hash of the text sent (issue #3023 part 34), never the text.
+      if (spent) ctx.tokenUse?.(spent.session, withPromptHash(spent.use, text), PRINT_AGENT_HARNESS[o.agent]);
       // Stopped at its cap: paused, its session kept to go on when a person picks it up.
       const stopped = left !== undefined && spent ? dialect.capReached?.(r.stdout) : undefined;
       if (stopped !== undefined) {

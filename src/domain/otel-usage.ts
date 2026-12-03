@@ -9,7 +9,10 @@
 // twice. Part 24 of issue #3023: `otlpPrompts` reads the text of Claude Code's `user_prompt` records, for the content checks
 // only, and only while one is on; the text stays in memory; part 27, codex's `codex.user_prompt` records too (with
 // `otel.log_user_prompt` on; with it off, codex sends `[REDACTED]`, which is no text). Codex gives no request id: a call's id is its conversation, its time and its place among the records of that time
-// in the export, which is the same when the exporter sends the export again. Pure.
+// in the export, which is the same when the exporter sends the export again. Part 34 of issue #3023: a codex call's tool hash
+// from the `codex.tool_result` records after it, each its tool's name and its arguments, hashed in memory (`toolHashOf`); the
+// arguments are not kept and the output is not read. Pure.
+import { toolHashOf } from './token-usage.ts';
 import { ident, isoTime, type ReceiverHarness, type UsageCall } from './usage-events.ts';
 
 /** The receiver's route, on the hopper's own URL (src/http/job-otel.ts). */
@@ -82,11 +85,16 @@ function claudeCallOf(harness: ReceiverHarness, a: Attributes): ReceivedCall | u
  * answered with no 2xx is a failed call, its retries its attempt (counted from 0).
  */
 function codexCallsOf(records: readonly Attributes[]): ReceivedCall[] {
-  const out: ReceivedCall[] = [], seen = new Map<string, number>(), last = new Map<string, ReceivedCall>();
+  const out: ReceivedCall[] = [], seen = new Map<string, number>(), last = new Map<string, ReceivedCall>(), uses = new Map<ReceivedCall, string[]>();
   for (const a of records) {
     const name = a.get('event.name'), session = ident(a.get('conversation.id')), model = ident(a.get('model')), at = isoTime(a.get('event.timestamp'));
     if (!session || !model || !at) continue;
     if (name === 'codex.tool_decision') { const c = last.get(session); if (c) c.call.toolCalls = (c.call.toolCalls ?? 0) + 1; continue; }
+    if (name === 'codex.tool_result') {
+      const c = last.get(session), tool = a.get('tool_name'), args = a.get('arguments');
+      if (c && typeof tool === 'string' && typeof args === 'string') uses.set(c, [...(uses.get(c) ?? []), `${tool}\n${args}`]);
+      continue;
+    }
     const status = numberOf(a, 'http.response.status_code');
     const completed = name === 'codex.sse_event' && a.get('event.kind') === 'response.completed' && a.has('input_token_count');
     const failed = name === 'codex.api_request' && !(status !== undefined && status >= 200 && status < 300);
@@ -101,6 +109,7 @@ function codexCallsOf(records: readonly Attributes[]): ReceivedCall[] {
     out.push(got);
     if (completed) last.set(session, got);
   }
+  for (const [c, used] of uses) { const h = toolHashOf(used); if (h) c.call.toolHash = h; }
   return out;
 }
 

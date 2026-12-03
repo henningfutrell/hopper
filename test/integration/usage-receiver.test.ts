@@ -109,6 +109,24 @@ describe('the usage receiver', () => {
     expect(JSON.stringify(eventsOf(t, r.job.id))).not.toContain(SECRET_TEXT);
   });
 
+  // Issue #3023 part 34: the print answer knows the prompt the hopper sent; the receiver's calls do not. So the turn's prompt
+  // hash goes on the first call the receiver kept of that turn, once.
+  it('a codex turn the receiver kept gives its prompt hash to the first call of the turn the receiver kept, and to no other', async () => {
+    const { t, r, store, send } = await atWork(['codex']);
+    await send(codexOtlp('thread-1', '2026-12-03T02:00:01.000Z'));
+    await send(codexOtlp('thread-1', '2026-12-03T02:00:03.000Z'));
+    await send(codexOtlp('thread-0', '2026-12-03T02:00:01.500Z'));
+    const job = store.jobs.get(r.job.id)!;
+    const use = (hash: string, first: string) => ({ models: [{ model: 'gpt-5.5', turns: 1, input: 10, output: 10, cacheRead: 0, cacheWrite: 0 }], first, last: '2026-12-03T02:00:04.000Z',
+      calls: [{ id: `thread-1@${first}:0`, model: 'gpt-5.5', at: first, input: 10, output: 10, cacheRead: 0, cacheWrite: 0, status: 'ok' as const, promptHash: hash }] });
+    keepTokenUse({ store, clock: CLOCK }, job, 'thread-1', use('0123456789abcdef', '2026-12-03T02:00:00.500Z'), 'codex');
+    const hashes = () => Object.fromEntries(eventsOf(t, r.job.id).map((e) => [e.id, e.promptHash]));
+    expect(hashes()).toEqual({ 'thread-1@2026-12-03T02:00:01.000Z:r0': '0123456789abcdef', 'thread-1@2026-12-03T02:00:03.000Z:r0': undefined, 'thread-0@2026-12-03T02:00:01.500Z:r0': undefined });
+    // The next turn's answer: its first call is the next one with no prompt hash from its start, never one marked already.
+    keepTokenUse({ store, clock: CLOCK }, job, 'thread-1', use('fedcba9876543210', '2026-12-03T02:00:02.000Z'), 'codex');
+    expect(hashes()).toMatchObject({ 'thread-1@2026-12-03T02:00:01.000Z:r0': '0123456789abcdef', 'thread-1@2026-12-03T02:00:03.000Z:r0': 'fedcba9876543210' });
+  });
+
   it('a codex turn the receiver kept nothing of keeps its print answer\'s events, as with the receiver off', async () => {
     const { t, r, store } = await atWork(['codex']);
     const job = store.jobs.get(r.job.id)!;

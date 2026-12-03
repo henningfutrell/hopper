@@ -155,8 +155,8 @@ export function previewRunaway(rule: RunawayAlertRule, calls: readonly ReplayCal
   for (const s of windowSteps(rule, calls, repoOf, range)) {
     // Part 21: the job's newest push at or before this call (`pushesOf`, oldest first).
     const pushed = Math.max(-Infinity, ...pushesOf(s.jobId).map(Date.parse).filter((p) => p <= s.t));
-    const use: WindowUse = { calls: 0, tokens: 0, costUsd: 0, retries: 0, repeats: repeatsOf(s.window.map((c) => c.toolHash)), noPush: 0, from: new Date(s.t - span).toISOString(), to: new Date(s.t).toISOString() };
-    for (const c of s.window) { use.calls += 1; use.tokens += c.tokens; use.costUsd += c.costUsd; use.retries += c.retries; if (Date.parse(c.at) > pushed) use.noPush += 1; }
+    const use: WindowUse = { calls: 0, tokens: 0, costUsd: 0, retries: 0, repeats: repeatsOf(s.window.map((c) => c.toolHash)), noPush: 0, cacheWrites: 0, from: new Date(s.t - span).toISOString(), to: new Date(s.t).toISOString() };
+    for (const c of s.window) { use.calls += 1; use.tokens += c.tokens; use.costUsd += c.costUsd; use.retries += c.retries; use.cacheWrites += c.cacheWrite; if (Date.parse(c.at) > pushed) use.noPush += 1; }
     r.step(new Date(s.t).toISOString(), runawayCrossings(rule, { job: { id: s.jobId, repo: repoOf(s.jobId) }, use }));
   }
   return r.result();

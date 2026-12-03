@@ -2,7 +2,8 @@
 // prints. The lines are the real CLIs' (codex-cli 0.160, opencode 2.1, omp 18.12, run against the fake model server),
 // with the text fields shortened.
 import { describe, expect, it } from 'vitest';
-import { codexUsage, cursorUsage, ompUsage, opencodeUsage } from '../../src/executors/print-usage.ts';
+import { promptHashOf, toolHashOf } from '../../src/domain/token-usage.ts';
+import { codexUsage, cursorUsage, ompUsage, opencodeUsage, withPromptHash } from '../../src/executors/print-usage.ts';
 
 const AT = { first: '2026-12-02T10:00:00.000Z', last: '2026-12-02T10:00:09.000Z' };
 const lines = (...l: unknown[]): string => `${l.map((x) => JSON.stringify(x)).join('\n')}\n`;
@@ -22,7 +23,7 @@ describe('codex usage', () => {
     expect(got?.use.models).toEqual([{ model: 'gpt-5.5', turns: 1, input: 20, output: 30, cacheRead: 100, cacheWrite: 0 }]);
     expect(got?.use.calls).toEqual([{
       id: `01a238e7-2cda-70b1-bb28-d597fdf2f5d0@${AT.first}:0`, turn: `01a238e7-2cda-70b1-bb28-d597fdf2f5d0@${AT.first}`, at: AT.first, model: 'gpt-5.5',
-      input: 20, output: 30, cacheRead: 100, cacheWrite: 0, reasoning: 5, toolCalls: 1, status: 'ok',
+      input: 20, output: 30, cacheRead: 100, cacheWrite: 0, reasoning: 5, toolCalls: 1, toolHash: toolHashOf(['command_execution\n{"command":"printf x"}']), status: 'ok',
     }]);
   });
 
@@ -53,7 +54,7 @@ describe('opencode usage', () => {
     expect(got?.session).toBe(s);
     expect(got?.use.models).toEqual([{ model: 'claude-sonnet-4-5', turns: 2, input: 13, output: 16, cacheRead: 50, cacheWrite: 6 }]);
     expect(got?.use.calls).toEqual([
-      { id: 'prt_2', turn: 'msg_1', at: new Date(1796251005058).toISOString(), model: 'claude-sonnet-4-5', provider: 'anthropic', input: 10, output: 10, cacheRead: 0, cacheWrite: 0, toolCalls: 1, status: 'ok' },
+      { id: 'prt_2', turn: 'msg_1', at: new Date(1796251005058).toISOString(), model: 'claude-sonnet-4-5', provider: 'anthropic', input: 10, output: 10, cacheRead: 0, cacheWrite: 0, toolCalls: 1, toolHash: toolHashOf(['shell\nnull']), status: 'ok' },
       { id: 'prt_4', turn: 'msg_2', at: new Date(1796251005080).toISOString(), model: 'claude-sonnet-4-5', provider: 'anthropic', input: 3, output: 6, cacheRead: 50, cacheWrite: 6, reasoning: 2, status: 'ok' },
     ]);
   });
@@ -87,7 +88,7 @@ describe('omp usage', () => {
       { model: 'fake-2', turns: 1, input: 7, output: 8, cacheRead: 90, cacheWrite: 0 },
     ]);
     expect(got?.use.calls).toEqual([
-      { id: 'chatcmpl_fake1', turn: `01a238e8-1daa-7095-9dc7-ba8845c6e2f8@${AT.first}`, at: new Date(1796251066173).toISOString(), model: 'fake-1', provider: 'fake', input: 10, output: 10, cacheRead: 0, cacheWrite: 0, durationMs: 5, toolCalls: 1, status: 'ok' },
+      { id: 'chatcmpl_fake1', turn: `01a238e8-1daa-7095-9dc7-ba8845c6e2f8@${AT.first}`, at: new Date(1796251066173).toISOString(), model: 'fake-1', provider: 'fake', input: 10, output: 10, cacheRead: 0, cacheWrite: 0, durationMs: 5, toolCalls: 1, toolHash: toolHashOf(['bash\n{"command":"printf x"}']), status: 'ok' },
       { id: 'chatcmpl_fake3', turn: `01a238e8-1daa-7095-9dc7-ba8845c6e2f8@${AT.first}`, at: new Date(1796251066173).toISOString(), model: 'fake-2', provider: 'fake', input: 7, output: 8, cacheRead: 90, cacheWrite: 0, durationMs: 5, status: 'ok' },
     ]);
   });
@@ -157,7 +158,7 @@ describe('cursor-agent usage, one event per model call', () => {
     const got = cursorUsage(stream, { ...AT, model: 'sonnet-4.5' });
     expect(got?.session).toBe(SESSION);
     expect(got?.use.calls).toEqual([
-      { id: 'mc-1', turn: 'req-1', at: '2026-12-02T10:00:03.000Z', model: 'sonnet-4.5', input: 40, output: 8, cacheRead: 900, cacheWrite: 30, toolCalls: 1, status: 'ok' },
+      { id: 'mc-1', turn: 'req-1', at: '2026-12-02T10:00:03.000Z', model: 'sonnet-4.5', input: 40, output: 8, cacheRead: 900, cacheWrite: 30, toolCalls: 1, toolHash: toolHashOf(['readToolCall\n{"path":"a.txt"}']), status: 'ok' },
       { id: 'mc-2', turn: 'req-1', at: '2026-12-02T10:00:07.500Z', model: 'sonnet-4.5', input: 30, output: 12, cacheRead: 1000, cacheWrite: 0, reasoning: 4, status: 'ok' },
     ]);
   });
@@ -205,5 +206,76 @@ describe('cursor-agent usage, one event per model call', () => {
     const noId = lines({ ...usage('mc-1', T1, { inputTokens: 5, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 }), model_call_id: '' }, { ...result, usage: undefined });
     expect(cursorUsage(noId, AT)).toBeUndefined();
     expect(cursorUsage(lines({ ...result, usage: undefined }), AT)).toBeUndefined();
+  });
+});
+
+// Issue #3023 part 34: the tool hash of each call (the runaway rule's repeated tool call) from each print-mode CLI's own
+// events: each tool use its name and its input as JSON, as the session log gives them (`toolHashOf`). Only the hash is kept.
+describe('the tool hash of a print-mode call', () => {
+  const use = (name: string, input: unknown): string => `${name}\n${JSON.stringify(input)}`;
+
+  it('codex: the tool items of the turn, each its type and its input', () => {
+    const out = lines(
+      { type: 'thread.started', thread_id: 't1' },
+      { type: 'item.completed', item: { id: 'item_1', type: 'command_execution', command: 'npm test', aggregated_output: 'many lines', exit_code: 1, status: 'failed' } },
+      { type: 'item.completed', item: { id: 'item_2', type: 'mcp_tool_call', server: 's', tool: 'read', arguments: { path: 'a' }, result: { content: [] }, status: 'completed' } },
+      { type: 'item.completed', item: { id: 'item_3', type: 'agent_message', text: 'done' } },
+      { type: 'turn.completed', usage: { input_tokens: 10, output_tokens: 1 } },
+      { type: 'turn.completed', usage: { input_tokens: 10, output_tokens: 1 } },
+    );
+    const [one, two] = codexUsage(out, AT)!.use.calls!;
+    expect(one!.toolHash).toBe(toolHashOf([use('command_execution', { command: 'npm test' }), use('mcp_tool_call', { server: 's', tool: 'read', arguments: { path: 'a' } })]));
+    expect(two!.toolHash).toBeUndefined();
+    // Its output and its exit code are not in it: the same command with another output has the same hash.
+    expect(codexUsage(out.replace('many lines', 'other').replace('"exit_code":1', '"exit_code":0'), AT)!.use.calls![0]!.toolHash).toBe(one!.toolHash);
+  });
+
+  it('opencode: the tool uses of the step\'s message, each its tool and its input', () => {
+    const s = 'ses_1';
+    const tool = (id: string, input: unknown) => ({ type: 'tool_use', sessionID: s, part: { sessionID: s, messageID: 'msg_1', type: 'tool', id, tool: 'bash', state: { status: 'completed', input, output: 'x' } } });
+    const out = lines(tool('call_1', { command: 'ls' }), tool('call_1', { command: 'ls' }), tool('call_2', { command: 'pwd' }),
+      { type: 'step_finish', sessionID: s, part: { id: 'prt_1', sessionID: s, messageID: 'msg_1', type: 'step-finish', tokens: { input: 1, output: 1, cache: {} } } });
+    expect(opencodeUsage(out, AT)!.use.calls![0]).toMatchObject({ toolCalls: 3, toolHash: toolHashOf([use('bash', { command: 'ls' }), use('bash', { command: 'pwd' })]) });
+  });
+
+  it('omp: the tool calls in the message\'s content, each its name and its arguments', () => {
+    const out = lines({ type: 'session', id: 's' }, { type: 'agent_end', messages: [
+      { role: 'assistant', content: [{ type: 'toolCall', id: 'c1', name: 'bash', arguments: { command: 'printf x' } }], usage: { input: 1, output: 1 } },
+      { role: 'assistant', content: [{ type: 'text', text: 'done' }], usage: { input: 1, output: 1 } },
+    ] });
+    const calls = ompUsage(out, AT)!.use.calls!;
+    expect(calls.map((c) => c.toolHash)).toEqual([toolHashOf([use('bash', { command: 'printf x' })]), undefined]);
+  });
+
+  it('cursor-agent: the completed tool calls that name the model call, each its kind and its args', () => {
+    const done = (call: string, id: string, path: string) => ({ type: 'tool_call', subtype: 'completed', call_id: id, model_call_id: call, tool_call: { readToolCall: { args: { path }, result: { success: { content: 'text' } } } } });
+    const out = lines(
+      { type: 'tool_call', subtype: 'started', call_id: 't0', model_call_id: 'mc-1', tool_call: { readToolCall: { args: { path: 'a' } } } },
+      done('mc-1', 't0', 'a'),
+      { type: 'usage', subtype: 'model_call', model_call_id: 'mc-1', usage: { inputTokens: 1, outputTokens: 1 }, session_id: 's' },
+      { type: 'usage', subtype: 'model_call', model_call_id: 'mc-2', usage: { inputTokens: 1, outputTokens: 1 }, session_id: 's' },
+      { type: 'result', session_id: 's' },
+    );
+    expect(cursorUsage(out, AT)!.use.calls!.map((c) => c.toolHash)).toEqual([toolHashOf([use('readToolCall', { path: 'a' })]), undefined]);
+  });
+});
+
+// Issue #3023 part 34: the prompt hash of a print-mode turn (the rogue prompt rule's repeated prompt): the text the hopper
+// sent, on the first call of the turn only, as the session log gives it to the first call after a prompt.
+describe('the prompt hash of a print-mode turn', () => {
+  const call = (id: string) => ({ id, model: 'm', input: 1, output: 1, cacheRead: 0, cacheWrite: 0 });
+  const turn = { models: [{ model: 'm', turns: 2, input: 2, output: 2, cacheRead: 0, cacheWrite: 0 }], first: AT.first, last: AT.last, calls: [call('a'), call('b')] };
+
+  it('goes on the turn\'s first call, never on the others, and holds no text', () => {
+    const got = withPromptHash(turn, 'Write a greeting');
+    expect(got.calls!.map((c) => c.promptHash)).toEqual([promptHashOf('Write a greeting'), undefined]);
+    expect(JSON.stringify(got)).not.toContain('greeting');
+    expect(withPromptHash(turn, 'Write a greeting').calls![0]!.promptHash).toBe(withPromptHash(turn, '  Write a greeting\n').calls![0]!.promptHash);
+    expect(turn.calls[0]).not.toHaveProperty('promptHash');
+  });
+
+  it('changes nothing for a turn with no calls or no text', () => {
+    expect(withPromptHash({ models: [] }, 'x')).toEqual({ models: [] });
+    expect(withPromptHash(turn, '  ').calls!.map((c) => c.promptHash)).toEqual([undefined, undefined]);
   });
 });
