@@ -22,6 +22,7 @@ describe('the financials settings (issue #3022 part 4)', () => {
       defaultRange: 'month', forecast: 'run_rate', trailingDays: 7, oversized: { sizes: ['small'], maxTokens: 0 },
       cacheShift: { dropShare: 0.5, minRatio: 0.2, minTokens: 1_000_000 },
       columns: ['jobs', 'tokens', 'costUsd', 'billedUsd', 'share', 'change', 'forecast', 'cacheReadRatio'], decimals: 2,
+      seats: { idleValue: 0.5, heavyValue: 2 },
     });
     expect(financialsSettingsOf(undefined)).toEqual(DEFAULT_FINANCIALS_SETTINGS);
     expect(financialsSettingsOf({ defaultRange: 'week', forecast: 'trailing_average', trailingDays: 14, decimals: 0 }))
@@ -29,6 +30,13 @@ describe('the financials settings (issue #3022 part 4)', () => {
     // A value out of its bounds, or of an unknown kind, reads as the default.
     const bad = { defaultRange: 'year', forecast: 'guess', trailingDays: 0, decimals: 9, columns: ['jobs', 'nope'], oversized: { sizes: ['huge'], maxTokens: -1 } } as never;
     expect(financialsSettingsOf(bad)).toEqual({ ...DEFAULT_FINANCIALS_SETTINGS, columns: ['jobs'] });
+  });
+
+  it('reads the seat thresholds (part 6): a value out of bounds, or an idle value above the heavy one, as the defaults', () => {
+    expect(financialsSettingsOf({ seats: { idleValue: 0.25, heavyValue: 3 } }).seats).toEqual({ idleValue: 0.25, heavyValue: 3 });
+    expect(financialsSettingsOf({ seats: { idleValue: -1 } }).seats).toEqual({ idleValue: 0.5, heavyValue: 2 });
+    expect(financialsSettingsOf({ seats: { idleValue: 5, heavyValue: 3 } }).seats).toEqual({ idleValue: 0.5, heavyValue: 2 });
+    expect(financialsSettingsPatch(DEFAULT_FINANCIALS_SETTINGS, { seats: { heavyValue: 4 } }).seats).toEqual({ idleValue: 0.5, heavyValue: 4 });
   });
 
   it('applies a patch: a field left out keeps its value, also in a nested object', () => {

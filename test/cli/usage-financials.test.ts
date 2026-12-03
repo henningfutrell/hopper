@@ -37,6 +37,8 @@ describe('hopper usage financials settings (issue #3022 part 4)', () => {
       oversized: { sizes: ['small', 'large'], maxTokens: 200000 }, cacheShift: { dropShare: 0.4, minRatio: 0.1, minTokens: 5000 },
     });
     expect(await usageCall(['financials', 'settings', 'set', '--decimals', '3']).body!(async () => ({}))).toEqual({ decimals: 3 });
+    // Part 6: the seat thresholds.
+    expect(await usageCall(['financials', 'settings', 'set', '--idle-seat-value', '0.25', '--heavy-seat-value', '3']).body!(async () => ({}))).toEqual({ seats: { idleValue: 0.25, heavyValue: 3 } });
   });
 
   it('refuses a set with nothing to set, or a number that is not one', () => {
