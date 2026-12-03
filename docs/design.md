@@ -22137,8 +22137,8 @@ view; part 4 the financials settings; part 5 the groups by attribution and the b
   as optional fields of version 1. A month counts the rows whose session's last counted message is in it (`monthSpendOf`).
   `budgetHeldOf` reads the ledger from the month's start only while a month cap is on, and holds a waiting job a reached cap
   covers with why (`monthBudgetHold`), after the day caps; the hold ends on the next UTC month or a raise. "Per user" is the
-  user's own token budget: each user's store holds its own. "Per project" is per repository until the attribution issue
-  (#3021) names projects. Set in Settings → Token budget, `POST /ui/api/token-budget` and `hopper usage budget set
+  user's own token budget: each user's store holds its own. "Per project" was per repository until the attribution issue
+  (#3021) named projects; part 10 adds the project caps. Set in Settings → Token budget, `POST /ui/api/token-budget` and `hopper usage budget set
   --month-tokens|--month-cost|--repo-month-tokens|--repo-month-cost`.
 - **The budget view** (part 3, `budgetUses`, `src/domain/financials-budgets.ts`, pure). `GET /api/usage/financials` answers
   `budgets`: each cap of the user's token budget that is on, against what it counts now, whatever the query's range and
@@ -22219,6 +22219,18 @@ view; part 4 the financials settings; part 5 the groups by attribution and the b
   not above 0, reads as US dollars (the code and its rate go together); the POST refuses either (400). Settings →
   Financials, `--currency`, `--currency-rate`. The event schema's `currency` is optional, so a change recorded before it
   still validates.
+- **Month budgets per project** (part 10). `TokenBudgetSettings` also has `projectMonthTokens` and `projectMonthCostUsd`:
+  the most the jobs of each project may spend in one UTC calendar month, 0 for no cap, off by default; a setting stored
+  before them reads them off, and the token budget's event takes them as optional fields of version 1. A job's project is
+  its usage attribution's (issue #3021, "Usage attribution"): a named project, else its repository; work no project names
+  (`(unattributed)`) counts in none. `monthSpendOf` takes a project reader (`projectOfJobs`,
+  `src/engine/usage-attribution.ts`) and answers `projects`; `budgetHeldOf` makes one, from the current attribution
+  settings, only while a project cap is on, and `monthBudgetHold` holds a waiting job of a project whose month spend reached
+  it, after the month's and the repository's caps. As attribution reads the current settings, a project saved later counts
+  the month's earlier spend too. The budget view lists each project with spend this month against the cap (`project`, the
+  key its name), with its forecast; the Budgets panel says "Project <name>". Settings → Token budget, `POST
+  /ui/api/token-budget` and `hopper usage budget set --project-month-tokens|--project-month-cost`. A usage alert on a project
+  cap is left for later.
 
 ## Usage events (issue #3019, 2026-12-02)
 

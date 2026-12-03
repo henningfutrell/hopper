@@ -4176,7 +4176,7 @@ Version 1 (`docs/schemas/auto_park.settings_changed.v1.json`). An admin changed 
 
 ## `token_budget.settings_changed`
 
-Version 1 (`docs/schemas/token_budget.settings_changed.v1.json`). An admin changed the token budget (issue #2302): the most one job may spend before it is paused, in tokens (`jobTokens`: input, output, cache read and cache write) and in estimated cost (`jobCostUsd`, US dollars); and (part 5) the most the jobs may spend in one UTC day before a waiting job is held, in all (`dayTokens`, `dayCostUsd`) and per repository (`repoDayTokens`, `repoDayCostUsd`; absent in an event from before them: off); and (issue #3022 part 3) the same for one UTC calendar month (`monthTokens`, `monthCostUsd`, `repoMonthTokens`, `repoMonthCostUsd`; absent in an event from before them: off); 0 turns a cap off. `from` and `to`.
+Version 1 (`docs/schemas/token_budget.settings_changed.v1.json`). An admin changed the token budget (issue #2302): the most one job may spend before it is paused, in tokens (`jobTokens`: input, output, cache read and cache write) and in estimated cost (`jobCostUsd`, US dollars); and (part 5) the most the jobs may spend in one UTC day before a waiting job is held, in all (`dayTokens`, `dayCostUsd`) and per repository (`repoDayTokens`, `repoDayCostUsd`; absent in an event from before them: off); and (issue #3022 part 3) the same for one UTC calendar month (`monthTokens`, `monthCostUsd`, `repoMonthTokens`, `repoMonthCostUsd`; absent in an event from before them: off); and (part 10) per project, the job's usage attribution (`projectMonthTokens`, `projectMonthCostUsd`; absent in an event from before them: off); 0 turns a cap off. `from` and `to`.
 
 | field | type | required |
 |---|---|---|

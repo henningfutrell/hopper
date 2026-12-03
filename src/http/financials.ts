@@ -16,14 +16,14 @@ import { usageValueOfMonths } from './usage-value.ts';
 import { budgetUses } from '../domain/financials-budgets.ts';
 import { modelRoutingOf } from '../domain/model-routing.ts';
 import { frontierModelOf, routingSavings, type RoutedJob, type TurnChoice } from '../domain/routing-savings.ts';
-import { dayBudgetReadings, dayBudgetsOn, daySpendOf, monthSpendOf, spendOf, tokenBudgetOf } from '../domain/token-budget.ts';
+import { dayBudgetReadings, dayBudgetsOn, daySpendOf, monthSpendOf, projectMonthBudgetOn, spendOf, tokenBudgetOf } from '../domain/token-budget.ts';
 import type { UsageSourceReport } from '../domain/usage.ts';
 import type { Clock } from '../domain/ports.ts';
 import { bookOfStore, pricingOfStore } from '../engine/usage-pricing.ts';
 import type { Pricing } from '../domain/price-book.ts';
 import { sumTokenUse, type TokenLedgerEntry } from '../domain/token-usage.ts';
 import { TAG_KEYS } from '../domain/usage-attribution.ts';
-import { attributionSettingsOf, jobAttribution } from '../engine/usage-attribution.ts';
+import { attributionSettingsOf, jobAttribution, projectOfJobs } from '../engine/usage-attribution.ts';
 import { HttpError, parseWith } from './errors.ts';
 import { ownerOf } from './ui/usage-attribution.ts';
 import type { Operation } from './openapi-operation.ts';
@@ -65,10 +65,11 @@ function budgetsOf(store: TenantParts['store'], now: Date, pricing: Pricing | un
   const entries = store.tokenLedger.list({ since: `${month}-01T00:00:00.000Z` });
   const jobs = store.jobs.getMany([...new Set(entries.map((e) => e.jobId))]);
   const repoOf = (id: string) => jobs.get(id)?.source?.repo;
+  const projectOf = projectOfJobs(store, projectMonthBudgetOn(budget), jobs);
   const running = budget.jobTokens > 0 || budget.jobCostUsd > 0
     ? store.jobs.list({ status: ['running'] }).map((j) => ({ jobId: j.id, title: j.source?.title, repo: j.source?.repo, spend: spendOf(sumTokenUse(store.tokenLedger.list({ jobId: j.id }), pricing)), from: j.budgetFrom }))
     : [];
-  return budgetUses({ budget, now, day: daySpendOf(entries, day, repoOf, pricing), month: monthSpendOf(entries, month, repoOf, pricing), running, accountDays });
+  return budgetUses({ budget, now, day: daySpendOf(entries, day, repoOf, pricing), month: monthSpendOf(entries, month, repoOf, pricing, projectOf), running, accountDays });
 }
 
 /**

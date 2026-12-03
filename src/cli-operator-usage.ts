@@ -47,11 +47,12 @@ ${USAGE_RECONCILE_USAGE}
 ${USAGE_ATTRIBUTION_USAGE}
 ${USAGE_LIMITS_USAGE}`;
 
-const LINE = 'usage tokens [--repo <owner/repo>] [--since <date>] [--by <group>] [--split <group>] [--tag <key>] | usage tokens --job <id> | usage budget [set [--job-tokens <n>] [--job-cost <usd>] [--day-tokens <n>] [--day-cost <usd>] [--repo-day-tokens <n>] [--repo-day-cost <usd>] [--month-tokens <n>] [--month-cost <usd>] [--repo-month-tokens <n>] [--repo-month-cost <usd>]]';
+const LINE = 'usage tokens [--repo <owner/repo>] [--since <date>] [--by <group>] [--split <group>] [--tag <key>] | usage tokens --job <id> | usage budget [set [--job-tokens <n>] [--job-cost <usd>] [--day-tokens <n>] [--day-cost <usd>] [--repo-day-tokens <n>] [--repo-day-cost <usd>] [--month-tokens <n>] [--month-cost <usd>] [--repo-month-tokens <n>] [--repo-month-cost <usd>] [--project-month-tokens <n>] [--project-month-cost <usd>]]';
 
 /** Each cap's option, and the field it sets. */
 const CAPS = [['job-tokens', 'jobTokens'], ['job-cost', 'jobCostUsd'], ['day-tokens', 'dayTokens'], ['day-cost', 'dayCostUsd'], ['repo-day-tokens', 'repoDayTokens'], ['repo-day-cost', 'repoDayCostUsd'],
-  ['month-tokens', 'monthTokens'], ['month-cost', 'monthCostUsd'], ['repo-month-tokens', 'repoMonthTokens'], ['repo-month-cost', 'repoMonthCostUsd']] as const;
+  ['month-tokens', 'monthTokens'], ['month-cost', 'monthCostUsd'], ['repo-month-tokens', 'repoMonthTokens'], ['repo-month-cost', 'repoMonthCostUsd'],
+  ['project-month-tokens', 'projectMonthTokens'], ['project-month-cost', 'projectMonthCostUsd']] as const;
 
 const ANALYTICS_LINE = 'usage analytics [--days <n>]';
 

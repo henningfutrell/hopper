@@ -106,7 +106,7 @@ export function budgetText(u: BudgetUse, d: MoneyFormat | number = 2): string {
     const who = u.account ? `Account ${u.account} (${u.key})` : `Account of ${u.key}`;
     return `${who}, today (${u.period}): ${money(u.used, d)} of ${money(u.limit, d)} (${percent(u.share)})${u.reached ? ', reached' : ''}`;
   }
-  const who = u.window === 'job' ? (u.title ?? u.key) : u.key === 'all' ? 'All jobs' : u.key;
+  const who = u.window === 'job' ? (u.title ?? u.key) : u.key === 'all' ? 'All jobs' : u.project !== undefined ? `Project ${u.project}` : u.key;
   const when = u.window === 'job' ? 'this run' : u.window === 'day' ? `today (${u.period})` : `this month (${u.period})`;
   const amount = (n: number) => (u.unit === 'USD' ? money(n, d) : tokenCount(n));
   return `${who}, ${when}: ${amount(u.used)} of ${amount(u.limit)}${u.unit === 'tokens' ? ' tokens' : ''} (${percent(u.share)})${u.reached ? ', reached' : ''}`;

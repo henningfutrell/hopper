@@ -3,8 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { tokenBudgetPatch, tokenBudgetSummary } from '../../ui/src/model/token-ledger.ts';
 
-const OFF = { jobTokens: 0, jobCostUsd: 0, dayTokens: 0, dayCostUsd: 0, repoDayTokens: 0, repoDayCostUsd: 0, monthTokens: 0, monthCostUsd: 0, repoMonthTokens: 0, repoMonthCostUsd: 0 };
-const DRAFT = { jobTokens: '0', jobCostUsd: '0', dayTokens: '0', dayCostUsd: '0', repoDayTokens: '0', repoDayCostUsd: '0', monthTokens: '0', monthCostUsd: '0', repoMonthTokens: '0', repoMonthCostUsd: '0' };
+const OFF = { jobTokens: 0, jobCostUsd: 0, dayTokens: 0, dayCostUsd: 0, repoDayTokens: 0, repoDayCostUsd: 0, monthTokens: 0, monthCostUsd: 0, repoMonthTokens: 0, repoMonthCostUsd: 0, projectMonthTokens: 0, projectMonthCostUsd: 0 };
+const DRAFT = { jobTokens: '0', jobCostUsd: '0', dayTokens: '0', dayCostUsd: '0', repoDayTokens: '0', repoDayCostUsd: '0', monthTokens: '0', monthCostUsd: '0', repoMonthTokens: '0', repoMonthCostUsd: '0', projectMonthTokens: '0', projectMonthCostUsd: '0' };
 
 describe('the token budget in Settings (issue #2302)', () => {
   it('says what is on', () => {
@@ -40,5 +40,11 @@ describe('the token budget in Settings (issue #2302)', () => {
     expect(tokenBudgetSummary({ ...OFF, repoMonthTokens: 50_000_000 })).toBe('No job of a repository starts or goes on once its jobs used 50.0M tokens in a month (UTC).');
     expect(tokenBudgetPatch(OFF, { ...DRAFT, monthCostUsd: '300', repoMonthTokens: '50000000' })).toEqual({ ok: true, patch: { monthCostUsd: 300, repoMonthTokens: 50_000_000 } });
     expect(tokenBudgetPatch(OFF, { ...DRAFT, monthTokens: '1.5' })).toEqual({ ok: false, error: 'Tokens: a whole number from 0' });
+  });
+
+  it('says what the month caps per project hold, and sends the ones that changed (issue #3022 part 10)', () => {
+    expect(tokenBudgetSummary({ ...OFF, projectMonthCostUsd: 120 })).toBe('No job of a project starts or goes on once its jobs used an estimated $120.00 in a month (UTC).');
+    expect(tokenBudgetPatch(OFF, { ...DRAFT, projectMonthTokens: '20000000' })).toEqual({ ok: true, patch: { projectMonthTokens: 20_000_000 } });
+    expect(tokenBudgetPatch(OFF, { ...DRAFT, projectMonthCostUsd: 'x' })).toEqual({ ok: false, error: 'Cost: a number of US dollars from 0' });
   });
 });

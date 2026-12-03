@@ -47,7 +47,7 @@ describe('the token budget', () => {
   it('is off by default; an admin changes it, and the change is an event', async () => {
     const a = await boot(createFakeHerdrClient({ session: 'jh-test', turns: [] }));
     const token = await a.login();
-    const off = { jobTokens: 0, jobCostUsd: 0, dayTokens: 0, dayCostUsd: 0, repoDayTokens: 0, repoDayCostUsd: 0, monthTokens: 0, monthCostUsd: 0, repoMonthTokens: 0, repoMonthCostUsd: 0 };
+    const off = { jobTokens: 0, jobCostUsd: 0, dayTokens: 0, dayCostUsd: 0, repoDayTokens: 0, repoDayCostUsd: 0, monthTokens: 0, monthCostUsd: 0, repoMonthTokens: 0, repoMonthCostUsd: 0, projectMonthTokens: 0, projectMonthCostUsd: 0 };
     expect((await a.api('GET', '/api/token-budget')).body).toEqual(off);
     const r = await setBudget(a, token, { jobCostUsd: 5 });
     expect(r.status).toBe(200);
@@ -124,7 +124,7 @@ describe('the day budgets', () => {
   it('the settings keep each day cap; a setting from before them reads them off', async () => {
     const a = await boot(createFakeHerdrClient({ session: 'jh-test', turns: [] }));
     const token = await a.login();
-    const off = { jobTokens: 0, jobCostUsd: 0, dayTokens: 0, dayCostUsd: 0, repoDayTokens: 0, repoDayCostUsd: 0, monthTokens: 0, monthCostUsd: 0, repoMonthTokens: 0, repoMonthCostUsd: 0 };
+    const off = { jobTokens: 0, jobCostUsd: 0, dayTokens: 0, dayCostUsd: 0, repoDayTokens: 0, repoDayCostUsd: 0, monthTokens: 0, monthCostUsd: 0, repoMonthTokens: 0, repoMonthCostUsd: 0, projectMonthTokens: 0, projectMonthCostUsd: 0 };
     expect((await a.api('GET', '/api/token-budget')).body).toEqual(off);
     const r = await setBudget(a, token, { dayTokens: 9, repoDayCostUsd: 1.5 });
     expect(r.body).toEqual({ ...off, dayTokens: 9, repoDayCostUsd: 1.5 });
@@ -193,5 +193,21 @@ describe('the month budgets', () => {
     await setBudget(a, token, { monthCostUsd: 0.000001 });
     const job = await a.pull({ op: 'echo' }, testItem('owner/b'));
     expect((await a.waitForStatus(job.id, 'held', 5000)).holdReason).toMatch(/^Held by the token budget: the jobs used the month's cost budget of \$0\.00 in /);
+  });
+
+  it('holds only the jobs of a project whose month\'s budget is used, and the financials show it (issue #3022 part 10)', async () => {
+    const a = await boot(createFakeHerdrClient({ session: 'jh-test', turns: [] }));
+    const token = await a.login();
+    a.user().store.settings.setUsageAttribution({ projects: [{ name: 'shed', repos: ['owner/a', 'owner/c'] }], labels: true });
+    await spent(a);
+    await setBudget(a, token, { projectMonthTokens: 1000 });
+    const same = await a.pull({ op: 'echo' }, testItem('owner/c'));
+    const other = await a.pull({ op: 'echo' }, testItem('owner/b'));
+    await ran(a, other.id);
+    expect((await a.waitForStatus(same.id, 'held', 5000)).holdReason).toMatch(/^Held by the token budget: the jobs of the project shed used its month's token budget of 1,000 tokens in \d{4}-\d{2} \(UTC\)\./);
+    const budgets = (await a.api<{ budgets: { cap: string; key: string; project?: string; used: number; reached: boolean }[] }>('GET', '/api/usage/financials')).body.budgets;
+    expect(budgets.map((b) => [b.cap, b.key, b.project, b.used, b.reached])).toEqual([['projectMonthTokens', 'shed', 'shed', 1610, true]]);
+    await setBudget(a, token, { projectMonthTokens: 0 });
+    await ran(a, same.id);
   });
 });
