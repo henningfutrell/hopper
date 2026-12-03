@@ -1,0 +1,1 @@
+- Cursor jobs now show each model call on its own, with its tokens, time and tool calls, not only one line per turn.

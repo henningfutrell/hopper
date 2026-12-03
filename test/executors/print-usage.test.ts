@@ -131,3 +131,58 @@ describe('cursor-agent usage', () => {
     expect(cursorUsage('Error: not signed in\n', AT)).toBeUndefined();
   });
 });
+
+// Issue #3019 part 8: `cursor-agent -p --output-format stream-json` prints one `usage` line of subtype `model_call` for
+// each model call when CURSOR_EMIT_MODEL_CALL_USAGE=1 (cursor-agent 2026.11.05 and later), its `usage` as the result's
+// (the cache out of `inputTokens`), and each `tool_call` line names its model call. The shapes are from the CLI's own code
+// (2026.11.05, 2026.11.22).
+describe('cursor-agent usage, one event per model call', () => {
+  const SESSION = '5f2c9a1e-0b7d-4c3e-9a51-2f1d6e8b7c40';
+  const T1 = Date.parse('2026-12-02T10:00:03.000Z'), T2 = Date.parse('2026-12-02T10:00:07.500Z');
+  const tool = (call: string, subtype: string) => ({ type: 'tool_call', subtype, call_id: `t-${call}`, tool_call: { readToolCall: { args: { path: 'a.txt' } } }, model_call_id: call, session_id: SESSION, timestamp_ms: T1 });
+  const usage = (call: string, at: number, u: Record<string, number>) => ({ type: 'usage', subtype: 'model_call', model_call_id: call, usage: u, session_id: SESSION, timestamp_ms: at });
+  const result = { type: 'result', subtype: 'success', duration_ms: 9000, duration_api_ms: 9000, is_error: false, result: 'done', session_id: SESSION, request_id: 'req-1',
+    usage: { inputTokens: 70, outputTokens: 20, cacheReadTokens: 1900, cacheWriteTokens: 30, reasoningTokens: 4 } };
+  const stream = lines(
+    { type: 'system', subtype: 'init', apiKeySource: 'login', cwd: '/w', session_id: SESSION, model: 'Claude 4.5 Sonnet', permissionMode: 'default' },
+    { type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'go' }] }, session_id: SESSION },
+    tool('mc-1', 'started'), tool('mc-1', 'completed'),
+    usage('mc-1', T1, { inputTokens: 40, outputTokens: 8, cacheReadTokens: 900, cacheWriteTokens: 30 }),
+    usage('mc-2', T2, { inputTokens: 30, outputTokens: 12, cacheReadTokens: 1000, cacheWriteTokens: 0, reasoningTokens: 4 }),
+    { type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'done' }] }, session_id: SESSION },
+    result,
+  );
+
+  it('reads each model call as its own event: its id the model call id, its time, its tokens and its tool calls', () => {
+    const got = cursorUsage(stream, { ...AT, model: 'sonnet-4.5' });
+    expect(got?.session).toBe(SESSION);
+    expect(got?.use.calls).toEqual([
+      { id: 'mc-1', turn: 'req-1', at: '2026-12-02T10:00:03.000Z', model: 'sonnet-4.5', input: 40, output: 8, cacheRead: 900, cacheWrite: 30, toolCalls: 1, status: 'ok' },
+      { id: 'mc-2', turn: 'req-1', at: '2026-12-02T10:00:07.500Z', model: 'sonnet-4.5', input: 30, output: 12, cacheRead: 1000, cacheWrite: 0, reasoning: 4, status: 'ok' },
+    ]);
+  });
+
+  it('sums the calls to the turn\'s use, each call a turn of its model, as the result\'s usage sums them', () => {
+    expect(cursorUsage(stream, { ...AT, model: 'sonnet-4.5' })?.use.models).toEqual([{ model: 'sonnet-4.5', turns: 2, input: 70, output: 20, cacheRead: 1900, cacheWrite: 30 }]);
+  });
+
+  it('keeps the calls of a turn that printed no result, its session from the calls\' lines', () => {
+    const cut = stream.split('\n').filter((l) => !l.includes('"type":"result"')).join('\n');
+    const got = cursorUsage(cut, AT);
+    expect(got?.session).toBe(SESSION);
+    expect(got?.use.calls?.map((c) => [c.id, c.turn, c.model])).toEqual([['mc-1', `${SESSION}@${AT.first}`, 'cursor-agent:default'], ['mc-2', `${SESSION}@${AT.first}`, 'cursor-agent:default']]);
+  });
+
+  it('reads the result\'s usage as one call when the CLI printed no model call (before 2026.11.05)', () => {
+    const got = cursorUsage(lines(result), { ...AT, model: 'sonnet-4.5' });
+    expect(got?.use.calls).toEqual([{
+      id: 'req-1', turn: 'req-1', at: AT.first, model: 'sonnet-4.5', input: 70, output: 20, cacheRead: 1900, cacheWrite: 30, reasoning: 4, durationMs: 9000, status: 'ok',
+    }]);
+  });
+
+  it('passes over a model call line with no id, and reads nothing from a stream with no tokens', () => {
+    const noId = lines({ ...usage('mc-1', T1, { inputTokens: 5, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 }), model_call_id: '' }, { ...result, usage: undefined });
+    expect(cursorUsage(noId, AT)).toBeUndefined();
+    expect(cursorUsage(lines({ ...result, usage: undefined }), AT)).toBeUndefined();
+  });
+});

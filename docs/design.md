@@ -4497,7 +4497,7 @@ Only the call and the reading differ (`src/executors/print-agents.ts`), taken fr
 
 | executor | first turn | resumed | answer | its own error |
 |----------|-----------|---------|--------|---------------|
-| `cursor-agent` | `cursor-agent -p --output-format json --workspace <cwd> <args> [--model m] -- <text>` | `--resume <chat>` | one JSON result: `result`, `session_id` | `is_error` |
+| `cursor-agent` | `cursor-agent -p --output-format stream-json --workspace <cwd> <args> [--model m] -- <text>`, with `CURSOR_EMIT_MODEL_CALL_USAGE=1` (issue #3019 part 8) | `--resume <chat>` | JSON lines: the last `result` line's `result`, `session_id` | `is_error` |
 | `codex` | `codex exec --json <args> [--model m] -- <text>` | `codex exec resume --json <args> [--model m] -- <thread> <text>` | JSON lines: `thread.started` `thread_id`; the last `item.completed` `agent_message` `text` | `turn.failed` `error.message` |
 | `opencode` | `opencode run --standalone --format json <args> [--model m]`, the text on stdin | `--session <id>` | JSON lines: `sessionID`; the `text` parts of the last message | an `error` event: `error.name`, `error.data.message` |
 | `omp` | `omp -p --mode json --no-title <args> [--model m] -- <text>` | `--resume <id>` | JSON lines: `session` `id`; `agent_end`'s last assistant message, its `text` parts | `stopReason` `error`: `errorMessage` |
@@ -22249,9 +22249,23 @@ what each harness already writes, never from a gateway that calls models for it.
   `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `reasoningTokens`), the shape of the CLI's own code (2026.10.16 to
   2026.11.22). The JSON result has no call of its own, so the turn is one event: its id the result's `request_id` (else
   `<session>@<turn start>`), its duration `duration_api_ms`, an error result an `error` call. It names no model: the one the
-  job asked for, else `cursor-agent:default`. Its reasoning is taken as a part of its output, as codex's is. Its
-  `stream-json` mode also prints one `usage` line per model call (`model_call_id`); the hopper reads the JSON result, which
-  its drafts and probes read too, so per-call records of cursor-agent are a later step.
+  job asked for, else `cursor-agent:default`. Its reasoning is taken as a part of its output, as codex's is. Since part 8 the
+  turn runs in `stream-json` mode, and this result is the fallback for a CLI that prints no model call.
+- **cursor-agent's model calls** (part 8, `cursorUsage`). A cursor-agent turn runs `-p --output-format stream-json`: JSON
+  events, one per line, the last its `result`, the same object the `json` mode printed, so the answer, the session and an
+  error read as before (drafts too: they share the dialect). The job's turn also sets `CURSOR_EMIT_MODEL_CALL_USAGE=1`
+  (the dialect's `env`, under the payload's variables): cursor-agent 2026.11.05 and later then print one line
+  `{ type: 'usage', subtype: 'model_call', model_call_id, usage, session_id, timestamp_ms }` as each model call ends, its
+  `usage` the result's shape (the cache out of `inputTokens`). Each such line is one event: its id the `model_call_id`, its
+  time the line's, its turn the result's `request_id` (else `<session>@<turn start>`), its tool calls the `tool_call` lines
+  of subtype `completed` that name its model call. The calls sum to the result's `usage` and to the token ledger's row, each
+  call a turn of its model. A turn that printed no result (it was stopped) keeps its calls, its session from their lines. A
+  CLI before 2026.11.05 ignores the variable and prints no such line: its result's `usage` is one event, as in part 6. No
+  line names the model by its slug — the `system` init line has a display name, such as "Claude 4.5 Sonnet", which would
+  never match the slug the job asked for —, so the model stays the one the job asked for, else `cursor-agent:default`.
+  The shape is the CLI's own code (2026.11.05, 2026.11.22); the variable is undocumented, so a release that drops it falls
+  back to the result, never to no record. The stream also echoes the turn's text and its tool calls on stdout, as codex's
+  and opencode's events do: the hopper reads only the counts and ids above from it.
 - **Adapters through the plugin contract** (part 7). A harness adapter is part of its executor plugin's definition, as
   options and detection are: `herdr-claude` declares `claude-code` from the session log, each print-mode agent plugin
   (`printAgentPlugin`) its harness from its answer (`PRINT_AGENT_HARNESS`). A custom executor plugin that runs a harness of
@@ -22344,7 +22358,8 @@ what each harness already writes, never from a gateway that calls models for it.
     fake model server).
   - **Metering** says `sources: ['print', 'otel']` for a codex job while the receiver is on for codex.
 - **Left for the next parts.** opencode's served model (its `--format json` events name no model, checked with opencode
-  2.4.2 against the fake model server; its session export is a second process per turn); per-call records of cursor-agent;
+  2.4.2 against the fake model server; its session export is a second process per turn); cursor-agent's served model (its
+  stream names only a display name) and its turn signals for the `stage` strategy (its `tool_call` lines);
   a `user` filter across users for an instance admin; prompt text export, off unless an admin turns it on, only for the alert checks and never stored; the optional
   pass-through proxy, off by default.
 
