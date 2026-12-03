@@ -13,7 +13,7 @@ describe('usage events on the job view', () => {
   it('says how the job is metered, and that an unmetered job\'s use is not known, not zero', () => {
     expect(meteringLine({ metered: true, harness: 'claude-code', sources: ['log'] })).toBe('Read from Claude Code\'s session log.');
     expect(meteringLine({ metered: true, harness: 'codex', sources: ['print'] })).toBe('Read from Codex\'s print-mode answer.');
-    expect(meteringLine({ metered: true, harness: 'claude-code', sources: ['log', 'otel'] })).toBe('Read from Claude Code\'s session log and its OpenTelemetry export.');
+    expect(meteringLine({ metered: true, harness: 'claude-code', sources: ['log', 'otel'] })).toBe('Read from Claude Code\'s session log and OpenTelemetry export.');
     expect(meteringLine({ metered: false, why: 'no harness adapter reads the test executor yet' }))
       .toBe('Unmetered: no harness adapter reads the test executor yet. Its use is not known; it is not zero.');
   });

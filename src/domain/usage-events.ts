@@ -9,8 +9,8 @@ import { estimatedCostUsd, type TokenCounts } from './token-usage.ts';
 export const HARNESSES = ['claude-code', 'codex', 'cursor-agent', 'opencode', 'omp'] as const;
 export type Harness = (typeof HARNESSES)[number];
 
-/** Where an event was read: the harness's session log, its print-mode answer. */
-export const USAGE_SOURCES = ['log', 'print'] as const;
+/** Where an event was read: the harness's session log, its print-mode answer, its OpenTelemetry export to the usage receiver (part 4). */
+export const USAGE_SOURCES = ['log', 'print', 'otel'] as const;
 export type UsageSource = (typeof USAGE_SOURCES)[number];
 
 /**
@@ -49,17 +49,31 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, { harness: Harness; sourc
 export const harnessOf = (plugin: string): Harness | undefined => HARNESS_ADAPTERS[plugin]?.harness;
 
 /**
- * The usage event settings (part 3), an admin's: the harnesses whose events are not kept (`off`; the token ledger still counts
- * their jobs), and how many days an event is kept (`retentionDays`). Read at each keep, so a change applies without a restart.
+ * The usage receiver (part 4): the harnesses whose OpenTelemetry export the receiver reads, by the executor plugins whose
+ * jobs it points at it. Claude Code's interactive executor only: its print mode keeps its answer, so no call counts twice.
  */
-export interface UsageEventSettings { off: Harness[]; retentionDays: number }
-export const DEFAULT_USAGE_EVENT_SETTINGS: UsageEventSettings = { off: [], retentionDays: 90 };
+export const RECEIVER_HARNESSES = ['claude-code'] as const;
+export type ReceiverHarness = (typeof RECEIVER_HARNESSES)[number];
+export const RECEIVER_EXECUTORS: Readonly<Record<string, ReceiverHarness>> = { 'herdr-claude': 'claude-code' };
+
+/**
+ * The usage event settings (part 3), an admin's: the harnesses whose events are not kept (`off`; the token ledger still counts
+ * their jobs), how many days an event is kept (`retentionDays`), and the harnesses whose jobs export to the usage receiver
+ * (`receiver`, part 4; none by default). Read at each keep and each job start, so a change applies without a restart.
+ */
+export interface UsageEventSettings { off: Harness[]; retentionDays: number; receiver: ReceiverHarness[] }
+export const DEFAULT_USAGE_EVENT_SETTINGS: UsageEventSettings = { off: [], retentionDays: 90, receiver: [] };
 export const MAX_USAGE_EVENT_RETENTION_DAYS = 3650;
 
-/** The settings as kept, over the defaults; a harness the build does not know is dropped. */
+const known = <T extends string>(list: readonly T[], v: readonly string[] | undefined): T[] => (v ?? []).filter((h): h is T => (list as readonly string[]).includes(h));
+
+/** The settings as kept, over the defaults; a harness the build does not know, or the receiver does not read, is dropped. */
 export function usageEventSettingsOf(s: Partial<UsageEventSettings> | undefined): UsageEventSettings {
-  return { off: (s?.off ?? []).filter((h) => (HARNESSES as readonly string[]).includes(h)), retentionDays: s?.retentionDays ?? DEFAULT_USAGE_EVENT_SETTINGS.retentionDays };
+  return { off: known(HARNESSES, s?.off), retentionDays: s?.retentionDays ?? DEFAULT_USAGE_EVENT_SETTINGS.retentionDays, receiver: known(RECEIVER_HARNESSES, s?.receiver) };
 }
+
+/** Whether the receiver reads the jobs of an executor plugin now. */
+export const receives = (plugin: string, s: UsageEventSettings): boolean => { const h = RECEIVER_EXECUTORS[plugin]; return h !== undefined && s.receiver.includes(h); };
 
 /** The time before which an event is past the retention. */
 export const retentionCut = (s: UsageEventSettings, now: Date): string => new Date(now.getTime() - s.retentionDays * 86_400_000).toISOString();
@@ -69,7 +83,8 @@ export function meteringOf(plugin: string | undefined, settings?: UsageEventSett
   if (plugin === undefined) return { metered: false, why: 'its executor is not configured now' };
   const a = HARNESS_ADAPTERS[plugin];
   if (a && settings?.off.includes(a.harness)) return { metered: false, why: `usage events are off for the ${a.harness} harness in Settings` };
-  return a ? { metered: true, harness: a.harness, sources: [...a.sources] } : { metered: false, why: `no harness adapter reads the ${plugin} executor yet` };
+  if (!a) return { metered: false, why: `no harness adapter reads the ${plugin} executor yet` };
+  return { metered: true, harness: a.harness, sources: [...a.sources, ...(settings && receives(plugin, settings) ? ['otel' as const] : [])] };
 }
 
 /** The provider of a harness's models, when the harness has one. */

@@ -1,8 +1,8 @@
 // The usage events' words (issue #3019, part 3): how a job's harness is metered, the model it asked for next to the models it
 // ran, and one row per model call, as the job view shows them (GET /api/jobs/:id/usage); and the usage event settings' draft
-// in Settings (POST /ui/api/usage/event-settings). Pure.
+// in Settings (POST /ui/api/usage/event-settings), with the usage receiver (part 4). Pure.
 import { tokenCount } from './token-ledger.ts';
-import type { Harness, Metering, UsageEvent, UsageEventSettings } from './wire.ts';
+import type { Harness, Metering, ReceiverHarness, UsageEvent, UsageEventSettings } from './wire.ts';
 
 /** GET /api/jobs/:id/usage. */
 export interface JobUsage { events: UsageEvent[]; metering: Metering; routing: { requested?: string; served: string[]; differs: boolean } }
@@ -10,8 +10,10 @@ export interface JobUsage { events: UsageEvent[]; metering: Metering; routing: {
 /** The harnesses, in the daemon's order, with the name a person reads. */
 export const HARNESS_NAMES: Record<Harness, string> = { 'claude-code': 'Claude Code', codex: 'Codex', 'cursor-agent': 'Cursor Agent', opencode: 'opencode', omp: 'omp' };
 export const HARNESS_LIST = Object.keys(HARNESS_NAMES) as Harness[];
+/** The harnesses the usage receiver reads (part 4). */
+export const RECEIVER_LIST: ReceiverHarness[] = ['claude-code'];
 
-const SOURCE_NAMES = { log: 'session log', print: 'print-mode answer' } as const;
+const SOURCE_NAMES = { log: 'session log', print: 'print-mode answer', otel: 'OpenTelemetry export' } as const;
 
 /** How the job's use is read, or why it is not: an unmetered job's use is not known, never zero. */
 export const meteringLine = (m: Metering): string => (m.metered
@@ -36,15 +38,17 @@ export function eventCells(e: UsageEvent): { at: string; model: string; tokens: 
   };
 }
 
-export interface UsageEventSettingsDraft { off: Harness[]; retentionDays: string }
+/** `receiver` (part 4): the harnesses whose jobs export to the usage receiver. */
+export interface UsageEventSettingsDraft { off: Harness[]; retentionDays: string; receiver: ReceiverHarness[] }
 
 /** The change a save sends: only what differs (undefined: nothing to save), or why the draft is refused. */
 export function usageEventSettingsPatch(s: UsageEventSettings, d: UsageEventSettingsDraft): { ok: true; patch: Partial<UsageEventSettings> | undefined } | { ok: false; error: string } {
   const days = Number(d.retentionDays.trim() || 'x');
   if (!Number.isInteger(days) || days < 1 || days > 3650) return { ok: false, error: 'Retention: a whole number of days from 1 to 3650' };
-  const off = HARNESS_LIST.filter((h) => d.off.includes(h));
+  const off = HARNESS_LIST.filter((h) => d.off.includes(h)), receiver = RECEIVER_LIST.filter((h) => d.receiver.includes(h));
   const patch: Partial<UsageEventSettings> = {
     ...(off.join() !== HARNESS_LIST.filter((h) => s.off.includes(h)).join() ? { off } : {}), ...(days !== s.retentionDays ? { retentionDays: days } : {}),
+    ...(receiver.join() !== RECEIVER_LIST.filter((h) => s.receiver.includes(h)).join() ? { receiver } : {}),
   };
   return { ok: true, patch: Object.keys(patch).length > 0 ? patch : undefined };
 }

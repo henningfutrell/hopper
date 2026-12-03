@@ -91,6 +91,6 @@ describe('usage events', () => {
     // Print mode keeps its answer: its Claude is not pointed at the receiver.
     expect(meteringOf('claude', on)).toEqual({ metered: true, harness: 'claude-code', sources: ['print'] });
     // A harness the receiver does not read yet is dropped from the list.
-    expect(usageEventSettingsOf({ receiver: ['claude-code', 'codex'] })).toEqual({ off: [], retentionDays: 90, receiver: ['claude-code'] });
+    expect(usageEventSettingsOf({ receiver: ['claude-code', 'codex' as never] })).toEqual({ off: [], retentionDays: 90, receiver: ['claude-code'] });
   });
 });
