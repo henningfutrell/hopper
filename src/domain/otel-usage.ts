@@ -6,7 +6,8 @@
 // records after it in the same export) and each failed `codex.api_request` (a failed call). Every other record is passed
 // over, and only counts and identifiers are read: no attribute that holds text (a prompt, a response, an error, an email)
 // is read. A Claude call with no request id is no call: the session log reads it, by the same id, so a call is never kept
-// twice. Codex gives no request id: a call's id is its conversation, its time and its place among the records of that time
+// twice. Part 24 of issue #3023: `otlpPrompts` reads the text of Claude Code's `user_prompt` records, for the content checks
+// only, and only while one is on; the text stays in memory. Codex gives no request id: a call's id is its conversation, its time and its place among the records of that time
 // in the export, which is the same when the exporter sends the export again. Pure.
 import { ident, isoTime, type ReceiverHarness, type UsageCall } from './usage-events.ts';
 
@@ -23,9 +24,15 @@ export interface ReceivedCall { harness: ReceiverHarness; session: string; call:
 /** The variable that names the harnesses the receiver reads now, comma-separated: an executor exports only when it names its own. */
 export const OTEL_HARNESSES_VARIABLE = 'HOPPER_OTEL_HARNESSES';
 
-/** A job's receiver variables under the hopper URL `base`, while the receiver reads harnesses `on`; none while it reads none. */
-export const receiverVars = (base: string, on: readonly ReceiverHarness[]): Record<string, string> =>
-  (on.length > 0 ? { [OTEL_LOGS_URL_VARIABLE]: otelLogsUrl(base), [OTEL_HARNESSES_VARIABLE]: on.join(',') } : {});
+/** The variable that tells a job to export the text of its prompts (`1`): set only while a content check is on (issue #3023 part 24). */
+export const OTEL_PROMPTS_VARIABLE = 'HOPPER_OTEL_PROMPTS';
+
+/**
+ * A job's receiver variables under the hopper URL `base`, while the receiver reads harnesses `on`; none while it reads none.
+ * `prompts`: a content check is on, and the job exports the text of its prompts too.
+ */
+export const receiverVars = (base: string, on: readonly ReceiverHarness[], prompts = false): Record<string, string> =>
+  (on.length > 0 ? { [OTEL_LOGS_URL_VARIABLE]: otelLogsUrl(base), [OTEL_HARNESSES_VARIABLE]: on.join(','), ...(prompts ? { [OTEL_PROMPTS_VARIABLE]: '1' } : {}) } : {});
 
 /** The OTLP `service.name` of each harness the receiver reads: codex names its `exec` mode, the only one the hopper runs. */
 const SERVICES: Readonly<Record<string, ReceiverHarness>> = { 'claude-code': 'claude-code', codex_exec: 'codex' };
@@ -106,6 +113,26 @@ export function otlpUsageCalls(body: unknown): ReceivedCall[] {
     const records = list(r.scopeLogs).flatMap((s) => list(s.logRecords).map((record) => attributesOf(record.attributes)));
     if (harness === 'codex') out.push(...codexCallsOf(records));
     else out.push(...records.flatMap((a) => claudeCallOf(harness, a) ?? []));
+  }
+  return out;
+}
+
+/** A prompt a job's harness exported with its text: for the content checks only, kept in memory, never stored. */
+export interface ReceivedPrompt { harness: ReceiverHarness; session: string; text: string }
+
+/**
+ * The prompts in an OTLP/JSON logs export (issue #3023 part 24): each Claude Code `user_prompt` record that holds the text of
+ * its prompt (with OTEL_LOG_USER_PROMPTS on) and a session. Every other record is passed over. Read only while a content
+ * check is on.
+ */
+export function otlpPrompts(body: unknown): ReceivedPrompt[] {
+  const out: ReceivedPrompt[] = [];
+  for (const r of list((body as { resourceLogs?: unknown } | null)?.resourceLogs)) {
+    if (attributesOf((r.resource as { attributes?: unknown } | undefined)?.attributes).get('service.name') !== 'claude-code') continue;
+    for (const record of list(r.scopeLogs).flatMap((x) => list(x.logRecords))) {
+      const a = attributesOf(record.attributes), text = a.get('prompt'), session = ident(a.get('session.id'));
+      if (a.get('event.name') === 'user_prompt' && typeof text === 'string' && text.length > 0 && session) out.push({ harness: 'claude-code', session, text });
+    }
   }
   return out;
 }

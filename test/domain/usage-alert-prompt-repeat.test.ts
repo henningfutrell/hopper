@@ -16,8 +16,8 @@ const call = (promptHash?: string, tokens = 500): PromptCall => ({
 });
 
 describe('the default repeated prompt rule (issue #3023, part 23)', () => {
-  it('is last in the list: the same prompt 5 times in 60 minutes, 10,000 tokens at least, info, notify only', () => {
-    expect(DEFAULT_USAGE_ALERTS.rules.at(-1)).toEqual({ id: 'prompt-repeat', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'repeat', windowMinutes: 60, limit: 5, minimum: 10_000, cooldownMinutes: 60, dailyCap: 20 });
+  it('the same prompt 5 times in 60 minutes, 10,000 tokens at least, info, notify only', () => {
+    expect(DEFAULT_USAGE_ALERTS.rules.find((r) => r.id === 'prompt-repeat')).toEqual({ id: 'prompt-repeat', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'repeat', windowMinutes: 60, limit: 5, minimum: 10_000, cooldownMinutes: 60, dailyCap: 20 });
   });
 
   it('refuses a limit that is not a whole number of calls from 2 to 500, and a baseline', () => {

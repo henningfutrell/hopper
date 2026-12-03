@@ -71,6 +71,8 @@ const METRIC: Record<string, (n: number) => string> = {
 };
 const amount = (metric: string, n: number): string => (METRIC[metric] ?? ((x: number) => `${x} ${metric}`))(n);
 
+const CONTENT: Record<string, string> = { secret: 'a prompt that holds a secret or a key', override: 'a prompt that tells the agent to ignore its rules', url: 'a prompt with a URL to a host other than' };
+
 const DRIFT: Record<string, string> = { policy: 'a model the routing policy does not allow', unpriced: 'a model with no price', served: 'a served model other than the one asked for' };
 
 /** A rule in one line, for Settings. */
@@ -81,6 +83,7 @@ export function ruleLine(r: UsageAlertRule): string {
       : r.kind === 'spike' && r.per === 'job' ? `${r.multiple}× the median minute of the repository's jobs over ${r.baselineDays} days, ${amount(r.metric, r.minimum)} a minute at least, in ${r.windowMinutes} min of one job`
       : r.kind === 'spike' ? `${r.multiple}× the median of the same ${r.windowMinutes} min over ${r.baselineDays} days, ${amount(r.metric, r.minimum)} at least`
         : r.kind === 'drift' ? `${DRIFT[r.check]}, in ${r.windowMinutes} min of one job`
+          : r.kind === 'content' ? `${CONTENT[r.check]}${r.check === 'url' ? ` ${(r.allowedHosts ?? []).join(', ') || 'none'}` : ''}, checked in memory, never kept`
           : r.kind === 'reconcile' ? `the token ledger ${r.direction === 'above' ? 'over' : 'over or under'} the Analytics API's daily report by more than ${r.share}% and $${r.minimum.toFixed(2)}, on each of ${r.days} days`
           : r.check === 'bloat' ? `fresh input ${r.limit}× the output or more, ${amount('tokens', r.minimum)} at least, in ${r.windowMinutes} min of one job`
             : r.check === 'size' ? `a prompt ${r.limit}× the median of the repository's calls in the ${r.baselineDays ?? 0} days before or more, ${amount('tokens', r.minimum)} at least, in ${r.windowMinutes} min of one job`
