@@ -1,10 +1,11 @@
 // Issue #3026 part 2: the waiting room watcher's runs, the pure part — when a run starts (an event since the last start that
 // is not the watcher's own, else the sweep; never while a run is at work, within the least gap, or with nothing to garden),
-// the brief its job gets, and the acts read back from its result.
+// the brief its job gets, and the acts read back from its result; and the trail of runs the room log shows (part 3).
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ROOM_WATCHER, type RoomWatcherSettings } from '../../src/domain/room-watcher.ts';
-import { MAX_RUN_ACTS, MIN_RUN_GAP_MS, nextRun, parseWatcherActs, RUN_STALE_MS, watcherBrief, watcherOn, type TriggerSeen } from '../../src/domain/room-watcher-run.ts';
+import { MAX_RUN_ACTS, MIN_RUN_GAP_MS, nextRun, parseWatcherActs, RUN_STALE_MS, watcherBrief, watcherOn, watcherRunsOf, type TriggerSeen } from '../../src/domain/room-watcher-run.ts';
 import type { RoomEntry } from '../../src/domain/waiting-room.ts';
+import type { DomainEvent } from '../../src/domain/types.ts';
 
 const NOW = new Date('2026-12-02T12:00:00Z');
 const ago = (ms: number): string => new Date(NOW.getTime() - ms).toISOString();
@@ -76,5 +77,24 @@ describe('a watcher run\'s brief and acts (issue #3026 part 2)', () => {
     expect(parseWatcherActs(many)).toMatchObject({ dropped: 2, acts: { length: MAX_RUN_ACTS } });
     expect(parseWatcherActs('no block here')).toEqual({ acts: [], dropped: 0, found: false });
     expect(parseWatcherActs(null)).toEqual({ acts: [], dropped: 0, found: false });
+  });
+});
+
+describe('the trail of runs (issue #3026 part 3)', () => {
+  const ev = (seq: number, type: string, jobId: string, at: string, data: Record<string, unknown>) => ({ seq, type, jobId, at, data }) as unknown as DomainEvent;
+  it('pairs each start with its end, newest first; a run at work has no end', () => {
+    const events = [
+      ev(5, 'waiting_room.watcher_run_started', 'r3', ago(10_000), { trigger: 'event', event: 'job.queued', room: 3, atWork: 1 }),
+      ev(4, 'waiting_room.watcher_run_ended', 'r2', ago(60_000), { outcome: 'failed', acts: 0, dropped: 0, error: 'cancelled' }),
+      ev(3, 'waiting_room.watcher_run_started', 'r2', ago(120_000), { trigger: 'sweep', room: 2, atWork: 0 }),
+      ev(2, 'waiting_room.watcher_run_ended', 'r1', ago(400_000), { outcome: 'recorded', acts: 2, dropped: 1 }),
+      ev(1, 'waiting_room.watcher_run_started', 'r1', ago(500_000), { trigger: 'sweep', room: 2, atWork: 0 }),
+      ev(0, 'waiting_room.watcher_run_ended', 'r0', ago(900_000), { outcome: 'recorded', acts: 0, dropped: 0 }),
+    ];
+    expect(watcherRunsOf(events)).toEqual([
+      { jobId: 'r3', startedAt: ago(10_000), trigger: 'event', event: 'job.queued', room: 3, atWork: 1 },
+      { jobId: 'r2', startedAt: ago(120_000), trigger: 'sweep', room: 2, atWork: 0, ended: { at: ago(60_000), outcome: 'failed', acts: 0, dropped: 0, error: 'cancelled' } },
+      { jobId: 'r1', startedAt: ago(500_000), trigger: 'sweep', room: 2, atWork: 0, ended: { at: ago(400_000), outcome: 'recorded', acts: 2, dropped: 1 } },
+    ]);
   });
 });
