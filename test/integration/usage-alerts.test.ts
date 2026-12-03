@@ -160,7 +160,7 @@ describe('the month budget alerts (issue #3023, part 10)', () => {
 });
 
 describe('the runaway job alerts (issue #3023, part 2)', () => {
-  async function looping(action: 'notify' | 'park', extra: object = {}): Promise<{ a: TestApp; jobId: string }> {
+  async function looping(action: 'notify' | 'park' | 'hold', extra: object = {}): Promise<{ a: TestApp; jobId: string }> {
     const herdr = createFakeHerdrClient({ session: 'jh-test', turns: [WORKING, WORKING], repositories: [`${homedir()}/shed`], checkpoint: capture(loop(4)) });
     const a = await boot(herdr);
     const token = await a.login();
@@ -188,6 +188,18 @@ describe('the runaway job alerts (issue #3023, part 2)', () => {
     const parked = await a.waitForStatus(jobId, 'parked', 5000);
     expect(parked.budgetPaused?.why).toBe('The job made 4 model calls in 10 minutes, at the limit of 3 or over it. Its rule parks it.');
     expect(await a.events('types=usage_alert.raised')).toHaveLength(1);
+  });
+
+  it('hold new work while its alert is open and nobody acknowledged it, when the rule\'s action is hold (part 11)', async () => {
+    const { a, jobId } = await looping('hold');
+    const [alert] = await alerts(a);
+    expect(alert).toMatchObject({ jobId, action: 'hold', text: 'The job made 4 model calls in 10 minutes, at the limit of 3 or over it. Its rule holds new work in every repository.' });
+    expect((await a.job(jobId)).status).toBe('running');
+    const next = await a.pull({}, item);
+    expect((await a.waitForStatus(next.id, 'held', 5000)).holdReason).toBe(`Held by the usage alert loop: the job ${jobId} made 4 model calls in 10 minutes, at the limit of 3 or over it. Acknowledge or snooze the alert to let new work start.`);
+    const token = await a.login();
+    expect((await a.ui(`/ui/api/usage-alerts/${alert!.id}`, { action: 'acknowledge' }, { token })).status).toBe(200);
+    await waitFor(async () => (await a.job(next.id)).status !== 'held', { what: 'the hold released' });
   });
 
   it('mark an alert raised in its rule\'s quiet hours quiet (part 8): kept and listed, not sent to the outbound channels', async () => {

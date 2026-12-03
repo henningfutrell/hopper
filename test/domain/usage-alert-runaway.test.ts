@@ -1,9 +1,9 @@
 // Usage alerts (issue #3023, part 2): the runaway job rule. A rule looks at one job's usage events in a short window that
 // ends at the job's last model call — its tokens, its estimated cost, its model calls or its retries — and raises an alert
-// when the window holds the rule's limit or more. Its action is notify (the default) or park. One cause alerts once, as
+// when the window holds the rule's limit or more. Its action is notify (the default), park, or hold (part 11). One cause alerts once, as
 // the budget rule's alerts do. Pure.
 import { describe, expect, it } from 'vitest';
-import { runawayCrossings, windowUseOf, type RunawayAlertRule, type WindowUse } from '../../src/domain/usage-alert-runaway.ts';
+import { runawayCrossings, runawayHolds, windowUseOf, type RunawayAlertRule, type WindowUse } from '../../src/domain/usage-alert-runaway.ts';
 import { DEFAULT_USAGE_ALERTS, planAlerts, usageAlertRulesProblem, type UsageAlert } from '../../src/domain/usage-alerts.ts';
 import type { UsageEvent } from '../../src/domain/usage-events.ts';
 
@@ -83,5 +83,42 @@ describe('the runaway crossings', () => {
     const open: UsageAlert = { id: 'a1', ...over.crossings[0]!, raisedAt: now };
     expect(planAlerts(rule, runawayCrossings(rule, { job, use: use({ calls: 9 }) }), [open], gate)).toEqual({ raise: [], clear: [] });
     expect(planAlerts(rule, runawayCrossings(rule, { job, use: use({ calls: 1 }) }), [open], gate).clear).toEqual([{ alert: open, why: 'under' }]);
+  });
+});
+
+describe('the hold action (part 11)', () => {
+  const hold: RunawayAlertRule = { ...rule, id: 'loop', action: 'hold' };
+  const now = '2026-12-02T10:00:00.000Z';
+  const alert = (o: Partial<UsageAlert> = {}): UsageAlert => ({ id: 'a1', ...runawayCrossings(hold, { job, use: use({ calls: 5 }) }).crossings[0]!, raisedAt: now, ...o });
+  const waiting = [{ id: 'w1', repo: 'owner/a' }, { id: 'w2', repo: 'owner/b' }, { id: 'w3' }];
+
+  it('says that its rule holds new work in the job\'s repository, or in every repository', () => {
+    expect(alert().text).toBe('The job made 5 model calls in 10 minutes, at the limit of 3 or over it. Its rule holds new work in owner/a.');
+    expect(runawayCrossings(hold, { job: { id: 'j2' }, use: use({ calls: 5 }) }).crossings[0]!.text).toBe('The job made 5 model calls in 10 minutes, at the limit of 3 or over it. Its rule holds new work in every repository.');
+  });
+
+  it('holds the waiting jobs of the runaway job\'s repository while its alert is open, with why', () => {
+    expect(runawayHolds([hold], [alert()], waiting, now)).toEqual([{
+      jobId: 'w1',
+      reason: 'Held by the usage alert loop: the job j1 made 5 model calls in 10 minutes, at the limit of 3 or over it. Acknowledge or snooze the alert to let new work start.',
+    }]);
+  });
+
+  it('holds every waiting job when the runaway job has no repository', () => {
+    const { repo: _, ...noRepo } = alert();
+    expect(runawayHolds([hold], [noRepo], waiting, now).map((h) => h.jobId)).toEqual(['w1', 'w2', 'w3']);
+  });
+
+  it('holds nothing once the alert is acknowledged, while it is snoozed, or when its rule no longer holds', () => {
+    expect(runawayHolds([hold], [alert({ acknowledgedAt: now })], waiting, now)).toEqual([]);
+    expect(runawayHolds([hold], [alert({ snoozedUntil: '2026-12-02T11:00:00.000Z' })], waiting, now)).toEqual([]);
+    expect(runawayHolds([hold], [alert({ snoozedUntil: '2026-12-02T09:00:00.000Z' })], waiting, now)).toHaveLength(1);
+    expect(runawayHolds([{ ...hold, action: 'notify' }], [alert()], waiting, now)).toEqual([]);
+    expect(runawayHolds([{ ...hold, on: false }], [alert()], waiting, now)).toEqual([]);
+    expect(runawayHolds([], [alert()], waiting, now)).toEqual([]);
+  });
+
+  it('a rule with the hold action is valid', () => {
+    expect(usageAlertRulesProblem({ rules: [hold] })).toBeUndefined();
   });
 });
