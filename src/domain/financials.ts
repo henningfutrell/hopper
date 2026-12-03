@@ -264,5 +264,7 @@ export interface FinancialsView {
   settings: FinancialsSettings;
   /** The subscription value (part 6): each subscription seat's month against its fee, idle and heavy seats, and the accounts billed by their tokens. */
   value: import('./financials-value.ts').FinancialsValue;
+  /** The reasoning share (part 7): per model, the reasoning tokens over the output tokens of the usage events, against the period before, and the reasoning shifts. */
+  reasoning: import('./financials-reasoning.ts').FinancialsReasoning;
   jobs?: (TokenTotals & { jobId: string; title?: string; repo?: string; tokens: number })[];
 }

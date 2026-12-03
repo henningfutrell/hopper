@@ -55,6 +55,14 @@ const VIEW: FinancialsView = {
     ],
     billed: [{ account: 'api@example.com', month: '2026-12', mode: 'api-key', equivalentUsd: 6, billedUsd: 6, tokens: 3000, jobs: 1 }],
   },
+  reasoning: {
+    metered: true, thresholds: { riseFactor: 2, minShare: 0.1, minTokens: 100_000 },
+    rows: [
+      { model: 'gpt-5', calls: 4, output: 200_000, reasoning: 100_000, share: 0.5, previousCalls: 3, previousOutput: 200_000, previousReasoning: 20_000, previousShare: 0.1 },
+      { model: 'claude-opus-5-5', calls: 2, output: 50_000, reasoning: 0, share: 0, previousCalls: 0, previousOutput: 0, previousReasoning: 0 },
+    ],
+    shifts: [{ model: 'gpt-5', share: 0.5, previousShare: 0.1, why: 'Reasoning was 50% of the output, against 10% in the period before. Look for a model, harness or hopper update between the two periods.' }],
+  },
 };
 const DRILL: FinancialsView = { ...VIEW, jobs: [{ jobId: 'j1', title: 'first job', repo: 'o/a', ...totals(2), tokens: 4000 }, { jobId: 'j2', ...totals(1), tokens: 2000 }] };
 const TOKENS = { by: 'day', total: totals(4), groups: [{ key: '2026-12-02', jobs: 1, ...totals(4), parts: [{ key: 'o/a', jobs: 1, ...totals(3) }, { key: 'o/b', jobs: 1, ...totals(1) }] }], top: [], waste: [], perMerged: { pullRequests: 0 } };
@@ -178,6 +186,15 @@ describe('the budget view (part 3)', () => {
     expect(budgetTitle(VIEW.budgets[1]!)).toBeUndefined();
   });
 
+  it('words an account day budget (part 8) by its account, and says on hover what reaching it does', async () => {
+    const { budgetText, budgetTitle } = (await import(MODEL)) as Model;
+    const u: BudgetUse = { cap: 'accountDayCostUsd', window: 'day', key: 'claude-team', source: 'claude-team', account: 'team@example.com', period: '2026-12-03', unit: 'USD', limit: 50, used: 60, share: 1.2, reached: true };
+    expect(budgetText(u)).toBe('Account team@example.com (claude-team), today (2026-12-03): $60.00 of $50.00 (120%), reached');
+    const { account: _, ...noAccount } = u;
+    expect(budgetText(noAccount)).toBe('Account of claude-team, today (2026-12-03): $60.00 of $50.00 (120%), reached');
+    expect(budgetTitle(u)).toBe('The account day budget of the usage source claude-team: at it or over it, the jobs of its account run on the soft lanes only.');
+  });
+
   it('the view lists each budget, the reached ones marked, a job\'s linked to its job view', async () => {
     await render(VIEW_MODULE, 'Financials');
     expect(texts('financials-budget')).toEqual(['o/a, this month (2026-12): $3.00 of $2.00 (150%), reached', 'first job, this run: 400k of 1.0M tokens (40%)']);
@@ -228,6 +245,16 @@ describe('the Financials view', () => {
     expect(seats[1]!.textContent).toContain('$40.00 equivalent against a $200.00 seat fee: 20% of it, 310% at the month\'s pace · heavy');
     expect(seats[1]!.title).toBe('3 jobs, 9,000 tokens. Pace value: $40.00 equivalent over $200.00 × 2/31 days = $12.90, so 310%. Idle under 50%, heavy from 200%.');
     expect(texts('financials-billed-account')).toEqual(['2026-12 · api@example.com: $6.00 billed (api-key) · $6.00 equivalent · 1 job']);
+  });
+
+  it('shows the reasoning share per model against the period before, a sharp rise flagged with its inputs on hover (part 7)', async () => {
+    await render(VIEW_MODULE, 'Financials');
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-slot="financials-reasoning"]')];
+    expect(rows.map((r) => r.dataset.shift)).toEqual(['true', 'false']);
+    expect(rows[0]!.textContent).toBe('gpt-5: 50% of the output was reasoning, against 10% in the period before · rose sharply');
+    expect(rows[0]!.title).toBe('4 calls: 100,000 reasoning of 200,000 output tokens. The period before: 3 calls, 20,000 of 200,000. A shift: at least 2 times the share before, at least 10%, over at least 100,000 output tokens in each period.');
+    expect(rows[1]!.textContent).toBe('claude-opus-5-5: 0% of the output was reasoning, no output in the period before');
+    expect(texts('financials-reasoning-shift')).toEqual(['gpt-5: Reasoning was 50% of the output, against 10% in the period before. Look for a model, harness or hopper update between the two periods.']);
   });
 
   it('a group, a range or custom dates read again', async () => {

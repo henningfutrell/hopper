@@ -1,6 +1,6 @@
 // The financials' words (issue #3022 part 2, design.md "Financials"): the query of GET /api/usage/financials, the rows
 // sorted and filtered as the Financials view shows them, and the forecast and the unit cost with their inputs, so a person
-// can check them on hover; part 3, each budget against its spend; part 4, the columns shown and the decimals of money, from
+// can check them on hover; part 3, each budget against its spend (part 8: an account day budget too); part 4, the columns shown and the decimals of money, from
 // the financials settings; part 5, the groups by attribution, provider, harness and billing mode, the tag key and the
 // project filter, and the billed cost as a column. Pure.
 import { tokenCount } from './token-ledger.ts';
@@ -89,14 +89,20 @@ export const chartSplit = (by: FinancialGroup): string => (SPLITS.includes(by) ?
 
 /** A budget against its spend (part 3): what it counts, used of its limit, its share, and whether it is reached. */
 export function budgetText(u: BudgetUse): string {
+  // Part 8: an account day budget is the account's (issue #2966), named by its identity when its usage source read one.
+  if (u.cap === 'accountDayCostUsd') {
+    const who = u.account ? `Account ${u.account} (${u.key})` : `Account of ${u.key}`;
+    return `${who}, today (${u.period}): ${money(u.used)} of ${money(u.limit)} (${percent(u.share)})${u.reached ? ', reached' : ''}`;
+  }
   const who = u.window === 'job' ? (u.title ?? u.key) : u.key === 'all' ? 'All jobs' : u.key;
   const when = u.window === 'job' ? 'this run' : u.window === 'day' ? `today (${u.period})` : `this month (${u.period})`;
   const amount = (n: number) => (u.unit === 'USD' ? money(n) : tokenCount(n));
   return `${who}, ${when}: ${amount(u.used)} of ${amount(u.limit)}${u.unit === 'tokens' ? ' tokens' : ''} (${percent(u.share)})${u.reached ? ', reached' : ''}`;
 }
 
-/** A month cap's forecast with its inputs, as its hover says it; undefined for a cap with no forecast. */
+/** A month cap's forecast with its inputs, or what an account day budget does, as its hover says it; undefined for any other cap. */
 export function budgetTitle(u: BudgetUse): string | undefined {
+  if (u.cap === 'accountDayCostUsd') return `The account day budget of the usage source ${u.key}: at it or over it, the jobs of its account run on the soft lanes only.`;
   const f = u.forecast;
   if (!f) return undefined;
   const amount = (n: number) => (u.unit === 'USD' ? money(n) : `${tokenCount(n)} tokens`);

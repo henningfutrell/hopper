@@ -26,6 +26,51 @@ describe('built-in plugins', () => {
   });
 });
 
+describe('harness adapters (issue #3019 part 7)', () => {
+  it('each built-in executor that runs a harness declares the adapter that reads it; the others declare none', () => {
+    const declared = Object.fromEntries(BUILTIN_PLUGINS.filter((p) => p.harness).map((p) => [p.id, p.harness]));
+    expect(declared).toEqual({
+      'herdr-claude': { harness: 'claude-code', sources: ['log'] }, claude: { harness: 'claude-code', sources: ['print'] },
+      codex: { harness: 'codex', sources: ['print'] }, opencode: { harness: 'opencode', sources: ['print'] }, omp: { harness: 'omp', sources: ['print'] },
+      'cursor-agent': { harness: 'cursor-agent', sources: ['print'] },
+    });
+  });
+
+  const executorJs = (harness: string) => `export default {
+  id: 'my-agent', role: 'executor', describe: 'an agent CLI', harness: ${harness},
+  async detect() { return { status: 'available' }; },
+  create() { return { name: 'my-agent', idempotent: true, validate: () => null, run: async () => ({ kind: 'finished', result: {} }) }; },
+};
+`;
+
+  it('loads a custom executor that declares its harness adapter', async () => {
+    const dir = temp();
+    writePlugin(dir, 'my-agent', executorJs("{ harness: 'my-agent', sources: ['print'] }"), 'index.js');
+    const r = await loadCustomPlugins([dir], BUILTIN_IDS);
+    expect(r.errors).toEqual([]);
+    expect(r.plugins[0]!.definition.harness).toEqual({ harness: 'my-agent', sources: ['print'] });
+  });
+
+  it.each([
+    ['a name that is no harness name', "{ harness: 'My Agent', sources: ['print'] }", /harness/],
+    ['the receiver as a source', "{ harness: 'my-agent', sources: ['otel'] }", /sources/],
+  ])('refuses a custom executor whose adapter has %s', async (_n, harness, why) => {
+    const dir = temp();
+    writePlugin(dir, 'my-agent', executorJs(harness), 'index.js');
+    const r = await loadCustomPlugins([dir], BUILTIN_IDS);
+    expect(r.plugins).toEqual([]);
+    expect(r.errors).toEqual([{ path: join(dir, 'my-agent', 'index.js'), error: expect.stringMatching(why) }]);
+  });
+
+  it('refuses a harness adapter on a plugin that is no executor', async () => {
+    const dir = temp();
+    writePlugin(dir, 'r', routerJs('r').replace("describe: 'js plugin',", "describe: 'js plugin', harness: { harness: 'r', sources: ['print'] },"), 'index.js');
+    const r = await loadCustomPlugins([dir], BUILTIN_IDS);
+    expect(r.plugins).toEqual([]);
+    expect(r.errors[0]!.error).toMatch(/harness.*executor/);
+  });
+});
+
 describe('custom plugin loader', () => {
   it('loads a .ts plugin written against hopper/plugin, and a .js one', async () => {
     const dir = temp();

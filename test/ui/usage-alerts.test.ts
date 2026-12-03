@@ -87,6 +87,7 @@ describe('the usage alert rules in Settings (issue #3023 part 4)', () => {
       'drift-served · on · info · every job · a served model other than the one asked for, in 60 min of one job · cool-down 60 min · at most 20 a day',
       'prompt-bloat · on · info · every job · fresh input 20× the output or more, 1,000,000 tokens at least, in 60 min of one job · cool-down 60 min · at most 20 a day',
       'prompt-growth · on · info · every job · a context that grew at 30 model calls in a row, to 300,000 tokens at least, in 60 min of one job · cool-down 60 min · at most 20 a day',
+      'reconcile-cost · on · info · every usage-based account · the token ledger over the Analytics API\'s daily report by more than 10% and $1.00, on each of 7 days · cool-down 60 min · at most 20 a day',
     ]);
     const parked: UsageAlertRule = { id: 'loop', kind: 'runaway', on: false, severity: 'critical', scope: { kind: 'repo', repo: 'o/a' }, metric: 'retries', limit: 5, windowMinutes: 30, action: 'park', cooldownMinutes: 0, dailyCap: 1 };
     expect(ruleLine(parked)).toBe('loop · off · critical · repository o/a · 5 retries in 30 min of one job · park · cool-down 0 min · at most 1 a day');

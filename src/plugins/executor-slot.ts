@@ -3,6 +3,7 @@
 // has no executor and a reason: the engine holds the jobs naming it. The instance is named after
 // the plugins config whatever the plugin calls itself: jobs name the instance (`spec.executor`).
 import type { Executor } from '../domain/ports.ts';
+import type { HarnessAdapter } from '../domain/usage-events.ts';
 import type { Detection, InstanceStatus, ExecutorUnavailable, InstanceSpec } from '../domain/types.ts';
 import { instantiate, type SlotDeps } from './router-slot.ts';
 import { followSpecs } from './source-slots.ts';
@@ -13,13 +14,14 @@ export type BuiltExecutor = { spec: InstanceSpec; detection: Detection } & (
   | { executor?: undefined; plugin: null; reason: string }
 );
 
-/** The plugin's executor under the instance's name; every other member is the plugin's own. */
-const named = (inner: Executor, name: string): Executor => Object.create(inner, { name: { value: name, enumerable: true } }) as Executor;
+/** The plugin's executor under the instance's name, with the harness adapter its plugin declares (issue #3019 part 7); every other member is the plugin's own. */
+const named = (inner: Executor, name: string, harness: HarnessAdapter | undefined): Executor =>
+  Object.create(inner, { name: { value: name, enumerable: true }, harness: { value: harness, enumerable: true } }) as Executor;
 
 export async function buildExecutors(specs: InstanceSpec[], deps: SlotDeps): Promise<BuiltExecutor[]> {
   return Promise.all(specs.map(async (spec): Promise<BuiltExecutor> => {
     const built = await instantiate('executor', spec, deps);
-    if (built.ok) return { spec, executor: named(built.instance, spec.name), detection: built.detection, plugin: built.plugin };
+    if (built.ok) return { spec, executor: named(built.instance, spec.name, deps.find(built.plugin)?.harness), detection: built.detection, plugin: built.plugin };
     deps.logger.warn(`hopper: executor ${spec.name} (${spec.plugin}) unavailable, its jobs are held: ${built.why}`);
     return { spec, detection: built.detection, plugin: null, reason: built.why };
   }));

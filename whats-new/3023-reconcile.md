@@ -1,0 +1,1 @@
+- You now get an alert when the hopper's record of what an account cost on a day is more than the provider's own daily report of it, so a wrong price or a missed count shows.

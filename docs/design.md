@@ -3477,6 +3477,13 @@ export default {
   instances of this plugin, with these parsed options, take the same work. False when either is off. A second such
   instance is refused (409) when it is added or turned on, and one configured already shows as a duplicate
   (`SourceStatus.duplicateOf`). Absent: never the same work.
+- **Harness adapter** (issue #3019 part 7, "Usage events") `harness: { harness, sources }`, optional, an executor's only:
+  the harness it runs (a harness name: lowercase letters, digits and dashes, at most 64) and where its model calls are read
+  (`log`, `print`; the usage receiver's `otel` is the hopper's, never a plugin's). Its executor reports each turn's token
+  use with its calls through `ExecutionContext.tokenUse(session, use, harness)`. The host gives the built executor its
+  plugin's adapter (`Executor.harness`), and the engine keeps a turn's calls as usage events only under that harness name;
+  the token ledger counts the turn either way. Reported in `GET /api/plugins` `plugins[].harness`. A loaded plugin with a
+  bad adapter, or an adapter on another role, is refused. Absent: its jobs are **unmetered**.
 - **Pass calls** (issue #1264, "The call log") `passCalls()`, optional, on a job source that runs passes (`RunsPasses`,
   `src/domain/source-item.ts`): the calls to its service its last pass made, which the sync loop records in the call
   log. Absent: not counted.
@@ -22087,7 +22094,7 @@ answer count both turns in one session).
 Owner request: a page that answers who and what spends money, on which models, and whether it is worth it. Part 1 is the
 read, over the token ledger as it is ("The token ledger"); part 2 is the view; part 3 the month budgets and the budget
 view; part 4 the financials settings; part 5 the groups by attribution and the billed cost, after the attribution issue
-(#3021).
+(#3021); part 6 the subscription value; part 7 the reasoning share, after the usage events issue (#3019).
 
 - **What it reads.** The user's token ledger only (`job_token_use`): no new table, migration, setting or event. A user
   store holds one user's jobs, so a person reads only their own rows, in the API as in the CLI. Every cost is the ledger's
@@ -22140,7 +22147,10 @@ view; part 4 the financials settings; part 5 the groups by attribution and the b
   its run-rate `forecast` to the month's end, its inputs given. The job caps are the user's: a job's model route, job budget
   or routing policy can set its own (`capsOf`), and the view does not show those. With every cap off it reads nothing. The
   Financials view lists them in a **Budgets** panel, the reached ones marked, a month cap's forecast on hover, a job's linked
-  to its job view. The account day budgets (issue #2966) stay on Usage, with their usage source.
+  to its job view. Part 8: the view lists each usage source's account day budget (issue #2966) too — cap
+  `accountDayCostUsd`, keyed by the usage source, with its account's identity —, against what its account's jobs spent
+  today, counted by `dayBudgetReadings` as its `day budget` reading is, so the view and the soft-lane gate agree. Reached,
+  it moves the account's jobs to the soft lanes; it holds no job. It is still set on its usage source, on Usage.
 - **The financials settings** (part 4, `src/domain/financials-settings.ts`, pure; the user's settings record `financials`).
   The knobs the issue asks for that need no attribution: `defaultRange` (the range a query with no `range` reads, `day`,
   `week` or `month`, default `month`); `forecast` (`run_rate`, the default, or `trailing_average`: the spend so far, and the
@@ -22183,6 +22193,22 @@ view; part 4 the financials settings; part 5 the groups by attribution and the b
   → Financials sets the two thresholds in percent of the fee (`--idle-seat-value`, `--heavy-seat-value` in the CLI). A
   stored record with no `seats` reads the defaults, an idle value above the heavy one too; the POST refuses that (400).
   The event schema's `seats` is optional, so a change recorded before it still validates.
+- **Reasoning share** (part 7, `src/domain/financials-reasoning.ts`). The token ledger holds no reasoning count, so
+  `GET /api/usage/financials` answers `reasoning` from the usage events ("Usage events"): per model, the calls, the output
+  tokens and the part of them that was reasoning (`SUM(LEAST(reasoning, output))`, the usage stats' own sum), of the range
+  and of the period before, one store statement each (`usageEvents.stats`, grain `range`, grouped by model). The query's
+  filters apply: `model` on the events, `repo` and `project` by the jobs that have an event since the period before. An
+  event counts on its own time, the ledger's row on its session's last message, so a session that spans the range's edge
+  splits differently; the share is a ratio of one source, so this does not change it. `share` is reasoning over output.
+  A **reasoning shift** is a model whose share rose to at least the settings' `reasoningShift.riseFactor` (default 2) times
+  the share before, to at least `minShare` (default 10%), over at least `minTokens` output tokens (default 100k) in each
+  period: hidden reasoning tokens that a model, harness or hopper update brought in. The flag compares the two periods, as
+  the cache shift does; it does not name the update, since the hopper keeps no record of a harness's version per call.
+  `metered` is false when no usage event is in either period: a harness no adapter reads reports no reasoning, and the view
+  says so in place of a share of zero. The view's **Reasoning share** panel lists the models, a shift marked with its why,
+  the counts and thresholds on hover; Settings → Financials sets the thresholds (`--reasoning-rise-factor`,
+  `--reasoning-min-share`, `--reasoning-min-tokens` in the CLI). The event schema's `reasoningShift` is optional, so a
+  change recorded before it still validates.
 
 ## Usage events (issue #3019, 2026-12-02)
 
@@ -22199,8 +22225,8 @@ what each harness already writes, never from a gateway that calls models for it.
   **last account**, and the estimated cost at list price, unrounded. Counts and identifiers only: `ident` keeps a value only
   when it looks like an identifier (at most 200 characters, no spaces), so no text of a prompt, an answer or a command gets
   into an event; a call with no id or no model is no event.
-- **Harness adapters.** `HARNESS_ADAPTERS` names, by executor plugin, the harness and what of it the hopper reads. Part 1
-  has two, both Claude Code's: the **session log** (`herdr-claude`): `sessionTokenUse` gives each counted message as a call
+- **Harness adapters.** Each executor plugin declares the adapter that reads the harness it runs (part 7: `harness` in the
+  plugin contract, "Plugin contract"; until part 6 a fixed table by plugin id). Part 1 has two, both Claude Code's: the **session log** (`herdr-claude`): `sessionTokenUse` gives each counted message as a call
   as well as the per-model sums, its id the message's request id, its tool calls each tool use of the message once — the
   scrub worker counts it, as for the token ledger —; and the **print-mode answer** (`claude`): `printTurnTokenUse` gives one
   call per model of the answer's `modelUsage`, its id the answer's `uuid` and the model, since the answer sums the turn's
@@ -22226,6 +22252,20 @@ what each harness already writes, never from a gateway that calls models for it.
   job asked for, else `cursor-agent:default`. Its reasoning is taken as a part of its output, as codex's is. Its
   `stream-json` mode also prints one `usage` line per model call (`model_call_id`); the hopper reads the JSON result, which
   its drafts and probes read too, so per-call records of cursor-agent are a later step.
+- **Adapters through the plugin contract** (part 7). A harness adapter is part of its executor plugin's definition, as
+  options and detection are: `herdr-claude` declares `claude-code` from the session log, each print-mode agent plugin
+  (`printAgentPlugin`) its harness from its answer (`PRINT_AGENT_HARNESS`). A custom executor plugin that runs a harness of
+  its own declares one too, and its jobs are metered as a built-in's are: its executor reports each turn's calls through
+  `ExecutionContext.tokenUse` under its harness name, and the hopper keeps, prices, filters and turns off those events as
+  any other. So a harness is a harness name, not a closed list: `HARNESSES` names only the built-ins', for their order in
+  Settings and their labels in the UI; the reads' `harness` filter and the settings' `off` take any harness name
+  (`HARNESS_NAME`), and `GET /api/usage/event-settings` adds `harnesses`, the built-ins' then each declared one, which
+  Settings lists. Two guards keep metering and events in step: the engine keeps a turn's calls only under the harness the
+  executor's plugin declares (a plugin that declares none, or reports another name, adds to the token ledger only), and an
+  event whose harness is no harness name is not kept. The usage receiver stays the hopper's: it reads the built-in
+  executors it sets up (`RECEIVER_EXECUTORS`), never a custom plugin that names the same harness. Not a role of its own:
+  an adapter reads what one executor's harness writes, so it lives with that executor, and a separate instance would need
+  a pairing nobody asked for.
 - **Unmetered.** An executor plugin with no adapter (`command`, `kubernetes`, `test`) is **unmetered**: its jobs have no events, and `GET /api/jobs/:id/usage` says `metered: false` and
   why, never a use of zero.
 - **What it keeps.** `usage_events` (tenant migration 112, `src/store/usage-events.ts`): one row per job, session and id. An
@@ -22303,9 +22343,9 @@ what each harness already writes, never from a gateway that calls models for it.
     answer's rollup either way, and the calls of a turn sum to its `turn.completed` use (checked with the real CLI against the
     fake model server).
   - **Metering** says `sources: ['print', 'otel']` for a codex job while the receiver is on for codex.
-- **Left for the next parts.** opencode's served model; the
-  cursor-agent adapter (its print answer has no use); adapters as a plugin role; a `user` filter across users for an instance
-  admin; prompt text export, off unless an admin turns it on, only for the alert checks and never stored; the optional
+- **Left for the next parts.** opencode's served model (its `--format json` events name no model, checked with opencode
+  2.4.2 against the fake model server; its session export is a second process per turn); per-call records of cursor-agent;
+  a `user` filter across users for an instance admin; prompt text export, off unless an admin turns it on, only for the alert checks and never stored; the optional
   pass-through proxy, off by default.
 
 ## Value metrics (issue #3021 part 4, 2026-12-03)
@@ -38422,7 +38462,7 @@ live reads no windows as usage unknown; analytics reads another plan as no limit
 an explicit instance wins, a taken name), `test/cli/usage-limits.test.ts`, `test/store/migration-usage-meter.test.ts`,
 `test/ui/usage-meter.test.ts`.
 
-## Usage alerts (issue #3023, parts 1 to 12, 2026-12-02)
+## Usage alerts (issue #3023, parts 1 to 14, 2026-12-02)
 
 **Problem.** The hopper has caps (the token budget, the day budgets, the account day budget) and waste signals, but it
 tells nobody before a cap fires: the budget pause or hold is the first sign. Issue #3023 asks for an alert engine: budget,
@@ -38653,13 +38693,27 @@ timeline for a job's alert. The Grok Bot routine sends that event as it sends a 
 alert is sent once. An alert that cleared, that a person acknowledged or snoozed (the person saw it), or whose rule is
 off or gone is not sent. A rule whose quiet hours were taken away sends the alerts it raised in them at the next pass.
 
+**Part 14: the reconciliation rule** (2026-12-03, `src/domain/usage-alert-reconcile.ts`, `src/engine/usage-alert-reconcile.ts`).
+Rule kind `reconcile`, glossary "Reconciliation alert": the last check of model and price drift. It reads the
+reconciliation of the token ledger with the Analytics API's daily report ("Reconciliation", issue #3021) over its last
+`days` (1 to 30) up to yesterday, and raises one alert per usage-based account and UTC day whose cost is known, has a
+report, and differs by more than `share` percent (1 to 1000) and `minimum` dollars. `direction` `above` (the default)
+alerts only on a ledger over the report, because the report also counts the account's use outside the hopper; `either`
+alerts also under it. A report of $0 with a ledger cost of `minimum` or more alerts. The scope is `all` only. The alert's
+`subject` is `account:<hash>` — the first 12 hex digits of the SHA-256 of the account —, never its email, because
+`usage_alert.raised` goes to webhooks and the outbound channels; `period` is the day, `used` the ledger's dollars, `cap`
+the report's, `threshold` the share. It clears when the day no longer differs so, leaves the rule's days, or its account is
+no longer usage-based. The pass (`alertReconcile`) runs with the spike pass on the host that holds its lease, at most once
+an hour (`RECONCILE_EVERY_MS`), since the report covers whole past days; it reads nothing while no reconciliation rule is
+on and none of its alerts is open, and reads the ledger only when there is a daily report. Default: `reconcile-cost`, on,
+`info`, 10 percent and $1, 7 days, `above`. Not previewed: it reads the report, not the usage events.
+
 **Left for later parts** (issue #3023): the account day budget's alerts (the Analytics API's day, #2966) and per-project monthly budgets (none exist yet: the month budgets are the user's and each repository's);
 the spike rule's tokens per minute on one job; the runaway job rule's repeated-call and
 no-push metrics (the same tool call N times, many turns with no push); the other rogue prompt
-checks (the metadata checks that need a baseline or new event fields; the content checks opt-in, off by default); the reconciliation of the cost with the Analytics API
-(the last check of model and price drift); the preview of a budget rule and a drift rule; rules in the policy layers of #3020.
+checks (the metadata checks that need a baseline or new event fields; the content checks opt-in, off by default); the preview of a budget rule and a drift rule; rules in the policy layers of #3020.
 
-**Verification:** `test/domain/usage-alert-quiet.test.ts`, `test/integration/usage-alerts.test.ts` and `test/plugins/grokbot-usage-alerts.test.ts` (part 13: a quiet alert sent once its rule is out of its quiet hours, never twice, nor when cleared, acknowledged, snoozed, its rule off or gone, or not quiet; over the real database the pass in the quiet hours sends nothing and after them one `usage_alert.quiet_ended`, with no `quiet`; the Grok Bot routine posts it), `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alert-preview.test.ts` (part 12: a bloat alert raised at the call whose window crosses and cleared when the window no longer holds it, a growth alert after the limit of calls in a row, a job whose routing policy turns the rules off passed over, a repository rule's repository only, the calls before the range read for the first windows; over the real database the preview of both checks matches the live rules run at a checkpoint after each model call), `test/domain/usage-alert-runaway.test.ts` and `test/integration/usage-alerts.test.ts` (part 11: the hold's words, the waiting jobs of the runaway job's repository held, every one with no repository, none once acknowledged, while snoozed or when the rule no longer holds; against the real daemon a waiting job is held with the reason while the alert is open and starts to wait as usual once a person acknowledges it), `test/domain/usage-alerts.test.ts` and `test/integration/usage-alerts.test.ts` (part 10: the month's and a repository's month budget by UTC month, a repository rule's month, no month read leaves the month's bases alone; a checkpoint raises the month alert once and clears it when the cap is turned off), `test/integration/usage-alert-receiver.test.ts` (part 9: with the receiver on, a job that loops on one
+**Verification:** `test/domain/usage-alert-reconcile.test.ts` (part 14: the default, the account hash, a crossing over the share and minimum, the direction `either`, a day with no report, an unknown cost or outside the days skipped, a $0 report, the rule checks) and `test/integration/usage-alert-reconcile.test.ts` (part 14: over the real database one alert for a day the ledger is over the report, not one per pass, with no email in the alert or its event, cleared when the report agrees; the pass at most once an hour; a rule taken away clears), `test/domain/usage-alert-quiet.test.ts`, `test/integration/usage-alerts.test.ts` and `test/plugins/grokbot-usage-alerts.test.ts` (part 13: a quiet alert sent once its rule is out of its quiet hours, never twice, nor when cleared, acknowledged, snoozed, its rule off or gone, or not quiet; over the real database the pass in the quiet hours sends nothing and after them one `usage_alert.quiet_ended`, with no `quiet`; the Grok Bot routine posts it), `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alert-preview.test.ts` (part 12: a bloat alert raised at the call whose window crosses and cleared when the window no longer holds it, a growth alert after the limit of calls in a row, a job whose routing policy turns the rules off passed over, a repository rule's repository only, the calls before the range read for the first windows; over the real database the preview of both checks matches the live rules run at a checkpoint after each model call), `test/domain/usage-alert-runaway.test.ts` and `test/integration/usage-alerts.test.ts` (part 11: the hold's words, the waiting jobs of the runaway job's repository held, every one with no repository, none once acknowledged, while snoozed or when the rule no longer holds; against the real daemon a waiting job is held with the reason while the alert is open and starts to wait as usual once a person acknowledges it), `test/domain/usage-alerts.test.ts` and `test/integration/usage-alerts.test.ts` (part 10: the month's and a repository's month budget by UTC month, a repository rule's month, no month read leaves the month's bases alone; a checkpoint raises the month alert once and clears it when the cap is turned off), `test/integration/usage-alert-receiver.test.ts` (part 9: with the receiver on, a job that loops on one
 tool call raises its runaway alert within one minute of its calls, with no checkpoint, and only notifies; the same batch
 again raises nothing; with the rule's action park, the job parks), `test/domain/usage-alert-quiet.test.ts` (part 8: the window, past midnight, in a time zone, the rule
 checks, a raise in quiet hours marked quiet), `test/plugins/grokbot-usage-alerts.test.ts` (part 8: a raised alert posted,
@@ -38751,3 +38805,38 @@ a restart), `test/domain/usage-stats.test.ts`, `test/cli/usage-pull.test.ts` (th
 Verification: `test/integration/usage-pull-settings.test.ts` (the real daemon: the settings, their event, the stats and the
 pull following them; refusals; the metrics equal to the stats for the same range, on loopback and across the LAN; a
 `usage:read` token), `test/domain/usage-pull-settings.test.ts` (the defaults, the form's patch, the text format).
+
+### Usage pull, part 3: usage sinks (issue #3076, 2026-12-03)
+
+- **A usage sink** (`src/domain/usage-sinks.ts` pure, `src/engine/usage-sinks.ts` the sends, `src/http/ui/usage-sinks.ts`,
+  Settings → Usage pull). It sends the answer of one usage stats or usage pull query, as JSON, NDJSON or CSV, to one of the
+  user's webhook subscriptions every `everyMinutes` (due at each multiple of it since 1970-01-01 UTC). This is the scheduled
+  export that the financials (issue #3022) deferred. A user's settings record `usageSinks`, at most 20, an admin's to change
+  (`POST /ui/api/usage-sinks`, `…/remove`, each `usage_sink.changed`), read with each one's last send at
+  `GET /api/usage-sinks`. Send now: `POST /ui/api/usage-sinks/send`, whatever the due time, the quiet hours or `on`.
+- **The destination is a webhook subscription**, not a URL of its own. The sink sends to its URL and signs with its signing
+  secret (a system secret, issue #658) as a webhook delivery is signed (`x-hopper-signature`, `x-hopper-timestamp`), with
+  `x-hopper-event: usage_sink.export`, `x-hopper-sink` and `x-hopper-due`. Each send goes through the user's outbound sends
+  (rate limit, circuit, send log, issue #1014). So a sink adds no new credential, no new egress path and no new edit of
+  URLs: a receiver checks a sink's send as it checks a delivery.
+- **The query** is a query string as `GET /api/usage/stats` or `GET /api/usage/pull` takes it, without `format`, `cursor` or
+  `after`, checked at the save by the routes' own schemas (`src/domain/usage-pull-query.ts`). The answer is made by the same
+  code as the routes' (`src/engine/usage-pull.ts`, which the routes and the usage metrics now read through), so a sink sends
+  what the API answers for the same query. Counts and identifiers only.
+- **A pull sink keeps a watermark**: each send has only the events kept after the last one that went through; a full page
+  sends the next page at the next look (every 30 s); an empty page is not sent. The watermark and the last due time are read
+  back from the newest `usage_sink.sent` and `usage_sink.failed` events when a host takes the sinks' lease (one host on a
+  database sends) and again before each send. So a restart or another host goes on from the last send, and no table or
+  migration is added.
+- **Quiet hours** (the usage alerts' `QuietHours`): no send in them; the next due time after them sends. **Retries**: a send
+  that fails (the receiver did not answer 2xx, no secret, the subscription gone or not active, the query refused) is tried
+  again after 30 s, then twice as long each time, at most 30 minutes, `retries` times (default 3). Then it is recorded
+  (`usage_sink.failed`), and the sink waits for its next due time; a pull sink keeps its watermark, so nothing is lost.
+  A failed Send now is recorded but is not tried again and does not use up the due time.
+- **The jobs' attribution** of a sink's answer uses the hopper user's name as the owner, where a request uses the
+  signed-in person's address: a sink's `user` value can differ from the API's for the jobs that no project names.
+
+Verification: `test/integration/usage-sinks.test.ts` (the real daemon and a loopback receiver: add, change, remove and the
+refusals; Send now equal to `GET /api/usage/stats` for the same query and signed with the subscription's secret; a pull sink's
+watermark read back from its events; the sends at each due time, none twice, none in quiet hours; a failed send tried again,
+then recorded), `test/domain/usage-sinks.test.ts`, `test/ui/usage-sinks-model.test.ts`.

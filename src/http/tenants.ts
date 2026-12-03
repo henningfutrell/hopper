@@ -49,6 +49,7 @@ import type { AnalyticsKey } from '../users/analytics-key.ts';
 import type { WindowsSteps } from '../windows-steps/index.ts';
 import type { NeedSteps } from '../sandbox/need-steps.ts';
 import type { Bastions } from '../sandbox/bastions.ts';
+import type { UsageSinks } from '../engine/usage-sinks.ts';
 import type { StepSchedules } from '../step-schedules/service.ts';
 import type { SandboxRequests } from '../sandbox/requests.ts';
 import type { UsageRecorder } from '../usage/history.ts';
@@ -88,6 +89,8 @@ export interface TenantParts {
   registry: SourceRegistry;
   plugins: PluginsView;
   dispatcher: WebhookDispatcher;
+  /** The usage sinks (issue #3076 part 3): Send now. */
+  usageSinks: Pick<UsageSinks, 'sendNow'>;
   /** The user's outbound sends (issue #1014): the open circuits of the destinations the user sent to. */
   outbound: Pick<Outbound, 'circuits'>;
   /** The user's connected GitHub account (issue #214). */

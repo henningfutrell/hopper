@@ -9132,13 +9132,13 @@ Version 1 (`docs/schemas/step_schedule.run_failed.v1.json`). A run of a step sch
 
 ## `usage_alert.raised`
 
-Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised an alert (issue #3023): for a budget rule (`kind` `budget`, with `budget`), a share of a budget (`threshold`, in percent) the spend reached at a checkpoint — `used` of `cap` in `unit` —, before the budget pause or hold fires; for a runaway job rule (`kind` `runaway`, with `metric`, `windowMinutes` and `action`), a job whose `windowMinutes` up to its last model call held `used` of its `metric` — tokens, `costUsd`, model `calls` or `retries` —, the rule's limit (`cap`, also `threshold`) or more; with the action `park` the job is parked as the budget pause parks it; for a spike rule (`kind` `spike`, with `metric` — tokens or `costUsd` —, `windowMinutes`, `baselineDays` and `baseline`), the jobs of its scope used `used` in the `windowMinutes` that end now, the rule's multiple (`threshold`) of `baseline` — the median of the same window on each of the `baselineDays` before — and its minimum or more (`cap`: the higher of the two); for a drift rule (`kind` `drift`, with `check`, `model` and `windowMinutes`), a job whose `windowMinutes` up to its last model call held `used` calls of `model`, a model its routing policy does not allow (`check` `policy`), with no price in the price book (`unpriced`), or other than the model the job asked for (`served`); `threshold` and `cap` are 1, one alert per model and job; for a rogue prompt rule (`kind` `prompt`, with `check` and `windowMinutes`), from token counts only, a job whose `windowMinutes` up to its last model call read `used` times as many fresh input tokens (input and cache writes) as it wrote output tokens, the rule's limit (`cap`, also `threshold`) or more, in `unit` `ratio` (`check` `bloat`, prompt bloat), or whose context grew at each of its last `used` model calls with no compaction, in `unit` `calls` (`growth`); one alert per check and job, never the text of a prompt. `subject`: `job:<id>` (the event is on the job's timeline), `day` or `month` (a budget rule's, part 10: `period` its UTC day or month), `all` (a spike rule's, every job) or `repo:<owner/name>`; `period`: the UTC day of a day budget. Raised once per cause: not again while it is open, nor within the rule's cool-down after it cleared, nor past the rule's daily cap. Webhooks and the outbound channels (the Grok Bot routine) take it; `quiet` (part 8): raised in the rule's quiet hours, so the outbound channels do not send it, and webhooks still get it.
+Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised an alert (issue #3023): for a budget rule (`kind` `budget`, with `budget`), a share of a budget (`threshold`, in percent) the spend reached at a checkpoint — `used` of `cap` in `unit` —, before the budget pause or hold fires; for a runaway job rule (`kind` `runaway`, with `metric`, `windowMinutes` and `action`), a job whose `windowMinutes` up to its last model call held `used` of its `metric` — tokens, `costUsd`, model `calls` or `retries` —, the rule's limit (`cap`, also `threshold`) or more; with the action `park` the job is parked as the budget pause parks it; for a spike rule (`kind` `spike`, with `metric` — tokens or `costUsd` —, `windowMinutes`, `baselineDays` and `baseline`), the jobs of its scope used `used` in the `windowMinutes` that end now, the rule's multiple (`threshold`) of `baseline` — the median of the same window on each of the `baselineDays` before — and its minimum or more (`cap`: the higher of the two); for a drift rule (`kind` `drift`, with `check`, `model` and `windowMinutes`), a job whose `windowMinutes` up to its last model call held `used` calls of `model`, a model its routing policy does not allow (`check` `policy`), with no price in the price book (`unpriced`), or other than the model the job asked for (`served`); `threshold` and `cap` are 1, one alert per model and job; for a rogue prompt rule (`kind` `prompt`, with `check` and `windowMinutes`), from token counts only, a job whose `windowMinutes` up to its last model call read `used` times as many fresh input tokens (input and cache writes) as it wrote output tokens, the rule's limit (`cap`, also `threshold`) or more, in `unit` `ratio` (`check` `bloat`, prompt bloat), or whose context grew at each of its last `used` model calls with no compaction, in `unit` `calls` (`growth`); one alert per check and job, never the text of a prompt. For a reconciliation rule (`kind` `reconcile`, part 14), the token ledger said a usage-based account cost `used` dollars on the UTC day `period`, and the Analytics API's daily report said `cap`: the ledger over the report (or, with the direction `either`, under it) by more than the rule's share (`threshold`, in percent) and its minimum; `subject` `account:<hash>`, a short hash of the account, never its email; one alert per account and day. `subject`: `job:<id>` (the event is on the job's timeline), `day` or `month` (a budget rule's, part 10: `period` its UTC day or month), `all` (a spike rule's, every job), `repo:<owner/name>` or `account:<hash>` (a reconciliation rule's); `period`: the UTC day of a day budget. Raised once per cause: not again while it is open, nor within the rule's cool-down after it cleared, nor past the rule's daily cap. Webhooks and the outbound channels (the Grok Bot routine) take it; `quiet` (part 8): raised in the rule's quiet hours, so the outbound channels do not send it, and webhooks still get it.
 
 | field | type | required |
 |---|---|---|
 | `alertId` | string | yes |
 | `rule` | string | yes |
-| `kind` | `budget` \| `runaway` \| `spike` \| `drift` \| `prompt` | yes |
+| `kind` | `budget` \| `runaway` \| `spike` \| `drift` \| `prompt` \| `reconcile` | yes |
 | `severity` | `info` \| `warning` \| `critical` | yes |
 | `budget` | `jobTokens` \| `jobCostUsd` \| `dayTokens` \| `dayCostUsd` \| `repoDayTokens` \| `repoDayCostUsd` \| `monthTokens` \| `monthCostUsd` \| `repoMonthTokens` \| `repoMonthCostUsd` | no |
 | `metric` | `tokens` \| `costUsd` \| `calls` \| `retries` | no |
@@ -9178,7 +9178,7 @@ Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised
 
 ## `usage_alert.cleared`
 
-Version 1 (`docs/schemas/usage_alert.cleared.v1.json`). A usage alert cleared (issue #3023): `superseded` — a higher share of the same budget took its place —, `under` — the spend is under every threshold again (a pick up, a raised cap, a new UTC day), a runaway job's window under its limit, a spike rule's window under its bar, a drift rule's window with no call of its model, or a rogue prompt rule's window that no longer holds its check —, or `off` — its rule is off or gone.
+Version 1 (`docs/schemas/usage_alert.cleared.v1.json`). A usage alert cleared (issue #3023): `superseded` — a higher share of the same budget took its place —, `under` — the spend is under every threshold again (a pick up, a raised cap, a new UTC day), a runaway job's window under its limit, a spike rule's window under its bar, a drift rule's window with no call of its model, or a rogue prompt rule's window that no longer holds its check, a reconciliation rule's day that no longer differs so or left its days —, or `off` — its rule is off or gone.
 
 | field | type | required |
 |---|---|---|
@@ -9238,7 +9238,7 @@ Version 1 (`docs/schemas/usage_alert.quiet_ended.v1.json`). The quiet hours of a
 |---|---|---|
 | `alertId` | string | yes |
 | `rule` | string | yes |
-| `kind` | `budget` \| `runaway` \| `spike` \| `drift` \| `prompt` | yes |
+| `kind` | `budget` \| `runaway` \| `spike` \| `drift` \| `prompt` \| `reconcile` | yes |
 | `severity` | `info` \| `warning` \| `critical` | yes |
 | `budget` | `jobTokens` \| `jobCostUsd` \| `dayTokens` \| `dayCostUsd` \| `repoDayTokens` \| `repoDayCostUsd` \| `monthTokens` \| `monthCostUsd` \| `repoMonthTokens` \| `repoMonthCostUsd` | no |
 | `metric` | `tokens` \| `costUsd` \| `calls` \| `retries` | no |
@@ -9336,7 +9336,7 @@ Version 1 (`docs/schemas/usage_alert.rules_changed.v1.json`). An admin replaced 
 
 ## `financials.settings_changed`
 
-Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed the financials settings (issue #3022 part 4), from Settings, the API or `hopper usage financials settings set`: the default range, the forecast method, the oversized-job and cache-shift thresholds, the columns, the decimals or (part 6) the idle and heavy seat thresholds. Applies from the next read of the financials.
+Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed the financials settings (issue #3022 part 4), from Settings, the API or `hopper usage financials settings set`: the default range, the forecast method, the oversized-job and cache-shift thresholds, the columns, the decimals, (part 6) the idle and heavy seat thresholds or (part 7) the reasoning shift thresholds. Applies from the next read of the financials.
 
 | field | type | required |
 |---|---|---|
@@ -9375,6 +9375,11 @@ Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed
     "seats": {
       "idleValue": 0.5,
       "heavyValue": 2
+    },
+    "reasoningShift": {
+      "riseFactor": 2,
+      "minShare": 0.1,
+      "minTokens": 100000
     }
   },
   "to": {
@@ -9406,6 +9411,11 @@ Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed
     "seats": {
       "idleValue": 0.5,
       "heavyValue": 2
+    },
+    "reasoningShift": {
+      "riseFactor": 2,
+      "minShare": 0.1,
+      "minTokens": 100000
     }
   },
   "by": "Pat"
@@ -9453,6 +9463,94 @@ Version 1 (`docs/schemas/usage_pull.settings_changed.v1.json`). An admin changed
     }
   },
   "by": "Pat"
+}
+```
+
+## `usage_sink.changed`
+
+Version 1 (`docs/schemas/usage_sink.changed.v1.json`). An admin added, changed or removed a usage sink (issue #3076 part 3), from Settings → Usage pull or the API: `to` with no `from` is a new sink, `from` with no `to` a removed one. A usage sink sends the answer of one usage stats or usage pull query to a webhook subscription every so many minutes.
+
+| field | type | required |
+|---|---|---|
+| `name` | string | yes |
+| `from` | object | no |
+| `to` | object | no |
+| `by` | string | yes |
+
+```json
+{
+  "name": "daily-models",
+  "to": {
+    "name": "daily-models",
+    "on": true,
+    "webhook": "warehouse",
+    "read": "stats",
+    "query": "range=day&groupBy=model",
+    "format": "csv",
+    "everyMinutes": 1440,
+    "retries": 3
+  },
+  "by": "Pat"
+}
+```
+
+## `usage_sink.sent`
+
+Version 1 (`docs/schemas/usage_sink.sent.v1.json`). A usage sink sent the answer of its query to its webhook subscription (issue #3076 part 3), and the receiver answered 2xx: `rows`, the stats rows or the usage events sent; a pull sink's new `watermark`, and `more` when its page was full, so it sends the rest at its next look. `due`: the due time it is the send of; `by`: who pressed Send now. Never the answer itself.
+
+| field | type | required |
+|---|---|---|
+| `sink` | string | yes |
+| `webhook` | string | yes |
+| `read` | `stats` \| `pull` | yes |
+| `format` | `json` \| `ndjson` \| `csv` | yes |
+| `due` | string | yes |
+| `by` | string | no |
+| `status` | integer | no |
+| `rows` | integer | yes |
+| `watermark` | string | no |
+| `more` | boolean | no |
+
+```json
+{
+  "sink": "events-sync",
+  "webhook": "warehouse",
+  "read": "pull",
+  "format": "ndjson",
+  "due": "2026-12-03T10:00:00.000Z",
+  "status": 200,
+  "rows": 412,
+  "watermark": "91873",
+  "more": false
+}
+```
+
+## `usage_sink.failed`
+
+Version 1 (`docs/schemas/usage_sink.failed.v1.json`). A usage sink's send failed (issue #3076 part 3): the query was refused, the webhook subscription is gone or not active, or the receiver did not answer 2xx, after `attempts` tries. The sink waits for its next due time; a pull sink keeps its watermark, so the next send has these events too. `by`: who pressed Send now.
+
+| field | type | required |
+|---|---|---|
+| `sink` | string | yes |
+| `webhook` | string | yes |
+| `read` | `stats` \| `pull` | yes |
+| `format` | `json` \| `ndjson` \| `csv` | yes |
+| `due` | string | yes |
+| `by` | string | no |
+| `status` | integer | no |
+| `attempts` | integer | yes |
+| `error` | string | yes |
+
+```json
+{
+  "sink": "daily-models",
+  "webhook": "warehouse",
+  "read": "stats",
+  "format": "csv",
+  "due": "2026-12-03T00:00:00.000Z",
+  "status": 503,
+  "attempts": 4,
+  "error": "HTTP 503"
 }
 ```
 

@@ -7,9 +7,15 @@ import { PRICE_MULTIPLIERS, SHIPPED_PRICING, type Pricing } from './price-book.t
 import type { TokenCounts } from './token-usage.ts';
 import type { UsagePriceSums, UsagePullQuery, UsageStatsQuery, UsageStatsSums } from './usage-stats.ts';
 
-/** The harnesses the hopper knows by name. A harness of an executor no adapter reads is `unmetered`. */
+/**
+ * The harnesses the built-in executor plugins run, in the order a person reads them. A custom executor plugin names its own
+ * harness (part 7): a harness is any harness name (`isHarness`); these are only the ones the hopper ships.
+ */
 export const HARNESSES = ['claude-code', 'codex', 'cursor-agent', 'opencode', 'omp'] as const;
-export type Harness = (typeof HARNESSES)[number];
+/** A harness name: lowercase letters, digits and dashes, at most 64 (`HARNESS_NAME`). */
+export type Harness = string;
+export const HARNESS_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
+export const isHarness = (v: unknown): v is Harness => typeof v === 'string' && HARNESS_NAME.test(v);
 
 /** Where an event was read: the harness's session log, its print-mode answer, its OpenTelemetry export to the usage receiver (part 4). */
 export const USAGE_SOURCES = ['log', 'print', 'otel'] as const;
@@ -38,22 +44,24 @@ export interface UsageEvent extends UsageCall {
 export type Metering = { metered: true; harness: Harness; sources: UsageSource[] } | { metered: false; why: string };
 
 /**
- * The harness adapters, by the executor plugin that runs the harness: what each harness already writes that the hopper
- * reads. An executor plugin not listed here is unmetered: its jobs show "unmetered", never zero.
+ * A harness adapter (part 7): what an executor plugin declares of the harness it runs (`PluginDefinition.harness`) — its
+ * harness name, and where the adapter reads its model calls: the harness's session log (`log`) or each turn's answer
+ * (`print`), reported through `ExecutionContext.tokenUse`. The usage receiver (`otel`) is the hopper's own, never a
+ * plugin's to declare. An executor whose plugin declares none is unmetered: its jobs show "unmetered", never zero.
  */
-export const HARNESS_ADAPTERS: Readonly<Record<string, { harness: Harness; sources: UsageSource[] }>> = {
-  'herdr-claude': { harness: 'claude-code', sources: ['log'] },
-  claude: { harness: 'claude-code', sources: ['print'] },
-  // Their print-mode answers (part 2): each model call codex, opencode and omp print in their JSON events.
-  codex: { harness: 'codex', sources: ['print'] },
-  opencode: { harness: 'opencode', sources: ['print'] },
-  omp: { harness: 'omp', sources: ['print'] },
-  // Its JSON result's `usage` (part 6): the turn's tokens, one event a turn.
-  'cursor-agent': { harness: 'cursor-agent', sources: ['print'] },
-};
+export interface HarnessAdapter { harness: Harness; sources: ('log' | 'print')[] }
+const ADAPTER_SOURCES: readonly string[] = ['log', 'print'];
 
-/** The harness of an executor plugin, when an adapter reads it. */
-export const harnessOf = (plugin: string): Harness | undefined => HARNESS_ADAPTERS[plugin]?.harness;
+/** Why `x` is not a harness adapter, or undefined when it is one. Checked when a plugin is loaded. */
+export function harnessAdapterProblem(x: unknown): string | undefined {
+  if (typeof x !== 'object' || x === null) return 'harness must be an object { harness, sources }';
+  const a = x as Record<string, unknown>;
+  if (!isHarness(a.harness)) return `harness.harness must match ${HARNESS_NAME} (got ${JSON.stringify(a.harness)})`;
+  if (!Array.isArray(a.sources) || a.sources.length === 0 || a.sources.some((s) => !ADAPTER_SOURCES.includes(s as string))) {
+    return `harness.sources must name one or more of ${ADAPTER_SOURCES.join(', ')} (got ${JSON.stringify(a.sources)})`;
+  }
+  return undefined;
+}
 
 /**
  * The usage receiver (part 4): the harnesses whose OpenTelemetry export the receiver reads, by the executor plugins whose
@@ -75,9 +83,9 @@ export const MAX_USAGE_EVENT_RETENTION_DAYS = 3650;
 
 const known = <T extends string>(list: readonly T[], v: readonly string[] | undefined): T[] => (v ?? []).filter((h): h is T => (list as readonly string[]).includes(h));
 
-/** The settings as kept, over the defaults; a harness the build does not know, or the receiver does not read, is dropped. */
+/** The settings as kept, over the defaults; a value that is no harness name, or a harness the receiver does not read, is dropped. */
 export function usageEventSettingsOf(s: Partial<UsageEventSettings> | undefined): UsageEventSettings {
-  return { off: known(HARNESSES, s?.off), retentionDays: s?.retentionDays ?? DEFAULT_USAGE_EVENT_SETTINGS.retentionDays, receiver: known(RECEIVER_HARNESSES, s?.receiver) };
+  return { off: (s?.off ?? []).filter(isHarness), retentionDays: s?.retentionDays ?? DEFAULT_USAGE_EVENT_SETTINGS.retentionDays, receiver: known(RECEIVER_HARNESSES, s?.receiver) };
 }
 
 /** Whether the receiver reads the jobs of an executor plugin now. */
@@ -86,17 +94,20 @@ export const receives = (plugin: string, s: UsageEventSettings): boolean => { co
 /** The time before which an event is past the retention. */
 export const retentionCut = (s: UsageEventSettings, now: Date): string => new Date(now.getTime() - s.retentionDays * 86_400_000).toISOString();
 
-/** How the jobs of an executor plugin are metered; `plugin` undefined: the executor is not configured now. */
-export function meteringOf(plugin: string | undefined, settings?: UsageEventSettings): Metering {
+/**
+ * How the jobs of an executor plugin are metered, by the harness adapter it declares (`adapter`, part 7); `plugin`
+ * undefined: the executor is not configured now.
+ */
+export function meteringOf(plugin: string | undefined, adapter: HarnessAdapter | undefined, settings?: UsageEventSettings): Metering {
   if (plugin === undefined) return { metered: false, why: 'its executor is not configured now' };
-  const a = HARNESS_ADAPTERS[plugin];
+  const a = adapter;
   if (a && settings?.off.includes(a.harness)) return { metered: false, why: `usage events are off for the ${a.harness} harness in Settings` };
   if (!a) return { metered: false, why: `no harness adapter reads the ${plugin} executor yet` };
   return { metered: true, harness: a.harness, sources: [...a.sources, ...(settings && receives(plugin, settings) ? ['otel' as const] : [])] };
 }
 
 /** The provider of a harness's models, when the harness has one. */
-export const PROVIDER: Partial<Record<Harness, string>> = { 'claude-code': 'anthropic', codex: 'openai' };
+export const PROVIDER: Readonly<Record<string, string>> ={ 'claude-code': 'anthropic', codex: 'openai' };
 
 /**
  * The model a harness used when it does not name it: the one the job asked for, else `<harness>:default` — the harness's
@@ -154,7 +165,7 @@ export function callCostUsd(model: string, c: PricedCall, pricing: Pricing = SHI
 /** A call as an event: its counts and ids checked, its cost by `pricing` (the user's price book) at the time of the call. */
 export function usageEvent(call: UsageCall, at: Omit<UsageEvent, Exclude<keyof UsageCall, 'provider' | 'speed'> | 'costUsd'>, pricing: Pricing = SHIPPED_PRICING): UsageEvent | undefined {
   const id = ident(call.id), model = ident(call.model);
-  if (!id || !model) return undefined;
+  if (!id || !model || !isHarness(at.harness)) return undefined;
   const speed = ident(call.speed) ?? ident(at.speed);
   const cost = callCostUsd(model, { ...call, ...(speed ? { speed } : {}) }, pricing, isoTime(call.at) ?? at.readAt);
   const time = isoTime(call.at), turn = ident(call.turn), tier = ident(call.serviceTier), requested = ident(at.requestedModel), account = ident(at.account);

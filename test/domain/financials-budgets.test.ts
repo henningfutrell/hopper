@@ -1,6 +1,7 @@
 // The financials' budget view (issue #3022 part 3): each cap of the token budget that is on, against what it counts now —
 // a running job's spend since its run began or since it was let go on, today's and this month's spend in all and per
 // repository —, with its share, whether it is reached, and for a month cap a run-rate forecast to the month's end. Pure.
+// Part 8: each usage source's account day budget (issue #2966) against its account's spend today.
 import { describe, expect, it } from 'vitest';
 import { budgetUses } from '../../src/domain/financials-budgets.ts';
 import { DEFAULT_TOKEN_BUDGET } from '../../src/domain/token-budget.ts';
@@ -42,5 +43,24 @@ describe('the budget view (issue #3022 part 3)', () => {
       ['monthCostUsd', 'all', 20, 0.2, false],
     ]);
     expect(uses[2]).toMatchObject({ period: '2026-10', forecast: { method: 'run_rate', used: 20, elapsedDays: 10, days: 31, forecastUsed: 62 } });
+  });
+});
+
+describe('the account day budgets in the budget view (issue #3022 part 8)', () => {
+  const accountDays = [
+    { source: 'claude-team', account: 'team@example.com', day: '2026-10-11', limit: 50, used: 60 },
+    { source: 'claude-solo', day: '2026-10-11', limit: 20, used: 5 },
+  ];
+
+  it('shows each usage source\'s account day budget against its account\'s spend today, with every token budget cap off', () => {
+    expect(budgetUses({ budget: DEFAULT_TOKEN_BUDGET, now, day, month, running: [], accountDays })).toEqual([
+      { cap: 'accountDayCostUsd', window: 'day', key: 'claude-team', source: 'claude-team', account: 'team@example.com', period: '2026-10-11', unit: 'USD', limit: 50, used: 60, share: 1.2, reached: true },
+      { cap: 'accountDayCostUsd', window: 'day', key: 'claude-solo', source: 'claude-solo', period: '2026-10-11', unit: 'USD', limit: 20, used: 5, share: 0.25, reached: false },
+    ]);
+  });
+
+  it('sorts them with the token budget caps, the nearest to its cap first', () => {
+    const uses = budgetUses({ budget: { ...DEFAULT_TOKEN_BUDGET, dayCostUsd: 2 }, now, day, month, running: [], accountDays });
+    expect(uses.map((u) => [u.cap, u.key])).toEqual([['accountDayCostUsd', 'claude-team'], ['dayCostUsd', 'all'], ['accountDayCostUsd', 'claude-solo']]);
   });
 });

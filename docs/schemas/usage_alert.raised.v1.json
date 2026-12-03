@@ -15,7 +15,8 @@
         "runaway",
         "spike",
         "drift",
-        "prompt"
+        "prompt",
+        "reconcile"
       ]
     },
     "severity": {
