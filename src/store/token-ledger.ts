@@ -44,6 +44,9 @@ const entry = (r: Row): TokenLedgerEntry => { const parts = partsOf(r.priced_par
   ...(parts.length ? { parts } : {}),
 }; };
 
+/** The most jobs one statement of a read of many jobs names. */
+const JOBS_PER_READ = 500;
+
 export function createTokenLedgerRepository(c: StoreContext): TokenLedgerRepository {
   return {
     put(jobId, session, use, at) {
@@ -57,6 +60,11 @@ export function createTokenLedgerRepository(c: StoreContext): TokenLedgerReposit
       });
     },
     list(q = {}) {
+      if (q.jobIds !== undefined) {
+        const ids = [...new Set(q.jobIds)], parts: string[][] = [];
+        for (let i = 0; i < ids.length; i += JOBS_PER_READ) parts.push(ids.slice(i, i + JOBS_PER_READ));
+        return parts.flatMap((part) => c.db.all(`SELECT * FROM job_token_use WHERE job_id IN (${part.map(() => '?').join(',')}) ORDER BY first_at, job_id, session, model`, ...part)).map(entry);
+      }
       const rows = q.jobId !== undefined
         ? c.db.all('SELECT * FROM job_token_use WHERE job_id = ? ORDER BY first_at, session, model', q.jobId)
         : q.since !== undefined
