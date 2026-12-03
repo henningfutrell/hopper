@@ -209,6 +209,7 @@
         "token_budget.settings_changed",
         "model_routing.settings_changed",
         "routing_policy.changed",
+        "job.turn_routed",
         "usage_pricing.settings_changed",
         "usage_attribution.settings_changed",
         "preemption.settings_changed",

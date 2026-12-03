@@ -29,6 +29,7 @@ import { heapRetryMachine } from './heap-retry.ts';
 import { recordOutcome } from './outcome.ts';
 import { recordBudgetPause, recordPark, releaseParked } from './park.ts';
 import { budgetLeftUsd } from './token-budget.ts';
+import { turnModelFor } from './routing-policy.ts';
 import { requeuePreempted } from './preemption.ts';
 import { requeue } from './recovery.ts';
 
@@ -227,6 +228,8 @@ export function contextOf(c: EngineContext, e: RunEntry, d: JobRunData, j: Job, 
     tokenUse: (session, use, harness) => store.tx(() => { const now = store.jobs.get(j.id); if (now) keepTokenUse(c, now, session, use, harness); }),
     // What is left of its cost budget (issue #2848 part 3): a print-mode turn's own cap.
     budgetLeftUsd: () => budgetLeftUsd(c, j.id),
+    // The model of each turn after the first, for a job whose routing strategy chooses at each turn (issue #3020 part 4).
+    turnModel: (signals) => turnModelFor(c, j.id, signals),
   };
 }
 

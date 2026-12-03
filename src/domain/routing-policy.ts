@@ -9,6 +9,7 @@
 import { z } from 'zod';
 import { glob } from './glob.ts';
 import type { ModelChoice } from './model-routing.ts';
+import { STAGE_KNOBS, stageKnobs, type StageKnobs } from './routing-stage.ts';
 import { SHADOW_SAMPLE_DEFAULT, STRATEGIES, STRATEGY_NAMES, shadowSampled, type EarlierChoice, type ModelSide, type StrategyName, type StrategyPoint, type StrategyState } from './routing-strategies.ts';
 
 export const POLICY_LAYERS = ['org', 'project', 'user', 'job'] as const;
@@ -47,6 +48,8 @@ export interface Preferences {
   strategy?: StrategyName;
   /** A shadow run: another strategy's choice, computed and recorded for `sample` of the jobs (default 0.1), never applied. */
   shadow?: { strategy: StrategyName; sample?: number };
+  /** The `stage` strategy's knobs (part 4, `src/domain/routing-stage.ts`); each left out takes its default. */
+  stage?: Partial<StageKnobs>;
 }
 
 export interface PolicyRule {
@@ -168,7 +171,13 @@ export interface PolicyDecision {
   budget: { jobTokens: number; jobCostUsd: number };
   why: string[]; fired: FiredRule[]; versions: { org: number; user: number };
   /** The strategy a preference named (part 3): its side, where it is applied and whether it was, and why. Absent: `tiered`, none named. */
-  strategy?: { name: StrategyName; side?: ModelSide; escalated?: true; needs: StrategyPoint[]; applied: boolean; why: string };
+  strategy?: {
+    name: StrategyName; side?: ModelSide; escalated?: true; needs: StrategyPoint[]; applied: boolean; why: string;
+    /** A strategy that chooses at each turn (part 4): whether this job takes a choice at each turn, or advisory only, and why. */
+    turn?: { applied: boolean; why: string };
+    /** `stage`'s knobs with their defaults, and its two models within the guardrails: what each turn's choice reads. */
+    stage?: StageKnobs & { models: Record<ModelSide, string> };
+  };
   /** A sampled shadow run: the model another strategy would have started the job on, within the guardrails, and whether it is the one that ran. */
   shadow?: { strategy: StrategyName; model: string; side?: ModelSide; same: boolean; refused?: true; why: string };
 }
@@ -185,6 +194,8 @@ export interface PolicyAsk {
   earlier?: EarlierChoice;
   /** The key a shadow run is sampled by; absent (a dry run): sampled while its rate is above 0. */
   sample?: string;
+  /** Where the job's executor takes a model choice (part 4): `turn` for a print-mode executor, which starts every turn. Absent: a dry run. */
+  points?: readonly StrategyPoint[];
 }
 
 const NOT_AT_START = 'advisory only: the agent is started with no such setting yet';
@@ -207,6 +218,15 @@ function guarded(g: EffectiveGuard, prefer: Preferences, models: Record<ModelSid
   const lists = g.models.map((m) => `${who(m.layer, m.rule)} allows ${m.allow.join(', ')}`).join('; ');
   if (next === undefined) return { ok: false, refused: `Routing policy allows no model for this job: ${lists}. Tried ${[model, ...tries].map(named).join(', ')}.` };
   return { ok: true, model: next, why: [...why, `Guardrails: ${named(model)} is not allowed (${lists}), so ${named(next)}.`] };
+}
+
+/** A per-turn strategy's record (part 4): applied where the executor starts each turn, else advisory only; its knobs and its two models within the guardrails. */
+function perTurn(g: EffectiveGuard, prefer: Preferences, models: Record<ModelSide, string>, model: string, ask: PolicyAsk): Pick<NonNullable<PolicyDecision['strategy']>, 'turn' | 'stage'> {
+  const held = (m: string) => { const k = guarded(g, prefer, models, m); return k.ok ? k.model : model; };
+  const applied = ask.points?.includes('turn') === true;
+  const why = applied ? `executor ${ask.executor} starts each turn, so the model is chosen again before each one.`
+    : ask.points ? `advisory only: executor ${ask.executor} takes a model only at a job's start (an interactive pane), and no pass-through proxy is on.` : 'advisory only: a dry run starts no turn.';
+  return { turn: { applied, why }, stage: { ...stageKnobs(prefer.stage), models: { efficient: held(models.efficient), frontier: held(models.frontier) } } };
 }
 
 /** The policy's choice for one job, or its refusal. Undefined: no rule fired, so nothing changes (as before issue #3020). */
@@ -233,6 +253,7 @@ export function policyChoice(p: EffectivePolicy, ask: PolicyAsk): PolicyOutcome 
   if (prefer.strategy) {
     const s = STRATEGIES[prefer.strategy];
     decision.strategy = { name: s.name, ...(pick.side ? { side: pick.side } : {}), ...(pick.escalated ? { escalated: true } : {}), needs: [...s.needs], applied: s.needs.includes('start'), why: pick.why };
+    if (s.needs.includes('turn')) Object.assign(decision.strategy, perTurn(g, prefer, models, model, ask));
   }
   const shadow = prefer.shadow;
   if (shadow && shadowSampled(ask.sample, shadow.sample ?? SHADOW_SAMPLE_DEFAULT)) {
@@ -278,7 +299,7 @@ export const GUARDRAILS = z.strictObject({
   fastMode: z.enum(FAST_MODES).optional(), maxEffort: z.record(model, z.enum(EFFORTS)).optional(), ...caps,
 });
 export const PREFERENCES = z.strictObject({ frontier: model.optional(), efficient: model.optional(), models: z.array(model).max(100).optional(), effort: z.enum(EFFORTS).optional(), speed: z.enum(SPEEDS).optional(),
-  strategy: z.enum(STRATEGY_NAMES).optional(), shadow: z.strictObject({ strategy: z.enum(STRATEGY_NAMES), sample: z.number().min(0).max(1).optional() }).optional() });
+  strategy: z.enum(STRATEGY_NAMES).optional(), shadow: z.strictObject({ strategy: z.enum(STRATEGY_NAMES), sample: z.number().min(0).max(1).optional() }).optional(), stage: STAGE_KNOBS.optional() });
 const rule = z.strictObject({
   name: text, layer: z.enum(['org', 'project', 'user']), on: z.boolean().default(true),
   match: z.strictObject({ repo: text.optional(), label: text.optional() }).default({}), guard: GUARDRAILS.optional(), prefer: PREFERENCES.optional(),

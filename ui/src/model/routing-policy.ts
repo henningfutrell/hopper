@@ -29,8 +29,12 @@ const POINT_WORDS: Record<string, string> = { start: 'the job\'s start', resume:
 
 /** The strategy a preference named (part 3): applied at the job's start, or advisory only and why. */
 function strategyLine(s: NonNullable<PolicyDecision['strategy']>): string {
-  const where = s.needs.map((p) => POINT_WORDS[p] ?? p).join(' or ');
-  return `Strategy ${s.name}: ${s.applied ? `applied at ${where}.` : `advisory only: this job takes no choice at ${where}.`} ${s.why}`;
+  const where = (s.turn ? s.needs.filter((p) => p !== 'turn') : s.needs).map((p) => POINT_WORDS[p] ?? p).join(' or ');
+  const head = `Strategy ${s.name}: ${s.applied ? `applied at ${where}.` : `advisory only: this job takes no choice at ${where}.`} ${s.why}`;
+  // A strategy that chooses at each turn (part 4): applied, or advisory only and why.
+  if (!s.turn) return head;
+  const knobs = s.stage ? ` Sensitivity ${s.stage.sensitivity}, threshold ${s.stage.confidence}, price ratio ${s.stage.priceRatio}.` : '';
+  return `${head} Per-turn choice: ${s.turn.applied ? `applied at ${POINT_WORDS.turn}: ` : ''}${s.turn.why}${knobs}`;
 }
 
 /** A shadow run's choice next to the model that ran (part 3). */

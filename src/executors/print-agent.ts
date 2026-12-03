@@ -29,6 +29,8 @@ import { hideCodes } from '../logins/recognise.ts';
 import { watchRunOutput } from '../logins/run-output.ts';
 import { lastTaskCount } from '../domain/task-count.ts';
 import { HEAVY_SHIMS } from '../domain/heavy-steps.ts';
+import { NO_SIGNALS, type TurnSignals } from '../domain/routing-stage.ts';
+import { turnSignals } from './print-signals.ts';
 
 /** The answer's tail kept for whoever answers a question. */
 const OUTPUT_CAP = 16000;
@@ -152,8 +154,8 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
       throw e;
     }
   };
-  /** One turn; `notes` is how many answers in a row before it carried no marker. */
-  async function turn(ctx: ExecutionContext, cwd: string, text: string, chatId?: string, notes = 0): Promise<ExecutionOutcome> {
+  /** One turn; `notes` is how many answers in a row before it carried no marker; `signals`, what the turn before showed. */
+  async function turn(ctx: ExecutionContext, cwd: string, text: string, chatId?: string, notes = 0, signals: TurnSignals = NO_SIGNALS): Promise<ExecutionOutcome> {
     const refused = refusal(label, ctx);
     if (refused) return { kind: 'failed', error: refused };
     const p = resolvePayload(ctx.job, ctx.machine);
@@ -170,7 +172,9 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
     // What is left of the job's cost budget (issue #2848 part 3), the CLI's own cap, since a turn has no park.
     const left = dialect.capReached ? ctx.budgetLeftUsd?.() : undefined;
     if (left !== undefined && left <= 0) return { kind: 'paused', why: 'none of the job\'s cost budget is left' };
-    const argv = dialect.argv({ bin: o.bin, args: o.args, cwd, ...(p.model ? { model: p.model } : {}), ...(chatId ? { session: chatId } : {}), text,
+    // A turn after the first takes the model its per-turn routing strategy picks (issue #3020 part 4), else the job's.
+    const model = (chatId ? ctx.turnModel?.(signals) : undefined) ?? p.model;
+    const argv = dialect.argv({ bin: o.bin, args: o.args, cwd, ...(model ? { model } : {}), ...(chatId ? { session: chatId } : {}), text,
       ...(left !== undefined ? { maxBudgetUsd: Math.ceil(left * 10_000) / 10_000 } : {}) }).map(shellQuote);
     const textFile = `${scratch}/turn-text`;
     const writeText = dialect.textOnStdin ? `printf %s ${shellQuote(text)} >${shellQuote(textFile)} && ` : '';
@@ -194,7 +198,7 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
       if (r === 'timeout') return { kind: 'failed', error: `${label} on ${where} timed out after ${p.timeoutMs} ms` };
       // What the turn printed goes on as an error, a question or progress: never with a device code (issue #476).
       // What the turn spent (issue #2302, part 6), whatever it answered.
-      const spent = dialect.usage?.(r.stdout, { first, last: new Date().toISOString(), model: p.model });
+      const spent = dialect.usage?.(r.stdout, { first, last: new Date().toISOString(), model: model || undefined });
       const harness = harnessOf(o.agent);
       if (spent && harness) ctx.tokenUse?.(spent.session, spent.use, harness);
       // Stopped at its cap: paused, its session kept to go on when a person picks it up.
@@ -222,7 +226,7 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
         // A status note opens no question (issue #163): the agent is nudged in the same session.
         ctx.progress(out.statusNote);
         if (notes >= NUDGES) return { kind: 'failed', error: `${label} answered ${notes + 1} times in a row without a marker: ${tail(out.statusNote)}` };
-        return await turn(ctx, cwd, STATUS_NOTE_NUDGE, answer.session, notes + 1);
+        return await turn(ctx, cwd, STATUS_NOTE_NUDGE, answer.session, notes + 1, turnSignals(o.agent, r.stdout));
       }
       if (out.kind === 'question' || out.kind === 'report' || out.kind === 'wait') ctx.saveState({ ...stateOf(ctx, cwd), chatId: answer.session } satisfies PrintAgentState);
       return out;
@@ -237,6 +241,7 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
     reviews: true,
     validate: validatePayload,
     reopensKept: true,
+    modelPoints: ['start', 'resume', 'turn'],
     run(ctx) {
       const refused = refusal(label, ctx);
       if (refused) return Promise.resolve({ kind: 'failed', error: refused });
