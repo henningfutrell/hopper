@@ -61,8 +61,16 @@ export interface OidcRealmConfig extends RealmBase {
   claims: { email: string; username: string; name: string; groups: string };
   /** Count `email` even when `email_verified` is not true. */
   trustUnverifiedEmail: boolean;
+  /**
+   * Opt-in (issue #3149 part 7, design.md "The acting person on a machine"): the realm's own token for a person's call on a
+   * client target. At sign-in the hopper keeps the person's refresh token, sealed in their user's vault; for each terminal
+   * call it exchanges it at the issuer (RFC 8693) for a token for `audience`, which a machine that trusts the issuer checks.
+   */
+  tokenExchange?: { audience: string; requestedTokenType: string };
   roles: RoleRules;
 }
+/** The token type a realm's token exchange asks for unless it names another (RFC 8693 3). */
+export const EXCHANGE_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:access_token';
 /**
  * A device realm (issue #214): GitHub, signed in with by a device code through the hopper's GitHub App —
  * its public client id, no secret, the app and GitHub's address from the instance's configuration
@@ -194,6 +202,9 @@ const oidc = z.strictObject({
   scopes: z.array(z.string().min(1)).default(['openid', 'email', 'profile']),
   claims: oidcClaims,
   trustUnverifiedEmail: z.boolean().default(false),
+  tokenExchange: z.strictObject({
+    audience: z.string().min(1), requestedTokenType: z.string().regex(/^urn:ietf:params:oauth:token-type:[a-z0-9_-]+$/, 'must be a token type URN').default(EXCHANGE_TOKEN_TYPE),
+  }).optional(),
   roles,
 });
 const github = z.strictObject({ ...base, type: z.literal('github'), roles });

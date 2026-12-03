@@ -56,6 +56,7 @@ import type { SandboxRequests } from '../sandbox/requests.ts';
 import type { UsageRecorder } from '../usage/history.ts';
 import type { ResourceRecorder } from '../machines/history.ts';
 import type { WindowsLinkWatch } from '../machines/windows-link-watch.ts';
+import type { IdpTokens } from '../auth/idp-tokens.ts';
 
 /** One user's parts, as the HTTP edge reads and changes them. */
 export interface TenantParts {
@@ -98,6 +99,8 @@ export interface TenantParts {
   outbound: Pick<Outbound, 'circuits'>;
   /** The user's connected GitHub account (issue #214). */
   connectedAccounts: ConnectedAccounts;
+  /** The refresh tokens of the people who sign in through a realm with its token exchange on (issue #3149 part 7). */
+  idpTokens: Pick<IdpTokens, 'keep'>;
   /** The user's GitLab account (issue #1448 part 2). */
   gitlabAccount: GitLabAccount;
   webhooksEditor: WebhooksEditor;

@@ -1,0 +1,1 @@
+- Your company's sign-in service can now vouch for you on a machine: turn it on for that sign-in in Settings, and the machines that trust it let you open their terminals.

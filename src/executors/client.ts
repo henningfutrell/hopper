@@ -27,6 +27,7 @@ import { resourcesOf } from '../machines/resources.ts';
 import { keepAlive, type PingTiming } from '../client/keepalive.ts';
 import { REQUEST_HEADER, RESPONSE_HEADER, checkToken, nonceOf, signRequest, verifyResponse } from '../client/signature.ts';
 import { ACTING_PERSON_FIELD } from '../client/acting-person.ts';
+import { IDP_TOKEN_FIELD } from '../client/idp-token.ts';
 
 /** Reaching a client target. */
 export interface ClientTransport {
@@ -43,12 +44,19 @@ export interface ClientTransport {
    * machine. Put in the body of each `/herdr` and `/turn` call; absent or undefined: the call carries none.
    */
   acting?: () => Promise<string | undefined>;
+  /**
+   * The identity provider's token for the person who acts in this call (issue #3149 part 7, src/auth/idp-tokens.ts), put in
+   * the body beside the acting person token; absent or undefined: none, as for a job's own call.
+   */
+  actingIdp?: () => Promise<string | undefined>;
 }
 
 /** The call's body with its acting person token, when the transport gives one; a token that cannot be made is none. */
 async function withActing(t: ClientTransport, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
   const token = await t.acting?.().catch((e: unknown) => { console.warn(`client ${t.machine}: no acting person token: ${(e as Error).message}`); return undefined; });
-  return token ? { ...payload, [ACTING_PERSON_FIELD]: token } : payload;
+  if (!token) return payload;
+  const idp = await t.actingIdp?.().catch((e: unknown) => { console.warn(`client ${t.machine}: no identity provider token: ${(e as Error).message}`); return undefined; });
+  return { ...payload, [ACTING_PERSON_FIELD]: token, ...(idp ? { [IDP_TOKEN_FIELD]: idp } : {}) };
 }
 
 export interface ClientAnswer { code: number; stdout: string; stderr: string }

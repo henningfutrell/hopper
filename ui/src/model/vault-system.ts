@@ -23,6 +23,7 @@ export function systemSecretTitle(s: Pick<SystemSecretView, 'name' | 'kind'>): s
   if (s.kind === 'claude-analytics') return 'Claude Analytics API key (daily usage)';
   if (s.kind === 'solr') return 'Solr credentials (search)';
   if (s.kind === 'acting-person') return 'Acting person key: signs who acts on a machine';
+  if (s.kind === 'idp-refresh') return `Sign-in realm ${s.name.split('.')[1] ?? ''}: a person's refresh token, for who acts on a machine`;
   const [, realm, setting] = s.name.split('.');
   return `Sign-in realm ${realm ?? ''}: ${setting === 'bindPassword' ? 'bind password' : 'client secret'}`;
 }
@@ -39,6 +40,7 @@ export function systemSecretWhere(s: Pick<SystemSecretView, 'kind'>): string {
   if (s.kind === 'claude-analytics') return 'Usage';
   if (s.kind === 'solr') return 'Settings → Search';
   if (s.kind === 'acting-person') return 'Made by the hopper on the first call to a client target';
+  if (s.kind === 'idp-refresh') return 'Kept by the hopper at each sign-in, renewed by the identity provider';
   return 'Settings → Sign-in';
 }
 

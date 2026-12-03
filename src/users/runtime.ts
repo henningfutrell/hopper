@@ -35,7 +35,7 @@ import { userTypesafeKey } from './typesafe-key.ts';
 import { openTldrs, type Tldrs } from '../tldr/haiku.ts'; import { createClaudeReviewWriter, createModelReviews, MODEL_REVIEWS_EVERY_MS, type ModelReviews } from '../completion-reviews/model.ts'; import { createWatcherRuns, WATCHER_RUNS_EVERY_MS, type WatcherRuns } from '../room-watcher/runs.ts'; import { createItemReconciler } from '../work-items/reconcile.ts';
 import { openUserSystemSecrets } from './system-secrets.ts';
 import { withSystemScope } from '../vault/system-view.ts'; import { withLiveEgress } from '../vault/live-egress.ts';
-import type { SystemSecrets } from '../vault/system.ts'; import type { ActingPersonSigner } from '../auth/acting-person.ts'; import { createSshCertificates, type ActingPersonSshCa } from '../executors/ssh-certificate.ts'; import { userSshAuth } from './ssh-auth.ts';
+import type { SystemSecrets } from '../vault/system.ts'; import type { ActingPersonSigner } from '../auth/acting-person.ts'; import { createSshCertificates, type ActingPersonSshCa } from '../executors/ssh-certificate.ts'; import { userSshAuth } from './ssh-auth.ts'; import { createIdpTokens, type IdpTokens } from '../auth/idp-tokens.ts'; import type { ExchangedToken } from '../auth/realm.ts';
 import { answerSignedOut, createQuestionService } from '../questions/index.ts';
 import { runtimeSecrets } from '../secrets/runtime.ts';
 import { createDirectPullRequests, createSourceSync, followEvery, withFixedStatuses, type SourceSync } from '../sources/index.ts';
@@ -122,8 +122,8 @@ export interface UserRuntimeOptions {
    */
   access?: VaultAccess & IntakeAccess; minter?: CredentialMinter;
   /** The whole hopper's system secrets (issue #658): the sign-in realms', shown on the vault's page; its shared secrets (issue #718). */
-  /** `actingPerson`: signs the acting person token of each `/herdr` and `/turn` call to this user's client targets (issue #3149); `actingPersonSsh`: a certificate for each of their ssh connections (part 5). Absent: none. */
-  instanceSecrets?: SystemSecrets; sharedSecrets?: Parameters<typeof openUserVault>[0]['shared']; actingPerson?: ActingPersonSigner; actingPersonSsh?: ActingPersonSshCa;
+  /** `actingPerson`: signs the acting person token of each `/herdr` and `/turn` call to this user's client targets (issue #3149); `actingPersonSsh`: a certificate for each of their ssh connections (part 5); `idpExchange`: a sign-in realm's token exchange, for a person's call (part 7). Absent: none. */
+  instanceSecrets?: SystemSecrets; sharedSecrets?: Parameters<typeof openUserVault>[0]['shared']; actingPerson?: ActingPersonSigner; actingPersonSsh?: ActingPersonSshCa; idpExchange?: (realm: string, refreshToken: string) => Promise<ExchangedToken | undefined>;
   /** What each box of this user was launched with, by machine name (issue #708): the vault gives it nothing else. Absent: no box is narrowed. `sandboxes`: a job's sandbox request starts its box there (issue #991); absent: none starts. */
   /** Begins a `job-move` saga for this user's job that moves off its lost machine (issue #1569). Absent: such a job fails. */
   /** This user's `job-run` sagas (issue #1662): a claim's run is one, driven on any hopper. Absent: each run is driven where it was claimed. */
@@ -158,7 +158,7 @@ export interface UserRuntime {
   dispatcher: WebhookDispatcher; executors: ExecutorRegistry; outbound: Outbound; usageSinks: UsageSinks; usageOtlp: UsageOtlp; usageCollectors: UsageCollectors; // the user's outbound sends (issue #1014); the usage sinks' sends (issue #3076 part 3); the usage OTLP export (part 5)
   directJobs: DirectJobs; // issue #901: jobs a person submits straight to the hopper, with no GitHub issue
   /** The user's connected GitHub account (issue #214). */
-  connectedAccounts: AccountSet;
+  connectedAccounts: AccountSet; idpTokens: IdpTokens; // and the refresh tokens of a realm's token exchange (issue #3149 part 7)
   /** The user's GitLab account (issue #1448 part 2). */
   gitlabAccount: GitLabAccount;
   webhooksEditor: WebhooksEditor;
@@ -228,7 +228,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
   const wslAsked = (u = o.wslHopperUrl?.()): { wsl?: { url: string } } => (u ? { wsl: { url: u } } : {}); const sshCandidates = (urls: string[]): string[] => { const b = store.artifacts.settings().linkBase.replace(/\/+$/, ''); return b ? [b, ...urls.filter((u) => u !== b)] : urls; };
   // The hopper's link key for this user (issue #308), and its client targets reached down their links.
   let clientTargets = (): AttachedMachine[] => [];
-  const link = createUserLink({ store, links: o.links, userId: user.id, targets: () => clientTargets(), ...(o.actingPerson ? { acting: (key: string) => o.actingPerson!.token(key, { user: user.id, name: user.name, ...(user.email ? { email: user.email } : {}) }) } : {}) });
+  const idpTokens = createIdpTokens({ secrets: system, exchange: o.idpExchange ?? (async () => undefined), clock, logger }); const link = createUserLink({ store, links: o.links, userId: user.id, targets: () => clientTargets(), actingIdp: () => idpTokens.token(), ...(o.actingPerson ? { acting: (key: string) => o.actingPerson!.token(key, { user: user.id, name: user.name, ...(user.email ? { email: user.email } : {}) }) } : {}) });
   // Trust stamps (issue #655): every job made from here on is stamped; a job that has not ended and has none is stamped now.
   const { key: hopperLink, transport: clientTransport, named: clientNamed } = link; const backfilled = store.jobs.useStampKey(stampKeyOf(hopperLink.privateKey, user.id)); if (backfilled.length) logger.info(`hopper: ${backfilled.length} job(s) of ${user.id} had no trust stamp and were stamped by the rules`);
   // Client targets on the hopper's client release (issue #545); ssh targets on the hopper's own herdr (issue #741).
@@ -414,7 +414,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
   return {
     search, jobStream, artifacts, githubProxy: proxy.githubProxy, windowsSteps, podmanHost: (name) => { const h = readPodmanHosts(store.config).find((x) => x.name === name); return h && createPodmanHostRuntime(h, { auth: sshAuth, sshDir: join(dataDir, 'ssh') }); }, podmanHostSocket: (name) => { const h = readPodmanHosts(store.config).find((x) => x.name === name); return h && podmanHostSocket(h, { auth: sshAuth, sshDir: join(dataDir, 'ssh') }); }, needSteps, bastions, stepSchedules, directJobs, sandboxRequests, heavyGate: createHeavyGate({ clock, idGen: randomUUID, machines: () => host.machines().list(), machineOf: (job) => store.lanes.list().find((l) => l.id === job.laneId)?.machineId, peaks: (job) => (job.source?.repo ? store.reads.memoryPeaks(job.source.repo, new Date(clock.now().getTime() - HEAVY_HISTORY_DAYS * 86_400_000).toISOString(), HEAVY_HISTORY_JOBS) : Promise.resolve([])) }), // issue #2622 parts 3, 4
     user, store, engine, sources: sync, registry: withFixedStatuses(sync, () => fixed, (name) => host.duplicateJobSources().get(name)), plugins, host, questions, reviews, logins, signIns, failures, minorDecisions, typesafeKey, analyticsKey, tldrs, modelReviews, watcherRuns, dispatcher, usageSinks, usageOtlp, usageCollectors, executors, outbound, terminal: createJobTerminal({ store, executors, clock }), machineTerminal: createMachineTerminal({ store, executors, clock, machines: () => host.machines().list() }),
-    levelNames: () => levels().map((l) => l.name), connectedAccounts, gitlabAccount,
+    levelNames: () => levels().map((l) => l.name), connectedAccounts, idpTokens, gitlabAccount,
     ...history.recorders, windowsLink: history.windowsLink,
     webhooksEditor: createWebhooksEditor({ store, secrets: webhookSecrets, logger }),
     secretProblem: (sub) => webhookSecrets.problem(sub), vault, topologyDiscovery: { ...createTopologyDiscovery({ store, topology: proxy.githubProxy.topology, reader: seams.topologyReader ?? createTopologyReader(), secrets: () => vault.view().secrets, mint: (asset) => vault.mintForDiscovery(asset), overrides: () => readClusters(store.config) }), discover: () => o.discoverTopology?.() ?? Promise.resolve(undefined) }, // issues #558, #585, #586; topology discovery (issue #1781 part 3)

@@ -31,7 +31,7 @@ import { parseWith } from '../errors.ts';
 import { FAVICON_LINK } from '../static.ts';
 import { useLoginCode } from './login-code.ts';
 import type { InstanceAdmin } from '../instance-admin.ts';
-import { sessionUser, type UiSessions } from './sessions.ts';
+import { actingOf, sessionUser, type UiSessions } from './sessions.ts';
 
 /** Sign-in attempts a minute from one caller, every sign-in route together. */
 export const SIGN_IN_RATE = 20;
@@ -100,6 +100,8 @@ export function registerSignInRoutes(parent: FastifyInstance, o: {
   userFor: (who: Identity) => Promise<User>;
   /** A GitHub sign-in's connection, handed to the session's user (issue #214). */
   connect: (userId: string, connection: Connection) => Promise<void> | undefined;
+  /** Keeps a person's refresh token of an OIDC realm with its token exchange on, sealed in the user's vault (issue #3149 part 7). */
+  keepIdpRefresh: (userId: string, realm: string, person: string, refreshToken: string) => void;
   /** A user's name by id (a login code names its user by id). */
   userName: (id: string) => string;
   /** Whether a session is the hopper's admin's (issue #240). */
@@ -124,10 +126,11 @@ function routes(app: FastifyInstance, o: Parameters<typeof registerSignInRoutes>
   const { signIn, sessions } = o;
 
   /** A session for `who`, as its user, answered as JSON: the UI stores the token. A GitHub sign-in's connection becomes the user's. */
-  const started = async (reply: FastifyReply, who: Identity, role: UiRole, connection?: Connection, extra: Record<string, unknown> = {}) => {
+  const started = async (reply: FastifyReply, who: Identity, role: UiRole, connection?: Connection, extra: Record<string, unknown> = {}, refreshToken?: string) => {
     const user = await o.userFor(who);
     if (connection) await o.connect(user.id, connection);
     const s = sessions.create({ role, identity: who, userId: user.id });
+    if (refreshToken) o.keepIdpRefresh(user.id, who.realm, actingOf(s).person, refreshToken);
     const shown = sessionUser(s, user.name, isSuperAdmin(signIn.config(), who), o.instanceAdmin(s));
     console.warn(`hopper: UI session started: ${who.realm} ${shown.identity} as user ${user.id}, role ${role}`);
     return reply.header('cache-control', 'no-store').send({ ...extra, token: s.token, expiresAt: s.expiresAt, user: shown });
@@ -265,7 +268,7 @@ function routes(app: FastifyInstance, o: Parameters<typeof registerSignInRoutes>
     const { ticket, binding } = parseWith(completeBody, req.body);
     const r = signIn.complete(ticket, binding);
     if (!r) return o.refuse(req, reply, 'unknown, used or expired sign-in, or another browser began it');
-    return started(reply, r.who, r.role, r.connection);
+    return started(reply, r.who, r.role, r.connection, {}, r.refreshToken);
   });
 
   app.get('/ui/auth/:name/metadata', async (req, reply) => {
