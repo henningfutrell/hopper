@@ -42,6 +42,8 @@ export interface Checkpoints {
   soon(jobId: string): void;
   /** The job's token use read on its machine now, as its run ends, and kept in the token ledger: no checkpoint. Never throws. */
   tokens(jobId: string): Promise<void>;
+  /** The usage alerts of the job checked now, as at a checkpoint, with no checkpoint (issue #3023 part 9). Never throws. */
+  alert(jobId: string): void;
 }
 
 export const machineOf = (c: Pick<EngineContext, 'store'>, job: Job): string =>
@@ -80,8 +82,9 @@ export function keepTokenUse(c: Pick<EngineContext, 'store' | 'clock'>, job: Job
  * `spent`: told after a checkpoint kept a job's token use, while the job may still run (issue #2302, part 3: the budget
  * pause looks at it there). True: the job is near its budget (issue #2848 part 3), and is checkpointed every
  * CHECKPOINT_SOON_GAP_MS until a checkpoint says it is not, so it goes over its budget by a minute's spend at most.
+ * `alerts`: the usage alerts of a job, which `alert` runs when the usage receiver kept new calls of it (issue #3023 part 9).
  */
-export function createCheckpoints(c: Pick<EngineContext, 'store' | 'executors' | 'clock' | 'stopping' | 'deliveredSecrets'>, everyMs = CHECKPOINT_EVERY_MS, spent?: (jobId: string) => boolean): Checkpoints {
+export function createCheckpoints(c: Pick<EngineContext, 'store' | 'executors' | 'clock' | 'stopping' | 'deliveredSecrets'>, everyMs = CHECKPOINT_EVERY_MS, spent?: (jobId: string) => boolean, alerts?: (jobId: string) => void): Checkpoints {
   const { store } = c;
   const inFlight = new Set<string>();
   /** When each job's checkpoint was last tried, taken or not: a machine that cannot be reached is not asked every pass. */
@@ -140,6 +143,7 @@ export function createCheckpoints(c: Pick<EngineContext, 'store' | 'executors' |
 
   return {
     take,
+    alert: (jobId) => alerts?.(jobId),
     async tokens(jobId) {
       const job = store.jobs.get(jobId);
       const executor = job ? c.executors.get(job.spec.executor) : undefined;

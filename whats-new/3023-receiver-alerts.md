@@ -1,0 +1,1 @@
+- When the usage receiver is on, the hopper now checks the usage alert rules each time a job's model calls come in. A job that loops now raises its alert within a minute, not at its next checkpoint.
