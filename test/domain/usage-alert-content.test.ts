@@ -9,6 +9,7 @@ import { promptHashOf } from '../../src/domain/token-usage.ts';
 import { contentMatches } from '../../src/engine/usage-alert-content.ts';
 import { otlpPrompts, receiverVars } from '../../src/domain/otel-usage.ts';
 import { receiverOf, withUsageReceiver } from '../../src/executors/herdr/usage-receiver.ts';
+import { printReceiver } from '../../src/executors/print-receiver.ts';
 
 const rule = (check: ContentAlertRule['check'], more: Partial<ContentAlertRule> = {}): ContentAlertRule =>
   ({ id: `content-${check}`, kind: 'content', on: true, severity: 'warning', scope: { kind: 'all' }, check, cooldownMinutes: 60, dailyCap: 20, ...more });
@@ -106,6 +107,20 @@ describe('the prompts of an export', () => {
     expect(otlpPrompts(body)).toEqual([{ harness: 'claude-code', session: 'sess-1', text: 'Paint the shed' }]);
     expect(otlpPrompts(null)).toEqual([]);
   });
+
+  it('reads the text of codex\'s codex.user_prompt records (part 27), never a redacted or an empty one', () => {
+    const codex = (attributes: object[]) => ({ attributes: [s('event.name', 'codex.user_prompt'), s('event.timestamp', '2026-12-03T03:30:23.255Z'), s('model', 'gpt-5.5'), ...attributes] });
+    const body = {
+      resourceLogs: [{ resource: { attributes: [s('service.name', 'codex_exec')] }, scopeLogs: [{ logRecords: [
+        codex([s('conversation.id', 'thread-1'), s('prompt_length', '14'), s('prompt', 'Paint the shed')]),
+        codex([s('conversation.id', 'thread-1'), s('prompt_length', '6'), s('prompt', '[REDACTED]')]),
+        codex([s('conversation.id', 'thread-1'), s('prompt', '')]),
+        codex([s('prompt', 'no conversation')]),
+        { attributes: [s('event.name', 'codex.sse_event'), s('conversation.id', 'thread-1'), s('prompt', 'not a prompt record')] },
+      ] }] }],
+    };
+    expect(otlpPrompts(body)).toEqual([{ harness: 'codex', session: 'thread-1', text: 'Paint the shed' }]);
+  });
 });
 
 describe('the prompt export', () => {
@@ -126,5 +141,13 @@ describe('the prompt export', () => {
     expect(receiverOf(receiverVars(URL, ['codex'], true))).toBeUndefined();
     expect(env(withUsageReceiver([], on.url, on.prompts))).toMatchObject({ OTEL_LOG_USER_PROMPTS: '1', OTEL_LOG_ASSISTANT_RESPONSES: '0', OTEL_LOG_TOOL_DETAILS: '0', OTEL_LOG_RAW_API_BODIES: '0' });
     expect(env(withUsageReceiver([], off.url, off.prompts)).OTEL_LOG_USER_PROMPTS).toBe('0');
+  });
+
+  it('codex exports the text of its prompts only when told to (part 27); its answers stay off', () => {
+    const on = printReceiver('codex', receiverVars(URL, ['codex'], true))!.args, off = printReceiver('codex', receiverVars(URL, ['codex']))!.args;
+    expect(on).toEqual(expect.arrayContaining(['-c', 'otel.log_user_prompt=true', '-c', 'otel.log_agent_responses=false']));
+    expect(on).not.toContain('otel.log_user_prompt=false');
+    expect(off).toEqual(expect.arrayContaining(['-c', 'otel.log_user_prompt=false', '-c', 'otel.log_agent_responses=false']));
+    expect(off).not.toContain('otel.log_user_prompt=true');
   });
 });
