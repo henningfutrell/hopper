@@ -25,6 +25,7 @@ import { diskOf } from '../machines/disk.ts';
 import { resourcesOf } from '../machines/resources.ts';
 import { keepAlive, type PingTiming } from '../client/keepalive.ts';
 import { REQUEST_HEADER, RESPONSE_HEADER, checkToken, nonceOf, signRequest, verifyResponse } from '../client/signature.ts';
+import { ACTING_PERSON_FIELD } from '../client/acting-person.ts';
 
 /** Reaching a client target. */
 export interface ClientTransport {
@@ -36,6 +37,17 @@ export interface ClientTransport {
   token: () => string;
   /** The link's keepalive (src/client/keepalive.ts, issue #752); default PING_TIMING. */
   ping?: PingTiming;
+  /**
+   * An acting person token for one call (issue #3149, src/auth/acting-person.ts): who the call acts for, signed for this
+   * machine. Put in the body of each `/herdr` and `/turn` call; absent or undefined: the call carries none.
+   */
+  acting?: () => Promise<string | undefined>;
+}
+
+/** The call's body with its acting person token, when the transport gives one; a token that cannot be made is none. */
+async function withActing(t: ClientTransport, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const token = await t.acting?.().catch((e: unknown) => { console.warn(`client ${t.machine}: no acting person token: ${(e as Error).message}`); return undefined; });
+  return token ? { ...payload, [ACTING_PERSON_FIELD]: token } : payload;
 }
 
 export interface ClientAnswer { code: number; stdout: string; stderr: string }
@@ -85,8 +97,8 @@ function sessionOn(t: ClientTransport): Promise<ClientHttp2Session> {
 }
 
 /** One herdr call on the client target; resolves the client's signed answer. */
-export function clientHerdr(t: ClientTransport, args: string[], timeoutMs: number): Promise<ClientAnswer> {
-  return clientCall<ClientAnswer>(t, '/herdr', { args, timeoutMs }, timeoutMs);
+export async function clientHerdr(t: ClientTransport, args: string[], timeoutMs: number): Promise<ClientAnswer> {
+  return clientCall<ClientAnswer>(t, '/herdr', await withActing(t, { args, timeoutMs }), timeoutMs);
 }
 
 /**
@@ -207,7 +219,7 @@ export const runtimeRelay = (t: ClientTransport): RuntimeRelay => ({ which: () =
  * client stops the turn; the promise then rejects.
  */
 export async function clientTurn(t: ClientTransport, script: string, timeoutMs: number, signal: AbortSignal): Promise<ClientAnswer & { timedOut?: boolean }> {
-  const r = await clientCall<{ code?: unknown; stdout?: unknown; stderr?: unknown; timedOut?: unknown }>(t, '/turn', { script, timeoutMs }, timeoutMs, signal);
+  const r = await clientCall<{ code?: unknown; stdout?: unknown; stderr?: unknown; timedOut?: unknown }>(t, '/turn', await withActing(t, { script, timeoutMs }), timeoutMs, signal);
   if (typeof r.code !== 'number' || typeof r.stdout !== 'string' || typeof r.stderr !== 'string') throw new ClientError(`client ${t.machine}: its turn answer has no exit code`);
   return { code: r.code, stdout: r.stdout, stderr: r.stderr, ...(r.timedOut === true ? { timedOut: true } : {}) };
 }

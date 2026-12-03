@@ -87,6 +87,7 @@ export function herdrClaudePlugin(seam?: HerdrClient, sessionSeams?: Readonly<Re
         machine,
         link: () => ctx.client(machine)?.link(),
         token: () => ctx.client(machine)?.token() ?? '',
+        acting: async () => ctx.client(machine)?.acting?.(),
       });
       const remote = (there: RemoteHerdr): HerdrClient => {
         const key = JSON.stringify(there);

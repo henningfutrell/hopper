@@ -30,7 +30,7 @@ import { jobRoutes } from './jobs.ts'; import { tokenLedgerRoutes } from './toke
 import { jobGitHubRoutes } from './job-github.ts';
 import { jobGitRoutes } from './job-git.ts';
 import type { GitPushes } from '../github-proxy/index.ts';
-import { jobAddressRoutes } from './job-address.ts';
+import { jobAddressRoutes } from './job-address.ts'; import { actingPersonKeyRoutes } from './acting-person-keys.ts'; import type { PublicJwk } from '../client/acting-person.ts';
 import { jobSkillRoutes } from './job-skill.ts';
 import { jobStepRoutes } from './job-step.ts';
 import { jobStreamRoutes } from './job-stream.ts';
@@ -134,6 +134,8 @@ export interface ServerOptions {
   remoteAccess: RemoteAccess;
   /** GitHub deliveries (issue #1079): POST /github/webhook, GET /api/github-deliveries, POST /ui/api/github-deliveries. */
   githubDeliveries: GitHubDeliveries;
+  /** The acting person keys' public halves (issue #3149): GET /.well-known/jwks.json. Absent: no key is published. */
+  actingPersonKeys?: () => Promise<{ keys: PublicJwk[] }>;
   /** The Solr credentials kept in the instance's vault (issue #2990): Settings → Search. */
   solrCredentials: import('../search/solr-credentials.ts').SolrCredentialsAdmin;
   /** The hosts the admin allowed and this host's tailnet (issue #1024): GET /api/allowed-hosts, POST /ui/api/allowed-hosts. `lan` reads them. */
@@ -273,6 +275,8 @@ export function createServer(o: ServerOptions): FastifyInstance {
   jobLoginRoutes(app, { tenants: o.tenants });
   // A machine's probe asks where it reaches the hopper (issue #698).
   jobAddressRoutes(app);
+  // A client target reads the keys it checks an acting person token with (issue #3149).
+  actingPersonKeyRoutes(app, { jwks: o.actingPersonKeys ?? (async () => ({ keys: [] })) });
   // GitHub, or a relay in front, sends its deliveries (issue #1079), signed with the GitHub webhook secret.
   githubDeliveryRoutes(app, { deliveries: o.githubDeliveries });
   // The tunnel service asks for its settings (issue #880), with its preshared key; never through the tunnel.

@@ -35,7 +35,7 @@ import { userTypesafeKey } from './typesafe-key.ts';
 import { openTldrs, type Tldrs } from '../tldr/haiku.ts'; import { createClaudeReviewWriter, createModelReviews, MODEL_REVIEWS_EVERY_MS, type ModelReviews } from '../completion-reviews/model.ts'; import { createWatcherRuns, WATCHER_RUNS_EVERY_MS, type WatcherRuns } from '../room-watcher/runs.ts'; import { createItemReconciler } from '../work-items/reconcile.ts';
 import { openUserSystemSecrets } from './system-secrets.ts';
 import { withSystemScope } from '../vault/system-view.ts'; import { withLiveEgress } from '../vault/live-egress.ts';
-import type { SystemSecrets } from '../vault/system.ts';
+import type { SystemSecrets } from '../vault/system.ts'; import type { ActingPersonSigner } from '../auth/acting-person.ts';
 import { answerSignedOut, createQuestionService } from '../questions/index.ts';
 import { runtimeSecrets } from '../secrets/runtime.ts';
 import { createDirectPullRequests, createSourceSync, followEvery, withFixedStatuses, type SourceSync } from '../sources/index.ts';
@@ -122,7 +122,8 @@ export interface UserRuntimeOptions {
    */
   access?: VaultAccess & IntakeAccess; minter?: CredentialMinter;
   /** The whole hopper's system secrets (issue #658): the sign-in realms', shown on the vault's page; its shared secrets (issue #718). */
-  instanceSecrets?: SystemSecrets; sharedSecrets?: Parameters<typeof openUserVault>[0]['shared'];
+  /** `actingPerson`: signs the acting person token of each `/herdr` and `/turn` call to this user's client targets (issue #3149). Absent: none. */
+  instanceSecrets?: SystemSecrets; sharedSecrets?: Parameters<typeof openUserVault>[0]['shared']; actingPerson?: ActingPersonSigner;
   /** What each box of this user was launched with, by machine name (issue #708): the vault gives it nothing else. Absent: no box is narrowed. `sandboxes`: a job's sandbox request starts its box there (issue #991); absent: none starts. */
   /** Begins a `job-move` saga for this user's job that moves off its lost machine (issue #1569). Absent: such a job fails. */
   /** This user's `job-run` sagas (issue #1662): a claim's run is one, driven on any hopper. Absent: each run is driven where it was claimed. */
@@ -226,7 +227,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
   const wslAsked = (u = o.wslHopperUrl?.()): { wsl?: { url: string } } => (u ? { wsl: { url: u } } : {}); const sshCandidates = (urls: string[]): string[] => { const b = store.artifacts.settings().linkBase.replace(/\/+$/, ''); return b ? [b, ...urls.filter((u) => u !== b)] : urls; };
   // The hopper's link key for this user (issue #308), and its client targets reached down their links.
   let clientTargets = (): AttachedMachine[] => [];
-  const link = createUserLink({ store, links: o.links, userId: user.id, targets: () => clientTargets() });
+  const link = createUserLink({ store, links: o.links, userId: user.id, targets: () => clientTargets(), ...(o.actingPerson ? { acting: (key: string) => o.actingPerson!.token(key, { user: user.id, name: user.name, ...(user.email ? { email: user.email } : {}) }) } : {}) });
   // Trust stamps (issue #655): every job made from here on is stamped; a job that has not ended and has none is stamped now.
   const { key: hopperLink, transport: clientTransport, named: clientNamed } = link; const backfilled = store.jobs.useStampKey(stampKeyOf(hopperLink.privateKey, user.id)); if (backfilled.length) logger.info(`hopper: ${backfilled.length} job(s) of ${user.id} had no trust stamp and were stamped by the rules`);
   // Client targets on the hopper's client release (issue #545); ssh targets on the hopper's own herdr (issue #741).
