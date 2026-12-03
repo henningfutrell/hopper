@@ -213,6 +213,11 @@ describe('actingPersonText (issue #3149 part 4)', () => {
       .toMatch(/; a person's call also needs a token of the 1 identity provider it trusts$/);
     expect(actingPersonText({ release: 'r', current: true, actingPerson: { mode: 'log', rules: 2, issuers: 2 } }))
       .toMatch(/; 2 allow rules; a person's call also needs a token of one of the 2 identity providers it trusts$/);
+    // Part 8: the people the machine maps to local users.
+    expect(actingPersonText({ release: 'r', current: true, actingPerson: { mode: 'required', rules: 0, localUsers: 1 } }))
+      .toMatch(/; it maps people to local users with 1 entry, and refuses a person mapped to another user than the one it runs as$/);
+    expect(actingPersonText({ release: 'r', current: true, actingPerson: { mode: 'log', rules: 1, issuers: 1, localUsers: 2 } }))
+      .toMatch(/it trusts; it maps people to local users with 2 entries, and refuses a person mapped to another user than the one it runs as$/);
     expect(actingPersonText({ release: 'r', current: true })).toBeNull();
     expect(actingPersonText(undefined)).toBeNull();
   });
