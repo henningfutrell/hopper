@@ -9,13 +9,14 @@
 // rule is, at each model call, with the window's token counts: only its `bloat`, `growth` and `repeat` (part 23) checks, which
 // read the window alone, its `tier` check (part 29), with each job's tier — the job's model route, kept on the job, and the
 // price book on the day of each call —, and its `reasoning`, `size` and `new` checks (part 30), each with the calls of the
-// days before its window from the calls read (`usage-alert-preview-baseline.ts`). A rule turned off is replayed as if it were
-// on. Counts only, never the text of a prompt. Pure.
-import { promptBaselinesOf } from './usage-alert-preview-baseline.ts';
+// days before its window from the calls read (`usage-alert-preview-baseline.ts`). A spike rule per job (part 31) is replayed
+// as a runaway rule is, at each model call, with the usual minute of the days before its window from the calls read. A rule
+// turned off is replayed as if it were on. Counts only, never the text of a prompt. Pure.
+import { minuteBaselinesOf, promptBaselinesOf } from './usage-alert-preview-baseline.ts';
 import { driftCrossings, type DriftAlertRule, type DriftTests } from './usage-alert-drift.ts';
 import { promptCrossings, PROMPT_CHECKS, type PromptAlertRule, type PromptCall, type PromptCheck, type Tier } from './usage-alert-prompt.ts';
 import { repeatsOf, runawayCrossings, RUNAWAY_WINDOW_CALLS, type RunawayAlertRule, type WindowUse } from './usage-alert-runaway.ts';
-import { spikeCrossings, type SpikeAlertRule, type SpikeTotals } from './usage-alert-spike.ts';
+import { jobRateOf, jobSpikeCrossings, spikeCrossings, type SpikeAlertRule, type SpikeTotals } from './usage-alert-spike.ts';
 import type { ReplayCall } from './usage-events.ts';
 import { planAlerts, type RuleEvaluation, type UsageAlert, type UsageAlertKind, type UsageAlertRule } from './usage-alerts.ts';
 
@@ -84,8 +85,7 @@ function replayer(rule: UsageAlertRule) {
 
 /** A rule the preview does not replay, and why. */
 export function notPreviewed(rule: UsageAlertRule): RulePreview {
-  const why = rule.kind === 'spike' ? 'A spike rule per job is not previewed yet: it reads the calls on the days before each window, not only the calls of the range.'
-    : rule.kind === 'content' ? 'A content rule is not previewed: the hopper keeps no prompt text to replay.'
+  const why = rule.kind === 'content' ? 'A content rule is not previewed: the hopper keeps no prompt text to replay.'
     : rule.kind === 'reconcile' ? 'A reconciliation rule is not previewed: it reads whole past days of the Analytics API\'s daily report, not the usage events.'
     : 'A budget rule is not previewed: its caps and each job\'s budget start are read at checkpoints, and the usage events do not hold them.';
   return { rule: rule.id, kind: rule.kind, previewed: false, why, raised: 0, alerts: [] };
@@ -123,7 +123,7 @@ interface WindowStep { t: number; jobId: string; window: readonly ReplayCall[] }
  * window that ends at that call, read as the checkpoint reads it — the newest RUNAWAY_WINDOW_CALLS calls at or after its
  * start, then those after it. `calls`: by job, then time, then id, from `windowMinutes` before `from` at least.
  */
-function windowSteps(rule: RunawayAlertRule | PromptAlertRule | DriftAlertRule, calls: readonly ReplayCall[], repoOf: (jobId: string) => string | undefined, range: { from: string; to: string }): WindowStep[] {
+function windowSteps(rule: RunawayAlertRule | PromptAlertRule | DriftAlertRule | SpikeAlertRule, calls: readonly ReplayCall[], repoOf: (jobId: string) => string | undefined, range: { from: string; to: string }): WindowStep[] {
   const from = Date.parse(range.from), to = Date.parse(range.to), span = rule.windowMinutes * MINUTE;
   const steps: WindowStep[] = [];
   for (let start = 0; start < calls.length;) {
@@ -189,6 +189,20 @@ export function previewDrift(rule: DriftAlertRule, calls: readonly ReplayCall[],
   for (const s of windowSteps(rule, calls, repoOf, range)) {
     const window = s.window.map((c) => ({ model: c.model, ...(c.requestedModel !== undefined ? { requestedModel: c.requestedModel } : {}), at: c.at, readAt: c.at }));
     r.step(new Date(s.t).toISOString(), driftCrossings(rule, { job: { id: s.jobId, repo: repoOf(s.jobId) }, calls: window, ...testsOf(s.jobId) }));
+  }
+  return r.result();
+}
+
+/**
+ * Part 31: a spike rule per job replayed as a runaway rule is (`windowSteps`): at each model call, the job's rate a minute in
+ * the window, against the usual minute of the days before the window (`minuteBaselinesOf`), from `calls`, which hold its
+ * `baselineDays` before the range's first window.
+ */
+export function previewJobSpike(rule: SpikeAlertRule, calls: readonly ReplayCall[], repoOf: (jobId: string) => string | undefined, range: { from: string; to: string }): RulePreview {
+  const r = replayer(rule), usualAt = minuteBaselinesOf(rule, calls, repoOf);
+  for (const s of windowSteps(rule, calls, repoOf, range)) {
+    const job = { id: s.jobId, repo: repoOf(s.jobId) };
+    r.step(new Date(s.t).toISOString(), jobSpikeCrossings(rule, { job, rate: jobRateOf(s.window, rule.windowMinutes), baseline: usualAt(s.jobId, s.t) }));
   }
   return r.result();
 }
