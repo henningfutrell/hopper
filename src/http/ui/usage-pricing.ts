@@ -4,7 +4,7 @@
 // whose valid-from day is before today reprices spend already kept: the change says `reprice`, and its event names it.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { repricedBy, SHIPPED_PRICES, USAGE_PRICING, usagePricingOf, type AccountBilling, type BillingMode, type ModelPrice, type UsagePricingSettings } from '../../domain/price-book.ts';
+import { repricedBy, SHIPPED_PRICES, USAGE_PRICING, usagePricingOf, type AccountBillingView, type BillingMode, type UsagePricingSettings, type UsagePricingView } from '../../domain/price-book.ts';
 import type { Clock } from '../../domain/ports.ts';
 import { pricingOfStore } from '../../engine/usage-pricing.ts';
 import { HttpError, parseWith } from '../errors.ts';
@@ -17,22 +17,6 @@ type Guard = { onRequest: (req: FastifyRequest, reply: FastifyReply) => Promise<
 /** Either field, each whole; one left out keeps its value. `reprice`: the change may reprice spend already kept. */
 export const usagePricingBody = USAGE_PRICING.partial().extend({ reprice: z.literal(true).optional() })
   .refine((b) => b.prices !== undefined || b.accounts !== undefined, { message: 'name prices or accounts' });
-
-/** One model the ledger holds with no price: its tokens and how many jobs spent them. */
-export interface UnpricedModel { model: string; tokens: number; jobs: number }
-
-/** One account the ledger or the settings name, with its billing mode and where the mode comes from. */
-export interface AccountBillingView extends AccountBilling { from: 'setting' | 'detected' | 'default' }
-
-/** `GET /api/usage/pricing`. */
-export interface UsagePricingView {
-  /** The user's own prices, as saved. */
-  own: ModelPrice[];
-  /** The shipped prices. */
-  shipped: readonly ModelPrice[];
-  accounts: AccountBillingView[];
-  unpriced: UnpricedModel[];
-}
 
 export const USAGE_PRICING_OPERATIONS: Operation[] = [
   { method: 'get', path: '/api/usage/pricing', tag: 'Machines and usage', summary: 'The price book and billing modes', description: 'Issue #3021: what the token ledger prices tokens with. `shipped`: the list prices the hopper ships for Claude models; `own`: the user\'s own prices, added to them — on the same model and day the user\'s win. Each price: `model`, `provider`, `validFrom` (a UTC day: it holds from then on), and US dollars per million tokens of `input`, `output`, `cacheRead`, `cacheWrite5m` and `cacheWrite1h`. A ledger row is priced at the price valid on the day of its session\'s last counted message. `accounts`: each account the ledger or the settings name, its billing `mode` (`subscription`: billed its seat fee, not its tokens; `usage-based` and `api-key`: billed its tokens) and its `seatFeeUsd`, and `from`: `setting`, `detected` (usage-based: the Analytics API keeps daily usage of it) or `default` (subscription). `unpriced`: the models in the ledger that have no price, with their tokens and jobs: their cost is not known, never 0.', returns: '`UsagePricingView`' },

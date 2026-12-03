@@ -3,7 +3,7 @@
 // the test executor; the ledger rows are put in place.
 import { afterEach, describe, expect, it } from 'vitest';
 import type { JobTokenView, TokenRollupRow, TokenTotals } from '../../src/domain/token-usage.ts';
-import type { UsageAttributionView } from '../../src/http/ui/usage-attribution.ts';
+import type { UsageAttributionView } from '../../src/domain/usage-attribution.ts';
 import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
 
 const apps: TestApp[] = [];

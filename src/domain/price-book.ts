@@ -26,6 +26,15 @@ export interface UsagePricingSettings { prices: ModelPrice[]; accounts: AccountB
 
 export const DEFAULT_USAGE_PRICING: UsagePricingSettings = { prices: [], accounts: [] };
 
+/** One model the ledger holds with no price: its tokens and how many jobs spent them. */
+export interface UnpricedModel { model: string; tokens: number; jobs: number }
+
+/** One account the ledger or the settings name, with its billing mode and where the mode comes from. */
+export interface AccountBillingView extends AccountBilling { from: 'setting' | 'detected' | 'default' }
+
+/** `GET /api/usage/pricing`: the user's own prices as saved, the shipped prices, each account's billing, the unpriced models. */
+export interface UsagePricingView { own: ModelPrice[]; shipped: readonly ModelPrice[]; accounts: AccountBillingView[]; unpriced: UnpricedModel[] }
+
 /** The valid-from day of every shipped price: they hold for all spend kept. */
 export const SHIPPED_FROM = '2000-01-01';
 

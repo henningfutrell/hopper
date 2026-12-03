@@ -2,7 +2,7 @@
 // projects, whether item labels count, and each project the ledger's last 90 days attribute spend to; POST
 // /ui/api/usage/attribution, an admin's, saves the projects and the labels switch, each whole.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { UNATTRIBUTED, USAGE_ATTRIBUTION, type UsageAttributionSettings } from '../../domain/usage-attribution.ts';
+import { UNATTRIBUTED, USAGE_ATTRIBUTION, type UsageAttributionSettings, type UsageAttributionView } from '../../domain/usage-attribution.ts';
 import type { Clock } from '../../domain/ports.ts';
 import { attributionSettingsOf, jobAttribution } from '../../engine/usage-attribution.ts';
 import { HttpError, parseWith } from '../errors.ts';
@@ -14,12 +14,6 @@ type Guard = { onRequest: (req: FastifyRequest, reply: FastifyReply) => Promise<
 
 /** Either field, whole; one left out keeps its value. */
 export const usageAttributionBody = USAGE_ATTRIBUTION.partial().refine((b) => b.projects !== undefined || b.labels !== undefined, { message: 'name projects or labels' });
-
-/** One project the ledger attributes spend to, or one the settings name: its tokens and jobs in the last 90 days. */
-export interface AttributedProject { key: string; jobs: number; tokens: number; configured: boolean }
-
-/** `GET /api/usage/attribution`. */
-export interface UsageAttributionView { settings: UsageAttributionSettings; projects: AttributedProject[] }
 
 export const USAGE_ATTRIBUTION_OPERATIONS: Operation[] = [
   { method: 'get', path: '/api/usage/attribution', tag: 'Machines and usage', summary: 'The projects spend is attributed to', description: 'Issue #3021: how the token ledger and the usage events attribute a job\'s spend. `settings.projects`, in order: each project\'s `name`, the `repos` (globs: `*` any run of characters), `labels` and `sources` (job source names) that put a job in it — any one matches —, its `owner` and its default `tags`. `settings.labels`: whether the item\'s labels count — `project:<name>` names the project, `<key>:<value>` sets a tag (`team`, `feature`, `environment`, `cost_center`, `product`). A job\'s project: its project label, else the first project that matches, else its repository (its own project), else `(unattributed)`. `projects`: each project the ledger\'s last 90 days attribute spend to, and each one the settings name, with its `tokens`, `jobs` and whether it is `configured`. Attribution is read from the job and the current settings: a project saved later also groups earlier spend.', returns: '`UsageAttributionView`' },

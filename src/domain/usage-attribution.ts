@@ -21,6 +21,12 @@ export interface UsageAttributionSettings { projects: UsageProject[]; labels: bo
 
 export const DEFAULT_USAGE_ATTRIBUTION: UsageAttributionSettings = { projects: [], labels: true };
 
+/** One project the ledger attributes spend to, or one the settings name: its tokens and jobs in the last 90 days. */
+export interface AttributedProject { key: string; jobs: number; tokens: number; configured: boolean }
+
+/** `GET /api/usage/attribution`. */
+export interface UsageAttributionView { settings: UsageAttributionSettings; projects: AttributedProject[] }
+
 /** The group of work no user, project or tag names. */
 export const UNATTRIBUTED = '(unattributed)';
 
