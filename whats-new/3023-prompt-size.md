@@ -1,0 +1,1 @@
+- The hopper now also raises an alert when a job sends a prompt far larger than the usual prompts of the same repository on the days before. It reads only the token counts, never the text of a prompt.

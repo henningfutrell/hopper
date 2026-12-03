@@ -77,7 +77,8 @@
         "served",
         "bloat",
         "growth",
-        "reasoning"
+        "reasoning",
+        "size"
       ]
     },
     "model": {

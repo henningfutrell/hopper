@@ -80,6 +80,7 @@ export function ruleLine(r: UsageAlertRule): string {
         : r.kind === 'drift' ? `${DRIFT[r.check]}, in ${r.windowMinutes} min of one job`
           : r.kind === 'reconcile' ? `the token ledger ${r.direction === 'above' ? 'over' : 'over or under'} the Analytics API's daily report by more than ${r.share}% and $${r.minimum.toFixed(2)}, on each of ${r.days} days`
           : r.check === 'bloat' ? `fresh input ${r.limit}× the output or more, ${amount('tokens', r.minimum)} at least, in ${r.windowMinutes} min of one job`
+            : r.check === 'size' ? `a prompt ${r.limit}× the median of the repository's calls in the ${r.baselineDays ?? 0} days before or more, ${amount('tokens', r.minimum)} at least, in ${r.windowMinutes} min of one job`
             : r.check === 'reasoning' ? `${r.minimum.toLocaleString('en-US')} reasoning tokens or more from a model whose ${r.limit} calls or more in the ${r.baselineDays ?? 0} days before used none, in ${r.windowMinutes} min of one job`
             : `a context that grew at ${r.limit} model calls in a row, to ${amount('tokens', r.minimum)} at least, in ${r.windowMinutes} min of one job`;
   return [r.id, r.on ? 'on' : 'off', r.severity, scope, what, `cool-down ${r.cooldownMinutes} min`, `at most ${r.dailyCap} a day`,

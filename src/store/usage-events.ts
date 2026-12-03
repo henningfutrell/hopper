@@ -131,6 +131,16 @@ export function createUsageEventRepository(c: StoreContext): UsageEventRepositor
         WHERE model IN (${models.map(() => '?').join(', ')}) AND ${at} >= ? AND ${at} < ?${jobs} GROUP BY model ORDER BY model`, ...args)
         .map((r) => ({ model: String(r.model), calls: Number(r.calls), reasoningCalls: Number(r.reasoning_calls) }));
     },
+    contextBaseline(since, until, jobIds) {
+      // The rogue prompt rule's size baseline (issue #3023 part 17): one statement, a count and a median.
+      if (jobIds?.length === 0) return { calls: 0, median: 0 };
+      const at = 'COALESCE(at, read_at)', args: Param[] = [since, until];
+      const jobs = jobIds ? ` AND job_id IN (${jobIds.map(() => '?').join(', ')})` : '';
+      if (jobIds) args.push(...jobIds);
+      const r = c.db.get(`SELECT COUNT(*) AS calls, COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY input + cache_read + cache_write), 0) AS median
+        FROM usage_events WHERE ${at} >= ? AND ${at} < ?${jobs}`, ...args);
+      return { calls: Number(r?.calls ?? 0), median: Number(r?.median ?? 0) };
+    },
     replayCalls(since, until, limit) {
       const at = 'COALESCE(at, read_at)';
       return c.db.all(`SELECT job_id, id, ${at} AS at, input + output + cache_read + cache_write AS tokens, COALESCE(cost_usd, 0) AS cost, retries,
