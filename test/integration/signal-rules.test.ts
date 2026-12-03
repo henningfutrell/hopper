@@ -4,7 +4,7 @@
 import { createHmac } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { IntakeSignal } from '../../src/domain/signals.ts';
-import type { RoomEntry } from '../../src/domain/waiting-room.ts';
+import { DEFAULT_WAITING_ROOM, roomHoldOf } from '../../src/domain/waiting-room.ts';
 import { lanes, startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
 import { rawRequest } from '../support/http.ts';
 
@@ -40,7 +40,6 @@ const rules = [
 ];
 const alert = (id: string, o: Record<string, unknown> = {}) => ({ id, title: `Alert ${id}`, body: 'Checkout fails.', labels: ['sev1'], links: [{ kind: 'incident', ref: `INC-${id}` }], ...o });
 const signals = async (a: TestApp) => (await a.api<{ signals: IntakeSignal[] }>('GET', '/api/waiting-room/signals')).body.signals;
-const room = async (a: TestApp) => (await a.api<{ jobs: RoomEntry[] }>('GET', '/api/waiting-room')).body.jobs;
 
 describe('Signal rules (issue #3164 part 4)', () => {
   it('an admin sets the rules; a bad rule is refused', async () => {
@@ -49,7 +48,7 @@ describe('Signal rules (issue #3164 part 4)', () => {
     expect((await a.ui('/ui/api/waiting-room/signal-rules', { rules: [{ name: 'all', approve: true, hot: false }] }, { token })).status).toBe(400);
     expect((await a.ui('/ui/api/waiting-room/signal-rules', { rules }, { token })).status).toBe(200);
     expect((await a.api('GET', '/api/waiting-room/signal-rules')).body).toMatchObject({ rules });
-    expect(a.user().store.events.recent(20, ['signal_rules.changed'])[0]?.data).toMatchObject({ rules: 2, approve: 1, hot: 1 });
+    expect(a.user().store.events.recent(20, ['waiting_room.signal_rules_changed'])[0]?.data).toMatchObject({ rules: 2, approve: 1, hot: 1 });
   });
 
   it('a rule approves a matching Signal: one job, no person; a hot rule lets it past the room; a wait tag still holds it', async () => {
@@ -73,9 +72,9 @@ describe('Signal rules (issue #3164 part 4)', () => {
     const approved = store.events.recent(50, ['source.request_auto_approved']).map((e) => e.data);
     expect(approved).toEqual(expect.arrayContaining([expect.objectContaining({ key: 'signed-webhook:alerts:1', rule: 'signal-rule', actor: 'sev1-approve' })]));
 
-    const entries = await room(a);
-    expect(entries.find((e) => e.jobId === one.id)?.kind ?? 'review').toBe('review');
-    expect(entries.find((e) => e.jobId === two.id)).toMatchObject({ kind: 'wait-tag', reason: expect.stringContaining('Signal rule incident-hot') });
+    // The test executor fails a webhook job (its payload is a prompt): judge the jobs as kept, as the room does.
+    expect(roomHoldOf(one, DEFAULT_WAITING_ROOM)).toBeUndefined();
+    expect(roomHoldOf(two, DEFAULT_WAITING_ROOM)).toMatchObject({ kind: 'wait-tag', reason: expect.stringContaining('Signal rule incident-hot') });
     await a.sync(); // offered once
     expect(store.jobs.idsOfItem('signed-webhook:alerts:1')).toHaveLength(1);
   });

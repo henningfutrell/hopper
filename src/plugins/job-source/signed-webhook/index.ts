@@ -26,6 +26,7 @@ export function signedWebhookPlugin(): PluginDefinition<'job-source', SignedWebh
       const source = createSignedWebhookSource({
         name: ctx.instanceName, executor: o.executor, ...(o.model ? { model: o.model } : {}), signals: ctx.signals, trust: ctx.intakeTrust,
         ...(intake ? { intake } : {}), knownKeys: ctx.knownKeys,
+        ...(ctx.signalRules ? { rules: ctx.signalRules } : {}),
       });
       return { source, pollMs: o.pollSeconds * 1000 };
     },

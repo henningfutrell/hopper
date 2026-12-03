@@ -121,7 +121,7 @@ Acknowledge before working here: you have read this file, `docs/design.md`, and
   delivery (issue #3164 part 3, `docs/design.md` "Signals: signed webhooks"): `POST /signals/webhook/<source>`, signed with that
   user's `signed-webhook` job source's signing secret (HMAC-SHA256, a system secret of the user's vault an admin makes through the
   UI session, shown once), keeps the delivery as a pending **Signal**, once per its id; it changes no job, question, webhook or
-  setting, and carries no job: the source lists the Signal as a request card, and only a person's Approve makes its job. The tunnel
+  setting, and carries no job: the source lists the Signal as a request card, and only a person's Approve, or a Signal rule that approves, makes its job. The tunnel
   services' ask (issues #880, #968, `docs/design.md` "Remote access"): `GET /tunnel/agent`, with the preshared key the
   compose stack makes in memory (`HOPPER_TUNNEL_KEY`), never as a public request, answers the tunnel token the hopper
   minted (and for ngrok the remote access URL) to the service of the tunnel provider that is on; it changes no job,
@@ -173,7 +173,7 @@ Acknowledge before working here: you have read this file, `docs/design.md`, and
   a job writes no comment command (the GitHub proxy refuses it); any other is a request card a person approves, and
   its job runs the approved text. A GitLab issue (issue #1448, `docs/design.md` "Jobs through GitLab") becomes a job only when
   the user's GitLab account — Access decides (`intake#can_start_jobs`, a `gitlab_account` by its GitLab and user id) — wrote,
-  labelled and assigned it, and nobody else edited its title or description; any other is a request card a person approves, as on GitHub, and its job runs the approved text (issue #1642). A signed webhook's Signal (issue #3164 part 3) is never of a trusted origin: it is always a request card a person approves, and auto-approval never approves it. Approve is a person's act through the UI session, never a job's. One exception, the
+  labelled and assigned it, and nobody else edited its title or description; any other is a request card a person approves, as on GitHub, and its job runs the approved text (issue #1642). A signed webhook's Signal (issue #3164 part 3) is never of a trusted origin: it is a request card a person approves, and auto-approval never approves it — but a **Signal rule** that approves (issue #3164 part 4, `docs/design.md` "Signals: rules"), the user's own setting an admin made, with a scope or a condition, approves a pending one it matches, recorded as `source.request_auto_approved` by that rule; a rule approves no forge issue. Approve is a person's act through the UI session, never a job's. One exception, the
   user's own setting: **auto-approval** (issue #1268, `docs/design.md` "Auto-approval", on by default) approves a card a
   trusted actor reopened, wrote or labelled `hopper:high`, or a listed app wrote, and records it as an approval; a card a
   job filed, that someone else edited, or that a person took into Intake still waits; a GitLab card only when a trusted actor wrote it or labelled it `hopper:high` (issue #1642). The origin gates the job,

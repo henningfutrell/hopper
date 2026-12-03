@@ -9,6 +9,7 @@ import { signalDelivery, signalSignatureHolds, signalWebhookSecret, SIGNAL_SIGNA
 import type { SourceStatus } from '../domain/sources.ts';
 import type { UserStore } from '../domain/store.ts';
 import { DEFAULT_WAITING_ROOM, effectiveRoom } from '../domain/waiting-room.ts';
+import { signalRuleFor } from '../domain/signal-rules.ts';
 import { SecretUnreadable } from '../secrets/sealer.ts';
 import type { SystemSecrets } from '../vault/system.ts';
 
@@ -91,6 +92,8 @@ export function createSignalWebhooks(o: {
       if (!parsed.success) return { kind: 'taken', status: 400, body: { error: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ') } };
       const room = effectiveRoom(o.store.settings.getWaitingRoom() ?? DEFAULT_WAITING_ROOM, { source: { source, kind: SIGNED_WEBHOOK, key: '', ...(parsed.data.repo ? { repo: parsed.data.repo } : {}) } });
       const draft = webhookSignal(source, parsed.data, room);
+      // A hot Signal rule (part 4) marks the Signal hot; its job's fast path is given at intake (`recordSignal`).
+      if (signalRuleFor(o.store.settings.getSignalRules()?.rules ?? [], draft, 'hot')) draft.hot = true;
       const { signal, replayed } = o.store.signals.record(draft, `sig_${randomUUID()}`, o.clock.now().toISOString());
       return { kind: 'taken', status: replayed ? 200 : 202, body: { signal: signal.id, key: signal.key, ...(replayed ? { replayed: true } : {}) } };
     },
