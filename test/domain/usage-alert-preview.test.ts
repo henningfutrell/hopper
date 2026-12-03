@@ -83,6 +83,15 @@ describe('previewRunaway (issue #3023, part 5)', () => {
     expect(p.alerts[0]).toMatchObject({ raisedAt: iso(46), used: 3, unit: 'calls', clearedAt: iso(20), cleared: 'under' });
   });
 
+  it('replays the calls with no push by the job\'s push times, at each call the newest push before it (part 21)', () => {
+    const calls = [call('j1', 50), call('j1', 49), call('j1', 48), call('j1', 47), call('j1', 46), call('j2', 48), call('j2', 47), call('j2', 46)];
+    const pushes = (id: string): readonly string[] => (id === 'j1' ? [iso(55), iso(47)] : []);
+    const p = previewRunaway({ ...RUNAWAY, metric: 'noPush' }, calls, () => undefined, range(60), pushes);
+    // j1 reaches 3 calls after the push of 55 minutes ago at 48, then its push at 47 clears it; j2 never pushes.
+    expect(p.alerts.map((a) => [a.jobId, a.raisedAt, a.used, a.clearedAt])).toEqual([['j2', iso(46), 3, undefined], ['j1', iso(48), 3, iso(47)]]);
+    expect(previewRunaway({ ...RUNAWAY, metric: 'noPush' }, calls, () => undefined, range(60)).raised).toBe(2);
+  });
+
   it('reads the calls before the range for its first windows, but steps only in the range', () => {
     const calls = [call('j1', 65), call('j1', 64), call('j1', 63), call('j1', 58)];
     expect(previewRunaway(RUNAWAY, calls, () => undefined, range(60)).alerts.map((a) => a.raisedAt)).toEqual([iso(58)]);
@@ -135,6 +144,15 @@ describe('previewPrompt (issue #3023, part 12)', () => {
     expect(previewPrompt(BLOAT, calls, () => undefined, (id) => id === 'j2', range(60)).alerts.map((a) => a.jobId)).toEqual(['j2']);
     const repoOf = (id: string): string => (id === 'j1' ? 'owner/a' : 'owner/b');
     expect(previewPrompt({ ...BLOAT, scope: { kind: 'repo', repo: 'owner/a' } }, calls, repoOf, on, range(60)).alerts.map((a) => a.jobId)).toEqual(['j1']);
+  });
+
+  it('replays the calls with no push by the job\'s push times, at each call the newest push before it (part 21)', () => {
+    const calls = [call('j1', 50), call('j1', 49), call('j1', 48), call('j1', 47), call('j1', 46), call('j2', 48), call('j2', 47), call('j2', 46)];
+    const pushes = (id: string): readonly string[] => (id === 'j1' ? [iso(55), iso(47)] : []);
+    const p = previewRunaway({ ...RUNAWAY, metric: 'noPush' }, calls, () => undefined, range(60), pushes);
+    // j1 reaches 3 calls after the push of 55 minutes ago at 48, then its push at 47 clears it; j2 never pushes.
+    expect(p.alerts.map((a) => [a.jobId, a.raisedAt, a.used, a.clearedAt])).toEqual([['j2', iso(46), 3, undefined], ['j1', iso(48), 3, iso(47)]]);
+    expect(previewRunaway({ ...RUNAWAY, metric: 'noPush' }, calls, () => undefined, range(60)).raised).toBe(2);
   });
 
   it('reads the calls before the range for its first windows, but steps only in the range', () => {
