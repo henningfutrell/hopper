@@ -9,6 +9,9 @@ describe('hopper usage financials (issue #3022)', () => {
     expect(usageCall(['financials', '--range', 'week', '--by', 'model', '--repo', 'octo/shed']))
       .toEqual({ role: 'viewer', path: '/api/usage/financials?range=week&by=model&repo=octo%2Fshed' });
     expect(usageCall(['financials', '--by', 'kind', '--key', 'code'])).toEqual({ role: 'viewer', path: '/api/usage/financials?by=kind&key=code' });
+    // Part 5: by a tag key's values, and only one project's work.
+    expect(usageCall(['financials', '--by', 'tag', '--tag', 'team', '--project', 'garden']))
+      .toEqual({ role: 'viewer', path: '/api/usage/financials?by=tag&tag=team&project=garden' });
   });
 
   it('takes dates as a custom range, and prints the CSV as it is', () => {

@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { cacheShifts, financialCsv, financialRange, financialRows, oversizedJobs, runRate, spreadOf, unitCosts, type FinancialJobFacts } from '../../src/domain/financials.ts';
 import { estimatedCostUsd, type TokenLedgerEntry } from '../../src/domain/token-usage.ts';
+import { pricingOf } from '../../src/domain/price-book.ts';
 
 const NOW = new Date('2026-12-11T12:00:00.000Z');
 const row = (jobId: string, at: string, o: Partial<TokenLedgerEntry> = {}): TokenLedgerEntry => ({
@@ -90,7 +91,33 @@ describe('the financials (issue #3022)', () => {
     const r = financialRange('month', NOW)!;
     const rows = financialRows([row('a', '2026-12-02T00:00:00.000Z', { model: '=cmd' })], [], 'model', facts, r, NOW);
     const csv = financialCsv(rows).split('\n');
-    expect(csv[0]).toBe('key,jobs,tokens,input,output,cacheRead,cacheWrite,costUsd,costKnown,share,previousCostUsd,change,forecastUsd,cacheReadRatio');
-    expect(csv[1]).toMatch(/^'=cmd,1,2000,1000,1000,0,0,0,false,0,0,,0,0$/);
+    expect(csv[0]).toBe('key,jobs,tokens,input,output,cacheRead,cacheWrite,costUsd,costKnown,equivalentUsd,billedUsd,share,previousCostUsd,change,forecastUsd,cacheReadRatio');
+    expect(csv[1]).toMatch(/^'=cmd,1,2000,1000,1000,0,0,0,false,0,0,0,0,,0,0$/);
+  });
+
+  it('groups by user, project, tag, provider, harness and billing mode, and keeps the billed cost apart (part 5)', () => {
+    const r = financialRange('month', NOW)!;
+    const attributed: Record<string, FinancialJobFacts> = {
+      a: { repo: 'octo/shed', user: 'ada', project: 'garden', tag: 'web', harness: 'claude-code' },
+      b: { repo: 'octo/barn', user: 'bo', project: 'farm', harness: 'codex' },
+    };
+    const of = (id: string): FinancialJobFacts | undefined => attributed[id];
+    const current = [row('a', '2026-12-02T00:00:00.000Z', { account: 'api@example.test' }), row('b', '2026-12-03T00:00:00.000Z', { output: 3000 }), row('z', '2026-12-03T00:00:00.000Z')];
+    const pricing = pricingOf({ prices: [], accounts: [{ account: 'api@example.test', mode: 'api-key' }] });
+    const keys = (by: Parameters<typeof financialRows>[2]) => financialRows(current, [], by, of, r, NOW, undefined, pricing).map((x) => x.key).sort();
+    expect(keys('user')).toEqual(['(unattributed)', 'ada', 'bo']);
+    expect(keys('project')).toEqual(['(unattributed)', 'farm', 'garden']);
+    expect(keys('tag')).toEqual(['(unattributed)', 'web']);
+    expect(keys('harness')).toEqual(['(none)', 'claude-code', 'codex']);
+    expect(keys('provider')).toEqual(['anthropic']);
+    expect(keys('billing_mode')).toEqual(['api-key', 'subscription']);
+    // The billed cost: only the api-key account's row; the equivalent: every row.
+    const modes = financialRows(current, [], 'billing_mode', of, r, NOW, undefined, pricing);
+    const api = modes.find((x) => x.key === 'api-key')!, sub = modes.find((x) => x.key === 'subscription')!;
+    expect(api.cost.billedUsd).toBeCloseTo(opus(1000, 1000), 12);
+    expect(sub.cost.billedUsd).toBe(0);
+    expect(sub.cost.equivalentUsd).toBeCloseTo(opus(1000, 3000) + opus(1000, 1000), 12);
+    const line = financialCsv(modes).split('\n').find((l) => l.startsWith('api-key,'))!;
+    expect(line.split(',').slice(9, 11).map(Number)).toEqual([api.cost.equivalentUsd, api.cost.billedUsd]);
   });
 });
