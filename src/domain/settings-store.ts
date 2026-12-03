@@ -144,6 +144,8 @@ export interface UserSettingsRepository {
   setTokenBudget(settings: import('./token-budget.ts').TokenBudgetSettings): void;
   /** The usage alert rules (issue #3023); undefined: the default. */
   getUsageAlerts(): Partial<import('./usage-alerts.ts').UsageAlertSettings> | undefined; setUsageAlerts(settings: import('./usage-alerts.ts').UsageAlertSettings): void;
+  /** The usage event settings (issue #3019 part 3). */
+  getUsageEvents(): Partial<import('./usage-events.ts').UsageEventSettings> | undefined; setUsageEvents(settings: import('./usage-events.ts').UsageEventSettings): void;
   /** Model routing (issue #2848); undefined: never saved. */
   /** The user layer of the routing policy (issue #3020); never set: empty. */
   getRoutingPolicy(): import('./routing-policy.ts').RoutingPolicyRecord; setRoutingPolicy(record: import('./routing-policy.ts').RoutingPolicyRecord): void;

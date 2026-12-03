@@ -61,6 +61,7 @@ export function createUsageEventRepository(c: StoreContext): UsageEventRepositor
         return added;
       });
     },
+    prune: (before) => c.db.run('DELETE FROM usage_events WHERE COALESCE(at, read_at) < ?', before).changes,
     jobIds(since) {
       if (since === undefined) return c.db.all('SELECT DISTINCT job_id FROM usage_events').map((r) => String(r.job_id));
       return c.db.all('SELECT DISTINCT job_id FROM usage_events WHERE COALESCE(at, read_at) >= ?', since).map((r) => String(r.job_id));

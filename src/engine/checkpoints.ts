@@ -11,7 +11,7 @@
 // usage event (issue #3019).
 import type { JobCheckpoint } from '../domain/checkpoints.ts';
 import { withTurnUse, type SessionTokenUse } from '../domain/token-usage.ts';
-import { PROVIDER, requestedModelOf, usageEvent, type Harness } from '../domain/usage-events.ts';
+import { PROVIDER, requestedModelOf, retentionCut, usageEvent, usageEventSettingsOf, type Harness } from '../domain/usage-events.ts';
 import { CHECKPOINT_COMMITS } from '../domain/checkpoints.ts';
 import { PROXY_PUSH_EVENTS, PUSHES_READ, pushedBranchOf } from '../domain/kept-work.ts';
 import { TERMINAL_STATUSES, type Job } from '../domain/types.ts';
@@ -67,7 +67,10 @@ export function keepTokenUse(c: Pick<EngineContext, 'store' | 'clock'>, job: Job
   // The same use one call at a time (issue #3019): from the harness's log or its print-mode answer.
   const requested = requestedModelOf(job), provider = PROVIDER[harness];
   const at = { jobId: job.id, session, harness, source: turn ? 'print' : 'log', readAt, machineId, ...(provider ? { provider } : {}), ...(requested ? { requestedModel: requested } : {}), ...(account ? { account } : {}) } as const;
-  c.store.usageEvents.add((use.calls ?? []).flatMap((call) => usageEvent(call, at) ?? []));
+  // Not for a harness an admin turned off; past the retention, none is kept and the old ones go (part 3).
+  const settings = usageEventSettingsOf(c.store.settings.getUsageEvents()), cut = retentionCut(settings, c.clock.now());
+  if (!settings.off.includes(harness)) c.store.usageEvents.add((use.calls ?? []).flatMap((call) => usageEvent(call, at) ?? []).filter((e) => (e.at ?? e.readAt) >= cut));
+  c.store.usageEvents.prune(cut);
 }
 
 /**

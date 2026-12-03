@@ -3,7 +3,7 @@
 // chose next to the models the harness ran. Counts and identifiers only: no text of a prompt or an answer. Read only.
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { cursorOf, HARNESSES, meteringOf, requestedModelOf, serves, type Metering, type UsageEvent } from '../domain/usage-events.ts';
+import { cursorOf, HARNESSES, meteringOf, requestedModelOf, serves, usageEventSettingsOf, type Metering, type UsageEvent } from '../domain/usage-events.ts';
 import { HttpError, parseWith } from './errors.ts';
 import type { Operation } from './openapi-operation.ts';
 import type { TenantParts } from './tenants.ts';
@@ -62,8 +62,8 @@ export function usageEventRoutes(app: FastifyInstance, o: { tenant: (req: Fastif
     const events = store.usageEvents.list({ jobId: id });
     const requested = requestedModelOf(job), served = [...new Set(events.map((e) => e.model))].sort();
     // Events of an executor no longer configured still say which harness ran.
-    const known = meteringOf(plugin);
-    const metering: Metering = known.metered || events.length === 0 ? known : { metered: true, harness: events[0]!.harness, sources: [...new Set(events.map((e) => e.source))].sort() };
+    const known = meteringOf(plugin, usageEventSettingsOf(store.settings.getUsageEvents()));
+    const metering: Metering = known.metered || events.length === 0 || plugin !== undefined ? known : { metered: true, harness: events[0]!.harness, sources: [...new Set(events.map((e) => e.source))].sort() };
     return { events, metering, routing: { ...(requested ? { requested } : {}), served, differs: requested !== undefined && served.some((m) => !serves(m, requested)) } };
   });
 }
