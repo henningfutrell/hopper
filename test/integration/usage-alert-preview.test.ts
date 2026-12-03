@@ -211,7 +211,7 @@ describe('the "would have fired" preview (issue #3023, part 5)', () => {
     expect(r.status).toBe(200);
     const p = r.body as UsageAlertPreview;
     expect(Date.parse(p.to) - Date.parse(p.from)).toBe(DAY * 60_000);
-    expect(p).toMatchObject({ truncated: false, rules: [{ rule: 'loop', previewed: true, raised: 1 }, { rule: 'budget', previewed: false, raised: 0 }] });
+    expect(p).toMatchObject({ truncated: false, rules: [{ rule: 'loop', previewed: true, raised: 1 }, { rule: 'budget', previewed: true, raised: 0 }] });
     expect(p.rules[0]!.alerts[0]).toMatchObject({ jobId: job.id, used: 3, unit: 'calls' });
     expect(store.usageAlerts.list({ state: 'all', now: new Date().toISOString() })).toEqual([]);
     expect(await a.events('types=usage_alert.raised')).toEqual([]);

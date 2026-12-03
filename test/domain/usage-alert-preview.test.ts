@@ -1,6 +1,6 @@
 // The "would have fired" preview (issue #3023, part 5): rules replayed over usage numbers with the functions the live rules
 // run. A spike rule at each whole minute against its baseline; a runaway rule at each model call of a job in its scope;
-// one cause alerts once, the cool-down and the daily cap hold; a budget rule is not previewed. Pure.
+// one cause alerts once, the cool-down and the daily cap hold; a reconciliation or content rule is not previewed. Pure.
 import { describe, expect, it } from 'vitest';
 import { minuteOf, notPreviewed, previewedPrompt, previewPrompt, previewRunaway, previewSpike, PREVIEW_ALERTS_MAX } from '../../src/domain/usage-alert-preview.ts';
 import type { PromptAlertRule, Tier } from '../../src/domain/usage-alert-prompt.ts';
@@ -106,10 +106,12 @@ describe('previewRunaway (issue #3023, part 5)', () => {
 });
 
 describe('notPreviewed (issue #3023, part 5)', () => {
-  it('says why a budget rule is not previewed', () => {
-    const budget = DEFAULT_USAGE_ALERTS.rules.find((r) => r.kind === 'budget')!;
-    expect(notPreviewed(budget)).toMatchObject({ rule: 'budget', kind: 'budget', previewed: false, raised: 0, alerts: [] });
-    expect(notPreviewed(budget).why).toMatch(/not previewed/);
+  it('says why a reconciliation or a content rule is not previewed', () => {
+    const reconcile = DEFAULT_USAGE_ALERTS.rules.find((r) => r.kind === 'reconcile')!;
+    expect(notPreviewed(reconcile)).toMatchObject({ rule: 'reconcile-cost', kind: 'reconcile', previewed: false, raised: 0, alerts: [] });
+    expect(notPreviewed(reconcile).why).toMatch(/Analytics API/);
+    const content = DEFAULT_USAGE_ALERTS.rules.find((r) => r.kind === 'content')!;
+    expect(notPreviewed(content).why).toMatch(/no prompt text/);
   });
 });
 
