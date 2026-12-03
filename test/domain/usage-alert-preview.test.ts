@@ -135,3 +135,11 @@ describe('previewPrompt (issue #3023, part 12)', () => {
     expect(previewPrompt(BLOAT, calls, () => undefined, on, range(60)).alerts.map((a) => [a.raisedAt, a.used])).toEqual([[iso(58), 10.5]]);
   });
 });
+
+describe('the preview of a reasoning rule (issue #3023, part 16)', () => {
+  it('is not previewed yet, with its reason', () => {
+    const r = notPreviewed({ id: 'prompt-reasoning', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'reasoning', windowMinutes: 60, baselineDays: 14, limit: 20, minimum: 50_000, cooldownMinutes: 60, dailyCap: 20 });
+    expect(r).toMatchObject({ rule: 'prompt-reasoning', previewed: false, raised: 0 });
+    expect(r.why).toMatch(/reasoning rule is not previewed/);
+  });
+});
