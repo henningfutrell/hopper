@@ -27,7 +27,7 @@ import { PROXY_PUSH_EVENTS, PUSHES_READ } from '../domain/kept-work.ts';
 import { pushTimesOf, RUNAWAY_WINDOW_CALLS, runawayCrossings, runawayHolds, windowUseOf, type RunawayAlertRule, type WindowUse } from '../domain/usage-alert-runaway.ts';
 import { budgetCrossings, planAlerts, type BudgetAlertRule, type UsageAlert, type UsageAlertClearWhy, type UsageAlertFacts, type RuleEvaluation, type UsageAlertRule } from '../domain/usage-alerts.ts';
 import { jobRateOf, jobSpikeCrossings, spikeCrossings, spikeWindows, type SpikeAlertRule } from '../domain/usage-alert-spike.ts';
-import { driftCrossings, windowCallsOf, type DriftAlertRule } from '../domain/usage-alert-drift.ts';
+import { driftCrossings, windowCallsOf, type DriftAlertRule, type DriftTests } from '../domain/usage-alert-drift.ts';
 import { promptCrossings, tierOf, type PromptAlertRule } from '../domain/usage-alert-prompt.ts';
 import { minuteBaselineOf, reasoningBaselineOf, seenBaselineOf, sizeBaselineOf } from './usage-alert-reasoning.ts';
 import { quietEnded } from '../domain/usage-alert-quiet.ts';
@@ -208,19 +208,23 @@ function parkRunaway(c: Pick<EngineContext, 'store' | 'clock'>, jobId: string, w
  * The drift alerts of a checkpoint of `jobId`: each rule's window of the job's calls, against the routing policy that holds
  * now for the job's work and the user's price book.
  */
+/** A drift rule's tests of a job's models (part 6; the preview's too, part 28): its routing policy now, and the price book on a call's day. */
+export function driftTestsOf(c: AlertContext): (job: Job) => DriftTests {
+  let book: ReturnType<typeof bookOfStore> | undefined;
+  return (job) => {
+    const guard = effectivePolicy({
+      org: c.routingPolicy?.org(), user: c.store.settings.getRoutingPolicy(), userId: c.routingPolicy?.userId ?? '', now: c.clock.now(),
+      work: { ...(job.source?.repo !== undefined ? { repo: job.source.repo } : {}), labels: job.source?.labels ?? [] },
+    }).guard;
+    const b = (book ??= bookOfStore(c.store));
+    return { allowed: (m) => modelAllowed(guard, m), priced: (m, when) => b.priceOf(m, when) !== undefined };
+  };
+}
+
 function alertDrift(c: AlertContext, jobId: string, rules: DriftAlertRule[]): void {
-  const { store } = c;
-  const policy = (job: Job) => effectivePolicy({
-    org: c.routingPolicy?.org(), user: store.settings.getRoutingPolicy(), userId: c.routingPolicy?.userId ?? '', now: c.clock.now(),
-    work: { ...(job.source?.repo !== undefined ? { repo: job.source.repo } : {}), labels: job.source?.labels ?? [] },
-  }).guard;
-  let guard: ReturnType<typeof policy> | undefined, book: ReturnType<typeof bookOfStore> | undefined;
-  alertWindows(c, jobId, rules, (rule, job, calls, j) => {
-    guard ??= policy(j);
-    book ??= bookOfStore(store);
-    const g = guard, b = book;
-    return driftCrossings(rule, { job, calls, allowed: (m) => modelAllowed(g, m), priced: (m, when) => b.priceOf(m, when) !== undefined });
-  });
+  const testsOf = driftTestsOf(c);
+  let tests: DriftTests | undefined;
+  alertWindows(c, jobId, rules, (rule, job, calls, j) => driftCrossings(rule, { job, calls, ...(tests ??= testsOf(j)) }));
 }
 
 /**
