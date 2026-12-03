@@ -66,6 +66,7 @@ export const DEFAULT_USAGE_ALERTS: UsageAlertSettings = {
     { id: 'prompt-reasoning', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'reasoning', windowMinutes: 60, baselineDays: 14, limit: 20, minimum: 50_000, cooldownMinutes: 60, dailyCap: 20 },
     { id: 'prompt-size', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'size', windowMinutes: 60, baselineDays: 14, limit: 4, minimum: 400_000, cooldownMinutes: 60, dailyCap: 20 },
     { id: 'prompt-new', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'new', windowMinutes: 60, baselineDays: 14, limit: 20, minimum: 10_000, cooldownMinutes: 60, dailyCap: 20 },
+    { id: 'prompt-tier', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'tier', windowMinutes: 60, limit: 1.5, minimum: 100_000, cooldownMinutes: 60, dailyCap: 20 },
     { id: 'reconcile-cost', kind: 'reconcile', on: true, severity: 'info', scope: { kind: 'all' }, share: 10, minimum: 1, days: 7, direction: 'above', cooldownMinutes: 60, dailyCap: 20 },
   ],
 };
@@ -111,10 +112,11 @@ export interface UsageAlertFacts {
   /** A spike rule's: over how many days before, and their median. */
   baselineDays?: number;
   baseline?: number;
-  /** A drift rule's: what it checks, and the model that drifted; a rogue prompt rule's: what it checks; its new check's: the new model or harness. */
+  /** A drift rule's: what it checks, and the model that drifted; a rogue prompt rule's: what it checks; its new check's: the new model or harness; its tier check's: the costlier model, and the cheap model the job is routed to. */
   check?: DriftCheck | PromptCheck;
   model?: string;
   harness?: string;
+  routedModel?: string;
   /** `job:<id>`, `day` or `month` (every job's, a budget rule's), `all` (every job's, a spike rule's), `repo:<owner/name>`, or `account:<hash>` (a reconciliation rule's: a short hash of the account). */
   subject: string;
   jobId?: string;

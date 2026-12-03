@@ -2,7 +2,7 @@
 // needs over (`from`, `to`] — one sum by minute for each spike rule's scope, from its earliest baseline window; the model
 // calls of every job for the runaway and rogue prompt rules (part 12), from their longest window before `from` — and
 // replays each rule (`usage-alert-preview.ts`). Reads only: nothing is kept, raised or sent.
-import { notPreviewed, previewPrompt, previewRunaway, previewSpike, type UsageAlertPreview } from '../domain/usage-alert-preview.ts';
+import { notPreviewed, previewedPrompt, previewPrompt, previewRunaway, previewSpike, type UsageAlertPreview } from '../domain/usage-alert-preview.ts';
 import type { PromptAlertRule } from '../domain/usage-alert-prompt.ts';
 import { usageGuardOf } from '../domain/routing-policy.ts';
 import type { RunawayAlertRule } from '../domain/usage-alert-runaway.ts';
@@ -26,7 +26,7 @@ export function previewUsageAlerts(store: UserStore, rules: readonly UsageAlertR
         if (usageGuardOf(job.spec.routingPolicy).promptRules) promptOn.add(id);
       }
     };
-    const windowed = rules.filter((r): r is RunawayAlertRule | PromptAlertRule => r.kind === 'runaway' || (r.kind === 'prompt' && r.check !== 'reasoning' && r.check !== 'size'));
+    const windowed = rules.filter((r): r is RunawayAlertRule | PromptAlertRule => r.kind === 'runaway' || previewedPrompt(r));
     const longest = Math.max(0, ...windowed.map((r) => r.windowMinutes));
     const calls = windowed.length === 0 ? [] : store.usageEvents.replayCalls(before(range.from, longest), range.to, PREVIEW_CALLS_MAX + 1);
     const truncated = calls.length > PREVIEW_CALLS_MAX;
@@ -50,7 +50,7 @@ export function previewUsageAlerts(store: UserStore, rules: readonly UsageAlertR
     return {
       from: range.from, to: range.to, truncated,
       rules: rules.map((r) => (r.kind === 'spike' ? previewSpike(r, totalsOf(r), range) : r.kind === 'runaway' ? previewRunaway(r, calls, repoOf, range)
-        : r.kind === 'prompt' && r.check !== 'reasoning' && r.check !== 'size' ? previewPrompt(r, calls, repoOf, (id) => promptOn.has(id), range) : notPreviewed(r))),
+        : previewedPrompt(r) ? previewPrompt(r, calls, repoOf, (id) => promptOn.has(id), range) : notPreviewed(r))),
     };
   });
 }

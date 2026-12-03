@@ -79,13 +79,17 @@
         "growth",
         "reasoning",
         "size",
-        "new"
+        "new",
+        "tier"
       ]
     },
     "model": {
       "type": "string"
     },
     "harness": {
+      "type": "string"
+    },
+    "routedModel": {
       "type": "string"
     },
     "subject": {
