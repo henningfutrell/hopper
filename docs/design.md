@@ -38544,3 +38544,49 @@ alert and runs on, or parks when its rule's action is `park`; a
 running job's checkpoints raise the 50% alert once, the 100% one supersedes it before the pause; acknowledge, snooze,
 404; nothing raised with no budget on), `test/integration/token-budget.test.ts` (the budget pause as before),
 `test/cli/usage-alerts.test.ts`.
+
+## Usage pull (issue #3076, part 1, 2026-12-02)
+
+Owner request: one general way to pull usage numbers and request stats. The usage events (issue #3019) are how use gets in;
+the financials, the token ledger's rollups and the alerts are fixed reports. The usage pull is the way out: the usage stats,
+an aggregate query with request stats, and the event stream, after a watermark. It adds no direct inference and changes no
+harness's sign-in: it reads only what the hopper already keeps.
+
+- **The usage stats** (`GET /api/usage/stats`, `src/domain/usage-stats.ts` pure, `src/store/usage-stats.ts`). A range
+  (`range`: the last `hour`, `day`, `week` or `month` up to now, default `week`; or `from` and `to`), a time grain
+  (`minute`, `hour`, `day`, `week`, `month`, UTC, default `day`; a range of more than 50 000 buckets is refused), filters and
+  a group-by over the **usage dimensions** — `user`, `project`, `repository` (the job's: its attribution, issue #3021), and
+  `job`, `machine`, `harness`, `model`, `provider`, `account`, `status` (the event's own columns) —, and the metric sets:
+  tokens, requests (calls, turns, jobs), latency (mean and p50, p95, p99 over the calls with a duration), errors (error and
+  retry rates), cache (cache hit rate: cache read over all prompt tokens, input plus cache read plus cache write, as the
+  financials' cache read ratio; the cache write share), and cost (the list-price equivalent by the user's price book at the
+  day of each call, its billed part on accounts not on a subscription, the rest, and the calls with no price). Rows by
+  bucket then group, paged by a cursor (an offset into the rows; default 1000, at most 10 000). JSON, NDJSON or CSV.
+- **How it sums.** Two statements, so the database does the work, not the event loop. The first sums each bucket and group
+  and computes the percentiles (`percentile_cont`) and the distinct jobs and turns. The second sums the tokens per bucket,
+  group, model, day, speed, service tier and account, which is what a price reads: the price book is in TypeScript and a
+  price changes by day, so `usageStats` prices those sums (a call's cost is linear in its counts) and folds them into the
+  rows. A job dimension is no column: the route gives each job's attribution as one JSON value that the statement joins
+  (`jsonb_to_recordset`), and a job filter as one JSON list of job ids.
+- **The usage pull** (`GET /api/usage/pull`). The events in the order the hopper kept them, after a **watermark** (`after`):
+  `seq`, a column of `usage_events` (tenant migration 117) that numbers each event as it is kept, the rows kept before
+  numbered by the migration. Ordered by `seq`, not by the call's time: a session log read at a checkpoint keeps calls whose
+  time is before events already pulled, and a sync that resumes from a time would miss them. The watermark is in the
+  database, so it holds across a restart. Each event is priced again by the user's price book, with its job's repository,
+  user and project. `more`: the page was full. NDJSON ends with a line `{ watermark, more }`; CSV puts them in headers.
+- **The CLI** (`src/cli-operator-usage-pull.ts`). `hopper usage stats` and `hopper usage pull` take the same filters,
+  range, grain, group-by and paging, read the JSON, and print it as `json`, `ndjson`, `csv` (the daemon's own CSV and NDJSON
+  code, so the two match) or `table` (the default on a terminal, else `json`). `usage pull --follow` pulls again after the
+  watermark each `--interval` seconds (default 15; at once while a page is full) until stopped, each call in a CLI session of
+  its own (`performFollowing`, `src/cli-operator-call.ts`), as a session lasts five minutes. With a grant's refresh token
+  `--follow` is refused: a script pulls again with the watermark.
+- **No text.** An event holds counts and identifiers only (`ident`), so no row, line, column or format holds the text of a
+  prompt or an answer.
+- **Later parts.** Part 2: the knobs in Settings → Usage pull (the defaults above are constants now), the Prometheus
+  `/metrics` path for usage, OTLP export, the scheduled and webhook sinks (the scheduled export the financials left), and
+  the `usage:read` token scope. Part 3: the usage collectors, a plugin seam for pulling usage from other sources, and a
+  fixture collector. The waste signals are counted once events carry them.
+
+Verification: `test/integration/usage-pull.test.ts` (the real daemon: stats by model and day for one project, with every
+metric and the cursor; by project and month; the CLI's CSV and NDJSON equal the daemon's; a pull after the watermark, across
+a restart), `test/domain/usage-stats.test.ts`, `test/cli/usage-pull.test.ts` (the calls, the formats, `--follow`).

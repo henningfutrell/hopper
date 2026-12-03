@@ -5,6 +5,7 @@
 // them. Pure.
 import { PRICE_MULTIPLIERS, SHIPPED_PRICING, type Pricing } from './price-book.ts';
 import type { TokenCounts } from './token-usage.ts';
+import type { UsagePriceSums, UsagePullQuery, UsageStatsQuery, UsageStatsSums } from './usage-stats.ts';
 
 /** The harnesses the hopper knows by name. A harness of an executor no adapter reads is `unmetered`. */
 export const HARNESSES = ['claude-code', 'codex', 'cursor-agent', 'opencode', 'omp'] as const;
@@ -193,6 +194,10 @@ export interface UsageEventRepository {
   minuteTotals(from: string, to: string, jobIds?: readonly string[]): { minute: number; tokens: number; costUsd: number }[];
   /** The model calls at or after `since`, up to and with `until`, by job, then time, then id; at most `limit`. */
   replayCalls(since: string, until: string, limit: number): ReplayCall[];
+  /** The usage stats' sums per bucket and group, and with `cost` the token sums each price reads (issue #3076). */
+  stats(q: UsageStatsQuery): { sums: UsageStatsSums[]; prices: UsagePriceSums[] };
+  /** The events kept after the watermark `after`, in the order kept (issue #3076). */
+  pull(q: UsagePullQuery): (UsageEvent & { seq: number })[];
   /** Removes the events from before `before` (an ISO time; an event with no time of its own by its read time). Answers how many. */
   prune(before: string): number;
 }

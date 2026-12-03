@@ -6,6 +6,7 @@
 // `usage limits` (issue #2932), `usage meter` and `usage day-budget` (issue #2966): cli-operator-usage-limits.ts.
 // `usage analytics [--days <n>]` (issue #2966 part 4): the daily usage trend, GET /api/usage/daily.
 // `usage financials` (issue #3022): cli-operator-financials.ts. `usage alerts` (issue #3023): cli-operator-usage-alerts.ts.
+// `usage stats` and `usage pull` (issue #3076): the usage pull, cli-operator-usage-pull.ts.
 // `usage events [filters]` (issue #3019): the usage events, GET /api/usage/events; with `--job`, GET /api/jobs/:id/usage.
 // `usage pricing`, `usage value` and `usage reconcile` (issue #3021): the price book, billing modes and value metrics, cli-operator-usage-pricing.ts. `usage attribution` (part 2):
 // the projects, cli-operator-usage-attribution.ts; `usage tokens --by tag --tag <key>` groups by one tag key.
@@ -14,7 +15,7 @@ import { usage, type Call } from './cli-operator-call.ts';
 import { MODEL_ROUTING_USAGE, modelRoutingCall } from './cli-operator-model-routing.ts';
 import { FINANCIALS_USAGE, financialsCall } from './cli-operator-financials.ts';
 import { dayBudgetCall, meterCall, USAGE_LIMITS_USAGE, usageLimitsCall } from './cli-operator-usage-limits.ts';
-import { USAGE_ALERTS_USAGE, usageAlertsCall } from './cli-operator-usage-alerts.ts';
+import { USAGE_ALERTS_USAGE, usageAlertsCall } from './cli-operator-usage-alerts.ts'; import { USAGE_PULL_USAGE, usagePullCall, usageStatsCall } from './cli-operator-usage-pull.ts';
 import { USAGE_PRICING_USAGE, USAGE_RECONCILE_USAGE, USAGE_VALUE_USAGE, usagePricingCall, usageReconcileCall, usageValueCall } from './cli-operator-usage-pricing.ts'; import { USAGE_ATTRIBUTION_USAGE, usageAttributionCall } from './cli-operator-usage-attribution.ts';
 
 export const USAGE_USAGE = `  hopper usage tokens [--repo <owner/repo>] [--since <date>] [--by <group>] [--split <group>] [--tag <key>]
@@ -38,6 +39,7 @@ export const USAGE_USAGE = `  hopper usage tokens [--repo <owner/repo>] [--since
                                                      change it; 0 turns that cap off; a month cap counts a UTC month
 ${FINANCIALS_USAGE}
 ${USAGE_ALERTS_USAGE}
+${USAGE_PULL_USAGE}
 ${MODEL_ROUTING_USAGE}
 ${USAGE_PRICING_USAGE}
 ${USAGE_VALUE_USAGE}
@@ -100,6 +102,7 @@ export function usageCall(args: string[]): Call {
   if (args[0] === 'financials') return financialsCall(args);
   if (args[0] === 'events') return eventsCall(args);
   if (args[0] === 'alerts') return usageAlertsCall(args);
+  if (args[0] === 'stats') return usageStatsCall(args); if (args[0] === 'pull') return usagePullCall(args);
   if (args[0] === 'pricing') return usagePricingCall(args); if (args[0] === 'attribution') return usageAttributionCall(args); if (args[0] === 'value') return usageValueCall(args); if (args[0] === 'reconcile') return usageReconcileCall(args);
   let parsed;
   try {
