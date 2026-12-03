@@ -21,6 +21,9 @@ import { scrubCheckpoint } from './checkpoint-scrub.ts';
 import { nowIso, type EngineContext } from './context.ts';
 import { bookOfStore } from './usage-pricing.ts';
 import { alertContent } from './usage-alert-content.ts';
+import { previewUsageAlerts } from './usage-alert-preview.ts';
+import type { UsageAlertPreview } from '../domain/usage-alert-preview.ts';
+import type { UsageAlertRule } from '../domain/usage-alerts.ts';
 import type { ReceivedPrompt } from '../domain/otel-usage.ts';
 
 /** How often a job at work is checkpointed. */
@@ -50,6 +53,8 @@ export interface Checkpoints {
   alert(jobId: string): void;
   /** The content alerts of one export of the job's prompts (issue #3023 parts 24, 25); `prompts` is called only while a content rule is on. Never throws. */
   content(job: Job, prompts: () => readonly ReceivedPrompt[]): void;
+  /** The "would have fired" preview of rules not saved yet, with the org's routing policy for the drift rules (issue #3023 part 28). Reads only. */
+  preview(rules: readonly UsageAlertRule[], range: { from: string; to: string }): UsageAlertPreview;
 }
 
 export const machineOf = (c: Pick<EngineContext, 'store'>, job: Job): string =>
@@ -161,6 +166,7 @@ export function createCheckpoints(c: Pick<EngineContext, 'store' | 'executors' |
     take,
     alert: (jobId) => alerts?.(jobId),
     content: (job, prompts) => { alertContent(c, job, prompts); },
+    preview: (rules, range) => previewUsageAlerts(c.store, rules, range, c),
     async tokens(jobId) {
       const job = store.jobs.get(jobId);
       const executor = job ? c.executors.get(job.spec.executor) : undefined;

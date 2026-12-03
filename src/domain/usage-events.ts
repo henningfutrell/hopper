@@ -215,8 +215,8 @@ export function pricedEvent(e: UsageEvent, pricing: Pricing): UsageEvent {
 /** A filter of the usage events; `before`: the paging cursor, the last event of the page before (`<at>|<id>`). */
 export interface UsageEventQuery { jobId?: string; jobIds?: readonly string[]; harness?: string; model?: string; since?: string; until?: string; before?: string; limit?: number }
 
-/** A model call as a replay reads it (issue #3023, the "would have fired" preview): counts only. */
-export interface ReplayCall { jobId: string; id: string; at: string; tokens: number; costUsd: number; retries: number; input: number; output: number; cacheRead: number; cacheWrite: number; toolHash?: string; promptHash?: string }
+/** A model call as a replay reads it (issue #3023, the "would have fired" preview): counts and model names only (part 28). */
+export interface ReplayCall { jobId: string; id: string; at: string; model: string; requestedModel?: string; tokens: number; costUsd: number; retries: number; input: number; output: number; cacheRead: number; cacheWrite: number; toolHash?: string; promptHash?: string }
 
 export interface UsageEventRepository {
   /**

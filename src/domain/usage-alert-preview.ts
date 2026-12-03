@@ -3,11 +3,13 @@
 // the functions the live rule runs — its crossings and `planAlerts`, with the cool-down and the daily cap — against an
 // alert state of its own, in memory: nothing is kept, raised or sent. A spike rule is replayed at each whole minute, as
 // the spike pass runs; a runaway rule at each model call of a job, as when each call comes in on its own; a budget rule is
-// not replayed (its caps and a job's budget start are read at checkpoints, which the events do not hold), nor yet a drift rule
-// (it reads the routing policy and the price book as they are now). A rogue prompt rule (part 12) is replayed as a runaway
+// not replayed (its caps and a job's budget start are read at checkpoints, which the events do not hold). A drift rule (part 28)
+// is replayed as a runaway rule is, at each model call, with the routing policy's test of a model as the policy is now (no
+// earlier policy is kept) and the price book's test on the day of each call. A rogue prompt rule (part 12) is replayed as a runaway
 // rule is, at each model call, with the window's token counts: only its `bloat`, `growth` and `repeat` (part 23) checks (`PREVIEWED_PROMPT_CHECKS`),
 // which read the window alone. A rule turned off is replayed as if it were on. Counts
 // only, never the text of a prompt. Pure.
+import { driftCrossings, type DriftAlertRule, type DriftTests } from './usage-alert-drift.ts';
 import { promptCrossings, type PromptAlertRule, type PromptCheck } from './usage-alert-prompt.ts';
 import { repeatsOf, runawayCrossings, RUNAWAY_WINDOW_CALLS, type RunawayAlertRule, type WindowUse } from './usage-alert-runaway.ts';
 import { spikeCrossings, type SpikeAlertRule, type SpikeTotals } from './usage-alert-spike.ts';
@@ -79,9 +81,7 @@ function replayer(rule: UsageAlertRule) {
 
 /** A rule the preview does not replay, and why. */
 export function notPreviewed(rule: UsageAlertRule): RulePreview {
-  const why = rule.kind === 'drift'
-    ? 'A drift rule is not previewed yet: it reads the routing policy and the price book as they are now, not as they were on the days before.'
-    : rule.kind === 'spike' ? 'A spike rule per job is not previewed yet: it reads the calls on the days before each window, not only the calls of the range.'
+  const why = rule.kind === 'spike' ? 'A spike rule per job is not previewed yet: it reads the calls on the days before each window, not only the calls of the range.'
     : rule.kind === 'content' ? 'A content rule is not previewed: the hopper keeps no prompt text to replay.'
     : rule.kind === 'reconcile' ? 'A reconciliation rule is not previewed: it reads whole past days of the Analytics API\'s daily report, not the usage events.'
     : rule.kind === 'prompt' && rule.check === 'tier' ? 'A model above the tier rule is not previewed yet: it reads each job\'s model route and the price book as they are now.'
@@ -124,7 +124,7 @@ interface WindowStep { t: number; jobId: string; window: readonly ReplayCall[] }
  * window that ends at that call, read as the checkpoint reads it — the newest RUNAWAY_WINDOW_CALLS calls at or after its
  * start, then those after it. `calls`: by job, then time, then id, from `windowMinutes` before `from` at least.
  */
-function windowSteps(rule: RunawayAlertRule | PromptAlertRule, calls: readonly ReplayCall[], repoOf: (jobId: string) => string | undefined, range: { from: string; to: string }): WindowStep[] {
+function windowSteps(rule: RunawayAlertRule | PromptAlertRule | DriftAlertRule, calls: readonly ReplayCall[], repoOf: (jobId: string) => string | undefined, range: { from: string; to: string }): WindowStep[] {
   const from = Date.parse(range.from), to = Date.parse(range.to), span = rule.windowMinutes * MINUTE;
   const steps: WindowStep[] = [];
   for (let start = 0; start < calls.length;) {
@@ -174,6 +174,19 @@ export function previewPrompt(rule: PromptAlertRule, calls: readonly ReplayCall[
   for (const s of windowSteps(rule, calls, repoOf, range)) {
     const window = promptRulesOn(s.jobId) ? s.window.map((c) => ({ ...c, readAt: c.at })) : [];
     r.step(new Date(s.t).toISOString(), promptCrossings(rule, { job: { id: s.jobId, repo: repoOf(s.jobId) }, calls: window }));
+  }
+  return r.result();
+}
+
+/**
+ * A drift rule replayed as a runaway rule is (`windowSteps`, part 28): at each model call, the models of the window, tested
+ * with the job's `testsOf`, then the plan.
+ */
+export function previewDrift(rule: DriftAlertRule, calls: readonly ReplayCall[], repoOf: (jobId: string) => string | undefined, testsOf: (jobId: string) => DriftTests, range: { from: string; to: string }): RulePreview {
+  const r = replayer(rule);
+  for (const s of windowSteps(rule, calls, repoOf, range)) {
+    const window = s.window.map((c) => ({ model: c.model, ...(c.requestedModel !== undefined ? { requestedModel: c.requestedModel } : {}), at: c.at, readAt: c.at }));
+    r.step(new Date(s.t).toISOString(), driftCrossings(rule, { job: { id: s.jobId, repo: repoOf(s.jobId) }, calls: window, ...testsOf(s.jobId) }));
   }
   return r.result();
 }
