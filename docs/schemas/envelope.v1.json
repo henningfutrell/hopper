@@ -420,6 +420,7 @@
         "usage_alert.snoozed",
         "usage_alert.rules_changed",
         "financials.settings_changed",
+        "usage_pull.settings_changed",
         "repo_memory.learned",
         "repo_memory.flagged",
         "repo_memory.changed",

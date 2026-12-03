@@ -38684,11 +38684,40 @@ harness's sign-in: it reads only what the hopper already keeps.
   `--follow` is refused: a script pulls again with the watermark.
 - **No text.** An event holds counts and identifiers only (`ident`), so no row, line, column or format holds the text of a
   prompt or an answer.
-- **Later parts.** Part 2: the knobs in Settings → Usage pull (the defaults above are constants now), the Prometheus
-  `/metrics` path for usage, OTLP export, the scheduled and webhook sinks (the scheduled export the financials left), and
-  the `usage:read` token scope. Part 3: the usage collectors, a plugin seam for pulling usage from other sources, and a
-  fixture collector. The waste signals are counted once events carry them.
+- **Later parts.** Part 3: OTLP export of the stats and the events, the scheduled and webhook sinks (the scheduled export
+  the financials left), and a metrics token for a scraper across the LAN. Part 4: the usage collectors, a plugin seam for
+  pulling usage from other sources, and a fixture collector. The waste signals are counted once events carry them.
 
 Verification: `test/integration/usage-pull.test.ts` (the real daemon: stats by model and day for one project, with every
 metric and the cursor; by project and month; the CLI's CSV and NDJSON equal the daemon's; a pull after the watermark, across
 a restart), `test/domain/usage-stats.test.ts`, `test/cli/usage-pull.test.ts` (the calls, the formats, `--follow`).
+
+### Usage pull, part 2: the settings, the usage metrics and `usage:read` (issue #3076, 2026-12-03)
+
+- **The usage pull settings** (`src/domain/usage-pull-settings.ts` pure, `src/http/ui/usage-pull-settings.ts`, Settings →
+  Usage pull). A user's settings record `usagePull`, an admin's to change (`POST /ui/api/usage-pull-settings`,
+  `usage_pull.settings_changed`), read at `GET /api/usage-pull-settings`. The constants of part 1 are its defaults:
+  `defaultRange` (`week`), `defaultGrain` (`day`), `defaultFormat` (`json`), `pageSize` (1000), `pageMax` (10 000, at most
+  100 000), `maxBuckets` (50 000), `followSeconds` (15). Read at each read of the stats, the pull and the metrics, so a
+  change applies without a restart. A `limit` above `pageMax` is a 400; a stored page size above the cap reads as the cap.
+  The pull answers `followSeconds`, and `hopper usage pull --follow` waits that long when it names no `--interval`: the CLI
+  reads no setting itself. The CLI's own default format stays `table` on a terminal and `json` otherwise.
+- **The usage metrics** (`GET /api/usage/metrics`, `src/domain/usage-metrics.ts` pure, `src/http/usage-metrics.ts`). The
+  usage stats of `metrics.range` (default `day`, the last 24 hours up to the scrape) as one bucket (`grain: 'range'` in the
+  store) grouped by `harness`, `model`, `user`, `project` and `machine`, in the Prometheus text format 0.0.4: one gauge per
+  number, one series per group (`hopper_usage_tokens{kind}`, `hopper_usage_calls`, `hopper_usage_turns`, `hopper_usage_jobs`,
+  `hopper_usage_latency_milliseconds{quantile}`, the error, retry and cache ratios, `hopper_usage_cost_usd{kind}`,
+  `hopper_usage_window_seconds`, and the rest the API reference lists). Gauges over a window, not counters: an event is
+  swept after its retention days, so a counter of all time would fall, and a window is what `GET /api/usage/stats` already
+  answers, so the two say the same numbers. Under `/api/usage/`, so it is a read as every other: on loopback while
+  `metrics.loopback` is on (default on); across the LAN or the public URL only while an admin turned `metrics.lan` on, and
+  there still with a UI session or an API token (the Host guard's rule is unchanged). Separate from the hopper's own
+  telemetry. The text format is a few lines, written here: a client library keeps a registry of stateful metrics, and
+  these are computed fresh at each scrape.
+- **`usage:read`.** A grant's scope is named from the route (issue #881), so `usage:read` already covers every
+  `GET /api/usage/…` read: the stats, the pull and the metrics. It names no `POST /ui/api/*` route, so a token of that scope
+  alone changes nothing (403) and reads nothing outside `/api/usage/` (403). A test proves both.
+
+Verification: `test/integration/usage-pull-settings.test.ts` (the real daemon: the settings, their event, the stats and the
+pull following them; refusals; the metrics equal to the stats for the same range, on loopback and across the LAN; a
+`usage:read` token), `test/domain/usage-pull-settings.test.ts` (the defaults, the form's patch, the text format).

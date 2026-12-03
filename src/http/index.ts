@@ -26,7 +26,7 @@ import { classifyRequest, peerList, type Lan } from './reach.ts';
 import { tunnelAgentRoutes, type RemoteAccess } from './remote-access.ts';
 import { githubDeliveryRoutes, type GitHubDeliveries } from './github-deliveries.ts';
 import { installTunnelEdge } from './tunnel.ts';
-import { jobRoutes } from './jobs.ts'; import { tokenLedgerRoutes } from './token-ledger.ts'; import { financialsRoutes } from './financials.ts'; import { usageEventRoutes } from './usage-events.ts'; import { usageStatsRoutes } from './usage-stats.ts'; import { deliveryForecastRoutes } from './delivery-forecast.ts'; import { deliveryLedgerRoutes } from './delivery-ledger.ts'; import { deliveryTrackRoutes } from './delivery-tracks.ts';
+import { jobRoutes } from './jobs.ts'; import { tokenLedgerRoutes } from './token-ledger.ts'; import { financialsRoutes } from './financials.ts'; import { usageEventRoutes } from './usage-events.ts'; import { usageStatsRoutes } from './usage-stats.ts'; import { usageMetricsRoutes } from './usage-metrics.ts'; import { deliveryForecastRoutes } from './delivery-forecast.ts'; import { deliveryLedgerRoutes } from './delivery-ledger.ts'; import { deliveryTrackRoutes } from './delivery-tracks.ts';
 import { jobGitHubRoutes } from './job-github.ts';
 import { jobGitRoutes } from './job-git.ts';
 import type { GitPushes } from '../github-proxy/index.ts';
@@ -219,7 +219,7 @@ export function createServer(o: ServerOptions): FastifyInstance {
   const tenant = { tenant: (req: Parameters<typeof tenantOf>[1]) => tenantOf(o.tenants, req) };
   apiReferenceRoutes(app, o.version);
   helpRoutes(app, o.version);
-  jobRoutes(app, tenant); tokenLedgerRoutes(app, tenant); financialsRoutes(app, { ...tenant, clock: o.clock }); usageEventRoutes(app, tenant); usageStatsRoutes(app, { ...tenant, clock: o.clock }); deliveryForecastRoutes(app, { ...tenant, clock: o.clock }); deliveryLedgerRoutes(app, tenant); deliveryTrackRoutes(app, tenant);
+  jobRoutes(app, tenant); tokenLedgerRoutes(app, tenant); financialsRoutes(app, { ...tenant, clock: o.clock }); usageEventRoutes(app, tenant); usageStatsRoutes(app, { ...tenant, clock: o.clock }); usageMetricsRoutes(app, { ...tenant, clock: o.clock, port: o.port, lan: o.lan }); deliveryForecastRoutes(app, { ...tenant, clock: o.clock }); deliveryLedgerRoutes(app, tenant); deliveryTrackRoutes(app, tenant);
   stateRoutes(app, { ...tenant, clock: o.clock, version: o.version, port: o.port, sandboxes: o.sandboxes, stall: loop.last });
   questionRoutes(app, tenant);
   reviewRoutes(app, tenant);

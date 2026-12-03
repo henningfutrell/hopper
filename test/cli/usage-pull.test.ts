@@ -7,7 +7,7 @@ import { usageCall } from '../../src/cli-operator-usage.ts';
 import type { UsagePullView, UsageStatsView } from '../../src/domain/usage-stats.ts';
 
 const VIEW: UsageStatsView = { from: 'f', to: 't', grain: 'day', groupBy: ['model'], metrics: ['requests'], rows: [{ bucket: '2026-12-01T00:00:00Z', group: { model: 'm' }, requests: { calls: 2, turns: 1, jobs: 1 } }], next: '1' };
-const pulled = (seq: number, more = false): UsagePullView => ({ events: [{ seq, jobId: 'j', session: 's', id: `r${seq}`, readAt: 'x', harness: 'claude-code', source: 'log', model: 'm', input: 1, output: 2, cacheRead: 0, cacheWrite: 0 }], watermark: String(seq), more });
+const pulled = (seq: number, more = false): UsagePullView => ({ events: [{ seq, jobId: 'j', session: 's', id: `r${seq}`, readAt: 'x', harness: 'claude-code', source: 'log', model: 'm', input: 1, output: 2, cacheRead: 0, cacheWrite: 0 }], watermark: String(seq), more, followSeconds: 30 });
 
 describe('hopper usage stats and pull (issue #3076)', () => {
   it('reads the stats with the range, grain, groups, metrics and filters it is given', () => {
@@ -46,7 +46,8 @@ describe('hopper usage stats and pull (issue #3076)', () => {
     const next = call.follow!.next();
     expect(first.split('\n')[0]!.startsWith('seq,at,readAt')).toBe(true);
     expect(String(next.pick!(pulled(2))).startsWith('2,')).toBe(true);
-    expect(call.follow!.wait()).toBe(15_000);
+    // With no --interval, the pull's followSeconds (Settings → Usage pull, issue #3076 part 2).
+    expect(call.follow!.wait()).toBe(30_000);
   });
 
   it('refuses a stray word, a bad format, or --interval without --follow', () => {
