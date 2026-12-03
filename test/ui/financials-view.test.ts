@@ -334,4 +334,19 @@ describe('the Dashboard\'s Financials panel', () => {
     expect(texts('financials-panel-row').map((t) => t.split('$')[0])).toEqual(['o/a', 'o/b']);
     expect(document.querySelector<HTMLAnchorElement>('[data-slot="financials-panel-open"]')!.getAttribute('href')).toBe('#usage/financials');
   });
+
+  it('counts this month\'s idle and heavy subscription seats, the thresholds on hover (part 14)', async () => {
+    await render(PANEL, 'FinancialsPanel');
+    const seats = document.querySelector<HTMLElement>('[data-slot="financials-panel-seats"]')!;
+    expect(seats.textContent).toBe('Subscription seats in 2026-12: 2 · 1 idle · 1 heavy');
+    expect(seats.title).toBe('A seat is idle under 50% of its seat fee at the month\'s pace, heavy from 200%. Open Financials to see each seat.');
+  });
+
+  it('words the seat count, or nothing with no seat in the newest month (part 14)', async () => {
+    const { seatCountText } = (await import('../../ui/src/model/financials-value.ts')) as { seatCountText(v: FinancialsView['value']): string | undefined };
+    expect(seatCountText(VIEW.value)).toBe('Subscription seats in 2026-12: 2 · 1 idle · 1 heavy');
+    expect(seatCountText({ ...VIEW.value, idle: 0, heavy: 0, seats: [{ ...VIEW.value.seats[1]!, use: 'normal' }] })).toBe('Subscription seats in 2026-12: 1 · none idle');
+    expect(seatCountText({ ...VIEW.value, months: ['2026-11', '2026-12'], seats: [{ ...VIEW.value.seats[0]!, month: '2026-11' }], idle: 0, heavy: 0 })).toBeUndefined();
+    expect(seatCountText({ ...VIEW.value, seats: [] })).toBeUndefined();
+  });
 });
