@@ -44,6 +44,9 @@ export const REALM_FIELDS: Record<RealmType, RealmField[]> = {
     { path: 'claims.name', label: 'Name claim', kind: 'text', placeholder: 'name' },
     { path: 'claims.groups', label: 'Groups claim', kind: 'text', placeholder: 'groups' },
     { path: 'trustUnverifiedEmail', label: 'Trust unverified email', kind: 'switch', help: 'count the email even when the identity provider does not mark it verified' },
+    // The token exchange (issue #3149 part 7): a person's calls on a machine carry the identity provider's own token.
+    { path: 'tokenExchange.audience', label: 'Machine token audience', kind: 'text', placeholder: 'off', help: 'set: the hopper keeps each person\'s refresh token and exchanges it for a token for this audience on each of their calls to a client target; a machine that trusts this issuer checks it' },
+    { path: 'tokenExchange.requestedTokenType', label: 'Machine token type', kind: 'text', placeholder: 'urn:ietf:params:oauth:token-type:access_token', help: 'the token type the exchange asks for' },
   ],
   // GitHub signs in through the hopper's app (issue #214): nothing to set but the role rules.
   github: [],

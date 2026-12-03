@@ -9,6 +9,12 @@ export interface RealmCallback { url: URL; body?: Record<string, string> }
 /** One sign-in in flight, as the redirect realm left it (PKCE verifier, nonce, …). Opaque to the caller. */
 export type FlowSecrets = Record<string, string>;
 
+/** A redirect sign-in's outcome: who signed in, and an OIDC realm's refresh token for its token exchange (issue #3149 part 7). */
+export interface RealmFinish { who: Identity; refreshToken?: string }
+
+/** A token an issuer exchanged (RFC 8693), when it expires (ms since the epoch), and the refresh token that took its place when the issuer rotated it. */
+export interface ExchangedToken { token: string; expiresAt: number; refreshToken?: string }
+
 export interface RedirectRealm {
   name: string;
   label: string;
@@ -17,8 +23,13 @@ export interface RedirectRealm {
   start(flowId: string): Promise<{ url: string; secrets: FlowSecrets }>;
   /** The flow id the identity provider carried back, or undefined. */
   flowIdOf(cb: RealmCallback): string | undefined;
-  /** The verified identity; throws on anything the identity provider or its response got wrong. */
-  finish(cb: RealmCallback, secrets: FlowSecrets): Promise<Identity>;
+  /**
+   * The verified identity; throws on anything the identity provider or its response got wrong. With it, an OIDC realm's
+   * refresh token when its token exchange is on (issue #3149 part 7): a secret, never in the identity or the session.
+   */
+  finish(cb: RealmCallback, secrets: FlowSecrets): Promise<RealmFinish>;
+  /** An OIDC realm with its token exchange on (issue #3149 part 7): a token of the issuer's for a person's call on a machine. */
+  exchange?(refreshToken: string): Promise<ExchangedToken>;
   /** SAML only: the service provider metadata XML for the identity provider's admin. */
   metadata?(): string;
 }

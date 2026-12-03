@@ -189,6 +189,7 @@ export function registerUiRoutes(app: FastifyInstance, o: UiRouteOptions): void 
     sessions, signIn, refuse, caller: o.caller, instance: o.instance, clock: o.clock, isUiOrigin: (origin) => uiOrigins(o.port(), o.lan).includes(origin), passkeys: o.passkeys,
     userFor: (who) => o.tenants.signInAs(who),
     connect: (userId, connection) => o.tenants.user(userId)?.connectedAccounts.adopt(connection),
+    keepIdpRefresh: (userId, realm, person, refreshToken) => { o.tenants.user(userId)?.idpTokens.keep(realm, person, refreshToken); },
     userName: (id) => o.instance.users.get(id)?.name ?? id,
     instanceAdmin: o.instanceAdmin,
   });
