@@ -11,7 +11,7 @@ import type { DirectJobs } from '../direct-jobs/index.ts';
 import { soleLease, type SweepLease } from '../domain/leases.ts';
 import type { Clock } from '../domain/ports.ts';
 import { DEFAULT_ROOM_WATCHER, gardens, type RoomWatcherSettings, type WatcherTrigger } from '../domain/room-watcher.ts';
-import { nextRun, parseWatcherActs, WATCHER_RUN_LABEL, WATCHER_TRIGGER_EVENTS, watcherBrief, type AtWork, type WatcherRunMark } from '../domain/room-watcher-run.ts';
+import { nextRun, parseWatcherActs, RUN_ENDED, RUN_STARTED, WATCHER_RUN_LABEL, WATCHER_TRIGGER_EVENTS, watcherBrief, type AtWork, type WatcherRunMark } from '../domain/room-watcher-run.ts';
 import type { UserStore } from '../domain/store.ts';
 import { TERMINAL_STATUSES, type DomainEvent, type Job } from '../domain/types.ts';
 import type { RoomEntry } from '../domain/waiting-room.ts';
@@ -24,7 +24,7 @@ export const WATCHER_RUNS_EVERY_MS = 30_000;
 export const WATCHER_RUN_PRIORITY = 90;
 /** How many earlier runs' jobs are known as the watcher's own, so their events start no run. */
 const OWN_RUNS = 20;
-const STARTED = 'waiting_room.watcher_run_started', ENDED = 'waiting_room.watcher_run_ended';
+const STARTED = RUN_STARTED, ENDED = RUN_ENDED;
 const AT_WORK: Job['status'][] = ['claimed', 'running', 'waiting_answer', 'waiting_on', 'operator_led'];
 
 export interface WatcherRunsOptions {

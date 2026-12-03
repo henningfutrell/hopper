@@ -1,7 +1,8 @@
 // Issue #3026: the waiting room watcher through the real daemon. A run sends its acts; the hopper judges each against the
 // autonomy level and the room: advisory only suggests, auto-promote releases a ready job but leaves a wait-tagged or flagged
 // one in the room, auto-reorder also links dependencies (a chain held until the earlier issue ends) and orders the room. A
-// person confirms or undoes an act. Every act is kept in the watcher trail; the setting saves and reads back whole.
+// person confirms or undoes an act. Every act is kept in the watcher trail; the setting saves and reads back whole. Each job of
+// the room carries the newest act that names it (part 3).
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Job } from '../../src/domain/types.ts';
 import type { RoomWatcherView, WatcherAct } from '../../src/domain/room-watcher.ts';
@@ -24,7 +25,7 @@ async function boot(): Promise<{ a: TestApp; token: string }> {
 }
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-type Room = { jobs: { jobId: string; kind: string; reason: string; on: string[]; roomRank?: number }[] };
+type Room = { jobs: { jobId: string; kind: string; reason: string; on: string[]; roomRank?: number; lastAct?: WatcherAct }[] };
 const entry = async (a: TestApp, id: string) => (await a.api<Room>('GET', '/api/waiting-room')).body.jobs.find((j) => j.jobId === id);
 const inRoom = (a: TestApp, id: string, kind: string) => waitFor(async () => (await entry(a, id))?.kind === kind, { timeoutMs: 5000 });
 const offer = (a: TestApp, number: number, o: { labels?: string[]; body?: string } = {}): Promise<Job> =>
@@ -47,6 +48,8 @@ describe('the waiting room watcher (issue #3026)', () => {
     expect(act).toMatchObject({ kind: 'promote', outcome: 'suggested', why: 'advisory only suggests it', level: 'advisory', trigger: 'event' });
     await pause(300);
     expect((await a.job(job.id)).status).toBe('held');
+    // Part 3: the room's row carries the newest act that names its job, so the UI and `hopper waiting` show it.
+    expect((await entry(a, job.id))?.lastAct).toMatchObject({ id: act!.id, kind: 'promote', outcome: 'suggested' });
 
     const confirmed = await a.ui<WatcherAct>(`/ui/api/waiting-room/watcher/acts/${act!.id}/confirm`, {}, { token });
     expect(confirmed.status).toBe(200);

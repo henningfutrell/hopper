@@ -148,5 +148,14 @@ export interface WatcherActRepository {
   list(q?: { jobId?: string; limit?: number }): WatcherAct[];
 }
 
-/** The watcher read (`GET /api/waiting-room/watcher`): its settings, the default ones, and its trail, newest first. */
-export interface RoomWatcherView { settings: RoomWatcherSettings; defaults: RoomWatcherSettings; acts: WatcherAct[] }
+/**
+ * One watcher run on the room log (part 3): its job, when it started and on what, how many jobs the room and the work held
+ * then, and its end, absent while it is at work. Read from the run's two events.
+ */
+export interface WatcherRunView {
+  jobId: string; startedAt: string; trigger: WatcherTrigger; event?: string; room: number; atWork: number;
+  ended?: { at: string; outcome: 'recorded' | 'unread' | 'failed'; acts: number; dropped: number; error?: string };
+}
+
+/** The watcher read (`GET /api/waiting-room/watcher`): its settings, the default ones, its trail and its runs, newest first. */
+export interface RoomWatcherView { settings: RoomWatcherSettings; defaults: RoomWatcherSettings; acts: WatcherAct[]; runs: WatcherRunView[] }
