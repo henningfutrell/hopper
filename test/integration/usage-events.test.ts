@@ -30,7 +30,7 @@ const capture = (lines: string[]): CheckpointCapture => ({
 });
 const ONE = [
   JSON.stringify({ type: 'user', message: { content: SECRET_TEXT } }),
-  assistant('m1', 'claude-opus-5-5', { input_tokens: 10, output_tokens: 100, cache_read_input_tokens: 1000, cache_creation_input_tokens: 500 }, '2026-10-21T08:00:00.000Z',
+  assistant('m1', 'claude-opus-5-5', { input_tokens: 10, output_tokens: 100, cache_read_input_tokens: 1000, cache_creation_input_tokens: 500, service_tier: 'priority' }, '2026-10-21T08:00:00.000Z',
     [{ type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: `echo ${SECRET_TEXT}` } }]),
 ];
 const TWO = [...ONE,
@@ -66,7 +66,7 @@ describe('the usage events', () => {
     const { store } = a.user();
 
     await a.user().engine.checkpoints.take(job.id);
-    expect(store.usageEvents.list({ jobId: job.id })).toMatchObject([{ id: 'req_m1', session: agentSession, harness: 'claude-code', source: 'log', provider: 'anthropic', model: 'claude-opus-5-5', at: '2026-10-21T08:00:00.000Z', machineId: 'local', input: 10, output: 100, cacheRead: 1000, cacheWrite: 500, toolCalls: 1 }]);
+    expect(store.usageEvents.list({ jobId: job.id })).toMatchObject([{ id: 'req_m1', session: agentSession, harness: 'claude-code', source: 'log', provider: 'anthropic', model: 'claude-opus-5-5', at: '2026-10-21T08:00:00.000Z', machineId: 'local', input: 10, output: 100, cacheRead: 1000, cacheWrite: 500, toolCalls: 1, serviceTier: 'priority' }]);
 
     machine.checkpoint = capture(TWO);
     await a.user().engine.checkpoints.take(job.id);
@@ -85,7 +85,7 @@ describe('the usage events', () => {
     expect(totals.size).toBe(store.tokenLedger.list({ jobId: job.id }).length);
 
     // No column of an event holds text of the log: neither the prompt nor the tool's command.
-    expect(USAGE_EVENT_COLUMNS.length).toBe(26);
+    expect(USAGE_EVENT_COLUMNS.length).toBe(27);
     expect(JSON.stringify(events)).not.toContain(SECRET_TEXT);
     expect(JSON.stringify(events)).not.toContain('echo');
   });

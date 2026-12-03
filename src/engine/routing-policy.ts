@@ -20,10 +20,10 @@ function earlierChoice(j: Job): EarlierChoice {
 }
 
 /** The policy's choice for the item's new job, or its refusal; undefined: no rule fired, nothing changes. `earlier`: the item's job before it. */
-export function policyFor(c: Pick<EngineContext, 'store' | 'clock' | 'routingPolicy' | 'executors'>, item: Pick<SourceItem, 'key' | 'repo' | 'labels' | 'model'>, spec: Pick<JobSpec, 'executor'>, route: ModelRoute | undefined, earlier?: Job): PolicyOutcome | undefined {
+export function policyFor(c: Pick<EngineContext, 'store' | 'clock' | 'routingPolicy' | 'executors'>, item: Pick<SourceItem, 'key' | 'repo' | 'labels' | 'model' | 'routingPolicy'>, spec: Pick<JobSpec, 'executor'>, route: ModelRoute | undefined, earlier?: Job): PolicyOutcome | undefined {
   const policy = effectivePolicy({
     org: c.routingPolicy.org(), user: c.store.settings.getRoutingPolicy(), userId: c.routingPolicy.userId, now: c.clock.now(),
-    work: { ...(item.repo !== undefined ? { repo: item.repo } : {}), labels: item.labels },
+    work: { ...(item.repo !== undefined ? { repo: item.repo } : {}), labels: item.labels, ...(item.routingPolicy ? { job: item.routingPolicy } : {}) },
   });
   const s = modelRoutingOf(c.store.settings.getModelRouting());
   return policyChoice(policy, {

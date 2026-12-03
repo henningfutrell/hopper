@@ -75,7 +75,7 @@ export function directItem(d: DirectJob, url: string): SourceItem {
     env: { HOPPER_DIRECT_JOB: d.id, ...(d.repo ? { HOPPER_REPO: d.repo } : {}), ...(d.query ? { [DIRECT_QUERY_ENV]: d.id } : {}) },
     author: d.submittedBy.person, priority, priorityReason: d.priority === undefined ? 'default' : 'submitted',
     labels: [...d.labels], ...(d.repo ? { repo: d.repo } : {}),
-    executor: d.executor ?? DEFAULT_DIRECT_EXECUTOR,
+    executor: d.executor ?? DEFAULT_DIRECT_EXECUTOR, ...(d.routingPolicy ? { routingPolicy: d.routingPolicy } : {}),
     // A person signed in submitted it: through the UI session, a box token a person minted, or the operator CLI.
     origin: 'trusted',
   };

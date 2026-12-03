@@ -52,7 +52,7 @@ const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v)
  * failed test run, counted on the model that ran it.
  */
 export function sessionTokenUse(log: string): SessionTokenUse {
-  const byMessage = new Map<string, { model: string; id: string; at?: string; counts: TokenCounts; tools: Set<string> }>();
+  const byMessage = new Map<string, { model: string; id: string; at?: string; counts: TokenCounts; tools: Set<string>; tier?: string }>();
   /** Each test run started, by its tool use id: the model that ran it. */
   const testRuns = new Map<string, string>();
   const failed = new Set<string>();
@@ -85,7 +85,8 @@ export function sessionTokenUse(log: string): SessionTokenUse {
     // A message is when it was first written. Its event id: the request's, else the message's.
     const at = was?.at ?? (typeof o.timestamp === 'string' ? o.timestamp : undefined);
     const id = typeof o.requestId === 'string' ? o.requestId : typeof m.id === 'string' ? m.id : `message-${byMessage.size}`;
-    byMessage.set(key, { model: m.model, id, ...(at ? { at } : {}), counts, tools });
+    const tier = typeof u.service_tier === 'string' ? u.service_tier : was?.tier;
+    byMessage.set(key, { model: m.model, id, ...(at ? { at } : {}), counts, tools, ...(tier ? { tier } : {}) });
   }
   const models = new Map<string, ModelTokenUse>();
   let first: string | undefined, last: string | undefined;
@@ -99,7 +100,7 @@ export function sessionTokenUse(log: string): SessionTokenUse {
     const was = models.get(model);
     if (was && failed.has(id)) was.failedTests = (was.failedTests ?? 0) + 1;
   }
-  const calls = [...byMessage.values()].map(({ model, id, at, counts, tools }) => ({ id, model, ...(at ? { at } : {}), ...counts, ...(tools.size ? { toolCalls: tools.size } : {}) }));
+  const calls = [...byMessage.values()].map(({ model, id, at, counts, tools, tier }) => ({ id, model, ...(at ? { at } : {}), ...counts, ...(tools.size ? { toolCalls: tools.size } : {}), ...(tier ? { serviceTier: tier } : {}) }));
   return { models: [...models.values()].sort((a, b) => a.model.localeCompare(b.model)), ...(first ? { first } : {}), ...(last ? { last } : {}), calls };
 }
 
@@ -115,7 +116,7 @@ function addCounts<T extends TokenCounts>(a: T, b: TokenCounts): T {
  * given. `at`: when the turn started and ended. Undefined when it names no use. Counts only, never its text.
  */
 export function printTurnTokenUse(result: unknown, at: { first: string; last: string }): SessionTokenUse | undefined {
-  const r = (result && typeof result === 'object' ? result : {}) as { num_turns?: unknown; uuid?: unknown; session_id?: unknown; is_error?: unknown; duration_api_ms?: unknown; usage?: { cache_creation?: Record<string, unknown> }; modelUsage?: unknown };
+  const r = (result && typeof result === 'object' ? result : {}) as { num_turns?: unknown; uuid?: unknown; session_id?: unknown; is_error?: unknown; duration_api_ms?: unknown; usage?: { cache_creation?: Record<string, unknown>; service_tier?: unknown }; modelUsage?: unknown };
   const per = r.modelUsage && typeof r.modelUsage === 'object' ? Object.entries(r.modelUsage as Record<string, Record<string, unknown> | null>) : [];
   const models: ModelTokenUse[] = per.map(([model, u]) => ({ model, turns: 0, input: num(u?.inputTokens), output: num(u?.outputTokens), cacheRead: num(u?.cacheReadInputTokens), cacheWrite: num(u?.cacheCreationInputTokens) }))
     .filter((m) => m.input + m.output + m.cacheRead + m.cacheWrite > 0).sort((a, b) => a.model.localeCompare(b.model));
@@ -126,9 +127,9 @@ export function printTurnTokenUse(result: unknown, at: { first: string; last: st
   if (models.length === 1 && hour) models[0]!.cacheWrite1h = hour;
   // Its usage events (issue #3019): one a model, as the result sums no single call; its id the result's own, else its start.
   const turn = typeof r.uuid === 'string' ? r.uuid : `${typeof r.session_id === 'string' ? r.session_id : 'turn'}@${at.first}`;
-  const ms = num(r.duration_api_ms);
+  const ms = num(r.duration_api_ms), tier = typeof r.usage?.service_tier === 'string' ? r.usage.service_tier : undefined;
   const calls = models.map(({ model, turns: _, ...counts }) => ({
-    id: `${turn}:${model}`, turn, model, at: at.first, ...counts, status: r.is_error === true ? 'error' as const : 'ok' as const, ...(models.length === 1 && ms ? { durationMs: ms } : {}),
+    id: `${turn}:${model}`, turn, model, at: at.first, ...counts, status: r.is_error === true ? 'error' as const : 'ok' as const, ...(models.length === 1 && ms ? { durationMs: ms } : {}), ...(tier ? { serviceTier: tier } : {}),
   }));
   return { models, ...at, calls };
 }

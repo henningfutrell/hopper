@@ -57,6 +57,21 @@ describe('routing policy', () => {
     expect(queued.data).toMatchObject({ spec: { routingPolicy: { model: 'sonnet' } } });
   });
 
+  it('takes a direct job\'s own rule as the job layer: it narrows, and its preferences win (part 6)', async () => {
+    const a = await boot();
+    const token = await a.login();
+    await a.ui('/ui/api/routing-policy/org', { rules: [{ name: 'ceiling', layer: 'org', guard: { models: ['sonnet', 'opus'] }, prefer: { effort: 'low' } }] }, { token });
+    const submit = (routingPolicy: object) => a.ui<{ job: Job }>('/ui/api/direct-jobs', { title: 'Paint', brief: 'Paint the shed', executor: 'test', routingPolicy }, { token });
+    const made = await submit({ guard: { models: ['sonnet', '*'] }, prefer: { efficient: 'sonnet', effort: 'high' } });
+    expect(made.status).toBe(200);
+    expect(made.body.job.spec.routingPolicy).toMatchObject({ model: 'sonnet', effort: { value: 'high', applied: false } });
+    expect(made.body.job.spec.routingPolicy?.fired).toEqual(expect.arrayContaining([{ layer: 'job', rule: 'api', kind: 'guardrail' }, { layer: 'job', rule: 'api', kind: 'preference' }]));
+    // a job rule that tries to widen only narrows: the org ceiling still holds
+    const wide = await submit({ guard: { models: ['*'] }, prefer: { efficient: 'haiku', frontier: 'haiku' } });
+    expect(wide.body.job.spec.routingPolicy?.model).not.toBe('haiku');
+    expect((await submit({ guard: { dayTokens: 10 } })).status).toBe(400);
+  });
+
   it('refuses a job when the guardrails leave no model, with the reason', async () => {
     const a = await boot();
     const token = await a.login();

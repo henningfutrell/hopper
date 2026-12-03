@@ -38,6 +38,8 @@ export interface SourceItem {
   /** Executor for the job (from source config), and an optional model. */
   executor: string;
   model?: string;
+  /** The routing policy's job layer through the API (issue #3020 part 6): a direct job's own rule. Absent: none. */
+  routingPolicy?: import('./routing-policy.ts').JobPolicy;
   /**
    * Set when the item cannot become a runnable job (e.g. "empty issue body"). `ingest` then
    * creates the job and fails it in one tx (job.queued + job.failed), so it is claimed and
