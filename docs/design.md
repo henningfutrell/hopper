@@ -22147,7 +22147,10 @@ view; part 4 the financials settings; part 5 the groups by attribution and the b
   its run-rate `forecast` to the month's end, its inputs given. The job caps are the user's: a job's model route, job budget
   or routing policy can set its own (`capsOf`), and the view does not show those. With every cap off it reads nothing. The
   Financials view lists them in a **Budgets** panel, the reached ones marked, a month cap's forecast on hover, a job's linked
-  to its job view. The account day budgets (issue #2966) stay on Usage, with their usage source.
+  to its job view. Part 8: the view lists each usage source's account day budget (issue #2966) too — cap
+  `accountDayCostUsd`, keyed by the usage source, with its account's identity —, against what its account's jobs spent
+  today, counted by `dayBudgetReadings` as its `day budget` reading is, so the view and the soft-lane gate agree. Reached,
+  it moves the account's jobs to the soft lanes; it holds no job. It is still set on its usage source, on Usage.
 - **The financials settings** (part 4, `src/domain/financials-settings.ts`, pure; the user's settings record `financials`).
   The knobs the issue asks for that need no attribution: `defaultRange` (the range a query with no `range` reads, `day`,
   `week` or `month`, default `month`); `forecast` (`run_rate`, the default, or `trailing_average`: the spend so far, and the
