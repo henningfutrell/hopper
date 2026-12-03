@@ -130,6 +130,22 @@
             "minTokens"
           ],
           "additionalProperties": false
+        },
+        "currency": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "perUsd": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "code",
+            "perUsd"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -269,6 +285,22 @@
             "riseFactor",
             "minShare",
             "minTokens"
+          ],
+          "additionalProperties": false
+        },
+        "currency": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "perUsd": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "code",
+            "perUsd"
           ],
           "additionalProperties": false
         }

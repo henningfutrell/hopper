@@ -61,12 +61,24 @@ export function filterRows(rows: readonly FinancialRow[], text: string): Financi
   return t ? rows.filter((r) => r.key.toLowerCase().includes(t)) : [...rows];
 }
 
-/** US dollars with the decimals the financials settings name (default 2). */
-export const money = (usd: number, decimals = 2): string => `$${usd.toFixed(decimals)}`;
-/** A cost with the decimals, `~` before it when part of it has no known price. */
-export const cost = (t: { costUsd: number; costKnown: boolean }, decimals = 2): string => `${t.costKnown ? '' : '~'}${money(t.costUsd, decimals)}`;
-/** The decimals of money a view was read with (part 4); 2 from a daemon before them. */
-export const decimalsOf = (v: { settings?: { decimals: number } }): number => v.settings?.decimals ?? 2;
+/** How the view shows money (part 4, part 9): the decimals, and the currency at its rate per US dollar. */
+export interface MoneyFormat { decimals: number; code: string; perUsd: number }
+const usdAt = (decimals: number): MoneyFormat => ({ decimals, code: 'USD', perUsd: 1 });
+/** Money in the format: US dollars as `$1.23`; another currency at its rate, as the browser writes it (`€1.13`). A number is the decimals, in US dollars. */
+export function money(usd: number, f: MoneyFormat | number = 2): string {
+  const m = typeof f === 'number' ? usdAt(f) : f, amount = usd * m.perUsd;
+  if (m.code === 'USD') return `$${amount.toFixed(m.decimals)}`;
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency: m.code, currencyDisplay: 'narrowSymbol', minimumFractionDigits: m.decimals, maximumFractionDigits: m.decimals }).format(amount);
+}
+/** A cost in the format, `~` before it when part of it has no known price. */
+export const cost = (t: { costUsd: number; costKnown: boolean }, f: MoneyFormat | number = 2): string => `${t.costKnown ? '' : '~'}${money(t.costUsd, f)}`;
+/** The money format a view was read with: its decimals (part 4) and currency (part 9); US dollars and 2 decimals from a daemon before them. */
+export const moneyOf = (v: { settings?: { decimals: number; currency?: { code: string; perUsd: number } } }): MoneyFormat =>
+  ({ decimals: v.settings?.decimals ?? 2, code: v.settings?.currency?.code ?? 'USD', perUsd: v.settings?.currency?.perUsd ?? 1 });
+/** What the view says of a currency that is not US dollars; undefined for US dollars. */
+export const currencyNote = (f: MoneyFormat): string | undefined => (f.code === 'USD' && f.perUsd === 1
+  ? undefined
+  : `Money shows in ${f.code} at ${f.perUsd} per US dollar, the rate set in Settings, Financials. The API and the exports answer US dollars.`);
 export const percent = (n: number): string => `${Math.round(n * 100)}%`;
 
 /** The change against the period before: +12%, -5%, 0%, or new when the period before spent none. */
@@ -74,13 +86,13 @@ export const changeText = (change: number | undefined): string =>
   change === undefined ? 'new' : `${change > 0 ? '+' : ''}${Math.round(change * 100)}%`;
 
 /** The forecast's inputs, as its hover says them: the run rate, or the trailing average (part 4). */
-export const forecastTitle = (f: Forecast, d = 2): string => f.method === 'run_rate'
+export const forecastTitle = (f: Forecast, d: MoneyFormat | number = 2): string => f.method === 'run_rate'
   ? `Run rate: ${money(f.spentUsd, d)} spent in ${f.elapsedDays.toFixed(1)} of ${f.days} days, so ${money(f.forecastUsd, d)} by the end of the range.`
   : `Trailing average: ${money(f.trailingUsd, d)} in the last ${f.trailingDays} days, so ${money(f.trailingUsd / f.trailingDays, d)} a day for the ${Math.max(0, f.days - f.elapsedDays).toFixed(1)} days left, on top of the ${money(f.spentUsd, d)} spent: ${money(f.forecastUsd, d)} by the end of the range.`;
 
 /** The unit cost's inputs, as its hover says them. */
-export const spreadTitle = (u: UnitCost): string =>
-  `${u.count} merged pull request${u.count === 1 ? '' : 's'}: mean ${money(u.meanUsd)}, median ${money(u.medianUsd)}, worst decile ${money(u.worstDecileUsd)} (the 90th percentile), ${tokenCount(Math.round(u.meanTokens))} tokens on average.`;
+export const spreadTitle = (u: UnitCost, d: MoneyFormat | number = 2): string =>
+  `${u.count} merged pull request${u.count === 1 ? '' : 's'}: mean ${money(u.meanUsd, d)}, median ${money(u.medianUsd, d)}, worst decile ${money(u.worstDecileUsd, d)} (the 90th percentile), ${tokenCount(Math.round(u.meanTokens))} tokens on average.`;
 
 /** The groups the token ledger can split its days by (GET /api/usage/tokens `split`; a tag needs its key, so not a tag). */
 const SPLITS: readonly string[] = ['repo', 'model', 'account', 'machine', 'user', 'project', 'provider', 'harness', 'billing_mode'];
@@ -88,23 +100,23 @@ const SPLITS: readonly string[] = ['repo', 'model', 'account', 'machine', 'user'
 export const chartSplit = (by: FinancialGroup): string => (SPLITS.includes(by) ? by : 'model');
 
 /** A budget against its spend (part 3): what it counts, used of its limit, its share, and whether it is reached. */
-export function budgetText(u: BudgetUse): string {
+export function budgetText(u: BudgetUse, d: MoneyFormat | number = 2): string {
   // Part 8: an account day budget is the account's (issue #2966), named by its identity when its usage source read one.
   if (u.cap === 'accountDayCostUsd') {
     const who = u.account ? `Account ${u.account} (${u.key})` : `Account of ${u.key}`;
-    return `${who}, today (${u.period}): ${money(u.used)} of ${money(u.limit)} (${percent(u.share)})${u.reached ? ', reached' : ''}`;
+    return `${who}, today (${u.period}): ${money(u.used, d)} of ${money(u.limit, d)} (${percent(u.share)})${u.reached ? ', reached' : ''}`;
   }
   const who = u.window === 'job' ? (u.title ?? u.key) : u.key === 'all' ? 'All jobs' : u.key;
   const when = u.window === 'job' ? 'this run' : u.window === 'day' ? `today (${u.period})` : `this month (${u.period})`;
-  const amount = (n: number) => (u.unit === 'USD' ? money(n) : tokenCount(n));
+  const amount = (n: number) => (u.unit === 'USD' ? money(n, d) : tokenCount(n));
   return `${who}, ${when}: ${amount(u.used)} of ${amount(u.limit)}${u.unit === 'tokens' ? ' tokens' : ''} (${percent(u.share)})${u.reached ? ', reached' : ''}`;
 }
 
 /** A month cap's forecast with its inputs, or what an account day budget does, as its hover says it; undefined for any other cap. */
-export function budgetTitle(u: BudgetUse): string | undefined {
+export function budgetTitle(u: BudgetUse, d: MoneyFormat | number = 2): string | undefined {
   if (u.cap === 'accountDayCostUsd') return `The account day budget of the usage source ${u.key}: at it or over it, the jobs of its account run on the soft lanes only.`;
   const f = u.forecast;
   if (!f) return undefined;
-  const amount = (n: number) => (u.unit === 'USD' ? money(n) : `${tokenCount(n)} tokens`);
+  const amount = (n: number) => (u.unit === 'USD' ? money(n, d) : `${tokenCount(n)} tokens`);
   return `Run rate: ${amount(f.used)} used in ${f.elapsedDays.toFixed(1)} of ${f.days} days, so ${amount(f.forecastUsed)} by the end of the month.`;
 }

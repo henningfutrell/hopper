@@ -4,7 +4,7 @@
 // part 4, money with the decimals of the financials settings.
 import { Layers, Receipt, TriangleAlert } from 'lucide-react';
 import { Empty, Panel } from '@/components/panel';
-import { cost, decimalsOf, GROUP_NAMES, money, percent, spreadTitle } from '@/model/financials';
+import { cost, moneyOf, GROUP_NAMES, money, percent, spreadTitle } from '@/model/financials';
 import { jobHref } from '@/model/job';
 import { tokenCount } from '@/model/token-ledger';
 import type { FinancialGroup, FinancialsView } from '@/model/wire';
@@ -18,7 +18,7 @@ function ModelMix({ view }: { view: FinancialsView }) {
       <p className="text-muted-foreground">The share of the cost by the model tier model routing chose. (none): a job with no model route.</p>
       {view.tiers.map((t) => (
         <div key={t.key} data-slot="financials-tier" className="flex gap-2">
-          <span className="w-16 font-mono">{TIER_NAMES[t.key] ?? t.key}</span><span className="tabular-nums">{cost(t, decimalsOf(view))}</span>
+          <span className="w-16 font-mono">{TIER_NAMES[t.key] ?? t.key}</span><span className="tabular-nums">{cost(t, moneyOf(view))}</span>
           <span className="text-muted-foreground tabular-nums">· {percent(t.share)} · {tokenCount(t.tokens)} tokens · {t.jobs} job{t.jobs === 1 ? '' : 's'}</span>
         </div>
       ))}
@@ -32,8 +32,8 @@ function UnitCost({ view }: { view: FinancialsView }) {
     <Panel title="Unit cost" icon={Receipt} bodyClassName="grid gap-2 p-3 text-xs">
       <p className="text-muted-foreground">The cost of each pull request merged in the range: every token of the jobs that merged it, at any time.</p>
       {!all ? <Empty>No pull request merged in this range.</Empty> : <>
-        <div data-slot="financials-unit-all" title={spreadTitle(all)} className="underline decoration-dotted">
-          Median {money(all.medianUsd, decimalsOf(view))} per merged pull request · worst decile {money(all.worstDecileUsd, decimalsOf(view))} · mean {money(all.meanUsd, decimalsOf(view))} ({all.count} merged)
+        <div data-slot="financials-unit-all" title={spreadTitle(all, moneyOf(view))} className="underline decoration-dotted">
+          Median {money(all.medianUsd, moneyOf(view))} per merged pull request · worst decile {money(all.worstDecileUsd, moneyOf(view))} · mean {money(all.meanUsd, moneyOf(view))} ({all.count} merged)
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left">
@@ -42,9 +42,9 @@ function UnitCost({ view }: { view: FinancialsView }) {
             </thead>
             <tbody>
               {rows.map((u) => (
-                <tr key={u.key} data-slot="financials-unit" title={spreadTitle(u)} className="border-t tabular-nums">
-                  <td className="py-1 pr-3 font-mono break-all">{u.key}</td><td className="pr-3">{u.count}</td><td className="pr-3">{money(u.medianUsd, decimalsOf(view))}</td>
-                  <td className="pr-3">{money(u.worstDecileUsd, decimalsOf(view))}</td><td className="pr-3">{money(u.meanUsd, decimalsOf(view))}</td><td>{tokenCount(Math.round(u.meanTokens))}</td>
+                <tr key={u.key} data-slot="financials-unit" title={spreadTitle(u, moneyOf(view))} className="border-t tabular-nums">
+                  <td className="py-1 pr-3 font-mono break-all">{u.key}</td><td className="pr-3">{u.count}</td><td className="pr-3">{money(u.medianUsd, moneyOf(view))}</td>
+                  <td className="pr-3">{money(u.worstDecileUsd, moneyOf(view))}</td><td className="pr-3">{money(u.meanUsd, moneyOf(view))}</td><td>{tokenCount(Math.round(u.meanTokens))}</td>
                 </tr>
               ))}
             </tbody>
@@ -61,13 +61,13 @@ function Oversized({ view }: { view: FinancialsView }) {
     <Panel title="Oversized jobs" icon={TriangleAlert} count={view.oversized.length || undefined} bodyClassName="grid gap-1 p-3 text-xs">
       <p className="text-muted-foreground">
         Jobs that ran on the strong tier and are small by Settings → Financials, and what the cheap tier&apos;s model would have cost for the same tokens at list price.
-        {saving > 0 && ` Together: ${money(saving, decimalsOf(view))} saved.`}
+        {saving > 0 && ` Together: ${money(saving, moneyOf(view))} saved.`}
       </p>
       {view.oversized.length === 0 ? <Empty>No small job ran on the strong tier in this range.</Empty> : view.oversized.map((o) => (
         <div key={o.jobId} data-slot="financials-oversized" className="truncate">
           <a href={jobHref(o.jobId)} className="hover:underline">{o.title ?? o.jobId.slice(0, 8)}</a>
           <span className="text-muted-foreground">
-            {o.repo ? ` · ${o.repo}` : ''} · {money(o.costUsd, decimalsOf(view))} · on {o.cheapModel}: {o.cheapCostUsd === undefined ? 'no known price' : `${money(o.cheapCostUsd, decimalsOf(view))}, saves ${money(o.savingUsd ?? 0, decimalsOf(view))}`}
+            {o.repo ? ` · ${o.repo}` : ''} · {money(o.costUsd, moneyOf(view))} · on {o.cheapModel}: {o.cheapCostUsd === undefined ? 'no known price' : `${money(o.cheapCostUsd, moneyOf(view))}, saves ${money(o.savingUsd ?? 0, moneyOf(view))}`}
           </span>
         </div>
       ))}

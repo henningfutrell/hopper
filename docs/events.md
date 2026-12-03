@@ -9336,7 +9336,7 @@ Version 1 (`docs/schemas/usage_alert.rules_changed.v1.json`). An admin replaced 
 
 ## `financials.settings_changed`
 
-Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed the financials settings (issue #3022 part 4), from Settings, the API or `hopper usage financials settings set`: the default range, the forecast method, the oversized-job and cache-shift thresholds, the columns, the decimals, (part 6) the idle and heavy seat thresholds or (part 7) the reasoning shift thresholds. Applies from the next read of the financials.
+Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed the financials settings (issue #3022 part 4), from Settings, the API or `hopper usage financials settings set`: the default range, the forecast method, the oversized-job and cache-shift thresholds, the columns, the decimals, (part 6) the idle and heavy seat thresholds or (part 7) the reasoning shift thresholds or (part 9) the currency of the view and its rate. Applies from the next read of the financials.
 
 | field | type | required |
 |---|---|---|
@@ -9380,6 +9380,10 @@ Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed
       "riseFactor": 2,
       "minShare": 0.1,
       "minTokens": 100000
+    },
+    "currency": {
+      "code": "USD",
+      "perUsd": 1
     }
   },
   "to": {
@@ -9416,6 +9420,10 @@ Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed
       "riseFactor": 2,
       "minShare": 0.1,
       "minTokens": 100000
+    },
+    "currency": {
+      "code": "USD",
+      "perUsd": 1
     }
   },
   "by": "Pat"

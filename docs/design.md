@@ -22166,7 +22166,7 @@ view; part 4 the financials settings; part 5 the groups by attribution and the b
   /api/usage/financials` answers `settings`, the ones it read with, and reads them at each request, so a change applies
   without a restart. The view's first read names no range, so the daemon's default applies, and it marks the range the
   daemon answered; a drill down and an export name the same query. The month budgets' forecast stays a run rate. The idle
-  seat threshold (part 6), the currency, the summary schedule and who may see per-user figures wait for the parts they belong to
+  seat threshold (part 6), the currency (part 9), the summary schedule and who may see per-user figures wait for the parts they belong to
   (subscription value, the price book, the scheduled summary, the user groups).
 - **Groups by attribution and the billed cost** (part 5). The financials read each job's attribution as the token ledger
   does ("Usage attribution": `jobAttribution` under the current settings, so a project saved later also groups earlier
@@ -22209,6 +22209,16 @@ view; part 4 the financials settings; part 5 the groups by attribution and the b
   the counts and thresholds on hover; Settings → Financials sets the thresholds (`--reasoning-rise-factor`,
   `--reasoning-min-share`, `--reasoning-min-tokens` in the CLI). The event schema's `reasoningShift` is optional, so a
   change recorded before it still validates.
+- **The currency** (part 9, the financials settings' `currency`). `code`, an ISO 4217 code in capitals that the runtime
+  knows (`Intl.supportedValuesOf('currency')`, `isCurrencyCode`), and `perUsd`, how many of it one US dollar is (above 0,
+  at most 1M); default `USD` at 1. A display knob, as `decimals` is: the view (and the Dashboard's Financials panel) shows
+  every amount times the rate, in the browser's words for the currency (`€1.13`; US dollars stay `$1.13`), and says the
+  currency and its rate above the total; the API, the CSV, the JSON export and the CLI still answer US dollars, so a sum
+  read from them never depends on a rate. The rate is the admin's: the hopper fetches none, since a fetch is an outside
+  call and a rate that moves under a month's figures makes them hard to check. A stored code that is not known, or a rate
+  not above 0, reads as US dollars (the code and its rate go together); the POST refuses either (400). Settings →
+  Financials, `--currency`, `--currency-rate`. The event schema's `currency` is optional, so a change recorded before it
+  still validates.
 
 ## Usage events (issue #3019, 2026-12-02)
 
