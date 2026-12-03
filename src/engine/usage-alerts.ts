@@ -10,11 +10,12 @@
 // Part 7: each rogue prompt rule looks at the token counts of the job's model calls in its window, unless the job's routing
 // policy turns the rogue prompt rules off (issue #3020 part 8): then it reads no call, and an open alert clears. Part 10: the
 // budget rules also look at the month budgets; the ledger is read from the month's start only while a month cap is on or a
-// month alert of the job's subjects is open.
+// month alert of the job's subjects is open. Part 11: a runaway rule whose action is `hold` holds the waiting jobs of the
+// runaway job's repository while its alert is open, unacknowledged and not snoozed (`alertHeldOf`, a Decision's input).
 import { randomUUID } from 'node:crypto';
 import { daySpendOf, monthBudgetOn, monthSpendOf, spendOf, tokenBudgetOf } from '../domain/token-budget.ts';
 import { sumTokenUse } from '../domain/token-usage.ts';
-import { RUNAWAY_WINDOW_CALLS, runawayCrossings, windowUseOf, type RunawayAlertRule, type WindowUse } from '../domain/usage-alert-runaway.ts';
+import { RUNAWAY_WINDOW_CALLS, runawayCrossings, runawayHolds, windowUseOf, type RunawayAlertRule, type WindowUse } from '../domain/usage-alert-runaway.ts';
 import { budgetCrossings, planAlerts, usageAlertsOf, type BudgetAlertRule, type UsageAlert, type UsageAlertClearWhy, type UsageAlertFacts, type RuleEvaluation, type UsageAlertRule } from '../domain/usage-alerts.ts';
 import { spikeCrossings, spikeWindows, type SpikeAlertRule } from '../domain/usage-alert-spike.ts';
 import { driftCrossings, windowCallsOf, type DriftAlertRule } from '../domain/usage-alert-drift.ts';
@@ -23,7 +24,7 @@ import { usageGuardOf } from '../domain/routing-policy.ts';
 import type { UsageEvent } from '../domain/usage-events.ts';
 import { effectivePolicy, modelAllowed } from '../domain/routing-policy.ts';
 import type { UserStore } from '../domain/ports.ts';
-import type { Job } from '../domain/types.ts';
+import type { Job, JobId } from '../domain/types.ts';
 import { capsOf, jobSpend } from './token-budget.ts';
 import { bookOfStore } from './usage-pricing.ts';
 import { nowIso, type EngineContext } from './context.ts';
@@ -128,6 +129,17 @@ function alertRunaway(c: Pick<EngineContext, 'store' | 'clock'>, jobId: string, 
     }
     return parks;
   });
+}
+
+/**
+ * Part 11: the waiting jobs an open runaway alert of a rule that holds holds, with why — a Decision's input, beside the
+ * budget's holds. Reads the open alerts only while a job waits and a rule with the action `hold` is on.
+ */
+export function alertHeldOf(c: Pick<EngineContext, 'store' | 'clock'>, waiting: readonly Job[]): { jobId: JobId; reason: string }[] {
+  if (waiting.length === 0) return [];
+  const rules = usageAlertsOf(c.store.settings.getUsageAlerts()).rules.filter((r): r is RunawayAlertRule => r.kind === 'runaway' && r.on && r.action === 'hold');
+  if (rules.length === 0) return [];
+  return runawayHolds(rules, c.store.usageAlerts.open(), waiting.map((j) => ({ id: j.id, repo: j.source?.repo })), nowIso(c));
 }
 
 const runningUnpaused = (job: Job): boolean => job.status === 'running' && !job.budgetPaused;

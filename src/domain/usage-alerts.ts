@@ -5,7 +5,7 @@
 // subject, period and threshold; a higher share takes the place of a lower one (`superseded`); a share under every
 // threshold, a cap turned off or a rule turned off clears it; a key cleared within the rule's cool-down is not raised
 // again; a rule raises at most its daily cap in a UTC day. Part 2, the runaway job rule (`usage-alert-runaway.ts`): one
-// job's use in a short window, with the action notify or park. Part 3, the spike rule (`usage-alert-spike.ts`): a scope's use
+// job's use in a short window, with the action notify, park or hold (part 11). Part 3, the spike rule (`usage-alert-spike.ts`): a scope's use
 // in a window against the median of the same window on the days before. Part 6, the drift rule (`usage-alert-drift.ts`): a
 // model the routing policy does not allow, a model with no price, a served model that differs. Part 7, the rogue prompt rule
 // (`usage-alert-prompt.ts`): prompt bloat and a context that grows with no compaction, from token counts only. Part 8, quiet

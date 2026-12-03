@@ -20,6 +20,7 @@ import { queueOrder } from './queue-order.ts';
 import { recordWaitReleases, waitSessionsOf } from './wait-release.ts';
 import { readUsage } from './usage-read.ts';
 import { budgetHeldOf } from './token-budget.ts';
+import { alertHeldOf } from './usage-alerts.ts';
 
 export interface Claim { jobId: string; laneId: LaneId }
 
@@ -44,7 +45,8 @@ async function gather(c: EngineContext, trigger: string, cleanupDue: () => Clean
     const avoidLanes = avoidLanesOf(waiting, (id) => c.store.jobs.get(id));
     const credentialHeld = credentialHeldOf(c, machines);
     const sandboxesHeld = c.sandboxesHeld(waiting);
-    const budgetHeld = budgetHeldOf(c, waiting);
+    // A runaway alert whose rule holds (issue #3023 part 11) holds as a budget does; the budget's reason comes first.
+    const budgetHeld = [...budgetHeldOf(c, waiting), ...alertHeldOf(c, waiting)];
     const parkingExecutors = c.executors.names().filter((n) => c.executors.get(n)?.park !== undefined);
     const preemption = preemptionInput(preemptionSettings(c.store), parkingExecutors);
     const waitSessions = waitSessionsOf(c, parkingExecutors);

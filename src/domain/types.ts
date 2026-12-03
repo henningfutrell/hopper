@@ -437,7 +437,7 @@ export interface DecisionInputs {
    * machine with infra credentials that is not named takes jobs. Absent: none. `sandboxesHeld` (issue #1471): the waiting jobs
    * the sandboxes their prompt names hold (src/domain/sandboxes-before-start.ts), with why. Absent: none. `stampHeld`
    * (issue #655): the waiting jobs whose trust stamp is missing, does not verify, or is below the dispatch minimum, with why. Absent: none.
-   * `budgetHeld` (issue #2302, part 5): the waiting jobs a day budget holds — the day's, or their repository's, is reached —, with why. Absent: none.
+   * `budgetHeld` (issue #2302, part 5): the waiting jobs a day budget holds — the day's, or their repository's, is reached —, with why; and (issue #3023 part 11) the waiting jobs an open runaway alert of a rule whose action is hold holds. Absent: none.
    */
   /**
    * Preemption (issue #1525): the minimum run time and the executors that park. Absent: off, and on Decisions stored before it.

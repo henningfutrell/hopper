@@ -2,13 +2,15 @@
 // events in a short window — the `windowMinutes` that end at the job's last model call, so a checkpoint that reads late
 // still sees the burst — and raises an alert when the window holds the rule's `limit` or more of its metric: tokens, the
 // estimated cost, model calls (a job that loops on one tool call makes call after call), or retries. Its action: `notify`,
-// or `park` (as the budget pause parks a job, never a kill). Counts only, never the text of a prompt. Pure.
+// `park` (as the budget pause parks a job, never a kill), or `hold` (part 11: while its alert is open and no person
+// acknowledged or snoozed it, the waiting jobs of the runaway job's repository do not start). Counts only, never the text
+// of a prompt. Pure.
 import type { UsageEvent } from './usage-events.ts';
-import type { RuleEvaluation, UsageAlertFacts, UsageAlertRuleBase } from './usage-alerts.ts';
+import type { RuleEvaluation, UsageAlert, UsageAlertFacts, UsageAlertRuleBase } from './usage-alerts.ts';
 
 export const RUNAWAY_METRICS = ['tokens', 'costUsd', 'calls', 'retries'] as const;
 export type RunawayMetric = (typeof RUNAWAY_METRICS)[number];
-export const USAGE_ALERT_ACTIONS = ['notify', 'park'] as const;
+export const USAGE_ALERT_ACTIONS = ['notify', 'park', 'hold'] as const;
 export type UsageAlertAction = (typeof USAGE_ALERT_ACTIONS)[number];
 
 /** A runaway job rule: `limit` of `metric` in `windowMinutes`, and what it does then. */
@@ -77,7 +79,30 @@ export function runawayCrossings(rule: RunawayAlertRule, input: { job: { id: str
     rule: rule.id, kind: 'runaway', severity: rule.severity, metric: rule.metric, windowMinutes: rule.windowMinutes, action: rule.action,
     subject: `job:${job.id}`, jobId: job.id, ...(job.repo ? { repo: job.repo } : {}), period: '', threshold: rule.limit, used, cap: rule.limit,
     unit: UNITS[rule.metric], base, key: `${base}||${rule.limit}`,
-    text: `${words(rule.metric, used, rule.limit, rule.windowMinutes)}${rule.action === 'park' ? ' Its rule parks it.' : ''}`,
+    text: `${words(rule.metric, used, rule.limit, rule.windowMinutes)}${ACTION_WORDS[rule.action](job.repo)}`,
   };
   return { bases: [base], crossings: [facts] };
+}
+
+const ACTION_WORDS: Record<UsageAlertAction, (repo: string | undefined) => string> = {
+  notify: () => '',
+  park: () => ' Its rule parks it.',
+  hold: (repo) => ` Its rule holds new work in ${repo ?? 'every repository'}.`,
+};
+
+/**
+ * Part 11: the waiting jobs the open runaway alerts hold, with why — those of the runaway job's repository, or every one
+ * when it has none. Only an alert whose rule is on with the action `hold` now holds, and only while no person acknowledged
+ * it and it is not snoozed at `now`.
+ */
+export function runawayHolds(rules: readonly RunawayAlertRule[], open: readonly UsageAlert[], waiting: readonly { id: string; repo?: string | undefined }[], now: string): { jobId: string; reason: string }[] {
+  const holding = open.filter((a) => a.kind === 'runaway' && !a.acknowledgedAt && !(a.snoozedUntil && a.snoozedUntil > now)
+    && rules.some((r) => r.id === a.rule && r.on && r.action === 'hold'));
+  if (holding.length === 0) return [];
+  return waiting.flatMap((j) => {
+    const a = holding.find((h) => h.repo === undefined || h.repo === j.repo);
+    if (!a) return [];
+    const what = a.text.replace(/^The job /, `the job ${a.jobId ?? ''} `).replace(/ Its rule .*$/, '');
+    return [{ jobId: j.id, reason: `Held by the usage alert ${a.rule}: ${what} Acknowledge or snooze the alert to let new work start.` }];
+  });
 }
