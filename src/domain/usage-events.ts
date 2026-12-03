@@ -105,6 +105,9 @@ export function usageEvent(call: UsageCall, at: Omit<UsageEvent, Exclude<keyof U
 /** A filter of the usage events; `before`: the paging cursor, the last event of the page before (`<at>|<id>`). */
 export interface UsageEventQuery { jobId?: string; jobIds?: readonly string[]; harness?: string; model?: string; since?: string; until?: string; before?: string; limit?: number }
 
+/** A model call as a replay reads it (issue #3023, the "would have fired" preview): counts only. */
+export interface ReplayCall { jobId: string; id: string; at: string; tokens: number; costUsd: number; retries: number }
+
 export interface UsageEventRepository {
   /** The events not kept yet, by job and id: an event read again is passed over. Answers how many were new. */
   add(events: readonly UsageEvent[]): number;
@@ -114,6 +117,10 @@ export interface UsageEventRepository {
   windowTotals(windows: readonly { from: string; to: string }[], jobIds?: readonly string[]): { tokens: number; costUsd: number }[];
   /** The events the filter keeps, newest first. */
   list(q?: UsageEventQuery): UsageEvent[];
+  /** The tokens and the estimated cost by minute (`minuteOf` its time) of the events after `from`, up to and with `to`, of these jobs or all. */
+  minuteTotals(from: string, to: string, jobIds?: readonly string[]): { minute: number; tokens: number; costUsd: number }[];
+  /** The model calls at or after `since`, up to and with `until`, by job, then time, then id; at most `limit`. */
+  replayCalls(since: string, until: string, limit: number): ReplayCall[];
 }
 
 /** An event's paging key: its time (its read time when it has none) and its id. */

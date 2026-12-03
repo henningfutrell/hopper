@@ -37909,7 +37909,7 @@ live reads no windows as usage unknown; analytics reads another plan as no limit
 an explicit instance wins, a taken name), `test/cli/usage-limits.test.ts`, `test/store/migration-usage-meter.test.ts`,
 `test/ui/usage-meter.test.ts`.
 
-## Usage alerts (issue #3023, parts 1 to 4, 2026-12-02)
+## Usage alerts (issue #3023, parts 1 to 5, 2026-12-02)
 
 **Problem.** The hopper has caps (the token budget, the day budgets, the account day budget) and waste signals, but it
 tells nobody before a cap fires: the budget pause or hold is the first sign. Issue #3023 asks for an alert engine: budget,
@@ -38019,14 +38019,31 @@ group Jobs and agents) lists the rules, one line each, and edits the whole list 
 and the daemon checks it (an admin's, `POST /ui/api/usage-alerts/rules`). The UI reads only the alerts' numbers and their
 own words: an alert holds no prompt text.
 
+**Part 5: the "would have fired" preview** (2026-12-02, `src/domain/usage-alert-preview.ts`, `src/engine/usage-alert-preview.ts`).
+`POST /ui/api/usage-alerts/preview` (least role operator) takes a list of rules — checked as a save checks it, never saved
+— and `days` (1 to 30, default 30), and replays each rule over the usage events of (now − days, the last whole minute],
+as if it were on. The replay runs the functions the live rule runs — its crossings and `planAlerts`, with the cool-down
+and the daily cap — against an alert state of its own, in memory, so the preview is what the rule does on those events.
+It keeps, raises and sends nothing. A **spike rule** is replayed at each whole minute, as the spike pass runs: one sum
+of its scope's events by minute (an event counts in the minute at or after its time, so a window (from, to] of whole
+minutes is a sum of minutes), from its earliest baseline window, and prefix sums, the cost in millionths of a dollar. A
+**runaway rule** is replayed at each time a job of its scope made a model call: the window that ends at that call, read
+as the checkpoint reads it (the newest 500 calls at or after its start). This is the rule as it runs when each call comes
+in on its own; with calls read at checkpoints, the live rule looks only at a checkpoint's last call, so it raises the
+same alerts or fewer. The runaway rules read at most 200,000 calls (`truncated`). A **budget rule** is not previewed: its
+caps and each job's budget start are read at checkpoints, and the events do not hold them. The answer, per rule: how many
+alerts it would have raised, and the newest 100, each with when it would have cleared. Settings → Usage alerts has
+**Preview** beside Save: it sends the list being edited, saved or not, and shows each rule's count and its newest three
+alerts. `hopper usage alerts rules preview <file> [--days <n>]` calls it too.
+
 **Left for later parts** (issue #3023): the account day budget's and the per-user and per-project monthly budgets' alerts;
 the spike rule's tokens per minute on one job; the runaway job rule's `hold` action, and its repeated-call and
 no-push metrics (the same tool call N times, many turns with no push); a live check of the OTel receiver's events within
 a minute, once usage events come by OTel; rogue prompt
 checks (metadata first; the content checks opt-in, off by default); model and price drift; the outbound channels, quiet
-hours; the "would have fired" preview; rules in the policy layers of #3020.
+hours; the preview of a budget rule; rules in the policy layers of #3020.
 
-**Verification:** `test/ui/usage-alerts.test.ts` and `test/ui/usage-alerts-view.test.ts` (part 4: the Alerts row, an alert's state and acts, the panel's reads, Acknowledge and Snooze, the rules' lines and their save), `test/domain/usage-alerts.test.ts` (defaults, rule checks, crossings by subject and scope, the plan:
+**Verification:** `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alert-preview.test.ts` (part 5: a spike and a runaway rule replayed, raise once, clear, cool-down, daily cap, scope, the newest 100; the preview matches the spike pass run at each whole minute and the runaway rule run after each model call on the same events; the route checks the rules and keeps, raises and sends nothing), the preview's words and its button in `test/ui/usage-alerts.test.ts` and `test/ui/usage-alerts-view.test.ts`, `test/cli/usage-alerts.test.ts` (`rules preview`), `test/ui/usage-alerts.test.ts` and `test/ui/usage-alerts-view.test.ts` (part 4: the Alerts row, an alert's state and acts, the panel's reads, Acknowledge and Snooze, the rules' lines and their save), `test/domain/usage-alerts.test.ts` (defaults, rule checks, crossings by subject and scope, the plan:
 superseded, under, off, cool-down, daily cap), `test/domain/usage-alert-runaway.test.ts` (part 2: the defaults, the
 rule checks, the window of use, the crossings by metric and scope, raise once and clear under), `test/domain/usage-alert-spike.test.ts`
 (part 3: the defaults, the rule checks, the windows, the median, the crossings, the minimum, raise once and clear
