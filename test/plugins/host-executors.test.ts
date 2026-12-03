@@ -77,9 +77,10 @@ describe('executor instances', () => {
     expect(harness('codex')).toEqual({ harness: 'codex', sources: ['print'] });
     expect(harness('herdr-claude')).toEqual({ harness: 'claude-code', sources: ['log'] });
     expect(harness('command')).toBeUndefined();
-    expect(host.harnessAdapterOf('codex')).toEqual({ harness: 'codex', sources: ['print'] });
-    expect(host.harnessAdapterOf('self-named')).toBeUndefined();
-    expect(host.harnessAdapterOf('no-such-plugin')).toBeUndefined();
+    expect(harness('self-named')).toBeUndefined();
+    // The executor the host builds carries it: the engine keeps a turn's calls only under that harness.
+    expect(host.executors().find((e) => e.spec.name === 'herdr-claude')!.executor!.harness).toEqual({ harness: 'claude-code', sources: ['log'] });
+    expect(host.executors().find((e) => e.spec.name === 'test')!.executor!.harness).toBeUndefined();
   });
 
   it('the plugins config `executors:` wins over the env', async () => {

@@ -332,7 +332,7 @@ export function createPluginHost(o: PluginHostOptions): PluginHost {
         notifiers: { instances: (notifiers.built ?? []).map(notifierStatus) },
         vaultBackends: { instances: (vaultBackends.built ?? []).map(instanceStatus) },
         plugins: entries.map((e) => ({
-          id: e.definition.id, role: e.definition.role, describe: e.definition.describe, builtin: e.builtin,
+          id: e.definition.id, role: e.definition.role, describe: e.definition.describe, builtin: e.builtin, ...(e.definition.harness ? { harness: e.definition.harness } : {}),
           ...(e.path ? { path: e.path } : {}), detection: e.detection, options: optionsJsonSchema(e.definition),
           ...withMachineChoices(e.definition, e.choices, configured?.machines ?? []),
         })),

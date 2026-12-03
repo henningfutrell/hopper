@@ -1,0 +1,1 @@
+- Agents that you add to the hopper yourself can now say what they spent, so their jobs show each model call and its cost like the built-in agents. In Settings, an admin can also turn their records off.

@@ -37,6 +37,8 @@ export function herdrClaudePlugin(seam?: HerdrClient, sessionSeams?: Readonly<Re
     id: 'herdr-claude',
     role: 'executor',
     describe: 'Claude Code in a pane of hopper\'s own herdr session, one tab per job',
+    // Claude Code's session log, read at each checkpoint and as a run ends (issue #3019).
+    harness: { harness: 'claude-code', sources: ['log'] },
     options: (z) => z.object({
       bin: z.string().min(1).default('herdr').meta({ commandBearing: true, description: 'the herdr CLI' }),
       claudeBin: z.string().min(1).default('claude')

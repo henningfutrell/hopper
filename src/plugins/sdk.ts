@@ -9,6 +9,7 @@ import type {
   MachineSource, Notifier, NotifierEvents, QueueEntry, QueueSorter, ReviewReply, ReviewRequest, Router, SourceItem, SourceReport, SourceSignal, UsageSource,
 } from '../domain/ports.ts';
 import type { VaultBackend } from '../domain/vault.ts';
+import type { HarnessAdapter } from '../domain/usage-events.ts';
 import type { CommandBoxes } from '../domain/sandboxes.ts';
 import type { InfraPlanNotice } from '../domain/infra-watchers.ts';
 import type { ClientTransport } from '../executors/client.ts';
@@ -21,7 +22,7 @@ import type { GitMirrors } from '../git-mirror/mirrors.ts';
 import type { GitLabAccount } from '../gitlab/account.ts';
 
 export type {
-  Advice, AdviceAction, AnswerRequest, AttachedMachine, Clock, ConnectedAccountTokens, Detection, DomainEvent, EscalationLevel, ExecutionContext, LevelReply,
+  HarnessAdapter, Advice, AdviceAction, AnswerRequest, AttachedMachine, Clock, ConnectedAccountTokens, Detection, DomainEvent, EscalationLevel, ExecutionContext, LevelReply,
   ExecutionOutcome, Executor, InfraPlanNotice, Job, JobSource, MachineSnapshot, MachineSource, Notifier, NotifierActionResult, NotifierEvents, PreSortReject, Question, QuestionAttempt, QueueEntry, RaisedBy,
   QueueSorter, ReviewReply, ReviewRequest, Role, Router, SourceItem, SourceReport, SourceSignal, ToolSignIn, UsageReading, UsageSource, VaultBackend,
 };
@@ -279,5 +280,12 @@ export interface PluginDefinition<R extends Role = Role, O = any> {
    * second is refused and one already configured shows as a duplicate. False when either is off. Absent: never.
    */
   sameWork?(a: O, b: O): boolean;
+  /**
+   * An executor's (issue #3019 part 7, design.md "Usage events"): the harness adapter that reads the harness it runs — the
+   * harness's name and where its model calls come from (`log`, `print`). Its executor reports each turn's token use, with
+   * its calls, through `ExecutionContext.tokenUse` under that harness name; the hopper keeps them as usage events. Absent:
+   * its jobs show as unmetered, and no usage event is kept for them. Only an executor may declare one.
+   */
+  harness?: HarnessAdapter;
   create(ctx: PluginContext & RoleContext[R], options: O): RoleInstance[R] | Promise<RoleInstance[R]>;
 }

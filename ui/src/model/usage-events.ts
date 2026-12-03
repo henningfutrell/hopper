@@ -7,9 +7,11 @@ import type { Harness, Metering, ReceiverHarness, UsageEvent, UsageEventSettings
 /** GET /api/jobs/:id/usage. */
 export interface JobUsage { events: UsageEvent[]; metering: Metering; routing: { requested?: string; served: string[]; differs: boolean } }
 
-/** The harnesses, in the daemon's order, with the name a person reads. */
-export const HARNESS_NAMES: Record<Harness, string> = { 'claude-code': 'Claude Code', codex: 'Codex', 'cursor-agent': 'Cursor Agent', opencode: 'opencode', omp: 'omp' };
-export const HARNESS_LIST = Object.keys(HARNESS_NAMES) as Harness[];
+/** The built-in harnesses, in the daemon's order, with the name a person reads. */
+export const HARNESS_NAMES: Readonly<Record<string, string>> = { 'claude-code': 'Claude Code', codex: 'Codex', 'cursor-agent': 'Cursor Agent', opencode: 'opencode', omp: 'omp' };
+export const HARNESS_LIST: Harness[] = Object.keys(HARNESS_NAMES);
+/** The name a person reads: a custom executor plugin's harness (part 7) by its own name. */
+export const harnessName = (h: Harness): string => HARNESS_NAMES[h] ?? h;
 /** The harnesses the usage receiver reads (part 4). */
 export const RECEIVER_LIST: ReceiverHarness[] = ['claude-code', 'codex'];
 
@@ -17,7 +19,7 @@ const SOURCE_NAMES = { log: 'session log', print: 'print-mode answer', otel: 'Op
 
 /** How the job's use is read, or why it is not: an unmetered job's use is not known, never zero. */
 export const meteringLine = (m: Metering): string => (m.metered
-  ? `Read from ${HARNESS_NAMES[m.harness]}'s ${m.sources.map((s) => SOURCE_NAMES[s]).join(' and ')}.`
+  ? `Read from ${harnessName(m.harness)}'s ${m.sources.map((s) => SOURCE_NAMES[s]).join(' and ')}.`
   : `Unmetered: ${m.why}. Its use is not known; it is not zero.`);
 
 /** The model asked for next to the models that ran; undefined: no call read yet. */
@@ -41,13 +43,16 @@ export function eventCells(e: UsageEvent): { at: string; model: string; tokens: 
 /** `receiver` (part 4): the harnesses whose jobs export to the usage receiver. */
 export interface UsageEventSettingsDraft { off: Harness[]; retentionDays: string; receiver: ReceiverHarness[] }
 
-/** The change a save sends: only what differs (undefined: nothing to save), or why the draft is refused. */
-export function usageEventSettingsPatch(s: UsageEventSettings, d: UsageEventSettingsDraft): { ok: true; patch: Partial<UsageEventSettings> | undefined } | { ok: false; error: string } {
+/**
+ * The change a save sends: only what differs (undefined: nothing to save), or why the draft is refused. `harnesses`: the ones
+ * Settings lists (GET /api/usage/event-settings, part 7: the built-ins' and each executor plugin's).
+ */
+export function usageEventSettingsPatch(s: UsageEventSettings, d: UsageEventSettingsDraft, harnesses: readonly Harness[] = HARNESS_LIST): { ok: true; patch: Partial<UsageEventSettings> | undefined } | { ok: false; error: string } {
   const days = Number(d.retentionDays.trim() || 'x');
   if (!Number.isInteger(days) || days < 1 || days > 3650) return { ok: false, error: 'Retention: a whole number of days from 1 to 3650' };
-  const off = HARNESS_LIST.filter((h) => d.off.includes(h)), receiver = RECEIVER_LIST.filter((h) => d.receiver.includes(h));
+  const off = harnesses.filter((h) => d.off.includes(h)), receiver = RECEIVER_LIST.filter((h) => d.receiver.includes(h));
   const patch: Partial<UsageEventSettings> = {
-    ...(off.join() !== HARNESS_LIST.filter((h) => s.off.includes(h)).join() ? { off } : {}), ...(days !== s.retentionDays ? { retentionDays: days } : {}),
+    ...(off.join() !== harnesses.filter((h) => s.off.includes(h)).join() ? { off } : {}), ...(days !== s.retentionDays ? { retentionDays: days } : {}),
     ...(receiver.join() !== RECEIVER_LIST.filter((h) => s.receiver.includes(h)).join() ? { receiver } : {}),
   };
   return { ok: true, patch: Object.keys(patch).length > 0 ? patch : undefined };

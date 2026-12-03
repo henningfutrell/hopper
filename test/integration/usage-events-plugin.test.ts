@@ -55,7 +55,8 @@ describe('a custom executor\'s harness adapter', () => {
     expect((await a.api<{ events: UsageEvent[] }>('GET', '/api/usage/events?harness=my-agent')).body.events.map((e) => e.id)).toEqual(['call-1']);
     expect((await a.api('GET', '/api/usage/events?harness=Not%20a%20harness')).status).toBe(400);
 
-    // An admin may turn its events off as a built-in's.
+    // An admin may turn its events off as a built-in's: Settings lists its harness after the built-ins.
+    expect((await a.api<{ harnesses: string[] }>('GET', '/api/usage/event-settings')).body.harnesses).toEqual(['claude-code', 'codex', 'cursor-agent', 'opencode', 'omp', 'my-agent']);
     const token = await a.login();
     expect((await a.ui('/ui/api/usage/event-settings', { off: ['my-agent'] }, { token })).body).toMatchObject({ off: ['my-agent'] });
     expect((await a.api<JobUsage>('GET', `/api/jobs/${job.id}/usage`)).body.metering).toEqual({ metered: false, why: 'usage events are off for the my-agent harness in Settings' });
