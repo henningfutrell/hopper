@@ -18,6 +18,8 @@ export interface SlotDeps {
   dataDir: string;
   /** PluginContext.userEnv. */
   userEnv: Readonly<Record<string, string>>;
+  /** PluginContext.sshAuth. */
+  sshAuth: PluginContext['sshAuth'];
   /** What a job source is told (RoleContext['job-source']). */
   jobSource: JobSourceContext;
   /** The executors a machine source names (RoleContext['machine-source']). */
@@ -76,7 +78,7 @@ function contextFor(deps: SlotDeps, id: string, instanceName: string) {
   const scratchDir = join(deps.dataDir, 'plugin-data', id);
   mkdirSync(scratchDir, { recursive: true, mode: 0o700 });
   return {
-    clock: deps.clock, logger: deps.logger, dataDir: deps.dataDir, scratchDir, instanceName, env: deps.kit.env, secretName: deps.kit.secretName, userEnv: deps.userEnv,
+    clock: deps.clock, logger: deps.logger, dataDir: deps.dataDir, scratchDir, instanceName, env: deps.kit.env, secretName: deps.kit.secretName, userEnv: deps.userEnv, sshAuth: deps.sshAuth,
     ...deps.jobSource, executors: deps.executors, target: deps.target, machine: deps.machine, machines: deps.machines, escalationMachine: deps.escalationMachine, client: deps.client,
     ...(deps.pods ? { pods: deps.pods } : {}), ...(deps.boxes ? { boxes: deps.boxes } : {}), ...(deps.agentSignIn ? { agentSignIn: deps.agentSignIn } : {}),
     ...(deps.analytics ? { analytics: deps.analytics } : {}),

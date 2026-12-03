@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
 import { post } from '@/lib/api';
-import { addBody, addProblem, authorizedKeysLine, defaultsBody, hostKeyCheck, isThisMachineTarget, DETAILS, editBody, editDraft, editProblem, localBody, newDraft, newThisDraft, thisBody, thisProblem, type LocalDraft, type MachineDefaultsDraft, type MachineDraft, type MachineEditDraft, type MachineKind, type ThisDraft } from '@/model/machines';
+import { actingPersonCaLine, addBody, addProblem, authorizedKeysLine, defaultsBody, hostKeyCheck, isThisMachineTarget, DETAILS, editBody, editDraft, editProblem, localBody, newDraft, newThisDraft, thisBody, thisProblem, type LocalDraft, type MachineDefaultsDraft, type MachineDraft, type MachineEditDraft, type MachineKind, type ThisDraft } from '@/model/machines';
 import type { HostKeyOffer, MachineDefaultsEdit, MachineEdit, MachinesConfig, PluginsEdit } from '@/model/wire';
 
 
@@ -89,7 +89,7 @@ export function AddMachineForm({ config, busy, send, onDone }: {
   const problem = addProblem(d, config);
   // An ssh target that is this machine (issue #275) is added as this machine: no ssh, its herdr session started here.
   const here = isThisMachineTarget(config, d.ssh);
-  const keyLine = authorizedKeysLine(config);
+  const keyLine = authorizedKeysLine(config), caLine = actingPersonCaLine(config);
   const attach = async (hostKey?: string) => { if (await send(addBody(d, config.version, hostKey), here ? `Added this machine as ${d.name.trim()}, without ssh` : `Attached ${d.name.trim()}`)) onDone(); };
   const submit = async () => {
     if (here) return attach();
@@ -139,6 +139,15 @@ export function AddMachineForm({ config, busy, send, onDone }: {
           <div className="flex flex-wrap items-start gap-2">
             <code className="min-w-0 flex-1 rounded-md border bg-muted/40 p-2 font-mono break-all">{keyLine}</code>
             <Button type="button" size="sm" variant="outline" className="min-h-9" onClick={() => void copy(keyLine)}>Copy</Button>
+          </div>
+        </div>
+      )}
+      {!here && caLine && (
+        <div className="grid gap-1 text-xs">
+          <span className="font-medium text-foreground/90">optional: to log the person who acts, add this line too (remove the line above to require it)</span>
+          <div className="flex flex-wrap items-start gap-2">
+            <code data-slot="acting-person-ca-line" className="min-w-0 flex-1 rounded-md border bg-muted/40 p-2 font-mono break-all">{caLine}</code>
+            <Button type="button" size="sm" variant="outline" className="min-h-9" onClick={() => void copy(caLine)}>Copy</Button>
           </div>
         </div>
       )}

@@ -1,6 +1,7 @@
 // The built-in escalation level that runs the `claude` CLI in print mode — `claude-cli` — against a
 // fake `claude` executable. It runs locked down: no tools, no MCP, no settings, no session,
 // schema-bound output, env scrubbed of the Claude Code markers.
+import { hopperSshAuth } from '../../src/executors/ssh.ts';
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -45,7 +46,7 @@ const req = (over: Partial<AnswerRequest> = {}): AnswerRequest => ({
 /** This machine, the hopper's own: in the machine list like any other, named `local` (issue #174). */
 const LOCAL: MachineSnapshot = { id: 'local', label: 'local', maxLanes: 4, online: true, executors: ['herdr-claude'] };
 const ctx = (machines: MachineSnapshot[] = [LOCAL], escalationMachine?: string) => ({
-  clock: fixedClock, logger: { info() {}, warn() {} }, dataDir: dir, userEnv: {}, secretName: (n: string) => n, scratchDir: join(dir, 'scratch'), instanceName: 'opus',
+  clock: fixedClock, logger: { info() {}, warn() {} }, dataDir: dir, userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir: dir }), secretName: (n: string) => n, scratchDir: join(dir, 'scratch'), instanceName: 'opus',
   env: (_n: string): string | undefined => undefined, machine: async (id: string): Promise<MachineSnapshot | undefined> => machines.find((m) => m.id === id),
   machines: async () => machines, escalationMachine: () => escalationMachine, client: () => undefined,
 });
@@ -231,7 +232,7 @@ describe('claude-cli on a designated machine (issue #150)', () => {
   const onMachine = (machines: MachineSnapshot[], raw: Record<string, unknown> = {}) => {
     const auth = testSshAuth(join(sshDir, 'auth'))();
     const c = {
-      ...ctx(), env: (n: string) => (n === 'HOPPER_SSH_KEY_FILE' ? auth.identityFile : undefined),
+      ...ctx(), env: (n: string) => (n === 'HOPPER_SSH_KEY_FILE' ? auth.identityFile : undefined), sshAuth: () => auth,
       machine: async (id: string) => machines.find((m) => m.id === id),
     };
     return claudeCli.create(c, opts(claudeCli, { bin: BIN, timeoutMs: 5000, machine: 'laptop', sshBin: FAKE_SSH, ...raw }));

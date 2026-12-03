@@ -13,7 +13,6 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { clientLevel, type ClientTransport } from '../../../executors/client.ts';
 import { commandOn } from '../../../executors/command.ts';
-import { hopperSshAuth } from '../../../executors/ssh.ts';
 import { CLAUDE_TIMEOUT_MS, claudeModelChoices, claudePrint, failureOf, ON_MACHINE, parsePrint, type ClaudePrintOptions } from '../../claude-print.ts';
 import { containerRefusal, notConfigured, offlineNote, pickMachine } from '../../../domain/machine-pick.ts';
 import { CONFIDENCES, REVIEW_KINDS, type RunLogins } from '../../../domain/types.ts';
@@ -114,7 +113,7 @@ const claudeCli: PluginDefinition<'escalation-level', ClaudeCliOptions> = {
       if (!m!.ssh) return claudePrint(here, c.schema, c.prompt, signal);
       mkdirSync(sshControlDir, { recursive: true, mode: 0o700 });
       const wrap = (argv: string[]) => commandOn(m!, ['sh', '-c', ON_MACHINE, 'sh', ...argv], {
-        sshBin: o.sshBin, sshControlDir, sshAuth: () => hopperSshAuth({ env: ctx.env, dataDir: ctx.dataDir }),
+        sshBin: o.sshBin, sshControlDir, sshAuth: ctx.sshAuth,
       });
       try {
         return await claudePrint({ ...here, wrap }, c.schema, c.prompt, signal);

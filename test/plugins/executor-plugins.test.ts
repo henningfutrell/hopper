@@ -1,6 +1,7 @@
 // Phase 5 slice 3: the built-in executor plugins (herdr-claude, test) — options, detection (cheap:
 // `which` only, never a model call, never a GUI), create — and the command-bearing mark on every
 // option that names a program, its arguments, a working directory or an interpreter.
+import { hopperSshAuth } from '../../src/executors/ssh.ts';
 import { basename, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import anthropicApi from '../../src/plugins/escalation-level/anthropic-api/index.ts';
@@ -21,7 +22,7 @@ import { fakeKit, fixedClock, useTempDirs } from './support.ts';
 
 const temp = useTempDirs();
 const logger = { info() {}, warn() {} };
-const ctx = (dir: string) => ({ clock: fixedClock, logger, dataDir: dir, userEnv: {}, secretName: (n: string) => n, scratchDir: join(dir, 'scratch'), instanceName: 'x', env: () => undefined, client: () => undefined });
+const ctx = (dir: string) => ({ clock: fixedClock, logger, dataDir: dir, userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir: dir }), secretName: (n: string) => n, scratchDir: join(dir, 'scratch'), instanceName: 'x', env: () => undefined, client: () => undefined });
 
 /** The options `def` would get from `raw`, as its own options type. */
 function options<O>(def: PluginDefinition<Role, O>, raw: unknown = {}): O {

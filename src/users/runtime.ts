@@ -35,7 +35,7 @@ import { userTypesafeKey } from './typesafe-key.ts';
 import { openTldrs, type Tldrs } from '../tldr/haiku.ts'; import { createClaudeReviewWriter, createModelReviews, MODEL_REVIEWS_EVERY_MS, type ModelReviews } from '../completion-reviews/model.ts'; import { createWatcherRuns, WATCHER_RUNS_EVERY_MS, type WatcherRuns } from '../room-watcher/runs.ts'; import { createItemReconciler } from '../work-items/reconcile.ts';
 import { openUserSystemSecrets } from './system-secrets.ts';
 import { withSystemScope } from '../vault/system-view.ts'; import { withLiveEgress } from '../vault/live-egress.ts';
-import type { SystemSecrets } from '../vault/system.ts'; import type { ActingPersonSigner } from '../auth/acting-person.ts';
+import type { SystemSecrets } from '../vault/system.ts'; import type { ActingPersonSigner } from '../auth/acting-person.ts'; import { createSshCertificates, type ActingPersonSshCa } from '../executors/ssh-certificate.ts'; import { userSshAuth } from './ssh-auth.ts';
 import { answerSignedOut, createQuestionService } from '../questions/index.ts';
 import { runtimeSecrets } from '../secrets/runtime.ts';
 import { createDirectPullRequests, createSourceSync, followEvery, withFixedStatuses, type SourceSync } from '../sources/index.ts';
@@ -122,8 +122,8 @@ export interface UserRuntimeOptions {
    */
   access?: VaultAccess & IntakeAccess; minter?: CredentialMinter;
   /** The whole hopper's system secrets (issue #658): the sign-in realms', shown on the vault's page; its shared secrets (issue #718). */
-  /** `actingPerson`: signs the acting person token of each `/herdr` and `/turn` call to this user's client targets (issue #3149). Absent: none. */
-  instanceSecrets?: SystemSecrets; sharedSecrets?: Parameters<typeof openUserVault>[0]['shared']; actingPerson?: ActingPersonSigner;
+  /** `actingPerson`: signs the acting person token of each `/herdr` and `/turn` call to this user's client targets (issue #3149); `actingPersonSsh`: a certificate for each of their ssh connections (part 5). Absent: none. */
+  instanceSecrets?: SystemSecrets; sharedSecrets?: Parameters<typeof openUserVault>[0]['shared']; actingPerson?: ActingPersonSigner; actingPersonSsh?: ActingPersonSshCa;
   /** What each box of this user was launched with, by machine name (issue #708): the vault gives it nothing else. Absent: no box is narrowed. `sandboxes`: a job's sandbox request starts its box there (issue #991); absent: none starts. */
   /** Begins a `job-move` saga for this user's job that moves off its lost machine (issue #1569). Absent: such a job fails. */
   /** This user's `job-run` sagas (issue #1662): a claim's run is one, driven on any hopper. Absent: each run is driven where it was claimed. */
@@ -219,8 +219,9 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
       logger.warn(`hopper: no ssh key of the hopper's own could be made (${e instanceof Error ? e.message : String(e)}); ssh targets are reached with the keys ~/.ssh holds`);
     }
   }
-  // How the hopper proves itself to an ssh target, asked at every connection (design.md "Target authentication").
-  const sshAuth = () => hopperSshAuth({ env: secret, dataDir });
+  // How the hopper proves itself to an ssh target, asked at every connection (design.md "Target authentication"), with
+  // the acting person ssh certificate of each connection (issue #3149 part 5).
+  const sshAuth = userSshAuth({ base: () => hopperSshAuth({ env: secret, dataDir }), user: user.id, ...(o.actingPersonSsh ? { certificates: createSshCertificates({ ca: o.actingPersonSsh, dir: join(dataDir, 'ssh', 'acting'), logger }) } : {}) });
   const commandBoxes = o.sandboxes && userCommandBoxes(user.id, o.sandboxes, join(dataDir, 'command-boxes')); // a container target's commands, each in a box of its own (issue #865)
   // The addresses an ssh target's probe asks (issues #695, #698): the user's link base (Settings → Artifacts) first, when
   // set, then the hopper's own; a job there gets only the one the probe found it reaches, the link base too.
@@ -290,7 +291,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
     attached: {
       inUse: (name) => jobsNeedingMachine(name), pinned: (name) => notEnded().filter((j) => j.spec.machineId === name).map((j) => j.id),
       sshAuth, ...(seams.resolveTarget ? { resolveTarget: seams.resolveTarget } : {}), ...(seams.hostKeyOffer ? { hostKeyOffer: seams.hostKeyOffer } : {}),
-      publicKey: () => (secret('HOPPER_SSH_KEY_FILE') ? undefined : ownKey?.publicKey),
+      publicKey: () => (secret('HOPPER_SSH_KEY_FILE') ? undefined : ownKey?.publicKey), ...(o.actingPersonSsh ? { actingPersonCa: () => o.actingPersonSsh!.publicKey() } : {}),
       startSession: seams.herdrSession ?? ((s) => startHerdrSession(s, cliEnv)),
       localMachine: config.localMachine,
     },

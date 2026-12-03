@@ -1,3 +1,4 @@
+import { hopperSshAuth } from '../../src/executors/ssh.ts';
 import { chmodSync, cpSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -83,7 +84,7 @@ describe('custom plugin loader', () => {
       ['js-router', join(dir, 'js-router', 'index.js')],
     ]);
     const def = r.plugins.find((p) => p.definition.id === 'always-proceed')!.definition as PluginDefinition<'router'>;
-    const router = await def.create({ clock: fixedClock, logger: { info() {}, warn() {} }, dataDir: dir, userEnv: {}, secretName: (n: string) => n, scratchDir: dir, instanceName: 'r', env: () => undefined }, { note: 'hi' });
+    const router = await def.create({ clock: fixedClock, logger: { info() {}, warn() {} }, dataDir: dir, userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir: dir }), secretName: (n: string) => n, scratchDir: dir, instanceName: 'r', env: () => undefined }, { note: 'hi' });
     expect(await router.advise({} as never)).toMatchObject({ action: 'proceed_full', reason: 'hi', source: 'always-proceed' });
   });
 

@@ -1,6 +1,7 @@
 // The escalation level that answers through the Claude API with an API key the runtime gives —
 // `anthropic-api` (issue #150): a hopper with no claude CLI (the container) can still settle
 // questions below the owner. Against a fake Messages API on loopback; never a real URL.
+import { hopperSshAuth } from '../../src/executors/ssh.ts';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -57,7 +58,7 @@ function opts(raw: Record<string, unknown>): never {
 }
 const env = (vars: Record<string, string>) => (n: string): string | undefined => vars[n];
 const level = (raw: Record<string, unknown> = {}, vars: Record<string, string> = { ANTHROPIC_API_KEY: 'test-key' }) => anthropicApi.create({
-  clock: fixedClock, logger: { info() {}, warn() {} }, dataDir: '/nonexistent', userEnv: {}, secretName: (n: string) => n, scratchDir: '/nonexistent', instanceName: 'api',
+  clock: fixedClock, logger: { info() {}, warn() {} }, dataDir: '/nonexistent', userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir: '/nonexistent' }), secretName: (n: string) => n, scratchDir: '/nonexistent', instanceName: 'api',
   env: env(vars), machine: async () => undefined, machines: async () => [], escalationMachine: () => undefined, client: () => undefined,
 }, opts({ baseUrl: url, timeoutMs: 5000, ...raw }));
 

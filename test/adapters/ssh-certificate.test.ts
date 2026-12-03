@@ -140,7 +140,7 @@ describe('ssh with a certificate', () => {
   it('shares a connection only with calls of the same certificate: a person\'s call never rides a connection another opened', () => {
     const { certs } = setUp();
     const path = (c?: ReturnType<typeof certs.certificate>) =>
-      opts(sshArgv({ target: 'laptop', bin: SSH, auth: auth(c), controlDir: join(dir, 'ssh') }, 'true')).find((o) => o.startsWith('ControlPath='));
+      opts(sshArgv({ target: 'laptop', bin: SSH, auth: auth(c), controlDir: '/run/jh-ssh' }, 'true')).find((o) => o.startsWith('ControlPath='));
     const job = path(certs.certificate('hopper', ada));
     const person = path(certs.certificate('hopper', grace));
     expect(job).toBeDefined();

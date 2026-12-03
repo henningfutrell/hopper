@@ -1,6 +1,7 @@
 // The built-in usage source `command-usage` (design.md "Usage per executor (issue #140)"): budget
 // readings and the account of any agent framework, from a command that prints them as JSON. Runs
 // against a fake command (fake-usage-command.mjs).
+import { hopperSshAuth } from '../../src/executors/ssh.ts';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -32,7 +33,7 @@ describe('command-usage plugin', () => {
     if (saved === undefined) delete process.env.FAKE_USAGE_DIR; else process.env.FAKE_USAGE_DIR = saved;
   });
 
-  const ctx = () => ({ clock: { now: () => now }, logger: { info() {}, warn() {} }, dataDir: scratch, userEnv: {}, secretName: (n: string) => n, scratchDir: scratch, instanceName: 'codex', env: () => undefined, machine: async () => undefined, machines: async () => [], client: () => undefined });
+  const ctx = () => ({ clock: { now: () => now }, logger: { info() {}, warn() {} }, dataDir: scratch, userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir: scratch }), secretName: (n: string) => n, scratchDir: scratch, instanceName: 'codex', env: () => undefined, machine: async () => undefined, machines: async () => [], client: () => undefined });
   async function create(raw: Record<string, unknown> = {}): Promise<UsageSource> {
     const p = parseOptions(commandUsage, { command: [BIN, '--json'], executors: ['herdr-codex'], ...raw });
     if (!p.ok) throw new Error(p.error);
