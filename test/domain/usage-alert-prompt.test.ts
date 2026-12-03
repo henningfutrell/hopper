@@ -4,7 +4,7 @@
 // the context (input, cache reads and cache writes) grew at each of the job's last calls, the limit of them in a row, with
 // no compaction. One alert per job and check; it clears when the window no longer holds it. Pure.
 import { describe, expect, it } from 'vitest';
-import { PROMPT_SIZE_BASELINE_CALLS, promptCrossings, reasoningModels, type PromptAlertRule, type PromptCall } from '../../src/domain/usage-alert-prompt.ts';
+import { newcomers, PROMPT_SIZE_BASELINE_CALLS, promptCrossings, reasoningModels, type PromptAlertRule, type PromptCall } from '../../src/domain/usage-alert-prompt.ts';
 import { DEFAULT_USAGE_ALERTS, planAlerts, usageAlertRulesProblem, type UsageAlert } from '../../src/domain/usage-alerts.ts';
 
 const rule = (check: PromptAlertRule['check'], o: Partial<PromptAlertRule> = {}): PromptAlertRule => ({
@@ -17,7 +17,7 @@ const call = (o: Partial<PromptCall> = {}): PromptCall => ({ id: `c${++n}`, inpu
 
 describe('the default rogue prompt rules (issue #3023, part 7)', () => {
   it('add two rules that notify: prompt bloat and a context that grows with no compaction', () => {
-    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served', 'prompt-bloat', 'prompt-growth', 'prompt-reasoning', 'prompt-size', 'reconcile-cost']);
+    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served', 'prompt-bloat', 'prompt-growth', 'prompt-reasoning', 'prompt-size', 'prompt-new', 'reconcile-cost']);
     expect(DEFAULT_USAGE_ALERTS.rules.slice(8, 10)).toEqual([
       { id: 'prompt-bloat', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'bloat', windowMinutes: 60, limit: 20, minimum: 1_000_000, cooldownMinutes: 60, dailyCap: 20 },
       { id: 'prompt-growth', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'growth', windowMinutes: 60, limit: 30, minimum: 300_000, cooldownMinutes: 60, dailyCap: 20 },
@@ -193,6 +193,68 @@ describe('the new size check (issue #3023, part 17)', () => {
   it('is a default rule that notifies', () => {
     expect(DEFAULT_USAGE_ALERTS.rules.find((r) => r.id === 'prompt-size')).toEqual({
       id: 'prompt-size', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'size', windowMinutes: 60, baselineDays: 14, limit: 4, minimum: 400_000, cooldownMinutes: 60, dailyCap: 20,
+    });
+  });
+});
+
+// Part 18: the `new` check — a sudden new model or harness for a scope: a model or harness of the window's calls that no
+// call of the job's repository used in the `baselineDays` before, where that baseline holds `limit` calls at least, and
+// whose calls in the window used `minimum` tokens at least. One alert per model or harness and job.
+describe('the new model or harness check (issue #3023, part 18)', () => {
+  const fresh = (o: Partial<PromptAlertRule> = {}): PromptAlertRule => rule('new', { limit: 20, minimum: 1_000, baselineDays: 14, ...o });
+  const base = 'prompt-new|new|job:j1';
+  const seen = { calls: 40, models: new Set(['m-old']), harnesses: new Set(['claude-code']) };
+
+  it('names the models and harnesses of the window whose baseline it reads', () => {
+    expect(newcomers([call({ model: 'm-a', harness: 'h-a' }), call({ model: 'm-a', harness: 'h-a' }), call({ model: 'm-b' })])).toEqual({ models: ['m-a', 'm-b'], harnesses: ['h-a'] });
+  });
+
+  it('crosses once per model or harness the baseline never used, with its tokens in the window', () => {
+    const calls = [
+      call({ model: 'm-old', harness: 'claude-code', input: 5_000 }),
+      call({ model: 'm-new', harness: 'h-new', input: 600, output: 200, cacheRead: 300 }),
+      call({ model: 'm-new', harness: 'h-new', input: 100 }),
+    ];
+    const common = {
+      rule: 'prompt-new', kind: 'prompt', severity: 'info', check: 'new', windowMinutes: 60, baselineDays: 14, baseline: 40,
+      subject: 'job:j1', jobId: 'j1', repo: 'owner/a', period: '', threshold: 1_000, cap: 1_000, unit: 'tokens', base,
+    };
+    expect(promptCrossings(fresh(), { job, calls, seen })).toEqual({
+      bases: [base],
+      crossings: [
+        { ...common, harness: 'h-new', used: 1_200, key: `${base}|harness:h-new`,
+          text: 'The job ran harness h-new for 1,200 tokens in 60 minutes; the 40 calls of its repository\'s jobs in the 14 days before never used it.' },
+        { ...common, model: 'm-new', used: 1_200, key: `${base}|model:m-new`,
+          text: 'The job ran model m-new for 1,200 tokens in 60 minutes; the 40 calls of its repository\'s jobs in the 14 days before never used it.' },
+      ],
+    });
+  });
+
+  it('does not cross under the minimum, with too few baseline calls, with no baseline, or for a model the baseline used', () => {
+    const calls = [call({ model: 'm-new', harness: 'claude-code', input: 5_000 })];
+    expect(promptCrossings(fresh(), { job, calls, seen }).crossings).toHaveLength(1);
+    expect(promptCrossings(fresh({ minimum: 6_000 }), { job, calls, seen }).crossings).toEqual([]);
+    expect(promptCrossings(fresh({ limit: 41 }), { job, calls, seen }).crossings).toEqual([]);
+    expect(promptCrossings(fresh(), { job, calls }).crossings).toEqual([]);
+    expect(promptCrossings(fresh(), { job, calls, seen: { ...seen, models: new Set(['m-new']) } }).crossings).toEqual([]);
+    expect(promptCrossings(fresh(), { job, calls: [], seen })).toEqual({ bases: [base], crossings: [] });
+  });
+
+  it('says every job when the job has no repository', () => {
+    const [c] = promptCrossings(fresh(), { job: { id: 'j1' }, calls: [call({ model: 'm-new', input: 5_000 })], seen }).crossings;
+    expect(c!.text).toBe('The job ran model m-new for 5,000 tokens in 60 minutes; the 40 calls of every job in the 14 days before never used it.');
+  });
+
+  it('refuses a rule with no baseline days or a limit under 2 calls', () => {
+    expect(usageAlertRulesProblem({ rules: [fresh()] })).toBeUndefined();
+    expect(usageAlertRulesProblem({ rules: [fresh({ baselineDays: undefined })] })).toMatch(/baseline/);
+    expect(usageAlertRulesProblem({ rules: [fresh({ limit: 1 })] })).toMatch(/limit/);
+    expect(usageAlertRulesProblem({ rules: [fresh({ limit: 2.5 })] })).toMatch(/limit/);
+  });
+
+  it('is a default rule that notifies', () => {
+    expect(DEFAULT_USAGE_ALERTS.rules.find((r) => r.id === 'prompt-new')).toEqual({
+      id: 'prompt-new', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'new', windowMinutes: 60, baselineDays: 14, limit: 20, minimum: 10_000, cooldownMinutes: 60, dailyCap: 20,
     });
   });
 });
