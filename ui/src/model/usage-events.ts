@@ -11,7 +11,7 @@ export interface JobUsage { events: UsageEvent[]; metering: Metering; routing: {
 export const HARNESS_NAMES: Record<Harness, string> = { 'claude-code': 'Claude Code', codex: 'Codex', 'cursor-agent': 'Cursor Agent', opencode: 'opencode', omp: 'omp' };
 export const HARNESS_LIST = Object.keys(HARNESS_NAMES) as Harness[];
 /** The harnesses the usage receiver reads (part 4). */
-export const RECEIVER_LIST: ReceiverHarness[] = ['claude-code'];
+export const RECEIVER_LIST: ReceiverHarness[] = ['claude-code', 'codex'];
 
 const SOURCE_NAMES = { log: 'session log', print: 'print-mode answer', otel: 'OpenTelemetry export' } as const;
 

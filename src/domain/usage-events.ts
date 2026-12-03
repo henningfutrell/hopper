@@ -54,11 +54,12 @@ export const harnessOf = (plugin: string): Harness | undefined => HARNESS_ADAPTE
 
 /**
  * The usage receiver (part 4): the harnesses whose OpenTelemetry export the receiver reads, by the executor plugins whose
- * jobs it points at it. Claude Code's interactive executor only: its print mode keeps its answer, so no call counts twice.
+ * jobs it points at it. Claude Code's interactive executor (its print mode keeps its answer, whose ids are per turn, so no
+ * call counts twice), and codex (part 5), whose print answer's events for a turn the receiver kept are passed over.
  */
-export const RECEIVER_HARNESSES = ['claude-code'] as const;
+export const RECEIVER_HARNESSES = ['claude-code', 'codex'] as const;
 export type ReceiverHarness = (typeof RECEIVER_HARNESSES)[number];
-export const RECEIVER_EXECUTORS: Readonly<Record<string, ReceiverHarness>> = { 'herdr-claude': 'claude-code' };
+export const RECEIVER_EXECUTORS: Readonly<Record<string, ReceiverHarness>> = { 'herdr-claude': 'claude-code', codex: 'codex' };
 
 /**
  * The usage event settings (part 3), an admin's: the harnesses whose events are not kept (`off`; the token ledger still counts

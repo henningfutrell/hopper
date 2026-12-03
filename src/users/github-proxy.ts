@@ -4,7 +4,7 @@
 // connection, which the hopper acts with for this user's own jobs, their requests and their git (issue #1380).
 // The shrink guard (issue #1096) of their jobs' pushes: the push's lines from the user's mirror, with their own connection,
 // judged at the percent of their settings, read at each push.
-import { OTEL_LOGS_URL_VARIABLE, otelLogsUrl } from '../domain/otel-usage.ts'; import { usageEventSettingsOf } from '../domain/usage-events.ts'; import { createInfraPlans, type InfraPlans } from '../infra-plans/service.ts';
+import { receiverVars } from '../domain/otel-usage.ts'; import { usageEventSettingsOf } from '../domain/usage-events.ts'; import { createInfraPlans, type InfraPlans } from '../infra-plans/service.ts';
 import { createOutOfBandChanges, type OutOfBandChanges } from '../infra-plans/out-of-band.ts'; import { createTopology, type Topology } from '../infra-plans/topology.ts';
 import type { Clock, ConnectedAccountTokens, JobProxyCredentials, UserStore } from '../domain/ports.ts';
 import { DEFAULT_SHRINK_GUARD, shrinkReason, shrunkFiles } from '../domain/shrink-guard.ts';
@@ -248,8 +248,8 @@ export function createUserGitHubProxy(o: UserGitHubProxyOptions): { githubProxy:
         // the vault gives nothing to any other machine (issue #652). It asks with this job's proxy token.
         // git's way to GitHub, through the hopper (issue #652): the job holds no GitHub token.
         vars: {
-          [PROXY_URL_VARIABLE]: url, ...(machine.client?.vault && machine.template ? { [SECRET_HELPER_VARIABLE]: machine.client.vault } : {}), ...egressVars(egress), ...envScopeVars(egress), ...(usageEventSettingsOf(o.store.settings.getUsageEvents()).receiver.includes('claude-code') ? { [OTEL_LOGS_URL_VARIABLE]: otelLogsUrl(url) } : {}),
-          // The usage receiver's URL (issue #3019 part 4), on for Claude Code, read at each start: herdr-claude's Claude exports to it.
+          [PROXY_URL_VARIABLE]: url, ...(machine.client?.vault && machine.template ? { [SECRET_HELPER_VARIABLE]: machine.client.vault } : {}), ...egressVars(egress), ...envScopeVars(egress), ...receiverVars(url, usageEventSettingsOf(o.store.settings.getUsageEvents()).receiver),
+          // The usage receiver's URL (issue #3019 part 4) and the harnesses it reads (part 5), read at each start: a job's harness exports to it when it is named.
           // A GitLab job's git (issue #1448 part 3): to its user's GitLab, through the hopper too; the job holds no GitLab token.
           ...jobGitConfig(url, o.accounts.endpoints('github').url, gitlabOf(job), o.traceparent?.(job.id)), // the job's trace parent too (issue #1486 part 6)
         },

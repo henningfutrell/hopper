@@ -161,10 +161,11 @@ describe('the usage events', () => {
     expect((await a.ui('/ui/api/usage/event-settings', { retentionDays: 0 }, { token })).status).toBe(400);
     expect((await a.ui('/ui/api/usage/event-settings', { off: ['colour'] }, { token })).status).toBe(400);
     expect((await a.ui('/ui/api/usage/event-settings', {}, { token })).status).toBe(400);
-    // The receiver (part 4): on for Claude Code, kept, and a harness it does not read refused.
+    // The receiver (part 4): on for Claude Code, kept, and a harness it does not read refused; codex it reads (part 5).
     expect((await a.ui<Settings>('/ui/api/usage/event-settings', { receiver: ['claude-code'] }, { token })).body).toEqual({ off: [], retentionDays: 30, receiver: ['claude-code'], pruned: 0 });
     expect((await a.api<Settings>('GET', '/api/usage/event-settings')).body).toEqual({ off: [], retentionDays: 30, receiver: ['claude-code'] });
-    expect((await a.ui('/ui/api/usage/event-settings', { receiver: ['codex'] }, { token })).status).toBe(400);
+    expect((await a.ui('/ui/api/usage/event-settings', { receiver: ['opencode'] }, { token })).status).toBe(400);
+    expect((await a.ui<Settings>('/ui/api/usage/event-settings', { receiver: ['codex', 'claude-code'] }, { token })).body).toMatchObject({ receiver: ['claude-code', 'codex'] });
   });
 
   it('shows a job of an executor no adapter reads as unmetered, not as zero', async () => {

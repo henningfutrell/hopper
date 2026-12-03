@@ -38,6 +38,8 @@ appendFileSync(log, JSON.stringify({
   env: { TMPDIR: process.env.TMPDIR, HOPPER_JOB_ID: process.env.HOPPER_JOB_ID, CHECKPOINT_DISABLE: process.env.CHECKPOINT_DISABLE, GRADLE_OPTS: process.env.GRADLE_OPTS, MAVEN_OPTS: process.env.MAVEN_OPTS, NODE_OPTIONS: process.env.NODE_OPTIONS, HOPPER_REPO: process.env.HOPPER_REPO, HOPPER_URL: process.env.HOPPER_URL },
   // Where it runs (issue #1295): in the job's sandbox, with podman a client of the job's socket.
   sandbox: { sandboxed: process.env.HOPPER_SANDBOXED, containerHost: process.env.CONTAINER_HOST, pid: process.pid },
+  // The usage receiver's header (issue #3019 part 5), when the turn exports.
+  otelHeaders: process.env.OTEL_EXPORTER_OTLP_LOGS_HEADERS,
 }) + '\n');
 const kind = process.env.FAKE_AGENT_KIND;
 const mode = process.env.FAKE_AGENT_MODE ?? 'ok';

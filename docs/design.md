@@ -22226,8 +22226,33 @@ what each harness already writes, never from a gateway that calls models for it.
     counts them. The token ledger is not touched by the receiver: the log stays its rollup, and the events still sum to it.
   - **Metering** says `sources: ['log', 'otel']` for a herdr-claude job while the receiver is on. Usage alerts read the events,
     so they see a call within seconds.
-- **Left for the next parts.** Codex's export (`codex.api_request`, `codex.sse_event`, from its `[otel]` config through `-c`,
-  which needs its headers from a helper too), which also gives the model codex served; opencode's served model; the
+- **Codex through the receiver** (part 5, `src/executors/print-receiver.ts`). `receiver` takes `codex` too, for `codex` jobs.
+  - **Which harness exports.** A job's start gives it `HOPPER_OTEL_HARNESSES` beside the URL, the harnesses the receiver reads
+    now, comma-separated, and both only while it reads one. An executor exports only when its own harness is named: herdr-claude
+    for `claude-code`, the codex executor for `codex`. So a harness an admin left off sends nothing.
+  - **How a codex turn exports.** Each turn adds `-c` overrides to codex's own arguments, which rank over the machine's
+    `config.toml`: `otel.exporter` OTLP over HTTP with JSON to the URL, `otel.log_user_prompt=false`,
+    `otel.log_agent_responses=false`, and metrics and traces off (`"none"`). Codex reads no headers helper, but its exporter
+    reads `OTEL_EXPORTER_OTLP_LOGS_HEADERS`. So the turn starts codex through a short shell launcher that reads the token file
+    (`HOPPER_TOKEN_FILE`) into that variable and then runs codex: the token is in no argument, no variable the hopper keeps,
+    and no saga data. Codex 0.173 sends its export as it exits, before the hopper reads the turn's answer.
+  - **What it reads** (codex-cli 0.173 `exec`, `service.name` `codex_exec`). Each `codex.sse_event` of kind
+    `response.completed` with token counts is one call: `input_token_count` less `cached_token_count`, `output_token_count`,
+    the cache read and write, `reasoning_token_count`, the time, the `model` and `conversation.id`, which is the thread
+    `codex exec --json` names, so the job's session. Each `codex.tool_decision` after it in the same export is one of its tool
+    calls. A `codex.api_request` its provider answered with no 2xx is a failed call with no tokens, its `attempt` its retries.
+    Codex sends some counts as strings of digits, which the reader takes. It reads no text: `prompt`, `error.message` and
+    `user.email` are passed over.
+  - **The id.** Codex gives no request id. A call's id is its conversation, its time (to the millisecond) and its place among
+    the calls of that time in the export (`<thread>@<time>:r0`, `:e0` for a failed one). The exporter sends a lost batch again
+    as it was, so the same call gets the same id and is kept once.
+  - **Once, with the print answer.** The answer's events are per turn, with other ids. So a codex turn whose calls the receiver
+    kept adds no events from its answer (`keepTokenUse`: an `otel` event of the session at or after the turn's start). A turn the
+    receiver kept nothing of, because the export did not arrive, keeps its answer's events as before. The token ledger stays the
+    answer's rollup either way, and the calls of a turn sum to its `turn.completed` use (checked with the real CLI against the
+    fake model server).
+  - **Metering** says `sources: ['print', 'otel']` for a codex job while the receiver is on for codex.
+- **Left for the next parts.** opencode's served model; the
   cursor-agent adapter (its print answer has no use); adapters as a plugin role; a `user` filter across users for an instance
   admin; prompt text export, off unless an admin turns it on, only for the alert checks and never stored; the optional
   pass-through proxy, off by default.

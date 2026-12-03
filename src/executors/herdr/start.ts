@@ -26,7 +26,7 @@ import { jobScratchOf, worktreesOf } from '../../domain/job-layout.ts';
 import { awaitOnScreen, shows } from './pane-wait.ts';
 import { seedClaudeConfig, settleStartup } from './startup.ts';
 import { shellQuote } from '../ssh.ts'; import { traceJobStep } from '../../telemetry/job-steps.ts';
-import { ENV_SCOPE_VARIABLE, withEnvKeep } from '../../sandbox/env-scope.ts'; import { EGRESS_ROUTE_VARIABLE } from '../../sandbox/egress-script.ts'; import { OTEL_LOGS_URL_VARIABLE } from '../../domain/otel-usage.ts'; import { withUsageReceiver } from './usage-receiver.ts';
+import { ENV_SCOPE_VARIABLE, withEnvKeep } from '../../sandbox/env-scope.ts'; import { EGRESS_ROUTE_VARIABLE } from '../../sandbox/egress-script.ts'; import { OTEL_HARNESSES_VARIABLE, OTEL_LOGS_URL_VARIABLE } from '../../domain/otel-usage.ts'; import { withUsageReceiver } from './usage-receiver.ts';
 
 export const WORKSPACE_LABEL = 'hopper';
 const START_TIMEOUT_MS = 60000;
@@ -486,7 +486,7 @@ export async function startInPane(d: StartDeps, ctx: ExecutionContext, p: Claude
     const refused = h.opened(s);
     if (refused) return refused;
     if (ctx.signal.aborted) return { interrupt: abortReason(ctx.signal) };
-    const failed = await startClaude(d, ctx, s, p, h.resume, h.restore, env[OTEL_LOGS_URL_VARIABLE]);
+    const failed = await startClaude(d, ctx, s, p, h.resume, h.restore, env[OTEL_HARNESSES_VARIABLE]?.split(',').includes('claude-code') ? env[OTEL_LOGS_URL_VARIABLE] : undefined);
     if (!failed) return ctx.signal.aborted ? { interrupt: abortReason(ctx.signal) } : s;
     await h.close(s);
     if (!('startTimedOut' in failed)) return failed;
