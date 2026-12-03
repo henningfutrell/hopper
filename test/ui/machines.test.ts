@@ -3,7 +3,7 @@
 // POST /ui/api/machines and an Edit form to POST /ui/api/plugins, and why it may not yet.
 import { describe, expect, it } from 'vitest';
 import type { MachinesConfig } from '../../src/domain/types.ts';
-import { addBody, addProblem, authorizedKeysLine, joinLine, hostKeyCheck, loopbackOnly, podRunnerCommands, clientReleaseText, clientUpdateLine, diskText, reservedText, defaultsBody, DETAILS, editBody, editDraft, editProblem, hasThisMachine, isThisMachineTarget, kindOf, mayAddThisMachine, localBody, newDraft, newThisDraft, thisBody, thisProblem, type MachineDraft } from '../../ui/src/model/machines.ts';
+import { actingPersonText, addBody, addProblem, authorizedKeysLine, joinLine, hostKeyCheck, loopbackOnly, podRunnerCommands, clientReleaseText, clientUpdateLine, diskText, reservedText, defaultsBody, DETAILS, editBody, editDraft, editProblem, hasThisMachine, isThisMachineTarget, kindOf, mayAddThisMachine, localBody, newDraft, newThisDraft, thisBody, thisProblem, type MachineDraft } from '../../ui/src/model/machines.ts';
 
 const CONFIG: MachinesConfig = {
   version: 'v1',
@@ -190,6 +190,20 @@ describe('machine defaults', () => {
     expect(defaultsBody({ lanes: '2', executors: ['test'] }, 'v1')).toEqual({ lanes: 2, executors: ['test'], version: 'v1' });
     expect(defaultsBody({ lanes: '0', executors: ['test'] }, 'v1')).toBeNull();
     expect(defaultsBody({ lanes: 'x', executors: [] }, 'v1')).toBeNull();
+  });
+});
+
+describe('actingPersonText (issue #3149 part 4)', () => {
+  it('says what the machine does with who acts, and its allow rules; nothing before its client says', () => {
+    expect(actingPersonText({ release: 'r', current: true, actingPerson: { mode: 'off', rules: 0 } }))
+      .toBe('off: the machine does not check who acts (HOPPER_CLIENT_ACTING_PERSON on the machine)');
+    expect(actingPersonText({ release: 'r', current: true, actingPerson: { mode: 'log', rules: 0 } }))
+      .toBe('log: the machine checks and logs who acts, and refuses no call; it allows every person the hopper signs for');
+    expect(actingPersonText({ release: 'r', current: true, actingPerson: { mode: 'required', rules: 1 } }))
+      .toBe('required: the machine refuses a call with no valid acting person, or one its allow rules do not allow; 1 allow rule');
+    expect(actingPersonText({ release: 'r', current: true, actingPerson: { mode: 'required', rules: 3 } })).toMatch(/; 3 allow rules$/);
+    expect(actingPersonText({ release: 'r', current: true })).toBeNull();
+    expect(actingPersonText(undefined)).toBeNull();
   });
 });
 

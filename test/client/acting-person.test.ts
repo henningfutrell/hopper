@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { generateKeyPairSync } from 'node:crypto';
 import { SignJWT } from 'jose';
 import { ACTING_PERSON_KEY, actingOnMachine, createActingPersonSigner, machineActor } from '../../src/auth/acting-person.ts';
-import { ACTOR_GROUPS_MAX_CHARS, actingPersonAudience, allowed, checkActingPersonToken, createActingPersonGate, modeOf, parseAllowRules, type PublicJwk } from '../../src/client/acting-person.ts';
+import { ACTOR_GROUPS_MAX_CHARS, actingPersonAudience, actingPersonSettingOf, allowed, checkActingPersonToken, createActingPersonGate, modeOf, parseAllowRules, type PublicJwk } from '../../src/client/acting-person.ts';
 import { createKeyOf } from '../../src/client/once.ts';
 
 const KEY = 'k'.repeat(43);
@@ -243,5 +243,21 @@ describe('a create sent again with a new token', () => {
     const call = { args: ['tab', 'create', '--workspace', 'w', '--label', 'jh-a'], timeoutMs: 1000 };
     expect(createKeyOf('/herdr', JSON.stringify({ ...call, actingPerson: 'a.b.c' }))).toBe(createKeyOf('/herdr', JSON.stringify({ ...call, actingPerson: 'd.e.f' })));
     expect(createKeyOf('/herdr', JSON.stringify({ ...call, actingPerson: 'a.b.c' }))).toBe(createKeyOf('/herdr', JSON.stringify(call)));
+  });
+});
+
+describe('the acting person setting a client says (issue #3149 part 4)', () => {
+  it('takes a known mode and a count of allow rules; anything else is no setting', () => {
+    expect(actingPersonSettingOf({ mode: 'required', rules: 2 })).toEqual({ mode: 'required', rules: 2 });
+    expect(actingPersonSettingOf({ mode: 'off', rules: 0 })).toEqual({ mode: 'off', rules: 0 });
+    // A client older than this says none.
+    expect(actingPersonSettingOf(undefined)).toBeUndefined();
+    expect(actingPersonSettingOf({ mode: 'strict', rules: 1 })).toBeUndefined();
+    expect(actingPersonSettingOf({ mode: 'log', rules: -1 })).toBeUndefined();
+    expect(actingPersonSettingOf({ mode: 'log', rules: 1.5 })).toBeUndefined();
+    expect(actingPersonSettingOf({ mode: 'log', rules: 100_000 })).toBeUndefined();
+    expect(actingPersonSettingOf({ mode: 'log' })).toBeUndefined();
+    // Only the two fields: nothing else the client said is kept.
+    expect(actingPersonSettingOf({ mode: 'log', rules: 1, allow: ['email:ada@corp.example'] })).toEqual({ mode: 'log', rules: 1 });
   });
 });

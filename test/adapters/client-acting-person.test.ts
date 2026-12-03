@@ -15,7 +15,7 @@ import { actingOnMachine, createActingPersonSigner, type ActingPersonSigner } fr
 import { createActingPersonGate, parseAllowRules, readHopperKeys, type ActingPersonMode } from '../../src/client/acting-person.ts';
 import { startClient, type Client } from '../../src/client/server.ts';
 import { mintToken } from '../../src/client/signature.ts';
-import { clientHerdr, clientTurn, type ClientTransport } from '../../src/executors/client.ts';
+import { clientHerdr, clientRunningRelease, clientTurn, type ClientTransport } from '../../src/executors/client.ts';
 import { actingPersonKeyRoutes } from '../../src/http/acting-person-keys.ts';
 import { testInstallDir } from '../support/client.ts';
 import { waitFor } from '../support/wait.ts';
@@ -57,6 +57,7 @@ async function rig(o: { mode: Exclude<ActingPersonMode, 'off'>; allow?: string; 
   const client: Client = startClient({
     token: () => TOKEN, herdrBin: HERDR, session: 'hopper', installDir: testInstallDir(), backoffMs: [20], dial, log: (l) => lines.push(l),
     actingPerson: createActingPersonGate({ mode: o.mode, allow: parseAllowRules(o.allow), machineKey: MACHINE_KEY, readKeys: readHopperKeys(url), log: (l) => lines.push(l) }),
+    actingPersonSetting: { mode: o.mode, rules: parseAllowRules(o.allow).length },
   });
   await waitFor(() => link, { timeoutMs: 5000, what: 'the client to dial in' });
   const transport: ClientTransport = {
@@ -125,6 +126,12 @@ describe('the acting person on a client target', () => {
     r = await rig({ mode: 'log', signer: false });
     expect((await clientHerdr(r.transport, ['pane', 'list'], 5000)).code).toBe(0);
     expect(r.lines).toContain('hopper-client: would refuse /herdr: no acting person token: this machine asks for one (HOPPER_CLIENT_ACTING_PERSON=log)');
+  });
+
+  it('the client says its acting person mode and how many allow rules it has, and the hopper reads them (issue #3149 part 4)', async () => {
+
+    r = await rig({ mode: 'required', allow: 'realm:corp-okta, group:ops' });
+    expect((await clientRunningRelease(r.transport, [])).actingPerson).toEqual({ mode: 'required', rules: 2 });
   });
 
   it('the JWK set holds only public halves', async () => {
