@@ -22089,6 +22089,39 @@ what each harness already writes, never from a gateway that calls models for it.
   receiver port and bind address, retention, sampling, redaction; a receiver secret in the vault); the events table on the job
   page; prompt text export, off unless an admin turns it on, and never stored; the optional pass-through proxy, off by default.
 
+## Value metrics (issue #3021 part 4, 2026-12-03)
+
+A subscription account's list-price equivalent says what its work would cost on the API, but not whether the seat is
+worth its fee. Part 4 holds each account's and each billing mode's spend against its seat fee, its seats and the pull
+requests merged.
+
+- **Value metrics** (`src/domain/usage-value.ts`, pure; `GET /api/usage/value?months=N`, default 3, at most 12, the
+  last N UTC calendar months with this one so far). A ledger row counts in the month of its session's last counted
+  message; a merged pull request (`job.pull_request_merged`, its first merge) in the month of its merge, as the ledger's
+  `perMerged` counts it.
+  - `accounts`: each account and month — `mode`, `equivalentUsd`, `billedUsd` (0 on a subscription), `costKnown`,
+    `unpricedTokens`, `tokens`, `jobs`; with a configured seat fee, `seatFeeUsd` and `seatValue` (the equivalent over the
+    fee); `mergedPullRequests` (merged that month, whose jobs spent on the account at any time) and
+    `perMergedPullRequest` (`equivalentUsd`, `billedUsd`: the month's spend over them). Work with no account is `(none)`.
+  - `modes`: each billing mode and month, summed — the same fields, `seats` (its accounts that spent; `(none)` is no
+    seat), `perSeatUsd` (the seats' equivalent over them), and `seatFeesUsd` and `seatValue` of the seats with a fee.
+- **Usage** shows it under reconciliation: one line per mode of the newest month, and a table per account and month.
+  A subscription's cells say its seat fee and its equivalent; only a usage-based or API key account's say billed.
+- **CLI.** `hopper usage value [--months <n>]`.
+
+Decisions: value metrics are a read, as reconciliation is. A pull request counts on each account and mode its jobs spent
+on, so the accounts of one month can count one pull request more than once; the mode line counts it once per mode. The
+month's spend is divided by the month's merges, as the ledger's `perMerged` divides, not by the spend of the merged pull
+requests' own jobs (Financials' unit cost does that).
+
+Left for later parts: reasoning tokens and fast, flex, batch and region multipliers (per-call records, #3019); the
+retention of attribution detail; per-call pricing of usage events with the user's price book; a routing policy rule that
+sets a project or tags.
+
+Verification: `test/domain/usage-value.test.ts`, `test/integration/usage-value.test.ts` (the real daemon),
+`test/ui/usage-value-model.test.ts`, `test/ui/usage-pricing-view.test.ts` (the table in the whole app),
+`test/cli/usage-attribution.test.ts`.
+
 ## Reconciliation, and prices and billing in Settings (issue #3021 part 3, 2026-12-03)
 
 Parts 1 and 2 kept the price book, the billing modes and the usage projects only as API and CLI settings, and nothing

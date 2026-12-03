@@ -14,6 +14,12 @@ const RECON = {
   rows: [{ account: 'ent@example.com', date: '2026-12-01', ledgerUsd: 4, reportUsd: 3.5, differenceUsd: 0.5, ledgerTokens: 1_000_000, reportTokens: 1_000_000, costKnown: true, unpricedTokens: 0 }],
   total: { ledgerUsd: 4, reportUsd: 3.5, differenceUsd: 0.5 },
 };
+const SPEND = { costKnown: true, unpricedTokens: 0, tokens: 1_000_000, jobs: 1 };
+const VALUE = {
+  months: ['2026-11', '2026-12'],
+  accounts: [{ account: 'max@example.com', month: '2026-12', mode: 'subscription', equivalentUsd: 8, billedUsd: 0, ...SPEND, seatFeeUsd: 200, seatValue: 0.04, mergedPullRequests: 2, perMergedPullRequest: { equivalentUsd: 4, billedUsd: 0 } }],
+  modes: [{ mode: 'subscription', month: '2026-12', equivalentUsd: 8, billedUsd: 0, ...SPEND, seats: 1, perSeatUsd: 8, seatFeesUsd: 200, seatValue: 0.04, mergedPullRequests: 2, perMergedPullRequest: { equivalentUsd: 4, billedUsd: 0 } }],
+};
 let calls: { method: string; path: string; body?: unknown }[] = [];
 
 function fakeDaemon() {
@@ -25,7 +31,7 @@ function fakeDaemon() {
     '/api/questions': () => ({ questions: [] }), '/api/sources': () => ({ sources: [] }), '/api/accounts': () => ({ accounts: [] }),
     '/api/usage': () => ({ readings: [], sources: [{ name: 'claude-analytics', informational: true, refreshedAt: new Date().toISOString() }], limits: { soft: 0.7, hard: 0.95, softLanes: 1, defaults: { soft: 0.7, hard: 0.95, softLanes: 1 }, set: false }, machines: [] }),
     '/api/claude-analytics-key': () => ({ set: true, last4: 'abcd' }), '/api/usage/daily': () => ({ days: 30, from: '2026-11-02', to: '2026-12-01', daily: [] }),
-    '/api/usage/pricing': () => pricing, '/api/usage/attribution': () => ATTRIBUTION, '/api/usage/reconciliation': () => RECON,
+    '/api/usage/pricing': () => pricing, '/api/usage/attribution': () => ATTRIBUTION, '/api/usage/reconciliation': () => RECON, '/api/usage/value': () => VALUE,
   };
   const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
   return vi.fn(async (input: string, init: RequestInit = {}) => {
@@ -121,5 +127,14 @@ describe('Reconciliation on Usage (issue #3021 part 3)', () => {
     await boot('#usage', '[data-slot="usage-reconciliation-row"]');
     expect(slot('usage-reconciliation-line')?.textContent).toBe('Ledger $4.00, daily report $3.50: the ledger is $0.50 above the report from 2026-11-02 to 2026-12-01.');
     expect(slot('usage-reconciliation-row')?.textContent).toBe('2026-12-01ent@example.com$4.00$3.50$0.50');
+  });
+});
+
+describe('Value metrics on Usage (issue #3021 part 4)', () => {
+  it('shows each mode of the newest month and each account with its seat value', async () => {
+    await boot('#usage', '[data-slot="usage-value-row"]');
+    expect(slot('usage-value-mode')?.textContent).toBe('2026-12 · Subscription: $8.00 list-price equivalent, not billed per token · 1 seat, $8.00 equivalent per seat · seat value 0.04× of $200.00 in seat fees · $4.00 equivalent per merged pull request (2).');
+    expect(slot('usage-value-row')?.textContent).toBe('2026-12max@example.comsubscription$8.00seat $200.000.04×$4.00 equivalent · 2 merged');
+    expect(slot('usage-value')?.textContent).not.toMatch(/billed per merged|\$8\.00 billed/);
   });
 });
