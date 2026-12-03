@@ -22532,6 +22532,24 @@ events issue) is on: there the hopper holds the request, as Switchyard's host do
 - **Recorded.** The decision keeps the caps that held at intake (`spend`), each a `why` line; the job page's `Policy caps`
   line names them. A dry run shows them.
 
+### The job layer through the API, and the service tier (part 6 of the issue)
+
+- **The job layer through the API.** A direct job (`POST /ui/api/direct-jobs`, `hopper job submit --routing-policy <json>`)
+  takes its own rule, `routingPolicy: { guard?, prefer? }` (`JobPolicy`, `JOB_POLICY` in `src/domain/routing-policy.ts`).
+  The direct job keeps it, and its item carries it (`SourceItem.routingPolicy`) to the policy at intake (`policyFor`,
+  `work.job`). Its guardrails narrow last, as every lower layer's: they only narrow what the org, project and user layers
+  allow, so an agent or an API token that submits a job can only narrow. They take no day or month cap: a spend cap counts
+  a user's or a project's jobs, not one job's (400). Its preferences are set last, so they win over every other layer, the
+  job's labels too. The decision names the rule `job/api` (`JOB_API_RULE`), as a guardrail, a preference or both. With no
+  saved rule, a job rule alone fires the policy.
+- **The service tier on usage events.** A usage event keeps `serviceTier`, the provider's service tier that served the call
+  (`standard`, `priority`, `batch`), where the harness reports it: Claude Code's session log (`usage.service_tier` of each
+  assistant message) and its print-mode answer (the answer's `usage.service_tier`, on each call of the turn). An identifier
+  only, as every name in an event. Tenant migration 114 adds the column `service_tier`; the build before writes its columns
+  by name and never reads it. codex, opencode and omp report none yet.
+- **Not in this part.** The rogue-prompt guardrail waits for the rogue-prompt rules of the usage alerts (issue #3023). The
+  retention of usage detail as a guardrail is a later part.
+
 ## Stack resources (issue #947, 2026-10-12)
 
 Owner request: the hopper showed resource use per machine (issue #560), but nothing of its own database or the other

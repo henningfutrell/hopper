@@ -22,3 +22,11 @@ describe('hopper job submit --push-requirements (issue #2555 part 3)', () => {
     expect(() => directCall('submit', ['--title', 'T', '--brief', 'B', '--push-requirements', join(dir, 'none.yaml')])).toThrow(/none\.yaml/);
   });
 });
+
+describe('hopper job submit --routing-policy (issue #3020 part 6)', () => {
+  it('sends the job\'s own routing policy rule, and refuses text that is not JSON', async () => {
+    const call = directCall('submit', ['--title', 'T', '--brief', 'B', '--routing-policy', '{"guard":{"models":["sonnet"]}}'])!;
+    expect(await call.body!(async () => undefined)).toMatchObject({ routingPolicy: { guard: { models: ['sonnet'] } } });
+    expect(() => directCall('submit', ['--title', 'T', '--brief', 'B', '--routing-policy', '{guard'])).toThrow(/--routing-policy: not JSON/);
+  });
+});

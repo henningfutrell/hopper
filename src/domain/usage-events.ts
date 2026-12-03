@@ -16,10 +16,11 @@ export type UsageSource = (typeof USAGE_SOURCES)[number];
 /**
  * One model call, as its harness's adapter read it. `id`: stable — the harness's own request id where it gives one —, so an
  * event read again is kept once. `model`: the model that served it; `requestedModel`: the one the job asked for. Tool calls:
- * the tool uses the call asked for. `provider`: the call's own, when its harness names one per call. `costUsd`: estimated at list price, unrounded; absent when the model has no known price.
+ * the tool uses the call asked for. `provider`: the call's own, when its harness names one per call. `serviceTier`: the
+ * provider's service tier that served it (`standard`, `priority`, `batch`), where the harness reports it (issue #3020 part 6). `costUsd`: estimated at list price, unrounded; absent when the model has no known price.
  */
 export interface UsageCall extends TokenCounts {
-  id: string; at?: string; model: string; provider?: string; turn?: string; reasoning?: number; durationMs?: number; status?: 'ok' | 'error'; retries?: number; toolCalls?: number;
+  id: string; at?: string; model: string; provider?: string; turn?: string; reasoning?: number; durationMs?: number; status?: 'ok' | 'error'; retries?: number; toolCalls?: number; serviceTier?: string;
 }
 
 /** A usage event as kept: the call, its job and session, the harness and adapter that read it, and where it ran. */
@@ -97,12 +98,13 @@ export function usageEvent(call: UsageCall, at: Omit<UsageEvent, Exclude<keyof U
   const id = ident(call.id), model = ident(call.model);
   if (!id || !model) return undefined;
   const cost = estimatedCostUsd(model, call);
-  const time = isoTime(call.at), turn = ident(call.turn), requested = ident(at.requestedModel), account = ident(at.account);
+  const time = isoTime(call.at), turn = ident(call.turn), tier = ident(call.serviceTier), requested = ident(at.requestedModel), account = ident(at.account);
   return {
     id, model, input: call.input, output: call.output, cacheRead: call.cacheRead, cacheWrite: call.cacheWrite,
     ...(call.cacheWrite1h ? { cacheWrite1h: call.cacheWrite1h } : {}), ...(call.reasoning ? { reasoning: call.reasoning } : {}),
     ...(time ? { at: time } : {}), ...(turn ? { turn } : {}), ...(call.durationMs !== undefined ? { durationMs: call.durationMs } : {}),
     ...(call.status ? { status: call.status } : {}), ...(call.retries ? { retries: call.retries } : {}), ...(call.toolCalls ? { toolCalls: call.toolCalls } : {}),
+    ...(tier ? { serviceTier: tier } : {}),
     jobId: at.jobId, session: at.session, harness: at.harness, source: at.source, readAt: at.readAt,
     ...(ident(call.provider) ?? at.provider ? { provider: ident(call.provider) ?? at.provider } : {}), ...(requested ? { requestedModel: requested } : {}),
     ...(ident(at.effort) ? { effort: at.effort } : {}), ...(ident(at.speed) ? { speed: at.speed } : {}),

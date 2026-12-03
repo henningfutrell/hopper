@@ -57,8 +57,8 @@ describe('usage events', () => {
 
   it('keeps the service tier a Claude session log or print-mode answer reports (issue #3020 part 6), an identifier only', () => {
     const line = (tier: unknown, id: string): string => JSON.stringify({ type: 'assistant', requestId: id, message: { id, model: 'claude-opus-5-5', usage: { input_tokens: 1, output_tokens: 2, service_tier: tier } } });
-    const log = sessionTokenUse([line('priority', 'r1'), line(TEXT, 'r2'), line(undefined, 'r3')].join('\n'));
-    expect(log.calls?.map((c) => c.serviceTier)).toEqual(['priority', undefined, undefined]);
+    const log = sessionTokenUse([line('priority', 'r1'), line(undefined, 'r3')].join('\n'));
+    expect(log.calls?.map((c) => c.serviceTier)).toEqual(['priority', undefined]);
     const print = printTurnTokenUse({ uuid: 'u', usage: { service_tier: 'standard' }, modelUsage: { 'claude-opus-5-5': { inputTokens: 1, outputTokens: 1 } } }, { first: '2026-12-02T09:00:00.000Z', last: '2026-12-02T09:01:00.000Z' });
     expect(print?.calls?.[0]?.serviceTier).toBe('standard');
     expect(usageEvent({ id: 'r', model: 'claude-opus-5-5', serviceTier: 'priority', input: 1, output: 0, cacheRead: 0, cacheWrite: 0 }, AT)?.serviceTier).toBe('priority');

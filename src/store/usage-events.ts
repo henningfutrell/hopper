@@ -15,13 +15,16 @@ export const USAGE_EVENT_TABLE = `
   );
   CREATE INDEX usage_events_at ON usage_events (COALESCE(at, read_at), id)`;
 
+/** Tenant migration 114 (issue #3020 part 6): the service tier of each call, where its harness reports it. A column only: the build before writes its columns by name, and never reads it. */
+export const USAGE_EVENT_SERVICE_TIER = 'ALTER TABLE usage_events ADD COLUMN service_tier TEXT';
+
 /** Every column, in the order `add` writes them. */
 export const USAGE_EVENT_COLUMNS = ['job_id', 'session', 'id', 'at', 'read_at', 'harness', 'source', 'provider', 'requested_model', 'model', 'effort', 'speed', 'turn', 'machine_id', 'account',
-  'input', 'output', 'cache_read', 'cache_write', 'cache_write_1h', 'reasoning', 'duration_ms', 'status', 'retries', 'tool_calls', 'cost_usd'] as const;
+  'input', 'output', 'cache_read', 'cache_write', 'cache_write_1h', 'reasoning', 'duration_ms', 'status', 'retries', 'tool_calls', 'cost_usd', 'service_tier'] as const;
 
 const values = (e: UsageEvent): Param[] => [e.jobId, e.session, e.id, e.at ?? null, e.readAt, e.harness, e.source, e.provider ?? null, e.requestedModel ?? null, e.model,
   e.effort ?? null, e.speed ?? null, e.turn ?? null, e.machineId ?? null, e.account ?? null, e.input, e.output, e.cacheRead, e.cacheWrite, e.cacheWrite1h ?? 0, e.reasoning ?? 0,
-  e.durationMs ?? null, e.status ?? null, e.retries ?? 0, e.toolCalls ?? 0, e.costUsd ?? null];
+  e.durationMs ?? null, e.status ?? null, e.retries ?? 0, e.toolCalls ?? 0, e.costUsd ?? null, e.serviceTier ?? null];
 
 const opt = (k: string, v: unknown): Record<string, string> => (v !== null && v !== undefined ? { [k]: String(v) } : {});
 const pos = (k: string, v: unknown): Record<string, number> => (Number(v) ? { [k]: Number(v) } : {});
@@ -34,6 +37,7 @@ function eventOf(r: Row): UsageEvent {
     input: Number(r.input), output: Number(r.output), cacheRead: Number(r.cache_read), cacheWrite: Number(r.cache_write), ...pos('cacheWrite1h', r.cache_write_1h),
     ...pos('reasoning', r.reasoning), ...(r.duration_ms !== null ? { durationMs: Number(r.duration_ms) } : {}), ...(r.status !== null ? { status: String(r.status) as 'ok' | 'error' } : {}),
     ...pos('retries', r.retries), ...pos('toolCalls', r.tool_calls), ...(r.cost_usd !== null ? { costUsd: Number(r.cost_usd) } : {}),
+    ...opt('serviceTier', r.service_tier),
   };
 }
 

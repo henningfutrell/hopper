@@ -1,7 +1,7 @@
 // Routing policy (issue #3020, design.md "Routing policy"): layered rules in the database that decide which executor,
 // model, effort and speed a job is started with. Layers, widest first: **org** (the hopper's admins, the instance's
 // record), **project** (an admin's rule for a repository, in the same record), **user** (the user's own record) and
-// **job** (its labels). Two kinds of rule. A **guardrail** denies or caps; the org layer is the ceiling and a lower layer
+// **job** (its labels, and a direct job's own `routingPolicy` through the API, part 6). Two kinds of rule. A **guardrail** denies or caps; the org layer is the ceiling and a lower layer
 // may only narrow it, but an admin's **policy override**, with a reason and an expiry, widens it for one user or one
 // repository. A **preference** picks; the most specific layer wins. In one layer the first matching rule wins. A
 // guardrail that leaves no allowed model refuses the job's start with its reason. The hopper runs local executors and
@@ -63,6 +63,15 @@ export interface PolicyRule {
   guard?: Guardrails; prefer?: Preferences;
 }
 
+/** A job's own guardrails (part 6): no day or month cap, which counts a user's or a project's jobs, not one job's. */
+export type JobGuardrails = Omit<Guardrails, keyof PeriodCaps>;
+
+/**
+ * The job layer through the API (part 6): a direct job's own rule, as its submitter (a person, an agent, an API token) gave
+ * it. Its guardrails only narrow, as every lower layer's; its preferences win over every other layer, the labels' too.
+ */
+export interface JobPolicy { guard?: JobGuardrails; prefer?: Preferences }
+
 /** An admin's widening of the org layer's guardrails for one user or one repository, until it expires. */
 export interface PolicyOverride { name: string; user?: string; repo?: string; widen: Guardrails; reason: string; expires: string; by: string; at: string }
 
@@ -88,14 +97,16 @@ export interface EffectivePolicy {
   fired: FiredRule[]; versions: { org: number; user: number };
 }
 
-/** The work as the policy matches it. */
-export interface PolicyWork { repo?: string; labels: readonly string[] }
+/** The work as the policy matches it; `job`: the job layer's own rule (a direct job's, part 6). */
+export interface PolicyWork { repo?: string; labels: readonly string[]; job?: JobPolicy }
 
 export const HISTORY_KEPT = 50;
 export const EMPTY_POLICY: RoutingPolicyRecord = { version: 0, rules: [], overrides: [], history: [] };
 const EFFORT_LABEL = /^hopper:effort-(low|medium|high|xhigh|max)$/i, SPEED_LABEL = /^hopper:speed-(standard|fast)$/i;
 const lower = (s: string) => s.toLowerCase();
 const who = (layer: PolicyLayer, rule: string) => `${layer}/${rule}`;
+/** The job layer's rule through the API, as a decision names it. */
+export const JOB_API_RULE = 'api';
 
 function matches(r: PolicyRule, w: PolicyWork): boolean {
   if (!r.on) return false;
@@ -110,7 +121,7 @@ export const overrideApplies = (o: PolicyOverride, userId: string, w: PolicyWork
 const EFFORT_RANK = (e: Effort) => EFFORTS.indexOf(e);
 const lowest = (a: number, b: number | undefined) => (b !== undefined && b > 0 && (a === 0 || b < a) ? b : a);
 
-function narrow(g: EffectiveGuard, by: Guardrails, layer: Exclude<PolicyLayer, 'job'>, rule: string, repo: string | undefined): void {
+function narrow(g: EffectiveGuard, by: Guardrails, layer: PolicyLayer, rule: string, repo: string | undefined): void {
   const at = who(layer, rule);
   if (by.executors) { g.executors = g.executors ? g.executors.filter((h) => by.executors!.includes(h)) : [...by.executors]; g.from.executors = at; }
   if (by.models) g.models.push({ layer, rule, allow: [...by.models] });
@@ -123,14 +134,14 @@ function narrow(g: EffectiveGuard, by: Guardrails, layer: Exclude<PolicyLayer, '
   const t = lowest(g.jobTokens, by.jobTokens), c = lowest(g.jobCostUsd, by.jobCostUsd);
   if (t !== g.jobTokens) { g.jobTokens = t; g.from.jobTokens = at; }
   if (c !== g.jobCostUsd) { g.jobCostUsd = c; g.from.jobCostUsd = at; }
-  g.spend.push(...spendCapsOf(by, layer, rule, repo));
+  if (layer !== 'job') g.spend.push(...spendCapsOf(by, layer, rule, repo));
 }
 
 /**
  * The policy that holds for a job of this user on this work, now: each layer's first matching rule with guardrails
  * narrows, from the org layer (widened by the overrides that apply) down; each layer's first matching rule with
  * preferences sets them, the most specific layer last. The job layer is the work's labels (`hopper:effort-<effort>`,
- * `hopper:speed-<speed>`).
+ * `hopper:speed-<speed>`), then its own rule through the API (`work.job`, part 6), which narrows last and picks last.
  */
 export function effectivePolicy(o: { org?: RoutingPolicyRecord; user?: RoutingPolicyRecord; userId: string; work: PolicyWork; now: Date }): EffectivePolicy {
   const org = o.org ?? EMPTY_POLICY, user = o.user ?? EMPTY_POLICY;
@@ -156,6 +167,12 @@ export function effectivePolicy(o: { org?: RoutingPolicyRecord; user?: RoutingPo
     const e = EFFORT_LABEL.exec(l)?.[1], s = SPEED_LABEL.exec(l)?.[1];
     if (e) { prefer.effort = lower(e) as Effort; preferFrom.effort = who('job', lower(l)); fired.push({ layer: 'job', rule: lower(l), kind: 'preference' }); }
     if (s) { prefer.speed = lower(s) as Speed; preferFrom.speed = who('job', lower(l)); fired.push({ layer: 'job', rule: lower(l), kind: 'preference' }); }
+  }
+  const job = o.work.job;
+  if (job?.guard) { narrow(guard, job.guard, 'job', JOB_API_RULE, o.work.repo); fired.push({ layer: 'job', rule: JOB_API_RULE, kind: 'guardrail' }); }
+  if (job?.prefer) {
+    for (const [k, v] of Object.entries(job.prefer) as [keyof Preferences, never][]) { if (v !== undefined) { prefer[k] = v; preferFrom[k] = who('job', JOB_API_RULE); } }
+    fired.push({ layer: 'job', rule: JOB_API_RULE, kind: 'preference' });
   }
   return { guard, prefer, preferFrom, fired, versions: { org: org.version, user: user.version } };
 }
@@ -317,6 +334,9 @@ const unique = (rules: { name: string }[], ctx: z.RefinementCtx) => {
   const seen = new Set<string>();
   for (const r of rules) { if (seen.has(r.name)) ctx.addIssue({ code: 'custom', message: `rule ${r.name} named twice; a job records the rule by name` }); seen.add(r.name); }
 };
+/** A job's own rule through the API (part 6): guardrails with no day or month cap, preferences, or both. */
+export const JOB_POLICY = z.strictObject({ guard: GUARDRAILS.omit({ dayTokens: true, dayCostUsd: true, monthTokens: true, monthCostUsd: true }).optional(), prefer: PREFERENCES.optional() })
+  .refine((r) => r.guard !== undefined || r.prefer !== undefined, 'a job\'s routing policy sets guard, prefer or both');
 /** The rules of the instance's record (org and project layers), as an admin saves them. */
 export const ORG_RULES = z.array(rule).max(200).superRefine(unique).refine((rs) => rs.every((r) => r.layer !== 'user'), 'the hopper\'s rules are of the org or project layer');
 /** The rules of a user's record. */
