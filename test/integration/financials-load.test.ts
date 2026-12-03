@@ -41,6 +41,13 @@ describe('the financials over 90 days (issue #3022 part 14)', () => {
         if (i % 3 === 0) store.events.append({ type: 'job.pull_request_merged', jobId: job.id, data: { pullRequest: `https://github.com/${repo}/pull/${i}`, part: false } });
       }
     });
+    // The seed holds the event loop for seconds; the engine's timers then catch up. Time the read on a daemon at rest: wait
+    // until a health read answers at once, so the bound measures the financials and not the seed's backlog.
+    for (let i = 0; i < 200; i++) {
+      const at = performance.now();
+      await a.api('GET', '/api/health');
+      if (performance.now() - at < 50) break;
+    }
     const to = new Date(now).toISOString().slice(0, 10), from = new Date(now - 89 * DAY).toISOString().slice(0, 10);
     for (const by of ['repo', 'job']) {
       const started = performance.now();
