@@ -2,7 +2,7 @@
 // applied field by field, the Settings form's draft and patch, and the stats of one range as Prometheus text. Pure.
 import { describe, expect, it } from 'vitest';
 import { usageMetricsText } from '../../src/domain/usage-metrics.ts';
-import { DEFAULT_USAGE_PULL_SETTINGS, usagePullSettingsOf, usagePullSettingsPatch } from '../../src/domain/usage-pull-settings.ts';
+import { DEFAULT_USAGE_PULL_SETTINGS, usageOtlpProblem, usagePullSettingsOf, usagePullSettingsPatch } from '../../src/domain/usage-pull-settings.ts';
 import type { UsageStat } from '../../src/domain/usage-stats.ts';
 import { usagePullSettingsDraft, usagePullSettingsPatch as formPatch, usagePullSettingsSummary } from '../../ui/src/model/usage-pull-settings.ts';
 
@@ -46,5 +46,25 @@ describe('the usage metrics (issue #3076 part 2)', () => {
     expect(text).toContain(`hopper_usage_cost_usd{${l},kind="subscription"} 0.25\n`);
     expect(text).not.toContain('hopper_usage_cache_write_ratio{');
     expect(usageMetricsText([], 60)).not.toMatch(/^hopper_usage_calls/m);
+  });
+});
+
+describe('the usage OTLP export settings (issue #3076 part 5)', () => {
+  it('is off by default; a stored URL that is no OTLP base URL reads as none, and on with no URL or no signal reads as off', () => {
+    expect(S.otlp).toEqual({ on: false, url: '', signals: ['metrics', 'logs'], intervalSeconds: 60, batchSize: 1000 });
+    expect(usagePullSettingsOf({ otlp: { on: true, url: ' http://collector:4318/ ', signals: ['logs', 'metrics'], intervalSeconds: 5, batchSize: 0 } }).otlp)
+      .toEqual({ on: true, url: 'http://collector:4318', signals: ['metrics', 'logs'], intervalSeconds: 60, batchSize: 1000 });
+    expect(usagePullSettingsOf({ otlp: { on: true, url: 'http://user:pw@collector:4318' } }).otlp).toMatchObject({ on: false, url: '' });
+    expect(usagePullSettingsOf({ otlp: { on: true, url: 'http://collector:4318', signals: [] } }).otlp).toMatchObject({ on: false, url: 'http://collector:4318' });
+    expect(usagePullSettingsPatch(S, { otlp: { url: 'https://otel.example:4318', intervalSeconds: 300 } }).otlp).toEqual({ ...S.otlp, url: 'https://otel.example:4318', intervalSeconds: 300 });
+  });
+
+  it('says why an export cannot be kept', () => {
+    const o = S.otlp;
+    expect(usageOtlpProblem(o)).toBeUndefined();
+    expect(usageOtlpProblem({ ...o, on: true })).toBe('the usage OTLP export on needs a URL');
+    expect(usageOtlpProblem({ ...o, on: true, url: 'http://c:4318', signals: [] })).toBe('the usage OTLP export on needs a signal: metrics or logs');
+    for (const bad of ['ftp://c', 'http://c:4318?k=v', 'http://u:p@c:4318', 'collector']) expect(usageOtlpProblem({ ...o, url: bad }), bad).toContain('the OTLP URL');
+    expect(usageOtlpProblem({ ...o, on: true, url: 'http://c:4318' })).toBeUndefined();
   });
 });
