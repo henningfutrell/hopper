@@ -10743,3 +10743,42 @@ Version 1 (`docs/schemas/waiting_room.watcher_act_settled.v1.json`). A person an
   "by": "Pat"
 }
 ```
+
+## `waiting_room.watcher_run_started`
+
+Version 1 (`docs/schemas/waiting_room.watcher_run_started.v1.json`). The hopper started a run of the waiting room watcher (issue #3026 part 2): its look-only job (a direct query labelled `hopper:room-watcher`, accepted at once), on the run's job. `trigger` `event` with its `event` type (a new job, a merged pull request, a job that ended, a wait or hot tag, the room's setting, a dependency that ended), or `sweep` (`sweepMinutes` passed). `room`: how many jobs of the room it gardens; `atWork`: how many jobs were at work.
+
+| field | type | required |
+|---|---|---|
+| `trigger` | `event` \| `sweep` | yes |
+| `event` | string | no |
+| `room` | integer | yes |
+| `atWork` | integer | yes |
+
+```json
+{
+  "trigger": "event",
+  "event": "job.pull_request_merged",
+  "room": 4,
+  "atWork": 2
+}
+```
+
+## `waiting_room.watcher_run_ended`
+
+Version 1 (`docs/schemas/waiting_room.watcher_run_ended.v1.json`). A run of the waiting room watcher ended (issue #3026 part 2), on the run's job. `outcome` `recorded` — the acts of its answer's `watcher-acts` block were judged and kept (`acts`, each a `waiting_room.watcher_acted`) —, `unread` — its answer had no such block —, or `failed` with `error` (its job failed, was cancelled or is gone). `dropped`: the block's lines that were no act, or past the most a run sends.
+
+| field | type | required |
+|---|---|---|
+| `outcome` | `recorded` \| `unread` \| `failed` | yes |
+| `acts` | integer | yes |
+| `dropped` | integer | yes |
+| `error` | string | no |
+
+```json
+{
+  "outcome": "recorded",
+  "acts": 3,
+  "dropped": 0
+}
+```

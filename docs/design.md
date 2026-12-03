@@ -52,6 +52,7 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/failures/` | the failure assessor (issue #509, "Failure assessment"): the signature (`signature.ts`, pure), the known causes (`causes.ts`, pure), the judgement of one failed job (`assess.ts`, pure), a timed-out job's rules (`timed-out.ts`, pure), what the assessor reads of a job's chain (`chain.ts`), its pull request lookup and Continue (`timeouts.ts`, issue #630), the machine it ran on and its evidence (`evidence.ts`, pure), the profile (`profile.ts`, pure), the service — assessing on `job.failed`, the pending runs again through the sync loop's Run again, the checks, the prune (`service.ts`) —, the check before any run again that finishes a job whose work is done at its source in its place, and a done-check miss's look again before it is assessed (`done-at-source.ts`, issue #637), the done-check backfill (`backfill.ts`, issue #637), a poison failure, whose assessment throws, handed to a person with the reason (`poison.ts`, issue #1961), a heap abort pattern — the pattern, pure (`heap-pattern.ts`), and what the assessor reads and holds for it, and the heap retry of a failure handed to a person (`heap-holds.ts`) — (issue #2722), the hand-offs to a person (issue #516: when one opens, `handoff.ts`, pure; opening, closing and a person's resolution, `handoffs.ts`; what a pass over many of them finds stale, with a fixed number of reads of the jobs (`pass-reads.ts`, issue #1411); what a job that follows one is told, `brief.ts`, pure — issue #551; the work check, asking the source what an open hand-off's work shows, `work-check.ts`, and its card, `card.ts`, pure — issue #621) and what the Failures view reads, with each action's refusal (`view.ts`), and a stuck cause's bulk action (`stuck.ts`, issue #1010), and the check of each give-back it runs — Retry, Continue, I fixed it, Push it, Tend again — from what the act names, which the sync loop asks at the answer and at the send of its GitHub outbox row (`give-backs.ts`, issue #1238 part 5). Its records, problems and hand-offs through the `FailureRepository`, `ProblemRepository` and `HandoffRepository` ports | engine, http, store, plugins, executors, decider, questions |
 | `src/minor-decisions/` | decider calls through Jev first (issue #550, "Decider calls"): Jev at its seam (`jev.ts`, `jev_pick.py`: one TypeSafe Choice, or several in one call, through `typesafe_sdk`), the service — each point's settings, the pick and whether it is applied, the comparison with what was decided after it, the override, the view (`service.ts`) —, the risk call on a level's answer (`risk.ts`, issue #679), a call's ceiling (`deadline.ts`), what makes a decision consequential and which of it are the guards (`guard.ts`, over the question risk rules), the view from the events (`view.ts`), the user's TypeSafe API key — checked, kept in the vault's system scope, imported once from the variable (`typesafe-key.ts`, issue #657); all but `jev.ts`, `service.ts`, `risk.ts` and `typesafe-key.ts` pure. Its ports (`JevChooser`, `JevFirst`, `QuestionRisk`) are in `src/domain/minor-decisions.ts`; the question pipeline (the risk call, `QuestionRisk`) and the failure assessor (`src/failures/jev.ts`) ask it | engine, http, store, plugins, executors, decider |
 | `src/completion-reviews/` | the model review of a completion review (issue #2846 part 3, "Completion reviews"): the sweep that asks the model the settings name for each kept review with none, under the daily cost cap, and keeps its answer with the review; its model, Claude through the `claude` CLI (`model.ts`, composed by the user runtime alone) | engine, http, executors, decider; plugins but `claude-print.ts` |
+| `src/room-watcher/` | the waiting room watcher's runs (issue #3026 part 2, "The waiting room watcher: its runs"): the service that ends the last run — the acts of its answer judged and kept through the engine's `recordWatcherRun` — and starts the next on an event or the sweep, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); what starts a run, its brief and the acts read back are `src/domain/room-watcher-run.ts` | http, executors, decider, plugins, sources |
 | `src/tldr/` | the TL;DR (issue #569, "TL;DR"): its rules — the text a card's TL;DR is written from, which cards get one, the prompt, the answer made plain text, the agent's summary as the fallback, which stored one a card shows (`text.ts`, pure but for the hash) —, the sweep that writes them (`service.ts`), its model: Claude Haiku through the `claude` CLI and the sweep with it (`haiku.ts`, composed by the user runtime alone) | engine, http, executors, decider; plugins but in `haiku.ts` |
 | `src/reliability/` | lane reliability (issue #535, "High priority everywhere"): runs read from the event log and each lane's figures over a window (`measure.ts`), the lane fault (`fault.ts`, over the failure assessor's known causes), choosing the priority lanes with hysteresis (`rank.ts`); all pure | everything but `domain/` and `failures/causes.ts` |
 | `src/blast-radius/` | blast radius (issue #542, "Blast radius and actor machines"): a discovery's output read into its facts (`read.ts`), each machine's reach and level rated by the rules, what a discovery changed, and why the gate keeps a machine (`rate.ts`); a template's rating from its operation profiles and vault secrets (`template.ts`, issue #584, "A template's blast radius"); all pure | everything but `domain/` and `client/discover.ts` |
@@ -9732,10 +9733,49 @@ order it replaced, a link is taken off, a flag or a hold lifted, and a suggestio
 `POST /ui/api/waiting-room/watcher/settings` (admin), `waiting_room.watcher_changed`. Also `harness` and `model`, what its
 runs use (absent: the routing's choice), and `quietHours`.
 
-**Left for later parts.** The runs themselves: the hopper starts one on an event (a new item in the room, a merged pull
-request, a finished job, a freed lane, a tag change, a dependency that ended) and on the sweep, as a short hopper job through
-the harness, with the room, the running jobs and their areas in its prompt, and records the acts its result names; and the
-UI: the trail on each row of the room and as a room log, Confirm and Undo, and the setting in Settings → Waiting room.
+**Left for later parts.** The UI: the trail on each row of the room and as a room log, Confirm and Undo, and the setting in
+Settings → Waiting room.
+
+## The waiting room watcher: its runs (issue #3026 part 2, 2026-12-02)
+
+Before: the watcher judged the acts a run sent (`POST /ui/api/waiting-room/watcher/runs`), but nothing started a run.
+
+**A watcher run is a short, look-only job the hopper starts itself** (`src/room-watcher/runs.ts`, composed by the user
+runtime; pure: `src/domain/room-watcher-run.ts`). Every 30 s, on the host that holds its sweep lease (`room-watcher`), the
+service:
+
+1. **Ends the last run** when its job ended or is gone: the acts of its answer are judged and kept as any run's
+   (`recordWatcherRun`, `by: waiting room watcher`, the run's trigger), in the transaction that records the end,
+   `waiting_room.watcher_run_ended { outcome: recorded | unread | failed, acts, dropped, error? }` on the run's job. So a stop
+   loses nothing and records nothing twice: the next check, on any host, ends what the last one started.
+2. **Starts a run** (`nextRun`) when the watcher is on for some job (its level or one override is not `off`), the room holds a
+   job of a source it gardens, the last run ended (or started more than two hours ago), and a minute passed since the last
+   start, on:
+   - an **event** since the last start: `job.queued` (a new item), `job.pull_request_merged`, `job.finished`, `job.failed`,
+     `job.cancelled` (a lane is free), `job.room_held`, `job.room_released`, `job.room_returned`, `waiting_room.changed` (a
+     wait or hot tag, the room's setting), `job.dependency_ended` (a hold that ends). Never an event of the watcher's own runs'
+     jobs or its own releases (`by: waiting room watcher`), so a run does not start the next;
+   - else the **sweep**: `sweepMinutes` passed since the last start.
+
+**The run's job** is a direct query (design.md "Direct queries"; `by: waiting room watcher`, `via: api`): look-only — the
+GitHub and git proxies refuse its writes —, labelled `direct:query` and `hopper:room-watcher` (a routing rule can send it to a
+seat), priority 90, on the setting's `harness` (absent: the direct default) and `model` (a job routing policy that prefers it
+for both choices). It is accepted at once (`job.accepted { by: watcher }`), so it never waits in the room it gardens;
+`waiting_room.watcher_run_started { trigger, event?, room, atWork }` is on it. Its brief (`watcherBrief`) lists the room in its
+order (each job one JSON line: id, issue, title, source, priority, level, what holds it, its dependencies, its room rank), the
+jobs at work (id, issue, title, status, labels), what to garden — duplicates and overlap, dependencies it can defend from the
+issue text, plan steps and recent pull requests, likely conflicts of files, module or area with jobs at work, the order of a
+dependent chain, thin or stale specs, and promotion of a ready job that conflicts with nothing — and how to answer: its final
+message starts with a fenced `watcher-acts` block, one act per line as JSON, at most 30 (an executor keeps the start of a long
+answer). A line that is no well-formed act is dropped and counted.
+
+**No session waits.** Between runs nothing of the watcher is at work: its runs hold a lane only while they run, and the
+dependency holds stay with #3025's dependency pass. The test app turns the runs off (`AppSeams.watcherRuns: false`): the
+default level is `advisory`.
+
+Why a direct query and not a plain job: it is the existing job of no issue that only looks, and its proxies already enforce
+that, so a watcher run cannot change code or GitHub whatever its answer says. Why the result's block and not a route the job
+calls: a job's proxy token reaches no `/ui/api/` route, and the hopper judges the acts anyway.
 
 ## Config in the database: no config files (issue #198, 2026-10-05)
 

@@ -90,6 +90,8 @@ export interface DirectQueryInput extends DirectQuery {
   labels?: string[];
   executor?: string;
   priority?: number;
+  /** Its own routing policy rule (issue #3026 part 2: the waiting room watcher's model), as a direct job's. */
+  routingPolicy?: import('./routing-policy.ts').JobPolicy;
 }
 
 /** A direct query as it reads back: its record and its newest job, with where it stands. */

@@ -1,5 +1,5 @@
 // The waiting room's events (issue #3025, design.md "The waiting room"): a person's release and hold, a dependency that
-// ended, and the setting; the waiting room watcher's setting, its acts and a person's answer to one (issue #3026). Part of EVENT_SCHEMAS (schemas.ts), with its docs (docs.ts) and examples (examples.ts).
+// ended, and the setting; the waiting room watcher's setting, its acts, a person's answer to one, and its runs (issue #3026). Part of EVENT_SCHEMAS (schemas.ts), with its docs (docs.ts) and examples (examples.ts).
 import { z } from 'zod';
 import { WATCHER_ACT_KINDS, WATCHER_LEVELS, WATCHER_TRIGGERS } from '../domain/room-watcher.ts';
 
@@ -16,6 +16,8 @@ export const WAITING_ROOM_EVENT_SCHEMAS = {
     level: z.enum(WATCHER_LEVELS), reason: z.string(), why: z.string().optional(), jobIds: z.array(z.string()).optional(), dependency: z.string().optional(),
   }),
   'waiting_room.watcher_act_settled': z.strictObject({ actId: z.string(), kind: z.enum(WATCHER_ACT_KINDS), how: z.enum(['confirmed', 'undone']), by: z.string() }),
+  'waiting_room.watcher_run_started': z.strictObject({ trigger: z.enum(['event', 'sweep']), event: z.string().optional(), room: z.number().int(), atWork: z.number().int() }),
+  'waiting_room.watcher_run_ended': z.strictObject({ outcome: z.enum(['recorded', 'unread', 'failed']), acts: z.number().int(), dropped: z.number().int(), error: z.string().optional() }),
 } as const;
 
 /** Its part of the event reference (docs.ts). */
@@ -29,6 +31,8 @@ export const WAITING_ROOM_EVENT_DOCS = {
   'waiting_room.watcher_changed': 'An admin set the waiting room watcher (issue #3026, `POST /ui/api/waiting-room/watcher/settings`): `level`, its autonomy level (`off`, `advisory`, `auto-promote` or `auto-reorder`); `sweepMinutes`, how often a sweep starts a run; `overrides`, how many organisation, repository and source levels there are; `sources`, how many job sources it gardens (0: every source); `quietHours`, whether quiet hours are set. `by` is who.',
   'waiting_room.watcher_acted': 'A run of the waiting room watcher sent an act, and the hopper judged it (issue #3026, the watcher trail): `kind` (`promote`, `reorder`, `link`, `flag`, `hold`, `skip`), `outcome` — `applied`, `suggested` for a person to confirm (the level or the quiet hours do not let it apply), or `skipped` with `why` (the job is not in the room, its source is not gardened, or something but the default disposition holds it: the watcher never promotes a job tagged to wait, flagged, blocked, held or under the queue gate\'s review) —, `trigger` (`event` with its `event` type, `sweep`, or `person`), the `level` in force and the run\'s `reason`. `jobIds` is a reorder\'s room order, `dependency` a link\'s `owner/name#N`. On the job it names, when it names one.',
   'waiting_room.watcher_act_settled': 'A person answered an act of the waiting room watcher (issue #3026): `how` `confirmed` — a suggestion is applied now — or `undone` — an applied act is reverted (a promotion only before its job starts), a suggestion dropped. `by` is who.',
+  'waiting_room.watcher_run_started': 'The hopper started a run of the waiting room watcher (issue #3026 part 2): its look-only job (a direct query labelled `hopper:room-watcher`, accepted at once), on the run\'s job. `trigger` `event` with its `event` type (a new job, a merged pull request, a job that ended, a wait or hot tag, the room\'s setting, a dependency that ended), or `sweep` (`sweepMinutes` passed). `room`: how many jobs of the room it gardens; `atWork`: how many jobs were at work.',
+  'waiting_room.watcher_run_ended': 'A run of the waiting room watcher ended (issue #3026 part 2), on the run\'s job. `outcome` `recorded` — the acts of its answer\'s `watcher-acts` block were judged and kept (`acts`, each a `waiting_room.watcher_acted`) —, `unread` — its answer had no such block —, or `failed` with `error` (its job failed, was cancelled or is gone). `dropped`: the block\'s lines that were no act, or past the most a run sends.',
 } as const;
 
 /** Its examples (examples.ts). */
@@ -42,4 +46,6 @@ export const WAITING_ROOM_EVENT_EXAMPLES = {
   'waiting_room.watcher_changed': { by: 'Pat', level: 'advisory', sweepMinutes: 5, overrides: 1, sources: 0, quietHours: false },
   'waiting_room.watcher_acted': { actId: '3c1e52aa-0000-4000-8000-000000000001', runId: '3c1e52aa-0000-4000-8000-000000000000', kind: 'link', outcome: 'suggested', trigger: 'event', event: 'job.queued', level: 'advisory', reason: 'octo/app#31 builds on the schema octo/app#30 adds', why: 'advisory only suggests it', dependency: 'octo/app#30' },
   'waiting_room.watcher_act_settled': { actId: '3c1e52aa-0000-4000-8000-000000000001', kind: 'link', how: 'confirmed', by: 'Pat' },
+  'waiting_room.watcher_run_started': { trigger: 'event', event: 'job.pull_request_merged', room: 4, atWork: 2 },
+  'waiting_room.watcher_run_ended': { outcome: 'recorded', acts: 3, dropped: 0 },
 } as const;
