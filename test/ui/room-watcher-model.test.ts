@@ -14,6 +14,7 @@ describe('the waiting room watcher in the UI (issue #3026 part 3)', () => {
   it('says an act in plain words: what the hopper did with it, what it is, and a person\'s answer', () => {
     expect(actText(act('a'))).toBe('suggested: promote onto the queue');
     expect(actText(act('a', { kind: 'link', dependency: 'octo/app#30', outcome: 'applied' }))).toBe('applied: link a dependency on octo/app#30');
+    expect(actText(act('a', { kind: 'join', into: 'j9', outcome: 'applied' }))).toBe('applied: join into job j9');
     expect(actText(act('a', { kind: 'flag', outcome: 'skipped', why: 'the watcher is off for it' }))).toBe('skipped: flag for a person (the watcher is off for it)');
     expect(actText(act('a', { settled: { how: 'undone', by: 'alice', at: '2026-12-02T11:00:00.000Z' } }))).toBe('suggested: promote onto the queue · undone by alice');
   });

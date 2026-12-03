@@ -9847,6 +9847,32 @@ webhooks (their signing secret sealed in the vault), Slack and Teams threads, al
 PagerDuty), meeting transcripts, MCP-backed sources —; trust and promotion rules for an external Signal, with org, repository
 and source overrides (`RoomScope`); and the UI.
 
+## Signals: the watcher joins related work (issue #3164 part 2, 2026-12-03)
+
+Before: Signals were kept and grouped (part 1), but the waiting room watcher read only jobs. Two jobs whose triggers were
+about one thing stayed two jobs unless a person saw it.
+
+**The run's brief names the related triggers.** When a watcher run starts (`src/room-watcher/runs.ts`), the hopper reads the
+Signals of the room's jobs and of the jobs at work (by each job's item key) and groups them (`relatedJobsOf`,
+`src/domain/signals.ts`, over `signalGroupsOf`): each group with two or more of those jobs is one line of the brief's
+`[related triggers]` section, `{ link: "kind:ref", jobIds }`, in the room order then the work order. No group, no section.
+
+**A new watcher act: `join`** (`{ kind: join, jobId, into, reason }`): the job `jobId` joins the work of the job `into`, so
+related triggers are one work item, not two disconnected jobs. Applied, it sets `roomFlag { actId, kind: join, into, reason
+}`, and the room holds the job `held` ("joined into job … by the watcher"), after a wait tag; the watcher never promotes it.
+It applies only at `auto-reorder`; below it is a suggestion. It is skipped when `into` is not in the room or at work, or is
+itself joined into another job (no chains); a join of a job into itself is malformed (400). A person's Release, or the act's
+undo, ends it, as for a flag or a hold. `waiting_room.watcher_acted` carries `into`. The watcher decides from the groups and
+from the jobs' text: a group is a hint, never a rule that joins by itself.
+
+**Direct jobs and direct queries are Signals already.** Their items go through `SourceHost.ingest`, so each is recorded with
+its key (`direct:<id>`) and its repository link. Their URL is the hopper's own, so they join a group only by a later link.
+
+**Left for later parts.** The `signal-source` plugin role and its adapters (signed inbound webhooks first, the signing
+secret sealed in the vault), each off until configured; trust gating and promotion rules for an external Signal, with
+`RoomScope` overrides, applied live; a person's own join from the waiting room; a joined job's item in the item saga
+(#1891, #1892); and the UI (the Signals and their groups in the waiting room).
+
 ## Config in the database: no config files (issue #198, 2026-10-05)
 
 Owner direction: the hopper does not do files for config — no YAML and no other config file. Config lives

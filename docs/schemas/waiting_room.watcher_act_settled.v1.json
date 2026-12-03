@@ -13,6 +13,7 @@
         "link",
         "flag",
         "hold",
+        "join",
         "skip"
       ]
     },

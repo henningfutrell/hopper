@@ -87,8 +87,8 @@ describe('the waiting room watcher\'s runs (issue #3026 part 2)', () => {
     // Off until both jobs are in the room, so the first run sees both.
     expect((await a.ui('/ui/api/waiting-room/watcher/settings', { level: 'off', sweepMinutes: 60, overrides: [], sources: [] }, { token })).status).toBe(200);
     const pr = 'https://github.com/octo/app/pull/9';
-    const first = await a.pull({ op: 'echo' }, { key: 'https://github.com/octo/app/issues/1', repo: 'octo/app', number: 1, labels: ['hopper', 'hopper:wait'], body: 'work', linkedPulls: [{ url: pr, trusted: true }] });
-    const second = await a.pull({ op: 'echo' }, { key: 'https://github.com/octo/app/issues/2', repo: 'octo/app', number: 2, labels: ['hopper', 'hopper:wait'], body: 'work', linkedPulls: [{ url: pr, trusted: true }] });
+    const first = await a.pull({ op: 'echo' }, { key: 'https://github.com/octo/app/issues/1', repo: 'octo/app', number: 1, labels: ['hopper', 'hopper:wait'], body: 'work', linkedPulls: [{ url: pr, trusted: true }], origin: 'trusted' });
+    const second = await a.pull({ op: 'echo' }, { key: 'https://github.com/octo/app/issues/2', repo: 'octo/app', number: 2, labels: ['hopper', 'hopper:wait'], body: 'work', linkedPulls: [{ url: pr, trusted: true }], origin: 'trusted' });
     expect((await a.ui('/ui/api/waiting-room/watcher/settings', { level: 'advisory', sweepMinutes: 60, overrides: [], sources: [], harness: 'scripted' }, { token })).status).toBe(200);
     const brief = await waitFor(() => a.user(ADMIN_ID).store.directJobs.list().find((d) => d.labels.includes('hopper:room-watcher'))?.brief, { what: 'a run\'s brief' });
     expect(brief).toContain('[related triggers] 1 group(s)');
