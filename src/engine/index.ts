@@ -173,7 +173,7 @@ export function createEngine(o: EngineOptions): Engine {
   });
   const paneAnswers = createPaneAnswers(c, (claim) => runner.reattach(claim));
   const sweep = createSweep(c); const leftoverCheck = createLeftoverCheck(c); const maids = createMaids(c);
-  const checkpoints = createCheckpoints(c, undefined, (jobId) => { const park = (id: string): boolean => runner.park(id) || c.leases.relay(id, { kind: 'park' }); alertUsage(c, jobId, park); return pauseForBudget(c, jobId, park); });
+  const parkRun = (id: string): boolean => runner.park(id) || c.leases.relay(id, { kind: 'park' }); const checkpoints = createCheckpoints(c, undefined, (jobId) => { alertUsage(c, jobId, parkRun); return pauseForBudget(c, jobId, parkRun); }, (jobId) => alertUsage(c, jobId, parkRun));
   c.checkpoints = checkpoints;
   // The signed-out move (issue #1211): a job held on a not-signed-in question goes on at a signed-in machine.
   const signedOutMove = createSignedOutMove(c);

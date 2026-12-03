@@ -8,7 +8,8 @@
 //
 // 401 the token is no job's, or its job is not at work; 403 the receiver is off; 415 protobuf; 400 not JSON. It keeps the
 // model calls in it as the job's usage events (src/engine/usage-receiver.ts), counts and identifiers only, and changes no
-// job, question, webhook or setting.
+// job, question, webhook or setting. New calls are checked by the usage alert rules at once (issue #3023 part 9): a runaway
+// rule whose action is park parks the job, as at a checkpoint.
 import type { FastifyInstance } from 'fastify';
 import { JOB_OTEL_LOGS_PATH, otlpUsageCalls } from '../domain/otel-usage.ts';
 import type { Clock } from '../domain/ports.ts';
@@ -30,7 +31,9 @@ export function jobOtelRoutes(app: FastifyInstance, o: { tenants: Tenants; clock
     if (!t || !job) return say(401, 'no: the token is not a job\'s of this hopper. A job sends with its own HOPPER_TOKEN_FILE.');
     if (!AT_WORK.includes(job.status)) return say(401, `no: job ${job.id} is ${job.status}, not at work: only a job at work sends its usage.`);
     if (usageEventSettingsOf(t.store.settings.getUsageEvents()).receiver.length === 0) return say(403, 'no: the usage receiver is off. An admin turns it on in Settings → Usage events.');
-    const { refused } = keepReceivedCalls({ store: t.store, clock: o.clock }, job, otlpUsageCalls(req.body));
+    const { kept, refused } = keepReceivedCalls({ store: t.store, clock: o.clock }, job, otlpUsageCalls(req.body));
+    // New calls are checked by the usage alert rules at once (issue #3023 part 9): a runaway is seen as it happens.
+    if (kept > 0) t.engine.checkpoints.alert(job.id);
     reply.header('cache-control', 'no-store');
     return reply.send(refused > 0 ? { partialSuccess: { rejectedLogRecords: refused, errorMessage: 'the usage receiver does not read this harness now' } } : {});
   });
