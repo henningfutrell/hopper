@@ -23,7 +23,7 @@ describe('codex usage', () => {
     expect(got?.use.models).toEqual([{ model: 'gpt-5.5', turns: 1, input: 20, output: 30, cacheRead: 100, cacheWrite: 0 }]);
     expect(got?.use.calls).toEqual([{
       id: `01a238e7-2cda-70b1-bb28-d597fdf2f5d0@${AT.first}:0`, turn: `01a238e7-2cda-70b1-bb28-d597fdf2f5d0@${AT.first}`, at: AT.first, model: 'gpt-5.5',
-      input: 20, output: 30, cacheRead: 100, cacheWrite: 0, reasoning: 5, toolCalls: 1, status: 'ok',
+      input: 20, output: 30, cacheRead: 100, cacheWrite: 0, reasoning: 5, toolCalls: 1, toolHash: toolHashOf(['command_execution\n{"command":"printf x"}']), status: 'ok',
     }]);
   });
 
@@ -54,7 +54,7 @@ describe('opencode usage', () => {
     expect(got?.session).toBe(s);
     expect(got?.use.models).toEqual([{ model: 'claude-sonnet-4-5', turns: 2, input: 13, output: 16, cacheRead: 50, cacheWrite: 6 }]);
     expect(got?.use.calls).toEqual([
-      { id: 'prt_2', turn: 'msg_1', at: new Date(1796251005058).toISOString(), model: 'claude-sonnet-4-5', provider: 'anthropic', input: 10, output: 10, cacheRead: 0, cacheWrite: 0, toolCalls: 1, status: 'ok' },
+      { id: 'prt_2', turn: 'msg_1', at: new Date(1796251005058).toISOString(), model: 'claude-sonnet-4-5', provider: 'anthropic', input: 10, output: 10, cacheRead: 0, cacheWrite: 0, toolCalls: 1, toolHash: toolHashOf(['shell\nnull']), status: 'ok' },
       { id: 'prt_4', turn: 'msg_2', at: new Date(1796251005080).toISOString(), model: 'claude-sonnet-4-5', provider: 'anthropic', input: 3, output: 6, cacheRead: 50, cacheWrite: 6, reasoning: 2, status: 'ok' },
     ]);
   });
@@ -88,7 +88,7 @@ describe('omp usage', () => {
       { model: 'fake-2', turns: 1, input: 7, output: 8, cacheRead: 90, cacheWrite: 0 },
     ]);
     expect(got?.use.calls).toEqual([
-      { id: 'chatcmpl_fake1', turn: `01a238e8-1daa-7095-9dc7-ba8845c6e2f8@${AT.first}`, at: new Date(1796251066173).toISOString(), model: 'fake-1', provider: 'fake', input: 10, output: 10, cacheRead: 0, cacheWrite: 0, durationMs: 5, toolCalls: 1, status: 'ok' },
+      { id: 'chatcmpl_fake1', turn: `01a238e8-1daa-7095-9dc7-ba8845c6e2f8@${AT.first}`, at: new Date(1796251066173).toISOString(), model: 'fake-1', provider: 'fake', input: 10, output: 10, cacheRead: 0, cacheWrite: 0, durationMs: 5, toolCalls: 1, toolHash: toolHashOf(['bash\n{"command":"printf x"}']), status: 'ok' },
       { id: 'chatcmpl_fake3', turn: `01a238e8-1daa-7095-9dc7-ba8845c6e2f8@${AT.first}`, at: new Date(1796251066173).toISOString(), model: 'fake-2', provider: 'fake', input: 7, output: 8, cacheRead: 90, cacheWrite: 0, durationMs: 5, status: 'ok' },
     ]);
   });
@@ -158,7 +158,7 @@ describe('cursor-agent usage, one event per model call', () => {
     const got = cursorUsage(stream, { ...AT, model: 'sonnet-4.5' });
     expect(got?.session).toBe(SESSION);
     expect(got?.use.calls).toEqual([
-      { id: 'mc-1', turn: 'req-1', at: '2026-12-02T10:00:03.000Z', model: 'sonnet-4.5', input: 40, output: 8, cacheRead: 900, cacheWrite: 30, toolCalls: 1, status: 'ok' },
+      { id: 'mc-1', turn: 'req-1', at: '2026-12-02T10:00:03.000Z', model: 'sonnet-4.5', input: 40, output: 8, cacheRead: 900, cacheWrite: 30, toolCalls: 1, toolHash: toolHashOf(['readToolCall\n{"path":"a.txt"}']), status: 'ok' },
       { id: 'mc-2', turn: 'req-1', at: '2026-12-02T10:00:07.500Z', model: 'sonnet-4.5', input: 30, output: 12, cacheRead: 1000, cacheWrite: 0, reasoning: 4, status: 'ok' },
     ]);
   });

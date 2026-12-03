@@ -86,6 +86,12 @@ export function createUsageEventRepository(c: StoreContext): UsageEventRepositor
         return added;
       });
     },
+    markPrompt(jobId, session, since, sources, promptHash) {
+      if (sources.length === 0) return false;
+      const at = 'COALESCE(at, read_at)', where = `job_id = ? AND session = ? AND ${at} >= ? AND prompt_hash IS NULL AND source IN (${sources.map(() => '?').join(', ')})`;
+      return c.db.run(`UPDATE usage_events SET prompt_hash = ? WHERE job_id = ? AND session = ? AND id = (SELECT id FROM usage_events WHERE ${where} ORDER BY ${at}, id LIMIT 1)`,
+        promptHash, jobId, session, jobId, session, since, ...sources).changes > 0;
+    },
     stats: (q) => usageStatsSums(c.db, q), pull: (q) => usagePull(c.db, q, eventOf),
     prune: (before, now) => c.db.run('DELETE FROM usage_events WHERE COALESCE(at, read_at) < ? OR prune_after < ?', before, now).changes,
     jobIds(since) {
