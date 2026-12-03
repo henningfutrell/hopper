@@ -386,9 +386,11 @@ export interface MachineSnapshot extends MachineHerdr, MachineInfraCredentials, 
    * client door, the loopback URL there its jobs reach the hopper at, given to each as HOPPER_URL (issue #695);
    * `updateHold`: it ran another release than the hopper's too long while jobs were at work there, so it takes no job until
    * they end and the hopper's is loaded (issue #2715, src/machines/client-release.ts); `pendingLoad`: the load of the hopper's
-   * release waits on jobs at work there, and `swapped`: it came by an update swap (issue #2738).
+   * release waits on jobs at work there, and `swapped`: it came by an update swap (issue #2738); `actingPerson`: the
+   * machine's own acting person mode and how many allow rules it has, as its client says (issue #3149 part 4; absent: a
+   * client older than that). It changes nothing on the hopper: the machine judges each call.
    */
-  client?: { release?: string; current?: boolean; update?: { problem: string }; updateHold?: { since: string }; pendingLoad?: PendingLoad; swapped?: UpdateSwap; vault?: string; door?: string };
+  client?: { release?: string; current?: boolean; update?: { problem: string }; updateHold?: { since: string }; pendingLoad?: PendingLoad; swapped?: UpdateSwap; vault?: string; door?: string; actingPerson?: { mode: 'off' | 'log' | 'required'; rules: number } };
   /**
    * The disk its home is on, as last read (issue #401); `low` by its thresholds, and then it takes no new job (issue #410).
    * `critical` (issue #2494) by its critical thresholds: it takes no job at all, a job back to its pane included. Absent: not read (a container target, a client older than this).

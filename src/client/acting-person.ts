@@ -35,6 +35,21 @@ export const actingPersonAudience = (machineKey: string): string => `hopper-clie
 export type ActingPersonMode = 'off' | 'log' | 'required';
 export const ACTING_PERSON_MODES: readonly ActingPersonMode[] = ['off', 'log', 'required'];
 
+/**
+ * The machine's acting person setting as its client says it in `/release` (part 4): its mode and how many allow rules it
+ * has, never the rules themselves. The hopper shows it on the Machines page; it changes nothing on the hopper.
+ */
+export interface ActingPersonSetting { mode: ActingPersonMode; rules: number }
+/** The most allow rules a client's setting may say; a larger count is no setting. */
+const MAX_RULES_SAID = 10_000;
+/** A client's `/release` field read as its setting: a known mode and a whole count; anything else (a client older than part 4) is none. */
+export function actingPersonSettingOf(v: unknown): ActingPersonSetting | undefined {
+  const { mode, rules } = (v ?? {}) as { mode?: unknown; rules?: unknown };
+  if (typeof mode !== 'string' || !(ACTING_PERSON_MODES as readonly string[]).includes(mode)) return undefined;
+  if (typeof rules !== 'number' || !Number.isInteger(rules) || rules < 0 || rules > MAX_RULES_SAID) return undefined;
+  return { mode: mode as ActingPersonMode, rules };
+}
+
 /** A JWK's public half, as a JWK set carries it. */
 export interface PublicJwk { kty: string; crv?: string; x?: string; kid?: string; alg?: string; use?: string }
 

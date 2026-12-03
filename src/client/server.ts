@@ -53,6 +53,7 @@ import { createSignInRoute, startSignIn } from './sign-in.ts';
 import { checkRelease, installRelease, readRelease } from './release.ts';
 import { createResourceMeter, diskOfHome } from './resources.ts';
 import { infraCredentialsAt } from './infra-credentials.ts';
+import type { ActingPersonSetting } from './acting-person.ts';
 import type { WindowsLink } from './windows-link.ts';
 import { runTurn, turnOf } from './turn.ts';
 import { workTreeCall } from './work-tree.ts';
@@ -106,6 +107,8 @@ export interface ClientOptions {
   windowsLink?: () => WindowsLink | undefined;
   /** The machine's gate for a call's acting person (acting-person.ts, issue #3149): a string refuses the call (403). Absent: off. */
   actingPerson?: (path: string, body: string) => Promise<string | undefined>;
+  /** The machine's acting person setting (issue #3149 part 4): said in `/release`, so the Machines page shows it. Absent: not said. */
+  actingPersonSetting?: ActingPersonSetting;
 }
 
 export interface Client { stop(): Promise<void> }
@@ -201,7 +204,7 @@ async function serve(o: ClientOptions, nonces: ReturnType<typeof createNonceCach
   watch.heard();
   const refused = await o.actingPerson?.(path, body);
   if (refused) return answer(403, { error: refused });
-  if (path === '/release') return answer(200, { release: releases.running, loads: 'manifest', home: homedir(), ...diskOfHome(), infraCredentials: infraCredentialsAt(homedir()), resources: withWindowsLink(resources(), o.windowsLink?.()), ...(o.vaultHelper ? { vault: o.vaultHelper } : {}), ...(o.door?.() ? { door: o.door() } : {}), ...watch.probed(body) });
+  if (path === '/release') return answer(200, { release: releases.running, loads: 'manifest', home: homedir(), ...diskOfHome(), infraCredentials: infraCredentialsAt(homedir()), resources: withWindowsLink(resources(), o.windowsLink?.()), ...(o.vaultHelper ? { vault: o.vaultHelper } : {}), ...(o.door?.() ? { door: o.door() } : {}), ...(o.actingPersonSetting ? { actingPerson: o.actingPersonSetting } : {}), ...watch.probed(body) });
   if (path === '/load') return load(o, releases, stream, body, answer);
   if (path === '/reap' || path === '/survey' || path === '/credential' || path === '/work-tree' || path === '/reach' || path === '/checkpoint' || path === '/leftovers' || path === '/leftover-remove' || path === '/prune' || path === '/trim' || path === '/caches') return fixed(path, body, answer);
   // Discovery (issue #542): the fixed script, no argument of the request's.

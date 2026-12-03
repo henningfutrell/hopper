@@ -66,7 +66,7 @@ export function startLinkedClient(o: { dir: string; actingPerson?: ActingPersonS
   const door = startDoor({ url: link.url, ...(o.log ? { log: o.log } : {}) }).then((d) => { open = d; return d; });
   door.catch((e: unknown) => o.log?.(`hopper-client: the client door could not be opened: ${(e as Error).message}`));
   const client = startClient({
-    ...rest, ...gate, vaultHelper: join(dir, HELPER_FILE), door: () => open?.url, token: () => token, isolationFile: join(dir, ISOLATION_FILE),
+    ...rest, ...gate, actingPersonSetting: { mode: who?.mode ?? 'off', rules: who?.allow.length ?? 0 }, vaultHelper: join(dir, HELPER_FILE), door: () => open?.url, token: () => token, isolationFile: join(dir, ISOLATION_FILE),
     dial: dialIn({ url: link.url, user: link.user, key: link.key, token: () => token }),
     windowsLink: createWindowsLinkCheck({ url: link.url }),
   });
