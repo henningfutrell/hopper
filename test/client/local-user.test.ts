@@ -66,7 +66,7 @@ describe('the gate with a local user map', () => {
     const lines: string[] = [];
     const entries = parseLocalUserMap(map);
     const g = createActingPersonGate({ mode, allow: parseAllowRules(''), machineKey: KEY, readKeys: async () => (await s.jwks()).keys as PublicJwk[], localUser: (p) => localUserCheck(entries, runsAs, p), log: (l) => lines.push(l), now: () => T0 });
-    const body = async () => JSON.stringify({ args: ['pane', 'list'], timeoutMs: 1000, actingPerson: await s.token(KEY, { user: 'ada', email: 'ada@corp.example' }) });
+    const body = async () => JSON.stringify({ args: ['pane', 'list'], timeoutMs: 1000, actingPerson: await s.token(KEY, { user: 'ada', name: 'Ada', email: 'ada@corp.example' }) });
     const by = (person: string) => actingOnMachine({ person, via: 'ui' }, () => body());
     return { g, lines, by, body };
   }
@@ -74,7 +74,7 @@ describe('the gate with a local user map', () => {
   it('required: runs a person mapped to the user it runs as and logs that user; refuses a person mapped elsewhere or to none', async () => {
     const { g, lines, by, body } = await gate('required', 'actor:alice@corp.example=alice, actor:*@corp.example=dev', 'dev');
     expect(await g('/herdr', await by('bob@corp.example'))).toBeUndefined();
-    expect(lines.at(-1)).toMatch(/^hopper-client: acting person bob@corp\.example via ui, local user dev, for ada <ada@corp\.example> on \/herdr, issuer urn:hopper:instance:inst-1, token [0-9a-f-]{36}$/);
+    expect(lines.at(-1)).toMatch(/^hopper-client: acting person bob@corp\.example via ui, local user dev, for ada <ada@corp\.example> \(Ada\) on \/herdr, issuer urn:hopper:instance:inst-1, token [0-9a-f-]{36}$/);
     expect(await g('/herdr', await by('alice@corp.example'))).toBe('refused: alice@corp.example acts as the local user alice, and this client runs as dev (HOPPER_CLIENT_ACTING_PERSON_MAP)');
     expect(await g('/herdr', await by('eve@evil.example'))).toBe('refused: eve@evil.example maps to no local user on this machine (HOPPER_CLIENT_ACTING_PERSON_MAP)');
     // A job's own call names no actor, and the map has no user entry: it runs.
