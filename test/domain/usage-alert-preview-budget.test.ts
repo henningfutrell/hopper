@@ -41,8 +41,8 @@ describe('previewBudget (issue #3023, part 32)', () => {
     const p = previewBudget(RULE, calls, replay({ repoOf, caps: caps({ dayTokens: 1_000, repoDayTokens: 500 }) }), { from: `${d1}T12:00:00.000Z`, to: `${d2}T09:00:00.000Z` });
     expect(p.alerts.reverse().map((a) => [a.subject, a.threshold, a.used, a.raisedAt.slice(0, 13), a.cleared])).toEqual([
       ['repo:owner/a', 50, 300, '2026-12-01T20', 'under'],
-      ['repo:owner/b', 50, 300, '2026-12-01T21', undefined],
       ['day', 50, 600, '2026-12-01T21', 'under'],
+      ['repo:owner/b', 50, 300, '2026-12-01T21', undefined],
       ['repo:owner/a', 50, 300, '2026-12-02T01', undefined],
     ]);
   });
