@@ -2,7 +2,7 @@
 // acknowledged or snoozed, the critical ones first —, an alert's state in words and the acts it offers, the reads of the job
 // view's and the Financials view's Alerts panels, and the rules in Settings, one line each and as JSON. Numbers and the
 // alert's own plain words only: an alert holds no prompt text. Part 5: the "would have fired" preview of the rules being
-// edited (POST /ui/api/usage-alerts/preview), in words. Part 6: the drift rule's line. Part 7: the rogue prompt rule's line. Pure.
+// edited (POST /ui/api/usage-alerts/preview), in words. Part 6: the drift rule's line. Part 7: the rogue prompt rule's line. Part 14: the reconciliation rule's line. Pure.
 import type { RulePreview, UsageAlert, UsageAlertPreview, UsageAlertRule, UsageAlertSeverity } from './wire.ts';
 
 /** Needs you's read: open and not snoozed. */
@@ -73,11 +73,12 @@ const DRIFT: Record<string, string> = { policy: 'a model the routing policy does
 
 /** A rule in one line, for Settings. */
 export function ruleLine(r: UsageAlertRule): string {
-  const scope = r.scope.kind === 'repo' ? `repository ${r.scope.repo}` : 'every job';
+  const scope = r.kind === 'reconcile' ? 'every usage-based account' : r.scope.kind === 'repo' ? `repository ${r.scope.repo}` : 'every job';
   const what = r.kind === 'budget' ? `at ${r.thresholds.join(', ')}% of each token budget`
     : r.kind === 'runaway' ? `${amount(r.metric, r.limit)} in ${r.windowMinutes} min of one job · ${r.action}`
       : r.kind === 'spike' ? `${r.multiple}× the median of the same ${r.windowMinutes} min over ${r.baselineDays} days, ${amount(r.metric, r.minimum)} at least`
         : r.kind === 'drift' ? `${DRIFT[r.check]}, in ${r.windowMinutes} min of one job`
+          : r.kind === 'reconcile' ? `the token ledger ${r.direction === 'above' ? 'over' : 'over or under'} the Analytics API's daily report by more than ${r.share}% and $${r.minimum.toFixed(2)}, on each of ${r.days} days`
           : r.check === 'bloat' ? `fresh input ${r.limit}× the output or more, ${amount('tokens', r.minimum)} at least, in ${r.windowMinutes} min of one job`
             : `a context that grew at ${r.limit} model calls in a row, to ${amount('tokens', r.minimum)} at least, in ${r.windowMinutes} min of one job`;
   return [r.id, r.on ? 'on' : 'off', r.severity, scope, what, `cool-down ${r.cooldownMinutes} min`, `at most ${r.dailyCap} a day`,

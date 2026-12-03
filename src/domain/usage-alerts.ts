@@ -11,15 +11,17 @@
 // (`usage-alert-prompt.ts`): prompt bloat and a context that grows with no compaction, from token counts only. Part 8, quiet
 // hours (`usage-alert-quiet.ts`): an alert a rule raises in them is marked `quiet`, and the outbound channels do not send it; part 13 sends it when they end. Counts,
 // numbers and model names only, never the text of a prompt. Part 10: the budget rule also looks at the month budgets (the
-// month's and a repository's month, issue #3022 part 3). Pure.
+// month's and a repository's month, issue #3022 part 3). Part 14, the reconciliation rule (`usage-alert-reconcile.ts`): the token ledger's cost of a usage-based
+// account's UTC day against the Analytics API's daily report. Pure.
 import type { DaySpend, MonthSpend, TokenBudgetSettings, TokenSpend } from './token-budget.ts';
 import { runawayRuleProblem, type RunawayAlertRule, type RunawayMetric, type UsageAlertAction } from './usage-alert-runaway.ts';
 import { spikeRuleProblem, type SpikeAlertRule } from './usage-alert-spike.ts';
 import { driftRuleProblem, type DriftAlertRule, type DriftCheck } from './usage-alert-drift.ts';
 import { promptRuleProblem, type PromptAlertRule, type PromptCheck } from './usage-alert-prompt.ts';
+import { reconcileRuleProblem, type ReconcileAlertRule } from './usage-alert-reconcile.ts';
 import { inQuietHours, quietHoursProblem, type QuietHours } from './usage-alert-quiet.ts';
 
-export const USAGE_ALERT_KINDS = ['budget', 'runaway', 'spike', 'drift', 'prompt'] as const;
+export const USAGE_ALERT_KINDS = ['budget', 'runaway', 'spike', 'drift', 'prompt', 'reconcile'] as const;
 export type UsageAlertKind = (typeof USAGE_ALERT_KINDS)[number];
 export const USAGE_ALERT_SEVERITIES = ['info', 'warning', 'critical'] as const;
 export type UsageAlertSeverity = (typeof USAGE_ALERT_SEVERITIES)[number];
@@ -44,8 +46,8 @@ export interface UsageAlertRuleBase {
 /** A budget alert rule. `thresholds`: the shares of a budget, in percent (1 to 100), it notifies at. */
 export interface BudgetAlertRule extends UsageAlertRuleBase { kind: 'budget'; thresholds: number[] }
 
-/** One usage alert rule: a budget rule, a runaway job rule, a spike rule, a drift rule or a rogue prompt rule. */
-export type UsageAlertRule = BudgetAlertRule | RunawayAlertRule | SpikeAlertRule | DriftAlertRule | PromptAlertRule;
+/** One usage alert rule: a budget rule, a runaway job rule, a spike rule, a drift rule, a rogue prompt rule or a reconciliation rule. */
+export type UsageAlertRule = BudgetAlertRule | RunawayAlertRule | SpikeAlertRule | DriftAlertRule | PromptAlertRule | ReconcileAlertRule;
 
 export interface UsageAlertSettings { rules: UsageAlertRule[] }
 
@@ -61,6 +63,7 @@ export const DEFAULT_USAGE_ALERTS: UsageAlertSettings = {
     { id: 'drift-served', kind: 'drift', on: true, severity: 'info', scope: { kind: 'all' }, check: 'served', windowMinutes: 60, cooldownMinutes: 60, dailyCap: 20 },
     { id: 'prompt-bloat', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'bloat', windowMinutes: 60, limit: 20, minimum: 1_000_000, cooldownMinutes: 60, dailyCap: 20 },
     { id: 'prompt-growth', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'growth', windowMinutes: 60, limit: 30, minimum: 300_000, cooldownMinutes: 60, dailyCap: 20 },
+    { id: 'reconcile-cost', kind: 'reconcile', on: true, severity: 'info', scope: { kind: 'all' }, share: 10, minimum: 1, days: 7, direction: 'above', cooldownMinutes: 60, dailyCap: 20 },
   ],
 };
 
@@ -82,6 +85,7 @@ export function usageAlertRulesProblem(s: UsageAlertSettings): string | undefine
     if (r.kind === 'spike') { const p = spikeRuleProblem(r); if (p) return p; continue; }
     if (r.kind === 'drift') { const p = driftRuleProblem(r); if (p) return p; continue; }
     if (r.kind === 'prompt') { const p = promptRuleProblem(r); if (p) return p; continue; }
+    if (r.kind === 'reconcile') { const p = reconcileRuleProblem(r); if (p) return p; continue; }
     if (r.thresholds.length === 0 || r.thresholds.some((t) => !Number.isInteger(t) || t < 1 || t > 100)) return `rule ${r.id}: each threshold is a whole percent from 1 to 100, and there is one at least`;
   }
   return undefined;
@@ -107,13 +111,13 @@ export interface UsageAlertFacts {
   /** A drift rule's: what it checks, and the model that drifted; a rogue prompt rule's: what it checks. */
   check?: DriftCheck | PromptCheck;
   model?: string;
-  /** `job:<id>`, `day` or `month` (every job's, a budget rule's), `all` (every job's, a spike rule's), or `repo:<owner/name>`. */
+  /** `job:<id>`, `day` or `month` (every job's, a budget rule's), `all` (every job's, a spike rule's), `repo:<owner/name>`, or `account:<hash>` (a reconciliation rule's: a short hash of the account). */
   subject: string;
   jobId?: string;
   repo?: string;
   /** The UTC day of a day budget, the UTC month (`YYYY-MM`) of a month budget; empty for a job's. */
   period: string;
-  /** A budget rule's share in percent; a runaway rule's limit; a spike rule's multiple; a drift rule's 1 (one call); a rogue prompt rule's limit. */
+  /** A budget rule's share in percent; a runaway rule's limit; a spike rule's multiple; a drift rule's 1 (one call); a rogue prompt rule's limit; a reconciliation rule's share in percent. */
   threshold: number;
   used: number;
   cap: number;
