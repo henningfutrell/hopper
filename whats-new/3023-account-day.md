@@ -1,0 +1,1 @@
+- The hopper now also raises a usage alert when an account reaches half, most or all of its day budget, so you know before its machines get fewer lanes.

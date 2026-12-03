@@ -27,7 +27,7 @@ export const USAGE_ALERT_RULE = z.discriminatedUnion('kind', [
   strict({ kind: z.literal('reconcile'), ...common, share: z.number().min(1).max(1000), minimum: z.number().min(0), days: z.number().int().min(1).max(RECONCILE_DAYS_MAX), direction: z.enum(RECONCILE_DIRECTIONS) }),
 ]);
 const rules = strict({ rules: z.array(USAGE_ALERT_RULE) });
-const budget = z.enum(['jobTokens', 'jobCostUsd', 'dayTokens', 'dayCostUsd', 'repoDayTokens', 'repoDayCostUsd', 'monthTokens', 'monthCostUsd', 'repoMonthTokens', 'repoMonthCostUsd']);
+const budget = z.enum(['jobTokens', 'jobCostUsd', 'dayTokens', 'dayCostUsd', 'repoDayTokens', 'repoDayCostUsd', 'monthTokens', 'monthCostUsd', 'repoMonthTokens', 'repoMonthCostUsd', 'accountDayCostUsd']);
 
 const raisedFields = {
   alertId: z.string(), rule: z.string(), kind: z.enum(USAGE_ALERT_KINDS), severity: z.enum(USAGE_ALERT_SEVERITIES), budget: budget.optional(),
