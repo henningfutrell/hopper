@@ -1,0 +1,1 @@
+- A Cursor job's model calls now show the model that really ran, so you can see when Cursor used another model than the one the job asked for.
