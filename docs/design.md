@@ -22066,6 +22066,44 @@ what each harness already writes, never from a gateway that calls models for it.
   receiver port and bind address, retention, sampling, redaction; a receiver secret in the vault); the events table on the job
   page; prompt text export, off unless an admin turns it on, and never stored; the optional pass-through proxy, off by default.
 
+## Usage attribution (issue #3021 part 2, 2026-12-03)
+
+The token ledger said what each job spent, by repository, model and account, but not whose work it was or which project
+it served. Part 2 of #3021 attributes spend to a user, a project and tags.
+
+- **Usage attribution** (`src/domain/usage-attribution.ts`, pure; `src/engine/usage-attribution.ts` reads it for a job).
+  A job's `user` is the hopper user who owns it (each user's jobs are in their own schema, so it is the store's owner, by
+  their email). Its `project`: the item's `project:<name>` label first, then the first **usage project** whose `repos`
+  (globs), `labels` or `sources` (job source names) match, then its repository — a repository in no project is its own
+  project —, else `(unattributed)`. Its `tags` (keys `team`, `feature`, `environment`, `cost_center`, `product`): the
+  project's defaults, then the item's `<key>:<value>` labels. `labels: false` makes only the projects count.
+- **Settings.** A settings record, `usageAttribution` (`projects`, `labels`), read and saved by `GET /api/usage/attribution`
+  and an admin's `POST /ui/api/usage/attribution` (event `usage_attribution.settings_changed`), and `hopper usage
+  attribution [set --file <json>]`. The read also lists each project the last 90 days of the ledger attribute spend to.
+- **Read time, not intake.** Attribution is read from the job (its item's repository, labels and job source, kept at
+  intake) and the current settings at each read. So a project saved later also groups earlier spend, and nothing is
+  migrated: `job_token_use` and the usage events are unchanged, and every row stays readable.
+- **Reads.** `GET /api/usage/tokens` `by`/`split` also take `user`, `project` and `tag` (with `tag=<key>`). Work the
+  attribution does not name is the group `(unattributed)`, never dropped, so every `by` sums to the same total as
+  `by=day`. `GET /api/jobs/:id/tokens` carries `attribution`; the job page says the project, user, harness and tags.
+  `GET /api/usage/events` gives each event its job's `attribution` and filters by `project`.
+
+Decisions: projects are the user's own settings record, saved by an admin, as the price book is. Attribution is read
+at each read instead of stamped on the job at intake: a person who defines a project wants the work already done in it,
+and no migration is needed. The routing policy (#3020) does not set a project or tags: its file is at its size limit, and
+a usage project's rules match the same things (repository, label) that a policy rule does.
+
+Left for later parts: reasoning tokens and fast, flex, batch and region multipliers (per-call records, #3019); value
+metrics per seat and cost per merged pull request by mode; reconciliation with the Analytics daily report; the Settings
+page for prices, billing modes and usage projects, with a one-click price for an unpriced model; the retention of
+attribution detail; per-call pricing of usage events with the user's price book; a routing policy rule that sets a
+project or tags, if usage projects prove not enough.
+
+Verification: `test/domain/usage-attribution.test.ts` (label, rule, repository and unattributed; labels off; schema
+refusals; user, project and tag groups each sum to the `day` total), `test/integration/usage-attribution.test.ts` (the
+real daemon: save projects, the groups, a job's attribution, the usage events' filter, labels off),
+`test/cli/usage-attribution.test.ts`, `test/ui/job-tokens-view.test.ts` (the attribution line).
+
 ## The price book (issue #3021, 2026-12-02)
 
 The token ledger priced tokens with a list fixed in code, and gave one cost figure. On a flat subscription that figure

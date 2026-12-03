@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { post, RoleRefused, SessionRejected } from '@/lib/api';
 import { jobBudgetLine, jobBudgetPatch, type JobBudgetDraft } from '@/model/model-routing';
-import { BILLING_NAMES, costLine, modelRouteLines, tokenLine, usd, WASTE_NAMES } from '@/model/token-ledger';
+import { attributionLine, BILLING_NAMES, costLine, modelRouteLines, tokenLine, usd, WASTE_NAMES } from '@/model/token-ledger';
 import type { Job, JobTokenView } from '@/model/wire';
 import { useHopper } from '@/store';
 
@@ -74,6 +74,7 @@ export function JobTokens({ job }: { job: Job }) {
       {view.sessions === 0 ? <Empty><span data-slot="job-tokens-none">No token use read: its agent session was not read yet, or its executor keeps none.</span></Empty> : (
         <>
           <div data-slot="job-tokens-total"><span className="font-medium">{costLine(view.total)}</span> · {tokenLine(view.total)}</div>
+          {view.attribution && <div data-slot="job-tokens-attribution" className="text-xs text-muted-foreground">{attributionLine(view.attribution, job.spec.executor)}</div>}
           {view.billingModes.length > 0 && <div data-slot="job-tokens-billing" className="text-xs text-muted-foreground">Billing: {view.billingModes.map((m) => BILLING_NAMES[m]).join(', ')}</div>}
           {view.models.map((m) => (
             <div key={m.model} data-slot="job-tokens-model" className="text-xs text-muted-foreground"><span className="font-mono">{m.model}</span>: {usd(m)} · {tokenLine(m)}</div>

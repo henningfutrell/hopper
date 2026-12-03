@@ -210,6 +210,7 @@
         "model_routing.settings_changed",
         "routing_policy.changed",
         "usage_pricing.settings_changed",
+        "usage_attribution.settings_changed",
         "preemption.settings_changed",
         "completion_review.settings_changed",
         "completion_review.recommended",
