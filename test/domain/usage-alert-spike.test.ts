@@ -15,7 +15,7 @@ const gate = { now: '2026-12-02T10:00:00.000Z', lastClearedAt: () => undefined, 
 
 describe('the default spike rules (issue #3023, part 3)', () => {
   it('add a tokens and a cost spike rule: 1 hour against the median of the same hour over 14 days', () => {
-    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served', 'prompt-bloat', 'prompt-growth', 'prompt-reasoning', 'prompt-size', 'prompt-new', 'reconcile-cost']);
+    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served', 'prompt-bloat', 'prompt-growth', 'prompt-reasoning', 'prompt-size', 'prompt-new', 'prompt-tier', 'reconcile-cost']);
     expect(DEFAULT_USAGE_ALERTS.rules.slice(3, 5)).toEqual([
       { id: 'spike-tokens', kind: 'spike', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'tokens', windowMinutes: 60, baselineDays: 14, multiple: 3, minimum: 2_000_000, cooldownMinutes: 60, dailyCap: 20 },
       { id: 'spike-cost', kind: 'spike', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'costUsd', windowMinutes: 60, baselineDays: 14, multiple: 3, minimum: 10, cooldownMinutes: 60, dailyCap: 20 },
