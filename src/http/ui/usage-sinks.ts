@@ -5,7 +5,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { USAGE_PULL_FORMATS } from '../../domain/usage-pull-settings.ts';
-import { USAGE_SINK_BOUNDS, USAGE_SINK_READS, USAGE_SINKS_MAX, usageSinkProblem, usageSinkSettingsOf, type UsageSink } from '../../domain/usage-sinks.ts';
+import { USAGE_SINK_BOUNDS, USAGE_SINK_READS, USAGE_SINKS_MAX, usageSinkProblem, usageSinkSettingsOf, type UsageSink, type UsageSinkLast, type UsageSinksView } from '../../domain/usage-sinks.ts';
 import { HttpError, parseWith } from '../errors.ts';
 import type { Operation } from '../openapi-operation.ts';
 import { signedInOf, type TenantParts } from '../tenants.ts';
@@ -21,10 +21,6 @@ export const usageSinkBody = z.strictObject({
   quietHours: z.strictObject({ from: z.string(), to: z.string(), timeZone: z.string().min(1).max(64) }).optional(),
 });
 const nameBody = z.strictObject({ name: z.string().min(1).max(40) });
-
-/** A sink's last send, from its newest `usage_sink.sent` or `usage_sink.failed`. */
-export interface UsageSinkLast { at: string; ok: boolean; due: string; rows?: number; status?: number; error?: string; watermark?: string; by?: string }
-export interface UsageSinksView { sinks: (UsageSink & { last?: UsageSinkLast })[] }
 
 const SINK_FIELDS = '`name` (lower case letters, digits and `-`), `on` (default on), `webhook` (the name of one of the user\'s webhook subscriptions: the URL it is sent to and the secret it is signed with), `read` (`stats` or `pull`), `query` (the query string of `GET /api/usage/stats` or `GET /api/usage/pull`, as `range=day&groupBy=model`, without `format`, `cursor` or `after`), `format` (`json`, `ndjson`, `csv`; default `json`), `everyMinutes` (5 to 10080: due at each multiple of it since 1970-01-01 UTC, so 60 is each hour on the hour and 1440 each day at 00:00 UTC), `retries` (0 to 10, default 3: a failed send is tried again after 30 seconds, then twice as long each time, at most 30 minutes), `quietHours` (`{ from, to, timeZone }`, HH:MM: no send in them)';
 export const USAGE_SINK_OPERATIONS: Operation[] = [

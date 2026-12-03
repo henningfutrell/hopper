@@ -38788,3 +38788,38 @@ a restart), `test/domain/usage-stats.test.ts`, `test/cli/usage-pull.test.ts` (th
 Verification: `test/integration/usage-pull-settings.test.ts` (the real daemon: the settings, their event, the stats and the
 pull following them; refusals; the metrics equal to the stats for the same range, on loopback and across the LAN; a
 `usage:read` token), `test/domain/usage-pull-settings.test.ts` (the defaults, the form's patch, the text format).
+
+### Usage pull, part 3: usage sinks (issue #3076, 2026-12-03)
+
+- **A usage sink** (`src/domain/usage-sinks.ts` pure, `src/engine/usage-sinks.ts` the sends, `src/http/ui/usage-sinks.ts`,
+  Settings → Usage pull). It sends the answer of one usage stats or usage pull query, as JSON, NDJSON or CSV, to one of the
+  user's webhook subscriptions every `everyMinutes` (due at each multiple of it since 1970-01-01 UTC). This is the scheduled
+  export that the financials (issue #3022) deferred. A user's settings record `usageSinks`, at most 20, an admin's to change
+  (`POST /ui/api/usage-sinks`, `…/remove`, each `usage_sink.changed`), read with each one's last send at
+  `GET /api/usage-sinks`. Send now: `POST /ui/api/usage-sinks/send`, whatever the due time, the quiet hours or `on`.
+- **The destination is a webhook subscription**, not a URL of its own. The sink sends to its URL and signs with its signing
+  secret (a system secret, issue #658) as a webhook delivery is signed (`x-hopper-signature`, `x-hopper-timestamp`), with
+  `x-hopper-event: usage_sink.export`, `x-hopper-sink` and `x-hopper-due`. Each send goes through the user's outbound sends
+  (rate limit, circuit, send log, issue #1014). So a sink adds no new credential, no new egress path and no new edit of
+  URLs: a receiver checks a sink's send as it checks a delivery.
+- **The query** is a query string as `GET /api/usage/stats` or `GET /api/usage/pull` takes it, without `format`, `cursor` or
+  `after`, checked at the save by the routes' own schemas (`src/domain/usage-pull-query.ts`). The answer is made by the same
+  code as the routes' (`src/engine/usage-pull.ts`, which the routes and the usage metrics now read through), so a sink sends
+  what the API answers for the same query. Counts and identifiers only.
+- **A pull sink keeps a watermark**: each send has only the events kept after the last one that went through; a full page
+  sends the next page at the next look (every 30 s); an empty page is not sent. The watermark and the last due time are read
+  back from the newest `usage_sink.sent` and `usage_sink.failed` events when a host takes the sinks' lease (one host on a
+  database sends) and again before each send. So a restart or another host goes on from the last send, and no table or
+  migration is added.
+- **Quiet hours** (the usage alerts' `QuietHours`): no send in them; the next due time after them sends. **Retries**: a send
+  that fails (the receiver did not answer 2xx, no secret, the subscription gone or not active, the query refused) is tried
+  again after 30 s, then twice as long each time, at most 30 minutes, `retries` times (default 3). Then it is recorded
+  (`usage_sink.failed`), and the sink waits for its next due time; a pull sink keeps its watermark, so nothing is lost.
+  A failed Send now is recorded but is not tried again and does not use up the due time.
+- **The jobs' attribution** of a sink's answer uses the hopper user's name as the owner, where a request uses the
+  signed-in person's address: a sink's `user` value can differ from the API's for the jobs that no project names.
+
+Verification: `test/integration/usage-sinks.test.ts` (the real daemon and a loopback receiver: add, change, remove and the
+refusals; Send now equal to `GET /api/usage/stats` for the same query and signed with the subscription's secret; a pull sink's
+watermark read back from its events; the sends at each due time, none twice, none in quiet hours; a failed send tried again,
+then recorded), `test/domain/usage-sinks.test.ts`, `test/ui/usage-sinks-model.test.ts`.

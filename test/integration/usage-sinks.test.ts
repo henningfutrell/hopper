@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { UsageEvent } from '../../src/domain/usage-events.ts';
 import { createUsageSinks } from '../../src/engine/usage-sinks.ts';
-import type { UsageSinksView } from '../../src/http/ui/usage-sinks.ts';
+import type { UsageSinksView } from '../../src/domain/usage-sinks.ts';
 import { rawRequest } from '../support/http.ts';
 import { startReceiver, type Receiver } from '../support/receiver.ts';
 import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';

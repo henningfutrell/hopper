@@ -14,6 +14,7 @@ import {
 } from '@/model/usage-pull-settings';
 import type { UsagePullSettings } from '@/model/wire';
 import { useHopper } from '@/store';
+import { UsageSinks } from '@/views/usage-sinks';
 
 function Form({ view, onSaved }: { view: UsagePullSettings; onSaved: (v: UsagePullSettings) => void }) {
   const [draft, setDraft] = useState<UsagePullSettingsDraft>(() => usagePullSettingsDraft(view));
@@ -82,8 +83,11 @@ export function UsagePullSettingsView() {
   const [view, setView] = useState<UsagePullSettings | null>(null);
   useEffect(() => { get<UsagePullSettings>('/api/usage-pull-settings').then((v) => { if (v?.metrics) setView(v); }, () => {}); }, []);
   return (
-    <Panel title="Usage pull" icon={DatabaseZap} className="max-w-3xl">
-      {view ? <Form key={JSON.stringify(view)} view={view} onSaved={setView} /> : <p className="text-sm text-muted-foreground">Loading…</p>}
-    </Panel>
+    <div className="space-y-4">
+      <Panel title="Usage pull" icon={DatabaseZap} className="max-w-3xl">
+        {view ? <Form key={JSON.stringify(view)} view={view} onSaved={setView} /> : <p className="text-sm text-muted-foreground">Loading…</p>}
+      </Panel>
+      <UsageSinks />
+    </div>
   );
 }

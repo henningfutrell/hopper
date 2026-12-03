@@ -38,6 +38,10 @@ export interface UsageSink {
 
 export interface UsageSinkSettings { sinks: UsageSink[] }
 
+/** A sink's last send, from its newest `usage_sink.sent` or `usage_sink.failed`. */
+export interface UsageSinkLast { at: string; ok: boolean; due: string; rows?: number; status?: number; error?: string; watermark?: string; by?: string }
+export interface UsageSinksView { sinks: (UsageSink & { last?: UsageSinkLast })[] }
+
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** Query keys a sink may not name: its own `format`, and the page and watermark it keeps itself. */
 const OWN_KEYS = ['format', 'cursor', 'after'] as const;
