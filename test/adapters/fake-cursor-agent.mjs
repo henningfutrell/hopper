@@ -7,6 +7,7 @@
 // an error result, `hang` never answers. $FAKE_CURSOR_REPLIES (a JSON array) gives the reply of each
 // call in turn, counted in cursor-calls.jsonl; past its end the last one. Like the real one, it keeps the chat in
 // <config dir>/chats/<md5 of its cwd> (issue #474: a draft removes it) and its project data under $CURSOR_DATA_DIR.
+// $FAKE_CURSOR_USAGE (a JSON object) is the result's `usage`, as cursor-agent 2026.10 and later print the turn's tokens.
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -37,5 +38,6 @@ else if (mode === 'exit1') {
   process.stdout.write(JSON.stringify({
     type: 'result', subtype: mode === 'error' ? 'error' : 'success', is_error: mode === 'error', duration_ms: 5,
     result: replies ? replies[Math.min(calls, replies.length) - 1] : (process.env.FAKE_CURSOR_REPLY ?? ''), session_id: resumed >= 0 ? argv[resumed + 1] : 'chat-1', request_id: 'r-1',
+    ...(process.env.FAKE_CURSOR_USAGE ? { usage: JSON.parse(process.env.FAKE_CURSOR_USAGE) } : {}),
   }) + '\n');
 }
