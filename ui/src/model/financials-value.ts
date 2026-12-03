@@ -1,7 +1,7 @@
 // The Financials view's subscription value (issue #3022 part 6, design.md "Financials"): the words of a seat's month — its
 // equivalent against its fee, its pace value and whether it is idle or heavy —, the inputs a hover shows so a person can
-// check the pace value, and the line of an account billed by its tokens. Pure.
-import type { BilledMonth, SeatMonthValue, SeatUse } from './wire.ts';
+// check the pace value, and the line of an account billed by its tokens; part 14, the Dashboard's seat count. Pure.
+import type { BilledMonth, FinancialsValue, SeatMonthValue, SeatUse } from './wire.ts';
 import { money, percent, type MoneyFormat } from './financials.ts';
 
 export const SEAT_USE_WORDS: Record<SeatUse, string> = { idle: 'idle', normal: 'in use', heavy: 'heavy' };
@@ -24,3 +24,17 @@ export function seatTitle(s: SeatMonthValue, d: MoneyFormat | number, t: { idleV
 /** One month of an account billed by its tokens. */
 export const billedLine = (b: BilledMonth, d: MoneyFormat | number): string =>
   `${money(b.billedUsd, d)} billed (${b.mode}) · ${money(b.equivalentUsd, d)} equivalent · ${b.jobs} job${b.jobs === 1 ? '' : 's'}`;
+
+/**
+ * The Dashboard's seat count (part 14): the newest month's subscription seats that have a seat fee, how many are idle and
+ * how many heavy; undefined when that month has none.
+ */
+export function seatCountText(v: FinancialsValue | undefined): string | undefined {
+  const newest = v?.months.at(-1), seats = v?.seats.filter((s) => s.month === newest && s.use !== undefined) ?? [];
+  if (!v || seats.length === 0) return undefined;
+  return [`Subscription seats in ${newest}: ${seats.length}`, v.idle > 0 ? `${v.idle} idle` : 'none idle', ...(v.heavy > 0 ? [`${v.heavy} heavy`] : [])].join(' · ');
+}
+
+/** The thresholds behind the seat count, for a hover. */
+export const seatCountTitle = (t: { idleValue: number; heavyValue: number }): string =>
+  `A seat is idle under ${percent(t.idleValue)} of its seat fee at the month's pace, heavy from ${percent(t.heavyValue)}. Open Financials to see each seat.`;
