@@ -45,7 +45,7 @@ const codexOtlp = (thread: string, at: string) => ({
 async function atWork(receiver: boolean | ('claude-code' | 'codex')[]) {
   const t = await start();
   const store = t.app.user(ADMIN_ID).store;
-  if (receiver) store.settings.setUsageEvents({ off: [], retentionDays: 90, receiver: receiver === true ? ['claude-code'] : receiver });
+  if (receiver) store.settings.setUsageEvents({ off: [], retentionDays: 90, receiver: receiver === true ? ['claude-code'] : receiver, proxy: [] });
   const r = await running(t);
   const token = readFileSync(join(t.root, r.env.HOPPER_TOKEN_FILE!), 'utf8').trim();
   const send = (body: unknown, o: { auth?: string; type?: string } = {}) => fetch(new URL('/job/otel/v1/logs', r.env.HOPPER_URL), {

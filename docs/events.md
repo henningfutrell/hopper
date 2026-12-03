@@ -4208,7 +4208,7 @@ Version 1 (`docs/schemas/token_budget.settings_changed.v1.json`). An admin chang
 
 ## `usage_events.settings_changed`
 
-Version 1 (`docs/schemas/usage_events.settings_changed.v1.json`). An admin changed the usage event settings (issue #3019 part 3): `off`, the harnesses whose usage events are not kept (the token ledger still counts their jobs), `retentionDays`, how many days a usage event is kept, and `receiver` (part 4; absent before it), the harnesses whose jobs export to the usage receiver. `from` and `to`, each whole.
+Version 1 (`docs/schemas/usage_events.settings_changed.v1.json`). An admin changed the usage event settings (issue #3019 part 3): `off`, the harnesses whose usage events are not kept (the token ledger still counts their jobs), `retentionDays`, how many days a usage event is kept, and `receiver` (part 4; absent before it), the harnesses whose jobs export to the usage receiver, and `proxy` (issue #3108; absent before it), the harnesses whose jobs call their models through the model proxy. `from` and `to`, each whole.
 
 | field | type | required |
 |---|---|---|
@@ -4221,7 +4221,8 @@ Version 1 (`docs/schemas/usage_events.settings_changed.v1.json`). An admin chang
   "from": {
     "off": [],
     "retentionDays": 90,
-    "receiver": []
+    "receiver": [],
+    "proxy": []
   },
   "to": {
     "off": [
@@ -4230,6 +4231,9 @@ Version 1 (`docs/schemas/usage_events.settings_changed.v1.json`). An admin chang
     "retentionDays": 30,
     "receiver": [
       "claude-code"
+    ],
+    "proxy": [
+      "opencode"
     ]
   },
   "by": "admin"

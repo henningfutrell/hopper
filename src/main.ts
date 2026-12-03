@@ -97,7 +97,7 @@ export interface AppSeams extends UserSeams {
   /** Self-update: the install dir (default APP_DIR), the build (default install.sh build-only mode), the restart (default exit or respawn). */
   /** `stackProbe`: what the hopper sees of its stack (issue #697); default the compose network's names and the vault container's /health. */
   /** And hopper.io with the pins of its key, for the cloud link's agent (issue #2039); default HOPPER_IO, which pins none. */
-  update?: { appDir?: string; builder?: UpdateBuilder; restart?: Restarter; stackProbe?: StackProbe; release?: ReleaseCheck }; cloudLink?: CloudLinkTarget;
+  update?: { appDir?: string; builder?: UpdateBuilder; restart?: Restarter; stackProbe?: StackProbe; release?: ReleaseCheck }; cloudLink?: CloudLinkTarget; /** Where the model proxy forwards each provider's calls (issue #3108); default the provider's API host. */ modelUpstream?: import('./http/job-model-proxy.ts').ModelUpstream;
 }
 
 const PLUGINS_CONFIG_CHECK_MS = 5000;
@@ -312,7 +312,7 @@ export async function startApp(config: Config, seams: AppSeams = {}): Promise<Ap
   const cloudLinkParts = createCloudLinkParts({ settings: instance.settings, secrets: secrets.system, events: runtimes.events, now: () => clock.now(), state: { tenants: { list: () => instance.users.list(), user: (id) => runtimes.get(id) }, updater, clock }, ...(seams.cloudLink ? { target: seams.cloudLink } : {}) }), { cloudLink } = cloudLinkParts, server = createServer({
     // The stack against the compose file of this version (issue #697): checked at start, and at each GET /api/update/drift.
     // The shared GitHub rate limiter (issue #436): every GitHub call of this process goes through it, with the saved settings.
-    instance, clock, version: VERSION, pluginStore, updater, gitPushes, buildDir: appDir, access, sandboxes, playground, masterKey: masterKeyStatus, rateLimiter: createRateLimiterControl({ settings: store.settings, events: runtimes.events }), stackResources: stack.resources, cluster, stackDrift: startStackDrift({ appDir, env, logger, cluster, channel: () => clusterChannelTag(updater.status()), probe: seams.update?.stackProbe ?? createStackProbe({ vaultUrl: config.vaultUrl, database: databaseHostOf(config.databaseUrl, () => { store.databaseStats.read(); return true; }) }) }),
+    ...(seams.modelUpstream ? { modelUpstream: seams.modelUpstream } : {}), instance, clock, version: VERSION, pluginStore, updater, gitPushes, buildDir: appDir, access, sandboxes, playground, masterKey: masterKeyStatus, rateLimiter: createRateLimiterControl({ settings: store.settings, events: runtimes.events }), stackResources: stack.resources, cluster, stackDrift: startStackDrift({ appDir, env, logger, cluster, channel: () => clusterChannelTag(updater.status()), probe: seams.update?.stackProbe ?? createStackProbe({ vaultUrl: config.vaultUrl, database: databaseHostOf(config.databaseUrl, () => { store.databaseStats.read(); return true; }) }) }),
     tenants: {
       user: (id) => runtimes.get(id),
       list: () => instance.users.list(),

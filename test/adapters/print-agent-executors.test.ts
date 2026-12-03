@@ -46,7 +46,7 @@ beforeEach(() => {
   rmSync(join(dir, 'agent-calls.jsonl'), { force: true });
 });
 
-interface Call { argv: string[]; stdin: string; cwd: string; env: Record<string, string | undefined>; sandbox: { sandboxed?: string; containerHost?: string; pid: number }; otelHeaders?: string }
+interface Call { argv: string[]; stdin: string; cwd: string; env: Record<string, string | undefined>; sandbox: { sandboxed?: string; containerHost?: string; pid: number }; otelHeaders?: string; proxy?: { config?: string; token?: string } }
 const calls = (): Call[] => readFileSync(join(dir, 'agent-calls.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Call);
 const reply = (text: string) => { process.env.FAKE_AGENT_REPLY = text; };
 
@@ -165,6 +165,22 @@ describe('a print-mode turn and the usage receiver', () => {
     const omp = await run('omp', receiver('claude-code,codex'));
     expect(omp.otelHeaders).toBeUndefined();
     expect(omp.argv.join(' ')).not.toContain('otel');
+  });
+
+  // Issue #3108: with the model proxy on for opencode, an opencode turn's providers point at the hopper, the job's token in
+  // a variable the launcher reads from the token file; with it off, or for another agent, the turn is as before.
+  const proxied = (harnesses: string) => ({ ...receiver(''), HOPPER_MODEL_PROXY_URL: 'http://hopper.test/job/model', HOPPER_MODEL_PROXY_HARNESSES: harnesses });
+  it('on for opencode: the opencode turn calls its providers through the model proxy, the token never in an argument', async () => {
+    const call = await run('opencode', proxied('opencode'));
+    expect(call.proxy?.token).toBe('hpt_job-token');
+    expect(JSON.parse(call.proxy!.config!).provider.openai.options).toEqual({ baseURL: 'http://hopper.test/job/model/openai/v1', headers: { 'x-hopper-job-token': '{env:HOPPER_MODEL_PROXY_TOKEN}' } });
+    expect(call.proxy!.config).not.toContain('hpt_job-token');
+    expect(call.argv.join(' ')).not.toContain('hpt_job-token');
+  });
+
+  it('off, or another agent: the turn does not call through the proxy', async () => {
+    expect((await run('opencode', receiver(''))).proxy).toEqual({});
+    expect((await run('codex', proxied('opencode'))).proxy).toEqual({});
   });
 });
 

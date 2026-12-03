@@ -22257,7 +22257,7 @@ what each harness already writes, never from a gateway that calls models for it.
 
 - **The usage event** (`src/domain/usage-events.ts`, pure). One model call: its stable `id` (the harness's request id where
   it gives one), the job, the agent session, the turn, the time, the harness (`claude-code`, `codex`, `cursor-agent`,
-  `opencode`, `omp`), the adapter's source (`log`, `print`, `otel` for the usage receiver), the provider, the model the job asked for (`requestedModel`:
+  `opencode`, `omp`), the adapter's source (`log`, `print`, `otel` for the usage receiver, `proxy` for the model proxy), the provider, the model the job asked for (`requestedModel`:
   model routing's choice, else its payload's) and the model that served it, the input, output, cache-read, cache-write
   (one-hour part too) and reasoning tokens, the duration, the status, the retries, the tool calls, the machine, the
   **last account**, and the estimated cost at list price, unrounded. Counts and identifiers only: `ident` keeps a value only
@@ -22428,6 +22428,58 @@ what each harness already writes, never from a gateway that calls models for it.
   when they are wanted, are instance totals ("What an admin sees"), not usage events.
 - **The pass-through proxy** is not part of the first version (the issue says so). It moves to issue #3108, off by
   default, evaluated per harness, behind the job egress allowlist. The usage event and the adapter seam stay as they are.
+- **The model proxy** (issue #3108, `src/domain/model-proxy.ts`, `src/http/job-model-proxy.ts`,
+  `src/executors/print-model-proxy.ts`). A pass-through proxy on the hopper's own URL, for a harness whose per-call data or
+  served model cannot be had from its log, its print-mode answer or the usage receiver. The harness reaches it through its
+  own base URL setting; its own sign-in goes through unchanged, and the hopper keeps no key. The hopper calls no model itself.
+  - **Each harness, evaluated first.**
+    - **opencode: proxied.** Its `--format json` events name no model. opencode 2.4.2 takes a `baseURL` and `headers` for each
+      provider in its config, and `OPENCODE_CONFIG_CONTENT` ranks over the machine's config files (checked with the real CLI
+      against a capture server). Each request names its session (`x-opencode-session`, the same id its print answer names).
+      It first tries a websocket to `/v1/responses`; a 404 makes it send the call as a normal POST, which the hopper answers
+      (the machine dial-in's handler answers 404 to an upgrade it does not know).
+    - **cursor-agent: not proxied.** It talks to Cursor's own service (`api2.cursor.sh`, overridable by `--endpoint`), in
+      Cursor's own protocol, under the Cursor sign-in. Cursor, not a model provider, serves the call; a proxy there would read
+      a private protocol, not a provider's API. Its served model stays the one the job asked for ("cursor-agent's model calls"
+      above).
+    - **Claude Code, codex, omp: not needed.** The session log and the receiver name each call's model (Claude Code, codex),
+      and omp's answer names its model per message.
+    - **Subscription sign-ins: never carried.** A provider allows its subscription sign-in only from its own clients, so the
+      proxy carries an API key only: Anthropic's `x-api-key`, OpenAI's `Authorization: Bearer sk-…`. A request with
+      Anthropic's OAuth bearer or a ChatGPT token is refused (403, with why), and goes nowhere. It forwards only to the two API
+      hosts, `api.anthropic.com` and `api.openai.com`, never to a subscription's own service.
+  - **Off by default, on per harness.** `proxy` in the usage event settings (Settings → Usage events, "Model proxy for
+    opencode"; `usage_events.settings_changed` records it). Off, the hopper behaves as before: a job gets no URL, its turn is
+    unchanged, and the route refuses (403). On, a job's start gives it `HOPPER_MODEL_PROXY_URL` (the hopper's URL and
+    `/job/model`) and `HOPPER_MODEL_PROXY_HARNESSES`; read at each start, so a change applies from each job's next start.
+  - **How an opencode turn calls through it.** The turn sets `OPENCODE_CONFIG_CONTENT`: the `anthropic` and `openai`
+    providers' `baseURL` at `<url>/anthropic/v1` and `<url>/openai/v1`, and a header `x-hopper-job-token` that names
+    `{env:HOPPER_MODEL_PROXY_TOKEN}`. A short shell launcher reads the token file (`HOPPER_TOKEN_FILE`) into that variable
+    and then runs opencode, as the receiver's launcher does for codex: the token is in no argument, no config text the
+    hopper keeps, and no saga data. A config the job's payload sets is kept, with only those two providers' base URL and
+    header set over it. A provider the proxy does not carry (GitHub Copilot, a local model) is left as it is.
+  - **The route.** `POST /job/model/<provider>/<path>`, behind the Host guard, with the job's proxy token in
+    `x-hopper-job-token`, only while the job is at work (401 else). 404: a provider it does not carry. 403: the proxy is off
+    for the harness of the job's executor; the provider's host is not on the job's **egress allowlist** (recorded as
+    `job.egress_denied`, once per job, host and port, as "The way out" does); or the sign-in is not an API key. Else the
+    hopper forwards the body as it came, with every header but the connection's own and its token, to the provider's
+    `<path>`, and streams the answer back as it comes: status, headers and body. 502: the provider did not answer. It
+    changes no job, question, webhook or setting.
+  - **What it reads.** `proxiedCall`, from the answer as it passed: Anthropic's Messages API (`message_start`'s id, model,
+    input and cache tokens and the one-hour cache write; `message_delta`'s output; its `tool_use` blocks), OpenAI's
+    Responses API (`response.completed`: id, model, tokens with the cached part out of the input, reasoning, its `*_call`
+    items) and Chat Completions API (the chunk with `usage`; its tool call ids), streamed or not. A non-2xx answer is a failed
+    call with no tokens, its id the request id header and its model the one the request asked for. Only counts and
+    identifiers are read (`ident`): no text of the prompt or the answer goes into an event. An answer larger than 16 MiB
+    still streams, and is not read.
+  - **Kept once.** Each call is a usage event of the job (`keepProxiedCall`, source `proxy`), its session the one opencode
+    named, its model the one that served it, priced by the user's price book. A print turn whose calls the proxy kept adds
+    no events of its own (`keepTokenUse`, as for the receiver's codex calls): the same calls, read twice. The token ledger
+    stays the answer's rollup. The proxy also sees opencode's side calls (its session title), which its answer does not
+    count, so a job's proxy events can be more than its ledger's turns. New calls are checked by the usage alert rules at
+    once, as the receiver's are.
+  - **Metering** says `sources: ['print', 'proxy']` for an opencode job while the proxy is on for opencode.
+  - **The cost.** A proxied job's model traffic passes through the hopper, as a routed job's egress does.
 
 ## Value metrics (issue #3021 part 4, 2026-12-03)
 
