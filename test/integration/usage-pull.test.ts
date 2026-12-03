@@ -103,7 +103,7 @@ describe('usage pull', () => {
     expect(second.body.events.map((e) => e.id)).toEqual(['r2']);
     expect(second.body.more).toBe(false);
     const mark = second.body.watermark;
-    expect((await a.api<UsagePullView>('GET', `/api/usage/pull?after=${mark}`)).body).toEqual({ events: [], watermark: mark, more: false });
+    expect((await a.api<UsagePullView>('GET', `/api/usage/pull?after=${mark}`)).body).toEqual({ events: [], watermark: mark, more: false, followSeconds: 15 });
 
     // NDJSON ends with the watermark; the CLI prints the same.
     const nd = await text(a, '/api/usage/pull?format=ndjson');

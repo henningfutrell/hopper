@@ -150,6 +150,8 @@ export interface UserSettingsRepository {
   getUsageEvents(): Partial<import('./usage-events.ts').UsageEventSettings> | undefined; setUsageEvents(settings: import('./usage-events.ts').UsageEventSettings): void;
   /** The financials settings (issue #3022 part 4); undefined: never saved. */
   getFinancials(): import('./financials-settings.ts').FinancialsSettingsPatch | undefined; setFinancials(settings: import('./financials-settings.ts').FinancialsSettings): void;
+  /** The usage pull settings (issue #3076 part 2); undefined: never saved. */
+  getUsagePull(): import('./usage-pull-settings.ts').UsagePullSettingsPatch | undefined; setUsagePull(settings: import('./usage-pull-settings.ts').UsagePullSettings): void;
   /** Model routing (issue #2848); undefined: never saved. */
   /** The user layer of the routing policy (issue #3020); never set: empty. */
   getRoutingPolicy(): import('./routing-policy.ts').RoutingPolicyRecord; setRoutingPolicy(record: import('./routing-policy.ts').RoutingPolicyRecord): void;

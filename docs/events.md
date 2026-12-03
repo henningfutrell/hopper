@@ -9354,6 +9354,50 @@ Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed
 }
 ```
 
+## `usage_pull.settings_changed`
+
+Version 1 (`docs/schemas/usage_pull.settings_changed.v1.json`). An admin changed the usage pull settings (issue #3076 part 2), from Settings → Usage pull or the API: the default range, grain or format of the usage stats and the usage pull, the page size or its cap, the most buckets, the follow interval, or the usage metrics (on loopback, across the LAN, their range). Applies from the next read.
+
+| field | type | required |
+|---|---|---|
+| `from` | object | yes |
+| `to` | object | yes |
+| `by` | string | yes |
+
+```json
+{
+  "from": {
+    "defaultRange": "week",
+    "defaultGrain": "day",
+    "defaultFormat": "json",
+    "pageSize": 1000,
+    "pageMax": 10000,
+    "maxBuckets": 50000,
+    "followSeconds": 15,
+    "metrics": {
+      "loopback": true,
+      "lan": false,
+      "range": "day"
+    }
+  },
+  "to": {
+    "defaultRange": "week",
+    "defaultGrain": "day",
+    "defaultFormat": "json",
+    "pageSize": 1000,
+    "pageMax": 10000,
+    "maxBuckets": 50000,
+    "followSeconds": 15,
+    "metrics": {
+      "loopback": true,
+      "lan": true,
+      "range": "day"
+    }
+  },
+  "by": "Pat"
+}
+```
+
 ## `repo_memory.learned`
 
 Version 1 (`docs/schemas/repo_memory.learned.v1.json`). A finished job wrote a memory line (issue #2847): `HOPPER_MEMORY <kind>[ <area>]: <text>` in its final message. A new entry is `proposed` while the repository's setting asks a person to approve it, else `approved`; `again`: the repository had the same entry, and it is now more `confident` and its age renewed.

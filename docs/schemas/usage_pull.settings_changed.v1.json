@@ -1,0 +1,193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "from": {
+      "type": "object",
+      "properties": {
+        "defaultRange": {
+          "type": "string",
+          "enum": [
+            "hour",
+            "day",
+            "week",
+            "month"
+          ]
+        },
+        "defaultGrain": {
+          "type": "string",
+          "enum": [
+            "minute",
+            "hour",
+            "day",
+            "week",
+            "month"
+          ]
+        },
+        "defaultFormat": {
+          "type": "string",
+          "enum": [
+            "json",
+            "ndjson",
+            "csv"
+          ]
+        },
+        "pageSize": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "pageMax": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "maxBuckets": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "followSeconds": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "metrics": {
+          "type": "object",
+          "properties": {
+            "loopback": {
+              "type": "boolean"
+            },
+            "lan": {
+              "type": "boolean"
+            },
+            "range": {
+              "type": "string",
+              "enum": [
+                "hour",
+                "day",
+                "week",
+                "month"
+              ]
+            }
+          },
+          "required": [
+            "loopback",
+            "lan",
+            "range"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "defaultRange",
+        "defaultGrain",
+        "defaultFormat",
+        "pageSize",
+        "pageMax",
+        "maxBuckets",
+        "followSeconds",
+        "metrics"
+      ],
+      "additionalProperties": false
+    },
+    "to": {
+      "type": "object",
+      "properties": {
+        "defaultRange": {
+          "type": "string",
+          "enum": [
+            "hour",
+            "day",
+            "week",
+            "month"
+          ]
+        },
+        "defaultGrain": {
+          "type": "string",
+          "enum": [
+            "minute",
+            "hour",
+            "day",
+            "week",
+            "month"
+          ]
+        },
+        "defaultFormat": {
+          "type": "string",
+          "enum": [
+            "json",
+            "ndjson",
+            "csv"
+          ]
+        },
+        "pageSize": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "pageMax": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "maxBuckets": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "followSeconds": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "metrics": {
+          "type": "object",
+          "properties": {
+            "loopback": {
+              "type": "boolean"
+            },
+            "lan": {
+              "type": "boolean"
+            },
+            "range": {
+              "type": "string",
+              "enum": [
+                "hour",
+                "day",
+                "week",
+                "month"
+              ]
+            }
+          },
+          "required": [
+            "loopback",
+            "lan",
+            "range"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "defaultRange",
+        "defaultGrain",
+        "defaultFormat",
+        "pageSize",
+        "pageMax",
+        "maxBuckets",
+        "followSeconds",
+        "metrics"
+      ],
+      "additionalProperties": false
+    },
+    "by": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "from",
+    "to",
+    "by"
+  ],
+  "additionalProperties": false
+}

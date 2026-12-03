@@ -31,16 +31,13 @@ const GRAIN_MS: Readonly<Record<UsageGrain, number>> = { minute: 60_000, hour: 3
 export const USAGE_METRICS = ['tokens', 'requests', 'latency', 'errors', 'cache', 'cost'] as const;
 export type UsageMetric = (typeof USAGE_METRICS)[number];
 
-/** The defaults (part 2 moves them to Settings → Usage pull). */
-export const USAGE_PULL_DEFAULTS = { range: 'week' as UsageRange, grain: 'day' as UsageGrain, pageSize: 1000, pageMax: 10_000, followSeconds: 15, maxBuckets: 50_000 };
-
 /** The group a row has no value of: an event with no machine, account, provider or status, or a job no longer kept. */
 export const NO_VALUE = '(none)';
 
-/** A range as times: `from` (in it) to `to` (not in it); a named range ends now. */
-export function usageRangeOf(q: { range?: UsageRange; from?: string; to?: string }, now: Date): { from: string; to: string } {
+/** A range as times: `from` (in it) to `to` (not in it); a named range ends now; with neither, `defaultRange` (Settings → Usage pull). */
+export function usageRangeOf(q: { range?: UsageRange; from?: string; to?: string }, now: Date, defaultRange: UsageRange): { from: string; to: string } {
   const to = q.to ?? now.toISOString();
-  const from = q.from ?? new Date(Date.parse(to) - RANGE_MS[q.range ?? USAGE_PULL_DEFAULTS.range]).toISOString();
+  const from = q.from ?? new Date(Date.parse(to) - RANGE_MS[q.range ?? defaultRange]).toISOString();
   return { from, to };
 }
 
@@ -53,9 +50,12 @@ export type UsageFilters = Partial<Record<UsageDimension, string[]>>;
 /** A job's attribution as the reads group by it. */
 export interface JobDimensions { jobId: string; user: string; project: string; repository?: string }
 
-/** What the store reads for a stats query: the event filters, the jobs the job filters keep, and each job's dimensions when a job dimension is grouped by. */
+/**
+ * What the store reads for a stats query: the event filters, the jobs the job filters keep, and each job's dimensions when a
+ * job dimension is grouped by. `grain: 'range'`: the whole range is one bucket, `from` (the usage metrics).
+ */
 export interface UsageStatsQuery {
-  from: string; to: string; grain: UsageGrain; groupBy: readonly UsageDimension[]; filters: Partial<Record<EventDimension, string[]>>;
+  from: string; to: string; grain: UsageGrain | 'range'; groupBy: readonly UsageDimension[]; filters: Partial<Record<EventDimension, string[]>>;
   jobIds?: readonly string[]; jobs?: readonly JobDimensions[]; cost: boolean;
 }
 
@@ -90,8 +90,8 @@ export interface UsageStatsView { from: string; to: string; grain: UsageGrain; g
 /** A pulled event: the event priced by the user's book, its place in the order kept (`seq`), and its job's attribution. */
 export type PulledEvent = UsageEvent & { seq: number; repository?: string; user?: string; project?: string };
 
-/** `GET /api/usage/pull`. `watermark`: the `after` of the next pull; `more`: the page was full. */
-export interface UsagePullView { events: PulledEvent[]; watermark: string; more: boolean }
+/** `GET /api/usage/pull`. `watermark`: the `after` of the next pull; `more`: the page was full; `followSeconds`: how often a sync that follows pulls again. */
+export interface UsagePullView { events: PulledEvent[]; watermark: string; more: boolean; followSeconds: number }
 
 /** What the store reads for a pull: events kept after `after`, in the order kept. */
 export interface UsagePullQuery { after: number; from?: string; to?: string; filters: Partial<Record<EventDimension, string[]>>; jobIds?: readonly string[]; limit: number }

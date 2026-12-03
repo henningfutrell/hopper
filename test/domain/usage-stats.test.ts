@@ -27,9 +27,9 @@ describe('usage stats', () => {
 
   it('reads a named range back from now, and counts the buckets', () => {
     const now = new Date('2026-12-02T12:00:00.000Z');
-    expect(usageRangeOf({}, now)).toEqual({ from: '2026-11-25T12:00:00.000Z', to: '2026-12-02T12:00:00.000Z' });
-    expect(usageRangeOf({ range: 'hour' }, now)).toEqual({ from: '2026-12-02T11:00:00.000Z', to: '2026-12-02T12:00:00.000Z' });
-    expect(usageRangeOf({ from: '2026-12-01T00:00:00.000Z' }, now).to).toBe('2026-12-02T12:00:00.000Z');
+    expect(usageRangeOf({}, now, 'week')).toEqual({ from: '2026-11-25T12:00:00.000Z', to: '2026-12-02T12:00:00.000Z' });
+    expect(usageRangeOf({ range: 'hour' }, now, 'week')).toEqual({ from: '2026-12-02T11:00:00.000Z', to: '2026-12-02T12:00:00.000Z' });
+    expect(usageRangeOf({ from: '2026-12-01T00:00:00.000Z' }, now, 'week').to).toBe('2026-12-02T12:00:00.000Z');
     expect(bucketsOf({ from: '2026-12-01T00:00:00.000Z', to: '2026-12-02T00:00:00.000Z' }, 'minute')).toBe(1440);
   });
 

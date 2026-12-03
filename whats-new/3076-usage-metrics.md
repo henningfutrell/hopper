@@ -1,0 +1,1 @@
+- You can now set the defaults of usage pulls in Settings, and let a monitoring tool such as Prometheus read your usage numbers and request stats. A key that can only read usage now reads these and changes nothing.
