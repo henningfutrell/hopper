@@ -32,9 +32,9 @@ describe('usageValue', () => {
     const v = usageValue(entries, merged, pricing, settings.accounts, ['2026-11', '2026-12']);
     expect(v.months).toEqual(['2026-11', '2026-12']);
     expect(v.accounts).toEqual([
-      { account: 'ent@example.com', month: '2026-12', mode: 'usage-based', equivalentUsd: 4, billedUsd: 4, costKnown: true, unpricedTokens: 0, tokens: 1_000_000, jobs: 1, mergedPullRequests: 0 },
       { account: 'key@example.com', month: '2026-11', mode: 'api-key', equivalentUsd: 4, billedUsd: 4, costKnown: true, unpricedTokens: 0, tokens: 1_000_000, jobs: 1, mergedPullRequests: 1, perMergedPullRequest: { equivalentUsd: 4, billedUsd: 4 } },
       { account: 'max@example.com', month: '2026-11', mode: 'subscription', equivalentUsd: 8, billedUsd: 0, costKnown: true, unpricedTokens: 0, tokens: 2_000_000, jobs: 2, seatFeeUsd: 200, seatValue: 0.04, mergedPullRequests: 2, perMergedPullRequest: { equivalentUsd: 4, billedUsd: 0 } },
+      { account: 'ent@example.com', month: '2026-12', mode: 'usage-based', equivalentUsd: 4, billedUsd: 4, costKnown: true, unpricedTokens: 0, tokens: 1_000_000, jobs: 1, mergedPullRequests: 0 },
     ]);
   });
 
