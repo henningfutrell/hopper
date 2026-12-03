@@ -92,6 +92,12 @@ describe('previewRunaway (issue #3023, part 5)', () => {
     expect(previewRunaway({ ...RUNAWAY, metric: 'noPush' }, calls, () => undefined, range(60)).raised).toBe(2);
   });
 
+  it('replays the tokens written to the cache in the window (part 34)', () => {
+    const calls = [call('j1', 50, 0, { cacheWrite: 400 }), call('j1', 48, 0, { cacheWrite: 700 }), call('j1', 30, 0, { cacheWrite: 100 })];
+    const p = previewRunaway({ ...RUNAWAY, metric: 'cacheWrites', limit: 1000 }, calls, () => undefined, range(60));
+    expect(p.alerts.map((a) => [a.raisedAt, a.used, a.unit, a.clearedAt])).toEqual([[iso(48), 1100, 'tokens', iso(30)]]);
+  });
+
   it('reads the calls before the range for its first windows, but steps only in the range', () => {
     const calls = [call('j1', 65), call('j1', 64), call('j1', 63), call('j1', 58)];
     expect(previewRunaway(RUNAWAY, calls, () => undefined, range(60)).alerts.map((a) => a.raisedAt)).toEqual([iso(58)]);
