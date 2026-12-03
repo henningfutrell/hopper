@@ -22053,7 +22053,7 @@ keeps what each job's agent spent, read from the agent session's own log, and ne
   print-mode job, which has no park; the day budgets count its spend as any other.
 - **What it does not do**: the other print-mode CLIs (cursor-agent, codex, opencode, omp) are not read: their answers name
   no Claude model with a list price, and the issue asks for Claude's. Since issue #3019 part 2 ("Usage events"), codex,
-  opencode and omp are read too, by the same `Dialect.usage`; cursor-agent's answer prints no use.
+  opencode and omp are read too, by the same `Dialect.usage`, and since part 6 cursor-agent's result's `usage`.
 
 Verification of part 3: `test/domain/token-budget.test.ts` (the caps, the words, counted from a go-on),
 `test/integration/token-budget.test.ts` (the real daemon over the fake herdr: the setting and its event; a running job that
@@ -22204,8 +22204,15 @@ what each harness already writes, never from a gateway that calls models for it.
   only Claude Code's events carry the **last account**, as the hopper reads no other harness's sign-in. The calls also sum
   into the token ledger's rows, one turn each, so these jobs show in the Tokens panel too. Nothing changes how a CLI signs
   in, and no API key is set.
-- **Unmetered.** An executor plugin with no adapter (`cursor-agent`, whose JSON result prints no use, `command`,
-  `kubernetes`, `test`) is **unmetered**: its jobs have no events, and `GET /api/jobs/:id/usage` says `metered: false` and
+- **cursor-agent's answer** (part 6, `cursorUsage`). cursor-agent 2026.10 and later end `-p --output-format json` with one
+  result whose `usage` is the turn's tokens (`inputTokens` with the cache reads and writes already out of it,
+  `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `reasoningTokens`), the shape of the CLI's own code (2026.10.16 to
+  2026.11.22). The JSON result has no call of its own, so the turn is one event: its id the result's `request_id` (else
+  `<session>@<turn start>`), its duration `duration_api_ms`, an error result an `error` call. It names no model: the one the
+  job asked for, else `cursor-agent:default`. Its reasoning is taken as a part of its output, as codex's is. Its
+  `stream-json` mode also prints one `usage` line per model call (`model_call_id`); the hopper reads the JSON result, which
+  its drafts and probes read too, so per-call records of cursor-agent are a later step.
+- **Unmetered.** An executor plugin with no adapter (`command`, `kubernetes`, `test`) is **unmetered**: its jobs have no events, and `GET /api/jobs/:id/usage` says `metered: false` and
   why, never a use of zero.
 - **What it keeps.** `usage_events` (tenant migration 112, `src/store/usage-events.ts`): one row per job, session and id. An
   event read again — the same session at the next checkpoint, or on another machine after a resume — is passed over: the

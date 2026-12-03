@@ -2,7 +2,7 @@
 // prints. The lines are the real CLIs' (codex-cli 0.160, opencode 2.1, omp 18.12, run against the fake model server),
 // with the text fields shortened.
 import { describe, expect, it } from 'vitest';
-import { codexUsage, ompUsage, opencodeUsage } from '../../src/executors/print-usage.ts';
+import { codexUsage, cursorUsage, ompUsage, opencodeUsage } from '../../src/executors/print-usage.ts';
 
 const AT = { first: '2026-12-02T10:00:00.000Z', last: '2026-12-02T10:00:09.000Z' };
 const lines = (...l: unknown[]): string => `${l.map((x) => JSON.stringify(x)).join('\n')}\n`;
@@ -95,5 +95,39 @@ describe('omp usage', () => {
   it('reads nothing from a turn with no session or no use', () => {
     expect(ompUsage(lines({ type: 'agent_end', messages: [msg('r', { input: 1, output: 1 })] }), AT)).toBeUndefined();
     expect(ompUsage(lines({ type: 'session', id: 's' }, { type: 'agent_end', messages: [{ role: 'assistant', content: [], stopReason: 'error' }] }), AT)).toBeUndefined();
+  });
+});
+
+// Issue #3019 part 6: cursor-agent 2026.10 and later end `-p --output-format json` with one result whose `usage` is the
+// turn's tokens (its `turnEnded`), the input with the cache reads and writes taken out already. The shape is from the CLI's
+// own code (2026.10.16, 2026.11.05, 2026.11.22); it names no model.
+describe('cursor-agent usage', () => {
+  const result = (more: Record<string, unknown> = {}): string => `${JSON.stringify({
+    type: 'result', subtype: 'success', is_error: false, duration_ms: 4100, duration_api_ms: 4100, result: 'done',
+    session_id: '5f2c9a1e-0b7d-4c3e-9a51-2f1d6e8b7c40', request_id: 'b1e2c3d4-0000-4a5b-8c9d-112233445566',
+    usage: { inputTokens: 40, outputTokens: 12, cacheReadTokens: 900, cacheWriteTokens: 30, reasoningTokens: 4 }, ...more,
+  })}\n`;
+
+  it('reads the turn\'s use as one call of the model the job asked for, its id the request id', () => {
+    const got = cursorUsage(result(), { ...AT, model: 'sonnet-4.5' });
+    expect(got?.session).toBe('5f2c9a1e-0b7d-4c3e-9a51-2f1d6e8b7c40');
+    expect(got?.use.models).toEqual([{ model: 'sonnet-4.5', turns: 1, input: 40, output: 12, cacheRead: 900, cacheWrite: 30 }]);
+    expect(got?.use.calls).toEqual([{
+      id: 'b1e2c3d4-0000-4a5b-8c9d-112233445566', turn: 'b1e2c3d4-0000-4a5b-8c9d-112233445566', at: AT.first, model: 'sonnet-4.5',
+      input: 40, output: 12, cacheRead: 900, cacheWrite: 30, reasoning: 4, durationMs: 4100, status: 'ok',
+    }]);
+  });
+
+  it('names cursor-agent\'s own default when the job asked for no model, and ids a turn with no request id by its session and time', () => {
+    const got = cursorUsage(result({ request_id: undefined }), AT);
+    expect(got?.use.calls?.[0]).toMatchObject({ model: 'cursor-agent:default', id: `5f2c9a1e-0b7d-4c3e-9a51-2f1d6e8b7c40@${AT.first}` });
+  });
+
+  it('counts an error result\'s tokens as an error call, and reads nothing with no usage, no tokens, no session or no JSON', () => {
+    expect(cursorUsage(result({ is_error: true, subtype: 'error' }), AT)?.use.calls?.[0]).toMatchObject({ status: 'error', input: 40 });
+    expect(cursorUsage(result({ usage: undefined }), AT)).toBeUndefined();
+    expect(cursorUsage(result({ usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 } }), AT)).toBeUndefined();
+    expect(cursorUsage(result({ session_id: undefined }), AT)).toBeUndefined();
+    expect(cursorUsage('Error: not signed in\n', AT)).toBeUndefined();
   });
 });

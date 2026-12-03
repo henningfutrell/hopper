@@ -33,13 +33,14 @@ describe('usage events', () => {
     expect(usageEvent({ id: 'r2', model: 'gpt-9', input: 1, output: 0, cacheRead: 0, cacheWrite: 0 }, AT)).not.toHaveProperty('costUsd');
   });
 
-  it('meters the Claude, codex, opencode and omp executors, and says why another is not', () => {
+  it('meters the Claude, codex, opencode, omp and cursor-agent executors, and says why another is not', () => {
     expect(meteringOf('herdr-claude')).toEqual({ metered: true, harness: 'claude-code', sources: ['log'] });
     expect(meteringOf('claude')).toEqual({ metered: true, harness: 'claude-code', sources: ['print'] });
     expect(meteringOf('codex')).toEqual({ metered: true, harness: 'codex', sources: ['print'] });
     expect(meteringOf('opencode')).toEqual({ metered: true, harness: 'opencode', sources: ['print'] });
     expect(meteringOf('omp')).toEqual({ metered: true, harness: 'omp', sources: ['print'] });
-    expect(meteringOf('cursor-agent')).toEqual({ metered: false, why: 'no harness adapter reads the cursor-agent executor yet' });
+    expect(meteringOf('cursor-agent')).toEqual({ metered: true, harness: 'cursor-agent', sources: ['print'] });
+    expect(meteringOf('command')).toEqual({ metered: false, why: 'no harness adapter reads the command executor yet' });
     expect(meteringOf(undefined)).toEqual({ metered: false, why: 'its executor is not configured now' });
   });
 
