@@ -1,6 +1,6 @@
 // The "would have fired" preview (issue #3023, part 5) over the real database: the preview of a rule matches what the
 // live rule does on the same events — the spike pass run at each whole minute, the runaway rule at a checkpoint after
-// each model call. POST /ui/api/usage-alerts/preview checks the rules as a save does, and keeps, raises and sends nothing.
+// each model call, the rogue prompt rules (part 12) likewise. POST /ui/api/usage-alerts/preview checks the rules as a save does, and keeps, raises and sends nothing.
 import { afterEach, describe, expect, it } from 'vitest';
 import type { UsageAlertPreview } from '../../src/domain/usage-alert-preview.ts';
 import type { UsageAlert, UsageAlertRule } from '../../src/domain/usage-alerts.ts';
@@ -77,6 +77,32 @@ describe('the "would have fired" preview (issue #3023, part 5)', () => {
     const p = previewUsageAlerts(store, [RUNAWAY], { from: ago(60), to: ago(0) });
     expect(p.rules[0]).toMatchObject({ rule: 'loop', previewed: true, raised: 2 });
     expect(previewed(p)).toEqual(live);
+  });
+
+  it('matches the rogue prompt rules run at a checkpoint after each model call (part 12)', async () => {
+    const a = await boot();
+    const token = await a.login();
+    const bloat = { id: 'bloat', kind: 'prompt', on: true, severity: 'warning', scope: { kind: 'all' }, check: 'bloat', windowMinutes: 10, limit: 10, minimum: 1000, cooldownMinutes: 0, dailyCap: 20 } as UsageAlertRule;
+    const growth = { ...bloat, id: 'growth', check: 'growth', limit: 3, minimum: 0 } as UsageAlertRule;
+    expect((await a.ui('/ui/api/usage-alerts/rules', { rules: [bloat, growth] }, { token })).status).toBe(200);
+    const one = await a.pull({ op: 'echo' }, { repo: 'owner/a' });
+    const two = await a.pull({ op: 'echo' }, { repo: 'owner/b' });
+    const { store } = a.user();
+    // Job one sends bloated prompts, then calls that answer as much as they read; job two's context grows at each call.
+    const calls = [[one.id, 50, 2000, 100], [two.id, 49, 10, 10], [two.id, 48, 20, 10], [two.id, 47, 30, 10], [one.id, 30, 100, 100], [two.id, 20, 5, 10]] as const;
+    for (const [jobId, minutes, input, output] of calls) {
+      store.usageEvents.add([{ ...event(jobId, ago(minutes), input), output }]);
+      alertUsage({ store, clock: { now: () => new Date(ago(minutes)) } }, jobId, () => false);
+    }
+
+    const live = store.usageAlerts.list({ state: 'all', now: ago(0) });
+    const p = previewUsageAlerts(store, [bloat, growth], { from: ago(60), to: ago(0) });
+    for (const [i, rule] of ['bloat', 'growth'].entries()) {
+      const own = kept(live.filter((x) => x.rule === rule));
+      expect(own.length).toBe(1);
+      expect(p.rules[i]).toMatchObject({ rule, previewed: true, raised: 1 });
+      expect(previewed(p, i)).toEqual(own);
+    }
   });
 
   it('answers at POST /ui/api/usage-alerts/preview, checks the rules, and keeps, raises and sends nothing', async () => {

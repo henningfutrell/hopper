@@ -38408,7 +38408,7 @@ live reads no windows as usage unknown; analytics reads another plan as no limit
 an explicit instance wins, a taken name), `test/cli/usage-limits.test.ts`, `test/store/migration-usage-meter.test.ts`,
 `test/ui/usage-meter.test.ts`.
 
-## Usage alerts (issue #3023, parts 1 to 11, 2026-12-02)
+## Usage alerts (issue #3023, parts 1 to 12, 2026-12-02)
 
 **Problem.** The hopper has caps (the token budget, the day budgets, the account day budget) and waste signals, but it
 tells nobody before a cap fires: the budget pause or hold is the first sign. Issue #3023 asks for an alert engine: budget,
@@ -38578,7 +38578,7 @@ One alert per check and job: subject `job:<id>`, base and key `rule|check|job:<i
 with `check` on the alert and its event. It clears `under` when the window no longer holds the check. Defaults:
 `prompt-bloat` (20 times, 1,000,000 tokens at least) and `prompt-growth` (30 calls in a row, to 300,000 tokens at least),
 each over 60 minutes, `info`, notify only. A stored record keeps its own list: an admin adds them. A rogue prompt rule is
-not previewed yet: the replay reads only each call's tokens and cost. The other metadata checks (a prompt far above the
+previewed since part 12. The other metadata checks (a prompt far above the
 scope's usual size, the same prompt hash repeated, a new model or harness for a scope, a model above the work class's
 tier, reasoning tokens where the model used none before) need a baseline or fields the usage events do not hold yet; the
 content checks are opt-in and off by default. Both are left for later parts.
@@ -38623,13 +38623,21 @@ first): the decider holds the waiting job with the reason "Held by the usage ale
 reads the open alerts for it only while a job waits and a rule with the action `hold` is on, so a hopper with no such
 rule reads nothing more at each Decision. The alert's words say what its rule holds. The default rules still notify.
 
+**Part 12: the preview of a rogue prompt rule** (2026-12-02, `previewPrompt`). The would-have-fired preview replays a
+rogue prompt rule as it replays a runaway rule: at each time a job of its scope made a model call, the window that ends at
+that call (`windowSteps`, shared by both, the newest 500 calls at or after its start), then `promptCrossings` and the plan.
+The replay reads each call's input, output, cache read and cache write tokens (`ReplayCall`), counts only. A job whose
+routing policy turns the rogue prompt rules off (`usageGuardOf(...).promptRules`, read from the job's record now) is given
+no calls, as the live rule gives it none. The runaway and rogue prompt rules share one read of the calls, from the longest
+window of either before the range, at most 200,000.
+
 **Left for later parts** (issue #3023): the account day budget's alerts (the Analytics API's day, #2966) and per-project monthly budgets (none exist yet: the month budgets are the user's and each repository's);
 the spike rule's tokens per minute on one job; the runaway job rule's repeated-call and
 no-push metrics (the same tool call N times, many turns with no push); the other rogue prompt
 checks (the metadata checks that need a baseline or new event fields; the content checks opt-in, off by default); the reconciliation of the cost with the Analytics API
-(the last check of model and price drift); a quiet alert sent when its quiet hours end (part 8 sends none); the preview of a budget rule, a drift rule and a rogue prompt rule; rules in the policy layers of #3020.
+(the last check of model and price drift); a quiet alert sent when its quiet hours end (part 8 sends none); the preview of a budget rule and a drift rule; rules in the policy layers of #3020.
 
-**Verification:** `test/domain/usage-alert-runaway.test.ts` and `test/integration/usage-alerts.test.ts` (part 11: the hold's words, the waiting jobs of the runaway job's repository held, every one with no repository, none once acknowledged, while snoozed or when the rule no longer holds; against the real daemon a waiting job is held with the reason while the alert is open and starts to wait as usual once a person acknowledges it), `test/domain/usage-alerts.test.ts` and `test/integration/usage-alerts.test.ts` (part 10: the month's and a repository's month budget by UTC month, a repository rule's month, no month read leaves the month's bases alone; a checkpoint raises the month alert once and clears it when the cap is turned off), `test/integration/usage-alert-receiver.test.ts` (part 9: with the receiver on, a job that loops on one
+**Verification:** `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alert-preview.test.ts` (part 12: a bloat alert raised at the call whose window crosses and cleared when the window no longer holds it, a growth alert after the limit of calls in a row, a job whose routing policy turns the rules off passed over, a repository rule's repository only, the calls before the range read for the first windows; over the real database the preview of both checks matches the live rules run at a checkpoint after each model call), `test/domain/usage-alert-runaway.test.ts` and `test/integration/usage-alerts.test.ts` (part 11: the hold's words, the waiting jobs of the runaway job's repository held, every one with no repository, none once acknowledged, while snoozed or when the rule no longer holds; against the real daemon a waiting job is held with the reason while the alert is open and starts to wait as usual once a person acknowledges it), `test/domain/usage-alerts.test.ts` and `test/integration/usage-alerts.test.ts` (part 10: the month's and a repository's month budget by UTC month, a repository rule's month, no month read leaves the month's bases alone; a checkpoint raises the month alert once and clears it when the cap is turned off), `test/integration/usage-alert-receiver.test.ts` (part 9: with the receiver on, a job that loops on one
 tool call raises its runaway alert within one minute of its calls, with no checkpoint, and only notifies; the same batch
 again raises nothing; with the rule's action park, the job parks), `test/domain/usage-alert-quiet.test.ts` (part 8: the window, past midnight, in a time zone, the rule
 checks, a raise in quiet hours marked quiet), `test/plugins/grokbot-usage-alerts.test.ts` (part 8: a raised alert posted,
