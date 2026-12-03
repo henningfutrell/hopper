@@ -9452,7 +9452,7 @@ shares one database login.
 |------|------|--------------|
 | **A user's own — sensitive** | jobs (payload, prompt, title, source item, result, failure), questions and answers, events, decisions, lanes and what runs in them, job sources, machines and their ssh names, executors, escalation levels, the rules record, routing, the queue gate and order, usage sources and their accounts (email, plan, usage), webhook subscriptions and deliveries, the `plugins` record and every option in it, every CLI's config in the user work dir, the user's secret variables, the event stream, the user schema | that user's own sessions only — never an admin of the instance, never a request without a session once there is more than one user |
 | **The instance's** | the users list (id, name, when added), the sign-in config (realms, password accounts and the user each signs in as, role rules — never a hash), the plugin store and its installs, self-update and its status, the instance schema | an admin (`GET /api/users`, `/api/realms`: the instance admin only since issue #240; `/api/plugin-store`, `/api/update`); loopback without a session reads them as before |
-| **Instance totals** | users; jobs not ended by status (`queued`, `held`, `claimed`, `running`, `waiting_answer`); open questions; lanes open and busy; jobs ended in the last 24 hours by how they ended (issue #241); usage readings summed per unit and usage window, with how many readings each sum holds (issue #241) — summed over every user | the instance admin (`GET /api/instance`, Users & access → Users; issue #240); never one user's share, nothing named — no account, source or machine |
+| **Instance totals** | users; jobs not ended by status (`queued`, `held`, `claimed`, `running`, `waiting_answer`); open questions; lanes open and busy; jobs ended in the last 24 hours by how they ended (issue #241); usage readings summed per unit and usage window, with how many readings each sum holds (issue #241); the spend of this month and the month before (issue #3022 part 13) — summed over every user | the instance admin (`GET /api/instance`, Users & access → Users; issue #240); never one user's share, nothing named — no account, source or machine |
 
 What crosses from a user's side to the instance's is a **count**, never a name or an id. The instance's
 own events (`update.*`, `plugin.installed`, `plugin.removed`) go to every user's event log, so they
@@ -22094,7 +22094,8 @@ answer count both turns in one session).
 Owner request: a page that answers who and what spends money, on which models, and whether it is worth it. Part 1 is the
 read, over the token ledger as it is ("The token ledger"); part 2 is the view; part 3 the month budgets and the budget
 view; part 4 the financials settings; part 5 the groups by attribution and the billed cost, after the attribution issue
-(#3021); part 6 the subscription value; part 7 the reasoning share, after the usage events issue (#3019).
+(#3021); part 6 the subscription value; part 7 the reasoning share, after the usage events issue (#3019); part 13 who sees
+per-user figures.
 
 - **What it reads.** The user's token ledger only (`job_token_use`): no new table, migration, setting or event. A user
   store holds one user's jobs, so a person reads only their own rows, in the API as in the CLI. Every cost is the ledger's
@@ -22167,7 +22168,7 @@ view; part 4 the financials settings; part 5 the groups by attribution and the b
   without a restart. The view's first read names no range, so the daemon's default applies, and it marks the range the
   daemon answered; a drill down and an export name the same query. The month budgets' forecast stays a run rate. The idle
   seat threshold (part 6), the currency (part 9), the summary schedule and who may see per-user figures wait for the parts they belong to
-  (subscription value, the price book, the scheduled summary, the user groups).
+  (subscription value, the price book, the scheduled summary; who may see per-user figures is settled by "What an admin sees", part 13).
 - **Groups by attribution and the billed cost** (part 5). The financials read each job's attribution as the token ledger
   does ("Usage attribution": `jobAttribution` under the current settings, so a project saved later also groups earlier
   spend), and group by `user` (the hopper user who owns the job), `project`, `tag` (the values of one tag key, `tag=`,
@@ -22178,7 +22179,7 @@ view; part 4 the financials settings; part 5 the groups by attribution and the b
   **Equivalent cost** and **Billed cost** apart (the settings column `billedUsd`; a stored `columns` list without it keeps
   hiding it, as the person chose). The view's days chart splits by these groups too, but a tag, which needs its key.
   "Per user" is still the user's own store: a user reads only their own jobs, so `by=user` has one row unless jobs move
-  between users, and who may see other users' figures waits for a cross-user read.
+  between users; who may see other users' figures is part 13's.
 - **Subscription value** (part 6, `src/domain/financials-value.ts`). `GET /api/usage/financials` answers `value`: the
   value metrics ("Value metrics", `usageValueOfMonths`) of the UTC calendar months the range touches (at most 12), of every
   account whatever the filters, since a seat fee is per account, not per repository or project. Each subscription account
@@ -22264,6 +22265,20 @@ view; part 4 the financials settings; part 5 the groups by attribution and the b
   Verification: `test/integration/usage-sinks-financials.test.ts` (the real daemon and a loopback receiver: a daily sink
   sends the day before, equal to `financialsOf` as at then; a monthly sink once a month; Send now of CSV equal to the API's
   export; NDJSON refused), `test/domain/usage-sinks.test.ts`, `test/ui/usage-sinks-model.test.ts`.
+- **Who sees per-user figures** (part 13). The issue asks for a knob: admins, the user themself, or everyone. The owner's
+  decision of issue #221 ("What an admin sees") settles it, so there is no knob: users are locked away from each other and
+  from admins, and what crosses from a user's side to the instance's is a count or a sum, never a name or an id. So each
+  user reads the financials of their own store only, in the API, the CSV, the CLI, a usage sink and the view, whatever
+  `by` and `key` ask: `by=user` holds only that user's jobs, and a drill down to another user's job finds none. The
+  instance admin reads the spend of every user as **instance totals** only: `GET /api/instance` answers `spend`, this UTC
+  calendar month so far (`current`) and the whole month before (`previous`), each `month`, `tokens`, `equivalentUsd`,
+  `billedUsd`, `costKnown` and `jobs` — each user's token ledger priced by that user's own price book and counted as their
+  `range=month` total is (`monthSpendOfStore`, `src/engine/financials.ts`), then summed (`addSpend`). Users & access →
+  Users shows the two months, in US dollars, as a user's currency is that user's. The residual risk of "What an admin
+  sees" applies: with two users, the admin's own financials and the sum give the other user's total. Verification:
+  `test/integration/financials-visibility.test.ts` (two users, the real daemon: each reads only their own rows by every
+  group; the admin's sum equals the two users' totals and names nobody; a user who is not the instance admin is refused),
+  `test/ui/users-panel.test.ts`.
 
 ## Usage events (issue #3019, 2026-12-02)
 

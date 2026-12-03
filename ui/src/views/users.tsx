@@ -14,7 +14,8 @@ import { get, post, SessionRejected } from '@/lib/api';
 import { UsageGraphCard } from '@/components/usage-graph-card';
 import { clock } from '@/model/format';
 import { totalsAsSeries } from '@/model/usage-history';
-import type { InstanceTotals, InstanceUsageHistory, UsageTotal, UserAdded, UserView } from '@/model/wire';
+import { money } from '@/model/financials';
+import type { InstanceSpend, InstanceTotals, InstanceUsageHistory, UsageTotal, UserAdded, UserView } from '@/model/wire';
 import { useHopper } from '@/store';
 import { useCanAdminInstance } from '@/store/selectors';
 
@@ -140,8 +141,24 @@ function Totals({ totals: t }: { totals: InstanceTotals }) {
           ))}
         </dl>
       )}
+      {t.spend && (
+        <dl data-instance-spend className="grid grid-cols-1 gap-x-4 gap-y-1 border-t pt-1.5 text-sm" title="The list-price equivalent of every user's jobs, in US dollars, summed: each user's own financials show their share">
+          {[t.spend.current, t.spend.previous].map((m) => (
+            <div key={m.month} className="flex items-baseline justify-between gap-2">
+              <dt className="text-muted-foreground">spend, {m.month}</dt>
+              <dd className="num font-medium">{money(m.equivalentUsd)} <span className="text-xs font-normal text-muted-foreground">{spendNote(m)}</span></dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </div>
   );
+}
+
+/** What a month's summed spend holds: the billed part, the tokens and jobs, and whether every model had a price. */
+function spendNote(m: InstanceSpend): string {
+  const parts = [`${money(m.billedUsd)} billed`, `${m.tokens.toLocaleString('en-US')} tokens`, `${m.jobs} ${m.jobs === 1 ? 'job' : 'jobs'}`];
+  return `${parts.join(' · ')}${m.costKnown ? '' : ' · not every model has a price'}`;
 }
 
 /** A usage total as people read it: a share of the summed limit for `%`, else used of limit in the unit. */
