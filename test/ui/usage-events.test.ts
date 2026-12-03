@@ -13,6 +13,7 @@ describe('usage events on the job view', () => {
   it('says how the job is metered, and that an unmetered job\'s use is not known, not zero', () => {
     expect(meteringLine({ metered: true, harness: 'claude-code', sources: ['log'] })).toBe('Read from Claude Code\'s session log.');
     expect(meteringLine({ metered: true, harness: 'codex', sources: ['print'] })).toBe('Read from Codex\'s print-mode answer.');
+    expect(meteringLine({ metered: true, harness: 'claude-code', sources: ['log', 'otel'] })).toBe('Read from Claude Code\'s session log and its OpenTelemetry export.');
     expect(meteringLine({ metered: false, why: 'no harness adapter reads the test executor yet' }))
       .toBe('Unmetered: no harness adapter reads the test executor yet. Its use is not known; it is not zero.');
   });
@@ -33,13 +34,14 @@ describe('usage events on the job view', () => {
 });
 
 describe('the usage event settings draft', () => {
-  const view = { off: [], retentionDays: 90 };
+  const view = { off: [], retentionDays: 90, receiver: [] };
   it('sends only what changed', () => {
-    expect(usageEventSettingsPatch(view, { off: [], retentionDays: '90' })).toEqual({ ok: true, patch: undefined });
-    expect(usageEventSettingsPatch(view, { off: ['codex'], retentionDays: '90' })).toEqual({ ok: true, patch: { off: ['codex'] } });
-    expect(usageEventSettingsPatch(view, { off: [], retentionDays: '30' })).toEqual({ ok: true, patch: { retentionDays: 30 } });
+    expect(usageEventSettingsPatch(view, { off: [], retentionDays: '90', receiver: [] })).toEqual({ ok: true, patch: undefined });
+    expect(usageEventSettingsPatch(view, { off: ['codex'], retentionDays: '90', receiver: [] })).toEqual({ ok: true, patch: { off: ['codex'] } });
+    expect(usageEventSettingsPatch(view, { off: [], retentionDays: '30', receiver: [] })).toEqual({ ok: true, patch: { retentionDays: 30 } });
+    expect(usageEventSettingsPatch(view, { off: [], retentionDays: '90', receiver: ['claude-code'] })).toEqual({ ok: true, patch: { receiver: ['claude-code'] } });
   });
   it('refuses a retention that is not a whole number of days from 1 to 3650', () => {
-    for (const bad of ['0', '1.5', '', '4000', 'x']) expect(usageEventSettingsPatch(view, { off: [], retentionDays: bad })).toEqual({ ok: false, error: 'Retention: a whole number of days from 1 to 3650' });
+    for (const bad of ['0', '1.5', '', '4000', 'x']) expect(usageEventSettingsPatch(view, { off: [], retentionDays: bad, receiver: [] })).toEqual({ ok: false, error: 'Retention: a whole number of days from 1 to 3650' });
   });
 });

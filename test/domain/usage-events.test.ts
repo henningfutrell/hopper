@@ -72,16 +72,25 @@ describe('usage events', () => {
   });
 
   it('keeps the usage events of every harness for 90 days unless an admin says otherwise (part 3)', () => {
-    expect(DEFAULT_USAGE_EVENT_SETTINGS).toEqual({ off: [], retentionDays: 90 });
-    expect(usageEventSettingsOf(undefined)).toEqual({ off: [], retentionDays: 90 });
-    expect(usageEventSettingsOf({ retentionDays: 7 })).toEqual({ off: [], retentionDays: 7 });
+    expect(DEFAULT_USAGE_EVENT_SETTINGS).toEqual({ off: [], retentionDays: 90, receiver: [] });
+    expect(usageEventSettingsOf(undefined)).toEqual({ off: [], retentionDays: 90, receiver: [] });
+    expect(usageEventSettingsOf({ retentionDays: 7 })).toEqual({ off: [], retentionDays: 7, receiver: [] });
     // A harness the build no longer knows is dropped, not kept off.
-    expect(usageEventSettingsOf({ off: ['codex', 'colour' as never] })).toEqual({ off: ['codex'], retentionDays: 90 });
-    expect(retentionCut({ off: [], retentionDays: 30 }, new Date('2026-12-02T10:00:00.000Z'))).toBe('2026-11-02T10:00:00.000Z');
+    expect(usageEventSettingsOf({ off: ['codex', 'colour' as never] })).toEqual({ off: ['codex'], retentionDays: 90, receiver: [] });
+    expect(retentionCut({ off: [], retentionDays: 30, receiver: [] }, new Date('2026-12-02T10:00:00.000Z'))).toBe('2026-11-02T10:00:00.000Z');
   });
 
   it('says a harness whose usage events an admin turned off is unmetered, and why', () => {
-    expect(meteringOf('codex', { off: ['codex'], retentionDays: 90 })).toEqual({ metered: false, why: 'usage events are off for the codex harness in Settings' });
-    expect(meteringOf('herdr-claude', { off: ['codex'], retentionDays: 90 })).toEqual({ metered: true, harness: 'claude-code', sources: ['log'] });
+    expect(meteringOf('codex', { off: ['codex'], retentionDays: 90, receiver: [] })).toEqual({ metered: false, why: 'usage events are off for the codex harness in Settings' });
+    expect(meteringOf('herdr-claude', { off: ['codex'], retentionDays: 90, receiver: [] })).toEqual({ metered: true, harness: 'claude-code', sources: ['log'] });
+  });
+
+  it('adds the receiver to the sources of a herdr-claude job when an admin turned it on for Claude Code (part 4)', () => {
+    const on = { off: [], retentionDays: 90, receiver: ['claude-code' as const] };
+    expect(meteringOf('herdr-claude', on)).toEqual({ metered: true, harness: 'claude-code', sources: ['log', 'otel'] });
+    // Print mode keeps its answer: its Claude is not pointed at the receiver.
+    expect(meteringOf('claude', on)).toEqual({ metered: true, harness: 'claude-code', sources: ['print'] });
+    // A harness the receiver does not read yet is dropped from the list.
+    expect(usageEventSettingsOf({ receiver: ['claude-code', 'codex'] })).toEqual({ off: [], retentionDays: 90, receiver: ['claude-code'] });
   });
 });
