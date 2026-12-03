@@ -29,3 +29,12 @@ describe('hopper usage attribution (issue #3021)', () => {
     expect(() => usageCall(['tokens', '--job', 'j1', '--tag', 'team'])).toThrow();
   });
 });
+
+describe('hopper usage value (issue #3021 part 4)', () => {
+  it('reads the value metrics of the last months', () => {
+    expect(usageCall(['value'])).toEqual({ role: 'viewer', path: '/api/usage/value' });
+    expect(usageCall(['value', '--months', '6'])).toEqual({ role: 'viewer', path: '/api/usage/value?months=6' });
+    expect(() => usageCall(['value', 'set'])).toThrow();
+    expect(() => usageCall(['value', '--months', 'x'])).toThrow();
+  });
+});
