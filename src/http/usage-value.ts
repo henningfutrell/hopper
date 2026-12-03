@@ -24,9 +24,12 @@ export const USAGE_VALUE_OPERATIONS: Operation[] = [
 
 export function usageValueOf(t: Pick<TenantParts, 'store'>, query: unknown, now: Date): UsageValue {
   const { months: n } = parseWith(usageValueQuery, query);
-  const months = usageValueMonths(now, n);
+  return usageValueOfMonths(t.store, usageValueMonths(now, n));
+}
+
+/** The value metrics of a user's store over `months` (`YYYY-MM`, oldest first); also the Financials view's subscription value (issue #3022 part 6). */
+export function usageValueOfMonths(store: TenantParts['store'], months: readonly string[]): UsageValue {
   const from = `${months[0]}-01T00:00:00.000Z`;
-  const { store } = t;
   const accountsOf = new Map<string, string[]>();
   const jobAccounts = (jobId: string): string[] => {
     if (!accountsOf.has(jobId)) accountsOf.set(jobId, [...new Set(store.tokenLedger.list({ jobId }).flatMap((e) => (e.account ? [e.account] : [])))]);

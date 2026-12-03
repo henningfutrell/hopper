@@ -262,5 +262,7 @@ export interface FinancialsView {
   routing: import('./routing-savings.ts').RoutingSavings;
   /** The financials settings the view was read with (part 4): the default range, forecast method, thresholds, columns and decimals. */
   settings: FinancialsSettings;
+  /** The subscription value (part 6): each subscription seat's month against its fee, idle and heavy seats, and the accounts billed by their tokens. */
+  value: import('./financials-value.ts').FinancialsValue;
   jobs?: (TokenTotals & { jobId: string; title?: string; repo?: string; tokens: number })[];
 }

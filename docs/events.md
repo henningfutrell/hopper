@@ -9287,7 +9287,7 @@ Version 1 (`docs/schemas/usage_alert.rules_changed.v1.json`). An admin replaced 
 
 ## `financials.settings_changed`
 
-Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed the financials settings (issue #3022 part 4), from Settings, the API or `hopper usage financials settings set`: the default range, the forecast method, the oversized-job and cache-shift thresholds, the columns or the decimals. Applies from the next read of the financials.
+Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed the financials settings (issue #3022 part 4), from Settings, the API or `hopper usage financials settings set`: the default range, the forecast method, the oversized-job and cache-shift thresholds, the columns, the decimals or (part 6) the idle and heavy seat thresholds. Applies from the next read of the financials.
 
 | field | type | required |
 |---|---|---|
@@ -9322,7 +9322,11 @@ Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed
       "forecast",
       "cacheReadRatio"
     ],
-    "decimals": 2
+    "decimals": 2,
+    "seats": {
+      "idleValue": 0.5,
+      "heavyValue": 2
+    }
   },
   "to": {
     "defaultRange": "month",
@@ -9349,7 +9353,11 @@ Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed
       "forecast",
       "cacheReadRatio"
     ],
-    "decimals": 2
+    "decimals": 2,
+    "seats": {
+      "idleValue": 0.5,
+      "heavyValue": 2
+    }
   },
   "by": "Pat"
 }

@@ -92,6 +92,22 @@
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991
+        },
+        "seats": {
+          "type": "object",
+          "properties": {
+            "idleValue": {
+              "type": "number"
+            },
+            "heavyValue": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "idleValue",
+            "heavyValue"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -195,6 +211,22 @@
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991
+        },
+        "seats": {
+          "type": "object",
+          "properties": {
+            "idleValue": {
+              "type": "number"
+            },
+            "heavyValue": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "idleValue",
+            "heavyValue"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

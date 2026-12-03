@@ -1,5 +1,5 @@
 // The financials settings (issue #3022 part 4, design.md "Financials"): the default range of the Financials view, its
-// forecast method, the oversized-job and cache-shift thresholds, the columns and the decimals. Read at
+// forecast method, the oversized-job and cache-shift thresholds, the columns and the decimals; part 6, the idle and heavy seat thresholds. Read at
 // GET /api/financials-settings; an admin changes any of them (POST /ui/api/financials-settings, `financials.settings_changed`).
 // Read at each GET /api/usage/financials, so a change applies without a restart. `hopper usage financials settings` calls them.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -18,6 +18,7 @@ type Guard = { onRequest: (req: FastifyRequest, reply: FastifyReply) => Promise<
 const B = FINANCIALS_BOUNDS;
 const int = ([lo, hi]: readonly [number, number]) => z.number().int().min(lo).max(hi);
 const share = z.number().min(0).max(1);
+const seatValue = z.number().min(B.seatValue[0]).max(B.seatValue[1]);
 const set = <T extends string>(all: readonly [T, ...T[]]) => z.array(z.enum(all)).min(1).max(all.length).refine((v) => new Set(v).size === v.length, { message: 'each value once' });
 
 /** Any of the settings; in `oversized` and `cacheShift`, any of theirs. One left out keeps its value. */
@@ -29,11 +30,12 @@ export const financialsSettingsBody = z.strictObject({
   cacheShift: z.strictObject({ dropShare: share.optional(), minRatio: share.optional(), minTokens: int(B.minTokens).optional() }).optional(),
   columns: set(FINANCIAL_COLUMNS).optional(),
   decimals: int(B.decimals).optional(),
-}).refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'name one of defaultRange, forecast, trailingDays, oversized, cacheShift, columns, decimals' });
+  seats: z.strictObject({ idleValue: seatValue.optional(), heavyValue: seatValue.optional() }).optional(),
+}).refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'name one of defaultRange, forecast, trailingDays, oversized, cacheShift, columns, decimals, seats' });
 
 export const FINANCIALS_SETTINGS_OPERATIONS: Operation[] = [
-  { method: 'get', path: '/api/financials-settings', tag: 'Machines and usage', summary: 'The financials settings', description: 'Issue #3022 part 4: the knobs of the financials (`GET /api/usage/financials`, the Financials view). `defaultRange`: the range a query that names none reads (`day`, `week`, `month`; default `month`). `forecast`: `run_rate` (default: the spend so far over the days gone, times the range\'s days) or `trailing_average` (the spend so far, and the average day of the last `trailingDays`, 1 to 90, default 7, for each day left). `oversized`: a job on the strong tier counts as oversized when its work is of one of `sizes` (`small`, `large`; default `small`) and, with `maxTokens` above 0, it used at most that many tokens (default 0: any). `cacheShift`: a row\'s cache read ratio fell to at most `dropShare` of the period before\'s (default 0.5), which was at least `minRatio` (default 0.2), over at least `minTokens` in each period (default 1M). `columns`: the columns of the rows the view shows, in their order (default all: `jobs`, `tokens`, `costUsd`, `share`, `change`, `forecast`, `cacheReadRatio`); the API and the CSV answer every column. `decimals`: the decimals money shows with in the view (0 to 4, default 2); the API and the CSV answer full numbers.', returns: '`FinancialsSettings`' },
-  { method: 'post', path: '/ui/api/financials-settings', tag: 'Machines and usage', summary: 'Change the financials settings', description: 'Any of the settings; in `oversized` and `cacheShift`, any of theirs; one left out keeps its value (`financials.settings_changed`). Applies from the next read, without a restart. 400: a bad value, or nothing named.', role: 'admin', body: financialsSettingsBody, returns: '`FinancialsSettings`', errors: [400] },
+  { method: 'get', path: '/api/financials-settings', tag: 'Machines and usage', summary: 'The financials settings', description: 'Issue #3022 part 4: the knobs of the financials (`GET /api/usage/financials`, the Financials view). `defaultRange`: the range a query that names none reads (`day`, `week`, `month`; default `month`). `forecast`: `run_rate` (default: the spend so far over the days gone, times the range\'s days) or `trailing_average` (the spend so far, and the average day of the last `trailingDays`, 1 to 90, default 7, for each day left). `oversized`: a job on the strong tier counts as oversized when its work is of one of `sizes` (`small`, `large`; default `small`) and, with `maxTokens` above 0, it used at most that many tokens (default 0: any). `cacheShift`: a row\'s cache read ratio fell to at most `dropShare` of the period before\'s (default 0.5), which was at least `minRatio` (default 0.2), over at least `minTokens` in each period (default 1M). `columns`: the columns of the rows the view shows, in their order (default all: `jobs`, `tokens`, `costUsd`, `share`, `change`, `forecast`, `cacheReadRatio`); the API and the CSV answer every column. `decimals`: the decimals money shows with in the view (0 to 4, default 2); the API and the CSV answer full numbers. `seats` (part 6): a subscription seat is idle when its list-price equivalent over its seat fee at the month\'s pace is under `idleValue` (default 0.5), heavy at `heavyValue` or more (default 2); 0 to 100, `idleValue` at most `heavyValue`.', returns: '`FinancialsSettings`' },
+  { method: 'post', path: '/ui/api/financials-settings', tag: 'Machines and usage', summary: 'Change the financials settings', description: 'Any of the settings; in `oversized`, `cacheShift` and `seats`, any of theirs; one left out keeps its value (`financials.settings_changed`). Applies from the next read, without a restart. 400: a bad value, an idle seat value above the heavy one, or nothing named.', role: 'admin', body: financialsSettingsBody, returns: '`FinancialsSettings`', errors: [400] },
 ];
 
 export const financialsSettingsView = (t: Pick<TenantParts, 'store'>): FinancialsSettings => financialsSettingsOf(t.store.settings.getFinancials());
@@ -48,6 +50,8 @@ export function registerFinancialsSettingsRoutes(app: FastifyInstance, o: { admi
     t.store.tx(() => {
       const from = financialsSettingsView(t);
       const to = financialsSettingsPatch(from, patch);
+      const asked = { ...from.seats, ...Object.fromEntries(Object.entries(patch.seats ?? {}).filter(([, v]) => v !== undefined)) };
+      if (asked.idleValue > asked.heavyValue) throw new HttpError(400, 'seats.idleValue is above seats.heavyValue');
       if (JSON.stringify(from) === JSON.stringify(to)) return;
       t.store.settings.setFinancials(to);
       t.store.events.append({ type: 'financials.settings_changed', data: { from, to, by: personOf(s) } });
