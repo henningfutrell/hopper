@@ -11,7 +11,8 @@
 //                          placed on it — and stops once no job is left on it, or the hopper retired it
 //   HOPPER_CLIENT_ACTING_PERSON     off (default), log or required: what it does with a /herdr or /turn call whose acting
 //                          person token is missing, not valid or not allowed (acting-person.ts, issue #3149); required refuses it
-//   HOPPER_CLIENT_ACTING_PERSON_ALLOW  comma-separated allow rules: email:<address>, email:*@<domain>, sub:<user id>
+//   HOPPER_CLIENT_ACTING_PERSON_ALLOW  comma-separated allow rules: email:<address>, email:*@<domain>, sub:<user id> (the user);
+//                                      actor:<person>, actor:*@<domain> (the person who attached a terminal)
 //   HOPPER_CLIENT_MAX_ISOLATION_MS  cut off from the hopper this long, it stops the jobs the hopper last named there
 //                          (issue #752, isolation.ts; default 30 min, 0: never)
 //   on Windows, the client starts its herdr session's server itself, its panes in Git Bash (herdr-session.ts, issue #2802)

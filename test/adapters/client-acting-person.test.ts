@@ -11,7 +11,7 @@ import { connect } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { createActingPersonSigner, type ActingPersonSigner } from '../../src/auth/acting-person.ts';
+import { actingOnMachine, createActingPersonSigner, type ActingPersonSigner } from '../../src/auth/acting-person.ts';
 import { createActingPersonGate, parseAllowRules, readHopperKeys, type ActingPersonMode } from '../../src/client/acting-person.ts';
 import { startClient, type Client } from '../../src/client/server.ts';
 import { mintToken } from '../../src/client/signature.ts';
@@ -107,6 +107,17 @@ describe('the acting person on a client target', () => {
     r = await rig({ mode: 'required', allow: 'email:bob@corp.example' });
     await expect(clientTurn(r.transport, 'echo hi', 5000, new AbortController().signal)).rejects.toThrow('ada@corp.example is not allowed on this machine');
     expect(r.lines).toContain('hopper-client: refused /turn: ada@corp.example is not allowed on this machine (HOPPER_CLIENT_ACTING_PERSON_ALLOW)');
+  });
+
+  it('required: a call made for the person who attached a terminal names them, and the machine judges and logs them (issue #3149 part 2)', async () => {
+
+    r = await rig({ mode: 'required', allow: 'sub:ada, actor:*@corp.example' });
+    const t = r.transport;
+    expect((await actingOnMachine({ person: 'alice@corp.example', via: 'ui' }, () => clientHerdr(t, ['pane', 'list'], 5000))).code).toBe(0);
+    expect(r.lines.some((l) => l.startsWith('hopper-client: acting person alice@corp.example via ui, for ada <ada@corp.example> (Ada) on /herdr'))).toBe(true);
+    await expect(actingOnMachine({ person: 'eve@evil.example', via: 'api' }, () => clientHerdr(t, ['pane', 'list'], 5000))).rejects.toThrow('eve@evil.example is not allowed on this machine');
+    // The job's own call names no actor: the user rule lets it run.
+    expect((await clientHerdr(t, ['pane', 'list'], 5000)).code).toBe(0);
   });
 
   it('log: a call with no token still runs, and the machine says it would refuse it', async () => {

@@ -9,6 +9,7 @@ import { HttpError, parseWith } from '../errors.ts';
 import type { Operation } from '../openapi-operation.ts';
 import { signedInOf, type TenantParts } from '../tenants.ts';
 import { actingOf } from './sessions.ts';
+import { actingOnMachine } from '../../auth/acting-person.ts';
 
 type Guard = { onRequest: (req: FastifyRequest, reply: FastifyReply) => Promise<unknown> };
 
@@ -43,7 +44,8 @@ export function registerJobTerminalRoutes(app: FastifyInstance, o: { operator: G
     const { id } = parseWith(idParams, req.params);
     const { lines } = parseWith(terminalScreenBody, req.body ?? {});
     const acting = await allowed(req, id);
-    const r = await o.tenant(req).terminal.screen(id, lines ?? TERMINAL_LINES, acting);
+    // The machine's calls name the person who attached (issue #3149 part 2).
+    const r = await actingOnMachine(acting, () => o.tenant(req).terminal.screen(id, lines ?? TERMINAL_LINES, acting));
     if (!r.ok) return refused(r);
     const { ok: _ok, ...screen } = r;
     return screen;
@@ -53,7 +55,7 @@ export function registerJobTerminalRoutes(app: FastifyInstance, o: { operator: G
     const { text, keys } = parseWith(terminalInputBody, req.body ?? {});
     if ((text === undefined) === (keys === undefined)) throw new HttpError(400, 'send text or keys, one of the two');
     const acting = await allowed(req, id);
-    const r = await o.tenant(req).terminal.type(id, text !== undefined ? { text } : { keys: keys! }, acting);
+    const r = await actingOnMachine(acting, () => o.tenant(req).terminal.type(id, text !== undefined ? { text } : { keys: keys! }, acting));
     if (!r.ok) return refused(r);
     return { sessionId: r.sessionId };
   });

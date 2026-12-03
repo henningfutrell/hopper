@@ -12,6 +12,7 @@ import type { Operation } from '../openapi-operation.ts';
 import { signedInOf, type TenantParts } from '../tenants.ts';
 import { terminalInputBody, terminalScreenBody } from './job-terminal.ts';
 import { actingOf } from './sessions.ts';
+import { actingOnMachine } from '../../auth/acting-person.ts';
 
 type Guard = { onRequest: (req: FastifyRequest, reply: FastifyReply) => Promise<unknown> };
 
@@ -41,8 +42,9 @@ export function registerMachineTerminalRoutes(app: FastifyInstance, o: { admin: 
 
   app.post('/ui/api/machines/:id/terminal/panes', o.admin, async (req) => {
     const { id } = parseWith(idParams, req.params);
-    await allowed(req, id);
-    const r = await o.tenant(req).machineTerminal.panes(id);
+    const acting = await allowed(req, id);
+    // The machine's calls name the person who attached (issue #3149 part 2).
+    const r = await actingOnMachine(acting, () => o.tenant(req).machineTerminal.panes(id));
     if (!r.ok) return refused(r);
     return { machineId: r.machineId, panes: r.panes };
   });
@@ -50,7 +52,7 @@ export function registerMachineTerminalRoutes(app: FastifyInstance, o: { admin: 
     const { id } = parseWith(idParams, req.params);
     const { paneId, lines } = parseWith(machineScreenBody, req.body ?? {});
     const acting = await allowed(req, id);
-    const r = await o.tenant(req).machineTerminal.screen(id, paneId, lines ?? TERMINAL_LINES, acting);
+    const r = await actingOnMachine(acting, () => o.tenant(req).machineTerminal.screen(id, paneId, lines ?? TERMINAL_LINES, acting));
     if (!r.ok) return refused(r);
     const { ok: _ok, ...screen } = r;
     return screen;
@@ -60,7 +62,7 @@ export function registerMachineTerminalRoutes(app: FastifyInstance, o: { admin: 
     const { paneId, text, keys } = parseWith(machineInputBody, req.body ?? {});
     if ((text === undefined) === (keys === undefined)) throw new HttpError(400, 'send text or keys, one of the two');
     const acting = await allowed(req, id);
-    const r = await o.tenant(req).machineTerminal.type(id, paneId, text !== undefined ? { text } : { keys: keys! }, acting);
+    const r = await actingOnMachine(acting, () => o.tenant(req).machineTerminal.type(id, paneId, text !== undefined ? { text } : { keys: keys! }, acting));
     if (!r.ok) return refused(r);
     return { sessionId: r.sessionId };
   });

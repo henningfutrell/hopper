@@ -5,11 +5,15 @@
 // acts for, their name and verified email, for ACTING_PERSON_TTL_S. The public half is published at
 // `/.well-known/jwks.json` (src/http/acting-person-keys.ts); the client checks a token itself
 // (src/client/acting-person.ts). Without the master key no key is kept, so no token is signed: a machine that requires
-// one then refuses the call, and says why.
+// one then refuses the call, and says why. A call a person makes through the hopper on the machine — a terminal read or
+// input (issue #3149 part 2) — runs inside `actingOnMachine`: the token signed in it names that person as its actor
+// (`act`, RFC 8693 4.1), so the machine knows the user it acts for and the person who acts.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, type KeyObject } from 'node:crypto';
 import { calculateJwkThumbprint, SignJWT } from 'jose';
 import { ACTING_PERSON_TTL_S, ISSUER_PREFIX, actingPersonAudience, type PublicJwk } from '../client/acting-person.ts';
 import type { Clock } from '../domain/ports.ts';
+import type { ActingPerson } from '../domain/types.ts';
 import type { SystemSecretName } from '../domain/vault.ts';
 import type { SystemSecrets } from '../vault/system.ts';
 
@@ -21,8 +25,18 @@ const BY = 'hopper (acting person key)';
 /** The person a call acts for: the hopper's user, their name, and their verified email when they have one. */
 export interface ActingPersonOf { user: string; name: string; email?: string }
 
+const actors = new AsyncLocalStorage<ActingPerson>();
+
+/** Runs `fn` as `actor`'s call: each acting person token signed in it names them as its actor. */
+export const actingOnMachine = <T>(actor: ActingPerson, fn: () => Promise<T>): Promise<T> => actors.run(actor, fn);
+/** The person whose call this is, when one is (`actingOnMachine`); undefined for a job's own call. */
+export const machineActor = (): ActingPerson | undefined => actors.getStore();
+
 export interface ActingPersonSigner {
-  /** A token for `person` on the client target with machine key `machineKey`; undefined when no key can be kept or opened. */
+  /**
+   * A token for `person` on the client target with machine key `machineKey`, with the actor of the call it is signed in
+   * (`machineActor`); undefined when no key can be kept or opened.
+   */
   token(machineKey: string, person: ActingPersonOf): Promise<string | undefined>;
   /** The JWK set of the public halves: no key before the first token. */
   jwks(): Promise<{ keys: PublicJwk[] }>;
@@ -79,10 +93,11 @@ export function createActingPersonSigner(o: {
   };
   return {
     async token(machineKey, person) {
+      const actor = machineActor();
       const k = await loaded(true);
       if (!k) return undefined;
       const now = Math.floor(o.clock.now().getTime() / 1000);
-      return new SignJWT({ name: person.name, ...(person.email ? { email: person.email } : {}) })
+      return new SignJWT({ name: person.name, ...(person.email ? { email: person.email } : {}), ...(actor ? { act: { sub: actor.person, via: actor.via } } : {}) })
         .setProtectedHeader({ alg: 'EdDSA', kid: k.jwk.kid!, typ: 'JWT' })
         .setIssuer(`${ISSUER_PREFIX}${o.instanceId()}`).setAudience(actingPersonAudience(machineKey)).setSubject(person.user)
         .setIssuedAt(now).setNotBefore(now).setExpirationTime(now + ACTING_PERSON_TTL_S).setJti(randomUUID())

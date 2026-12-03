@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateKeyPairSync } from 'node:crypto';
 import { SignJWT } from 'jose';
-import { ACTING_PERSON_KEY, createActingPersonSigner } from '../../src/auth/acting-person.ts';
+import { ACTING_PERSON_KEY, actingOnMachine, createActingPersonSigner, machineActor } from '../../src/auth/acting-person.ts';
 import { actingPersonAudience, allowed, checkActingPersonToken, createActingPersonGate, modeOf, parseAllowRules, type PublicJwk } from '../../src/client/acting-person.ts';
 import { createKeyOf } from '../../src/client/once.ts';
 
@@ -47,6 +47,19 @@ describe('the acting person token', () => {
     const c = checkActingPersonToken(token, keys, actingPersonAudience(KEY), T0);
     expect(c).toEqual({ ok: true, person: { iss: 'urn:hopper:instance:inst-1', sub: 'ada', name: 'Ada', email: 'ada@corp.example', jti: expect.any(String) } });
     expect(checkActingPersonToken(again, keys, actingPersonAudience(KEY), T0).ok).toBe(true);
+  });
+
+  it('names the person who attached a terminal as its actor (act, RFC 8693), only inside their call (issue #3149 part 2)', async () => {
+    const { s } = signer();
+    const alice = { person: 'alice@corp.example', via: 'ui' as const };
+    const [inside, outside] = await Promise.all([actingOnMachine(alice, async () => { await Promise.resolve(); return s.token(KEY, person); }), s.token(KEY, person)]);
+    expect(machineActor()).toBeUndefined();
+    const { keys } = await s.jwks();
+    expect(checkActingPersonToken(inside, keys, actingPersonAudience(KEY), T0)).toEqual({ ok: true, person: {
+      iss: 'urn:hopper:instance:inst-1', sub: 'ada', name: 'Ada', email: 'ada@corp.example', jti: expect.any(String), act: { sub: 'alice@corp.example', via: 'ui' },
+    } });
+    expect(checkActingPersonToken(outside, keys, actingPersonAudience(KEY), T0)).toMatchObject({ ok: true, person: { sub: 'ada' } });
+    expect((checkActingPersonToken(outside, keys, actingPersonAudience(KEY), T0) as { person: object }).person).not.toHaveProperty('act');
   });
 
   it('a hopper started again signs with the key it kept', async () => {
@@ -108,6 +121,25 @@ describe('the machine\'s settings', () => {
     expect(allowed(rules, p('x', 'eve@evil.example'))).toBe(false);
     expect(allowed(rules, p('x', 'eve@notops.example'))).toBe(false);
   });
+
+  it('actor rules judge the person who attached, and only a call that names one (issue #3149 part 2)', () => {
+    const rules = parseAllowRules('sub:ada, actor:Alice@Corp.example, actor:*@ops.example');
+    expect(rules).toEqual([{ kind: 'sub', value: 'ada' }, { kind: 'actor', value: 'alice@corp.example' }, { kind: 'actor-domain', value: 'ops.example' }]);
+    expect(() => parseAllowRules('actor:')).toThrow(/is not a rule/);
+    const p = (sub: string, act?: string) => ({ iss: 'urn:hopper:instance:i', sub, ...(act ? { act: { sub: act, via: 'ui' } } : {}) });
+    // A job's own call names no actor: the user rules alone judge it.
+    expect(allowed(rules, p('ada'))).toBe(true);
+    expect(allowed(rules, p('bob'))).toBe(false);
+    expect(allowed(rules, p('ada', 'alice@corp.example'))).toBe(true);
+    expect(allowed(rules, p('ada', 'eve@ops.example'))).toBe(true);
+    expect(allowed(rules, p('ada', 'eve@evil.example'))).toBe(false);
+    // The user rules still judge a call with an actor.
+    expect(allowed(rules, p('bob', 'alice@corp.example'))).toBe(false);
+    // Actor rules alone: every user, only these actors.
+    const only = parseAllowRules('actor:alice@corp.example');
+    expect(allowed(only, p('bob'))).toBe(true);
+    expect(allowed(only, p('bob', 'eve@corp.example'))).toBe(false);
+  });
 });
 
 describe('the machine\'s gate', () => {
@@ -134,6 +166,15 @@ describe('the machine\'s gate', () => {
     expect(lines.filter((l) => l.startsWith('hopper-client: refused'))).toHaveLength(2);
     // A call that carries no token by design is not gated.
     expect(await g('/release', '{}')).toBeUndefined();
+  });
+
+  it('logs the person who attached a terminal, and refuses one the actor rules do not allow (issue #3149 part 2)', async () => {
+    const { g, lines, body } = await gate('required', 'actor:*@corp.example');
+    const as = (who: string) => actingOnMachine({ person: who, via: 'ui' }, () => body());
+    expect(await g('/herdr', await as('alice@corp.example'))).toBeUndefined();
+    expect(lines.at(-1)).toMatch(/^hopper-client: acting person alice@corp\.example via ui, for ada <ada@corp\.example> \(Ada\) on \/herdr, issuer urn:hopper:instance:inst-1, token [0-9a-f-]{36}$/);
+    expect(await g('/herdr', await as('eve@evil.example'))).toBe('refused: eve@evil.example is not allowed on this machine (HOPPER_CLIENT_ACTING_PERSON_ALLOW)');
+    expect(await g('/herdr', await body())).toBeUndefined();
   });
 
   it('log: lets every call through, and says what it would refuse', async () => {
