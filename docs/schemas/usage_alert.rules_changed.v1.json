@@ -210,7 +210,8 @@
                       "costUsd",
                       "calls",
                       "retries",
-                      "repeats"
+                      "repeats",
+                      "noPush"
                     ]
                   },
                   "limit": {
@@ -959,7 +960,8 @@
                       "costUsd",
                       "calls",
                       "retries",
-                      "repeats"
+                      "repeats",
+                      "noPush"
                     ]
                   },
                   "limit": {

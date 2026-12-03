@@ -9,6 +9,7 @@ import type { RunawayAlertRule } from '../domain/usage-alert-runaway.ts';
 import type { SpikeAlertRule, SpikeTotals } from '../domain/usage-alert-spike.ts';
 import type { UsageAlertRule } from '../domain/usage-alerts.ts';
 import type { UserStore } from '../domain/ports.ts';
+import { pushTimesOfJob } from './usage-alerts.ts';
 
 /** The most model calls one preview reads for its runaway and rogue prompt rules. */
 export const PREVIEW_CALLS_MAX = 200_000;
@@ -47,9 +48,15 @@ export function previewUsageAlerts(store: UserStore, rules: readonly UsageAlertR
       }
       return minutes.get(key)!;
     };
+    // Part 21: each job's push times, read once a rule of calls with no push asks for them.
+    const pushes = new Map<string, readonly string[]>();
+    const pushesOf = (jobId: string): readonly string[] => {
+      if (!pushes.has(jobId)) pushes.set(jobId, pushTimesOfJob(store, jobId));
+      return pushes.get(jobId)!;
+    };
     return {
       from: range.from, to: range.to, truncated,
-      rules: rules.map((r) => (r.kind === 'spike' ? previewSpike(r, totalsOf(r), range) : r.kind === 'runaway' ? previewRunaway(r, calls, repoOf, range)
+      rules: rules.map((r) => (r.kind === 'spike' ? previewSpike(r, totalsOf(r), range) : r.kind === 'runaway' ? previewRunaway(r, calls, repoOf, range, r.metric === 'noPush' ? pushesOf : undefined)
         : previewedPrompt(r) ? previewPrompt(r, calls, repoOf, (id) => promptOn.has(id), range) : notPreviewed(r))),
     };
   });

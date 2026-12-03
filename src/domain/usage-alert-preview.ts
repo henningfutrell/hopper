@@ -150,11 +150,13 @@ function windowSteps(rule: RunawayAlertRule | PromptAlertRule, calls: readonly R
  * A runaway rule replayed at each time a job of its scope made a model call in (`from`, `to`] (`windowSteps`): the
  * window's sums, its crossings, then the plan.
  */
-export function previewRunaway(rule: RunawayAlertRule, calls: readonly ReplayCall[], repoOf: (jobId: string) => string | undefined, range: { from: string; to: string }): RulePreview {
+export function previewRunaway(rule: RunawayAlertRule, calls: readonly ReplayCall[], repoOf: (jobId: string) => string | undefined, range: { from: string; to: string }, pushesOf: (jobId: string) => readonly string[] = () => []): RulePreview {
   const span = rule.windowMinutes * MINUTE, r = replayer(rule);
   for (const s of windowSteps(rule, calls, repoOf, range)) {
-    const use: WindowUse = { calls: 0, tokens: 0, costUsd: 0, retries: 0, repeats: repeatsOf(s.window.map((c) => c.toolHash)), from: new Date(s.t - span).toISOString(), to: new Date(s.t).toISOString() };
-    for (const c of s.window) { use.calls += 1; use.tokens += c.tokens; use.costUsd += c.costUsd; use.retries += c.retries; }
+    // Part 21: the job's newest push at or before this call (`pushesOf`, oldest first).
+    const pushed = Math.max(-Infinity, ...pushesOf(s.jobId).map(Date.parse).filter((p) => p <= s.t));
+    const use: WindowUse = { calls: 0, tokens: 0, costUsd: 0, retries: 0, repeats: repeatsOf(s.window.map((c) => c.toolHash)), noPush: 0, from: new Date(s.t - span).toISOString(), to: new Date(s.t).toISOString() };
+    for (const c of s.window) { use.calls += 1; use.tokens += c.tokens; use.costUsd += c.costUsd; use.retries += c.retries; if (Date.parse(c.at) > pushed) use.noPush += 1; }
     r.step(new Date(s.t).toISOString(), runawayCrossings(rule, { job: { id: s.jobId, repo: repoOf(s.jobId) }, use }));
   }
   return r.result();
