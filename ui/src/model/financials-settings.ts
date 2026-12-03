@@ -1,6 +1,6 @@
 // The financials settings in Settings (issue #3022 part 4, design.md "Financials"), an admin's: what is set, in one
 // sentence; the draft the form edits (numbers as text, shares in percent); and the change a save sends — only what differs,
-// or why the draft is refused. Pure.
+// or why the draft is refused. Part 6: the idle and heavy seat thresholds. Pure.
 import type { FinancialColumn, FinancialsSettings, FinancialsSettingsPatch } from './wire.ts';
 
 type Size = FinancialsSettings['oversized']['sizes'][number];
@@ -18,6 +18,8 @@ export function financialsSettingsSummary(s: FinancialsSettings): string {
 export interface FinancialsSettingsDraft {
   defaultRange: FinancialsSettings['defaultRange']; forecast: FinancialsSettings['forecast']; trailingDays: string; decimals: string;
   columns: FinancialColumn[]; oversizedSizes: Size[]; oversizedMaxTokens: string; cacheDropPercent: string; cacheMinPercent: string; cacheMinTokens: string;
+  /** Part 6: the seat thresholds, in percent of the seat fee. */
+  idleSeatPercent: string; heavySeatPercent: string;
 }
 
 const percentOf = (share: number): string => String(Math.round(share * 10_000) / 100);
@@ -26,6 +28,7 @@ export const financialsSettingsDraft = (s: FinancialsSettings): FinancialsSettin
   defaultRange: s.defaultRange, forecast: s.forecast, trailingDays: String(s.trailingDays), decimals: String(s.decimals), columns: [...s.columns],
   oversizedSizes: [...s.oversized.sizes], oversizedMaxTokens: String(s.oversized.maxTokens),
   cacheDropPercent: percentOf(s.cacheShift.dropShare), cacheMinPercent: percentOf(s.cacheShift.minRatio), cacheMinTokens: String(s.cacheShift.minTokens),
+  idleSeatPercent: percentOf(s.seats.idleValue), heavySeatPercent: percentOf(s.seats.heavyValue),
 });
 
 class Refused extends Error {}
@@ -37,6 +40,11 @@ const whole = (text: string, lo: number, hi: number, what: string): number => {
 const share = (text: string, what: string): number => {
   const n = Number(text.trim());
   if (text.trim() === '' || !Number.isFinite(n) || n < 0 || n > 100) throw new Refused(`${what}: a percent from 0 to 100`);
+  return n / 100;
+};
+const seatShare = (text: string, what: string): number => {
+  const n = Number(text.trim());
+  if (text.trim() === '' || !Number.isFinite(n) || n < 0 || n > 10_000) throw new Refused(`${what}: a percent of the seat fee from 0 to 10000`);
   return n / 100;
 };
 const inOrder = <T extends string>(all: readonly T[], picked: readonly T[]): T[] => all.filter((x) => picked.includes(x));
@@ -52,7 +60,9 @@ export function financialsSettingsPatch(s: FinancialsSettings, d: FinancialsSett
       trailingDays: whole(d.trailingDays, 1, 90, 'Trailing days'), decimals: whole(d.decimals, 0, 4, 'Decimals'),
       maxTokens: whole(d.oversizedMaxTokens, 0, 1e12, 'Oversized jobs, most tokens'),
       dropShare: share(d.cacheDropPercent, 'Cache drop'), minRatio: share(d.cacheMinPercent, 'Cache read before'), minTokens: whole(d.cacheMinTokens, 0, 1e12, 'Cache shift, least tokens'),
+      idleValue: seatShare(d.idleSeatPercent, 'Idle seat'), heavyValue: seatShare(d.heavySeatPercent, 'Heavy seat'),
     };
+    if (to.idleValue > to.heavyValue) throw new Refused('Idle seat: at most the heavy seat percent');
     const p: FinancialsSettingsPatch = {};
     if (d.defaultRange !== s.defaultRange) p.defaultRange = d.defaultRange;
     if (d.forecast !== s.forecast) p.forecast = d.forecast;
@@ -68,6 +78,10 @@ export function financialsSettingsPatch(s: FinancialsSettings, d: FinancialsSett
     if (to.minRatio !== s.cacheShift.minRatio) cacheShift.minRatio = to.minRatio;
     if (to.minTokens !== s.cacheShift.minTokens) cacheShift.minTokens = to.minTokens;
     if (Object.keys(cacheShift).length > 0) p.cacheShift = cacheShift;
+    const seats: NonNullable<FinancialsSettingsPatch['seats']> = {};
+    if (to.idleValue !== s.seats.idleValue) seats.idleValue = to.idleValue;
+    if (to.heavyValue !== s.seats.heavyValue) seats.heavyValue = to.heavyValue;
+    if (Object.keys(seats).length > 0) p.seats = seats;
     return { ok: true, patch: Object.keys(p).length > 0 ? p : undefined };
   } catch (e) {
     if (e instanceof Refused) return { ok: false, error: e.message };

@@ -22156,7 +22156,7 @@ view; part 4 the financials settings; part 5 the groups by attribution and the b
   /api/usage/financials` answers `settings`, the ones it read with, and reads them at each request, so a change applies
   without a restart. The view's first read names no range, so the daemon's default applies, and it marks the range the
   daemon answered; a drill down and an export name the same query. The month budgets' forecast stays a run rate. The idle
-  seat threshold, the currency, the summary schedule and who may see per-user figures wait for the parts they belong to
+  seat threshold (part 6), the currency, the summary schedule and who may see per-user figures wait for the parts they belong to
   (subscription value, the price book, the scheduled summary, the user groups).
 - **Groups by attribution and the billed cost** (part 5). The financials read each job's attribution as the token ledger
   does ("Usage attribution": `jobAttribution` under the current settings, so a project saved later also groups earlier
@@ -22169,6 +22169,20 @@ view; part 4 the financials settings; part 5 the groups by attribution and the b
   hiding it, as the person chose). The view's days chart splits by these groups too, but a tag, which needs its key.
   "Per user" is still the user's own store: a user reads only their own jobs, so `by=user` has one row unless jobs move
   between users, and who may see other users' figures waits for a cross-user read.
+- **Subscription value** (part 6, `src/domain/financials-value.ts`). `GET /api/usage/financials` answers `value`: the
+  value metrics ("Value metrics", `usageValueOfMonths`) of the UTC calendar months the range touches (at most 12), of every
+  account whatever the filters, since a seat fee is per account, not per repository or project. Each subscription account
+  and month is a **seat month**: its list-price equivalent against its seat fee (`seatValue`), and its **pace value**, the
+  equivalent over the fee times the days gone over the month's days, so a month not over yet is judged by its pace, not
+  by a fee it has had only part of. A seat whose pace value is under the settings' `seats.idleValue` (default 0.5) is
+  **idle**, at `seats.heavyValue` or more (default 2) **heavy**. A seat with a fee in the billing setting that spent
+  nothing in a month is listed for it, idle: an unused seat is the case a person most wants to see, and the ledger has no
+  row of it. A seat with no fee has no value and no use. `billed`: each `usage-based` or `api-key` account and month, with
+  its billed cost. `idle` and `heavy` count the newest month's seats. The view's **Subscription value** panel lists the
+  seats, the newest month first and idle seats first, the pace value's inputs on hover, then the billed accounts; Settings
+  → Financials sets the two thresholds in percent of the fee (`--idle-seat-value`, `--heavy-seat-value` in the CLI). A
+  stored record with no `seats` reads the defaults, an idle value above the heavy one too; the POST refuses that (400).
+  The event schema's `seats` is optional, so a change recorded before it still validates.
 
 ## Usage events (issue #3019, 2026-12-02)
 

@@ -153,6 +153,7 @@ export type { AttributedProject, TagKey, UsageAttribution, UsageAttributionSetti
 export type { CacheShift, FinancialGroup, FinancialRangeKind, FinancialRow, FinancialsView, Forecast, OversizedJob, UnitCost } from '../../../src/domain/financials.ts';
 export type { FinancialColumn, FinancialsSettings, FinancialsSettingsPatch, ForecastMethod } from '../../../src/domain/financials-settings.ts';
 export type { UsagePullFormat, UsagePullSettings, UsagePullSettingsPatch } from '../../../src/domain/usage-pull-settings.ts';
+export type { BilledMonth, FinancialsValue, SeatMonthValue, SeatUse } from '../../../src/domain/financials-value.ts';
 export type { AdvisoryChoice, FiredRule, Guardrails, PolicyDecision, PolicyDryRun, PolicyOverride, PolicyRule, RoutingPolicyRecord } from '../../../src/domain/routing-policy.ts';
 export type { BudgetUse } from '../../../src/domain/financials-budgets.ts';
 export type { RoutingSavings, SavedJob, ShadowComparison } from '../../../src/domain/routing-savings.ts';
