@@ -9626,8 +9626,11 @@ a repository or a job source; a source's wins over a repository's, which wins ov
 the next Decision; a job already accepted or running is not touched. Labels match case blind. The test app's runtime
 passes `auto-launch` as the default (`UserSeams.waitingRoom`), so tests written before the room run as they did.
 
-**Labels follow the item.** A waiting job not yet accepted takes its item's labels at each sync (`followLabels`, from
-`SourceHost.refresh`), so a wait tag taken off on GitHub lets it go and a hot tag added sends it on.
+**Labels follow the item.** A waiting job that has not started takes its item's labels at each sync (`followLabels`, from
+`SourceHost.refresh`). In the room, a wait tag taken off on GitHub lets it go and a hot tag added sends it on. Accepted
+(part 3), a wait tag just added puts it back in the room: no longer accepted, its user rank gone, `job.room_returned
+{ label }`. Only a tag just added does so: a person's Release of a tagged job stands until the tag comes off and goes on
+again. A tend job never goes back.
 
 **Dependencies.** At intake (`SourceHost.ingest`) the item's text is read for lines `Depends on …` and `Blocked by …`
 (`dependenciesIn`): `#N` in the item's own repository, `owner/name#N`, `name#N` in its owner, and issue or pull request
@@ -9643,6 +9646,10 @@ release <id>...`) accepts each job (`job.accepted { by: user }`) and records `jo
 what held it — so an early release of a dependency hold is audited; a job not in the room → 409, and none is released.
 **Hold** (`POST /ui/api/waiting-room/hold { jobIds }`, `hopper waiting hold <id>...`) puts a waiting job that has not
 started back in the room (no longer accepted, its user rank gone); a job that ran before or resumes with an answer → 409.
+**The wait label on GitHub** (part 3): in the act's own transaction, a hold of a job with a GitHub issue keeps a GitHub
+outbox row (act `room`) that adds the first wait label name, unless the job carries a wait tag; a release keeps one that
+removes each wait tag the job carries and the label its hold added (`roomLabelChange`). The hopper's database changes at
+once; GitHub follows when the outbox sends (issue #1238). A bulk Hold so puts the wait tag on each issue.
 The Queue view's Accept (the user order) is a person's release too. **Accept pre-sort** takes the jobs the room holds by its
 disposition only, never one held, tagged to wait, flagged or blocked.
 
@@ -9664,9 +9671,8 @@ it waits on, one step in (`chainsOf`; a cycle shows each job once). Release and 
 Hold and Reject (each job's own reject, confirmed). Settings → Waiting room (`ui/src/views/waiting-room-settings.tsx`, an
 admin's) edits the whole setting: the disposition, the wait and hot label names, the dependency holds and the overrides.
 
-**Not yet** (later parts of issue #3025): the wait label put on or taken off on GitHub at a hold or a release, through the
-GitHub outbox (so a bulk wait-tag acts on GitHub); plan step dependencies (issue #2840) as dependency holds; a wait tag added
-to an accepted job that has not started putting it back in the room; configurable priority levels in the room.
+**Not yet** (later parts of issue #3025): plan step dependencies (issue #2840) as dependency holds; configurable priority
+levels in the room. A GitLab issue gets no wait label at a hold yet.
 
 ## Config in the database: no config files (issue #198, 2026-10-05)
 
