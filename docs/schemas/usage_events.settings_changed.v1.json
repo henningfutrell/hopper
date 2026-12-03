@@ -21,6 +21,12 @@
           "items": {
             "type": "string"
           }
+        },
+        "proxy": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -44,6 +50,12 @@
           "maximum": 9007199254740991
         },
         "receiver": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "proxy": {
           "type": "array",
           "items": {
             "type": "string"

@@ -1,8 +1,8 @@
 // The usage events' words (issue #3019, part 3): how a job's harness is metered, the model it asked for next to the models it
 // ran, and one row per model call, as the job view shows them (GET /api/jobs/:id/usage); and the usage event settings' draft
-// in Settings (POST /ui/api/usage/event-settings), with the usage receiver (part 4). Pure.
+// in Settings (POST /ui/api/usage/event-settings), with the usage receiver (part 4) and the model proxy (issue #3108). Pure.
 import { tokenCount } from './token-ledger.ts';
-import type { Harness, Metering, ReceiverHarness, UsageEvent, UsageEventSettings } from './wire.ts';
+import type { Harness, Metering, ProxyHarness, ReceiverHarness, UsageEvent, UsageEventSettings } from './wire.ts';
 
 /** GET /api/jobs/:id/usage. */
 export interface JobUsage { events: UsageEvent[]; metering: Metering; routing: { requested?: string; served: string[]; differs: boolean } }
@@ -14,8 +14,10 @@ export const HARNESS_LIST: Harness[] = Object.keys(HARNESS_NAMES);
 export const harnessName = (h: Harness): string => HARNESS_NAMES[h] ?? h;
 /** The harnesses the usage receiver reads (part 4). */
 export const RECEIVER_LIST: ReceiverHarness[] = ['claude-code', 'codex'];
+/** The harnesses the model proxy can carry (issue #3108). */
+export const PROXY_LIST: ProxyHarness[] = ['opencode'];
 
-const SOURCE_NAMES = { log: 'session log', print: 'print-mode answer', otel: 'OpenTelemetry export' } as const;
+const SOURCE_NAMES = { log: 'session log', print: 'print-mode answer', otel: 'OpenTelemetry export', proxy: 'calls through the model proxy' } as const;
 
 /** How the job's use is read, or why it is not: an unmetered job's use is not known, never zero. */
 export const meteringLine = (m: Metering): string => (m.metered
@@ -40,8 +42,8 @@ export function eventCells(e: UsageEvent): { at: string; model: string; tokens: 
   };
 }
 
-/** `receiver` (part 4): the harnesses whose jobs export to the usage receiver. */
-export interface UsageEventSettingsDraft { off: Harness[]; retentionDays: string; receiver: ReceiverHarness[] }
+/** `receiver` (part 4): the harnesses whose jobs export to the usage receiver; `proxy` (issue #3108): through the model proxy. */
+export interface UsageEventSettingsDraft { off: Harness[]; retentionDays: string; receiver: ReceiverHarness[]; proxy: ProxyHarness[] }
 
 /**
  * The change a save sends: only what differs (undefined: nothing to save), or why the draft is refused. `harnesses`: the ones
@@ -50,10 +52,11 @@ export interface UsageEventSettingsDraft { off: Harness[]; retentionDays: string
 export function usageEventSettingsPatch(s: UsageEventSettings, d: UsageEventSettingsDraft, harnesses: readonly Harness[] = HARNESS_LIST): { ok: true; patch: Partial<UsageEventSettings> | undefined } | { ok: false; error: string } {
   const days = Number(d.retentionDays.trim() || 'x');
   if (!Number.isInteger(days) || days < 1 || days > 3650) return { ok: false, error: 'Retention: a whole number of days from 1 to 3650' };
-  const off = harnesses.filter((h) => d.off.includes(h)), receiver = RECEIVER_LIST.filter((h) => d.receiver.includes(h));
+  const off = harnesses.filter((h) => d.off.includes(h)), receiver = RECEIVER_LIST.filter((h) => d.receiver.includes(h)), proxy = PROXY_LIST.filter((h) => d.proxy.includes(h));
   const patch: Partial<UsageEventSettings> = {
     ...(off.join() !== harnesses.filter((h) => s.off.includes(h)).join() ? { off } : {}), ...(days !== s.retentionDays ? { retentionDays: days } : {}),
     ...(receiver.join() !== RECEIVER_LIST.filter((h) => s.receiver.includes(h)).join() ? { receiver } : {}),
+    ...(proxy.join() !== PROXY_LIST.filter((h) => s.proxy.includes(h)).join() ? { proxy } : {}),
   };
   return { ok: true, patch: Object.keys(patch).length > 0 ? patch : undefined };
 }

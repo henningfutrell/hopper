@@ -1,5 +1,5 @@
 // The usage event settings (issue #3019, part 3), in Settings, an admin's: the harnesses whose model calls are kept as usage
-// events, how many days an event is kept, and the harnesses whose jobs export to the usage receiver (part 4). Saved to the daemon (POST /ui/api/usage/event-settings) and read at each keep
+// events, how many days an event is kept, and the harnesses whose jobs export to the usage receiver (part 4) or call their models through the model proxy (issue #3108). Saved to the daemon (POST /ui/api/usage/event-settings) and read at each keep
 // of a job's token use, without a restart. A shorter retention drops the older events at once.
 import { Activity } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -8,7 +8,7 @@ import { Panel } from '@/components/panel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { get, post, RoleRefused, SessionRejected } from '@/lib/api';
-import { HARNESS_LIST, harnessName, RECEIVER_LIST, usageEventSettingsPatch, type UsageEventSettingsDraft } from '@/model/usage-events';
+import { HARNESS_LIST, harnessName, PROXY_LIST, RECEIVER_LIST, usageEventSettingsPatch, type UsageEventSettingsDraft } from '@/model/usage-events';
 import type { UsageEventSettings } from '@/model/wire';
 import { useHopper } from '@/store';
 
@@ -16,7 +16,7 @@ import { useHopper } from '@/store';
 type View = UsageEventSettings & { harnesses: string[] };
 
 function Form({ view, onSaved }: { view: View; onSaved: (v: View) => void }) {
-  const [draft, setDraft] = useState<UsageEventSettingsDraft>({ off: [...view.off], retentionDays: String(view.retentionDays), receiver: [...view.receiver] });
+  const [draft, setDraft] = useState<UsageEventSettingsDraft>({ off: [...view.off], retentionDays: String(view.retentionDays), receiver: [...view.receiver], proxy: [...view.proxy] });
   const [busy, setBusy] = useState(false);
   const checked = usageEventSettingsPatch(view, draft, view.harnesses);
   const save = async () => {
@@ -24,7 +24,7 @@ function Form({ view, onSaved }: { view: View; onSaved: (v: View) => void }) {
     setBusy(true);
     try {
       const saved = await post<UsageEventSettings & { pruned: number }>('/ui/api/usage/event-settings', checked.patch);
-      onSaved({ off: saved.off, retentionDays: saved.retentionDays, receiver: saved.receiver, harnesses: view.harnesses });
+      onSaved({ off: saved.off, retentionDays: saved.retentionDays, receiver: saved.receiver, proxy: saved.proxy, harnesses: view.harnesses });
       toast.success(saved.pruned > 0 ? `Usage event settings saved: ${saved.pruned} older events removed` : 'Usage event settings saved');
     } catch (e) {
       if (e instanceof SessionRejected) useHopper.setState({ authed: false, user: null });
@@ -62,6 +62,18 @@ function Form({ view, onSaved }: { view: View; onSaved: (v: View) => void }) {
           <span>Usage receiver for {harnessName(h)}</span>
         </label>
       ))}
+      <p className="text-xs text-muted-foreground">
+        The model proxy sends a job's model calls through the hopper, to read the model that served each call. It is for an agent CLI that does not say
+        it. The CLI's own API key goes through unchanged, and the hopper keeps no key. It carries API keys only, never a subscription sign-in, and only to
+        a host on the job's egress allowlist. It starts with the next job.
+      </p>
+      {PROXY_LIST.map((h) => (
+        <label key={h} className="flex items-center gap-2">
+          <input type="checkbox" data-slot="usage-event-proxy" aria-label={`Model proxy for ${harnessName(h)}`} disabled={busy} checked={draft.proxy.includes(h)}
+            onChange={(e) => setDraft({ ...draft, proxy: e.target.checked ? [...draft.proxy, h] : draft.proxy.filter((x) => x !== h) })} />
+          <span>Model proxy for {harnessName(h)}</span>
+        </label>
+      ))}
       {!checked.ok && <p role="alert" className="text-xs text-destructive">{checked.error}</p>}
       <Button size="sm" disabled={busy || !checked.ok || !checked.patch} onClick={() => void save()}>Save</Button>
     </div>
@@ -73,7 +85,7 @@ export function UsageEventSettingsView() {
   const [view, setView] = useState<View | null>(null);
   useEffect(() => {
     get<Partial<View>>('/api/usage/event-settings').then((v) => {
-      if (Array.isArray(v?.off) && typeof v.retentionDays === 'number') setView({ off: v.off, retentionDays: v.retentionDays, receiver: Array.isArray(v.receiver) ? v.receiver : [], harnesses: Array.isArray(v.harnesses) ? v.harnesses : [...HARNESS_LIST, ...v.off.filter((h) => !HARNESS_LIST.includes(h))] });
+      if (Array.isArray(v?.off) && typeof v.retentionDays === 'number') setView({ off: v.off, retentionDays: v.retentionDays, receiver: Array.isArray(v.receiver) ? v.receiver : [], proxy: Array.isArray(v.proxy) ? v.proxy : [], harnesses: Array.isArray(v.harnesses) ? v.harnesses : [...HARNESS_LIST, ...v.off.filter((h) => !HARNESS_LIST.includes(h))] });
     }, () => {});
   }, []);
   return (

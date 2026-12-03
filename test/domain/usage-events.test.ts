@@ -91,34 +91,43 @@ describe('usage events', () => {
   });
 
   it('keeps the usage events of every harness for 90 days unless an admin says otherwise (part 3)', () => {
-    expect(DEFAULT_USAGE_EVENT_SETTINGS).toEqual({ off: [], retentionDays: 90, receiver: [] });
-    expect(usageEventSettingsOf(undefined)).toEqual({ off: [], retentionDays: 90, receiver: [] });
-    expect(usageEventSettingsOf({ retentionDays: 7 })).toEqual({ off: [], retentionDays: 7, receiver: [] });
+    expect(DEFAULT_USAGE_EVENT_SETTINGS).toEqual({ off: [], retentionDays: 90, receiver: [], proxy: [] });
+    expect(usageEventSettingsOf(undefined)).toEqual({ off: [], retentionDays: 90, receiver: [], proxy: [] });
+    expect(usageEventSettingsOf({ retentionDays: 7 })).toEqual({ off: [], retentionDays: 7, receiver: [], proxy: [] });
     // A custom plugin's harness may be off; a value that is no harness name is dropped (part 7).
-    expect(usageEventSettingsOf({ off: ['codex', 'my-agent', 'Not a harness'] })).toEqual({ off: ['codex', 'my-agent'], retentionDays: 90, receiver: [] });
-    expect(retentionCut({ off: [], retentionDays: 30, receiver: [] }, new Date('2026-12-02T10:00:00.000Z'))).toBe('2026-11-02T10:00:00.000Z');
+    expect(usageEventSettingsOf({ off: ['codex', 'my-agent', 'Not a harness'] })).toEqual({ off: ['codex', 'my-agent'], retentionDays: 90, receiver: [], proxy: [] });
+    expect(retentionCut({ off: [], retentionDays: 30, receiver: [], proxy: [] }, new Date('2026-12-02T10:00:00.000Z'))).toBe('2026-11-02T10:00:00.000Z');
   });
 
   it('says a harness whose usage events an admin turned off is unmetered, and why', () => {
-    expect(meteringOf('codex', PRINT('codex'), { off: ['codex'], retentionDays: 90, receiver: [] })).toEqual({ metered: false, why: 'usage events are off for the codex harness in Settings' });
-    expect(meteringOf('herdr-claude', LOG, { off: ['codex'], retentionDays: 90, receiver: [] })).toEqual({ metered: true, harness: 'claude-code', sources: ['log'] });
+    expect(meteringOf('codex', PRINT('codex'), { off: ['codex'], retentionDays: 90, receiver: [], proxy: [] })).toEqual({ metered: false, why: 'usage events are off for the codex harness in Settings' });
+    expect(meteringOf('herdr-claude', LOG, { off: ['codex'], retentionDays: 90, receiver: [], proxy: [] })).toEqual({ metered: true, harness: 'claude-code', sources: ['log'] });
   });
 
   it('adds the receiver to the sources of a herdr-claude job when an admin turned it on for Claude Code (part 4)', () => {
-    const on = { off: [], retentionDays: 90, receiver: ['claude-code' as const] };
+    const on = { off: [], retentionDays: 90, receiver: ['claude-code' as const], proxy: [] };
     expect(meteringOf('herdr-claude', LOG, on)).toEqual({ metered: true, harness: 'claude-code', sources: ['log', 'otel'] });
     // Print mode keeps its answer: its Claude is not pointed at the receiver.
     expect(meteringOf('claude', PRINT('claude-code'), on)).toEqual({ metered: true, harness: 'claude-code', sources: ['print'] });
     // A harness the receiver does not read yet is dropped from the list.
-    expect(usageEventSettingsOf({ receiver: ['claude-code', 'opencode' as never] })).toEqual({ off: [], retentionDays: 90, receiver: ['claude-code'] });
+    expect(usageEventSettingsOf({ receiver: ['claude-code', 'opencode' as never] })).toEqual({ off: [], retentionDays: 90, receiver: ['claude-code'], proxy: [] });
   });
 
   it('adds the receiver to the sources of a codex job when an admin turned it on for codex (part 5)', () => {
-    const on = { off: [], retentionDays: 90, receiver: ['codex' as const] };
+    const on = { off: [], retentionDays: 90, receiver: ['codex' as const], proxy: [] };
     expect(meteringOf('codex', PRINT('codex'), on)).toEqual({ metered: true, harness: 'codex', sources: ['print', 'otel'] });
     expect(meteringOf('herdr-claude', LOG, on)).toEqual({ metered: true, harness: 'claude-code', sources: ['log'] });
     expect(meteringOf('opencode', PRINT('opencode'), on)).toEqual({ metered: true, harness: 'opencode', sources: ['print'] });
     // The receiver reads the built-in executors it sets up, never a custom plugin's that names the same harness.
     expect(meteringOf('my-codex', PRINT('codex'), on)).toEqual({ metered: true, harness: 'codex', sources: ['print'] });
+  });
+
+  it('adds the model proxy to the sources of an opencode job when an admin turned it on for opencode (issue #3108)', () => {
+    const on = { off: [], retentionDays: 90, receiver: [], proxy: ['opencode' as const] };
+    expect(meteringOf('opencode', PRINT('opencode'), on)).toEqual({ metered: true, harness: 'opencode', sources: ['print', 'proxy'] });
+    expect(meteringOf('codex', PRINT('codex'), on)).toEqual({ metered: true, harness: 'codex', sources: ['print'] });
+    // Off by default; a harness the proxy does not carry is dropped.
+    expect(usageEventSettingsOf({ proxy: ['opencode', 'cursor-agent' as never] }).proxy).toEqual(['opencode']);
+    expect(usageEventSettingsOf(undefined).proxy).toEqual([]);
   });
 });
