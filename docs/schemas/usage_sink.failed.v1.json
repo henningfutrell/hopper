@@ -12,7 +12,8 @@
       "type": "string",
       "enum": [
         "stats",
-        "pull"
+        "pull",
+        "financials"
       ]
     },
     "format": {

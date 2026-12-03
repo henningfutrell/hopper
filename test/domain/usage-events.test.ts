@@ -20,7 +20,28 @@ describe('usage events', () => {
   it('counts a message\'s tool uses across the lines it streamed on, each once', () => {
     const line = (content: object[]): string => JSON.stringify({ type: 'assistant', requestId: 'req_1', timestamp: '2026-12-02T09:00:00.000Z', message: { id: 'm1', model: 'claude-opus-5-5', content, usage: { input_tokens: 1, output_tokens: 2 } } });
     const use = sessionTokenUse([line([{ type: 'tool_use', id: 't1', name: 'Read', input: {} }]), line([{ type: 'tool_use', id: 't2', name: 'Bash', input: { command: TEXT } }]), line([{ type: 'tool_use', id: 't1', name: 'Read', input: {} }])].join('\n'));
-    expect(use.calls).toEqual([{ id: 'req_1', model: 'claude-opus-5-5', at: '2026-12-02T09:00:00.000Z', input: 1, output: 2, cacheRead: 0, cacheWrite: 0, toolCalls: 2 }]);
+    expect(use.calls).toEqual([{ id: 'req_1', model: 'claude-opus-5-5', at: '2026-12-02T09:00:00.000Z', input: 1, output: 2, cacheRead: 0, cacheWrite: 0, toolCalls: 2, toolHash: expect.stringMatching(/^[0-9a-f]{16}$/) }]);
+  });
+
+  it('gives a call with tool uses a tool hash of their names and inputs, never their text (issue #3023 part 20)', () => {
+    const line = (request: string, content: object[]): string => JSON.stringify({ type: 'assistant', requestId: request, timestamp: '2026-12-02T09:00:00.000Z', message: { id: `m-${request}`, model: 'claude-opus-5-5', content, usage: { input_tokens: 1, output_tokens: 2 } } });
+    const bash = (id: string, command: string): object => ({ type: 'tool_use', id, name: 'Bash', input: { command } });
+    const use = sessionTokenUse([
+      line('req_1', [bash('t1', TEXT)]), line('req_1', [{ type: 'tool_use', id: 't2', name: 'Read', input: { file_path: 'a.ts' } }]),
+      line('req_2', [{ type: 'tool_use', id: 't3', name: 'Read', input: { file_path: 'a.ts' } }, bash('t4', TEXT)]),
+      line('req_3', [bash('t5', 'npm test')]), line('req_4', [{ type: 'text', text: TEXT }]),
+    ].join('\n'));
+    const hashes = (use.calls ?? []).map((c) => c.toolHash);
+    expect(hashes[0]).toMatch(/^[0-9a-f]{16}$/);
+    // The same tool uses, in another order and on other lines, have the same hash; another input another; no tool use, none.
+    expect(hashes[1]).toBe(hashes[0]);
+    expect(hashes[2]).toMatch(/^[0-9a-f]{16}$/);
+    expect(hashes[2]).not.toBe(hashes[0]);
+    expect(hashes[3]).toBeUndefined();
+    expect(JSON.stringify(use)).not.toContain('hunter2');
+    const e = usageEvent({ id: 'r1', model: 'claude-opus-5-5', input: 1, output: 0, cacheRead: 0, cacheWrite: 0, toolHash: hashes[0] }, AT);
+    expect(e?.toolHash).toBe(hashes[0]);
+    expect(usageEvent({ id: 'r1', model: 'claude-opus-5-5', input: 1, output: 0, cacheRead: 0, cacheWrite: 0, toolHash: TEXT }, AT)).not.toHaveProperty('toolHash');
   });
 
   it('keeps identifiers only: a value with text in it is dropped, and a call with no id or model is no event', () => {
@@ -91,34 +112,43 @@ describe('usage events', () => {
   });
 
   it('keeps the usage events of every harness for 90 days unless an admin says otherwise (part 3)', () => {
-    expect(DEFAULT_USAGE_EVENT_SETTINGS).toEqual({ off: [], retentionDays: 90, receiver: [] });
-    expect(usageEventSettingsOf(undefined)).toEqual({ off: [], retentionDays: 90, receiver: [] });
-    expect(usageEventSettingsOf({ retentionDays: 7 })).toEqual({ off: [], retentionDays: 7, receiver: [] });
+    expect(DEFAULT_USAGE_EVENT_SETTINGS).toEqual({ off: [], retentionDays: 90, receiver: [], proxy: [] });
+    expect(usageEventSettingsOf(undefined)).toEqual({ off: [], retentionDays: 90, receiver: [], proxy: [] });
+    expect(usageEventSettingsOf({ retentionDays: 7 })).toEqual({ off: [], retentionDays: 7, receiver: [], proxy: [] });
     // A custom plugin's harness may be off; a value that is no harness name is dropped (part 7).
-    expect(usageEventSettingsOf({ off: ['codex', 'my-agent', 'Not a harness'] })).toEqual({ off: ['codex', 'my-agent'], retentionDays: 90, receiver: [] });
-    expect(retentionCut({ off: [], retentionDays: 30, receiver: [] }, new Date('2026-12-02T10:00:00.000Z'))).toBe('2026-11-02T10:00:00.000Z');
+    expect(usageEventSettingsOf({ off: ['codex', 'my-agent', 'Not a harness'] })).toEqual({ off: ['codex', 'my-agent'], retentionDays: 90, receiver: [], proxy: [] });
+    expect(retentionCut({ off: [], retentionDays: 30, receiver: [], proxy: [] }, new Date('2026-12-02T10:00:00.000Z'))).toBe('2026-11-02T10:00:00.000Z');
   });
 
   it('says a harness whose usage events an admin turned off is unmetered, and why', () => {
-    expect(meteringOf('codex', PRINT('codex'), { off: ['codex'], retentionDays: 90, receiver: [] })).toEqual({ metered: false, why: 'usage events are off for the codex harness in Settings' });
-    expect(meteringOf('herdr-claude', LOG, { off: ['codex'], retentionDays: 90, receiver: [] })).toEqual({ metered: true, harness: 'claude-code', sources: ['log'] });
+    expect(meteringOf('codex', PRINT('codex'), { off: ['codex'], retentionDays: 90, receiver: [], proxy: [] })).toEqual({ metered: false, why: 'usage events are off for the codex harness in Settings' });
+    expect(meteringOf('herdr-claude', LOG, { off: ['codex'], retentionDays: 90, receiver: [], proxy: [] })).toEqual({ metered: true, harness: 'claude-code', sources: ['log'] });
   });
 
   it('adds the receiver to the sources of a herdr-claude job when an admin turned it on for Claude Code (part 4)', () => {
-    const on = { off: [], retentionDays: 90, receiver: ['claude-code' as const] };
+    const on = { off: [], retentionDays: 90, receiver: ['claude-code' as const], proxy: [] };
     expect(meteringOf('herdr-claude', LOG, on)).toEqual({ metered: true, harness: 'claude-code', sources: ['log', 'otel'] });
     // Print mode keeps its answer: its Claude is not pointed at the receiver.
     expect(meteringOf('claude', PRINT('claude-code'), on)).toEqual({ metered: true, harness: 'claude-code', sources: ['print'] });
     // A harness the receiver does not read yet is dropped from the list.
-    expect(usageEventSettingsOf({ receiver: ['claude-code', 'opencode' as never] })).toEqual({ off: [], retentionDays: 90, receiver: ['claude-code'] });
+    expect(usageEventSettingsOf({ receiver: ['claude-code', 'opencode' as never] })).toEqual({ off: [], retentionDays: 90, receiver: ['claude-code'], proxy: [] });
   });
 
   it('adds the receiver to the sources of a codex job when an admin turned it on for codex (part 5)', () => {
-    const on = { off: [], retentionDays: 90, receiver: ['codex' as const] };
+    const on = { off: [], retentionDays: 90, receiver: ['codex' as const], proxy: [] };
     expect(meteringOf('codex', PRINT('codex'), on)).toEqual({ metered: true, harness: 'codex', sources: ['print', 'otel'] });
     expect(meteringOf('herdr-claude', LOG, on)).toEqual({ metered: true, harness: 'claude-code', sources: ['log'] });
     expect(meteringOf('opencode', PRINT('opencode'), on)).toEqual({ metered: true, harness: 'opencode', sources: ['print'] });
     // The receiver reads the built-in executors it sets up, never a custom plugin's that names the same harness.
     expect(meteringOf('my-codex', PRINT('codex'), on)).toEqual({ metered: true, harness: 'codex', sources: ['print'] });
+  });
+
+  it('adds the model proxy to the sources of an opencode job when an admin turned it on for opencode (issue #3108)', () => {
+    const on = { off: [], retentionDays: 90, receiver: [], proxy: ['opencode' as const] };
+    expect(meteringOf('opencode', PRINT('opencode'), on)).toEqual({ metered: true, harness: 'opencode', sources: ['print', 'proxy'] });
+    expect(meteringOf('codex', PRINT('codex'), on)).toEqual({ metered: true, harness: 'codex', sources: ['print'] });
+    // Off by default; a harness the proxy does not carry is dropped.
+    expect(usageEventSettingsOf({ proxy: ['opencode', 'cursor-agent' as never] }).proxy).toEqual(['opencode']);
+    expect(usageEventSettingsOf(undefined).proxy).toEqual([]);
   });
 });

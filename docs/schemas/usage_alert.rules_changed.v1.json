@@ -209,7 +209,8 @@
                       "tokens",
                       "costUsd",
                       "calls",
-                      "retries"
+                      "retries",
+                      "repeats"
                     ]
                   },
                   "limit": {
@@ -579,7 +580,8 @@
                       "growth",
                       "reasoning",
                       "size",
-                      "new"
+                      "new",
+                      "tier"
                     ]
                   },
                   "windowMinutes": {
@@ -956,7 +958,8 @@
                       "tokens",
                       "costUsd",
                       "calls",
-                      "retries"
+                      "retries",
+                      "repeats"
                     ]
                   },
                   "limit": {
@@ -1326,7 +1329,8 @@
                       "growth",
                       "reasoning",
                       "size",
-                      "new"
+                      "new",
+                      "tier"
                     ]
                   },
                   "windowMinutes": {

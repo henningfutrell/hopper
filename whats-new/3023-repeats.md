@@ -1,0 +1,1 @@
+- The hopper now raises an alert when a job makes the same tool call again and again, so a job stuck in a loop shows. It keeps only a short code of each call, never what the call asked for.

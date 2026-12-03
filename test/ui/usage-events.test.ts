@@ -34,14 +34,15 @@ describe('usage events on the job view', () => {
 });
 
 describe('the usage event settings draft', () => {
-  const view = { off: [], retentionDays: 90, receiver: [] };
+  const view = { off: [], retentionDays: 90, receiver: [], proxy: [] };
   it('sends only what changed', () => {
-    expect(usageEventSettingsPatch(view, { off: [], retentionDays: '90', receiver: [] })).toEqual({ ok: true, patch: undefined });
-    expect(usageEventSettingsPatch(view, { off: ['codex'], retentionDays: '90', receiver: [] })).toEqual({ ok: true, patch: { off: ['codex'] } });
-    expect(usageEventSettingsPatch(view, { off: [], retentionDays: '30', receiver: [] })).toEqual({ ok: true, patch: { retentionDays: 30 } });
-    expect(usageEventSettingsPatch(view, { off: [], retentionDays: '90', receiver: ['claude-code'] })).toEqual({ ok: true, patch: { receiver: ['claude-code'] } });
+    expect(usageEventSettingsPatch(view, { off: [], retentionDays: '90', receiver: [], proxy: [] })).toEqual({ ok: true, patch: undefined });
+    expect(usageEventSettingsPatch(view, { off: ['codex'], retentionDays: '90', receiver: [], proxy: [] })).toEqual({ ok: true, patch: { off: ['codex'] } });
+    expect(usageEventSettingsPatch(view, { off: [], retentionDays: '30', receiver: [], proxy: [] })).toEqual({ ok: true, patch: { retentionDays: 30 } });
+    expect(usageEventSettingsPatch(view, { off: [], retentionDays: '90', receiver: ['claude-code'], proxy: [] })).toEqual({ ok: true, patch: { receiver: ['claude-code'] } });
+    expect(usageEventSettingsPatch(view, { off: [], retentionDays: '90', receiver: [], proxy: ['opencode'] })).toEqual({ ok: true, patch: { proxy: ['opencode'] } });
   });
   it('refuses a retention that is not a whole number of days from 1 to 3650', () => {
-    for (const bad of ['0', '1.5', '', '4000', 'x']) expect(usageEventSettingsPatch(view, { off: [], retentionDays: bad, receiver: [] })).toEqual({ ok: false, error: 'Retention: a whole number of days from 1 to 3650' });
+    for (const bad of ['0', '1.5', '', '4000', 'x']) expect(usageEventSettingsPatch(view, { off: [], retentionDays: bad, receiver: [], proxy: [] })).toEqual({ ok: false, error: 'Retention: a whole number of days from 1 to 3650' });
   });
 });

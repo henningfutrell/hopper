@@ -81,9 +81,11 @@ export function keepTokenUse(c: Pick<EngineContext, 'store' | 'clock'>, job: Job
   const settings = usageEventSettingsOf(c.store.settings.getUsageEvents()), now = c.clock.now(), cut = retentionCut(settings, now);
   const days = usageGuardOf(job.spec.routingPolicy).retentionDays, own = days !== undefined && days < settings.retentionDays ? days : undefined;
   const jobCut = own === undefined ? cut : retentionCut({ ...settings, retentionDays: own }, now);
-  // A print turn whose calls the usage receiver kept as they happened (part 5, codex) adds no event: the same calls, read twice.
-  const received = turn !== undefined && (settings.receiver as readonly string[]).includes(turn) && use.first !== undefined
-    && c.store.usageEvents.list({ jobId: job.id, harness: turn, since: use.first }).some((e) => e.source === 'otel' && e.session === session);
+  // A print turn whose calls the usage receiver (part 5, codex) or the model proxy (issue #3108, opencode) kept as they
+  // happened adds no event: the same calls, read twice.
+  const live = turn === undefined ? [] : [...((settings.receiver as readonly string[]).includes(turn) ? ['otel'] : []), ...((settings.proxy as readonly string[]).includes(turn) ? ['proxy'] : [])];
+  const received = turn !== undefined && live.length > 0 && use.first !== undefined
+    && c.store.usageEvents.list({ jobId: job.id, harness: turn, since: use.first }).some((e) => live.includes(e.source) && e.session === session);
   if (!settings.off.includes(harness) && !received) c.store.usageEvents.add((use.calls ?? []).flatMap((call) => usageEvent(call, at, book) ?? []).filter((e) => (e.at ?? e.readAt) >= jobCut), own);
   c.store.usageEvents.prune(cut, now.toISOString());
 }

@@ -44,7 +44,7 @@ async function looping(action: 'notify' | 'park') {
   cleanups.push(db.cleanup);
   const a = await startTestApp({ dbPath: db.dbPath, plugins: { executors: EXECUTORS, machines: [{ name: 'local', plugin: 'local', options: { lanes: 1, workTree: '~/shed' } }] }, seams: { herdr } });
   apps.push(a);
-  a.user().store.settings.setUsageEvents({ off: [], retentionDays: 90, receiver: ['claude-code'] });
+  a.user().store.settings.setUsageEvents({ off: [], retentionDays: 90, receiver: ['claude-code'], proxy: [] });
   const token = await a.login();
   expect((await a.ui('/ui/api/usage-alerts/rules', { rules: [{ ...RUNAWAY, action }] }, { token })).status).toBe(200);
   const job = await a.pull({}, item);

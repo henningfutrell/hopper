@@ -94,7 +94,12 @@ Acknowledge before working here: you have read this file, `docs/design.md`, and
   renews and lets go a slot of its host's memory for a heavy step, kept in memory; it changes and records nothing. A running job's usage
   (issue #3019 part 4, `docs/design.md` "Usage events"): `POST /job/otel/v1/logs`, the **usage receiver**, with the job's proxy token, only while it is at work and an
   admin turned the receiver on, keeps the model calls of its harness's OpenTelemetry export (OTLP, JSON) as the job's usage events, counts and identifiers only, never
-  a prompt's or an answer's text; it changes no job, question, webhook or setting. A running job's
+  a prompt's or an answer's text; it changes no job, question, webhook or setting. A running job's model calls (issue #3108,
+  `docs/design.md` "Usage events"): `POST /job/model/<provider>/…`, the **model proxy**, with the job's proxy token in its own header, only while it is at
+  work and an admin turned the proxy on for its harness (opencode only, off by default), forwards the call to the provider's API host — Anthropic's or
+  OpenAI's, only when the job's egress allowlist holds it — with the harness's own API key unchanged, never a subscription sign-in, streams the answer back,
+  and keeps the call as the job's usage event, counts and identifiers only; the hopper keeps no key and calls no model itself; it changes no job, question,
+  webhook or setting. A running job's
   park (issue #2167, `docs/design.md` "Parking a proposal or a research report"): `GET`/`POST /job/park`, with the job's proxy token, only
   while it is at work, lists its user's open proposals and research reports, and parks one whose job waits on it or picks up one a job
   parked — never a running job, never itself, never an item a person parked —, kept as `job <its id>`, `via` `job`; it decides no item and

@@ -10,6 +10,7 @@ import type { DiscoveryFacts, DomainEvent, Job, ResourceReading } from '../../sr
 import { ADMIN_ID } from '../../src/domain/types.ts';
 import { createFakeGitHub, type FakePull } from './fake-forges.ts';
 import { connectGitHub } from './github-account.ts';
+import type { ModelUpstream } from '../../src/http/job-model-proxy.ts';
 import { startTestApp, tempDbPath, type TestApp } from './app.ts';
 import { waitFor } from './wait.ts';
 
@@ -45,7 +46,8 @@ export async function bareRepo(root: string, repo: string): Promise<void> {
 }
 
 /** `localResources`: this machine's memory reading, for the heavy-step gate's tests (issue #2622 part 3). */
-export async function start(o: { localResources?: () => ResourceReading } = {}) {
+/** `executor`: the holder's name, default `holder` (an `opencode` holder for the model proxy, issue #3108); `modelUpstream`: the model proxy's fake providers. */
+export async function start(o: { localResources?: () => ResourceReading; executor?: string; modelUpstream?: ModelUpstream } = {}) {
   const gitRoot = mkdtempSync(join(tmpdir(), 'hopper-git-forge-'));
   cleanups.push(() => rmSync(gitRoot, { recursive: true, force: true }));
   for (const repo of ['octo/tools', 'octo/site', 'elsewhere/lib']) await bareRepo(gitRoot, repo);
@@ -70,7 +72,7 @@ export async function start(o: { localResources?: () => ResourceReading } = {}) 
     async discover() { return NOTHING; },
   };
   const executor: Executor = {
-    name: 'holder', idempotent: false, validate: () => null, machineShell: () => shell,
+    name: o.executor ?? 'holder', idempotent: false, validate: () => null, machineShell: () => shell,
     async run(ctx) {
       const env = { ...(await ctx.credentials?.(`/work/.worktrees/@scratch/${ctx.job.id}`)) };
       // An abort (cancel, park, shutdown) returns at once, as the port asks: the daemon's stop does not wait it out.
@@ -85,7 +87,7 @@ export async function start(o: { localResources?: () => ResourceReading } = {}) 
   cleanups.push(() => { for (const j of held.values()) j.end(); });
   const app = await startTestApp({
     dbPath: db.dbPath,
-    seams: { executors: [executor], ...(o.localResources ? { localResources: o.localResources } : {}) },
+    seams: { executors: [executor], ...(o.localResources ? { localResources: o.localResources } : {}), ...(o.modelUpstream ? { modelUpstream: o.modelUpstream } : {}) },
     plugins: { executors: [{ name: 'test', plugin: 'test' }] },
     env: { HOPPER_GITHUB_URL: github.url, HOPPER_GITHUB_CLIENT_ID: 'gh-client-id', HOPPER_GITHUB_APP_SLUG: 'hopper-test' },
   });

@@ -85,7 +85,7 @@ describe('the usage events', () => {
     expect(totals.size).toBe(store.tokenLedger.list({ jobId: job.id }).length);
 
     // No column of an event holds text of the log: neither the prompt nor the tool's command.
-    expect(USAGE_EVENT_COLUMNS.length).toBe(28);
+    expect(USAGE_EVENT_COLUMNS.length).toBe(29);
     expect(JSON.stringify(events)).not.toContain(SECRET_TEXT);
     expect(JSON.stringify(events)).not.toContain('echo');
   });
@@ -128,7 +128,7 @@ describe('the usage events', () => {
     const a = await boot(herdr);
     const token = await a.login();
     type Settings = { off: string[]; retentionDays: number; receiver: string[]; pruned?: number; harnesses?: string[] };
-    expect((await a.api<Settings>('GET', '/api/usage/event-settings')).body).toEqual({ off: [], retentionDays: 90, receiver: [], harnesses: ['claude-code', 'codex', 'cursor-agent', 'opencode', 'omp'] });
+    expect((await a.api<Settings>('GET', '/api/usage/event-settings')).body).toEqual({ off: [], retentionDays: 90, receiver: [], proxy: [], harnesses: ['claude-code', 'codex', 'cursor-agent', 'opencode', 'omp'] });
 
     const job = await a.pull({}, item);
     await a.waitForStatus(job.id, 'running');
@@ -140,19 +140,19 @@ describe('the usage events', () => {
     // Off for Claude Code: the ledger still counts the session, but no new event is kept.
     const off = await a.ui<Settings>('/ui/api/usage/event-settings', { off: ['claude-code'] }, { token });
     expect(off.status).toBe(200);
-    expect(off.body).toEqual({ off: ['claude-code'], retentionDays: 90, receiver: [], pruned: 0 });
+    expect(off.body).toEqual({ off: ['claude-code'], retentionDays: 90, receiver: [], proxy: [], pruned: 0 });
     machine.checkpoint = capture(TWO);
     await a.user().engine.checkpoints.take(job.id);
     expect(store.usageEvents.list({ jobId: job.id }).map((e) => e.id)).toEqual(['req_m1']);
     expect(store.tokenLedger.list({ jobId: job.id }).map((r) => r.model).sort()).toEqual(['claude-haiku-4-5', 'claude-opus-5-5']);
     expect((await a.api<JobUsage>('GET', `/api/jobs/${job.id}/usage`)).body.metering).toEqual({ metered: false, why: 'usage events are off for the claude-code harness in Settings' });
     expect(store.events.recent(10, ['usage_events.settings_changed']).map((e) => e.data)).toEqual([
-      { from: { off: [], retentionDays: 90, receiver: [] }, to: { off: ['claude-code'], retentionDays: 90, receiver: [] }, by: expect.any(String) },
+      { from: { off: [], retentionDays: 90, receiver: [], proxy: [] }, to: { off: ['claude-code'], retentionDays: 90, receiver: [], proxy: [] }, by: expect.any(String) },
     ]);
 
     // The events are from October: a 30-day retention drops them at once.
     const short = await a.ui<Settings>('/ui/api/usage/event-settings', { off: [], retentionDays: 30 }, { token });
-    expect(short.body).toEqual({ off: [], retentionDays: 30, receiver: [], pruned: 1 });
+    expect(short.body).toEqual({ off: [], retentionDays: 30, receiver: [], proxy: [], pruned: 1 });
     expect(store.usageEvents.list({ jobId: job.id })).toEqual([]);
     // And the next checkpoint keeps none of them again.
     await a.user().engine.checkpoints.take(job.id);
@@ -162,7 +162,7 @@ describe('the usage events', () => {
     expect((await a.ui('/ui/api/usage/event-settings', { off: ['Not a harness'] }, { token })).status).toBe(400);
     expect((await a.ui('/ui/api/usage/event-settings', {}, { token })).status).toBe(400);
     // The receiver (part 4): on for Claude Code, kept, and a harness it does not read refused; codex it reads (part 5).
-    expect((await a.ui<Settings>('/ui/api/usage/event-settings', { receiver: ['claude-code'] }, { token })).body).toEqual({ off: [], retentionDays: 30, receiver: ['claude-code'], pruned: 0 });
+    expect((await a.ui<Settings>('/ui/api/usage/event-settings', { receiver: ['claude-code'] }, { token })).body).toEqual({ off: [], retentionDays: 30, receiver: ['claude-code'], proxy: [], pruned: 0 });
     expect((await a.api<Settings>('GET', '/api/usage/event-settings')).body).toMatchObject({ off: [], retentionDays: 30, receiver: ['claude-code'] });
     expect((await a.ui('/ui/api/usage/event-settings', { receiver: ['opencode'] }, { token })).status).toBe(400);
     expect((await a.ui<Settings>('/ui/api/usage/event-settings', { receiver: ['codex', 'claude-code'] }, { token })).body).toMatchObject({ receiver: ['claude-code', 'codex'] });

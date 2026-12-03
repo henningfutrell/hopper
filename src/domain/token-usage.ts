@@ -1,6 +1,7 @@
 // The token ledger (issue #2302, design.md "The token ledger"): what a job's agent spent, read from its agent session's
 // log — the `usage` block of each assistant message, the same data ccusage reads —, never scraped from its terminal.
 // Counts and metadata only: no text of the log is kept. Priced by the price book (issue #3021, src/domain/price-book.ts). Pure.
+import { createHash } from 'node:crypto';
 import { isBilled, SHIPPED_PRICING, type Pricing } from './price-book.ts';
 import { UNATTRIBUTED, type TagKey, type UsageAttribution, type UsageTags } from './usage-attribution.ts';
 import { mergedParts, useCostUsd, type PricedPart } from './priced-parts.ts';
@@ -45,6 +46,16 @@ export const outputPriceUsd = (model: string, pricing: Pricing = SHIPPED_PRICING
 /** A shell command that runs a test suite: its failure is a failed test run. Only the count is kept, never the command. */
 export const TEST_RUN = /(^|[\s;&|(])(npx |pnpm |yarn |bunx? )?(vitest|jest|mocha|pytest|playwright test|rspec|go test|cargo test|dotnet test|mvn( -\S+)* test|gradle test|(npm|pnpm|yarn|bun) (run )?test)\b/;
 
+/**
+ * A model call's tool hash (issue #3023 part 20, the runaway rule's repeated tool call): the first 16 hex characters of the
+ * SHA-256 of its tool uses — each its name and its input as JSON, in sorted order —, so two calls that asked for the same
+ * tool uses have the same hash. Only the hash is kept, never a name or an input. Undefined: the call used no tool.
+ */
+export function toolHashOf(uses: Iterable<string>): string | undefined {
+  const sorted = [...uses].sort();
+  return sorted.length ? createHash('sha256').update(sorted.join('\0')).digest('hex').slice(0, 16) : undefined;
+}
+
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
 
 /**
@@ -54,7 +65,7 @@ const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v)
  * failed test run, counted on the model that ran it.
  */
 export function sessionTokenUse(log: string): SessionTokenUse {
-  const byMessage = new Map<string, { model: string; id: string; at?: string; counts: TokenCounts; tools: Set<string>; tier?: string; speed?: string }>();
+  const byMessage = new Map<string, { model: string; id: string; at?: string; counts: TokenCounts; tools: Map<string, string>; tier?: string; speed?: string }>();
   /** Each test run started, by its tool use id: the model that ran it. */
   const testRuns = new Map<string, string>();
   const failed = new Set<string>();
@@ -74,11 +85,12 @@ export function sessionTokenUse(log: string): SessionTokenUse {
     const content = (m as { content?: unknown }).content;
     const key = `${typeof m.id === 'string' ? m.id : byMessage.size}:${typeof o.requestId === 'string' ? o.requestId : ''}`;
     const was = byMessage.get(key);
-    // A message's content blocks may come on lines of their own: its tool uses are every line's, each once.
-    const tools = was?.tools ?? new Set<string>();
+    // A message's content blocks may come on lines of their own: its tool uses are every line's, each once, by its id: its
+    // name and input, for its tool hash.
+    const tools = was?.tools ?? new Map<string, string>();
     if (Array.isArray(content)) {
       for (const b of content as { type?: unknown; id?: unknown; name?: unknown; input?: { command?: unknown } }[]) {
-        if (b.type === 'tool_use' && typeof b.id === 'string') tools.add(b.id);
+        if (b.type === 'tool_use' && typeof b.id === 'string') tools.set(b.id, `${String(b.name)}\n${JSON.stringify(b.input ?? null)}`);
         if (b.type === 'tool_use' && b.name === 'Bash' && typeof b.id === 'string' && typeof b.input?.command === 'string' && TEST_RUN.test(b.input.command)) testRuns.set(b.id, m.model);
       }
     }
@@ -104,7 +116,10 @@ export function sessionTokenUse(log: string): SessionTokenUse {
     const was = models.get(model);
     if (was && failed.has(id)) was.failedTests = (was.failedTests ?? 0) + 1;
   }
-  const calls = [...byMessage.values()].map(({ model, id, at, speed, counts, tools, tier }) => ({ id, model, ...(at ? { at } : {}), ...(speed ? { speed } : {}), ...counts, ...(tools.size ? { toolCalls: tools.size } : {}), ...(tier ? { serviceTier: tier } : {}) }));
+  const calls = [...byMessage.values()].map(({ model, id, at, speed, counts, tools, tier }) => {
+    const toolHash = toolHashOf(tools.values());
+    return { id, model, ...(at ? { at } : {}), ...(speed ? { speed } : {}), ...counts, ...(tools.size ? { toolCalls: tools.size } : {}), ...(tier ? { serviceTier: tier } : {}), ...(toolHash ? { toolHash } : {}) };
+  });
   return { models: [...models.values()].sort((a, b) => a.model.localeCompare(b.model)), ...(first ? { first } : {}), ...(last ? { last } : {}), calls };
 }
 

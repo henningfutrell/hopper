@@ -5,10 +5,11 @@
 // the spike pass runs; a runaway rule at each model call of a job, as when each call comes in on its own; a budget rule is
 // not replayed (its caps and a job's budget start are read at checkpoints, which the events do not hold), nor yet a drift rule
 // (it reads the routing policy and the price book as they are now). A rogue prompt rule (part 12) is replayed as a runaway
-// rule is, at each model call, with the window's token counts. A rule turned off is replayed as if it were on. Counts
+// rule is, at each model call, with the window's token counts: only its `bloat` and `growth` checks (`PREVIEWED_PROMPT_CHECKS`),
+// which read the window alone. A rule turned off is replayed as if it were on. Counts
 // only, never the text of a prompt. Pure.
-import { promptCrossings, type PromptAlertRule } from './usage-alert-prompt.ts';
-import { runawayCrossings, RUNAWAY_WINDOW_CALLS, type RunawayAlertRule, type WindowUse } from './usage-alert-runaway.ts';
+import { promptCrossings, type PromptAlertRule, type PromptCheck } from './usage-alert-prompt.ts';
+import { repeatsOf, runawayCrossings, RUNAWAY_WINDOW_CALLS, type RunawayAlertRule, type WindowUse } from './usage-alert-runaway.ts';
 import { spikeCrossings, type SpikeAlertRule, type SpikeTotals } from './usage-alert-spike.ts';
 import type { ReplayCall } from './usage-events.ts';
 import { planAlerts, type RuleEvaluation, type UsageAlert, type UsageAlertKind, type UsageAlertRule } from './usage-alerts.ts';
@@ -17,6 +18,12 @@ import { planAlerts, type RuleEvaluation, type UsageAlert, type UsageAlertKind, 
 export const PREVIEW_DAYS_MAX = 30;
 /** The most alerts one rule's preview lists: the newest. */
 export const PREVIEW_ALERTS_MAX = 100;
+
+/** The rogue prompt checks the preview replays: those that read only the window's calls. */
+export const PREVIEWED_PROMPT_CHECKS: readonly PromptCheck[] = ['bloat', 'growth'];
+
+/** Whether a rule is a rogue prompt rule the preview replays. */
+export const previewedPrompt = (r: UsageAlertRule): r is PromptAlertRule => r.kind === 'prompt' && PREVIEWED_PROMPT_CHECKS.includes(r.check);
 
 /** An alert the rule would have raised: when, of what, its numbers and words, and when it would have cleared. */
 export type PreviewedAlert = Pick<UsageAlert, 'raisedAt' | 'clearedAt' | 'cleared' | 'subject' | 'jobId' | 'repo' | 'threshold' | 'used' | 'cap' | 'unit' | 'text'>;
@@ -75,6 +82,7 @@ export function notPreviewed(rule: UsageAlertRule): RulePreview {
   const why = rule.kind === 'drift'
     ? 'A drift rule is not previewed yet: it reads the routing policy and the price book as they are now, not as they were on the days before.'
     : rule.kind === 'reconcile' ? 'A reconciliation rule is not previewed: it reads whole past days of the Analytics API\'s daily report, not the usage events.'
+    : rule.kind === 'prompt' && rule.check === 'tier' ? 'A model above the tier rule is not previewed yet: it reads each job\'s model route and the price book as they are now.'
     : rule.kind === 'prompt' && rule.check === 'new' ? 'A new model or harness rule is not previewed yet: it reads the calls on the days before each window, not only the calls of the range.'
     : rule.kind === 'prompt' && rule.check === 'size' ? 'A size rule is not previewed yet: it reads the calls on the days before each window, not only the calls of the range.'
     : rule.kind === 'prompt' ? 'A reasoning rule is not previewed yet: it reads each model\'s calls on the days before each window, not only the calls of the range.'
@@ -145,7 +153,7 @@ function windowSteps(rule: RunawayAlertRule | PromptAlertRule, calls: readonly R
 export function previewRunaway(rule: RunawayAlertRule, calls: readonly ReplayCall[], repoOf: (jobId: string) => string | undefined, range: { from: string; to: string }): RulePreview {
   const span = rule.windowMinutes * MINUTE, r = replayer(rule);
   for (const s of windowSteps(rule, calls, repoOf, range)) {
-    const use: WindowUse = { calls: 0, tokens: 0, costUsd: 0, retries: 0, from: new Date(s.t - span).toISOString(), to: new Date(s.t).toISOString() };
+    const use: WindowUse = { calls: 0, tokens: 0, costUsd: 0, retries: 0, repeats: repeatsOf(s.window.map((c) => c.toolHash)), from: new Date(s.t - span).toISOString(), to: new Date(s.t).toISOString() };
     for (const c of s.window) { use.calls += 1; use.tokens += c.tokens; use.costUsd += c.costUsd; use.retries += c.retries; }
     r.step(new Date(s.t).toISOString(), runawayCrossings(rule, { job: { id: s.jobId, repo: repoOf(s.jobId) }, use }));
   }

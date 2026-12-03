@@ -2,12 +2,15 @@
 // usage pull query, as JSON, NDJSON or CSV, to one of the user's webhook subscriptions, every so many minutes, signed with
 // that subscription's secret. A pull sink keeps its watermark, so each send has only the events kept since the one before.
 // Not in its quiet hours; a failed send is tried again `retries` times, each after a longer wait. An admin's, in the user's
-// settings record `usageSinks`. The sink, its checks, its due times and its waits. Pure.
+// settings record `usageSinks`. The sink, its checks, its due times and its waits. Pure. Issue #3022 part 12: a sink may read
+// the financials (`GET /api/usage/financials`), as JSON or CSV, as they stood at its due time — the scheduled summary —, and
+// a sink may be due monthly.
+import { financialsQuery } from './financials-query.ts';
 import { inQuietHours, quietHoursProblem, type QuietHours } from './usage-alert-quiet.ts';
 import { queryProblems, usagePullQuery, usageStatsQuery } from './usage-pull-query.ts';
 import { USAGE_PULL_FORMATS, type UsagePullFormat } from './usage-pull-settings.ts';
 
-export const USAGE_SINK_READS = ['stats', 'pull'] as const;
+export const USAGE_SINK_READS = ['stats', 'pull', 'financials'] as const;
 export type UsageSinkRead = (typeof USAGE_SINK_READS)[number];
 
 export const USAGE_SINK_BOUNDS = { everyMinutes: [5, 7 * 24 * 60], retries: [0, 10], query: 2000 } as const;
@@ -25,11 +28,13 @@ export interface UsageSink {
   /** The name of the webhook subscription it sends to; its URL and its signing secret are the subscription's. */
   webhook: string;
   read: UsageSinkRead;
-  /** The query of the read as a query string (`groupBy=model&grain=day`), as `GET /api/usage/stats` or `/api/usage/pull` takes it, without `format`, `cursor` or `after`. */
+  /** The query of the read as a query string (`groupBy=model&grain=day`), as `GET /api/usage/stats`, `/api/usage/pull` or `/api/usage/financials` takes it, without `format`, `cursor` or `after`. */
   query: string;
   format: UsagePullFormat;
   /** It is due at each multiple of this many minutes since 1970-01-01 UTC: 60 each hour on the hour, 1440 each day at 00:00 UTC. */
   everyMinutes: number;
+  /** Due at 00:00 UTC on the first of each month instead (issue #3022 part 12); `everyMinutes` is then not read. */
+  monthly?: true;
   /** No send in these hours; the next due time after them sends. */
   quietHours?: QuietHours;
   /** How many times a failed send is tried again before the sink waits for its next due time. */
@@ -41,6 +46,9 @@ export interface UsageSinkSettings { sinks: UsageSink[] }
 /** A sink's last send, from its newest `usage_sink.sent` or `usage_sink.failed`. */
 export interface UsageSinkLast { at: string; ok: boolean; due: string; rows?: number; status?: number; error?: string; watermark?: string; by?: string }
 export interface UsageSinksView { sinks: (UsageSink & { last?: UsageSinkLast })[] }
+
+/** The formats a financials sink sends: the financials read answers JSON or CSV. */
+export const FINANCIALS_FORMATS = ['json', 'csv'] as const;
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** Query keys a sink may not name: its own `format`, and the page and watermark it keeps itself. */
@@ -57,7 +65,8 @@ export function usageSinkProblem(s: UsageSink, webhooks: readonly string[]): str
   const values = sinkQueryValues(s.query);
   const own = OWN_KEYS.find((k) => k in values);
   if (own) return `query: names ${own}, which the sink sets itself`;
-  const parsed = (s.read === 'stats' ? usageStatsQuery : usagePullQuery).safeParse(values);
+  if (s.read === 'financials' && !(FINANCIALS_FORMATS as readonly string[]).includes(s.format)) return 'format: a financials sink sends json or csv';
+  const parsed = (s.read === 'stats' ? usageStatsQuery : s.read === 'pull' ? usagePullQuery : financialsQuery).safeParse(values);
   if (!parsed.success) return `query: ${queryProblems(parsed.error)}`;
   return s.quietHours ? quietHoursProblem(s.quietHours) : undefined;
 }
@@ -68,6 +77,13 @@ export const sinkDue = (everyMinutes: number, now: Date): string => {
   return new Date(Math.floor(now.getTime() / ms) * ms).toISOString();
 };
 
+/** The due time of a sink now: of its interval, or for a monthly sink 00:00 UTC on the first of this month. */
+export const sinkDueOf = (s: Pick<UsageSink, 'everyMinutes' | 'monthly'>, now: Date): string =>
+  (s.monthly ? `${now.toISOString().slice(0, 7)}-01T00:00:00.000Z` : sinkDue(s.everyMinutes, now));
+
+/** The time a send for `due` reads the financials as at: the instant before its due time, so a daily sink of `range=day` reads the day that just ended. */
+export const sinkAsAt = (due: string): Date => new Date(Date.parse(due) - 1);
+
 /** The wait before try `attempt` (1 for the first try again). */
 export const sinkRetryMs = (attempt: number): number => Math.min(USAGE_SINK_RETRY_BASE_MS * 2 ** (attempt - 1), USAGE_SINK_RETRY_MAX_MS);
 
@@ -77,7 +93,7 @@ export const sinkQuiet = (s: UsageSink, at: Date): boolean => s.quietHours !== u
 const isSink = (v: unknown): v is UsageSink => {
   const s = v as UsageSink;
   return typeof s === 'object' && s !== null && typeof s.name === 'string' && typeof s.on === 'boolean' && typeof s.webhook === 'string' && (USAGE_SINK_READS as readonly string[]).includes(s.read)
-    && typeof s.query === 'string' && (USAGE_PULL_FORMATS as readonly string[]).includes(s.format) && Number.isInteger(s.everyMinutes) && Number.isInteger(s.retries);
+    && typeof s.query === 'string' && (USAGE_PULL_FORMATS as readonly string[]).includes(s.format) && Number.isInteger(s.everyMinutes) && Number.isInteger(s.retries) && (s.monthly === undefined || s.monthly === true);
 };
 
 /** A stored record: its sinks, each one not well formed left out. */

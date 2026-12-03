@@ -80,6 +80,7 @@ describe('the usage alert rules in Settings (issue #3023 part 4)', () => {
       'budget · on · warning · every job · at 50, 80, 100% of each token budget · cool-down 60 min · at most 20 a day',
       'runaway-calls · on · warning · every job · 200 model calls in 10 min of one job · notify · cool-down 60 min · at most 20 a day',
       'runaway-cost · on · warning · every job · $25.00 in 10 min of one job · notify · cool-down 60 min · at most 20 a day',
+      'runaway-repeats · on · warning · every job · 10 times the same tool call in 10 min of one job · notify · cool-down 60 min · at most 20 a day',
       'spike-tokens · on · warning · every job · 3× the median of the same 60 min over 14 days, 2,000,000 tokens at least · cool-down 60 min · at most 20 a day',
       'spike-cost · on · warning · every job · 3× the median of the same 60 min over 14 days, $10.00 at least · cool-down 60 min · at most 20 a day',
       'drift-policy · on · warning · every job · a model the routing policy does not allow, in 60 min of one job · cool-down 60 min · at most 20 a day',
@@ -90,6 +91,7 @@ describe('the usage alert rules in Settings (issue #3023 part 4)', () => {
       'prompt-reasoning · on · info · every job · 50,000 reasoning tokens or more from a model whose 20 calls or more in the 14 days before used none, in 60 min of one job · cool-down 60 min · at most 20 a day',
       'prompt-size · on · info · every job · a prompt 4× the median of the repository\'s calls in the 14 days before or more, 400,000 tokens at least, in 60 min of one job · cool-down 60 min · at most 20 a day',
       'prompt-new · on · info · every job · a model or harness that none of the repository\'s 20 calls or more in the 14 days before used, 10,000 tokens at least, in 60 min of one job · cool-down 60 min · at most 20 a day',
+      'prompt-tier · on · info · every job · a model 1.5× the cheap model\'s input price or more on a job routed to it, 100,000 tokens at least, in 60 min of one job · cool-down 60 min · at most 20 a day',
       'reconcile-cost · on · info · every usage-based account · the token ledger over the Analytics API\'s daily report by more than 10% and $1.00, on each of 7 days · cool-down 60 min · at most 20 a day',
     ]);
     const parked: UsageAlertRule = { id: 'loop', kind: 'runaway', on: false, severity: 'critical', scope: { kind: 'repo', repo: 'o/a' }, metric: 'retries', limit: 5, windowMinutes: 30, action: 'park', cooldownMinutes: 0, dailyCap: 1 };

@@ -17,6 +17,12 @@ const refused = (e: unknown, what: string) => {
   toast.error(e instanceof RoleRefused ? `Only an admin ${what}` : (e as Error).message);
 };
 
+const QUERY_HINTS: Record<UsageSinkDraft['read'], string> = {
+  stats: 'as GET /api/usage/stats takes it',
+  pull: 'as GET /api/usage/pull takes it; the sink keeps the watermark',
+  financials: 'as GET /api/usage/financials takes it; read as at each send, so range=day sends the day that just ended; JSON or CSV',
+};
+
 function SinkForm({ draft, webhooks, busy, onChange, onSave, onCancel }: { draft: UsageSinkDraft; webhooks: string[]; busy: boolean; onChange: (d: UsageSinkDraft) => void; onSave: () => void; onCancel: () => void }) {
   const checked = usageSinkBody(draft);
   const text = (key: keyof UsageSinkDraft, label: string, width = 'w-40', hint?: string) => (
@@ -39,9 +45,13 @@ function SinkForm({ draft, webhooks, busy, onChange, onSave, onCancel }: { draft
         ? <p className="text-xs text-muted-foreground">Add a webhook subscription on the Webhooks page first: a sink sends to its URL and signs with its secret.</p>
         : choice('Webhook', webhooks, draft.webhook, (webhook) => onChange({ ...draft, webhook }))}
       {choice('Read', SINK_READS, draft.read, (read) => onChange({ ...draft, read }))}
-      {text('query', 'Query', 'w-96', draft.read === 'stats' ? 'as GET /api/usage/stats takes it' : 'as GET /api/usage/pull takes it; the sink keeps the watermark')}
+      {text('query', 'Query', 'w-96', QUERY_HINTS[draft.read])}
       {choice('Format', SINK_FORMATS, draft.format, (format) => onChange({ ...draft, format }))}
       {text('everyMinutes', 'Every', 'w-24', 'minutes, from 00:00 UTC: 60 each hour, 1440 each day')}
+      <label className="flex items-center gap-2">
+        <input type="checkbox" disabled={busy} checked={draft.monthly} onChange={(e) => onChange({ ...draft, monthly: e.target.checked })} />
+        Monthly: on the first of each month at 00:00 UTC, in place of Every
+      </label>
       {text('retries', 'Tries again', 'w-24', 'after a failed send, 0 to 10')}
       <div className="flex flex-wrap items-center gap-2">
         <span className="min-w-40">Quiet hours</span>
@@ -92,7 +102,8 @@ export function UsageSinks() {
     <Panel title="Usage sinks" icon={Send} className="max-w-3xl">
       <div data-slot="usage-sinks" className="space-y-3 text-sm">
         <p className="text-xs text-muted-foreground">
-          A usage sink sends the answer of one usage stats or usage pull query to a webhook subscription on a schedule, signed with its secret.
+          A usage sink sends the answer of one usage stats, usage pull or financials query to a webhook subscription on a schedule, signed with its secret.
+          A financials sink is a scheduled summary: a daily sink of range=day sends the day that just ended.
           A pull sink sends only the events kept since its last send. Never the text of a prompt or an answer.
         </p>
         {!view ? <p className="text-muted-foreground">Loading…</p> : view.sinks.length === 0 && !draft ? <p className="text-muted-foreground">No usage sinks.</p> : null}

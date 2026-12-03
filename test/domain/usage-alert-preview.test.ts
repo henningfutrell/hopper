@@ -2,7 +2,7 @@
 // run. A spike rule at each whole minute against its baseline; a runaway rule at each model call of a job in its scope;
 // one cause alerts once, the cool-down and the daily cap hold; a budget rule is not previewed. Pure.
 import { describe, expect, it } from 'vitest';
-import { minuteOf, notPreviewed, previewPrompt, previewRunaway, previewSpike, PREVIEW_ALERTS_MAX } from '../../src/domain/usage-alert-preview.ts';
+import { minuteOf, notPreviewed, previewPrompt, previewRunaway, previewSpike, PREVIEW_ALERTS_MAX, PREVIEWED_PROMPT_CHECKS } from '../../src/domain/usage-alert-preview.ts';
 import type { PromptAlertRule } from '../../src/domain/usage-alert-prompt.ts';
 import type { RunawayAlertRule } from '../../src/domain/usage-alert-runaway.ts';
 import type { SpikeAlertRule, SpikeTotals } from '../../src/domain/usage-alert-spike.ts';
@@ -73,6 +73,14 @@ describe('previewRunaway (issue #3023, part 5)', () => {
     const repoOf = (id: string): string => (id === 'j1' ? 'owner/a' : 'owner/b');
     expect(previewRunaway(RUNAWAY, calls, repoOf, range(60)).alerts.map((a) => [a.jobId, a.used])).toEqual([['j2', 4]]);
     expect(previewRunaway({ ...RUNAWAY, scope: { kind: 'repo', repo: 'owner/a' } }, calls, repoOf, range(60)).raised).toBe(0);
+  });
+
+  it('replays the repeated tool call metric by the calls\' tool hashes (part 20)', () => {
+    const loop = (ago: number, toolHash?: string): ReplayCall => ({ ...call('j1', ago), ...(toolHash ? { toolHash } : {}) });
+    const calls = [loop(50, 'aaaaaaaaaaaaaaaa'), loop(49, 'bbbbbbbbbbbbbbbb'), loop(48, 'aaaaaaaaaaaaaaaa'), loop(47), loop(46, 'aaaaaaaaaaaaaaaa'), loop(20, 'aaaaaaaaaaaaaaaa')];
+    const p = previewRunaway({ ...RUNAWAY, metric: 'repeats' }, calls, () => undefined, range(60));
+    expect(p).toMatchObject({ raised: 1 });
+    expect(p.alerts[0]).toMatchObject({ raisedAt: iso(46), used: 3, unit: 'calls', clearedAt: iso(20), cleared: 'under' });
   });
 
   it('reads the calls before the range for its first windows, but steps only in the range', () => {
@@ -157,5 +165,17 @@ describe('the preview of a new model or harness rule (issue #3023, part 18)', ()
     const r = notPreviewed({ id: 'prompt-new', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'new', windowMinutes: 60, baselineDays: 14, limit: 20, minimum: 10_000, cooldownMinutes: 60, dailyCap: 20 });
     expect(r).toMatchObject({ rule: 'prompt-new', previewed: false, raised: 0 });
     expect(r.why).toMatch(/new model or harness rule is not previewed/);
+  });
+});
+
+describe('the preview of a model above the tier rule (issue #3023, part 19)', () => {
+  it('is not previewed yet, with its reason', () => {
+    const r = notPreviewed({ id: 'prompt-tier', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'tier', windowMinutes: 60, limit: 1.5, minimum: 100_000, cooldownMinutes: 60, dailyCap: 20 });
+    expect(r).toMatchObject({ rule: 'prompt-tier', previewed: false, raised: 0 });
+    expect(r.why).toMatch(/model above the tier rule is not previewed/);
+  });
+
+  it('previews only the bloat and growth checks of a rogue prompt rule', () => {
+    expect(PREVIEWED_PROMPT_CHECKS).toEqual(['bloat', 'growth']);
   });
 });

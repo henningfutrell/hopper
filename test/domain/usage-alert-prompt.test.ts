@@ -4,7 +4,7 @@
 // the context (input, cache reads and cache writes) grew at each of the job's last calls, the limit of them in a row, with
 // no compaction. One alert per job and check; it clears when the window no longer holds it. Pure.
 import { describe, expect, it } from 'vitest';
-import { newcomers, PROMPT_SIZE_BASELINE_CALLS, promptCrossings, reasoningModels, type PromptAlertRule, type PromptCall } from '../../src/domain/usage-alert-prompt.ts';
+import { newcomers, PROMPT_SIZE_BASELINE_CALLS, promptCrossings, reasoningModels, tierOf, type PromptAlertRule, type PromptCall } from '../../src/domain/usage-alert-prompt.ts';
 import { DEFAULT_USAGE_ALERTS, planAlerts, usageAlertRulesProblem, type UsageAlert } from '../../src/domain/usage-alerts.ts';
 
 const rule = (check: PromptAlertRule['check'], o: Partial<PromptAlertRule> = {}): PromptAlertRule => ({
@@ -17,8 +17,8 @@ const call = (o: Partial<PromptCall> = {}): PromptCall => ({ id: `c${++n}`, inpu
 
 describe('the default rogue prompt rules (issue #3023, part 7)', () => {
   it('add two rules that notify: prompt bloat and a context that grows with no compaction', () => {
-    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served', 'prompt-bloat', 'prompt-growth', 'prompt-reasoning', 'prompt-size', 'prompt-new', 'reconcile-cost']);
-    expect(DEFAULT_USAGE_ALERTS.rules.slice(8, 10)).toEqual([
+    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'runaway-repeats', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served', 'prompt-bloat', 'prompt-growth', 'prompt-reasoning', 'prompt-size', 'prompt-new', 'prompt-tier', 'reconcile-cost']);
+    expect(DEFAULT_USAGE_ALERTS.rules.slice(9, 11)).toEqual([
       { id: 'prompt-bloat', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'bloat', windowMinutes: 60, limit: 20, minimum: 1_000_000, cooldownMinutes: 60, dailyCap: 20 },
       { id: 'prompt-growth', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'growth', windowMinutes: 60, limit: 30, minimum: 300_000, cooldownMinutes: 60, dailyCap: 20 },
     ]);
@@ -255,6 +255,77 @@ describe('the new model or harness check (issue #3023, part 18)', () => {
   it('is a default rule that notifies', () => {
     expect(DEFAULT_USAGE_ALERTS.rules.find((r) => r.id === 'prompt-new')).toEqual({
       id: 'prompt-new', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'new', windowMinutes: 60, baselineDays: 14, limit: 20, minimum: 10_000, cooldownMinutes: 60, dailyCap: 20,
+    });
+  });
+});
+
+// Part 19: the `tier` check — a model above the work class's tier (an expensive model on a simple job): the job's model
+// route chose the cheap model, and a model of the window that does not serve it costs `limit` times its input price or
+// more, for `minimum` tokens at least. One alert per model and job. The tier's price: the price of a window call's model
+// that serves the cheap model, else the highest price of a priced model that serves it.
+describe('the model above the tier check (issue #3023, part 19)', () => {
+  const tier = (o: Partial<PromptAlertRule> = {}): PromptAlertRule => rule('tier', { limit: 1.5, minimum: 1_000, ...o });
+  const base = 'prompt-tier|tier|job:j1';
+  const INPUT: Record<string, number> = { 'claude-sonnet-5-5': 2, 'claude-sonnet-4-6': 3, 'claude-opus-5-5': 4, 'claude-fable-5-2': 8, 'claude-haiku-5-5': 0.1 };
+  const pricing = { priceOf: (m: string) => INPUT[m], models: Object.keys(INPUT) };
+  const cheap = { choice: 'cheap' as const, model: 'sonnet' };
+
+  it('takes the tier price from a window call that serves the cheap model, else the highest priced model that serves it', () => {
+    expect(tierOf(cheap, [call({ model: 'claude-sonnet-5-5' }), call({ model: 'claude-opus-5-5' })], pricing)).toMatchObject({ model: 'sonnet', input: 2 });
+    expect(tierOf(cheap, [call({ model: 'claude-opus-5-5' })], pricing)).toMatchObject({ model: 'sonnet', input: 3 });
+    expect(tierOf({ choice: 'cheap', model: 'claude-opus-5-5' }, [], pricing)).toMatchObject({ model: 'claude-opus-5-5', input: 4 });
+  });
+
+  it('has no tier for a strong route, no route, the agent\'s default model, or a model with no price', () => {
+    expect(tierOf({ choice: 'strong', model: 'sonnet' }, [], pricing)).toBeUndefined();
+    expect(tierOf(undefined, [], pricing)).toBeUndefined();
+    expect(tierOf({ choice: 'cheap', model: '' }, [], pricing)).toBeUndefined();
+    expect(tierOf({ choice: 'cheap', model: 'm-x' }, [], pricing)).toBeUndefined();
+  });
+
+  it('crosses once per model above the tier, with its price multiple and tokens', () => {
+    const calls = [
+      call({ model: 'claude-sonnet-5-5', input: 50_000 }),
+      call({ model: 'claude-haiku-5-5', input: 50_000 }),
+      call({ model: 'claude-opus-5-5', input: 600, output: 200, cacheRead: 300 }),
+      call({ model: 'claude-opus-5-5', input: 100 }),
+      call({ model: 'claude-fable-5-2', input: 2_000 }),
+      call({ model: 'claude-code:default', input: 2_000 }),
+    ];
+    const t = tierOf(cheap, calls, pricing)!;
+    const common = {
+      rule: 'prompt-tier', kind: 'prompt', severity: 'info', check: 'tier', routedModel: 'sonnet', windowMinutes: 60,
+      subject: 'job:j1', jobId: 'j1', repo: 'owner/a', period: '', threshold: 1.5, cap: 1.5, unit: 'ratio', base,
+    };
+    expect(promptCrossings(tier(), { job, calls, tier: t })).toEqual({
+      bases: [base],
+      crossings: [
+        { ...common, model: 'claude-opus-5-5', used: 2, key: `${base}|claude-opus-5-5`,
+          text: 'The job is routed to the cheap model sonnet, and ran model claude-opus-5-5 for 1,200 tokens in 60 minutes: 2 times its price per input token.' },
+        { ...common, model: 'claude-fable-5-2', used: 4, key: `${base}|claude-fable-5-2`,
+          text: 'The job is routed to the cheap model sonnet, and ran model claude-fable-5-2 for 2,000 tokens in 60 minutes: 4 times its price per input token.' },
+      ],
+    });
+  });
+
+  it('does not cross under the limit, under the minimum, or with no tier', () => {
+    const calls = [call({ model: 'claude-sonnet-5-5' }), call({ model: 'claude-opus-5-5', input: 5_000 })];
+    const t = tierOf(cheap, calls, pricing)!;
+    expect(promptCrossings(tier(), { job, calls, tier: t }).crossings).toHaveLength(1);
+    expect(promptCrossings(tier({ limit: 2.5 }), { job, calls, tier: t }).crossings).toEqual([]);
+    expect(promptCrossings(tier({ minimum: 6_000 }), { job, calls, tier: t }).crossings).toEqual([]);
+    expect(promptCrossings(tier(), { job, calls })).toEqual({ bases: [base], crossings: [] });
+  });
+
+  it('refuses a rule whose limit is not a multiple of more than 1, or with baseline days', () => {
+    expect(usageAlertRulesProblem({ rules: [tier()] })).toBeUndefined();
+    expect(usageAlertRulesProblem({ rules: [tier({ limit: 1 })] })).toMatch(/limit/);
+    expect(usageAlertRulesProblem({ rules: [tier({ baselineDays: 14 })] })).toMatch(/baseline/);
+  });
+
+  it('is a default rule that notifies', () => {
+    expect(DEFAULT_USAGE_ALERTS.rules.find((r) => r.id === 'prompt-tier')).toEqual({
+      id: 'prompt-tier', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'tier', windowMinutes: 60, limit: 1.5, minimum: 100_000, cooldownMinutes: 60, dailyCap: 20,
     });
   });
 });

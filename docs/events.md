@@ -4208,7 +4208,7 @@ Version 1 (`docs/schemas/token_budget.settings_changed.v1.json`). An admin chang
 
 ## `usage_events.settings_changed`
 
-Version 1 (`docs/schemas/usage_events.settings_changed.v1.json`). An admin changed the usage event settings (issue #3019 part 3): `off`, the harnesses whose usage events are not kept (the token ledger still counts their jobs), `retentionDays`, how many days a usage event is kept, and `receiver` (part 4; absent before it), the harnesses whose jobs export to the usage receiver. `from` and `to`, each whole.
+Version 1 (`docs/schemas/usage_events.settings_changed.v1.json`). An admin changed the usage event settings (issue #3019 part 3): `off`, the harnesses whose usage events are not kept (the token ledger still counts their jobs), `retentionDays`, how many days a usage event is kept, and `receiver` (part 4; absent before it), the harnesses whose jobs export to the usage receiver, and `proxy` (issue #3108; absent before it), the harnesses whose jobs call their models through the model proxy. `from` and `to`, each whole.
 
 | field | type | required |
 |---|---|---|
@@ -4221,7 +4221,8 @@ Version 1 (`docs/schemas/usage_events.settings_changed.v1.json`). An admin chang
   "from": {
     "off": [],
     "retentionDays": 90,
-    "receiver": []
+    "receiver": [],
+    "proxy": []
   },
   "to": {
     "off": [
@@ -4230,6 +4231,9 @@ Version 1 (`docs/schemas/usage_events.settings_changed.v1.json`). An admin chang
     "retentionDays": 30,
     "receiver": [
       "claude-code"
+    ],
+    "proxy": [
+      "opencode"
     ]
   },
   "by": "admin"
@@ -9132,7 +9136,7 @@ Version 1 (`docs/schemas/step_schedule.run_failed.v1.json`). A run of a step sch
 
 ## `usage_alert.raised`
 
-Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised an alert (issue #3023): for a budget rule (`kind` `budget`, with `budget`), a share of a budget (`threshold`, in percent) the spend reached at a checkpoint — `used` of `cap` in `unit` —, before the budget pause or hold fires; for a runaway job rule (`kind` `runaway`, with `metric`, `windowMinutes` and `action`), a job whose `windowMinutes` up to its last model call held `used` of its `metric` — tokens, `costUsd`, model `calls` or `retries` —, the rule's limit (`cap`, also `threshold`) or more; with the action `park` the job is parked as the budget pause parks it; for a spike rule (`kind` `spike`, with `metric` — tokens or `costUsd` —, `windowMinutes`, `baselineDays` and `baseline`), the jobs of its scope used `used` in the `windowMinutes` that end now, the rule's multiple (`threshold`) of `baseline` — the median of the same window on each of the `baselineDays` before — and its minimum or more (`cap`: the higher of the two); for a drift rule (`kind` `drift`, with `check`, `model` and `windowMinutes`), a job whose `windowMinutes` up to its last model call held `used` calls of `model`, a model its routing policy does not allow (`check` `policy`), with no price in the price book (`unpriced`), or other than the model the job asked for (`served`); `threshold` and `cap` are 1, one alert per model and job; for a rogue prompt rule (`kind` `prompt`, with `check` and `windowMinutes`), from token counts only, a job whose `windowMinutes` up to its last model call read `used` times as many fresh input tokens (input and cache writes) as it wrote output tokens, the rule's limit (`cap`, also `threshold`) or more, in `unit` `ratio` (`check` `bloat`, prompt bloat), or whose context grew at each of its last `used` model calls with no compaction, in `unit` `calls` (`growth`); one alert per check and job, never the text of a prompt; with `check` `reasoning` (part 16), with `model`, `baselineDays` and `baseline`, the job's calls of `model` used `used` reasoning tokens, the rule's minimum (`cap`, also `threshold`) or more, in `unit` `tokens`, where that model's `baseline` calls in the `baselineDays` before the window, of the jobs of the job's repository, used none; one alert per model and job; with `check` `size` (part 17), with `baselineDays` and `baseline`, the job's largest prompt (the context of a call: input, cache reads and cache writes) in the window was `used` times `baseline` — the median context of the calls in the `baselineDays` before the window, of the jobs of the job's repository —, the rule's limit (`cap`, also `threshold`) or more, in `unit` `ratio`; one alert per job. With `check` `new` (part 18), with `model` or `harness`, `baselineDays` and `baseline`, the job's calls of a `model` or `harness` that none of the `baseline` calls in the `baselineDays` before the window, of the jobs of the job's repository, used — `baseline` the rule's limit or more — used `used` tokens, the rule's minimum (`cap`, also `threshold`) or more, in `unit` `tokens`; one alert per model or harness and job. For a reconciliation rule (`kind` `reconcile`, part 14), the token ledger said a usage-based account cost `used` dollars on the UTC day `period`, and the Analytics API's daily report said `cap`: the ledger over the report (or, with the direction `either`, under it) by more than the rule's share (`threshold`, in percent) and its minimum; `subject` `account:<hash>`, a short hash of the account, never its email; one alert per account and day. `subject`: `job:<id>` (the event is on the job's timeline), `day` or `month` (a budget rule's, part 10: `period` its UTC day or month), `all` (a spike rule's, every job), `repo:<owner/name>` or `account:<hash>` (a reconciliation rule's); `period`: the UTC day of a day budget. Raised once per cause: not again while it is open, nor within the rule's cool-down after it cleared, nor past the rule's daily cap. Webhooks and the outbound channels (the Grok Bot routine) take it; `quiet` (part 8): raised in the rule's quiet hours, so the outbound channels do not send it, and webhooks still get it.
+Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised an alert (issue #3023): for a budget rule (`kind` `budget`, with `budget`), a share of a budget (`threshold`, in percent) the spend reached at a checkpoint — `used` of `cap` in `unit` —, before the budget pause or hold fires; for a runaway job rule (`kind` `runaway`, with `metric`, `windowMinutes` and `action`), a job whose `windowMinutes` up to its last model call held `used` of its `metric` — tokens, `costUsd`, model `calls`, `retries`, or `repeats` (part 20: the most calls with one tool hash, the same tool uses; `unit` `calls`) —, the rule's limit (`cap`, also `threshold`) or more; with the action `park` the job is parked as the budget pause parks it; for a spike rule (`kind` `spike`, with `metric` — tokens or `costUsd` —, `windowMinutes`, `baselineDays` and `baseline`), the jobs of its scope used `used` in the `windowMinutes` that end now, the rule's multiple (`threshold`) of `baseline` — the median of the same window on each of the `baselineDays` before — and its minimum or more (`cap`: the higher of the two); for a drift rule (`kind` `drift`, with `check`, `model` and `windowMinutes`), a job whose `windowMinutes` up to its last model call held `used` calls of `model`, a model its routing policy does not allow (`check` `policy`), with no price in the price book (`unpriced`), or other than the model the job asked for (`served`); `threshold` and `cap` are 1, one alert per model and job; for a rogue prompt rule (`kind` `prompt`, with `check` and `windowMinutes`), from token counts only, a job whose `windowMinutes` up to its last model call read `used` times as many fresh input tokens (input and cache writes) as it wrote output tokens, the rule's limit (`cap`, also `threshold`) or more, in `unit` `ratio` (`check` `bloat`, prompt bloat), or whose context grew at each of its last `used` model calls with no compaction, in `unit` `calls` (`growth`); one alert per check and job, never the text of a prompt; with `check` `reasoning` (part 16), with `model`, `baselineDays` and `baseline`, the job's calls of `model` used `used` reasoning tokens, the rule's minimum (`cap`, also `threshold`) or more, in `unit` `tokens`, where that model's `baseline` calls in the `baselineDays` before the window, of the jobs of the job's repository, used none; one alert per model and job; with `check` `size` (part 17), with `baselineDays` and `baseline`, the job's largest prompt (the context of a call: input, cache reads and cache writes) in the window was `used` times `baseline` — the median context of the calls in the `baselineDays` before the window, of the jobs of the job's repository —, the rule's limit (`cap`, also `threshold`) or more, in `unit` `ratio`; one alert per job. With `check` `new` (part 18), with `model` or `harness`, `baselineDays` and `baseline`, the job's calls of a `model` or `harness` that none of the `baseline` calls in the `baselineDays` before the window, of the jobs of the job's repository, used — `baseline` the rule's limit or more — used `used` tokens, the rule's minimum (`cap`, also `threshold`) or more, in `unit` `tokens`; one alert per model or harness and job. With `check` `tier` (part 19), with `model` and `routedModel`, a job whose model route chose the cheap model `routedModel` ran `model`, which does not serve it, at `used` times its price per input token, the rule's limit (`cap`, also `threshold`) or more, in `unit` `ratio`, for the rule's minimum of tokens at least; one alert per model and job. For a reconciliation rule (`kind` `reconcile`, part 14), the token ledger said a usage-based account cost `used` dollars on the UTC day `period`, and the Analytics API's daily report said `cap`: the ledger over the report (or, with the direction `either`, under it) by more than the rule's share (`threshold`, in percent) and its minimum; `subject` `account:<hash>`, a short hash of the account, never its email; one alert per account and day. `subject`: `job:<id>` (the event is on the job's timeline), `day` or `month` (a budget rule's, part 10: `period` its UTC day or month), `all` (a spike rule's, every job), `repo:<owner/name>` or `account:<hash>` (a reconciliation rule's); `period`: the UTC day of a day budget. Raised once per cause: not again while it is open, nor within the rule's cool-down after it cleared, nor past the rule's daily cap. Webhooks and the outbound channels (the Grok Bot routine) take it; `quiet` (part 8): raised in the rule's quiet hours, so the outbound channels do not send it, and webhooks still get it.
 
 | field | type | required |
 |---|---|---|
@@ -9141,14 +9145,15 @@ Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised
 | `kind` | `budget` \| `runaway` \| `spike` \| `drift` \| `prompt` \| `reconcile` | yes |
 | `severity` | `info` \| `warning` \| `critical` | yes |
 | `budget` | `jobTokens` \| `jobCostUsd` \| `dayTokens` \| `dayCostUsd` \| `repoDayTokens` \| `repoDayCostUsd` \| `monthTokens` \| `monthCostUsd` \| `repoMonthTokens` \| `repoMonthCostUsd` \| `accountDayCostUsd` | no |
-| `metric` | `tokens` \| `costUsd` \| `calls` \| `retries` | no |
+| `metric` | `tokens` \| `costUsd` \| `calls` \| `retries` \| `repeats` | no |
 | `windowMinutes` | number | no |
 | `action` | `notify` \| `park` \| `hold` | no |
 | `baselineDays` | number | no |
 | `baseline` | number | no |
-| `check` | `policy` \| `unpriced` \| `served` \| `bloat` \| `growth` \| `reasoning` \| `size` \| `new` | no |
+| `check` | `policy` \| `unpriced` \| `served` \| `bloat` \| `growth` \| `reasoning` \| `size` \| `new` \| `tier` | no |
 | `model` | string | no |
 | `harness` | string | no |
+| `routedModel` | string | no |
 | `subject` | string | yes |
 | `period` | string | yes |
 | `threshold` | number | yes |
@@ -9242,14 +9247,15 @@ Version 1 (`docs/schemas/usage_alert.quiet_ended.v1.json`). The quiet hours of a
 | `kind` | `budget` \| `runaway` \| `spike` \| `drift` \| `prompt` \| `reconcile` | yes |
 | `severity` | `info` \| `warning` \| `critical` | yes |
 | `budget` | `jobTokens` \| `jobCostUsd` \| `dayTokens` \| `dayCostUsd` \| `repoDayTokens` \| `repoDayCostUsd` \| `monthTokens` \| `monthCostUsd` \| `repoMonthTokens` \| `repoMonthCostUsd` \| `accountDayCostUsd` | no |
-| `metric` | `tokens` \| `costUsd` \| `calls` \| `retries` | no |
+| `metric` | `tokens` \| `costUsd` \| `calls` \| `retries` \| `repeats` | no |
 | `windowMinutes` | number | no |
 | `action` | `notify` \| `park` \| `hold` | no |
 | `baselineDays` | number | no |
 | `baseline` | number | no |
-| `check` | `policy` \| `unpriced` \| `served` \| `bloat` \| `growth` \| `reasoning` \| `size` \| `new` | no |
+| `check` | `policy` \| `unpriced` \| `served` \| `bloat` \| `growth` \| `reasoning` \| `size` \| `new` \| `tier` | no |
 | `model` | string | no |
 | `harness` | string | no |
+| `routedModel` | string | no |
 | `subject` | string | yes |
 | `period` | string | yes |
 | `threshold` | number | yes |
@@ -9436,7 +9442,7 @@ Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed
 
 ## `usage_pull.settings_changed`
 
-Version 1 (`docs/schemas/usage_pull.settings_changed.v1.json`). An admin changed the usage pull settings (issue #3076 part 2), from Settings → Usage pull or the API: the default range, grain or format of the usage stats and the usage pull, the page size or its cap, the most buckets, the follow interval, or the usage metrics (on loopback, across the LAN, their range). Applies from the next read.
+Version 1 (`docs/schemas/usage_pull.settings_changed.v1.json`). An admin changed the usage pull settings (issue #3076 part 2), from Settings → Usage pull or the API: the default range, grain or format of the usage stats and the usage pull, the page size or its cap, the most buckets, the follow interval, the usage metrics (on loopback, across the LAN, their range), or the usage OTLP export (part 5: on, its URL, signals, interval and batch size). Applies from the next read.
 
 | field | type | required |
 |---|---|---|
@@ -9459,6 +9465,16 @@ Version 1 (`docs/schemas/usage_pull.settings_changed.v1.json`). An admin changed
       "lan": false,
       "range": "day",
       "tokenOnLoopback": false
+    },
+    "otlp": {
+      "on": false,
+      "url": "",
+      "signals": [
+        "metrics",
+        "logs"
+      ],
+      "intervalSeconds": 60,
+      "batchSize": 1000
     }
   },
   "to": {
@@ -9474,6 +9490,16 @@ Version 1 (`docs/schemas/usage_pull.settings_changed.v1.json`). An admin changed
       "lan": true,
       "range": "day",
       "tokenOnLoopback": false
+    },
+    "otlp": {
+      "on": false,
+      "url": "",
+      "signals": [
+        "metrics",
+        "logs"
+      ],
+      "intervalSeconds": 60,
+      "batchSize": 1000
     }
   },
   "by": "Pat"
@@ -9512,7 +9538,7 @@ Version 1 (`docs/schemas/usage_pull.metrics_token_revoked.v1.json`). An admin re
 
 ## `usage_sink.changed`
 
-Version 1 (`docs/schemas/usage_sink.changed.v1.json`). An admin added, changed or removed a usage sink (issue #3076 part 3), from Settings → Usage pull or the API: `to` with no `from` is a new sink, `from` with no `to` a removed one. A usage sink sends the answer of one usage stats or usage pull query to a webhook subscription every so many minutes.
+Version 1 (`docs/schemas/usage_sink.changed.v1.json`). An admin added, changed or removed a usage sink (issue #3076 part 3), from Settings → Usage pull or the API: `to` with no `from` is a new sink, `from` with no `to` a removed one. A usage sink sends the answer of one usage stats, usage pull or financials query (issue #3022 part 12, the scheduled summary) to a webhook subscription every so many minutes, or with `monthly` on the first of each month.
 
 | field | type | required |
 |---|---|---|
@@ -9546,7 +9572,7 @@ Version 1 (`docs/schemas/usage_sink.sent.v1.json`). A usage sink sent the answer
 |---|---|---|
 | `sink` | string | yes |
 | `webhook` | string | yes |
-| `read` | `stats` \| `pull` | yes |
+| `read` | `stats` \| `pull` \| `financials` | yes |
 | `format` | `json` \| `ndjson` \| `csv` | yes |
 | `due` | string | yes |
 | `by` | string | no |
@@ -9577,7 +9603,7 @@ Version 1 (`docs/schemas/usage_sink.failed.v1.json`). A usage sink's send failed
 |---|---|---|
 | `sink` | string | yes |
 | `webhook` | string | yes |
-| `read` | `stats` \| `pull` | yes |
+| `read` | `stats` \| `pull` \| `financials` | yes |
 | `format` | `json` \| `ndjson` \| `csv` | yes |
 | `due` | string | yes |
 | `by` | string | no |
@@ -9595,6 +9621,46 @@ Version 1 (`docs/schemas/usage_sink.failed.v1.json`). A usage sink's send failed
   "status": 503,
   "attempts": 4,
   "error": "HTTP 503"
+}
+```
+
+## `usage_otlp.exported`
+
+Version 1 (`docs/schemas/usage_otlp.exported.v1.json`). The usage OTLP export sent usage events to its OTLP URL as log records (issue #3076 part 5), and the collector answered 2xx: `events`, how many; `watermark`, the last event sent, where the next request starts; `more`, the request was full and the rest goes next. A metrics export records no event: the send log has it. Never the events themselves.
+
+| field | type | required |
+|---|---|---|
+| `signal` | string | yes |
+| `events` | integer | yes |
+| `watermark` | string | yes |
+| `more` | boolean | yes |
+| `status` | integer | no |
+
+```json
+{
+  "signal": "logs",
+  "events": 1000,
+  "watermark": "91873",
+  "more": true,
+  "status": 200
+}
+```
+
+## `usage_otlp.failed`
+
+Version 1 (`docs/schemas/usage_otlp.failed.v1.json`). A request of the usage OTLP export failed (issue #3076 part 5): the collector did not answer 2xx, did not answer, or the outbound guard held it. Recorded once, at the first failure of the signal after a request that went through. The export tries again at its next interval; the logs keep their watermark, so the next request has these events too.
+
+| field | type | required |
+|---|---|---|
+| `signal` | `metrics` \| `logs` | yes |
+| `error` | string | yes |
+| `status` | integer | no |
+
+```json
+{
+  "signal": "metrics",
+  "error": "HTTP 503",
+  "status": 503
 }
 ```
 

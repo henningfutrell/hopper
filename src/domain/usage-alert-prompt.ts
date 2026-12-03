@@ -13,11 +13,14 @@
 // at least (a prompt far above the scope's usual size). One alert per job. Part 18: `new`, a model or harness of the window's
 // calls that no call of the same jobs used in the same days before — a baseline of `limit` calls at least —, whose calls in
 // the window used `minimum` tokens at least (a sudden new model or harness for a scope). One alert per model or harness and
-// job. Pure.
-import type { UsageEvent } from './usage-events.ts';
+// job. Part 19: `tier`, a model above the work class's tier — the job's model route chose the cheap model, and a model of
+// the window that does not serve it costs `limit` times the cheap model's price per input token or more, for `minimum`
+// tokens at least (an expensive model on a simple job). One alert per model and job. Pure.
+import type { ModelRoute } from './model-routing.ts';
+import { serves, type UsageEvent } from './usage-events.ts';
 import type { RuleEvaluation, UsageAlertFacts, UsageAlertRuleBase } from './usage-alerts.ts';
 
-export const PROMPT_CHECKS = ['bloat', 'growth', 'reasoning', 'size', 'new'] as const;
+export const PROMPT_CHECKS = ['bloat', 'growth', 'reasoning', 'size', 'new', 'tier'] as const;
 export type PromptCheck = (typeof PROMPT_CHECKS)[number];
 
 /** The most calls in a row a growth limit names: a window is read with at most that many calls. */
@@ -31,7 +34,8 @@ export const PROMPT_GROWTH_MAX = 500;
  * (a whole number, 2 or more), and `baselineDays` (1 to 90, only on this check and `size`) how many days before the window it
  * reads. `size` (part 17): `limit` is the multiple (more than 1) of the baseline's median context; `minimum` the largest
  * context's tokens. `new` (part 18): `limit` is the fewest calls in the baseline (a whole number, 2 or more); `minimum` the
- * tokens of the new model's or harness's calls in the window.
+ * tokens of the new model's or harness's calls in the window. `tier` (part 19): `limit` is the multiple (more than 1) of the
+ * cheap model's price per input token; `minimum` the tokens of the costlier model's calls in the window.
  */
 export interface PromptAlertRule extends UsageAlertRuleBase { kind: 'prompt'; check: PromptCheck; windowMinutes: number; limit: number; minimum: number; baselineDays?: number }
 
@@ -41,7 +45,7 @@ export const PROMPT_BASELINE_DAYS_MAX = 90;
 /** What a problem with a rogue prompt rule is, or undefined. */
 export function promptRuleProblem(r: PromptAlertRule): string | undefined {
   if (!Number.isInteger(r.windowMinutes) || r.windowMinutes < 1 || r.windowMinutes > 1440) return `rule ${r.id}: the window is a whole number of minutes from 1 to 1440`;
-  if ((r.check === 'bloat' || r.check === 'size') && !(r.limit > 1)) return `rule ${r.id}: a ${r.check} limit is a ratio of more than 1`;
+  if ((r.check === 'bloat' || r.check === 'size' || r.check === 'tier') && !(r.limit > 1)) return `rule ${r.id}: a ${r.check} limit is a ratio of more than 1`;
   if (r.check === 'growth' && (!Number.isInteger(r.limit) || r.limit < 2 || r.limit > PROMPT_GROWTH_MAX)) return `rule ${r.id}: a growth limit is a whole number of calls from 2 to ${PROMPT_GROWTH_MAX}`;
   if ((r.check === 'reasoning' || r.check === 'new') && (!Number.isInteger(r.limit) || r.limit < 2)) return `rule ${r.id}: a ${r.check} limit is a whole number of baseline calls, 2 or more`;
   if (r.check === 'reasoning' || r.check === 'size' || r.check === 'new') {
@@ -69,9 +73,30 @@ export interface SeenBaseline { calls: number; models: ReadonlySet<string>; harn
 /**
  * What a rogue prompt rule is given: the job, and its window's calls. `baseline` (a reasoning rule's): a model's calls in the
  * baseline, undefined when it has none; absent, no model crosses. `usual` (a size rule's): its baseline; absent, it does not cross.
- * `seen` (a new rule's): its baseline; absent, nothing crosses.
+ * `seen` (a new rule's): its baseline; absent, nothing crosses. `tier` (a tier rule's): the job's tier; absent, nothing crosses.
  */
-export interface PromptInput { job: { id: string; repo?: string | undefined }; calls: readonly PromptCall[]; baseline?: (model: string) => ReasoningBaseline | undefined; usual?: SizeBaseline; seen?: SeenBaseline }
+export interface PromptInput { job: { id: string; repo?: string | undefined }; calls: readonly PromptCall[]; baseline?: (model: string) => ReasoningBaseline | undefined; usual?: SizeBaseline; seen?: SeenBaseline; tier?: Tier }
+
+/** The input prices a tier rule reads: a model's price per million input tokens on the day of `at`, and the priced models. */
+export interface TierPricing { priceOf: (model: string, at?: string) => number | undefined; models: readonly string[] }
+
+/** A job's tier (part 19): the cheap model its route chose, that model's price per input token, and the prices of the others. */
+export interface Tier { model: string; input: number; priceOf: TierPricing['priceOf'] }
+
+const isDefault = (model: string): boolean => model.endsWith(':default');
+
+/**
+ * The tier of a job whose route chose the cheap model, or undefined (no route, the strong model, the agent's default model,
+ * or no price). Its price: the cheap model's own; else a window call's model that serves it; else the highest price of the
+ * priced models that serve it (an alias such as `sonnet` names several), so a cheaper version does not alert.
+ */
+export function tierOf(route: Pick<ModelRoute, 'choice' | 'model'> | undefined, calls: readonly PromptCall[], pricing: TierPricing): Tier | undefined {
+  if (route?.choice !== 'cheap' || !route.model) return undefined;
+  const model = route.model, own = pricing.priceOf(model), served = calls.find((c) => c.model && serves(c.model, model));
+  const prices = pricing.models.filter((m) => serves(m, model)).map((m) => pricing.priceOf(m)).filter((p): p is number => p !== undefined);
+  const input = own ?? (served ? pricing.priceOf(served.model!, served.at ?? served.readAt) : undefined) ?? (prices.length ? Math.max(...prices) : undefined);
+  return input === undefined || input <= 0 ? undefined : { model, input, priceOf: pricing.priceOf };
+}
 
 /** The models of the calls that used reasoning tokens, in the order first seen: those whose baseline a reasoning rule reads. */
 export const reasoningModels = (calls: readonly PromptCall[]): string[] => [...new Set(calls.filter((c) => c.model && (c.reasoning ?? 0) > 0).map((c) => c.model!))];
@@ -160,7 +185,29 @@ function newCrossings(rule: PromptAlertRule, input: PromptInput, base: string): 
   });
 }
 
-/** The base the rule looks at for a job in its scope, and its crossing: one per job and check (per model for `reasoning`, per model or harness for `new`). */
+/** A tier rule's crossings: one per model of the window, not the cheap one, that costs the rule's multiple of it or more. */
+function tierCrossings(rule: PromptAlertRule, input: PromptInput, base: string): UsageAlertFacts[] {
+  const { job, tier } = input;
+  if (!tier) return [];
+  const used = new Map<string, { tokens: number; at: string }>();
+  for (const c of input.calls) {
+    if (!c.model || isDefault(c.model) || serves(c.model, tier.model)) continue;
+    const was = used.get(c.model);
+    used.set(c.model, { tokens: (was?.tokens ?? 0) + context(c) + c.output, at: was?.at ?? c.at ?? c.readAt });
+  }
+  return [...used].flatMap(([model, { tokens: n, at }]): UsageAlertFacts[] => {
+    const price = tier.priceOf(model, at), ratio = price === undefined ? 0 : Math.round((price / tier.input) * 10) / 10;
+    if (n < rule.minimum || ratio < rule.limit) return [];
+    return [{
+      rule: rule.id, kind: 'prompt', severity: rule.severity, check: 'tier', model, routedModel: tier.model, windowMinutes: rule.windowMinutes,
+      subject: `job:${job.id}`, jobId: job.id, ...(job.repo ? { repo: job.repo } : {}), period: '', threshold: rule.limit, used: ratio, cap: rule.limit, unit: 'ratio',
+      base, key: `${base}|${model}`,
+      text: `The job is routed to the cheap model ${tier.model}, and ran model ${model} for ${tokens(n)} tokens in ${rule.windowMinutes} minutes: ${ratio} times its price per input token.`,
+    }];
+  });
+}
+
+/** The base the rule looks at for a job in its scope, and its crossing: one per job and check (per model for `reasoning` and `tier`, per model or harness for `new`). */
 export function promptCrossings(rule: PromptAlertRule, input: PromptInput): RuleEvaluation {
   const { job } = input;
   if (rule.scope.kind === 'repo' && job.repo !== rule.scope.repo) return { bases: [], crossings: [] };
@@ -168,6 +215,7 @@ export function promptCrossings(rule: PromptAlertRule, input: PromptInput): Rule
   if (rule.check === 'reasoning') return { bases: [base], crossings: reasoningCrossings(rule, input, base) };
   if (rule.check === 'size') return { bases: [base], crossings: sizeCrossings(rule, input, base) };
   if (rule.check === 'new') return { bases: [base], crossings: newCrossings(rule, input, base) };
+  if (rule.check === 'tier') return { bases: [base], crossings: tierCrossings(rule, input, base) };
   const c = crossed(rule, input.calls);
   if (!c) return { bases: [base], crossings: [] };
   return {

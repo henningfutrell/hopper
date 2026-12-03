@@ -22247,6 +22247,23 @@ view; part 4 the financials settings; part 5 the groups by attribution and the b
   Settings → Financials edits them as text, one a line, `name=outcome[:kind+kind]`, the form of the CLI's
   `--work-units '<unit>; <unit>'` (`none` for none). The event schema's `workUnits` is optional, so a change recorded before it
   still validates.
+- **The scheduled summary** (part 12). A usage sink ("Usage pull, part 3") may read the financials: `read: financials`, its
+  `query` the query of `GET /api/usage/financials` (checked at the save by `financialsQuery`, now `src/domain/financials-query.ts`),
+  `format` `json` (the whole `FinancialsView`) or `csv` (its rows, as the export); NDJSON is refused (400), since the read
+  answers no stream. So the summary adds no destination, credential or egress path: it goes to a webhook subscription, signed
+  with its secret, through the outbound sends. A financials sink reads **as at the instant before its due time**
+  (`sinkAsAt`), so a daily sink (1440 minutes) of `range=day` sends the day that just ended, a weekly one (10080) of
+  `range=week` the 7 days before, and a sink with `monthly: true` — a new optional field of every sink, due at 00:00 UTC on
+  the first of each month in place of `everyMinutes` (`sinkDueOf`) — of `range=month` the month that just ended; its
+  forecast, budgets and subscription value are as at that time too. A Send now reads as at its current due time. To read the
+  financials outside `src/http`, `financialsOf` moved to `src/engine/financials.ts` and `usageValueOfMonths` to
+  `src/engine/usage-value.ts`; the route reads through them, so a sink sends what the API answers for the same query and
+  time. The account day budgets read the runtime's usage sources, as a request does. The event schema's `monthly` is
+  optional, so a change recorded before it still validates; a stored sink with no `monthly` is due by its minutes, so
+  nothing migrates. A morning brief is no part of the hopper: a brief that reads a webhook takes the summary from there.
+  Verification: `test/integration/usage-sinks-financials.test.ts` (the real daemon and a loopback receiver: a daily sink
+  sends the day before, equal to `financialsOf` as at then; a monthly sink once a month; Send now of CSV equal to the API's
+  export; NDJSON refused), `test/domain/usage-sinks.test.ts`, `test/ui/usage-sinks-model.test.ts`.
 
 ## Usage events (issue #3019, 2026-12-02)
 
@@ -22257,7 +22274,7 @@ what each harness already writes, never from a gateway that calls models for it.
 
 - **The usage event** (`src/domain/usage-events.ts`, pure). One model call: its stable `id` (the harness's request id where
   it gives one), the job, the agent session, the turn, the time, the harness (`claude-code`, `codex`, `cursor-agent`,
-  `opencode`, `omp`), the adapter's source (`log`, `print`, `otel` for the usage receiver), the provider, the model the job asked for (`requestedModel`:
+  `opencode`, `omp`), the adapter's source (`log`, `print`, `otel` for the usage receiver, `proxy` for the model proxy), the provider, the model the job asked for (`requestedModel`:
   model routing's choice, else its payload's) and the model that served it, the input, output, cache-read, cache-write
   (one-hour part too) and reasoning tokens, the duration, the status, the retries, the tool calls, the machine, the
   **last account**, and the estimated cost at list price, unrounded. Counts and identifiers only: `ident` keeps a value only
@@ -22428,6 +22445,58 @@ what each harness already writes, never from a gateway that calls models for it.
   when they are wanted, are instance totals ("What an admin sees"), not usage events.
 - **The pass-through proxy** is not part of the first version (the issue says so). It moves to issue #3108, off by
   default, evaluated per harness, behind the job egress allowlist. The usage event and the adapter seam stay as they are.
+- **The model proxy** (issue #3108, `src/domain/model-proxy.ts`, `src/http/job-model-proxy.ts`,
+  `src/executors/print-model-proxy.ts`). A pass-through proxy on the hopper's own URL, for a harness whose per-call data or
+  served model cannot be had from its log, its print-mode answer or the usage receiver. The harness reaches it through its
+  own base URL setting; its own sign-in goes through unchanged, and the hopper keeps no key. The hopper calls no model itself.
+  - **Each harness, evaluated first.**
+    - **opencode: proxied.** Its `--format json` events name no model. opencode 2.4.2 takes a `baseURL` and `headers` for each
+      provider in its config, and `OPENCODE_CONFIG_CONTENT` ranks over the machine's config files (checked with the real CLI
+      against a capture server). Each request names its session (`x-opencode-session`, the same id its print answer names).
+      It first tries a websocket to `/v1/responses`; a 404 makes it send the call as a normal POST, which the hopper answers
+      (the machine dial-in's handler answers 404 to an upgrade it does not know).
+    - **cursor-agent: not proxied.** It talks to Cursor's own service (`api2.cursor.sh`, overridable by `--endpoint`), in
+      Cursor's own protocol, under the Cursor sign-in. Cursor, not a model provider, serves the call; a proxy there would read
+      a private protocol, not a provider's API. Its served model stays the one the job asked for ("cursor-agent's model calls"
+      above).
+    - **Claude Code, codex, omp: not needed.** The session log and the receiver name each call's model (Claude Code, codex),
+      and omp's answer names its model per message.
+    - **Subscription sign-ins: never carried.** A provider allows its subscription sign-in only from its own clients, so the
+      proxy carries an API key only: Anthropic's `x-api-key`, OpenAI's `Authorization: Bearer sk-…`. A request with
+      Anthropic's OAuth bearer or a ChatGPT token is refused (403, with why), and goes nowhere. It forwards only to the two API
+      hosts, `api.anthropic.com` and `api.openai.com`, never to a subscription's own service.
+  - **Off by default, on per harness.** `proxy` in the usage event settings (Settings → Usage events, "Model proxy for
+    opencode"; `usage_events.settings_changed` records it). Off, the hopper behaves as before: a job gets no URL, its turn is
+    unchanged, and the route refuses (403). On, a job's start gives it `HOPPER_MODEL_PROXY_URL` (the hopper's URL and
+    `/job/model`) and `HOPPER_MODEL_PROXY_HARNESSES`; read at each start, so a change applies from each job's next start.
+  - **How an opencode turn calls through it.** The turn sets `OPENCODE_CONFIG_CONTENT`: the `anthropic` and `openai`
+    providers' `baseURL` at `<url>/anthropic/v1` and `<url>/openai/v1`, and a header `x-hopper-job-token` that names
+    `{env:HOPPER_MODEL_PROXY_TOKEN}`. A short shell launcher reads the token file (`HOPPER_TOKEN_FILE`) into that variable
+    and then runs opencode, as the receiver's launcher does for codex: the token is in no argument, no config text the
+    hopper keeps, and no saga data. A config the job's payload sets is kept, with only those two providers' base URL and
+    header set over it. A provider the proxy does not carry (GitHub Copilot, a local model) is left as it is.
+  - **The route.** `POST /job/model/<provider>/<path>`, behind the Host guard, with the job's proxy token in
+    `x-hopper-job-token`, only while the job is at work (401 else). 404: a provider it does not carry. 403: the proxy is off
+    for the harness of the job's executor; the provider's host is not on the job's **egress allowlist** (recorded as
+    `job.egress_denied`, once per job, host and port, as "The way out" does); or the sign-in is not an API key. Else the
+    hopper forwards the body as it came, with every header but the connection's own and its token, to the provider's
+    `<path>`, and streams the answer back as it comes: status, headers and body. 502: the provider did not answer. It
+    changes no job, question, webhook or setting.
+  - **What it reads.** `proxiedCall`, from the answer as it passed: Anthropic's Messages API (`message_start`'s id, model,
+    input and cache tokens and the one-hour cache write; `message_delta`'s output; its `tool_use` blocks), OpenAI's
+    Responses API (`response.completed`: id, model, tokens with the cached part out of the input, reasoning, its `*_call`
+    items) and Chat Completions API (the chunk with `usage`; its tool call ids), streamed or not. A non-2xx answer is a failed
+    call with no tokens, its id the request id header and its model the one the request asked for. Only counts and
+    identifiers are read (`ident`): no text of the prompt or the answer goes into an event. An answer larger than 16 MiB
+    still streams, and is not read.
+  - **Kept once.** Each call is a usage event of the job (`keepProxiedCall`, source `proxy`), its session the one opencode
+    named, its model the one that served it, priced by the user's price book. A print turn whose calls the proxy kept adds
+    no events of its own (`keepTokenUse`, as for the receiver's codex calls): the same calls, read twice. The token ledger
+    stays the answer's rollup. The proxy also sees opencode's side calls (its session title), which its answer does not
+    count, so a job's proxy events can be more than its ledger's turns. New calls are checked by the usage alert rules at
+    once, as the receiver's are.
+  - **Metering** says `sources: ['print', 'proxy']` for an opencode job while the proxy is on for opencode.
+  - **The cost.** A proxied job's model traffic passes through the hopper, as a routed job's egress does.
 
 ## Value metrics (issue #3021 part 4, 2026-12-03)
 
@@ -38848,12 +38917,46 @@ rogue prompt rules off reads no call, so no baseline. The drift rule's `policy` 
 policy does not allow; this check needs no policy. `baselineDays` is allowed on `reasoning`, `size` and `new` only. Default:
 `prompt-new`, on, `info`, 60 minutes, 14 days, 20 baseline calls, 10,000 tokens. Not previewed yet, as the reasoning check.
 
-**Left for later parts** (issue #3023): per-project monthly budgets (none exist yet: the month budgets are the user's and each repository's);
-the spike rule's tokens per minute on one job; the runaway job rule's repeated-call and
-no-push metrics (the same tool call N times, many turns with no push); the other rogue prompt
-checks (the same prompt hash repeated, a model above the work class's tier; the content checks opt-in, off by default); the preview of a budget rule, a drift rule, a reasoning rule, a size rule and a new rule; rules in the policy layers of #3020.
+**Part 19: the rogue prompt rule's model above the tier check** (2026-12-03, `check` `tier` in
+`src/domain/usage-alert-prompt.ts`, `tierPricingOf` in `src/engine/usage-pricing.ts`). An expensive model on a simple job
+spends more than the work needs. Model routing ("Model routing") keeps the work class's tier on the job: `spec.modelRoute`,
+with its `choice` and the `model` of that choice. The check applies only to a job whose route chose `cheap` and names a
+model; a job with no route (routing off), on the strong model or on the agent's own default has no tier and does not cross.
+The **tier price** is the cheap model's price per million input tokens in the price book: the model's own price; else the
+price of a window call's model that serves it (`sonnet` is served by `claude-sonnet-5-5`); else the highest price of the
+priced models that serve it, so a newer, cheaper version of the alias does not alert. A model of the window that does not
+serve the cheap model, and is not the agent's own default (`<harness>:default`), crosses when its input price on the day of
+its first call is `limit` (more than 1) times the tier price or more, and the job's calls of it in the window used `minimum`
+tokens at least (input, cache reads, cache writes and output). A cheaper model (a small helper model of the harness) never
+crosses. One alert per model and job (`key` `<base>|<model>`), with `model`, `routedModel` (the cheap model), `used` the
+price multiple (one decimal), `cap` and `threshold` the limit, `unit` `ratio`. It clears when the window no longer holds it.
+It reads the job's record and the price book, and no more of the usage events than the window; a job whose routing policy
+turns the rogue prompt rules off reads no call. The drift rule's `served` check stays the alert for a served model that
+differs from the one the harness asked for; this check compares with the route. Default: `prompt-tier`, on, `info`, 60
+minutes, 1.5 times, 100,000 tokens. Not previewed yet: it reads each job's route and the price book as they are now, as the
+drift rule. The preview replays only the `bloat` and `growth` checks (`PREVIEWED_PROMPT_CHECKS`), which read the window
+alone: before this part it also replayed the `new` check with no baseline, and so said it would never fire.
 
-**Verification:** `test/domain/usage-alert-prompt.test.ts` and `test/integration/usage-alert-new.test.ts` (part 18: a model or harness of the window that the baseline never used, with the minimum tokens or more, crosses, once per model or harness, with no text of a prompt; under the minimum, with too few baseline calls, no baseline or a model the baseline used does not; the rule checks; over the real database one alert for a new model and one for a new harness over two checkpoints, with the store's count and names, and none with too few baseline calls), `test/domain/usage-alert-prompt.test.ts` and `test/integration/usage-alert-size.test.ts` (part 17: the largest context of the window at the limit times the baseline's median and the minimum or more crosses, once per job, with no text of a prompt; under the limit or the minimum, with too few baseline calls or none does not; the rule checks; over the real database one alert over two checkpoints with the store's count and median, and none with too few baseline calls), `test/domain/usage-alert-prompt.test.ts` and `test/integration/usage-alert-reasoning.test.ts` (part 16: a model's reasoning tokens over the minimum against a baseline with none crosses, once per model, with no text of a prompt; under the minimum, too few baseline calls or a baseline with reasoning does not; the rule checks; over the real database one alert over two checkpoints, and none when the baseline used reasoning too or has too few calls), `test/domain/usage-alerts.test.ts`, `test/decider/account-day-budget.test.ts` and `test/integration/usage-alert-account-day.test.ts` (part 15: an account named by its hash, never its email, two sources of one account alert once at the highest share, a repository rule does not look at it, the account is its identity or else its machine; over the real database one alert at 80% over two checkpoints, 100% supersedes it at a lower cap, the cap turned off clears it), `test/domain/usage-alert-reconcile.test.ts` (part 14: the default, the account hash, a crossing over the share and minimum, the direction `either`, a day with no report, an unknown cost or outside the days skipped, a $0 report, the rule checks) and `test/integration/usage-alert-reconcile.test.ts` (part 14: over the real database one alert for a day the ledger is over the report, not one per pass, with no email in the alert or its event, cleared when the report agrees; the pass at most once an hour; a rule taken away clears), `test/domain/usage-alert-quiet.test.ts`, `test/integration/usage-alerts.test.ts` and `test/plugins/grokbot-usage-alerts.test.ts` (part 13: a quiet alert sent once its rule is out of its quiet hours, never twice, nor when cleared, acknowledged, snoozed, its rule off or gone, or not quiet; over the real database the pass in the quiet hours sends nothing and after them one `usage_alert.quiet_ended`, with no `quiet`; the Grok Bot routine posts it), `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alert-preview.test.ts` (part 12: a bloat alert raised at the call whose window crosses and cleared when the window no longer holds it, a growth alert after the limit of calls in a row, a job whose routing policy turns the rules off passed over, a repository rule's repository only, the calls before the range read for the first windows; over the real database the preview of both checks matches the live rules run at a checkpoint after each model call), `test/domain/usage-alert-runaway.test.ts` and `test/integration/usage-alerts.test.ts` (part 11: the hold's words, the waiting jobs of the runaway job's repository held, every one with no repository, none once acknowledged, while snoozed or when the rule no longer holds; against the real daemon a waiting job is held with the reason while the alert is open and starts to wait as usual once a person acknowledges it), `test/domain/usage-alerts.test.ts` and `test/integration/usage-alerts.test.ts` (part 10: the month's and a repository's month budget by UTC month, a repository rule's month, no month read leaves the month's bases alone; a checkpoint raises the month alert once and clears it when the cap is turned off), `test/integration/usage-alert-receiver.test.ts` (part 9: with the receiver on, a job that loops on one
+**Part 20: the runaway job rule's repeated tool call metric** (2026-12-03, metric `repeats` in
+`src/domain/usage-alert-runaway.ts`, `toolHashOf` in `src/domain/token-usage.ts`, tenant migration 119). A job that loops
+on one tool call asks for the same tool use call after call. Each usage event now keeps a **tool hash**: the first 16 hex
+characters of the SHA-256 of the call's tool uses, each its name and its input as JSON, in sorted order. Two calls that
+asked for the same tool uses have the same hash; a call with no tool use has none. Only the hash is kept (column
+`tool_hash`, field `toolHash`), never a tool's name or input. The Claude Code session log adapter gives it; a call the
+usage receiver kept first takes it from the session log at the next checkpoint, as it takes its tool calls. The runaway
+rule's metric `repeats` is the most calls of the window with one tool hash; a whole number, at most 500
+(`RUNAWAY_WINDOW_CALLS`), `unit` `calls`. Its words: "The job made the same tool call N times in M minutes, at the limit
+of L or over it." Its actions are the runaway rule's: notify, park or hold. The preview replays it from the tool hash of
+each replayed call. Default: `runaway-repeats`, on, `warning`, 10 times in 10 minutes, notify. The other adapters (the
+print-mode answers, the receiver's records) give no tool hash yet: their calls are no repeats.
+
+**Left for later parts** (issue #3023): per-project monthly budgets (none exist yet: the month budgets are the user's and each repository's);
+the spike rule's tokens per minute on one job; the runaway job rule's no-push metric (many turns with no push), and a
+tool hash from the adapters other than the Claude Code session log (the usage receiver's, for an alert within a minute);
+the other rogue prompt
+check (the same prompt hash repeated); the content checks, opt-in and off by default; the preview of a budget rule, a drift rule, a reasoning rule, a size rule, a new rule and a tier rule; rules in the policy layers of #3020.
+
+**Verification:** `test/domain/usage-events.test.ts`, `test/domain/usage-alert-runaway.test.ts`, `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alerts.test.ts` (part 20: the same tool uses in another order or on other lines have one tool hash, another input another, no tool use none, and no text is kept; the repeats of a window, calls with no hash no repeats; the words, the limit checks and the default; the preview from the replayed calls' hashes; against the real daemon a job that loops on one tool call raises one alert, keeps the hash and not the command, and is parked only when the rule's action is park), `test/domain/usage-alert-prompt.test.ts` and `test/integration/usage-alert-tier.test.ts` (part 19: the tier price from the cheap model, a window call that serves it, or the highest priced model that serves it; no tier with no route, the strong model, the agent's default or no price; one crossing per model above the tier with its multiple and tokens, a cheaper model and the agent's default never; under the limit or the minimum, or with no tier, none; the rule checks; over the real database one alert over two checkpoints for a job routed to the cheap model, none for a job routed to the strong model), `test/domain/usage-alert-preview.test.ts` (part 19: a tier rule not previewed, with its reason; only the bloat and growth checks replayed), `test/domain/usage-alert-prompt.test.ts` and `test/integration/usage-alert-new.test.ts` (part 18: a model or harness of the window that the baseline never used, with the minimum tokens or more, crosses, once per model or harness, with no text of a prompt; under the minimum, with too few baseline calls, no baseline or a model the baseline used does not; the rule checks; over the real database one alert for a new model and one for a new harness over two checkpoints, with the store's count and names, and none with too few baseline calls), `test/domain/usage-alert-prompt.test.ts` and `test/integration/usage-alert-size.test.ts` (part 17: the largest context of the window at the limit times the baseline's median and the minimum or more crosses, once per job, with no text of a prompt; under the limit or the minimum, with too few baseline calls or none does not; the rule checks; over the real database one alert over two checkpoints with the store's count and median, and none with too few baseline calls), `test/domain/usage-alert-prompt.test.ts` and `test/integration/usage-alert-reasoning.test.ts` (part 16: a model's reasoning tokens over the minimum against a baseline with none crosses, once per model, with no text of a prompt; under the minimum, too few baseline calls or a baseline with reasoning does not; the rule checks; over the real database one alert over two checkpoints, and none when the baseline used reasoning too or has too few calls), `test/domain/usage-alerts.test.ts`, `test/decider/account-day-budget.test.ts` and `test/integration/usage-alert-account-day.test.ts` (part 15: an account named by its hash, never its email, two sources of one account alert once at the highest share, a repository rule does not look at it, the account is its identity or else its machine; over the real database one alert at 80% over two checkpoints, 100% supersedes it at a lower cap, the cap turned off clears it), `test/domain/usage-alert-reconcile.test.ts` (part 14: the default, the account hash, a crossing over the share and minimum, the direction `either`, a day with no report, an unknown cost or outside the days skipped, a $0 report, the rule checks) and `test/integration/usage-alert-reconcile.test.ts` (part 14: over the real database one alert for a day the ledger is over the report, not one per pass, with no email in the alert or its event, cleared when the report agrees; the pass at most once an hour; a rule taken away clears), `test/domain/usage-alert-quiet.test.ts`, `test/integration/usage-alerts.test.ts` and `test/plugins/grokbot-usage-alerts.test.ts` (part 13: a quiet alert sent once its rule is out of its quiet hours, never twice, nor when cleared, acknowledged, snoozed, its rule off or gone, or not quiet; over the real database the pass in the quiet hours sends nothing and after them one `usage_alert.quiet_ended`, with no `quiet`; the Grok Bot routine posts it), `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alert-preview.test.ts` (part 12: a bloat alert raised at the call whose window crosses and cleared when the window no longer holds it, a growth alert after the limit of calls in a row, a job whose routing policy turns the rules off passed over, a repository rule's repository only, the calls before the range read for the first windows; over the real database the preview of both checks matches the live rules run at a checkpoint after each model call), `test/domain/usage-alert-runaway.test.ts` and `test/integration/usage-alerts.test.ts` (part 11: the hold's words, the waiting jobs of the runaway job's repository held, every one with no repository, none once acknowledged, while snoozed or when the rule no longer holds; against the real daemon a waiting job is held with the reason while the alert is open and starts to wait as usual once a person acknowledges it), `test/domain/usage-alerts.test.ts` and `test/integration/usage-alerts.test.ts` (part 10: the month's and a repository's month budget by UTC month, a repository rule's month, no month read leaves the month's bases alone; a checkpoint raises the month alert once and clears it when the cap is turned off), `test/integration/usage-alert-receiver.test.ts` (part 9: with the receiver on, a job that loops on one
 tool call raises its runaway alert within one minute of its calls, with no checkpoint, and only notifies; the same batch
 again raises nothing; with the rule's action park, the job parks), `test/domain/usage-alert-quiet.test.ts` (part 8: the window, past midnight, in a time zone, the rule
 checks, a raise in quiet hours marked quiet), `test/plugins/grokbot-usage-alerts.test.ts` (part 8: a raised alert posted,
@@ -38949,7 +39052,8 @@ pull following them; refusals; the metrics equal to the stats for the same range
 ### Usage pull, part 3: usage sinks (issue #3076, 2026-12-03)
 
 - **A usage sink** (`src/domain/usage-sinks.ts` pure, `src/engine/usage-sinks.ts` the sends, `src/http/ui/usage-sinks.ts`,
-  Settings → Usage pull). It sends the answer of one usage stats or usage pull query, as JSON, NDJSON or CSV, to one of the
+  Settings → Usage pull). It sends the answer of one usage stats or usage pull query (or, issue #3022 part 12, of the
+  financials, "Financials"), as JSON, NDJSON or CSV, to one of the
   user's webhook subscriptions every `everyMinutes` (due at each multiple of it since 1970-01-01 UTC). This is the scheduled
   export that the financials (issue #3022) deferred. A user's settings record `usageSinks`, at most 20, an admin's to change
   (`POST /ui/api/usage-sinks`, `…/remove`, each `usage_sink.changed`), read with each one's last send at
@@ -39014,3 +39118,40 @@ Verification: `test/integration/usage-metrics-token.test.ts` (the real daemon: m
 scrape with the token equal to one with a session; refused on every other route and on a write; replaced, kept across a
 restart, revoked; an admin's act only; loopback needs a token only with `metrics.tokenOnLoopback`),
 `test/domain/usage-metrics-token.test.ts`.
+
+### Usage pull, part 5: the usage OTLP export (issue #3076, 2026-12-03)
+
+A scraper reads the usage metrics (part 2); a collector of OpenTelemetry takes a push. The usage OTLP export sends the same
+numbers to it, and the usage events as well.
+
+- **The setting** is the usage pull settings' `otlp` (`src/domain/usage-pull-settings.ts`): `on` (default off), `url` (the
+  OTLP base URL: http or https, a host, no user, password, query or fragment, as the telemetry setting's endpoint is
+  checked), `signals` (`metrics`, `logs`; default both), `intervalSeconds` (10 to 86 400, default 60) and `batchSize`
+  (1 to 10 000, default 1000). An admin changes it with the other usage pull settings (`POST /ui/api/usage-pull-settings`,
+  `usage_pull.settings_changed`, whose schema takes `otlp` as optional, so a change kept before this part still reads); on
+  with no URL or no signal, or a bad URL, is 400. Settings → Usage pull → Usage OTLP export. No `.env`.
+- **The export** (`src/engine/usage-otlp.ts`), one per user, on the host that holds its lease (`usage-otlp`). Every
+  `intervalSeconds`: the usage stats of the usage metrics' range (`metrics.range`), grouped by the usage metrics' labels, go
+  to `<url>/v1/metrics` as OTLP gauges, with the names, labels and numbers of `GET /api/usage/metrics`
+  (`hopper_usage_calls`, `hopper_usage_tokens` with `kind`, …, `hopper_usage_window_seconds`); the usage events kept after
+  its watermark go to `<url>/v1/logs`, one log record each (event name `hopper.usage_event`, the time of the call, no body),
+  its attributes the columns of the usage pull, at most `batchSize` a request and 10 requests a look.
+- **Built with the OpenTelemetry SDK, not by hand** (`src/engine/usage-otlp-payload.ts`): a meter provider and a logger
+  provider of its own for each export, never the process's global ones, so the hopper's own telemetry never carries the
+  usage numbers, and the OTLP JSON serializer of `@opentelemetry/otlp-transformer`. The SDK's OTLP exporters are not used:
+  they read the launch's `OTEL_EXPORTER_OTLP_*` variables, so the headers and client certificates for the hopper's own
+  collector would go to a URL an admin typed. The request is the hopper's own `fetch`, through the user's outbound sends
+  (`sender` `usage-otlp`: rate limit, circuit, send log, issue #1014), with no credential and no redirect. OTLP over HTTP and
+  JSON, which every OTLP/HTTP receiver takes; the hopper's own usage receiver takes the same encoding.
+- **The watermark** of the logs is the `seq` of the last event a request sent that went through: `usage_otlp.exported`
+  (`events`, `watermark`, `more`), read back when a host takes the lease. So a restart or another host goes on after it, and
+  no table or migration is added. A request that fails keeps the watermark: the next interval sends the same events again
+  (at least once). A metrics export records no event (it would be one a minute); its send log row has it.
+- **A failure** (no 2xx, no answer, held by the outbound guard) is `usage_otlp.failed` once, at the first failure of the
+  signal after a request that went through, and a log line; the next interval tries again.
+- Counts and identifiers only, as the usage pull: never the text of a prompt or an answer.
+
+Verification: `test/integration/usage-otlp.test.ts` (the real daemon and a loopback collector: the setting and its refusals;
+the metrics equal to the usage metrics by model; the events in batches, as records with the pull's columns and no body; not
+again before the interval; the watermark read back by a new export; a failure recorded once, then the events sent again),
+`test/domain/usage-pull-settings.test.ts`, `test/ui/usage-otlp-model.test.ts`.
