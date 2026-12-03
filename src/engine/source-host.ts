@@ -15,7 +15,7 @@ import { EngineError } from './errors.ts'; import { carryNotes } from './notes.t
 import { recordCommentWake, recordConflictWake } from './wait.ts';
 import { changedSince, gateItem, holdForChange, recordSnapshot, refreshEdit, refreshText } from './item-snapshots.ts';
 import { gradedChoicesOf, gradeRouter, gradeRows } from './grade-route.ts';
-import type { GradeRow } from '../domain/grades.ts';
+import type { GradeRow } from '../domain/grades.ts'; import { recordSignal } from './signals.ts';
 import type { GradeRoute } from '../domain/grade-routing.ts';
 
 const clamp = (p: number): number => Math.max(0, Math.min(100, p));
@@ -189,6 +189,7 @@ export function createSourceHost(c: EngineContext, commands: Pick<Commands, 'can
       if (seen && known?.id !== seen.jobId) return null;
       const job = store.jobs.create(spec, priority, ref);
       store.events.append({ type: 'job.queued', jobId: job.id, data: { spec, priority, source: ref } }); appendStamped(store, job);
+      recordSignal(c, ref, priority, job.id); // the item's Signal, once per key (issue #3164)
       const up = modelRoute?.escalated;
       if (up && known && up.jobId === known.id) store.events.append({ type: 'job.model_escalated', jobId: job.id, data: { from: up.from, to: modelRoute.choice, model: modelRoute.model, after: known.id, why: modelRoute.why } });
       // A job that cannot run ran nothing: its item's snapshot waits for a job that can.

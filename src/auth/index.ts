@@ -48,7 +48,7 @@ import { createGatewayRealm } from './gateway.ts';
 import { createLdapRealm } from './ldap.ts';
 import { createLocalAccountsRealm, type LocalAccounts } from './local-accounts.ts';
 import { createOidcRealm } from './oidc.ts';
-import type { ExchangedToken, FlowSecrets, FormRealm, GatewayRealm, RealmCallback, RedirectRealm } from './realm.ts';
+import type { ExchangedToken, FlowSecrets, FormRealm, GatewayRealm, RealmCallback, RedirectRealm } from './realm.ts'; import type { OpksshToken } from './opkssh.ts';
 import { roleIn } from './role-of.ts';
 import { decideGateway } from './gateway-decide.ts';
 import { roleCheckOf, type RoleCheck } from './role-check.ts';
@@ -132,7 +132,7 @@ export interface SignIn {
   begin(name: string, binding: string): Promise<string>;
   callback(name: string, cb: RealmCallback): Promise<CallbackOutcome>;
   /** The identity and role behind a ticket, once, for the browser holding the binding; a GitHub sign-in's connection, an OIDC realm's refresh token for its token exchange (issue #3149 part 7). */
-  complete(ticket: string, binding: string): { who: Identity; role: UiRole; connection?: Connection; refreshToken?: string } | undefined;
+  complete(ticket: string, binding: string): { who: Identity; role: UiRole; connection?: Connection; refreshToken?: string; opkssh?: OpksshToken } | undefined;
   /** Realm `realm`'s token exchange with a person's refresh token (issue #3149 part 7); undefined: the realm is gone, off or has none. Throws the issuer's refusal. */
   exchange(realm: string, refreshToken: string): Promise<ExchangedToken | undefined>;
   /**
@@ -155,7 +155,7 @@ export class SignInRefused extends Error {
 }
 
 interface Flow { realm: string; binding: string; secrets: FlowSecrets; expires: number }
-interface Ticket { who: Identity; role: UiRole; binding: string; expires: number; connection?: Connection; refreshToken?: string }
+interface Ticket { who: Identity; role: UiRole; binding: string; expires: number; connection?: Connection; refreshToken?: string; opkssh?: OpksshToken }
 
 const hash = (s: string): Buffer => createHash('sha256').update(s, 'utf8').digest();
 const random = (): string => randomBytes(32).toString('hex');
@@ -391,16 +391,16 @@ export function createSignIn(o: {
       const flow = id === undefined ? undefined : flows.get(id);
       if (!flow || flow.realm !== name) return { ok: false, status: 400, error: 'unknown or expired sign-in; start again' };
       flows.delete(id!);
-      let who: Identity, refreshToken: string | undefined;
+      let who: Identity, refreshToken: string | undefined, opkssh: OpksshToken | undefined;
       try {
-        ({ who, refreshToken } = await r.finish(cb, flow.secrets));
+        ({ who, refreshToken, opkssh } = await r.finish(cb, flow.secrets));
       } catch (e) {
         return { ok: false, status: 502, error: `${r.label} sign-in failed: ${(e as Error).message}` };
       }
       const role = roleOf(who) ?? null;
       if (role === null) return { ok: false, status: 403, error: 'signed in, but the sign-in config grants this account no role', who };
       const ticket = random();
-      tickets.set(ticket, { who, role, binding: flow.binding, expires: now() + TICKET_MS, ...(refreshToken ? { refreshToken } : {}) });
+      tickets.set(ticket, { who, role, binding: flow.binding, expires: now() + TICKET_MS, ...(refreshToken ? { refreshToken } : {}), ...(opkssh ? { opkssh } : {}) });
       return { ok: true, ticket, who, role };
     },
     complete(ticket, binding) {
@@ -408,7 +408,7 @@ export function createSignIn(o: {
       const t = tickets.get(ticket);
       if (!t || !BINDING.test(binding) || !timingSafeEqual(hash(binding), Buffer.from(t.binding, 'hex'))) return undefined;
       tickets.delete(ticket);
-      return { who: t.who, role: t.role, ...(t.connection ? { connection: t.connection } : {}), ...(t.refreshToken ? { refreshToken: t.refreshToken } : {}) };
+      return { who: t.who, role: t.role, ...(t.connection ? { connection: t.connection } : {}), ...(t.refreshToken ? { refreshToken: t.refreshToken } : {}), ...(t.opkssh ? { opkssh: t.opkssh } : {}) };
     },
     exchange: async (realm, refreshToken) => redirect().get(realm)?.exchange?.(refreshToken),
   };

@@ -33,6 +33,7 @@ export interface RoomWatcherCommands {
 /** The user's watcher: the setting, else the default. */
 export const roomWatcherOf = (c: Pick<EngineContext, 'store'>): RoomWatcherSettings => c.store.settings.getRoomWatcher() ?? DEFAULT_ROOM_WATCHER;
 
+const AT_WORK: readonly Job['status'][] = ['claimed', 'running', 'waiting_answer', 'waiting_on', 'operator_led'];
 const inRoom = (j: Job | undefined): j is Job => j !== undefined && isWaiting(j) && j.accepted === false;
 const notStarted = (j: Job): boolean => isWaiting(j) && j.attempts === 0 && j.pendingAnswer === undefined && j.resumeOn === undefined;
 const refKey = (repo: string, number: number): string => `${repo.toLowerCase()}#${number}`;
@@ -52,6 +53,12 @@ function blockedNow(c: EngineContext, act: WatcherActInput, levelFor: (j: Job) =
     const d = parseDependency(act.dependency!)!;
     if (job.source?.repo && job.source.number !== undefined && refKey(d.repo, d.number) === refKey(job.source.repo, job.source.number)) return { why: 'a job does not depend on itself' };
     if ((job.dependsOn ?? []).some((x) => refKey(x.repo, x.number) === refKey(d.repo, d.number))) return { why: `it depends on ${act.dependency} already` };
+  }
+  if (act.kind === 'join') {
+    // Issue #3164 part 2: one work item, never a chain of joins.
+    const into = c.store.jobs.get(act.into!);
+    if (!into || (!AT_WORK.includes(into.status) && !inRoom(into))) return { why: 'the job it joins is not in the waiting room or at work' };
+    if (into.roomFlag?.kind === 'join') return { why: `job ${into.id} is joined into another job` };
   }
   return { level: levelFor(job), hold: roomHolds(c, unacceptedJobs(c)).get(job.id) ?? 'review' };
 }
@@ -79,8 +86,8 @@ function apply(c: EngineContext, act: WatcherAct): WatcherAct {
   } else if (act.kind === 'link') {
     const d = parseDependency(act.dependency!)!;
     store.jobs.update(job.id, { dependsOn: [...(job.dependsOn ?? []), { repo: d.repo, number: d.number, url: `https://github.com/${d.repo}/issues/${d.number}`, state: 'open', by: 'watcher' }] });
-  } else if (act.kind === 'flag' || act.kind === 'hold') {
-    store.jobs.update(job.id, { roomFlag: { actId: act.id, kind: act.kind, reason: act.reason } });
+  } else if (act.kind === 'flag' || act.kind === 'hold' || act.kind === 'join') {
+    store.jobs.update(job.id, { roomFlag: { actId: act.id, kind: act.kind, reason: act.reason, ...(act.into ? { into: act.into } : {}) } });
   }
   return act;
 }
@@ -107,7 +114,7 @@ function revert(c: EngineContext, act: WatcherAct): void {
 
 const actedEvent = (a: WatcherAct) => ({
   type: 'waiting_room.watcher_acted' as const, ...(a.jobId ? { jobId: a.jobId } : {}),
-  data: { actId: a.id, runId: a.runId, kind: a.kind, outcome: a.outcome, trigger: a.trigger, ...(a.event ? { event: a.event } : {}), level: a.level, reason: a.reason, ...(a.why ? { why: a.why } : {}), ...(a.jobIds ? { jobIds: a.jobIds } : {}), ...(a.dependency ? { dependency: a.dependency } : {}) },
+  data: { actId: a.id, runId: a.runId, kind: a.kind, outcome: a.outcome, trigger: a.trigger, ...(a.event ? { event: a.event } : {}), level: a.level, reason: a.reason, ...(a.why ? { why: a.why } : {}), ...(a.jobIds ? { jobIds: a.jobIds } : {}), ...(a.dependency ? { dependency: a.dependency } : {}), ...(a.into ? { into: a.into } : {}) },
 });
 
 export function createRoomWatcherCommands(c: EngineContext): RoomWatcherCommands {

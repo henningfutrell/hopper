@@ -541,7 +541,7 @@ export interface UserStore {
   problems: ProblemRepository;
   handoffs: HandoffRepository; waitCheckLeases: import('./wait-checks.ts').WaitCheckLeases; // the wait checks' leases (issue #1694)
   itemSnapshots: ItemSnapshotRepository;
-  vaultGrants: VaultGrantRepository; vaultScopeGrants: import('./vault-scope-grants.ts').VaultScopeGrantRepository; dailyUsage: import('./daily-usage.ts').DailyUsageRepository; usageAlerts: import('./usage-alerts.ts').UsageAlertRepository; watcherActs: import('./room-watcher.ts').WatcherActRepository; // the scope grants (issue #2923); the daily usage trend (issue #2966); the usage alerts (issue #3023); the watcher trail (issue #3026)
+  vaultGrants: VaultGrantRepository; vaultScopeGrants: import('./vault-scope-grants.ts').VaultScopeGrantRepository; dailyUsage: import('./daily-usage.ts').DailyUsageRepository; usageAlerts: import('./usage-alerts.ts').UsageAlertRepository; watcherActs: import('./room-watcher.ts').WatcherActRepository; signals: import('./signals.ts').SignalRepository; // the scope grants (issue #2923); the daily usage trend (issue #2966); the usage alerts (issue #3023); the watcher trail (issue #3026); the Signals (issue #3164)
   bugReports: BugReportRepository;
   /** The issue graph (issue #437): store only, nothing reads it yet. */
   issueGraph: import('./issue-graph.ts').IssueGraphRepository; workItems: import('./work-items.ts').WorkItemLedger; // the work-item ledger (issue #1067)

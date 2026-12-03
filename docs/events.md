@@ -11107,13 +11107,13 @@ Version 1 (`docs/schemas/waiting_room.watcher_changed.v1.json`). An admin set th
 
 ## `waiting_room.watcher_acted`
 
-Version 1 (`docs/schemas/waiting_room.watcher_acted.v1.json`). A run of the waiting room watcher sent an act, and the hopper judged it (issue #3026, the watcher trail): `kind` (`promote`, `reorder`, `link`, `flag`, `hold`, `skip`), `outcome` — `applied`, `suggested` for a person to confirm (the level or the quiet hours do not let it apply), or `skipped` with `why` (the job is not in the room, its source is not gardened, or something but the default disposition holds it: the watcher never promotes a job tagged to wait, flagged, blocked, held or under the queue gate's review) —, `trigger` (`event` with its `event` type, `sweep`, or `person`), the `level` in force and the run's `reason`. `jobIds` is a reorder's room order, `dependency` a link's `owner/name#N`. On the job it names, when it names one.
+Version 1 (`docs/schemas/waiting_room.watcher_acted.v1.json`). A run of the waiting room watcher sent an act, and the hopper judged it (issue #3026, the watcher trail): `kind` (`promote`, `reorder`, `link`, `flag`, `hold`, `join`, `skip`), `outcome` — `applied`, `suggested` for a person to confirm (the level or the quiet hours do not let it apply), or `skipped` with `why` (the job is not in the room, its source is not gardened, or something but the default disposition holds it: the watcher never promotes a job tagged to wait, flagged, blocked, held or under the queue gate's review) —, `trigger` (`event` with its `event` type, `sweep`, or `person`), the `level` in force and the run's `reason`. `jobIds` is a reorder's room order, `dependency` a link's `owner/name#N`, `into` the job a join's job joins (issue #3164 part 2). On the job it names, when it names one.
 
 | field | type | required |
 |---|---|---|
 | `actId` | string | yes |
 | `runId` | string | yes |
-| `kind` | `promote` \| `reorder` \| `link` \| `flag` \| `hold` \| `skip` | yes |
+| `kind` | `promote` \| `reorder` \| `link` \| `flag` \| `hold` \| `join` \| `skip` | yes |
 | `outcome` | `applied` \| `suggested` \| `skipped` | yes |
 | `trigger` | `event` \| `sweep` \| `person` | yes |
 | `event` | string | no |
@@ -11122,6 +11122,7 @@ Version 1 (`docs/schemas/waiting_room.watcher_acted.v1.json`). A run of the wait
 | `why` | string | no |
 | `jobIds` | string[] | no |
 | `dependency` | string | no |
+| `into` | string | no |
 
 ```json
 {
@@ -11145,7 +11146,7 @@ Version 1 (`docs/schemas/waiting_room.watcher_act_settled.v1.json`). A person an
 | field | type | required |
 |---|---|---|
 | `actId` | string | yes |
-| `kind` | `promote` \| `reorder` \| `link` \| `flag` \| `hold` \| `skip` | yes |
+| `kind` | `promote` \| `reorder` \| `link` \| `flag` \| `hold` \| `join` \| `skip` | yes |
 | `how` | `confirmed` \| `undone` | yes |
 | `by` | string | yes |
 

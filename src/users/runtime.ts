@@ -33,7 +33,7 @@ import { createReviewServices } from '../review/index.ts';
 import { createMinorDecisions, type MinorDecisions, type TypesafeKey } from '../minor-decisions/index.ts';
 import { userTypesafeKey } from './typesafe-key.ts';
 import { openTldrs, type Tldrs } from '../tldr/haiku.ts'; import { createClaudeReviewWriter, createModelReviews, MODEL_REVIEWS_EVERY_MS, type ModelReviews } from '../completion-reviews/model.ts'; import { createWatcherRuns, WATCHER_RUNS_EVERY_MS, type WatcherRuns } from '../room-watcher/runs.ts'; import { createItemReconciler } from '../work-items/reconcile.ts';
-import { openUserSystemSecrets } from './system-secrets.ts';
+import { openUserSystemSecrets } from './system-secrets.ts'; import { createOpksshTokens, type OpksshTokens } from '../auth/opkssh-tokens.ts'; import { createOpksshCertificates } from '../executors/opkssh-certificate.ts';
 import { withSystemScope } from '../vault/system-view.ts'; import { withLiveEgress } from '../vault/live-egress.ts';
 import type { SystemSecrets } from '../vault/system.ts'; import type { ActingPersonSigner } from '../auth/acting-person.ts'; import { createSshCertificates, type ActingPersonSshCa } from '../executors/ssh-certificate.ts'; import { userSshAuth } from './ssh-auth.ts'; import { createIdpTokens, type IdpTokens } from '../auth/idp-tokens.ts'; import type { ExchangedToken } from '../auth/realm.ts';
 import { answerSignedOut, createQuestionService } from '../questions/index.ts';
@@ -158,7 +158,7 @@ export interface UserRuntime {
   dispatcher: WebhookDispatcher; executors: ExecutorRegistry; outbound: Outbound; usageSinks: UsageSinks; usageOtlp: UsageOtlp; usageCollectors: UsageCollectors; // the user's outbound sends (issue #1014); the usage sinks' sends (issue #3076 part 3); the usage OTLP export (part 5)
   directJobs: DirectJobs; // issue #901: jobs a person submits straight to the hopper, with no GitHub issue
   /** The user's connected GitHub account (issue #214). */
-  connectedAccounts: AccountSet; idpTokens: IdpTokens; // and the refresh tokens of a realm's token exchange (issue #3149 part 7)
+  connectedAccounts: AccountSet; idpTokens: IdpTokens; opksshTokens: OpksshTokens; // the refresh tokens of a realm's token exchange (issue #3149 part 7), the PK tokens of its OpenPubkey ssh (part 9)
   /** The user's GitLab account (issue #1448 part 2). */
   gitlabAccount: GitLabAccount;
   webhooksEditor: WebhooksEditor;
@@ -220,8 +220,8 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
     }
   }
   // How the hopper proves itself to an ssh target, asked at every connection (design.md "Target authentication"), with
-  // the acting person ssh certificate of each connection (issue #3149 part 5).
-  const sshAuth = userSshAuth({ base: () => hopperSshAuth({ env: secret, dataDir }), user: user.id, ...(o.actingPersonSsh ? { certificates: createSshCertificates({ ca: o.actingPersonSsh, dir: join(dataDir, 'ssh', 'acting'), logger }) } : {}) });
+  // the acting person ssh certificate of each connection (issue #3149 part 5), and first a person's OpenPubkey ssh certificate from the PK token of their sign-in (part 9).
+  const opksshTokens = createOpksshTokens({ secrets: system, logger }); const sshAuth = userSshAuth({ base: () => hopperSshAuth({ env: secret, dataDir }), user: user.id, ...(o.actingPersonSsh ? { certificates: createSshCertificates({ ca: o.actingPersonSsh, dir: join(dataDir, 'ssh', 'acting'), logger }), opkssh: { tokens: opksshTokens, certificates: createOpksshCertificates({ dir: join(dataDir, 'ssh', 'opkssh'), instanceId: o.actingPersonSsh.instanceId, logger }) } } : {}) });
   const commandBoxes = o.sandboxes && userCommandBoxes(user.id, o.sandboxes, join(dataDir, 'command-boxes')); // a container target's commands, each in a box of its own (issue #865)
   // The addresses an ssh target's probe asks (issues #695, #698): the user's link base (Settings → Artifacts) first, when
   // set, then the hopper's own; a job there gets only the one the probe found it reaches, the link base too.
@@ -414,7 +414,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
   return {
     search, jobStream, artifacts, githubProxy: proxy.githubProxy, windowsSteps, podmanHost: (name) => { const h = readPodmanHosts(store.config).find((x) => x.name === name); return h && createPodmanHostRuntime(h, { auth: sshAuth, sshDir: join(dataDir, 'ssh') }); }, podmanHostSocket: (name) => { const h = readPodmanHosts(store.config).find((x) => x.name === name); return h && podmanHostSocket(h, { auth: sshAuth, sshDir: join(dataDir, 'ssh') }); }, needSteps, bastions, stepSchedules, directJobs, sandboxRequests, heavyGate: createHeavyGate({ clock, idGen: randomUUID, machines: () => host.machines().list(), machineOf: (job) => store.lanes.list().find((l) => l.id === job.laneId)?.machineId, peaks: (job) => (job.source?.repo ? store.reads.memoryPeaks(job.source.repo, new Date(clock.now().getTime() - HEAVY_HISTORY_DAYS * 86_400_000).toISOString(), HEAVY_HISTORY_JOBS) : Promise.resolve([])) }), // issue #2622 parts 3, 4
     user, store, engine, sources: sync, registry: withFixedStatuses(sync, () => fixed, (name) => host.duplicateJobSources().get(name)), plugins, host, questions, reviews, logins, signIns, failures, minorDecisions, typesafeKey, analyticsKey, tldrs, modelReviews, watcherRuns, dispatcher, usageSinks, usageOtlp, usageCollectors, executors, outbound, terminal: createJobTerminal({ store, executors, clock }), machineTerminal: createMachineTerminal({ store, executors, clock, machines: () => host.machines().list() }),
-    levelNames: () => levels().map((l) => l.name), connectedAccounts, idpTokens, gitlabAccount,
+    levelNames: () => levels().map((l) => l.name), connectedAccounts, idpTokens, opksshTokens, gitlabAccount,
     ...history.recorders, windowsLink: history.windowsLink,
     webhooksEditor: createWebhooksEditor({ store, secrets: webhookSecrets, logger }),
     secretProblem: (sub) => webhookSecrets.problem(sub), vault, topologyDiscovery: { ...createTopologyDiscovery({ store, topology: proxy.githubProxy.topology, reader: seams.topologyReader ?? createTopologyReader(), secrets: () => vault.view().secrets, mint: (asset) => vault.mintForDiscovery(asset), overrides: () => readClusters(store.config) }), discover: () => o.discoverTopology?.() ?? Promise.resolve(undefined) }, // issues #558, #585, #586; topology discovery (issue #1781 part 3)

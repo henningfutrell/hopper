@@ -16,6 +16,7 @@
         "link",
         "flag",
         "hold",
+        "join",
         "skip"
       ]
     },
@@ -60,6 +61,9 @@
       }
     },
     "dependency": {
+      "type": "string"
+    },
+    "into": {
       "type": "string"
     }
   },

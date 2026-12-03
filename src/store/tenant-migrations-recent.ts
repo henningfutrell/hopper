@@ -46,6 +46,7 @@ import { usageMeterOption } from './migration-usage-meter.ts';
 import { USAGE_EVENT_PRUNE_AFTER, USAGE_EVENT_SERVICE_TIER, USAGE_EVENT_PROMPT_HASH, USAGE_EVENT_TABLE, USAGE_EVENT_TOOL_HASH } from './usage-events.ts'; import { USAGE_EVENT_SEQ } from './usage-stats.ts';
 import { WATCHER_ACT_TABLE } from './watcher-acts.ts';
 import { TOKEN_LEDGER_PRICED_PARTS_COLUMN } from './token-ledger.ts';
+import { SIGNAL_TABLE } from './signals.ts';
 
 export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 48: Job checkpoints (issue #921): each job's latest patch and agent session. A table only: the build before runs on it.
@@ -279,4 +280,7 @@ export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // of the prompt the call was the first to answer, never its text. A column only: the build before writes its columns by
   // name, and never reads it.
   USAGE_EVENT_PROMPT_HASH,
+  // 121: The Signals (issue #3164): one row per Signal, the durable intake record of a work trigger, unique by its dedupe key.
+  // A table only: the build before runs on it, and never reads it.
+  SIGNAL_TABLE,
 ];

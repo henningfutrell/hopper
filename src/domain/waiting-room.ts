@@ -73,8 +73,11 @@ export interface JobRoomFields {
   roomReason?: string;
   /** Its place in the room order a person set (0 first, part 2); a release ends it. Absent: after the ordered jobs. */
   roomRank?: number;
-  /** The waiting room watcher flagged it for a person, or held it (issue #3026): its act and why. A release or the act's undo ends it. */
-  roomFlag?: { actId: string; kind: 'flag' | 'hold'; reason: string };
+  /**
+   * The waiting room watcher flagged it for a person, held it (issue #3026), or joined it into the job `into` (issue #3164 part
+   * 2: related triggers are one work item): its act and why. A release or the act's undo ends it.
+   */
+  roomFlag?: { actId: string; kind: 'flag' | 'hold' | 'join'; reason: string; into?: string };
 }
 
 /** One job in the room, as the waiting room read (`GET /api/waiting-room`) shows it. `ready`: nothing but the default, a tag or a person holds it. `roomRank`: its place in the room order. */
@@ -195,6 +198,7 @@ export function roomHoldOf(job: RoomJob, s: WaitingRoomSettings, cycles: Readonl
   const wait = labelIn(job, room.waitLabels);
   if (wait) return { kind: 'wait-tag', reason: `waiting room: tagged ${wait}${hot ? ` (it wins over ${hot})` : ''}` };
   if (job.roomFlag?.kind === 'flag') return { kind: 'flagged', reason: `waiting room: flagged for a person by the watcher: ${job.roomFlag.reason}` };
+  if (job.roomFlag?.kind === 'join') return { kind: 'held', reason: `waiting room: joined into job ${job.roomFlag.into ?? '?'} by the watcher: ${job.roomFlag.reason}` };
   if (job.roomFlag) return { kind: 'held', reason: `waiting room: held by the watcher: ${job.roomFlag.reason}` };
   const deps = room.dependencyHolds ? job.dependsOn ?? [] : [];
   const missing = deps.filter((d) => d.state === 'not_found').map(dependencyName);

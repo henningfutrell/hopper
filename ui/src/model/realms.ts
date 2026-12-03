@@ -44,6 +44,8 @@ export const REALM_FIELDS: Record<RealmType, RealmField[]> = {
     { path: 'claims.name', label: 'Name claim', kind: 'text', placeholder: 'name' },
     { path: 'claims.groups', label: 'Groups claim', kind: 'text', placeholder: 'groups' },
     { path: 'trustUnverifiedEmail', label: 'Trust unverified email', kind: 'switch', help: 'count the email even when the identity provider does not mark it verified' },
+    // OpenPubkey ssh (issue #3149 part 9): a person's ssh calls carry the identity provider's own ID token.
+    { path: 'opkssh', label: 'OpenPubkey ssh', kind: 'switch', help: 'at each sign-in the hopper makes a key the ID token names, and offers it on each of the person\'s ssh calls as a certificate that opkssh on the machine checks' },
     // The token exchange (issue #3149 part 7): a person's calls on a machine carry the identity provider's own token.
     { path: 'tokenExchange.audience', label: 'Machine token audience', kind: 'text', placeholder: 'off', help: 'set: the hopper keeps each person\'s refresh token and exchanges it for a token for this audience on each of their calls to a client target; a machine that trusts this issuer checks it' },
     { path: 'tokenExchange.requestedTokenType', label: 'Machine token type', kind: 'text', placeholder: 'urn:ietf:params:oauth:token-type:access_token', help: 'the token type the exchange asks for' },

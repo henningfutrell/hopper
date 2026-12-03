@@ -3,6 +3,7 @@
 // how to answer —, and the watcher acts read back from its result. The run is a look-only direct query; the hopper judges
 // the acts it sends as it judges any run's (`recordWatcherRun`); and the trail of runs the room log shows (part 3). Pure.
 import type { RoomEntry } from './waiting-room.ts';
+import type { RelatedJobs } from './signals.ts';
 import type { DomainEvent } from './types.ts';
 import { WATCHER_ACT_KINDS, watcherActProblem, type RoomWatcherSettings, type WatcherActInput, type WatcherActKind, type WatcherRunView, type WatcherTrigger } from './room-watcher.ts';
 
@@ -71,8 +72,8 @@ const workLine = (w: AtWork): string => JSON.stringify({ jobId: w.jobId, ...(w.r
  * The brief of a run's job: what the watcher is and does, the room in its order and the jobs at work (each one JSON line),
  * and how to answer. `lead`: a line before it all (a test's scripted op).
  */
-export function watcherBrief(o: { room: readonly RoomEntry[]; atWork: readonly AtWork[]; trigger: WatcherTrigger; event?: string; at: string; lead?: string }): string {
-  const room = o.room.slice(0, BRIEF_ROOM), work = o.atWork.slice(0, BRIEF_AT_WORK);
+export function watcherBrief(o: { room: readonly RoomEntry[]; atWork: readonly AtWork[]; related?: readonly RelatedJobs[]; trigger: WatcherTrigger; event?: string; at: string; lead?: string }): string {
+  const room = o.room.slice(0, BRIEF_ROOM), work = o.atWork.slice(0, BRIEF_AT_WORK), related = o.related ?? [];
   return [
     ...(o.lead ? [o.lead] : []),
     'You are the waiting room watcher of this hopper. The waiting room holds jobs that are not yet released to the queue. Garden it once, then end: read the room and the jobs at work, decide, and answer with your acts. The hopper judges each act against the autonomy level a person set: it applies it, keeps it as a suggestion for a person, or skips it. Look only: change nothing yourself.',
@@ -83,15 +84,20 @@ export function watcherBrief(o: { room: readonly RoomEntry[]; atWork: readonly A
     `[at work] ${o.atWork.length} job(s)${o.atWork.length > work.length ? `, the first ${work.length} listed` : ''}.`,
     ...work.map(workLine),
     '',
+    ...(related.length ? [
+      `[related triggers] ${related.length} group(s): the jobs whose Signals (their intake records) name one entity — a pull request, an issue, a thread, an incident or a service.`,
+      ...related.map((g) => JSON.stringify({ link: `${g.link.kind}:${g.link.ref}`, jobIds: g.jobIds })), '',
+    ] : []),
     '[what to garden] Read each issue and the recent pull requests of its repository through the hopper (sh "$HOPPER_GH" issue view, pr list) where it helps. Then:',
     '- Duplicates and overlap: flag a job that duplicates, overlaps or is superseded by another job, and name the other job in the reason.',
+    '- Related triggers: join a job into another job (in the room or at work) when both are about one thing — they are in one related-triggers group, or their text says so —, so they are one work item, not two jobs. Join into the job that holds the most of the work.',
     '- Dependencies: link a dependency you can defend from the issue text, plan steps or recent pull requests (an issue that must merge first). Never link one the job lists already.',
     '- Conflicts: hold a job that likely touches the same files, module or area as a job at work, or as a job you promote now. Name the other job and the area in the reason.',
     '- Order: reorder the room so that the most useful and least blocked work is first, and a dependent chain runs in its order.',
     '- Thin or stale specs: flag a job whose issue is stale, says too little to act on, or needs a person to decide. It stays in the room.',
     '- Promotion: promote a ready job (held: default) that conflicts with no job at work. Never promote a job that is wait-tagged, flagged, blocked or held: the hopper refuses it.',
     '',
-    `[how to answer] Start your final message with a fenced block of type ${ACTS_FENCE}, one act per line, each a JSON object, at most ${MAX_RUN_ACTS} acts. Put the block first: a long answer is cut at its end. Kinds: ${WATCHER_ACT_KINDS.join(', ')}. Each act has "kind" and a short "reason" (one sentence). promote, flag, hold and skip name "jobId"; link names "jobId" and "dependency" as owner/name#N; reorder names "jobIds", the room order you want. For example:`,
+    `[how to answer] Start your final message with a fenced block of type ${ACTS_FENCE}, one act per line, each a JSON object, at most ${MAX_RUN_ACTS} acts. Put the block first: a long answer is cut at its end. Kinds: ${WATCHER_ACT_KINDS.join(', ')}. Each act has "kind" and a short "reason" (one sentence). promote, flag, hold and skip name "jobId"; link names "jobId" and "dependency" as owner/name#N; join names "jobId" and "into", the job it joins; reorder names "jobIds", the room order you want. For example:`,
     '```' + ACTS_FENCE,
     '{"kind":"link","jobId":"<job id>","dependency":"owner/name#12","reason":"its issue extends the API that #12 adds"}',
     '{"kind":"promote","jobId":"<job id>","reason":"ready, and no job at work touches its module"}',
@@ -123,6 +129,7 @@ function actOf(line: string): WatcherActInput | undefined {
   const act: WatcherActInput = {
     kind: r.kind as WatcherActKind, reason: r.reason.slice(0, 500),
     ...(typeof r.jobId === 'string' ? { jobId: r.jobId } : {}), ...(ids ? { jobIds: ids } : {}), ...(typeof r.dependency === 'string' ? { dependency: r.dependency } : {}),
+    ...(typeof r.into === 'string' ? { into: r.into } : {}),
   };
   return watcherActProblem(act) === undefined ? act : undefined;
 }

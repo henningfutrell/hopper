@@ -130,7 +130,7 @@ describe('the key id', () => {
 
 describe('ssh with a certificate', () => {
   const auth = (certificate?: ReturnType<ReturnType<typeof createSshCertificates>['certificate']>) => () => ({
-    ownKey: join(dir, 'own'), knownHostsFile: join(dir, 'known_hosts'), certificate: () => certificate,
+    ownKey: join(dir, 'own'), knownHostsFile: join(dir, 'known_hosts'), certificates: () => (certificate ? [certificate] : []),
   });
   const opts = (argv: string[]): string[] => argv.flatMap((a, i) => (argv[i - 1] === '-o' ? [a] : []));
   const keys = (argv: string[]): string[] => argv.flatMap((a, i) => (argv[i - 1] === '-i' ? [a] : []));

@@ -9,6 +9,7 @@ import { HttpError, parseWith } from '../errors.ts';
 import { signedInOf, type TenantParts } from '../tenants.ts';
 import { personOf } from './sessions.ts';
 import { registerRoomWatcherRoutes, ROOM_WATCHER_OPERATIONS } from './room-watcher.ts';
+import { registerSignalRoutes, SIGNAL_OPERATIONS } from './signals.ts';
 
 type Guard = { onRequest: (req: FastifyRequest, reply: FastifyReply) => Promise<unknown> };
 
@@ -37,6 +38,7 @@ export const WAITING_ROOM_OPERATIONS: Operation[] = [
   { method: 'post', path: '/ui/api/waiting-room/hold', tag: 'Jobs', summary: 'Hold jobs in the waiting room', description: 'Issue #3025: each waiting job that has not started goes back into the room (no longer accepted, its place in the user order gone) and stays there until a person releases it; recorded as `job.room_held`. 404: a job is unknown. 409: a job is not waiting, or it has started (it ran before, or resumes with an answer); then none is held.', role: 'operator', body: roomJobsBody, returns: '`{ jobs: Job[] }`', errors: [400, 404, 409] },
   { method: 'post', path: '/ui/api/waiting-room/order', tag: 'Jobs', summary: 'Order the waiting room', description: 'Issue #3025: the room order. These jobs in the room come first, in this order, whatever their priority; every other job in the room loses its place and comes after them, highest priority first, then oldest (oldest alone when the `order` of the setting is `oldest`). It orders the room only: no job is accepted, and none may take a lane. A release takes a job out of the order. Recorded as `waiting_room.ordered`. 404: a job is unknown. 409: a job is not in the waiting room; then nothing changes.', role: 'operator', body: roomJobsBody, returns: '`{ jobs: Job[] }`', errors: [400, 404, 409] },
   ...ROOM_WATCHER_OPERATIONS,
+  ...SIGNAL_OPERATIONS,
   { method: 'post', path: '/ui/api/waiting-room/settings', tag: 'Jobs', summary: 'Set the waiting room', description: `Issue #3025: the whole setting. \`disposition\`: what a job the queue gate would auto-accept does, \`wait\` in the room (the default) or \`auto-launch\` onto the queue; \`waitLabels\`, the wait tag's names (default \`hopper:wait\`, \`wait\`); \`hotLabels\`, the hot tag's (default \`hopper:hot\`, \`hot\`); \`dependencyHolds\`, whether an open dependency holds a job (default on); \`overrides\`, each \`{ scope, name, disposition?, waitLabels?, hotLabels? }\` for an organisation (\`org\`, the repositories' owner), a repository (\`repo\`, \`owner/name\`) or a job source (\`source\`, by its name) — a source's wins over a repository's, which wins over its organisation's; \`order\`, what orders the room after the room order, \`priority\` (the default: highest first, then oldest) or \`oldest\`; \`priorityLevels\`, each \`{ name, min }\`: a job is of the level with the highest \`min\` (a whole number, 0 to 100) at or below its priority (default \`high\` 75, \`normal\` 25, \`low\` 0). An absent \`order\` or \`priorityLevels\` is the default. A change applies at the next Decision; a job that runs already is not touched. 400: a label with spaces at its ends, two overrides of one scope and name, or a priority level with no name, a name or a \`min\` of another level, or a \`min\` out of 0 to 100. Recorded as \`waiting_room.changed\`. ${VIEW}`, role: 'admin', body: waitingRoomBody, returns: '`{ settings }`', errors: [400] },
 ];
 
@@ -69,4 +71,5 @@ export function registerWaitingRoomRoutes(app: FastifyInstance, o: { operator: G
     return { settings: o.tenant(req).engine.setWaitingRoom(room, by) };
   });
   registerRoomWatcherRoutes(app, { ...o, by: byOf });
+  registerSignalRoutes(app, o);
 }

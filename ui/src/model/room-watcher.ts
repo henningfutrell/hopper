@@ -6,18 +6,18 @@ import { labelsOf } from './waiting-room.ts';
 
 /** Each act's words. A Record of every kind, so one added in the daemon and not here fails the UI typecheck. */
 export const ACT_KIND_TEXT: Record<WatcherActKind, string> = {
-  promote: 'promote onto the queue', reorder: 'reorder the room', link: 'link a dependency', flag: 'flag for a person', hold: 'hold in the room', skip: 'skip',
+  promote: 'promote onto the queue', reorder: 'reorder the room', link: 'link a dependency', flag: 'flag for a person', hold: 'hold in the room', join: 'join into job', skip: 'skip',
 };
 
 /** What each level lets the watcher do, for the settings form. */
 export const LEVEL_TEXT: Record<WatcherLevel, string> = {
   off: 'no watcher runs', advisory: 'it only suggests; a person confirms each act',
-  'auto-promote': 'it also promotes ready jobs, and flags and holds jobs', 'auto-reorder': 'it also reorders the room and links dependencies',
+  'auto-promote': 'it also promotes ready jobs, and flags and holds jobs', 'auto-reorder': 'it also reorders the room, links dependencies and joins related jobs',
 };
 
 /** An act in one line: what the hopper did with it, what it is, why it was skipped, and a person's answer. */
 export function actText(a: WatcherAct): string {
-  const what = `${a.outcome}: ${ACT_KIND_TEXT[a.kind]}${a.kind === 'link' && a.dependency ? ` on ${a.dependency}` : ''}`;
+  const what = `${a.outcome}: ${ACT_KIND_TEXT[a.kind]}${a.kind === 'link' && a.dependency ? ` on ${a.dependency}` : ''}${a.kind === 'join' && a.into ? ` ${a.into}` : ''}`;
   const why = a.outcome === 'skipped' && a.why && a.kind !== 'skip' ? ` (${a.why})` : '';
   const settled = a.settled ? ` · ${a.settled.how} by ${a.settled.by}` : '';
   return what + why + settled;
