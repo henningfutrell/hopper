@@ -7,6 +7,7 @@ import { DEFAULT_TOKEN_BUDGET, type DaySpend, type MonthSpend, type TokenBudgetS
 import {
   budgetCrossings, DEFAULT_USAGE_ALERTS, planAlerts, usageAlertRulesProblem, usageAlertsOf, type UsageAlert, type UsageAlertRule,
 } from '../../src/domain/usage-alerts.ts';
+import { accountLabel } from '../../src/domain/usage-alert-reconcile.ts';
 
 const rule = DEFAULT_USAGE_ALERTS.rules[0] as Extract<UsageAlertRule, { kind: 'budget' }>;
 const caps = (o: Partial<TokenBudgetSettings>): TokenBudgetSettings => ({ ...DEFAULT_TOKEN_BUDGET, ...o });
@@ -72,6 +73,23 @@ describe('the budget crossings', () => {
     // A rule of one repository looks at its repository's month, not the month of every job.
     const mine = { ...rule, id: 'a', scope: { kind: 'repo' as const, repo: 'owner/a' } };
     expect(budgetCrossings(mine, { job: job(0, {}), day: day(), month: m, caps: caps({ monthCostUsd: 100, repoMonthTokens: 1000 }) }).crossings.map((c) => c.subject)).toEqual(['repo:owner/a']);
+  });
+
+  it('names an account\'s day budget by a short hash of the account, never the account itself (part 15)', () => {
+    const accounts = [{ account: 'a@x.example', day: '2026-12-02', used: 8.5, cap: 10 }, { account: 'machine:m', day: '2026-12-02', used: 1, cap: 10 }];
+    const r = budgetCrossings(rule, { day: day(), caps: caps({}), accounts });
+    const hash = accountLabel('a@x.example');
+    expect(r.crossings.map((c) => [c.subject, c.budget, c.key, c.text, c.used, c.cap, c.unit])).toEqual([
+      [`account:${hash}`, 'accountDayCostUsd', `budget|accountDayCostUsd|account:${hash}|2026-12-02|80`, `The jobs of account ${hash} reached 80% of its day budget on 2026-12-02 (UTC): $8.50 of $10.00.`, 8.5, 10, 'USD'],
+    ]);
+    // Both accounts are looked at: an open alert of the one under every threshold clears.
+    expect(r.bases).toEqual(expect.arrayContaining([`budget|accountDayCostUsd|account:${hash}`, `budget|accountDayCostUsd|account:${accountLabel('machine:m')}`]));
+    expect(JSON.stringify(r)).not.toContain('x.example');
+    // Two usage sources of one account: one alert, at the highest share.
+    const twice = budgetCrossings(rule, { day: day(), caps: caps({}), accounts: [accounts[0]!, { ...accounts[0]!, cap: 8 }] });
+    expect(twice.crossings.map((c) => c.threshold)).toEqual([100]);
+    // A rule of one repository does not look at an account's budget: the account's jobs are of every repository.
+    expect(budgetCrossings({ ...rule, id: 'a', scope: { kind: 'repo', repo: 'owner/a' } }, { day: day(), caps: caps({}), accounts }).bases.some((b) => b.includes('account'))).toBe(false);
   });
 
   it('a rule of one repository looks only at that repository', () => {

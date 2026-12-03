@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { decide } from '../../src/decider/index.ts';
 import { laneEffect } from '../../src/decider/usage.ts';
-import { dayBudgetReadings } from '../../src/domain/token-budget.ts';
+import { accountDays, dayBudgetReadings } from '../../src/domain/token-budget.ts';
 import type { TokenLedgerEntry } from '../../src/domain/token-usage.ts';
 import { inputs, job, machine, NOW, policy, reading } from './support.ts';
 
@@ -64,6 +64,15 @@ describe('dayBudgetReadings (issue #2966)', () => {
     const s = source({ state: { dayCostUsd: 10, account: { service: 'claude', detail: { machine: 'm' } } } });
     const once = dayBudgetReadings([s], [rows[0]!], NOW)[0]!.used;
     expect(dayBudgetReadings([s], rows, NOW)[0]!.used).toBeCloseTo(once, 2);
+  });
+
+  it('each account\'s day, for the usage alerts (issue #3023 part 15): the identity, else the machine', () => {
+    const rows = [row({ account: 'a@x', machineId: 'm' })];
+    const used = dayBudgetReadings([source()], rows, NOW)[0]!.used;
+    expect(accountDays([source()], rows, NOW)).toEqual([{ account: 'a@x', day, used, cap: 10 }]);
+    const s = source({ state: { dayCostUsd: 10, account: { service: 'claude', detail: { machine: 'm' } } } });
+    expect(accountDays([s], rows, NOW)).toEqual([{ account: 'machine:m', day, used, cap: 10 }]);
+    expect(accountDays([source({ state: { dayCostUsd: 5 } })], rows, NOW)).toEqual([]);
   });
 
   it('no cap, a cap of 0, or no account read yet: no reading', () => {
