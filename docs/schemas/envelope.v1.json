@@ -429,6 +429,8 @@
         "usage_sink.failed",
         "usage_otlp.exported",
         "usage_otlp.failed",
+        "usage_collector.collected",
+        "usage_collector.failed",
         "repo_memory.learned",
         "repo_memory.flagged",
         "repo_memory.changed",

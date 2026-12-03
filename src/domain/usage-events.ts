@@ -20,9 +20,9 @@ export const isHarness = (v: unknown): v is Harness => typeof v === 'string' && 
 
 /**
  * Where an event was read: the harness's session log, its print-mode answer, its OpenTelemetry export to the usage receiver
- * (part 4), or the model proxy's read of the provider's answer (issue #3108).
+ * (part 4), the model proxy's read of the provider's answer (issue #3108), or a usage collector (issue #3076 part 6).
  */
-export const USAGE_SOURCES = ['log', 'print', 'otel', 'proxy'] as const;
+export const USAGE_SOURCES = ['log', 'print', 'otel', 'proxy', 'collector'] as const;
 export type UsageSource = (typeof USAGE_SOURCES)[number];
 
 /**

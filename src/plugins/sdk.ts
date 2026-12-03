@@ -10,6 +10,7 @@ import type {
 } from '../domain/ports.ts';
 import type { VaultBackend } from '../domain/vault.ts';
 import type { HarnessAdapter } from '../domain/usage-events.ts';
+import type { CollectedCall, UsageCollected, UsageCollector } from '../domain/usage-collectors.ts';
 import type { CommandBoxes } from '../domain/sandboxes.ts';
 import type { InfraPlanNotice } from '../domain/infra-watchers.ts';
 import type { ClientTransport } from '../executors/client.ts';
@@ -22,7 +23,7 @@ import type { GitMirrors } from '../git-mirror/mirrors.ts';
 import type { GitLabAccount } from '../gitlab/account.ts';
 
 export type {
-  HarnessAdapter, Advice, AdviceAction, AnswerRequest, AttachedMachine, Clock, ConnectedAccountTokens, Detection, DomainEvent, EscalationLevel, ExecutionContext, LevelReply,
+  CollectedCall, UsageCollected, UsageCollector, HarnessAdapter, Advice, AdviceAction, AnswerRequest, AttachedMachine, Clock, ConnectedAccountTokens, Detection, DomainEvent, EscalationLevel, ExecutionContext, LevelReply,
   ExecutionOutcome, Executor, InfraPlanNotice, Job, JobSource, MachineSnapshot, MachineSource, Notifier, NotifierActionResult, NotifierEvents, PreSortReject, Question, QuestionAttempt, QueueEntry, RaisedBy,
   QueueSorter, ReviewReply, ReviewRequest, Role, Router, SourceItem, SourceReport, SourceSignal, ToolSignIn, UsageReading, UsageSource, VaultBackend,
 };

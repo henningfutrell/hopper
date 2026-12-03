@@ -1,7 +1,7 @@
 // Seams. Everything the engine talks to that is not pure domain logic sits behind one of
 // these. Adapters live in src/{executors,machines,usage,plugins,store,webhooks}.
 
-import type { GiveBackRegistry } from './give-back.ts'; import type { IntakeAction, IntakeActionResult, IntakeOutcome } from './intake.ts';
+import type { UsageCollector } from './usage-collectors.ts'; import type { GiveBackRegistry } from './give-back.ts'; import type { IntakeAction, IntakeActionResult, IntakeOutcome } from './intake.ts';
 import type {
   Advice, DomainEvent, HostKeyOfferOutcome, PreSortReject, ExecutorUnavailable, Job, JobId, MachineDefaultsEdit, MachineEdit, MachineEditOutcome, MachinesConfig, PluginsEdit,
   NotifierAction, NotifierActionOutcome, NotifierActionResult, PluginsEditOutcome, PluginsReport, RouterStatus, RoutingEdit, RoutingEditOutcome, RoutingReport, RoutingRule, LaneId, MachineSnapshot,
@@ -279,7 +279,7 @@ export interface UsageSource extends ToolSignInStart {
   /** When it last read, why it has no readings, and the account it reads them for. */
   state?(): UsageSourceState;
   /** Stop background work (timers, a child process). Called once, at shutdown. */
-  stop?(): void;
+  stop?(): void; collect?: UsageCollector['collect']; // collect: a usage collector (issue #3076 part 6): calls since its watermark, kept as usage events of no job while on
 }
 
 /**

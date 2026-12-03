@@ -15,7 +15,7 @@ import {
 import type { UsagePullSettings } from '@/model/wire';
 import { useHopper } from '@/store';
 import { UsageMetricsToken } from '@/views/usage-metrics-token';
-import { UsageOtlp } from '@/views/usage-otlp';
+import { UsageOtlp } from '@/views/usage-otlp'; import { UsageCollectors } from '@/views/usage-collectors';
 import { UsageSinks } from '@/views/usage-sinks';
 
 function Form({ view, onSaved }: { view: UsagePullSettings; onSaved: (v: UsagePullSettings) => void }) {
@@ -92,6 +92,7 @@ export function UsagePullSettingsView() {
       </Panel>
       <UsageMetricsToken />
       {view && <UsageOtlp view={view} onSaved={setView} />}
+      {view && <UsageCollectors view={view} onSaved={setView} />}
       <UsageSinks />
     </div>
   );

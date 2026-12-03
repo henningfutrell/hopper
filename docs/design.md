@@ -39181,3 +39181,45 @@ Verification: `test/integration/usage-otlp.test.ts` (the real daemon and a loopb
 the metrics equal to the usage metrics by model; the events in batches, as records with the pull's columns and no body; not
 again before the interval; the watermark read back by a new export; a failure recorded once, then the events sent again),
 `test/domain/usage-pull-settings.test.ts`, `test/ui/usage-otlp-model.test.ts`.
+
+### Usage pull, part 6: usage collectors (issue #3076, 2026-12-03)
+
+The harness adapters (issue #3019) take usage in from the jobs the hopper runs. A **usage collector** takes it in from a
+source the user already granted that is not a job: a usage or billing export, a provider's usage API, a file. It is the
+inbound side of the usage pull, behind the plugin seam, so a new provider or harness plugs in with no change to the query
+handlers and no Claude or Codex name in them.
+
+- **The seam** (`src/domain/usage-collectors.ts`, `UsageSource.collect` in `src/domain/ports.ts`, types in the plugin SDK). A
+  collector is a usage source instance whose plugin also has `collect({ since, lookbackFrom, signal })`. It answers
+  `{ calls, watermark, more? }`: the model calls after the watermark it was given (`since`; undefined at the first, which reads
+  from `lookbackFrom`), and its new watermark, a string of its own (a time, a cursor, an id). `more`: it has more now, so it
+  is collected again at the next look. It is added in Plugins as any usage source, so the plugin host builds, swaps and stops
+  it; `GET /api/usage/collectors` lists the instances that can collect. A new role was not added: a collector reads the same
+  kind of account a usage source reads, and often is one (its `poll` answers the budgets; its `collect`, the calls).
+- **Into the usage events**, not a table of its own. Each call is a usage event of no job: `job_id` empty, `session`
+  `collector:<instance>`, `source` `collector`, its `harness` the one the call names, else `collector`, priced by the user's
+  price book. `collectedEvents` checks each field (a plugin's call is not trusted to be well typed), and `usageEvent` drops a
+  name that is no identifier, so no text gets in. An event read again (the same session and id) is kept once. So the usage
+  stats, the usage pull, the usage metrics, the OTLP export and the sinks read it with no change; a stats row counts it in
+  `calls`, not in `jobs`. A job dimension (user, project, repository) has no value for it, so a filter on one leaves it out.
+- **The settings** are the usage pull settings' `collectors`: `on` (the instance names collected; none by default),
+  `intervalSeconds` (10 to 86 400, default 300) and `lookbackDays` (1 to 3650, default 30, how far back a first collect
+  reads). The usage event settings hold too: a harness turned off keeps none, and none older than the retention is kept.
+  Settings → Usage pull → Usage collectors. No `.env`.
+- **The runner** (`src/engine/usage-collectors.ts`), one per user, on the host that holds its lease (`usage-collectors`).
+  Each look, for each collector on and due, it calls `collect` (at most 60 s), keeps the events and records
+  `usage_collector.collected` (`collector`, `calls`, `kept`, `watermark`, `more`) in one transaction, when the collect
+  answered a call or a new watermark. The watermark is read back from those events when a host takes the lease, so a restart
+  or another host goes on after it, with no migration. A collect that throws, takes too long or answers no
+  `{ calls, watermark }` keeps the watermark, and is `usage_collector.failed` once, at the first failure after one that went
+  through.
+- **Reconciliation stays apart.** The Claude Analytics daily usage (issue #2966) stays in its own table, which #3021's
+  reconciliation reads: its calls are the same calls the harness logs already keep, so as usage events they would count
+  twice. A collector is for usage the hopper does not see otherwise.
+- A collector never calls a model, and reads only what the user granted, with the sign-in its plugin already has.
+
+Verification: `test/integration/usage-collectors.test.ts` (the real daemon and database, a fixture collector loaded from the
+plugin dir: listed; on; its calls in the usage pull, the usage stats and the usage metrics, a call older than the lookback
+or with no identifier left out; not again before the interval; the next collect from the watermark, also by a new runner
+after a restart; a failure recorded once with the watermark kept; off, not collected), `test/domain/usage-collectors.test.ts`,
+`test/domain/usage-pull-settings.test.ts`, `test/ui/usage-collectors-model.test.ts`.

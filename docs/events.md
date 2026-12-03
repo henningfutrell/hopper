@@ -9475,6 +9475,11 @@ Version 1 (`docs/schemas/usage_pull.settings_changed.v1.json`). An admin changed
       ],
       "intervalSeconds": 60,
       "batchSize": 1000
+    },
+    "collectors": {
+      "on": [],
+      "intervalSeconds": 300,
+      "lookbackDays": 30
     }
   },
   "to": {
@@ -9500,6 +9505,11 @@ Version 1 (`docs/schemas/usage_pull.settings_changed.v1.json`). An admin changed
       ],
       "intervalSeconds": 60,
       "batchSize": 1000
+    },
+    "collectors": {
+      "on": [],
+      "intervalSeconds": 300,
+      "lookbackDays": 30
     }
   },
   "by": "Pat"
@@ -9661,6 +9671,44 @@ Version 1 (`docs/schemas/usage_otlp.failed.v1.json`). A request of the usage OTL
   "signal": "metrics",
   "error": "HTTP 503",
   "status": 503
+}
+```
+
+## `usage_collector.collected`
+
+Version 1 (`docs/schemas/usage_collector.collected.v1.json`). A usage collector collected (issue #3076 part 6): the usage source instance `collector` answered `calls` model calls after its watermark, of which `kept` were new usage events (of no job, source `collector`); `watermark`, its new watermark, where its next collect starts; `more`, it has more now and collects again soon. Recorded when it answered a call or a new watermark. Never the calls themselves.
+
+| field | type | required |
+|---|---|---|
+| `collector` | string | yes |
+| `calls` | integer | yes |
+| `kept` | integer | yes |
+| `watermark` | string | yes |
+| `more` | boolean | yes |
+
+```json
+{
+  "collector": "billing-export",
+  "calls": 120,
+  "kept": 118,
+  "watermark": "2026-12-03T10:00:00Z",
+  "more": false
+}
+```
+
+## `usage_collector.failed`
+
+Version 1 (`docs/schemas/usage_collector.failed.v1.json`). A collect of a usage collector failed (issue #3076 part 6): it threw, did not answer within the time, or its answer was not `{ calls, watermark }`. Recorded once, at the first failure after a collect that went through. It keeps its watermark and collects again at its next interval.
+
+| field | type | required |
+|---|---|---|
+| `collector` | string | yes |
+| `error` | string | yes |
+
+```json
+{
+  "collector": "billing-export",
+  "error": "HTTP 503"
 }
 ```
 
