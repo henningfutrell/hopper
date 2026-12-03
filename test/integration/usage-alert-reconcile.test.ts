@@ -1,8 +1,9 @@
 // Usage alerts (issue #3023, part 14): the reconciliation rule over the real database. The pass compares the token ledger's
 // cost of each usage-based account and UTC day with the Analytics API's daily report, raises one alert for a day the ledger
 // is over the report by more than the rule's share, not one per pass, clears it when the numbers agree again, and runs at
-// most once in its interval. The alert and its event hold a short hash of the account, never its email.
+// most once in its interval (checked on a fake store, apart from the daemon's own engine tick). The alert and its event hold a short hash of the account, never its email.
 import { afterEach, describe, expect, it } from 'vitest';
+import type { UserStore } from '../../src/domain/ports.ts';
 import type { DailyUsage } from '../../src/domain/usage.ts';
 import { accountLabel } from '../../src/domain/usage-alert-reconcile.ts';
 import { RECONCILE_EVERY_MS, alertReconcile } from '../../src/engine/usage-alert-reconcile.ts';
@@ -35,8 +36,7 @@ describe('the reconciliation alerts (issue #3023, part 14)', () => {
     // 1,000,000 input tokens of claude-opus-5-5: $4.00 on the ledger; the report says $2.00.
     store.tokenLedger.put(job.id, 's1', { models: [{ model: 'claude-opus-5-5', turns: 1, input: 1_000_000, output: 0, cacheRead: 0, cacheWrite: 0 }], first: at, last: at }, { readAt: at, account: 'ent@example.com' });
     store.dailyUsage.keep([report(200)], '2026-09-01');
-    let now = NOW;
-    const c = { store, clock: { now: () => new Date(now) } };
+    const c = { store, clock: { now: () => new Date(NOW) } };
 
     alertReconcile(c, 0);
     alertReconcile(c, 0);
@@ -52,21 +52,23 @@ describe('the reconciliation alerts (issue #3023, part 14)', () => {
     alertReconcile(c, 0);
     expect((await a.events('types=usage_alert.cleared'))[0]!.data).toMatchObject({ rule: 'reconcile', why: 'under' });
     expect(store.usageAlerts.open()).toEqual([]);
+  });
 
-    // In its interval the pass runs once: the report differs again, and the pass waits for the interval to end.
-    store.dailyUsage.keep([report(200)], '2026-09-01');
-    now += 1000;
+  it('runs at most once in its interval, and again when the clock went back', () => {
+    // A store that counts the reads of the rules, the pass's first read: the daemon's own engine never sees it.
+    let reads = 0, now = NOW;
+    const store = { settings: { getUsageAlerts: () => { reads += 1; return { rules: [] }; } }, usageAlerts: { open: () => [] }, tx: <T>(f: () => T): T => f() };
+    const c = { store: store as unknown as UserStore, clock: { now: () => new Date(now) } };
     alertReconcile(c);
-    now += 60_000;
+    now += RECONCILE_EVERY_MS - 1;
     alertReconcile(c);
-    expect(store.usageAlerts.open()).toHaveLength(1);
-    store.dailyUsage.keep([report(400)], '2026-09-01');
-    now += 60_000;
+    expect(reads).toBe(1);
+    now += 1;
     alertReconcile(c);
-    expect(store.usageAlerts.open()).toHaveLength(1);
-    now += RECONCILE_EVERY_MS;
+    expect(reads).toBe(2);
+    now -= 60_000;
     alertReconcile(c);
-    expect(store.usageAlerts.open()).toEqual([]);
+    expect(reads).toBe(3);
   });
 
   it('clears an open alert when its rule is taken away', async () => {

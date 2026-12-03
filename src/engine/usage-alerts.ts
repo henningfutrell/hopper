@@ -12,7 +12,8 @@
 // budget rules also look at the month budgets; the ledger is read from the month's start only while a month cap is on or a
 // month alert of the job's subjects is open. Part 11: a runaway rule whose action is `hold` holds the waiting jobs of the
 // runaway job's repository while its alert is open, unacknowledged and not snoozed (`alertHeldOf`, a Decision's input).
-// Part 13: an alert raised in quiet hours is sent when they end (`alertQuietEnded`, with the spike pass).
+// Part 13: an alert raised in quiet hours is sent when they end (`alertQuietEnded`, with the spike pass). Part 14: the
+// reconciliation pass is `usage-alert-reconcile.ts`, which raises and clears through `raise` and `clear` here.
 import { randomUUID } from 'node:crypto';
 import { daySpendOf, monthBudgetOn, monthSpendOf, spendOf, tokenBudgetOf } from '../domain/token-budget.ts';
 import { sumTokenUse } from '../domain/token-usage.ts';
@@ -44,12 +45,12 @@ const raisedData = (a: UsageAlert) => ({
   threshold: a.threshold, used: a.used, cap: a.cap, unit: a.unit, ...(a.repo ? { repo: a.repo } : {}), text: a.text,
 });
 
-function clear(store: UserStore, a: UsageAlert, at: string, why: UsageAlertClearWhy): void {
+export function clear(store: UserStore, a: UsageAlert, at: string, why: UsageAlertClearWhy): void {
   if (!store.usageAlerts.clear(a.id, at, why)) return;
   store.events.append({ type: 'usage_alert.cleared', ...(a.jobId ? { jobId: a.jobId } : {}), data: { alertId: a.id, rule: a.rule, subject: a.subject, why } });
 }
 
-function raise(store: UserStore, facts: UsageAlertFacts, at: string): UsageAlert | undefined {
+export function raise(store: UserStore, facts: UsageAlertFacts, at: string): UsageAlert | undefined {
   const a = store.usageAlerts.raise(facts, randomUUID(), at);
   if (!a) return undefined;
   store.events.append({ type: 'usage_alert.raised', ...(a.jobId && a.subject.startsWith('job:') ? { jobId: a.jobId } : {}), data: raisedData(a) });
