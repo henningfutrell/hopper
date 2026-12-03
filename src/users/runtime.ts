@@ -32,7 +32,7 @@ import { analyticsContext, userAnalyticsKey, type AnalyticsKey } from './analyti
 import { createReviewServices } from '../review/index.ts';
 import { createMinorDecisions, type MinorDecisions, type TypesafeKey } from '../minor-decisions/index.ts';
 import { userTypesafeKey } from './typesafe-key.ts';
-import { openTldrs, type Tldrs } from '../tldr/haiku.ts'; import { createClaudeReviewWriter, createModelReviews, MODEL_REVIEWS_EVERY_MS, type ModelReviews } from '../completion-reviews/model.ts'; import { createItemReconciler } from '../work-items/reconcile.ts';
+import { openTldrs, type Tldrs } from '../tldr/haiku.ts'; import { createClaudeReviewWriter, createModelReviews, MODEL_REVIEWS_EVERY_MS, type ModelReviews } from '../completion-reviews/model.ts'; import { createWatcherRuns, WATCHER_RUNS_EVERY_MS, type WatcherRuns } from '../room-watcher/runs.ts'; import { createItemReconciler } from '../work-items/reconcile.ts';
 import { openUserSystemSecrets } from './system-secrets.ts';
 import { withSystemScope } from '../vault/system-view.ts'; import { withLiveEgress } from '../vault/live-egress.ts';
 import type { SystemSecrets } from '../vault/system.ts';
@@ -153,7 +153,7 @@ export interface UserRuntime {
   /** The TypeSafe API key Jev asks with (issue #657): kept in the vault's system scope, set on the Jev page. */
   typesafeKey: TypesafeKey; analyticsKey: AnalyticsKey; // the Claude Analytics API key (issue #2966): its view, set and remove; never the key
   /** The TL;DR of every long card (issue #569): its sweep. */
-  tldrs: Tldrs; modelReviews: ModelReviews; // the model review of each completion review (issue #2846 part 3): its sweep
+  tldrs: Tldrs; modelReviews: ModelReviews; watcherRuns: WatcherRuns | undefined; // the model review of each completion review (issue #2846 part 3): its sweep; the waiting room watcher's runs (issue #3026 part 2), undefined when a seam turned them off
   dispatcher: WebhookDispatcher; executors: ExecutorRegistry; outbound: Outbound; // the user's outbound sends (issue #1014)
   directJobs: DirectJobs; // issue #901: jobs a person submits straight to the hopper, with no GitHub issue
   /** The user's connected GitHub account (issue #214). */
@@ -345,7 +345,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
   });
   let { running, fixed } = splitSources(host.jobSources());
   const directJobs = createDirectJobs({ store, host: () => engine.sourceHost, url: (id) => uiUrl(`direct-jobs/${id}`), artifactUrl: (id) => artifactUrl(linkBase(), id), now: () => clock.now().toISOString(), pullRequests: createDirectPullRequests({ accounts: connectedAccounts, clock, ...pullRequestSettings(store) }) }); // its pull request followed with the user's own GitHub connection (issue #1068)
-  const jobSources = () => [...running.map((r) => r.source), directJobs.source, ...(seams.sources ?? [])];
+  const jobSources = () => [...running.map((r) => r.source), directJobs.source, ...(seams.sources ?? [])]; const watcherSeam = seams.watcherRuns, watcherRuns = watcherSeam === false ? undefined : createWatcherRuns({ store, engine: () => engine, directJobs: () => directJobs, clock, logger, everyMs: watcherSeam?.everyMs ?? WATCHER_RUNS_EVERY_MS, lease: lease('room-watcher'), ...(watcherSeam?.lead ? { lead: watcherSeam.lead } : {}), ...(watcherSeam?.minGapMs !== undefined ? { minGapMs: watcherSeam.minGapMs } : {}) }); // issue #3026 part 2
   // A job's source as the sync loop has it now: a removed one still answers for its own jobs (issue #356).
   const sourceOf = (job: Job) => sync.source(job.source?.source ?? '');
   // The vault's view carries the system scope too (issue #658): the user's and the whole hopper's own secrets, and their audit trail.
@@ -411,7 +411,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
   const search = createUserSearch({ scope: { instance: o.search?.instanceId ?? 'local', user: user.id }, store, index: o.search?.index, access: o.search?.access, clock, logger, url: (type, ref, job) => { const route = searchHitRoute(type, ref, job); return route === undefined ? ref : uiUrl(route); }, intake: (key) => intakeOutcomeOf(sync.statuses(), key) }); searchChanged = (keys) => search.changed(keys); let started = false, stopped: Promise<void> | undefined, recovering: Promise<void> = Promise.resolve();
   return {
     search, jobStream, artifacts, githubProxy: proxy.githubProxy, windowsSteps, podmanHost: (name) => { const h = readPodmanHosts(store.config).find((x) => x.name === name); return h && createPodmanHostRuntime(h, { auth: sshAuth, sshDir: join(dataDir, 'ssh') }); }, podmanHostSocket: (name) => { const h = readPodmanHosts(store.config).find((x) => x.name === name); return h && podmanHostSocket(h, { auth: sshAuth, sshDir: join(dataDir, 'ssh') }); }, needSteps, bastions, stepSchedules, directJobs, sandboxRequests, heavyGate: createHeavyGate({ clock, idGen: randomUUID, machines: () => host.machines().list(), machineOf: (job) => store.lanes.list().find((l) => l.id === job.laneId)?.machineId, peaks: (job) => (job.source?.repo ? store.reads.memoryPeaks(job.source.repo, new Date(clock.now().getTime() - HEAVY_HISTORY_DAYS * 86_400_000).toISOString(), HEAVY_HISTORY_JOBS) : Promise.resolve([])) }), // issue #2622 parts 3, 4
-    user, store, engine, sources: sync, registry: withFixedStatuses(sync, () => fixed, (name) => host.duplicateJobSources().get(name)), plugins, host, questions, reviews, logins, signIns, failures, minorDecisions, typesafeKey, analyticsKey, tldrs, modelReviews, dispatcher, executors, outbound, terminal: createJobTerminal({ store, executors, clock }), machineTerminal: createMachineTerminal({ store, executors, clock, machines: () => host.machines().list() }),
+    user, store, engine, sources: sync, registry: withFixedStatuses(sync, () => fixed, (name) => host.duplicateJobSources().get(name)), plugins, host, questions, reviews, logins, signIns, failures, minorDecisions, typesafeKey, analyticsKey, tldrs, modelReviews, watcherRuns, dispatcher, executors, outbound, terminal: createJobTerminal({ store, executors, clock }), machineTerminal: createMachineTerminal({ store, executors, clock, machines: () => host.machines().list() }),
     levelNames: () => levels().map((l) => l.name), connectedAccounts, gitlabAccount,
     ...history.recorders, windowsLink: history.windowsLink,
     webhooksEditor: createWebhooksEditor({ store, secrets: webhookSecrets, logger }),
@@ -423,7 +423,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
       search.start(); await engine.start(); // search first: every job event from here on marks its job for the index
       await failures.backfill.once(); // the done-check backfill (issue #637), before the sync and the assessor judge the same failures
       sync.start();
-      history.start(); minorDecisions.start(); tldrs.start(); modelReviews.start(); failures.start(); recovering = proxy.githubProxy.promotions.recover().catch((e: unknown) => { logger.warn(`hopper: Promote to GitHub: the sends a stop left could not be looked for: ${(e as Error).message}`); }); // the promotions' sends a stop left (issue #1591): each linked to what GitHub made, or gone
+      history.start(); minorDecisions.start(); tldrs.start(); modelReviews.start(); watcherRuns?.start(); failures.start(); recovering = proxy.githubProxy.promotions.recover().catch((e: unknown) => { logger.warn(`hopper: Promote to GitHub: the sends a stop left could not be looked for: ${(e as Error).message}`); }); // the promotions' sends a stop left (issue #1591): each linked to what GitHub made, or gone
       connectedAccounts.start(); mintReconcile.start(); // the renewer (issue #441); the sandboxes' tokens a hopper that stopped left bound, unbound at start, then every 5 minutes (issue #1371): a token that expired while the hopper was down renews at once
       sandboxHolds.start(); stepSchedules.start(); jobStream.start(); itemReconciler.start(); proxy.githubProxy.bugReports.start(); proxy.githubProxy.watches.start(); proxy.githubProxy.componentWatchers.start(); proxy.githubProxy.landingBatches.start(); proxy.githubProxy.ledgerFallbackRead.start(); proxy.githubProxy.repoChecks.start(); proxy.githubProxy.pendingApprovals.start(); proxy.githubProxy.subIssueLinks.start(); // Report a bug's kept reports (issue #694), the GitHub watches (issue #427), the component watchers (issue #1077), the landing batches (issue #1073), the ledger's fallback read (issue #1067), the repositories' checks' schedule (issue #1250), the pending approvals' (issue #2088), the kept sub-issue links (issue #1607)
 
@@ -432,7 +432,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
       stopped ??= (async () => {
         await search.stop(); jobStream.stop(); itemReconciler.stop(); await recovering; await proxy.githubProxy.bugReports.stop(); await proxy.githubProxy.watches.stop(); await proxy.githubProxy.componentWatchers.stop(); await proxy.githubProxy.landingBatches.stop(); await proxy.githubProxy.ledgerFallbackRead.stop(); await proxy.githubProxy.repoChecks.stop(); await proxy.githubProxy.pendingApprovals.stop(); await proxy.githubProxy.subIssueLinks.stop();
         await failures.stop(); signIns.stop(); await bastions.stopAll(); await mintReconcile.stop(); sandboxHolds.stop(); stepSchedules.stop();
-        minorDecisions.stop(); await tldrs.stop(); await modelReviews.stop();
+        minorDecisions.stop(); await tldrs.stop(); await modelReviews.stop(); await watcherRuns?.stop();
         await sync.stop();
         history.stop(); connectedAccounts.stop();
         await questions.stop();

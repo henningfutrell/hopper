@@ -164,7 +164,7 @@ export function createDirectJobs(o: {
         // A direct query authorizes nothing: no vault grant, no repository to open a pull request on.
         const made = submit({
           title: titleOf(input.question), brief: input.question, labels: [DIRECT_QUERY_LABEL, ...(input.labels ?? []).filter((l) => l !== DIRECT_QUERY_LABEL)], authorizations: [],
-          ...(input.executor ? { executor: input.executor } : {}), ...(input.priority !== undefined ? { priority: input.priority } : {}), query,
+          ...(input.executor ? { executor: input.executor } : {}), ...(input.priority !== undefined ? { priority: input.priority } : {}), ...(input.routingPolicy ? { routingPolicy: input.routingPolicy } : {}), query,
         }, by, id);
         store.events.append({ type: 'direct_query.accepted', ...(made.job ? { jobId: made.job.id } : {}), data: { id, requestId: input.requestId, by: by.person, via: by.via, ...(input.callback ? { callback: input.callback } : {}) } });
         return { directQuery: queryView(view(store.directJobs.get(id)!))!, ...(made.job ? { job: made.job } : {}) };

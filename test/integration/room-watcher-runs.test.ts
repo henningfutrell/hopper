@@ -1,0 +1,77 @@
+// Issue #3026 part 2: the waiting room watcher's runs through the real daemon and store; the run's job runs on the scripted
+// executor, whose op answers the acts a test names. With the watcher on, a new job in the room starts a short run, whose
+// look-only job is accepted at once, ends, and has its acts judged and kept; a later event starts the next run. A
+// wait-tagged job stays in the room. No run's job is left at work between runs. The sweep's timing is the unit test's.
+//
+// Feature: The waiting room watcher's runs
+//   Scenario: a new job starts a run that promotes it, and a later event starts the next, which leaves a wait-tagged job
+//     Given the watcher at auto-promote, with the harness "scripted"
+//     When a ready job arrives in the room
+//     Then a run starts on its job.queued event, its job labelled hopper:room-watcher is accepted by the watcher, and it ends
+//     And its promotion is applied: the ready job runs and finishes
+//     When a job tagged hopper:wait arrives
+//     Then a run starts on an event, and its promotion of the tagged job is skipped: the job stays in the room
+//     And every run's job has ended, each with a recorded end
+import { afterEach, describe, expect, it } from 'vitest';
+import type { DomainEvent, Job } from '../../src/domain/types.ts';
+import { ADMIN_ID, TERMINAL_STATUSES } from '../../src/domain/types.ts';
+import type { RoomEntry } from '../../src/domain/waiting-room.ts';
+import type { WatcherAct } from '../../src/domain/room-watcher.ts';
+import { lanes, startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
+import { waitFor } from '../support/wait.ts';
+
+let t: TestApp | undefined;
+let cleanup: (() => void) | undefined;
+afterEach(async () => {
+  await t?.stop();
+  t = undefined;
+  cleanup?.();
+});
+
+/** The scripted op of each run: echo a block that promotes every job of the room it gardens. */
+const lead = (room: readonly RoomEntry[]): string => JSON.stringify({
+  op: 'echo', message: ['```watcher-acts', ...room.map((e) => JSON.stringify({ kind: 'promote', jobId: e.jobId, reason: 'ready, and nothing at work touches it' })), '```', 'Promoted what was ready.'].join('\n'),
+});
+
+async function boot(): Promise<{ a: TestApp; token: string }> {
+  const db = tempDbPath();
+  cleanup = db.cleanup;
+  t = await startTestApp({ dbPath: db.dbPath, plugins: { machines: lanes(2) }, seams: { waitingRoom: 'wait', watcherRuns: { everyMs: 100, minGapMs: 0, lead } } });
+  return { a: t, token: await t.login() };
+}
+
+const offer = (a: TestApp, number: number, labels: string[] = ['hopper']): Promise<Job> =>
+  a.pull({ op: 'echo' }, { key: `https://github.com/octo/app/issues/${number}`, repo: 'octo/app', number, labels, body: 'work' });
+const runEvents = (a: TestApp, type: string): DomainEvent[] => a.user(ADMIN_ID).store.events.recent(100, [type as DomainEvent['type']]).reverse();
+
+describe('the waiting room watcher\'s runs (issue #3026 part 2)', () => {
+  it('starts a run on each event; each ends and its acts are judged, and a wait-tagged job stays', async () => {
+    const { a, token } = await boot();
+    expect((await a.ui('/ui/api/waiting-room/watcher/settings', { level: 'auto-promote', sweepMinutes: 60, overrides: [], sources: [], harness: 'scripted' }, { token })).status).toBe(200);
+    const ready = await offer(a, 1);
+
+    await a.waitForStatus(ready.id, 'finished');
+    const [first] = await waitFor(() => { const e = runEvents(a, 'waiting_room.watcher_run_ended'); return e.length ? e : undefined; }, { what: 'the first run\'s end' });
+    const [started] = runEvents(a, 'waiting_room.watcher_run_started');
+    expect(started!.data).toMatchObject({ trigger: 'event', event: 'job.queued', room: 1 });
+    expect(first).toMatchObject({ jobId: started!.jobId, data: { outcome: 'recorded', acts: 1, dropped: 0 } });
+    const runJob = await a.job(started!.jobId!);
+    expect(runJob.source).toMatchObject({ source: 'direct', labels: ['direct:query', 'hopper:room-watcher'] });
+    expect(runJob.priority).toBe(90);
+    expect((await a.events('types=job.accepted')).find((e) => e.jobId === runJob.id)?.data).toEqual({ by: 'watcher' });
+    const trail = (await a.api<{ acts: WatcherAct[] }>('GET', `/api/waiting-room/watcher?jobId=${ready.id}`)).body.acts;
+    expect(trail).toMatchObject([{ kind: 'promote', outcome: 'applied', trigger: 'event', level: 'auto-promote', reason: 'ready, and nothing at work touches it' }]);
+
+    const tagged = await offer(a, 2, ['hopper', 'hopper:wait']);
+    const skipped = await waitFor(async () => (await a.api<{ acts: WatcherAct[] }>('GET', `/api/waiting-room/watcher?jobId=${tagged.id}`)).body.acts[0], { what: 'the act on the tagged job' });
+    expect(skipped).toMatchObject({ kind: 'promote', outcome: 'skipped', trigger: 'event', why: 'the watcher never promotes it: waiting room: tagged hopper:wait' });
+    expect((await a.job(tagged.id)).status).toBe('held');
+
+    // No run is left at work between runs: each started run's job ended, with its end recorded.
+    await waitFor(() => (runEvents(a, 'waiting_room.watcher_run_ended').length >= runEvents(a, 'waiting_room.watcher_run_started').length ? true : undefined), { what: 'every run\'s end' });
+    const runs = runEvents(a, 'waiting_room.watcher_run_started');
+    expect(runs.length).toBeGreaterThanOrEqual(2);
+    expect(runs[1]!.data.trigger).toBe('event');
+    for (const r of runs) expect(TERMINAL_STATUSES).toContain((await a.job(r.jobId!)).status);
+  });
+});

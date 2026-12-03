@@ -59,6 +59,11 @@ export interface UserSeams {
   jobStream?: { inlineMax?: number };
   /** Replaces the TL;DR's model (issue #569; default Claude Haiku through the `claude` CLI). */
   tldrWriter?: TldrWriter;
+  /**
+   * The waiting room watcher's runs (issue #3026 part 2): `false` starts none (a test that does not test them); `everyMs`, how
+   * often the service looks (default WATCHER_RUNS_EVERY_MS); `minGapMs`, the least time between two starts; `lead`, a line before each run's brief (a test's scripted op).
+   */
+  watcherRuns?: false | { everyMs?: number; minGapMs?: number; lead?: (room: readonly import('../domain/waiting-room.ts').RoomEntry[]) => string };
   /** Replaces the model review's model (issue #2846 part 3; default the `claude` CLI). */
   modelReviewWriter?: import('../domain/model-review.ts').ModelReviewWriter;
   /** Replaces File an issue's drafter (issue #471; default the user's own `claude` CLI). */
