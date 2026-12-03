@@ -19,7 +19,7 @@ import { tokenCount } from '@/model/token-ledger';
 import { keyStatus } from '@/model/minor-decisions';
 import type { AnalyticsKeyView, DailyUsageTrend, UsageSourceReport } from '@/model/wire';
 import { useCanAdmin } from '@/store/selectors';
-import { ReconciliationTable } from '@/views/usage-reconciliation';
+import { ReconciliationTable } from '@/views/usage-reconciliation'; import { ValueTable } from '@/views/usage-value';
 
 /** A source that reads daily usage: the claude-analytics source, read or not configured yet. */
 export const readsDailyUsage = (s: UsageSourceReport): boolean => s.daily !== undefined || s.notConfigured !== undefined || s.informational === true;
@@ -55,6 +55,7 @@ export function DailyUsageView({ source }: { source: UsageSourceReport }) {
       ) : !source.notConfigured && <Empty>no daily usage read yet</Empty>}
       <DailyTrendChart />
       <ReconciliationTable />
+      <ValueTable />
       <AnalyticsKeyField />
     </div>
   );
