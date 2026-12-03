@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "alertId": {
+      "type": "string"
+    },
+    "rule": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "budget",
+        "runaway",
+        "spike",
+        "drift",
+        "prompt"
+      ]
+    },
+    "severity": {
+      "type": "string",
+      "enum": [
+        "info",
+        "warning",
+        "critical"
+      ]
+    },
+    "budget": {
+      "type": "string",
+      "enum": [
+        "jobTokens",
+        "jobCostUsd",
+        "dayTokens",
+        "dayCostUsd",
+        "repoDayTokens",
+        "repoDayCostUsd",
+        "monthTokens",
+        "monthCostUsd",
+        "repoMonthTokens",
+        "repoMonthCostUsd"
+      ]
+    },
+    "metric": {
+      "type": "string",
+      "enum": [
+        "tokens",
+        "costUsd",
+        "calls",
+        "retries"
+      ]
+    },
+    "windowMinutes": {
+      "type": "number"
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "notify",
+        "park",
+        "hold"
+      ]
+    },
+    "baselineDays": {
+      "type": "number"
+    },
+    "baseline": {
+      "type": "number"
+    },
+    "check": {
+      "type": "string",
+      "enum": [
+        "policy",
+        "unpriced",
+        "served",
+        "bloat",
+        "growth"
+      ]
+    },
+    "model": {
+      "type": "string"
+    },
+    "subject": {
+      "type": "string"
+    },
+    "period": {
+      "type": "string"
+    },
+    "threshold": {
+      "type": "number"
+    },
+    "used": {
+      "type": "number"
+    },
+    "cap": {
+      "type": "number"
+    },
+    "unit": {
+      "type": "string",
+      "enum": [
+        "tokens",
+        "USD",
+        "calls",
+        "retries",
+        "ratio"
+      ]
+    },
+    "repo": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    },
+    "raisedAt": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "alertId",
+    "rule",
+    "kind",
+    "severity",
+    "subject",
+    "period",
+    "threshold",
+    "used",
+    "cap",
+    "unit",
+    "text",
+    "raisedAt"
+  ],
+  "additionalProperties": false
+}

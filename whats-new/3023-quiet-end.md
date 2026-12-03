@@ -1,0 +1,1 @@
+- A usage alert raised in its rule's quiet hours is now sent by the Grok Bot routine when the quiet hours end, if it is still open and nobody acknowledged or snoozed it.

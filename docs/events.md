@@ -9230,6 +9230,55 @@ Version 1 (`docs/schemas/usage_alert.snoozed.v1.json`). A person snoozed a usage
 }
 ```
 
+## `usage_alert.quiet_ended`
+
+Version 1 (`docs/schemas/usage_alert.quiet_ended.v1.json`). The quiet hours of a usage alert's rule ended while the alert, raised in them (`usage_alert.raised` with `quiet`), was still open, and no person acknowledged or snoozed it (issue #3023 part 13): the alert's fields as raised, and `raisedAt`. Sent once, at the first spike pass (each minute) out of the quiet hours. Webhooks and the outbound channels (the Grok Bot routine) take it.
+
+| field | type | required |
+|---|---|---|
+| `alertId` | string | yes |
+| `rule` | string | yes |
+| `kind` | `budget` \| `runaway` \| `spike` \| `drift` \| `prompt` | yes |
+| `severity` | `info` \| `warning` \| `critical` | yes |
+| `budget` | `jobTokens` \| `jobCostUsd` \| `dayTokens` \| `dayCostUsd` \| `repoDayTokens` \| `repoDayCostUsd` \| `monthTokens` \| `monthCostUsd` \| `repoMonthTokens` \| `repoMonthCostUsd` | no |
+| `metric` | `tokens` \| `costUsd` \| `calls` \| `retries` | no |
+| `windowMinutes` | number | no |
+| `action` | `notify` \| `park` \| `hold` | no |
+| `baselineDays` | number | no |
+| `baseline` | number | no |
+| `check` | `policy` \| `unpriced` \| `served` \| `bloat` \| `growth` | no |
+| `model` | string | no |
+| `subject` | string | yes |
+| `period` | string | yes |
+| `threshold` | number | yes |
+| `used` | number | yes |
+| `cap` | number | yes |
+| `unit` | `tokens` \| `USD` \| `calls` \| `retries` \| `ratio` | yes |
+| `repo` | string | no |
+| `text` | string | yes |
+| `raisedAt` | string | yes |
+
+```json
+{
+  "alertId": "7c1d9e2a-0000-4000-8000-000000003023",
+  "rule": "runaway-calls",
+  "kind": "runaway",
+  "severity": "warning",
+  "metric": "calls",
+  "windowMinutes": 10,
+  "action": "notify",
+  "subject": "job:f3b1c2d4-0000-4000-8000-000000000001",
+  "period": "",
+  "threshold": 200,
+  "used": 250,
+  "cap": 200,
+  "unit": "calls",
+  "repo": "acme/app",
+  "text": "The job made 250 model calls in 10 minutes, at the limit of 200 or over it.",
+  "raisedAt": "2026-12-02T23:00:00.000Z"
+}
+```
+
 ## `usage_alert.rules_changed`
 
 Version 1 (`docs/schemas/usage_alert.rules_changed.v1.json`). An admin replaced the usage alert rules (issue #3023), from Settings, the API or `hopper usage alerts rules set`. Applies from the next checkpoint (a spike rule: from the next spike pass, each minute).
