@@ -17,7 +17,7 @@ const label = accountLabel('ent@example.com');
 
 describe('the reconciliation rule (issue #3023, part 14)', () => {
   it('is a default rule, on, info, ledger over the report by 10% and $1 at least, over 7 days', () => {
-    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served', 'prompt-bloat', 'prompt-growth', 'prompt-reasoning', 'prompt-size', 'prompt-new', 'prompt-tier', 'reconcile-cost']);
+    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'runaway-repeats', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served', 'prompt-bloat', 'prompt-growth', 'prompt-reasoning', 'prompt-size', 'prompt-new', 'prompt-tier', 'reconcile-cost']);
     expect(DEFAULT_USAGE_ALERTS.rules.at(-1)).toEqual({ ...RULE, id: 'reconcile-cost' });
   });
 

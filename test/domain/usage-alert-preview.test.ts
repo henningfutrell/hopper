@@ -75,6 +75,14 @@ describe('previewRunaway (issue #3023, part 5)', () => {
     expect(previewRunaway({ ...RUNAWAY, scope: { kind: 'repo', repo: 'owner/a' } }, calls, repoOf, range(60)).raised).toBe(0);
   });
 
+  it('replays the repeated tool call metric by the calls\' tool hashes (part 20)', () => {
+    const loop = (ago: number, toolHash?: string): ReplayCall => ({ ...call('j1', ago), ...(toolHash ? { toolHash } : {}) });
+    const calls = [loop(50, 'aaaaaaaaaaaaaaaa'), loop(49, 'bbbbbbbbbbbbbbbb'), loop(48, 'aaaaaaaaaaaaaaaa'), loop(47), loop(46, 'aaaaaaaaaaaaaaaa'), loop(20, 'aaaaaaaaaaaaaaaa')];
+    const p = previewRunaway({ ...RUNAWAY, metric: 'repeats' }, calls, () => undefined, range(60));
+    expect(p).toMatchObject({ raised: 1 });
+    expect(p.alerts[0]).toMatchObject({ raisedAt: iso(46), used: 3, metric: 'repeats', clearedAt: iso(20), cleared: 'under' });
+  });
+
   it('reads the calls before the range for its first windows, but steps only in the range', () => {
     const calls = [call('j1', 65), call('j1', 64), call('j1', 63), call('j1', 58)];
     expect(previewRunaway(RUNAWAY, calls, () => undefined, range(60)).alerts.map((a) => a.raisedAt)).toEqual([iso(58)]);

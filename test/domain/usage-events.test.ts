@@ -23,6 +23,27 @@ describe('usage events', () => {
     expect(use.calls).toEqual([{ id: 'req_1', model: 'claude-opus-5-5', at: '2026-12-02T09:00:00.000Z', input: 1, output: 2, cacheRead: 0, cacheWrite: 0, toolCalls: 2 }]);
   });
 
+  it('gives a call with tool uses a tool hash of their names and inputs, never their text (issue #3023 part 20)', () => {
+    const line = (request: string, content: object[]): string => JSON.stringify({ type: 'assistant', requestId: request, timestamp: '2026-12-02T09:00:00.000Z', message: { id: `m-${request}`, model: 'claude-opus-5-5', content, usage: { input_tokens: 1, output_tokens: 2 } } });
+    const bash = (id: string, command: string): object => ({ type: 'tool_use', id, name: 'Bash', input: { command } });
+    const use = sessionTokenUse([
+      line('req_1', [bash('t1', TEXT)]), line('req_1', [{ type: 'tool_use', id: 't2', name: 'Read', input: { file_path: 'a.ts' } }]),
+      line('req_2', [{ type: 'tool_use', id: 't3', name: 'Read', input: { file_path: 'a.ts' } }, bash('t4', TEXT)]),
+      line('req_3', [bash('t5', 'npm test')]), line('req_4', [{ type: 'text', text: TEXT }]),
+    ].join('\n'));
+    const hashes = use.calls.map((c) => c.toolHash);
+    expect(hashes[0]).toMatch(/^[0-9a-f]{16}$/);
+    // The same tool uses, in another order and on other lines, have the same hash; another input another; no tool use, none.
+    expect(hashes[1]).toBe(hashes[0]);
+    expect(hashes[2]).toMatch(/^[0-9a-f]{16}$/);
+    expect(hashes[2]).not.toBe(hashes[0]);
+    expect(hashes[3]).toBeUndefined();
+    expect(JSON.stringify(use)).not.toContain('hunter2');
+    const e = usageEvent({ id: 'r1', model: 'claude-opus-5-5', input: 1, output: 0, cacheRead: 0, cacheWrite: 0, toolHash: hashes[0] }, AT);
+    expect(e?.toolHash).toBe(hashes[0]);
+    expect(usageEvent({ id: 'r1', model: 'claude-opus-5-5', input: 1, output: 0, cacheRead: 0, cacheWrite: 0, toolHash: TEXT }, AT)).not.toHaveProperty('toolHash');
+  });
+
   it('keeps identifiers only: a value with text in it is dropped, and a call with no id or model is no event', () => {
     expect(ident('claude-opus-5-5[1m]')).toBe('claude-opus-5-5[1m]');
     expect(ident('req_011CV@x/y:z')).toBe('req_011CV@x/y:z');
