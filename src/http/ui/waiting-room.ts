@@ -71,5 +71,5 @@ export function registerWaitingRoomRoutes(app: FastifyInstance, o: { operator: G
     return { settings: o.tenant(req).engine.setWaitingRoom(room, by) };
   });
   registerRoomWatcherRoutes(app, { ...o, by: byOf });
-  registerSignalRoutes(app, o);
+  registerSignalRoutes(app, { ...o, by: byOf });
 }

@@ -25,6 +25,7 @@ export function systemSecretTitle(s: Pick<SystemSecretView, 'name' | 'kind'>): s
   if (s.kind === 'acting-person') return 'Acting person key: signs who acts on a machine';
   if (s.kind === 'idp-refresh') return `Sign-in realm ${s.name.split('.')[1] ?? ''}: a person's refresh token, for who acts on a machine`;
   if (s.kind === 'opkssh') return `Sign-in realm ${s.name.split('.')[1] ?? ''}: a person's PK token and key, for OpenPubkey ssh`;
+  if (s.kind === 'signal-webhook') return `Signed webhook ${s.name.split('.')[1] ?? ''}: signing secret`;
   const [, realm, setting] = s.name.split('.');
   return `Sign-in realm ${realm ?? ''}: ${setting === 'bindPassword' ? 'bind password' : 'client secret'}`;
 }
@@ -43,6 +44,7 @@ export function systemSecretWhere(s: Pick<SystemSecretView, 'kind'>): string {
   if (s.kind === 'acting-person') return 'Made by the hopper on the first call to a client target';
   if (s.kind === 'idp-refresh') return 'Kept by the hopper at each sign-in, renewed by the identity provider';
   if (s.kind === 'opkssh') return 'Kept by the hopper at each sign-in';
+  if (s.kind === 'signal-webhook') return 'Made by the hopper for a signed webhook source (POST /ui/api/signal-webhooks)';
   return 'Settings → Sign-in';
 }
 
