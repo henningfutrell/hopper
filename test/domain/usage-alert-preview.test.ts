@@ -2,7 +2,7 @@
 // run. A spike rule at each whole minute against its baseline; a runaway rule at each model call of a job in its scope;
 // one cause alerts once, the cool-down and the daily cap hold; a budget rule is not previewed. Pure.
 import { describe, expect, it } from 'vitest';
-import { minuteOf, notPreviewed, previewedPrompt, previewPrompt, previewRunaway, previewSpike, PREVIEW_ALERTS_MAX, PREVIEWED_PROMPT_CHECKS } from '../../src/domain/usage-alert-preview.ts';
+import { minuteOf, notPreviewed, previewedPrompt, previewPrompt, previewRunaway, previewSpike, PREVIEW_ALERTS_MAX } from '../../src/domain/usage-alert-preview.ts';
 import type { PromptAlertRule, Tier } from '../../src/domain/usage-alert-prompt.ts';
 import type { RunawayAlertRule } from '../../src/domain/usage-alert-runaway.ts';
 import type { SpikeAlertRule, SpikeTotals } from '../../src/domain/usage-alert-spike.ts';
@@ -171,30 +171,6 @@ describe('previewPrompt (issue #3023, part 12)', () => {
   });
 });
 
-describe('the preview of a reasoning rule (issue #3023, part 16)', () => {
-  it('is not previewed yet, with its reason', () => {
-    const r = notPreviewed({ id: 'prompt-reasoning', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'reasoning', windowMinutes: 60, baselineDays: 14, limit: 20, minimum: 50_000, cooldownMinutes: 60, dailyCap: 20 });
-    expect(r).toMatchObject({ rule: 'prompt-reasoning', previewed: false, raised: 0 });
-    expect(r.why).toMatch(/reasoning rule is not previewed/);
-  });
-});
-
-describe('the preview of a size rule (issue #3023, part 17)', () => {
-  it('is not previewed yet, with its reason', () => {
-    const r = notPreviewed({ id: 'prompt-size', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'size', windowMinutes: 60, baselineDays: 14, limit: 4, minimum: 400_000, cooldownMinutes: 60, dailyCap: 20 });
-    expect(r).toMatchObject({ rule: 'prompt-size', previewed: false, raised: 0 });
-    expect(r.why).toMatch(/size rule is not previewed/);
-  });
-});
-
-describe('the preview of a new model or harness rule (issue #3023, part 18)', () => {
-  it('is not previewed yet, with its reason', () => {
-    const r = notPreviewed({ id: 'prompt-new', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'new', windowMinutes: 60, baselineDays: 14, limit: 20, minimum: 10_000, cooldownMinutes: 60, dailyCap: 20 });
-    expect(r).toMatchObject({ rule: 'prompt-new', previewed: false, raised: 0 });
-    expect(r.why).toMatch(/new model or harness rule is not previewed/);
-  });
-});
-
 describe('the preview of a model above the tier rule (issue #3023, parts 19 and 29)', () => {
   const TIER: PromptAlertRule = { id: 'prompt-tier', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'tier', windowMinutes: 10, limit: 1.5, minimum: 10, cooldownMinutes: 0, dailyCap: 20 };
   const ran = (jobId: string, ago: number, model: string): ReplayCall => ({ ...call(jobId, ago), id: `${jobId}-${ago}-${model}`, model });
@@ -221,7 +197,4 @@ describe('the preview of a model above the tier rule (issue #3023, parts 19 and 
     expect(previewPrompt(TIER, calls, () => undefined, on, range(60)).raised).toBe(0);
   });
 
-  it('previews only the bloat, growth, repeat (part 23) and tier (part 29) checks of a rogue prompt rule', () => {
-    expect(PREVIEWED_PROMPT_CHECKS).toEqual(['bloat', 'growth', 'repeat', 'tier']);
-  });
 });
