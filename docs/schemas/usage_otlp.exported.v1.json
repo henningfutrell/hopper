@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "signal": {
+      "type": "string",
+      "const": "logs"
+    },
+    "events": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "watermark": {
+      "type": "string"
+    },
+    "more": {
+      "type": "boolean"
+    },
+    "status": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "signal",
+    "events",
+    "watermark",
+    "more"
+  ],
+  "additionalProperties": false
+}

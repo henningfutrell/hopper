@@ -80,6 +80,45 @@
             "range"
           ],
           "additionalProperties": false
+        },
+        "otlp": {
+          "type": "object",
+          "properties": {
+            "on": {
+              "type": "boolean"
+            },
+            "url": {
+              "type": "string"
+            },
+            "signals": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "metrics",
+                  "logs"
+                ]
+              }
+            },
+            "intervalSeconds": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "batchSize": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "on",
+            "url",
+            "signals",
+            "intervalSeconds",
+            "batchSize"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -170,6 +209,45 @@
             "loopback",
             "lan",
             "range"
+          ],
+          "additionalProperties": false
+        },
+        "otlp": {
+          "type": "object",
+          "properties": {
+            "on": {
+              "type": "boolean"
+            },
+            "url": {
+              "type": "string"
+            },
+            "signals": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "metrics",
+                  "logs"
+                ]
+              }
+            },
+            "intervalSeconds": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "batchSize": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "on",
+            "url",
+            "signals",
+            "intervalSeconds",
+            "batchSize"
           ],
           "additionalProperties": false
         }

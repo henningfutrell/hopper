@@ -38998,3 +38998,40 @@ Verification: `test/integration/usage-metrics-token.test.ts` (the real daemon: m
 scrape with the token equal to one with a session; refused on every other route and on a write; replaced, kept across a
 restart, revoked; an admin's act only; loopback needs a token only with `metrics.tokenOnLoopback`),
 `test/domain/usage-metrics-token.test.ts`.
+
+### Usage pull, part 5: the usage OTLP export (issue #3076, 2026-12-03)
+
+A scraper reads the usage metrics (part 2); a collector of OpenTelemetry takes a push. The usage OTLP export sends the same
+numbers to it, and the usage events as well.
+
+- **The setting** is the usage pull settings' `otlp` (`src/domain/usage-pull-settings.ts`): `on` (default off), `url` (the
+  OTLP base URL: http or https, a host, no user, password, query or fragment, as the telemetry setting's endpoint is
+  checked), `signals` (`metrics`, `logs`; default both), `intervalSeconds` (10 to 86 400, default 60) and `batchSize`
+  (1 to 10 000, default 1000). An admin changes it with the other usage pull settings (`POST /ui/api/usage-pull-settings`,
+  `usage_pull.settings_changed`, whose schema takes `otlp` as optional, so a change kept before this part still reads); on
+  with no URL or no signal, or a bad URL, is 400. Settings → Usage pull → Usage OTLP export. No `.env`.
+- **The export** (`src/engine/usage-otlp.ts`), one per user, on the host that holds its lease (`usage-otlp`). Every
+  `intervalSeconds`: the usage stats of the usage metrics' range (`metrics.range`), grouped by the usage metrics' labels, go
+  to `<url>/v1/metrics` as OTLP gauges, with the names, labels and numbers of `GET /api/usage/metrics`
+  (`hopper_usage_calls`, `hopper_usage_tokens` with `kind`, …, `hopper_usage_window_seconds`); the usage events kept after
+  its watermark go to `<url>/v1/logs`, one log record each (event name `hopper.usage_event`, the time of the call, no body),
+  its attributes the columns of the usage pull, at most `batchSize` a request and 10 requests a look.
+- **Built with the OpenTelemetry SDK, not by hand** (`src/engine/usage-otlp-payload.ts`): a meter provider and a logger
+  provider of its own for each export, never the process's global ones, so the hopper's own telemetry never carries the
+  usage numbers, and the OTLP JSON serializer of `@opentelemetry/otlp-transformer`. The SDK's OTLP exporters are not used:
+  they read the launch's `OTEL_EXPORTER_OTLP_*` variables, so the headers and client certificates for the hopper's own
+  collector would go to a URL an admin typed. The request is the hopper's own `fetch`, through the user's outbound sends
+  (`sender` `usage-otlp`: rate limit, circuit, send log, issue #1014), with no credential and no redirect. OTLP over HTTP and
+  JSON, which every OTLP/HTTP receiver takes; the hopper's own usage receiver takes the same encoding.
+- **The watermark** of the logs is the `seq` of the last event a request sent that went through: `usage_otlp.exported`
+  (`events`, `watermark`, `more`), read back when a host takes the lease. So a restart or another host goes on after it, and
+  no table or migration is added. A request that fails keeps the watermark: the next interval sends the same events again
+  (at least once). A metrics export records no event (it would be one a minute); its send log row has it.
+- **A failure** (no 2xx, no answer, held by the outbound guard) is `usage_otlp.failed` once, at the first failure of the
+  signal after a request that went through, and a log line; the next interval tries again.
+- Counts and identifiers only, as the usage pull: never the text of a prompt or an answer.
+
+Verification: `test/integration/usage-otlp.test.ts` (the real daemon and a loopback collector: the setting and its refusals;
+the metrics equal to the usage metrics by model; the events in batches, as records with the pull's columns and no body; not
+again before the interval; the watermark read back by a new export; a failure recorded once, then the events sent again),
+`test/domain/usage-pull-settings.test.ts`, `test/ui/usage-otlp-model.test.ts`.

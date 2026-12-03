@@ -427,6 +427,8 @@
         "usage_sink.changed",
         "usage_sink.sent",
         "usage_sink.failed",
+        "usage_otlp.exported",
+        "usage_otlp.failed",
         "repo_memory.learned",
         "repo_memory.flagged",
         "repo_memory.changed",

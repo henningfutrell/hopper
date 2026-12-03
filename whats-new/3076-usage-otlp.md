@@ -1,0 +1,1 @@
+- An admin can now send your usage numbers and each model call's usage record to an OpenTelemetry collector on a schedule, from Settings → Usage pull.

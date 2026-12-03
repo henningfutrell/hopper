@@ -9434,7 +9434,7 @@ Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed
 
 ## `usage_pull.settings_changed`
 
-Version 1 (`docs/schemas/usage_pull.settings_changed.v1.json`). An admin changed the usage pull settings (issue #3076 part 2), from Settings → Usage pull or the API: the default range, grain or format of the usage stats and the usage pull, the page size or its cap, the most buckets, the follow interval, or the usage metrics (on loopback, across the LAN, their range). Applies from the next read.
+Version 1 (`docs/schemas/usage_pull.settings_changed.v1.json`). An admin changed the usage pull settings (issue #3076 part 2), from Settings → Usage pull or the API: the default range, grain or format of the usage stats and the usage pull, the page size or its cap, the most buckets, the follow interval, the usage metrics (on loopback, across the LAN, their range), or the usage OTLP export (part 5: on, its URL, signals, interval and batch size). Applies from the next read.
 
 | field | type | required |
 |---|---|---|
@@ -9457,6 +9457,16 @@ Version 1 (`docs/schemas/usage_pull.settings_changed.v1.json`). An admin changed
       "lan": false,
       "range": "day",
       "tokenOnLoopback": false
+    },
+    "otlp": {
+      "on": false,
+      "url": "",
+      "signals": [
+        "metrics",
+        "logs"
+      ],
+      "intervalSeconds": 60,
+      "batchSize": 1000
     }
   },
   "to": {
@@ -9472,6 +9482,16 @@ Version 1 (`docs/schemas/usage_pull.settings_changed.v1.json`). An admin changed
       "lan": true,
       "range": "day",
       "tokenOnLoopback": false
+    },
+    "otlp": {
+      "on": false,
+      "url": "",
+      "signals": [
+        "metrics",
+        "logs"
+      ],
+      "intervalSeconds": 60,
+      "batchSize": 1000
     }
   },
   "by": "Pat"
@@ -9593,6 +9613,46 @@ Version 1 (`docs/schemas/usage_sink.failed.v1.json`). A usage sink's send failed
   "status": 503,
   "attempts": 4,
   "error": "HTTP 503"
+}
+```
+
+## `usage_otlp.exported`
+
+Version 1 (`docs/schemas/usage_otlp.exported.v1.json`). The usage OTLP export sent usage events to its OTLP URL as log records (issue #3076 part 5), and the collector answered 2xx: `events`, how many; `watermark`, the last event sent, where the next request starts; `more`, the request was full and the rest goes next. A metrics export records no event: the send log has it. Never the events themselves.
+
+| field | type | required |
+|---|---|---|
+| `signal` | string | yes |
+| `events` | integer | yes |
+| `watermark` | string | yes |
+| `more` | boolean | yes |
+| `status` | integer | no |
+
+```json
+{
+  "signal": "logs",
+  "events": 1000,
+  "watermark": "91873",
+  "more": true,
+  "status": 200
+}
+```
+
+## `usage_otlp.failed`
+
+Version 1 (`docs/schemas/usage_otlp.failed.v1.json`). A request of the usage OTLP export failed (issue #3076 part 5): the collector did not answer 2xx, did not answer, or the outbound guard held it. Recorded once, at the first failure of the signal after a request that went through. The export tries again at its next interval; the logs keep their watermark, so the next request has these events too.
+
+| field | type | required |
+|---|---|---|
+| `signal` | `metrics` \| `logs` | yes |
+| `error` | string | yes |
+| `status` | integer | no |
+
+```json
+{
+  "signal": "metrics",
+  "error": "HTTP 503",
+  "status": 503
 }
 ```
 
