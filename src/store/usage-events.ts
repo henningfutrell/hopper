@@ -2,7 +2,7 @@
 // only — no column holds text of a prompt or an answer. An event read again (the same job, session and id) is passed over,
 // so a session read at each checkpoint, or again on another machine, keeps each call once. The cost is NUMERIC: never rounded.
 import type { UsageEvent, UsageEventRepository } from '../domain/usage-events.ts';
-import type { StoreContext } from './context.ts';
+import type { StoreContext } from './context.ts'; import { usagePull, usageStatsSums } from './usage-stats.ts';
 import type { Param, Row } from './db.ts';
 
 export const USAGE_EVENT_TABLE = `
@@ -67,6 +67,7 @@ export function createUsageEventRepository(c: StoreContext): UsageEventRepositor
         return added;
       });
     },
+    stats: (q) => usageStatsSums(c.db, q), pull: (q) => usagePull(c.db, q, eventOf),
     prune: (before) => c.db.run('DELETE FROM usage_events WHERE COALESCE(at, read_at) < ?', before).changes,
     jobIds(since) {
       if (since === undefined) return c.db.all('SELECT DISTINCT job_id FROM usage_events').map((r) => String(r.job_id));

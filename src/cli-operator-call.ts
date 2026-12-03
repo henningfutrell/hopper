@@ -15,6 +15,8 @@ export class OperatorRefusal extends Error {}
 export interface Call {
   role: UiRole; path: string; body?: (get: Getter) => Promise<unknown>; post?: (get: Getter) => Promise<{ path: string; body: unknown }>;
   pick?: (answer: unknown) => unknown; exit?: (answer: unknown) => number; as?: string; raw?: boolean;
+  /** Made again and again until stopped (issue #3076, `usage pull --follow`): `wait()` ms after each answer, then `next()`. */
+  follow?: { wait(): number; next(): Call };
 }
 /** A GET of `path`, or with `body` a POST, on the same session. */
 export type Getter = (path: string, body?: unknown) => Promise<unknown>;
@@ -28,6 +30,19 @@ export async function perform(call: Call, send: Getter, io: { out(text: string):
   const shown = call.pick ? call.pick(answer) : answer;
   io.out(call.raw && typeof shown === 'string' ? shown : `${JSON.stringify(shown, null, 2)}\n`);
   return call.exit ? call.exit(answer) : 0;
+}
+
+/**
+ * The call, and while it follows (`follow`) the next one after its wait, each by `once` — which opens a new session for
+ * it, as a CLI session lasts minutes —, until the process is stopped. The exit code of the last.
+ */
+export async function performFollowing(call: Call, once: (c: Call) => Promise<number>, sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<number> {
+  for (let c = call; ;) {
+    const code = await once(c);
+    if (!c.follow || code !== 0) return code;
+    await sleep(c.follow.wait());
+    c = c.follow.next();
+  }
 }
 
 /** A GET of `path`, or with `body` a JSON POST, to the daemon with these headers; a refusal is an OperatorRefusal. */
