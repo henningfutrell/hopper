@@ -3,7 +3,7 @@
 // spend needs `reprice`, and its event says so. Real daemon, the test executor; the ledger rows are put in place.
 import { afterEach, describe, expect, it } from 'vitest';
 import type { TokenRollupRow, TokenTotals } from '../../src/domain/token-usage.ts';
-import type { UsagePricingView } from '../../src/http/ui/usage-pricing.ts';
+import type { UsagePricingView } from '../../src/domain/price-book.ts';
 import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
 
 const apps: TestApp[] = [];
