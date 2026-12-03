@@ -20,12 +20,17 @@ export interface UserLink {
   dialledIn(): string[];
 }
 
-export function createUserLink(o: { store: UserStore; links: MachineLinks; userId: string; targets: () => AttachedMachine[] }): UserLink {
+export function createUserLink(o: {
+  store: UserStore; links: MachineLinks; userId: string; targets: () => AttachedMachine[];
+  /** An acting person token for this user on the machine with machine key `machineKey` (issue #3149); absent: none. */
+  acting?: (machineKey: string) => Promise<string | undefined>;
+}): UserLink {
   let stored = o.store.settings.getLinkKey();
   if (!stored) { stored = mintLinkKey(); o.store.settings.setLinkKey(stored); }
   const key = stored;
   const transport = (machine: string, machineKey: string): ClientTransport => ({
     machine, link: () => o.links.link(o.userId, machineKey), token: () => linkToken(key.privateKey, machineKey),
+    ...(o.acting ? { acting: () => o.acting!(machineKey) } : {}),
   });
   const client = (machine: string) => {
     const m = o.targets().find((t) => t.name === machine);

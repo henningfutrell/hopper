@@ -134,7 +134,7 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
   if (o.sshControlDir) mkdirSync(o.sshControlDir, { recursive: true, mode: 0o700 });
   /** A client target's link, looked up at each call: it may join, be renamed or dial in again while the job runs. */
   const transportOf = (machine: string): ClientTransport => ({
-    machine, link: () => o.client?.(machine)?.link(), token: () => o.client?.(machine)?.token() ?? '',
+    machine, link: () => o.client?.(machine)?.link(), token: () => o.client?.(machine)?.token() ?? '', acting: async () => o.client?.(machine)?.acting?.(),
   });
   /** The machine as this executor reaches it: this one, an ssh target or a client target. */
   const shellOn = (s: { ssh?: string; client?: string }): MachineShell => (s.client ? clientShell(transportOf(s.client)) : s.ssh

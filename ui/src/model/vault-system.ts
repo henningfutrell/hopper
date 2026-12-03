@@ -22,6 +22,7 @@ export function systemSecretTitle(s: Pick<SystemSecretView, 'name' | 'kind'>): s
   if (s.kind === 'cloud-link') return s.name === 'cloud-link.previous-key' ? 'cloud link key before a rotation: private half' : 'cloud link key: private half';
   if (s.kind === 'claude-analytics') return 'Claude Analytics API key (daily usage)';
   if (s.kind === 'solr') return 'Solr credentials (search)';
+  if (s.kind === 'acting-person') return 'Acting person key: signs who acts on a machine';
   const [, realm, setting] = s.name.split('.');
   return `Sign-in realm ${realm ?? ''}: ${setting === 'bindPassword' ? 'bind password' : 'client secret'}`;
 }
@@ -37,6 +38,7 @@ export function systemSecretWhere(s: Pick<SystemSecretView, 'kind'>): string {
   if (s.kind === 'cloud-link') return 'Settings → hopper.io';
   if (s.kind === 'claude-analytics') return 'Usage';
   if (s.kind === 'solr') return 'Settings → Search';
+  if (s.kind === 'acting-person') return 'Made by the hopper on the first call to a client target';
   return 'Settings → Sign-in';
 }
 
