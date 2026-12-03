@@ -7,6 +7,7 @@ import { PRICE_MULTIPLIERS, SHIPPED_PRICING, type Pricing } from './price-book.t
 import type { TokenCounts } from './token-usage.ts';
 import type { UsagePriceSums, UsagePullQuery, UsageStatsQuery, UsageStatsSums } from './usage-stats.ts';
 import type { ReasoningBaseline, SizeBaseline } from './usage-alert-prompt.ts';
+import type { MinuteBaseline } from './usage-alert-spike.ts';
 
 /**
  * The harnesses the built-in executor plugins run, in the order a person reads them. A custom executor plugin names its own
@@ -239,6 +240,11 @@ export interface UsageEventRepository {
    * cache reads and cache writes; 0 with no call). Issue #3023 part 17, the rogue prompt rule's size baseline.
    */
   contextBaseline(since: string, until: string, jobIds?: readonly string[]): SizeBaseline;
+  /**
+   * The minutes with use of each job at or after `since` and before `until`, of these jobs or all: how many, and the median of
+   * their tokens and of their estimated cost (0 with none). Issue #3023 part 22, the spike rule per job's usual minute.
+   */
+  minuteBaseline(since: string, until: string, jobIds?: readonly string[]): MinuteBaseline;
   /**
    * The calls at or after `since` and before `until`, of these jobs or all: how many, and which of `models` and of `harnesses`
    * they used, each in name order. Issue #3023 part 18, the rogue prompt rule's new model or harness baseline.

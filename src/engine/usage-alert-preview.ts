@@ -56,7 +56,7 @@ export function previewUsageAlerts(store: UserStore, rules: readonly UsageAlertR
     };
     return {
       from: range.from, to: range.to, truncated,
-      rules: rules.map((r) => (r.kind === 'spike' ? previewSpike(r, totalsOf(r), range) : r.kind === 'runaway' ? previewRunaway(r, calls, repoOf, range, r.metric === 'noPush' ? pushesOf : undefined)
+      rules: rules.map((r) => (r.kind === 'spike' && r.per !== 'job' ? previewSpike(r, totalsOf(r), range) : r.kind === 'runaway' ? previewRunaway(r, calls, repoOf, range, r.metric === 'noPush' ? pushesOf : undefined)
         : previewedPrompt(r) ? previewPrompt(r, calls, repoOf, (id) => promptOn.has(id), range) : notPreviewed(r))),
     };
   });

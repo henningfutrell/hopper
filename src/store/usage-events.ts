@@ -147,6 +147,17 @@ export function createUsageEventRepository(c: StoreContext): UsageEventRepositor
         FROM usage_events WHERE ${at} >= ? AND ${at} < ?${jobs}`, ...args);
       return { calls: Number(r?.calls ?? 0), median: Number(r?.median ?? 0) };
     },
+    minuteBaseline(since, until, jobIds) {
+      // The spike rule per job's usual minute (issue #3023 part 22): one statement, the medians of the sums per job and minute.
+      if (jobIds?.length === 0) return { minutes: 0, tokens: 0, costUsd: 0 };
+      const at = 'COALESCE(at, read_at)', args: Param[] = [since, until];
+      const jobs = jobIds ? ` AND job_id IN (${jobIds.map(() => '?').join(', ')})` : '';
+      if (jobIds) args.push(...jobIds);
+      const r = c.db.get(`SELECT COUNT(*) AS minutes, COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY tokens), 0) AS tokens, COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY cost), 0) AS cost
+        FROM (SELECT SUM(input + output + cache_read + cache_write) AS tokens, SUM(COALESCE(cost_usd, 0)) AS cost FROM usage_events
+        WHERE ${at} >= ? AND ${at} < ?${jobs} GROUP BY job_id, floor(extract(epoch FROM ${at}::timestamptz) / 60)) AS m`, ...args);
+      return { minutes: Number(r?.minutes ?? 0), tokens: Number(r?.tokens ?? 0), costUsd: Number(r?.cost ?? 0) };
+    },
     seenBaseline(models, harnesses, since, until, jobIds) {
       // The rogue prompt rule's new model or harness baseline (issue #3023 part 18): one statement, a count and the names it used.
       if (jobIds?.length === 0) return { calls: 0, models: [], harnesses: [] };

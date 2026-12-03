@@ -340,9 +340,13 @@
                       "costUsd"
                     ]
                   },
+                  "per": {
+                    "type": "string",
+                    "const": "job"
+                  },
                   "windowMinutes": {
                     "type": "integer",
-                    "minimum": 5,
+                    "minimum": 1,
                     "maximum": 1440
                   },
                   "baselineDays": {
@@ -1090,9 +1094,13 @@
                       "costUsd"
                     ]
                   },
+                  "per": {
+                    "type": "string",
+                    "const": "job"
+                  },
                   "windowMinutes": {
                     "type": "integer",
-                    "minimum": 5,
+                    "minimum": 1,
                     "maximum": 1440
                   },
                   "baselineDays": {
