@@ -13,6 +13,7 @@
 // Imports nothing of hopper: it is one of the client's files.
 import { createPublicKey, verify, type KeyObject } from 'node:crypto';
 import { IDP_TOKEN_FIELD, checkIdpToken, claimedIssuer, createIssuerKeys, idpName, namesActor, type IdpJwk, type TrustedIssuer } from './idp-token.ts';
+import type { LocalUserCheck } from './local-user.ts';
 
 /** The body field of a `/herdr` or `/turn` call that holds the acting person token. */
 export const ACTING_PERSON_FIELD = 'actingPerson';
@@ -47,16 +48,18 @@ export interface ActingPersonSetting {
   rules: number;
   /** How many identity providers it trusts (part 6); absent from a client older than part 6, or none. */
   issuers?: number;
+  /** How many entries map people to local users (part 8); absent from a client older than part 8, or none. */
+  localUsers?: number;
 }
 /** The most allow rules a client's setting may say; a larger count is no setting. */
 const MAX_RULES_SAID = 10_000;
 const count = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= MAX_RULES_SAID;
 /** A client's `/release` field read as its setting: a known mode and a whole count; anything else (a client older than part 4) is none. */
 export function actingPersonSettingOf(v: unknown): ActingPersonSetting | undefined {
-  const { mode, rules, issuers } = (v ?? {}) as { mode?: unknown; rules?: unknown; issuers?: unknown };
+  const { mode, rules, issuers, localUsers } = (v ?? {}) as { mode?: unknown; rules?: unknown; issuers?: unknown; localUsers?: unknown };
   if (typeof mode !== 'string' || !(ACTING_PERSON_MODES as readonly string[]).includes(mode)) return undefined;
   if (!count(rules)) return undefined;
-  return { mode: mode as ActingPersonMode, rules, ...(count(issuers) && issuers > 0 ? { issuers } : {}) };
+  return { mode: mode as ActingPersonMode, rules, ...(count(issuers) && issuers > 0 ? { issuers } : {}), ...(count(localUsers) && localUsers > 0 ? { localUsers } : {}) };
 }
 
 /** A JWK's public half, as a JWK set carries it. */
@@ -187,6 +190,8 @@ export interface ActingPersonGateOptions {
   issuers?: readonly TrustedIssuer[];
   /** Reads an issuer's keys (`readIssuerKeys`); rejects when it cannot. */
   readIssuerKeys?: (issuer: string) => Promise<IdpJwk[]>;
+  /** The local user a person acts as (part 8, local-user.ts): a refusal, or the user the log line names. */
+  localUser?: (p: ActingPerson) => LocalUserCheck;
   log: (line: string) => void;
   now?: () => number;
 }
@@ -260,9 +265,12 @@ export function createActingPersonGate(o: ActingPersonGateOptions): (path: strin
       const userOk = allowed(o.allow, asUser);
       return refuse(path, `${userOk && p.act ? p.act.sub : p.email ?? p.sub} is not allowed on this machine (HOPPER_CLIENT_ACTING_PERSON_ALLOW)`);
     }
+    const local = o.localUser?.(p) ?? { ok: true as const };
+    if (!local.ok) return refuse(path, local.why);
+    const as = local.user ? `, local user ${local.user}` : '';
     const user = `${p.sub}${p.email ? ` <${p.email}>` : ''}${p.name ? ` (${p.name})` : ''}`;
-    const who = p.act ? `${p.act.sub}${p.act.via ? ` via ${p.act.via}` : ''}${p.act.realm ? `, realm ${p.act.realm}` : ''}${idp}, for ${user}` : user;
-    once(`acted\n${path}\n${p.iss}\n${p.sub}\n${p.act?.sub ?? ''}\n${p.act?.via ?? ''}\n${p.act?.realm ?? ''}\n${idp}`, `hopper-client: acting person ${who} on ${path}, issuer ${p.iss}${p.jti ? `, token ${p.jti}` : ''}`, path === '/turn');
+    const who = p.act ? `${p.act.sub}${p.act.via ? ` via ${p.act.via}` : ''}${p.act.realm ? `, realm ${p.act.realm}` : ''}${idp}${as}, for ${user}` : `${user}${as}`;
+    once(`acted\n${path}\n${p.iss}\n${p.sub}\n${p.act?.sub ?? ''}\n${p.act?.via ?? ''}\n${p.act?.realm ?? ''}\n${idp}\n${as}`, `hopper-client: acting person ${who} on ${path}, issuer ${p.iss}${p.jti ? `, token ${p.jti}` : ''}`, path === '/turn');
     return undefined;
   };
 }

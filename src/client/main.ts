@@ -16,6 +16,8 @@
 //                                      realm:<name> (the sign-in realm that person signed in through)
 //   HOPPER_CLIENT_ACTING_PERSON_ISSUERS  comma-separated identity providers it trusts, each <issuer URL> <audience> (idp-token.ts,
 //                          issue #3149 part 6): a call that names an actor also needs one's token for that person
+//   HOPPER_CLIENT_ACTING_PERSON_MAP  comma-separated <rule>=<local user> (local-user.ts, issue #3149 part 8): the local user each
+//                          person acts as, the rule as in the allow rules; a person mapped to another user than the client runs as is refused
 //   HOPPER_CLIENT_MAX_ISOLATION_MS  cut off from the hopper this long, it stops the jobs the hopper last named there
 //                          (issue #752, isolation.ts; default 30 min, 0: never)
 //   on Windows, the client starts its herdr session's server itself, its panes in Git Bash (herdr-session.ts, issue #2802)
@@ -24,7 +26,7 @@
 // The client's install dir is this file's directory: the hopper loads its release there (release.ts,
 // issue #70), and the client exits 75 so whatever runs it (the unit, a box's entrypoint) starts the new files.
 import { readFileSync, rmSync } from 'node:fs';
-import { homedir, hostname } from 'node:os';
+import { homedir, hostname, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dialIn } from './dial.ts';
@@ -38,14 +40,19 @@ import { nodeWarning } from './node-floor.ts';
 import { startClient, type Client, type ClientOptions } from './server.ts';
 import { askHopper, HELPER_FILE, startVault } from './vault.ts';
 import { createWindowsLinkCheck } from './windows-link.ts';
-import { createActingPersonGate, modeOf, parseAllowRules, readHopperKeys, type ActingPersonMode, type AllowRule } from './acting-person.ts';
+import { createActingPersonGate, modeOf, parseAllowRules, readHopperKeys, type ActingPerson, type ActingPersonMode, type AllowRule } from './acting-person.ts';
 import { parseTrustedIssuers, readIssuerKeys, type TrustedIssuer } from './idp-token.ts';
+import { localUserCheck, parseLocalUserMap, type LocalUserEntry } from './local-user.ts';
 
 /** The machine's acting person settings (issue #3149): HOPPER_CLIENT_ACTING_PERSON and HOPPER_CLIENT_ACTING_PERSON_ALLOW. */
-export interface ActingPersonSettings { mode: ActingPersonMode; allow: AllowRule[]; issuers?: TrustedIssuer[] }
+export interface ActingPersonSettings { mode: ActingPersonMode; allow: AllowRule[]; issuers?: TrustedIssuer[]; localUsers?: LocalUserEntry[] }
 export const actingPersonSettings = (env: NodeJS.ProcessEnv): ActingPersonSettings => ({
   mode: modeOf(env.HOPPER_CLIENT_ACTING_PERSON), allow: parseAllowRules(env.HOPPER_CLIENT_ACTING_PERSON_ALLOW), issuers: parseTrustedIssuers(env.HOPPER_CLIENT_ACTING_PERSON_ISSUERS),
+  localUsers: parseLocalUserMap(env.HOPPER_CLIENT_ACTING_PERSON_MAP),
 });
+
+/** The map's check for the local user this process runs as (part 8). */
+const localUserOf = (map: LocalUserEntry[]) => { const runsAs = userInfo().username; return (p: ActingPerson) => localUserCheck(map, runsAs, p); };
 
 /** A machine's name as the hopper takes it: letters, digits, `_` and `-`. */
 export const machineName = (name: string): string => name.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^[-_]+|-+$/g, '') || 'machine';
@@ -62,15 +69,15 @@ export function startLinkedClient(o: { dir: string; actingPerson?: ActingPersonS
   const { dir, actingPerson: who, ...rest } = o;
   // The acting person (issue #3149): the machine's own setting, never the hopper's.
   const gate = who && who.mode !== 'off'
-    ? { actingPerson: createActingPersonGate({ mode: who.mode, allow: who.allow, machineKey: link.key, readKeys: readHopperKeys(link.url), issuers: who.issuers ?? [], readIssuerKeys, log: o.log ?? (() => undefined) }) } : {};
-  if (who && who.mode !== 'off') o.log?.(`hopper-client: acting person ${who.mode}${who.allow.length ? `, ${who.allow.length} allow rule(s)` : ', every person the hopper signs for'}${who.issuers?.length ? `, identity providers ${who.issuers.map((i) => i.issuer).join(' ')}` : ''}`);
+    ? { actingPerson: createActingPersonGate({ mode: who.mode, allow: who.allow, machineKey: link.key, readKeys: readHopperKeys(link.url), issuers: who.issuers ?? [], readIssuerKeys, ...(who.localUsers?.length ? { localUser: localUserOf(who.localUsers) } : {}), log: o.log ?? (() => undefined) }) } : {};
+  if (who && who.mode !== 'off') o.log?.(`hopper-client: acting person ${who.mode}${who.allow.length ? `, ${who.allow.length} allow rule(s)` : ', every person the hopper signs for'}${who.issuers?.length ? `, identity providers ${who.issuers.map((i) => i.issuer).join(' ')}` : ''}${who.localUsers?.length ? `, ${who.localUsers.length} local user entr${who.localUsers.length === 1 ? 'y' : 'ies'}, runs as ${userInfo().username}` : ''}`);
   const vault = startVault({ dir, installDir: o.installDir, ask: askHopper({ url: link.url, user: link.user, key: link.key, token: () => token }), ...(o.log ? { log: o.log } : {}) });
   vault.catch((e: unknown) => o.log?.(`hopper-client: the vault's socket could not be served: ${(e as Error).message}`));
   let open: Door | undefined;
   const door = startDoor({ url: link.url, ...(o.log ? { log: o.log } : {}) }).then((d) => { open = d; return d; });
   door.catch((e: unknown) => o.log?.(`hopper-client: the client door could not be opened: ${(e as Error).message}`));
   const client = startClient({
-    ...rest, ...gate, actingPersonSetting: { mode: who?.mode ?? 'off', rules: who?.allow.length ?? 0, ...(who?.issuers?.length ? { issuers: who.issuers.length } : {}) }, vaultHelper: join(dir, HELPER_FILE), door: () => open?.url, token: () => token, isolationFile: join(dir, ISOLATION_FILE),
+    ...rest, ...gate, actingPersonSetting: { mode: who?.mode ?? 'off', rules: who?.allow.length ?? 0, ...(who?.issuers?.length ? { issuers: who.issuers.length } : {}), ...(who?.localUsers?.length ? { localUsers: who.localUsers.length } : {}) }, vaultHelper: join(dir, HELPER_FILE), door: () => open?.url, token: () => token, isolationFile: join(dir, ISOLATION_FILE),
     dial: dialIn({ url: link.url, user: link.user, key: link.key, token: () => token }),
     windowsLink: createWindowsLinkCheck({ url: link.url }),
   });
