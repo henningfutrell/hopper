@@ -15,15 +15,18 @@
 // the window used `minimum` tokens at least (a sudden new model or harness for a scope). One alert per model or harness and
 // job. Part 19: `tier`, a model above the work class's tier — the job's model route chose the cheap model, and a model of
 // the window that does not serve it costs `limit` times the cheap model's price per input token or more, for `minimum`
-// tokens at least (an expensive model on a simple job). One alert per model and job. Pure.
+// tokens at least (an expensive model on a simple job). One alert per model and job. Part 23: `repeat`, the most calls of the
+// window that were the first to answer one prompt, by their prompt hash (`promptHashOf`, never the text), are `limit` or
+// more, and their tokens `minimum` at least (the same prompt sent again and again: a resume or nudge loop). One alert per job. Pure.
 import type { ModelRoute } from './model-routing.ts';
+import { repeatsOf } from './usage-alert-runaway.ts';
 import { serves, type UsageEvent } from './usage-events.ts';
 import type { RuleEvaluation, UsageAlertFacts, UsageAlertRuleBase } from './usage-alerts.ts';
 
-export const PROMPT_CHECKS = ['bloat', 'growth', 'reasoning', 'size', 'new', 'tier'] as const;
+export const PROMPT_CHECKS = ['bloat', 'growth', 'reasoning', 'size', 'new', 'tier', 'repeat'] as const;
 export type PromptCheck = (typeof PROMPT_CHECKS)[number];
 
-/** The most calls in a row a growth limit names: a window is read with at most that many calls. */
+/** The most calls in a row a growth limit names, and the most repeats a repeat limit names: a window is read with at most that many calls. */
 export const PROMPT_GROWTH_MAX = 500;
 
 /**
@@ -35,7 +38,8 @@ export const PROMPT_GROWTH_MAX = 500;
  * reads. `size` (part 17): `limit` is the multiple (more than 1) of the baseline's median context; `minimum` the largest
  * context's tokens. `new` (part 18): `limit` is the fewest calls in the baseline (a whole number, 2 or more); `minimum` the
  * tokens of the new model's or harness's calls in the window. `tier` (part 19): `limit` is the multiple (more than 1) of the
- * cheap model's price per input token; `minimum` the tokens of the costlier model's calls in the window.
+ * cheap model's price per input token; `minimum` the tokens of the costlier model's calls in the window. `repeat` (part 23):
+ * `limit` is the calls that answer one prompt (a whole number, 2 to 500); `minimum` their tokens.
  */
 export interface PromptAlertRule extends UsageAlertRuleBase { kind: 'prompt'; check: PromptCheck; windowMinutes: number; limit: number; minimum: number; baselineDays?: number }
 
@@ -46,7 +50,7 @@ export const PROMPT_BASELINE_DAYS_MAX = 90;
 export function promptRuleProblem(r: PromptAlertRule): string | undefined {
   if (!Number.isInteger(r.windowMinutes) || r.windowMinutes < 1 || r.windowMinutes > 1440) return `rule ${r.id}: the window is a whole number of minutes from 1 to 1440`;
   if ((r.check === 'bloat' || r.check === 'size' || r.check === 'tier') && !(r.limit > 1)) return `rule ${r.id}: a ${r.check} limit is a ratio of more than 1`;
-  if (r.check === 'growth' && (!Number.isInteger(r.limit) || r.limit < 2 || r.limit > PROMPT_GROWTH_MAX)) return `rule ${r.id}: a growth limit is a whole number of calls from 2 to ${PROMPT_GROWTH_MAX}`;
+  if ((r.check === 'growth' || r.check === 'repeat') && (!Number.isInteger(r.limit) || r.limit < 2 || r.limit > PROMPT_GROWTH_MAX)) return `rule ${r.id}: a ${r.check} limit is a whole number of calls from 2 to ${PROMPT_GROWTH_MAX}`;
   if ((r.check === 'reasoning' || r.check === 'new') && (!Number.isInteger(r.limit) || r.limit < 2)) return `rule ${r.id}: a ${r.check} limit is a whole number of baseline calls, 2 or more`;
   if (r.check === 'reasoning' || r.check === 'size' || r.check === 'new') {
     if (!Number.isInteger(r.baselineDays) || r.baselineDays! < 1 || r.baselineDays! > PROMPT_BASELINE_DAYS_MAX) return `rule ${r.id}: the baseline is a whole number of days from 1 to ${PROMPT_BASELINE_DAYS_MAX}`;
@@ -55,8 +59,8 @@ export function promptRuleProblem(r: PromptAlertRule): string | undefined {
   return undefined;
 }
 
-/** What the rule reads of a model call: its counts and when it was; for `reasoning`, its model and reasoning tokens; for `new`, its model and harness. */
-export type PromptCall = Pick<UsageEvent, 'id' | 'input' | 'output' | 'cacheRead' | 'cacheWrite' | 'at' | 'readAt' | 'reasoning'> & { model?: string; harness?: string };
+/** What the rule reads of a model call: its counts and when it was; for `reasoning`, its model and reasoning tokens; for `new`, its model and harness; for `repeat`, its prompt hash. */
+export type PromptCall = Pick<UsageEvent, 'id' | 'input' | 'output' | 'cacheRead' | 'cacheWrite' | 'at' | 'readAt' | 'reasoning' | 'promptHash'> & { model?: string; harness?: string };
 
 /** A model's calls in a reasoning rule's baseline: how many, and how many of them used reasoning tokens. */
 export interface ReasoningBaseline { calls: number; reasoningCalls: number }
@@ -130,6 +134,16 @@ function crossed(rule: PromptAlertRule, calls: readonly PromptCall[]): { used: n
     const ratio = Math.round((input / Math.max(output, 1)) * 10) / 10;
     if (input < rule.minimum || ratio < rule.limit) return undefined;
     return { used: ratio, text: `The job's prompts read ${ratio} times the tokens its answers wrote: ${tokens(input)} fresh input tokens against ${tokens(output)} output tokens in ${rule.windowMinutes} minutes.` };
+  }
+  if (rule.check === 'repeat') {
+    const most = repeatsOf(calls.map((c) => c.promptHash));
+    if (most < rule.limit) return undefined;
+    // The tokens of the calls that answer a prompt sent that often: the most of them, when two prompts were.
+    const by = new Map<string, number>();
+    for (const c of calls) if (c.promptHash) by.set(c.promptHash, (by.get(c.promptHash) ?? 0) + 1);
+    const used = Math.max(...[...by].filter(([, k]) => k === most).map(([h]) => calls.filter((c) => c.promptHash === h).reduce((sum, c) => sum + context(c) + c.output, 0)));
+    if (used < rule.minimum) return undefined;
+    return { used: most, text: `The job was sent the same prompt ${most} times in ${rule.windowMinutes} minutes, and its answers to it used ${tokens(used)} tokens.` };
   }
   const ordered = inOrder(calls), run = growthRun(ordered), last = ordered.at(-1);
   if (!last || run < rule.limit || context(last) < rule.minimum) return undefined;

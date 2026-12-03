@@ -33,11 +33,12 @@ export type UsageSource = (typeof USAGE_SOURCES)[number];
  * `output` that was reasoning. `speed`: the call's own, when its harness reports it (Claude's `usage.speed`).
  * `serviceTier`: the provider's service tier that served it (`standard`, `priority`, `batch`), where the harness reports it
  * (issue #3020 part 6). `toolHash`: the call's tool hash (issue #3023 part 20, `toolHashOf`), 16 hex characters, when it
- * used a tool and its harness's adapter read its tool uses. `costUsd`:
+ * used a tool and its harness's adapter read its tool uses. `promptHash`: the hash of the prompt the call was the first to
+ * answer (issue #3023 part 23, `promptHashOf`), 16 hex characters, when its harness's adapter read its prompts. `costUsd`:
  * the list-price equivalent by the user's price book (`callCostUsd`), unrounded; absent when the model has no price.
  */
 export interface UsageCall extends TokenCounts {
-  id: string; at?: string; model: string; provider?: string; turn?: string; reasoning?: number; speed?: string; durationMs?: number; status?: 'ok' | 'error'; retries?: number; toolCalls?: number; serviceTier?: string; toolHash?: string;
+  id: string; at?: string; model: string; provider?: string; turn?: string; reasoning?: number; speed?: string; durationMs?: number; status?: 'ok' | 'error'; retries?: number; toolCalls?: number; serviceTier?: string; toolHash?: string; promptHash?: string;
 }
 
 /** A usage event as kept: the call, its job and session, the harness and adapter that read it, and where it ran. */
@@ -160,8 +161,9 @@ export function requestedModelOf(job: { spec: { modelRoute?: { model: string }; 
 export const serves = (served: string, requested: string): boolean =>
   served === requested || served.startsWith(`${requested}-`) || served.startsWith(`${requested}[`) || (!requested.includes('-') && served.replace(/\[[^\]]*\]$/, '').split('-').includes(requested));
 
-/** A tool hash as an event keeps it (`toolHashOf`): 16 hex characters. */
-export const TOOL_HASH = /^[0-9a-f]{16}$/;
+/** A tool or prompt hash as an event keeps it (`toolHashOf`, `promptHashOf`): 16 hex characters. */
+export const CALL_HASH = /^[0-9a-f]{16}$/;
+const hash = (v: unknown): string | undefined => (typeof v === 'string' && CALL_HASH.test(v) ? v : undefined);
 
 /** A time as an event keeps it: an ISO time only. */
 export const isoTime = (v: unknown): string | undefined => (typeof v === 'string' && /^\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)$/.test(v) ? v : undefined);
@@ -196,7 +198,7 @@ export function usageEvent(call: UsageCall, at: Omit<UsageEvent, Exclude<keyof U
     ...(call.cacheWrite1h ? { cacheWrite1h: call.cacheWrite1h } : {}), ...(call.reasoning ? { reasoning: call.reasoning } : {}),
     ...(time ? { at: time } : {}), ...(turn ? { turn } : {}), ...(call.durationMs !== undefined ? { durationMs: call.durationMs } : {}),
     ...(call.status ? { status: call.status } : {}), ...(call.retries ? { retries: call.retries } : {}), ...(call.toolCalls ? { toolCalls: call.toolCalls } : {}),
-    ...(tier ? { serviceTier: tier } : {}), ...(typeof call.toolHash === 'string' && TOOL_HASH.test(call.toolHash) ? { toolHash: call.toolHash } : {}),
+    ...(tier ? { serviceTier: tier } : {}), ...(hash(call.toolHash) ? { toolHash: call.toolHash! } : {}), ...(hash(call.promptHash) ? { promptHash: call.promptHash! } : {}),
     jobId: at.jobId, session: at.session, harness: at.harness, source: at.source, readAt: at.readAt,
     ...(ident(call.provider) ?? at.provider ? { provider: ident(call.provider) ?? at.provider } : {}), ...(requested ? { requestedModel: requested } : {}),
     ...(ident(at.effort) ? { effort: at.effort } : {}), ...(speed ? { speed } : {}),
@@ -214,7 +216,7 @@ export function pricedEvent(e: UsageEvent, pricing: Pricing): UsageEvent {
 export interface UsageEventQuery { jobId?: string; jobIds?: readonly string[]; harness?: string; model?: string; since?: string; until?: string; before?: string; limit?: number }
 
 /** A model call as a replay reads it (issue #3023, the "would have fired" preview): counts only. */
-export interface ReplayCall { jobId: string; id: string; at: string; tokens: number; costUsd: number; retries: number; input: number; output: number; cacheRead: number; cacheWrite: number; toolHash?: string }
+export interface ReplayCall { jobId: string; id: string; at: string; tokens: number; costUsd: number; retries: number; input: number; output: number; cacheRead: number; cacheWrite: number; toolHash?: string; promptHash?: string }
 
 export interface UsageEventRepository {
   /**

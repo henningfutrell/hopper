@@ -56,16 +56,37 @@ export function toolHashOf(uses: Iterable<string>): string | undefined {
   return sorted.length ? createHash('sha256').update(sorted.join('\0')).digest('hex').slice(0, 16) : undefined;
 }
 
+/**
+ * A prompt's hash (issue #3023 part 23, the rogue prompt rule's repeated prompt): the first 16 hex characters of the SHA-256
+ * of its text, trimmed, so the same prompt sent again has the same hash. Only the hash is kept, never the text.
+ */
+export const promptHashOf = (text: string): string => createHash('sha256').update(text.trim()).digest('hex').slice(0, 16);
+
+/**
+ * The text of a prompt a session log line holds — a user message a person or the hopper sent, as a string or text blocks —,
+ * or undefined: a tool result, the agent's own note (`isMeta`), a compaction summary, or no text.
+ */
+function promptTextOf(o: { type?: unknown; isMeta?: unknown; isCompactSummary?: unknown; message?: { role?: unknown; content?: unknown } }): string | undefined {
+  if (o.type !== 'user' || o.isMeta === true || o.isCompactSummary === true || o.message?.role !== 'user') return undefined;
+  const content = o.message.content;
+  if (typeof content === 'string') return content.trim() ? content : undefined;
+  if (!Array.isArray(content) || content.some((b: { type?: unknown }) => b?.type !== 'text')) return undefined;
+  const text = (content as { text?: unknown }[]).map((b) => (typeof b.text === 'string' ? b.text : '')).join('\n');
+  return text.trim() ? text : undefined;
+}
+
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
 
 /**
  * The token use in an agent session's log (JSON lines). Each assistant message counts once — a message is written again as
  * it streams, so the last line of each message id and request id wins —, a synthetic one (`<synthetic>`, the agent's own)
  * not at all. Lines that are not JSON are passed over. A shell command that runs tests and whose tool result is an error is a
- * failed test run, counted on the model that ran it.
+ * failed test run, counted on the model that ran it. The first call after a prompt (`promptTextOf`) has its prompt hash.
  */
 export function sessionTokenUse(log: string): SessionTokenUse {
-  const byMessage = new Map<string, { model: string; id: string; at?: string; counts: TokenCounts; tools: Map<string, string>; tier?: string; speed?: string }>();
+  const byMessage = new Map<string, { model: string; id: string; at?: string; counts: TokenCounts; tools: Map<string, string>; tier?: string; speed?: string; promptHash?: string }>();
+  /** The hash of the prompt no call answered yet. */
+  let prompt: string | undefined;
   /** Each test run started, by its tool use id: the model that ran it. */
   const testRuns = new Map<string, string>();
   const failed = new Set<string>();
@@ -74,6 +95,13 @@ export function sessionTokenUse(log: string): SessionTokenUse {
       try {
         const content = (JSON.parse(text) as { message?: { content?: unknown } }).message?.content;
         if (Array.isArray(content)) for (const b of content as { type?: unknown; tool_use_id?: unknown; is_error?: unknown }[]) if (b.type === 'tool_result' && b.is_error === true && typeof b.tool_use_id === 'string') failed.add(b.tool_use_id);
+      } catch { /* not JSON */ }
+      continue;
+    }
+    if (text.includes('"type":"user"') && !text.includes('"tool_result"')) {
+      try {
+        const said = promptTextOf(JSON.parse(text) as Parameters<typeof promptTextOf>[0]);
+        if (said !== undefined) prompt = promptHashOf(said);
       } catch { /* not JSON */ }
       continue;
     }
@@ -102,7 +130,10 @@ export function sessionTokenUse(log: string): SessionTokenUse {
     const tier = typeof u.service_tier === 'string' ? u.service_tier : was?.tier;
     // Its speed (issue #3021 part 5): fast mode is priced apart.
     const speed = typeof u.speed === 'string' ? u.speed : undefined;
-    byMessage.set(key, { model: m.model, id, ...(at ? { at } : {}), ...(speed ? { speed } : {}), counts, tools, ...(tier ? { tier } : {}) });
+    // A new call answers the prompt no call answered yet; a line of a call already seen keeps its own.
+    const promptHash = was ? was.promptHash : prompt;
+    if (!was) prompt = undefined;
+    byMessage.set(key, { model: m.model, id, ...(at ? { at } : {}), ...(speed ? { speed } : {}), counts, tools, ...(tier ? { tier } : {}), ...(promptHash ? { promptHash } : {}) });
   }
   const models = new Map<string, ModelTokenUse>();
   let first: string | undefined, last: string | undefined;
@@ -116,9 +147,9 @@ export function sessionTokenUse(log: string): SessionTokenUse {
     const was = models.get(model);
     if (was && failed.has(id)) was.failedTests = (was.failedTests ?? 0) + 1;
   }
-  const calls = [...byMessage.values()].map(({ model, id, at, speed, counts, tools, tier }) => {
+  const calls = [...byMessage.values()].map(({ model, id, at, speed, counts, tools, tier, promptHash }) => {
     const toolHash = toolHashOf(tools.values());
-    return { id, model, ...(at ? { at } : {}), ...(speed ? { speed } : {}), ...counts, ...(tools.size ? { toolCalls: tools.size } : {}), ...(tier ? { serviceTier: tier } : {}), ...(toolHash ? { toolHash } : {}) };
+    return { id, model, ...(at ? { at } : {}), ...(speed ? { speed } : {}), ...counts, ...(tools.size ? { toolCalls: tools.size } : {}), ...(tier ? { serviceTier: tier } : {}), ...(toolHash ? { toolHash } : {}), ...(promptHash ? { promptHash } : {}) };
   });
   return { models: [...models.values()].sort((a, b) => a.model.localeCompare(b.model)), ...(first ? { first } : {}), ...(last ? { last } : {}), calls };
 }

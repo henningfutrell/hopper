@@ -82,7 +82,8 @@
         "reasoning",
         "size",
         "new",
-        "tier"
+        "tier",
+        "repeat"
       ]
     },
     "model": {

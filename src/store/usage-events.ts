@@ -30,14 +30,20 @@ export const USAGE_EVENT_PRUNE_AFTER = 'ALTER TABLE usage_events ADD COLUMN prun
  */
 export const USAGE_EVENT_TOOL_HASH = 'ALTER TABLE usage_events ADD COLUMN tool_hash TEXT';
 
+/**
+ * Tenant migration 120 (issue #3023 part 23): the hash of the prompt each call was the first to answer, 16 hex characters,
+ * never its text. A column only: the build before writes its columns by name, and never reads it.
+ */
+export const USAGE_EVENT_PROMPT_HASH = 'ALTER TABLE usage_events ADD COLUMN prompt_hash TEXT';
+
 /** Every column, in the order `add` writes them. */
 export const USAGE_EVENT_COLUMNS = ['job_id', 'session', 'id', 'at', 'read_at', 'harness', 'source', 'provider', 'requested_model', 'model', 'effort', 'speed', 'turn', 'machine_id', 'account',
-  'input', 'output', 'cache_read', 'cache_write', 'cache_write_1h', 'reasoning', 'duration_ms', 'status', 'retries', 'tool_calls', 'cost_usd', 'service_tier', 'prune_after', 'tool_hash'] as const;
+  'input', 'output', 'cache_read', 'cache_write', 'cache_write_1h', 'reasoning', 'duration_ms', 'status', 'retries', 'tool_calls', 'cost_usd', 'service_tier', 'prune_after', 'tool_hash', 'prompt_hash'] as const;
 
 const values = (e: UsageEvent, days: number | undefined): Param[] => [e.jobId, e.session, e.id, e.at ?? null, e.readAt, e.harness, e.source, e.provider ?? null, e.requestedModel ?? null, e.model,
   e.effort ?? null, e.speed ?? null, e.turn ?? null, e.machineId ?? null, e.account ?? null, e.input, e.output, e.cacheRead, e.cacheWrite, e.cacheWrite1h ?? 0, e.reasoning ?? 0,
   e.durationMs ?? null, e.status ?? null, e.retries ?? 0, e.toolCalls ?? 0, e.costUsd ?? null, e.serviceTier ?? null,
-  days ? new Date(Date.parse(e.at ?? e.readAt) + days * 86_400_000).toISOString() : null, e.toolHash ?? null];
+  days ? new Date(Date.parse(e.at ?? e.readAt) + days * 86_400_000).toISOString() : null, e.toolHash ?? null, e.promptHash ?? null];
 
 const opt = (k: string, v: unknown): Record<string, string> => (v !== null && v !== undefined ? { [k]: String(v) } : {});
 const pos = (k: string, v: unknown): Record<string, number> => (Number(v) ? { [k]: Number(v) } : {});
@@ -50,7 +56,7 @@ function eventOf(r: Row): UsageEvent {
     input: Number(r.input), output: Number(r.output), cacheRead: Number(r.cache_read), cacheWrite: Number(r.cache_write), ...pos('cacheWrite1h', r.cache_write_1h),
     ...pos('reasoning', r.reasoning), ...(r.duration_ms !== null ? { durationMs: Number(r.duration_ms) } : {}), ...(r.status !== null ? { status: String(r.status) as 'ok' | 'error' } : {}),
     ...pos('retries', r.retries), ...pos('toolCalls', r.tool_calls), ...(r.cost_usd !== null ? { costUsd: Number(r.cost_usd) } : {}),
-    ...opt('serviceTier', r.service_tier), ...opt('toolHash', r.tool_hash),
+    ...opt('serviceTier', r.service_tier), ...opt('toolHash', r.tool_hash), ...opt('promptHash', r.prompt_hash),
   };
 }
 
@@ -63,7 +69,7 @@ export function createUsageEventRepository(c: StoreContext): UsageEventRepositor
       if (events.length === 0) return 0;
       return c.tx(() => {
         // One read of the ids kept, then only the new events written: a long session's checkpoint writes only its new calls.
-        // A call the receiver kept first (part 4) takes its tool calls and tool hash from the session log, which reads them; nothing else.
+        // A call the receiver kept first (part 4) takes its tool calls, tool hash and prompt hash from the session log, which reads them; nothing else.
         const kept = new Map<string, string>();
         for (const [job = '', session = ''] of [...new Set(events.map((e) => `${e.jobId}\n${e.session}`))].map((k) => k.split('\n'))) {
           for (const r of c.db.all('SELECT id, source FROM usage_events WHERE job_id = ? AND session = ?', job, session)) kept.set(`${job}\n${session}\n${String(r.id)}`, String(r.source));
@@ -71,7 +77,7 @@ export function createUsageEventRepository(c: StoreContext): UsageEventRepositor
         let added = 0;
         for (const e of events) {
           const key = `${e.jobId}\n${e.session}\n${e.id}`, was = kept.get(key);
-          if (was === 'otel' && e.source === 'log' && e.toolCalls) c.db.run('UPDATE usage_events SET tool_calls = ?, tool_hash = ? WHERE job_id = ? AND session = ? AND id = ?', e.toolCalls, e.toolHash ?? null, e.jobId, e.session, e.id);
+          if (was === 'otel' && e.source === 'log' && (e.toolCalls || e.promptHash)) c.db.run('UPDATE usage_events SET tool_calls = ?, tool_hash = ?, prompt_hash = ? WHERE job_id = ? AND session = ? AND id = ?', e.toolCalls ?? 0, e.toolHash ?? null, e.promptHash ?? null, e.jobId, e.session, e.id);
           if (was !== undefined) continue;
           kept.set(key, e.source);
           c.db.run(`INSERT INTO usage_events (${USAGE_EVENT_COLUMNS.join(', ')}) VALUES (${USAGE_EVENT_COLUMNS.map(() => '?').join(', ')}) ON CONFLICT DO NOTHING`, ...values(e, retentionDays));
@@ -174,9 +180,9 @@ export function createUsageEventRepository(c: StoreContext): UsageEventRepositor
     replayCalls(since, until, limit) {
       const at = 'COALESCE(at, read_at)';
       return c.db.all(`SELECT job_id, id, ${at} AS at, input + output + cache_read + cache_write AS tokens, COALESCE(cost_usd, 0) AS cost, retries,
-        input, output, cache_read, cache_write, tool_hash FROM usage_events WHERE ${at} >= ? AND ${at} <= ? ORDER BY job_id, ${at}, id LIMIT ?`, since, until, limit)
+        input, output, cache_read, cache_write, tool_hash, prompt_hash FROM usage_events WHERE ${at} >= ? AND ${at} <= ? ORDER BY job_id, ${at}, id LIMIT ?`, since, until, limit)
         .map((r) => ({ jobId: String(r.job_id), id: String(r.id), at: String(r.at), tokens: Number(r.tokens), costUsd: Number(r.cost), retries: Number(r.retries),
-          input: Number(r.input), output: Number(r.output), cacheRead: Number(r.cache_read), cacheWrite: Number(r.cache_write), ...opt('toolHash', r.tool_hash) }));
+          input: Number(r.input), output: Number(r.output), cacheRead: Number(r.cache_read), cacheWrite: Number(r.cache_write), ...opt('toolHash', r.tool_hash), ...opt('promptHash', r.prompt_hash) }));
     },
   };
 }

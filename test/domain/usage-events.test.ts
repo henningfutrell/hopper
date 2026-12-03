@@ -44,6 +44,32 @@ describe('usage events', () => {
     expect(usageEvent({ id: 'r1', model: 'claude-opus-5-5', input: 1, output: 0, cacheRead: 0, cacheWrite: 0, toolHash: TEXT }, AT)).not.toHaveProperty('toolHash');
   });
 
+  it('gives the first call after a person\'s or the hopper\'s prompt a prompt hash of its text, never the text (issue #3023 part 23)', () => {
+    const user = (content: unknown, o: object = {}): string => JSON.stringify({ type: 'user', timestamp: '2026-12-02T09:00:00.000Z', message: { role: 'user', content }, ...o });
+    const reply = (request: string): string => JSON.stringify({ type: 'assistant', requestId: request, timestamp: '2026-12-02T09:00:01.000Z', message: { id: `m-${request}`, model: 'claude-opus-5-5', content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 1, output_tokens: 2 } } });
+    const use = sessionTokenUse([
+      user(TEXT), reply('req_1'), reply('req_1'), reply('req_2'),
+      user([{ type: 'tool_result', tool_use_id: 't1', content: TEXT }]), reply('req_3'),
+      user([{ type: 'text', text: `  ${TEXT}\n` }]), reply('req_4'),
+      user('Another prompt'), reply('req_5'),
+      user('A note the agent added', { isMeta: true }), reply('req_6'),
+    ].join('\n'));
+    const hashes = (use.calls ?? []).map((c) => c.promptHash);
+    // The first call after each prompt has its hash; a call the agent made on its own, or after a tool result or its own note, none.
+    expect(hashes[0]).toMatch(/^[0-9a-f]{16}$/);
+    expect(hashes[1]).toBeUndefined();
+    expect(hashes[2]).toBeUndefined();
+    // The same text, as a text block and with space around it, has the same hash; another text another.
+    expect(hashes[3]).toBe(hashes[0]);
+    expect(hashes[4]).toMatch(/^[0-9a-f]{16}$/);
+    expect(hashes[4]).not.toBe(hashes[0]);
+    expect(hashes[5]).toBeUndefined();
+    expect(JSON.stringify(use)).not.toContain('hunter2');
+    const e = usageEvent({ id: 'r1', model: 'claude-opus-5-5', input: 1, output: 0, cacheRead: 0, cacheWrite: 0, promptHash: hashes[0] }, AT);
+    expect(e?.promptHash).toBe(hashes[0]);
+    expect(usageEvent({ id: 'r1', model: 'claude-opus-5-5', input: 1, output: 0, cacheRead: 0, cacheWrite: 0, promptHash: TEXT }, AT)).not.toHaveProperty('promptHash');
+  });
+
   it('keeps identifiers only: a value with text in it is dropped, and a call with no id or model is no event', () => {
     expect(ident('claude-opus-5-5[1m]')).toBe('claude-opus-5-5[1m]');
     expect(ident('req_011CV@x/y:z')).toBe('req_011CV@x/y:z');
