@@ -57,6 +57,7 @@ import type { UsageRecorder } from '../usage/history.ts';
 import type { ResourceRecorder } from '../machines/history.ts';
 import type { WindowsLinkWatch } from '../machines/windows-link-watch.ts';
 import type { IdpTokens } from '../auth/idp-tokens.ts';
+import type { OpksshTokens } from '../auth/opkssh-tokens.ts';
 
 /** One user's parts, as the HTTP edge reads and changes them. */
 export interface TenantParts {
@@ -101,6 +102,8 @@ export interface TenantParts {
   connectedAccounts: ConnectedAccounts;
   /** The refresh tokens of the people who sign in through a realm with its token exchange on (issue #3149 part 7). */
   idpTokens: Pick<IdpTokens, 'keep'>;
+  /** The PK tokens of the people who sign in through a realm with OpenPubkey ssh on (issue #3149 part 9). */
+  opksshTokens: Pick<OpksshTokens, 'keep'>;
   /** The user's GitLab account (issue #1448 part 2). */
   gitlabAccount: GitLabAccount;
   webhooksEditor: WebhooksEditor;

@@ -10,9 +10,13 @@
 // `offline_access` too and keeps the refresh token the issuer gives; `exchange` uses it for a fresh access token (the
 // refresh grant) and exchanges that (RFC 8693, `subject_token`) for a token for the configured audience — the token a
 // client target that trusts the issuer checks. A rotated refresh token is answered so it is kept in place of the old one.
+//
+// Its OpenPubkey ssh (issue #3149 part 9), an opt-in: the sign-in's nonce commits to a key made for it (opkssh.ts), and
+// `finish` answers the PK token of the checked ID token with that key.
 import * as client from 'openid-client';
 import { decodeJwt } from 'jose';
 import type { OidcRealmConfig } from './config.ts';
+import { createCic, pkToken } from './opkssh.ts';
 import { claimsIdentity, isLoopbackHttp, type ExchangedToken, type RedirectRealm } from './realm.ts';
 
 /** The grant type of a token exchange (RFC 8693 2.1). */
@@ -38,12 +42,14 @@ export function createOidcRealm(c: OidcRealmConfig, redirectUri: string): Redire
     name: c.name, label: c.label, type: 'oidc',
     async start(flowId) {
       const verifier = client.randomPKCECodeVerifier();
-      const nonce = client.randomNonce();
+      // With OpenPubkey ssh on, the nonce is the hash of the person's new key (opkssh.ts): still unguessable, as the key's `rz` is random.
+      const cic = c.opkssh ? createCic() : undefined;
+      const nonce = cic?.nonce ?? client.randomNonce();
       const url = client.buildAuthorizationUrl(await config(), {
         redirect_uri: redirectUri, scope: scopes.join(' '), state: flowId, nonce,
         code_challenge: await client.calculatePKCECodeChallenge(verifier), code_challenge_method: 'S256',
       });
-      return { url: url.href, secrets: { verifier, nonce, state: flowId } };
+      return { url: url.href, secrets: { verifier, nonce, state: flowId, ...(cic ? { opksshKey: cic.privateKey, opksshCic: cic.header } : {}) } };
     },
     flowIdOf: (cb) => cb.url.searchParams.get('state') ?? undefined,
     async finish(cb, secrets) {
@@ -56,7 +62,10 @@ export function createOidcRealm(c: OidcRealmConfig, redirectUri: string): Redire
       // The ID token is signed and checked; userinfo only fills what it lacks.
       const claims: Record<string, unknown> = { ...info, ...idClaims };
       const who = claimsIdentity(c.name, idClaims.sub, claims, c.claims, c.trustUnverifiedEmail);
-      return { who, ...(exchange && tokens.refresh_token ? { refreshToken: tokens.refresh_token } : {}) };
+      // The ID token was checked above, its nonce the CIC's: with the CIC's signature it is the person's PK token.
+      const opkssh = secrets.opksshKey && secrets.opksshCic && tokens.id_token
+        ? { privateKey: secrets.opksshKey, pkToken: pkToken(tokens.id_token, { privateKey: secrets.opksshKey, header: secrets.opksshCic }) } : undefined;
+      return { who, ...(exchange && tokens.refresh_token ? { refreshToken: tokens.refresh_token } : {}), ...(opkssh ? { opkssh } : {}) };
     },
     ...(exchange ? {
       async exchange(refreshToken: string): Promise<ExchangedToken> {

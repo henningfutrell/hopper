@@ -2,6 +2,7 @@
 // (oidc, github, saml) sends the browser to its identity provider, then turns what comes back into an
 // Identity. A form realm (password, ldap) checks a username and password from the sign-in form.
 import type { Identity, RealmType, UiRole } from '../domain/types.ts';
+import type { OpksshToken } from './opkssh.ts';
 
 /** What the identity provider sends the browser back with: the callback URL (OIDC, GitHub) or form body (SAML). */
 export interface RealmCallback { url: URL; body?: Record<string, string> }
@@ -9,8 +10,11 @@ export interface RealmCallback { url: URL; body?: Record<string, string> }
 /** One sign-in in flight, as the redirect realm left it (PKCE verifier, nonce, …). Opaque to the caller. */
 export type FlowSecrets = Record<string, string>;
 
-/** A redirect sign-in's outcome: who signed in, and an OIDC realm's refresh token for its token exchange (issue #3149 part 7). */
-export interface RealmFinish { who: Identity; refreshToken?: string }
+/**
+ * A redirect sign-in's outcome: who signed in, an OIDC realm's refresh token for its token exchange (issue #3149 part 7),
+ * and its PK token with the key, for OpenPubkey ssh (part 9). Both are secrets.
+ */
+export interface RealmFinish { who: Identity; refreshToken?: string; opkssh?: OpksshToken }
 
 /** A token an issuer exchanged (RFC 8693), when it expires (ms since the epoch), and the refresh token that took its place when the issuer rotated it. */
 export interface ExchangedToken { token: string; expiresAt: number; refreshToken?: string }
