@@ -2,9 +2,11 @@
 // record `financials`, an admin's to change. The range the view opens on when a query names none; the forecast method — the
 // run rate, or the average of the trailing days —; when a job counts as oversized (the sizes of work, and at most so many
 // tokens); when a drop of the cache read ratio counts as a cache shift; the columns the view shows; the decimals money shows
-// with; part 6, when a subscription seat counts as idle or heavy. A stored record is read with these defaults, a value not valid read as its default. Pure.
+// with; part 6, when a subscription seat counts as idle or heavy; part 7, when a rise of the reasoning share counts as a
+// reasoning shift. A stored record is read with these defaults, a value not valid read as its default. Pure.
 import { WORK_SIZES, type WorkSize } from './model-routing.ts';
 import type { SeatThresholds } from './financials-value.ts';
+import type { ReasoningShiftThresholds } from './financials-reasoning.ts';
 
 export const FINANCIAL_DEFAULT_RANGES = ['day', 'week', 'month'] as const;
 export const FORECAST_METHODS = ['run_rate', 'trailing_average'] as const;
@@ -15,7 +17,7 @@ export const FINANCIAL_COLUMNS = ['jobs', 'tokens', 'costUsd', 'billedUsd', 'sha
 export type FinancialColumn = (typeof FINANCIAL_COLUMNS)[number];
 
 /** The bounds of each number. */
-export const FINANCIALS_BOUNDS = { trailingDays: [1, 90], decimals: [0, 4], maxTokens: [0, 1e12], minTokens: [0, 1e12], seatValue: [0, 100] } as const;
+export const FINANCIALS_BOUNDS = { trailingDays: [1, 90], decimals: [0, 4], maxTokens: [0, 1e12], minTokens: [0, 1e12], seatValue: [0, 100], riseFactor: [1, 100] } as const;
 
 export interface FinancialsSettings {
   defaultRange: (typeof FINANCIAL_DEFAULT_RANGES)[number];
@@ -30,16 +32,21 @@ export interface FinancialsSettings {
   decimals: number;
   /** Part 6: a subscription seat is idle under `idleValue` of its fee at the month's pace, heavy at `heavyValue` or more. */
   seats: SeatThresholds;
+  /** Part 7: a reasoning shift, the reasoning share rose to at least `riseFactor` times the share before, to at least `minShare`, over at least `minTokens` output tokens in each period. */
+  reasoningShift: ReasoningShiftThresholds;
 }
 
 export const DEFAULT_FINANCIALS_SETTINGS: FinancialsSettings = {
   defaultRange: 'month', forecast: 'run_rate', trailingDays: 7, oversized: { sizes: ['small'], maxTokens: 0 },
   cacheShift: { dropShare: 0.5, minRatio: 0.2, minTokens: 1_000_000 },
   columns: [...FINANCIAL_COLUMNS], decimals: 2, seats: { idleValue: 0.5, heavyValue: 2 },
+  reasoningShift: { riseFactor: 2, minShare: 0.1, minTokens: 100_000 },
 };
 
-/** A change: any field; in `oversized`, `cacheShift` and `seats`, any of theirs. One left out keeps its value. */
-export type FinancialsSettingsPatch = Partial<Omit<FinancialsSettings, 'oversized' | 'cacheShift' | 'seats'>> & { oversized?: Partial<FinancialsSettings['oversized']>; cacheShift?: Partial<FinancialsSettings['cacheShift']>; seats?: Partial<SeatThresholds> };
+/** A change: any field; in `oversized`, `cacheShift`, `seats` and `reasoningShift`, any of theirs. One left out keeps its value. */
+export type FinancialsSettingsPatch = Partial<Omit<FinancialsSettings, 'oversized' | 'cacheShift' | 'seats' | 'reasoningShift'>> & {
+  oversized?: Partial<FinancialsSettings['oversized']>; cacheShift?: Partial<FinancialsSettings['cacheShift']>; seats?: Partial<SeatThresholds>; reasoningShift?: Partial<ReasoningShiftThresholds>;
+};
 
 const oneOf = <T extends string>(all: readonly T[], v: unknown, d: T): T => (all.includes(v as T) ? v as T : d);
 const int = (v: unknown, [lo, hi]: readonly [number, number], d: number): number => (Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi ? v as number : d);
@@ -66,6 +73,10 @@ export function financialsSettingsOf(stored: FinancialsSettingsPatch | undefined
     columns: subset(FINANCIAL_COLUMNS, s.columns, d.columns),
     decimals: int(s.decimals, B.decimals, d.decimals),
     seats: seatsOf(s.seats),
+    reasoningShift: {
+      riseFactor: num(s.reasoningShift?.riseFactor, B.riseFactor, d.reasoningShift.riseFactor), minShare: share(s.reasoningShift?.minShare, d.reasoningShift.minShare),
+      minTokens: int(s.reasoningShift?.minTokens, B.minTokens, d.reasoningShift.minTokens),
+    },
   };
 }
 
@@ -76,9 +87,12 @@ function seatsOf(s: Partial<SeatThresholds> | undefined): SeatThresholds {
   return idleValue <= heavyValue ? { idleValue, heavyValue } : { ...d };
 }
 
-/** The settings with a change applied; a field left out keeps its value, also inside `oversized` and `cacheShift`. */
+/** The settings with a change applied; a field left out keeps its value, also inside `oversized`, `cacheShift`, `seats` and `reasoningShift`. */
 export function financialsSettingsPatch(from: FinancialsSettings, p: FinancialsSettingsPatch): FinancialsSettings {
   const defined = <T extends object>(o: T | undefined): Partial<T> => Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v !== undefined)) as Partial<T>;
-  const { oversized, cacheShift, seats, ...rest } = p;
-  return financialsSettingsOf({ ...from, ...defined(rest), oversized: { ...from.oversized, ...defined(oversized) }, cacheShift: { ...from.cacheShift, ...defined(cacheShift) }, seats: { ...from.seats, ...defined(seats) } });
+  const { oversized, cacheShift, seats, reasoningShift, ...rest } = p;
+  return financialsSettingsOf({
+    ...from, ...defined(rest), oversized: { ...from.oversized, ...defined(oversized) }, cacheShift: { ...from.cacheShift, ...defined(cacheShift) }, seats: { ...from.seats, ...defined(seats) },
+    reasoningShift: { ...from.reasoningShift, ...defined(reasoningShift) },
+  });
 }

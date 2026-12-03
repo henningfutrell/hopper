@@ -12,6 +12,8 @@ const settings = strict({
   columns: z.array(z.enum(FINANCIAL_COLUMNS)), decimals: z.number().int(),
   // Part 6; absent in a change recorded before it.
   seats: strict({ idleValue: z.number(), heavyValue: z.number() }).optional(),
+  // Part 7; absent in a change recorded before it.
+  reasoningShift: strict({ riseFactor: z.number(), minShare: z.number(), minTokens: z.number().int() }).optional(),
 });
 
 export const FINANCIALS_EVENT_SCHEMAS = {
@@ -19,7 +21,7 @@ export const FINANCIALS_EVENT_SCHEMAS = {
 } as const;
 
 export const FINANCIALS_EVENT_DOCS = {
-  'financials.settings_changed': 'An admin changed the financials settings (issue #3022 part 4), from Settings, the API or `hopper usage financials settings set`: the default range, the forecast method, the oversized-job and cache-shift thresholds, the columns, the decimals or (part 6) the idle and heavy seat thresholds. Applies from the next read of the financials.',
+  'financials.settings_changed': 'An admin changed the financials settings (issue #3022 part 4), from Settings, the API or `hopper usage financials settings set`: the default range, the forecast method, the oversized-job and cache-shift thresholds, the columns, the decimals, (part 6) the idle and heavy seat thresholds or (part 7) the reasoning shift thresholds. Applies from the next read of the financials.',
 } as const;
 
 export const FINANCIALS_EVENT_EXAMPLES = {

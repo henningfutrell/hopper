@@ -4,6 +4,7 @@
 // settings [set …]`, the financials settings, GET /api/financials-settings or an admin's POST /ui/api/financials-settings.
 // Part 5: `--by` user, project, tag (with `--tag <key>`), provider, harness or billing_mode, and `--project`.
 // Part 6: `--idle-seat-value` and `--heavy-seat-value`, the seat thresholds of the subscription value.
+// Part 7: `--reasoning-rise-factor`, `--reasoning-min-share` and `--reasoning-min-tokens`, the reasoning shift thresholds.
 import { parseArgs } from 'node:util';
 import { usage, type Call } from './cli-operator-call.ts';
 
@@ -13,20 +14,22 @@ export const FINANCIALS_USAGE = `  hopper usage financials [--range day|week|mon
                                                      cost_center|product), model, provider, tier, kind, harness, account,
                                                      billing_mode, machine, day or job (default repo) this month (default),
                                                      against the period before, equivalent and billed cost, with the run-rate
-                                                     forecast, cost per merged pull request, model mix, oversized jobs and seat value;
+                                                     forecast, cost per merged pull request, model mix, oversized jobs, seat value
+                                                     and reasoning share per model;
                                                      --key lists one row's jobs; --csv prints the rows as CSV; estimated cost
   hopper usage financials settings                   the financials settings: default range, forecast method, thresholds,
-                                                     columns, decimals and seat thresholds
+                                                     columns, decimals, seat and reasoning shift thresholds
   hopper usage financials settings set [--default-range day|week|month] [--forecast run_rate|trailing_average]
                           [--trailing-days <n>] [--columns <col,…>] [--decimals <n>] [--oversized-sizes small,large]
                           [--oversized-max-tokens <n>] [--cache-drop-share <0..1>] [--cache-min-ratio <0..1>]
                           [--cache-min-tokens <n>] [--idle-seat-value <n>] [--heavy-seat-value <n>]
+                          [--reasoning-rise-factor <n>] [--reasoning-min-share <0..1>] [--reasoning-min-tokens <n>]
                                                      change the ones named (admin)`;
 
 const LINE = 'usage financials [--range day|week|month|custom] [--from <date> --to <date>] [--by <group>] [--tag <key>] [--repo <owner/repo>] [--model <model>] [--project <name>] [--key <row>] [--csv]';
 
-const SETTINGS_LINE = 'usage financials settings [set [--default-range day|week|month] [--forecast run_rate|trailing_average] [--trailing-days <n>] [--columns <col,…>] [--decimals <n>] [--oversized-sizes small,large] [--oversized-max-tokens <n>] [--cache-drop-share <0..1>] [--cache-min-ratio <0..1>] [--cache-min-tokens <n>] [--idle-seat-value <n>] [--heavy-seat-value <n>]]';
-const SETTING_OPTIONS = ['default-range', 'forecast', 'trailing-days', 'columns', 'decimals', 'oversized-sizes', 'oversized-max-tokens', 'cache-drop-share', 'cache-min-ratio', 'cache-min-tokens', 'idle-seat-value', 'heavy-seat-value'] as const;
+const SETTINGS_LINE = 'usage financials settings [set [--default-range day|week|month] [--forecast run_rate|trailing_average] [--trailing-days <n>] [--columns <col,…>] [--decimals <n>] [--oversized-sizes small,large] [--oversized-max-tokens <n>] [--cache-drop-share <0..1>] [--cache-min-ratio <0..1>] [--cache-min-tokens <n>] [--idle-seat-value <n>] [--heavy-seat-value <n>] [--reasoning-rise-factor <n>] [--reasoning-min-share <0..1>] [--reasoning-min-tokens <n>]]';
+const SETTING_OPTIONS = ['default-range', 'forecast', 'trailing-days', 'columns', 'decimals', 'oversized-sizes', 'oversized-max-tokens', 'cache-drop-share', 'cache-min-ratio', 'cache-min-tokens', 'idle-seat-value', 'heavy-seat-value', 'reasoning-rise-factor', 'reasoning-min-share', 'reasoning-min-tokens'] as const;
 
 /** `usage financials settings [set …]`: the body names only the options given; the daemon checks their bounds. */
 function settingsCall(args: string[]): Call {
@@ -54,6 +57,7 @@ function settingsCall(args: string[]): Call {
     oversized: defined({ sizes: list(v['oversized-sizes']), maxTokens: num(v['oversized-max-tokens']) }),
     cacheShift: defined({ dropShare: num(v['cache-drop-share']), minRatio: num(v['cache-min-ratio']), minTokens: num(v['cache-min-tokens']) }),
     seats: defined({ idleValue: num(v['idle-seat-value']), heavyValue: num(v['heavy-seat-value']) }),
+    reasoningShift: defined({ riseFactor: num(v['reasoning-rise-factor']), minShare: num(v['reasoning-min-share']), minTokens: num(v['reasoning-min-tokens']) }),
   });
   if (!body) throw usage(SETTINGS_LINE);
   return { role: 'admin', path: '/ui/api/financials-settings', body: async () => body };

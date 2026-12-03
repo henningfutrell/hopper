@@ -22087,7 +22087,7 @@ answer count both turns in one session).
 Owner request: a page that answers who and what spends money, on which models, and whether it is worth it. Part 1 is the
 read, over the token ledger as it is ("The token ledger"); part 2 is the view; part 3 the month budgets and the budget
 view; part 4 the financials settings; part 5 the groups by attribution and the billed cost, after the attribution issue
-(#3021).
+(#3021); part 6 the subscription value; part 7 the reasoning share, after the usage events issue (#3019).
 
 - **What it reads.** The user's token ledger only (`job_token_use`): no new table, migration, setting or event. A user
   store holds one user's jobs, so a person reads only their own rows, in the API as in the CLI. Every cost is the ledger's
@@ -22183,6 +22183,22 @@ view; part 4 the financials settings; part 5 the groups by attribution and the b
   → Financials sets the two thresholds in percent of the fee (`--idle-seat-value`, `--heavy-seat-value` in the CLI). A
   stored record with no `seats` reads the defaults, an idle value above the heavy one too; the POST refuses that (400).
   The event schema's `seats` is optional, so a change recorded before it still validates.
+- **Reasoning share** (part 7, `src/domain/financials-reasoning.ts`). The token ledger holds no reasoning count, so
+  `GET /api/usage/financials` answers `reasoning` from the usage events ("Usage events"): per model, the calls, the output
+  tokens and the part of them that was reasoning (`SUM(LEAST(reasoning, output))`, the usage stats' own sum), of the range
+  and of the period before, one store statement each (`usageEvents.stats`, grain `range`, grouped by model). The query's
+  filters apply: `model` on the events, `repo` and `project` by the jobs that have an event since the period before. An
+  event counts on its own time, the ledger's row on its session's last message, so a session that spans the range's edge
+  splits differently; the share is a ratio of one source, so this does not change it. `share` is reasoning over output.
+  A **reasoning shift** is a model whose share rose to at least the settings' `reasoningShift.riseFactor` (default 2) times
+  the share before, to at least `minShare` (default 10%), over at least `minTokens` output tokens (default 100k) in each
+  period: hidden reasoning tokens that a model, harness or hopper update brought in. The flag compares the two periods, as
+  the cache shift does; it does not name the update, since the hopper keeps no record of a harness's version per call.
+  `metered` is false when no usage event is in either period: a harness no adapter reads reports no reasoning, and the view
+  says so in place of a share of zero. The view's **Reasoning share** panel lists the models, a shift marked with its why,
+  the counts and thresholds on hover; Settings → Financials sets the thresholds (`--reasoning-rise-factor`,
+  `--reasoning-min-share`, `--reasoning-min-tokens` in the CLI). The event schema's `reasoningShift` is optional, so a
+  change recorded before it still validates.
 
 ## Usage events (issue #3019, 2026-12-02)
 
