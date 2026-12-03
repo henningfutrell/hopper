@@ -1,0 +1,1 @@
+- You can now send usage numbers or new usage records to one of your webhooks on a schedule, as JSON, NDJSON or CSV, from Settings, Usage pull, Usage sinks. Each send is signed, skips your quiet hours and is tried again when it fails.

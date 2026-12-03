@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "from": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "on": {
+          "type": "boolean"
+        },
+        "webhook": {
+          "type": "string"
+        },
+        "read": {
+          "type": "string",
+          "enum": [
+            "stats",
+            "pull"
+          ]
+        },
+        "query": {
+          "type": "string"
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "json",
+            "ndjson",
+            "csv"
+          ]
+        },
+        "everyMinutes": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "quietHours": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            },
+            "timeZone": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "from",
+            "to",
+            "timeZone"
+          ],
+          "additionalProperties": false
+        },
+        "retries": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "name",
+        "on",
+        "webhook",
+        "read",
+        "query",
+        "format",
+        "everyMinutes",
+        "retries"
+      ],
+      "additionalProperties": false
+    },
+    "to": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "on": {
+          "type": "boolean"
+        },
+        "webhook": {
+          "type": "string"
+        },
+        "read": {
+          "type": "string",
+          "enum": [
+            "stats",
+            "pull"
+          ]
+        },
+        "query": {
+          "type": "string"
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "json",
+            "ndjson",
+            "csv"
+          ]
+        },
+        "everyMinutes": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "quietHours": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            },
+            "timeZone": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "from",
+            "to",
+            "timeZone"
+          ],
+          "additionalProperties": false
+        },
+        "retries": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "name",
+        "on",
+        "webhook",
+        "read",
+        "query",
+        "format",
+        "everyMinutes",
+        "retries"
+      ],
+      "additionalProperties": false
+    },
+    "by": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "by"
+  ],
+  "additionalProperties": false
+}

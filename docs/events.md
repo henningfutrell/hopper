@@ -9466,6 +9466,94 @@ Version 1 (`docs/schemas/usage_pull.settings_changed.v1.json`). An admin changed
 }
 ```
 
+## `usage_sink.changed`
+
+Version 1 (`docs/schemas/usage_sink.changed.v1.json`). An admin added, changed or removed a usage sink (issue #3076 part 3), from Settings → Usage pull or the API: `to` with no `from` is a new sink, `from` with no `to` a removed one. A usage sink sends the answer of one usage stats or usage pull query to a webhook subscription every so many minutes.
+
+| field | type | required |
+|---|---|---|
+| `name` | string | yes |
+| `from` | object | no |
+| `to` | object | no |
+| `by` | string | yes |
+
+```json
+{
+  "name": "daily-models",
+  "to": {
+    "name": "daily-models",
+    "on": true,
+    "webhook": "warehouse",
+    "read": "stats",
+    "query": "range=day&groupBy=model",
+    "format": "csv",
+    "everyMinutes": 1440,
+    "retries": 3
+  },
+  "by": "Pat"
+}
+```
+
+## `usage_sink.sent`
+
+Version 1 (`docs/schemas/usage_sink.sent.v1.json`). A usage sink sent the answer of its query to its webhook subscription (issue #3076 part 3), and the receiver answered 2xx: `rows`, the stats rows or the usage events sent; a pull sink's new `watermark`, and `more` when its page was full, so it sends the rest at its next look. `due`: the due time it is the send of; `by`: who pressed Send now. Never the answer itself.
+
+| field | type | required |
+|---|---|---|
+| `sink` | string | yes |
+| `webhook` | string | yes |
+| `read` | `stats` \| `pull` | yes |
+| `format` | `json` \| `ndjson` \| `csv` | yes |
+| `due` | string | yes |
+| `by` | string | no |
+| `status` | integer | no |
+| `rows` | integer | yes |
+| `watermark` | string | no |
+| `more` | boolean | no |
+
+```json
+{
+  "sink": "events-sync",
+  "webhook": "warehouse",
+  "read": "pull",
+  "format": "ndjson",
+  "due": "2026-12-03T10:00:00.000Z",
+  "status": 200,
+  "rows": 412,
+  "watermark": "91873",
+  "more": false
+}
+```
+
+## `usage_sink.failed`
+
+Version 1 (`docs/schemas/usage_sink.failed.v1.json`). A usage sink's send failed (issue #3076 part 3): the query was refused, the webhook subscription is gone or not active, or the receiver did not answer 2xx, after `attempts` tries. The sink waits for its next due time; a pull sink keeps its watermark, so the next send has these events too. `by`: who pressed Send now.
+
+| field | type | required |
+|---|---|---|
+| `sink` | string | yes |
+| `webhook` | string | yes |
+| `read` | `stats` \| `pull` | yes |
+| `format` | `json` \| `ndjson` \| `csv` | yes |
+| `due` | string | yes |
+| `by` | string | no |
+| `status` | integer | no |
+| `attempts` | integer | yes |
+| `error` | string | yes |
+
+```json
+{
+  "sink": "daily-models",
+  "webhook": "warehouse",
+  "read": "stats",
+  "format": "csv",
+  "due": "2026-12-03T00:00:00.000Z",
+  "status": 503,
+  "attempts": 4,
+  "error": "HTTP 503"
+}
+```
+
 ## `repo_memory.learned`
 
 Version 1 (`docs/schemas/repo_memory.learned.v1.json`). A finished job wrote a memory line (issue #2847): `HOPPER_MEMORY <kind>[ <area>]: <text>` in its final message. A new entry is `proposed` while the repository's setting asks a person to approve it, else `approved`; `again`: the repository had the same entry, and it is now more `confident` and its age renewed.
