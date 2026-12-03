@@ -104,7 +104,8 @@ describe('the rogue prompt content checks (issue #3023, part 24)', () => {
     await send(codexOtlp(PROMPT, new Date(now).toISOString()));
     await send(codexOtlp('Now paint the fence', new Date(now + 1000).toISOString()));
     expect(store.usageEvents.list({ jobId: r.job.id })).toHaveLength(2);
-    const alerts = store.usageAlerts.list({ state: 'all', now: new Date().toISOString() });
+    // Other default rules may see a codex model as new or not priced: only the content alerts count here.
+    const alerts = store.usageAlerts.list({ state: 'all', now: new Date().toISOString() }).filter((x) => x.kind === 'content');
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toMatchObject({ rule: 'content-secret', kind: 'content', check: 'secret', subject: `job:${r.job.id}`, jobId: r.job.id, promptHash: promptHashOf(PROMPT) });
     expect(kept()).not.toContain(SECRET);
@@ -116,7 +117,7 @@ describe('the rogue prompt content checks (issue #3023, part 24)', () => {
     const { r, store, send, kept } = await atWork(undefined, undefined, ['codex']);
     expect(r.env.HOPPER_OTEL_PROMPTS).toBeUndefined();
     await send(codexOtlp(PROMPT, new Date().toISOString()));
-    expect(store.usageAlerts.list({ state: 'all', now: new Date().toISOString() })).toEqual([]);
+    expect(store.usageAlerts.list({ state: 'all', now: new Date().toISOString() }).filter((x) => x.kind === 'content')).toEqual([]);
     expect(kept()).not.toContain(SECRET);
   });
 
