@@ -44,6 +44,14 @@
         "repoMonthCostUsd": {
           "type": "number",
           "minimum": 0
+        },
+        "projectMonthTokens": {
+          "type": "number",
+          "minimum": 0
+        },
+        "projectMonthCostUsd": {
+          "type": "number",
+          "minimum": 0
         }
       },
       "required": [
@@ -92,6 +100,14 @@
           "minimum": 0
         },
         "repoMonthCostUsd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "projectMonthTokens": {
+          "type": "number",
+          "minimum": 0
+        },
+        "projectMonthCostUsd": {
           "type": "number",
           "minimum": 0
         }

@@ -1,0 +1,1 @@
+- You can now set a monthly token or cost budget for each project in Settings, under Token budget. When a project's jobs reach it, no new job of that project starts until the next month or until you raise it, and the Financials tab shows it next to the other budgets.

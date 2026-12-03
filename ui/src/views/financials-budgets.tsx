@@ -1,7 +1,7 @@
 // The Financials view's Budgets panel (issue #3022 part 3): each cap of the token budget that is on, against what it
 // counts now — a running job, today, this month, in all or per repository —, the reached ones marked, a month cap's
 // run-rate forecast on hover, a job's linked to its job view. The caps are set in Settings → Token budget. Part 8: each usage
-// source's account day budget (issue #2966) too, set on its usage source.
+// source's account day budget (issue #2966) too, set on its usage source. Part 10: each project's month cap.
 import { Gauge } from 'lucide-react';
 import { Panel } from '@/components/panel';
 import { budgetText, budgetTitle, type MoneyFormat } from '@/model/financials';

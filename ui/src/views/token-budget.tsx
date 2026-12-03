@@ -62,6 +62,11 @@ function Form({ view, onSaved }: { view: TokenBudgetSettings; onSaved: (v: Token
       {field('monthCostUsd', 'Estimated cost per month', 'US dollars')}
       {field('repoMonthTokens', 'Tokens per repository per month', 'tokens')}
       {field('repoMonthCostUsd', 'Estimated cost per repository per month', 'US dollars')}
+      <p className="text-xs text-muted-foreground">
+        A project cap counts each project by itself. A job's project is the one Usage projects gives it, else its repository.
+      </p>
+      {field('projectMonthTokens', 'Tokens per project per month', 'tokens')}
+      {field('projectMonthCostUsd', 'Estimated cost per project per month', 'US dollars')}
       {!checked.ok && <p role="alert" className="text-xs text-destructive">{checked.error}</p>}
       <Button size="sm" disabled={busy || !checked.ok || !checked.patch} onClick={() => void save()}>Save</Button>
     </div>
