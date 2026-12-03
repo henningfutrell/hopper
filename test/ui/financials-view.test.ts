@@ -186,6 +186,15 @@ describe('the budget view (part 3)', () => {
     expect(budgetTitle(VIEW.budgets[1]!)).toBeUndefined();
   });
 
+  it('words an account day budget (part 8) by its account, and says on hover what reaching it does', async () => {
+    const { budgetText, budgetTitle } = (await import(MODEL)) as Model;
+    const u: BudgetUse = { cap: 'accountDayCostUsd', window: 'day', key: 'claude-team', source: 'claude-team', account: 'team@example.com', period: '2026-12-03', unit: 'USD', limit: 50, used: 60, share: 1.2, reached: true };
+    expect(budgetText(u)).toBe('Account team@example.com (claude-team), today (2026-12-03): $60.00 of $50.00 (120%), reached');
+    const { account: _, ...noAccount } = u;
+    expect(budgetText(noAccount)).toBe('Account of claude-team, today (2026-12-03): $60.00 of $50.00 (120%), reached');
+    expect(budgetTitle(u)).toBe('The account day budget of the usage source claude-team: at it or over it, the jobs of its account run on the soft lanes only.');
+  });
+
   it('the view lists each budget, the reached ones marked, a job\'s linked to its job view', async () => {
     await render(VIEW_MODULE, 'Financials');
     expect(texts('financials-budget')).toEqual(['o/a, this month (2026-12): $3.00 of $2.00 (150%), reached', 'first job, this run: 400k of 1.0M tokens (40%)']);
