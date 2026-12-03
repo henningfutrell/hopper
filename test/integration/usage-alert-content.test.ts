@@ -30,11 +30,12 @@ const otlp = (prompt: string, id: string) => ({
   }],
 });
 
-async function atWork(rules?: UsageAlertRule[]) {
+async function atWork(rules?: UsageAlertRule[], policy?: object[]) {
   const t = await start();
   const store = t.app.user(ADMIN_ID).store;
   store.settings.setUsageEvents({ off: [], retentionDays: 90, receiver: ['claude-code'], proxy: [] });
   if (rules) store.settings.setUsageAlerts({ rules });
+  if (policy) expect((await t.app.ui('/ui/api/routing-policy/org', { rules: policy }, { token: await t.app.login() })).status).toBe(200);
   const r = await running(t);
   const token = readFileSync(join(t.root, r.env.HOPPER_TOKEN_FILE!), 'utf8').trim();
   const send = async (body: unknown): Promise<void> => {
@@ -79,6 +80,15 @@ describe('the rogue prompt content checks (issue #3023, part 24)', () => {
     expect(kept()).not.toContain(SECRET);
     expect(kept()).not.toContain('paint the shed');
     expect(kept()).not.toContain('paint the fence');
+  });
+
+  it('a job whose routing policy says no content check may read its prompts exports none, and none is read (issue #3020 part 8)', async () => {
+    const { r, store, send, kept } = await atWork(withSecretCheck, [{ name: 'quiet', layer: 'org', guard: { contentChecks: false } }]);
+    expect(store.jobs.get(r.job.id)!.spec.routingPolicy?.usage).toEqual({ promptRules: true, contentChecks: false });
+    expect(r.env.HOPPER_OTEL_PROMPTS).toBeUndefined();
+    await send(otlp(PROMPT, 'req_1'));
+    expect(store.usageAlerts.list({ state: 'all', now: new Date().toISOString() })).toEqual([]);
+    expect(kept()).not.toContain(SECRET);
   });
 
   it('a content rule turned off: its open alert clears at the next export, and nothing is read', async () => {

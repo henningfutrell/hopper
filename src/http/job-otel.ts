@@ -9,13 +9,15 @@
 // 401 the token is no job's, or its job is not at work; 403 the receiver is off; 415 protobuf; 400 not JSON. It keeps the
 // model calls in it as the job's usage events (src/engine/usage-receiver.ts), counts and identifiers only, and changes no
 // job, question, webhook or setting. New calls are checked by the usage alert rules at once (issue #3023 part 9): a runaway
-// rule whose action is park parks the job, as at a checkpoint.
+// rule whose action is park parks the job, as at a checkpoint. Part 24: while a content rule is on (off by default), the
+// export's prompts are checked in memory by the content checks (src/engine/usage-alert-content.ts); no text is kept.
 import type { FastifyInstance } from 'fastify';
-import { JOB_OTEL_LOGS_PATH, otlpUsageCalls } from '../domain/otel-usage.ts';
+import { JOB_OTEL_LOGS_PATH, otlpPrompts, otlpUsageCalls } from '../domain/otel-usage.ts';
 import type { Clock } from '../domain/ports.ts';
 import type { JobStatus } from '../domain/types.ts';
 import { usageEventSettingsOf } from '../domain/usage-events.ts';
 import { keepReceivedCalls } from '../engine/usage-receiver.ts';
+import { alertContent } from '../engine/usage-alert-content.ts';
 import { parseProxyToken } from '../github-proxy/token.ts';
 import type { Tenants } from './tenants.ts';
 
@@ -34,6 +36,8 @@ export function jobOtelRoutes(app: FastifyInstance, o: { tenants: Tenants; clock
     const { kept, refused } = keepReceivedCalls({ store: t.store, clock: o.clock }, job, otlpUsageCalls(req.body));
     // New calls are checked by the usage alert rules at once (issue #3023 part 9): a runaway is seen as it happens.
     if (kept > 0) t.engine.checkpoints.alert(job.id);
+    // The prompts' text is read only when a content rule is on: alertContent calls for it then.
+    alertContent({ store: t.store, clock: o.clock }, job, () => otlpPrompts(req.body));
     reply.header('cache-control', 'no-store');
     return reply.send(refused > 0 ? { partialSuccess: { rejectedLogRecords: refused, errorMessage: 'the usage receiver does not read this harness now' } } : {});
   });

@@ -12,16 +12,18 @@
 // hours (`usage-alert-quiet.ts`): an alert a rule raises in them is marked `quiet`, and the outbound channels do not send it; part 13 sends it when they end. Counts,
 // numbers and model names only, never the text of a prompt. Part 10: the budget rule also looks at the month budgets (the
 // month's and a repository's month, issue #3022 part 3; a project's month, issue #3022 part 14). Part 14, the reconciliation rule (`usage-alert-reconcile.ts`): the token ledger's cost of a usage-based
-// account's UTC day against the Analytics API's daily report. Pure.
+// account's UTC day against the Analytics API's daily report. Part 24, the content rule (`usage-alert-content.ts`): opt-in and
+// off by default, a local pattern check of each prompt's text on the usage receiver, in memory; it keeps the prompt's hash only. Pure.
 import type { AccountDay, DaySpend, MonthSpend, TokenBudgetSettings, TokenSpend } from './token-budget.ts';
 import { runawayRuleProblem, type RunawayAlertRule, type RunawayMetric, type UsageAlertAction } from './usage-alert-runaway.ts';
 import { spikeRuleProblem, type SpikeAlertRule } from './usage-alert-spike.ts';
 import { driftRuleProblem, type DriftAlertRule, type DriftCheck } from './usage-alert-drift.ts';
 import { promptRuleProblem, type PromptAlertRule, type PromptCheck } from './usage-alert-prompt.ts';
 import { accountLabel, reconcileRuleProblem, type ReconcileAlertRule } from './usage-alert-reconcile.ts';
+import { contentRuleProblem, DEFAULT_ALLOWED_HOSTS, type ContentAlertRule, type ContentCheck } from './usage-alert-content.ts';
 import { inQuietHours, quietHoursProblem, type QuietHours } from './usage-alert-quiet.ts';
 
-export const USAGE_ALERT_KINDS = ['budget', 'runaway', 'spike', 'drift', 'prompt', 'reconcile'] as const;
+export const USAGE_ALERT_KINDS = ['budget', 'runaway', 'spike', 'drift', 'prompt', 'reconcile', 'content'] as const;
 export type UsageAlertKind = (typeof USAGE_ALERT_KINDS)[number];
 export const USAGE_ALERT_SEVERITIES = ['info', 'warning', 'critical'] as const;
 export type UsageAlertSeverity = (typeof USAGE_ALERT_SEVERITIES)[number];
@@ -46,8 +48,8 @@ export interface UsageAlertRuleBase {
 /** A budget alert rule. `thresholds`: the shares of a budget, in percent (1 to 100), it notifies at. */
 export interface BudgetAlertRule extends UsageAlertRuleBase { kind: 'budget'; thresholds: number[] }
 
-/** One usage alert rule: a budget rule, a runaway job rule, a spike rule, a drift rule, a rogue prompt rule or a reconciliation rule. */
-export type UsageAlertRule = BudgetAlertRule | RunawayAlertRule | SpikeAlertRule | DriftAlertRule | PromptAlertRule | ReconcileAlertRule;
+/** One usage alert rule: a budget rule, a runaway job rule, a spike rule, a drift rule, a rogue prompt rule, a reconciliation rule or a content rule. */
+export type UsageAlertRule = BudgetAlertRule | RunawayAlertRule | SpikeAlertRule | DriftAlertRule | PromptAlertRule | ReconcileAlertRule | ContentAlertRule;
 
 export interface UsageAlertSettings { rules: UsageAlertRule[] }
 
@@ -72,6 +74,10 @@ export const DEFAULT_USAGE_ALERTS: UsageAlertSettings = {
     { id: 'reconcile-cost', kind: 'reconcile', on: true, severity: 'info', scope: { kind: 'all' }, share: 10, minimum: 1, days: 7, direction: 'above', cooldownMinutes: 60, dailyCap: 20 },
     { id: 'spike-job-tokens', kind: 'spike', per: 'job', on: true, severity: 'info', scope: { kind: 'all' }, metric: 'tokens', windowMinutes: 5, baselineDays: 14, multiple: 5, minimum: 1_000_000, cooldownMinutes: 60, dailyCap: 20 },
     { id: 'prompt-repeat', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'repeat', windowMinutes: 60, limit: 5, minimum: 10_000, cooldownMinutes: 60, dailyCap: 20 },
+    // Part 24: the content checks, off: an admin turns one on, and only then does a job export the text of its prompts.
+    { id: 'content-secret', kind: 'content', on: false, severity: 'warning', scope: { kind: 'all' }, check: 'secret', cooldownMinutes: 60, dailyCap: 20 },
+    { id: 'content-override', kind: 'content', on: false, severity: 'warning', scope: { kind: 'all' }, check: 'override', cooldownMinutes: 60, dailyCap: 20 },
+    { id: 'content-url', kind: 'content', on: false, severity: 'info', scope: { kind: 'all' }, check: 'url', allowedHosts: [...DEFAULT_ALLOWED_HOSTS], cooldownMinutes: 60, dailyCap: 20 },
   ],
 };
 
@@ -94,6 +100,7 @@ export function usageAlertRulesProblem(s: UsageAlertSettings): string | undefine
     if (r.kind === 'drift') { const p = driftRuleProblem(r); if (p) return p; continue; }
     if (r.kind === 'prompt') { const p = promptRuleProblem(r); if (p) return p; continue; }
     if (r.kind === 'reconcile') { const p = reconcileRuleProblem(r); if (p) return p; continue; }
+    if (r.kind === 'content') { const p = contentRuleProblem(r); if (p) return p; continue; }
     if (r.thresholds.length === 0 || r.thresholds.some((t) => !Number.isInteger(t) || t < 1 || t > 100)) return `rule ${r.id}: each threshold is a whole percent from 1 to 100, and there is one at least`;
   }
   return undefined;
@@ -117,7 +124,9 @@ export interface UsageAlertFacts {
   baselineDays?: number;
   baseline?: number;
   /** A drift rule's: what it checks, and the model that drifted; a rogue prompt rule's: what it checks; its new check's: the new model or harness; its tier check's: the costlier model, and the cheap model the job is routed to. */
-  check?: DriftCheck | PromptCheck;
+  check?: DriftCheck | PromptCheck | ContentCheck;
+  /** A content rule's: the hash of the prompt it matched (`promptHashOf`), never its text. */
+  promptHash?: string;
   model?: string;
   harness?: string;
   routedModel?: string;
@@ -141,8 +150,8 @@ export interface UsageAlertFacts {
   quiet?: true;
 }
 
-/** `ratio`: a rogue prompt rule's fresh input to output. */
-export type UsageAlertUnit = 'tokens' | 'USD' | 'calls' | 'retries' | 'ratio';
+/** `ratio`: a rogue prompt rule's fresh input to output; `prompts`: a content rule's prompts. */
+export type UsageAlertUnit = 'tokens' | 'USD' | 'calls' | 'retries' | 'ratio' | 'prompts';
 
 /** A raised usage alert, as kept. `cleared`: why it cleared. */
 export interface UsageAlert extends UsageAlertFacts {
