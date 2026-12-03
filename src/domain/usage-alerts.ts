@@ -10,8 +10,9 @@
 // model the routing policy does not allow, a model with no price, a served model that differs. Part 7, the rogue prompt rule
 // (`usage-alert-prompt.ts`): prompt bloat and a context that grows with no compaction, from token counts only. Part 8, quiet
 // hours (`usage-alert-quiet.ts`): an alert a rule raises in them is marked `quiet`, and the outbound channels do not send it. Counts,
-// numbers and model names only, never the text of a prompt. Pure.
-import type { DaySpend, TokenBudgetSettings, TokenSpend } from './token-budget.ts';
+// numbers and model names only, never the text of a prompt. Part 10: the budget rule also looks at the month budgets (the
+// month's and a repository's month, issue #3022 part 3). Pure.
+import type { DaySpend, MonthSpend, TokenBudgetSettings, TokenSpend } from './token-budget.ts';
 import { runawayRuleProblem, type RunawayAlertRule, type RunawayMetric, type UsageAlertAction } from './usage-alert-runaway.ts';
 import { spikeRuleProblem, type SpikeAlertRule } from './usage-alert-spike.ts';
 import { driftRuleProblem, type DriftAlertRule, type DriftCheck } from './usage-alert-drift.ts';
@@ -106,11 +107,11 @@ export interface UsageAlertFacts {
   /** A drift rule's: what it checks, and the model that drifted; a rogue prompt rule's: what it checks. */
   check?: DriftCheck | PromptCheck;
   model?: string;
-  /** `job:<id>`, `day` (every job's, a budget rule's), `all` (every job's, a spike rule's), or `repo:<owner/name>`. */
+  /** `job:<id>`, `day` or `month` (every job's, a budget rule's), `all` (every job's, a spike rule's), or `repo:<owner/name>`. */
   subject: string;
   jobId?: string;
   repo?: string;
-  /** The UTC day of a day budget; empty for a job's. */
+  /** The UTC day of a day budget, the UTC month (`YYYY-MM`) of a month budget; empty for a job's. */
   period: string;
   /** A budget rule's share in percent; a runaway rule's limit; a spike rule's multiple; a drift rule's 1 (one call); a rogue prompt rule's limit. */
   threshold: number;
@@ -147,7 +148,9 @@ export type UsageAlertClearWhy = 'superseded' | 'under' | 'off';
 export interface BudgetAlertInput {
   job?: { id: string; repo?: string | undefined; spend: TokenSpend; caps: TokenBudgetSettings };
   day: DaySpend;
-  /** The user's caps, for the day budgets. */
+  /** The month's spend (part 10): absent while no month cap is on and no month alert is open, and the month is not looked at. */
+  month?: MonthSpend;
+  /** The user's caps, for the day and month budgets. */
   caps: TokenBudgetSettings;
 }
 
@@ -158,7 +161,10 @@ const tokensText = (n: number): string => `${Math.round(n).toLocaleString('en-US
 const usd = (n: number): string => `$${n.toFixed(2)}`;
 const amount = (n: number, unit: 'tokens' | 'USD', cap: number): string => (unit === 'USD' ? `${usd(n)} of ${usd(cap)}` : `${tokensText(n)} of ${tokensText(cap)} tokens`);
 
-const PAIRS = { job: ['jobTokens', 'jobCostUsd'], day: ['dayTokens', 'dayCostUsd'], repo: ['repoDayTokens', 'repoDayCostUsd'] } as const;
+const PAIRS = {
+  job: ['jobTokens', 'jobCostUsd'], day: ['dayTokens', 'dayCostUsd'], repo: ['repoDayTokens', 'repoDayCostUsd'],
+  month: ['monthTokens', 'monthCostUsd'], repoMonth: ['repoMonthTokens', 'repoMonthCostUsd'],
+} as const;
 
 /** The shares of the budgets a budget alert rule's thresholds reached: the highest of each budget. */
 export function budgetCrossings(rule: BudgetAlertRule, input: BudgetAlertInput): RuleEvaluation {
@@ -178,7 +184,7 @@ export function budgetCrossings(rule: BudgetAlertRule, input: BudgetAlertInput):
       key: `${base}|${period}|${threshold}`, text: `${words(`${threshold}% of`).replace('<which>', which)}: ${amount(used, unit, cap)}.`,
     });
   };
-  const { job, day } = input;
+  const { job, day, month } = input;
   if (job && inScope(job.repo)) {
     const extra = { jobId: job.id, ...(job.repo ? { repo: job.repo } : {}) };
     for (const b of PAIRS.job) look(b, `job:${job.id}`, '', job.spend, job.caps[b], (s) => `The job reached ${s} its <which> budget`, extra);
@@ -189,6 +195,12 @@ export function budgetCrossings(rule: BudgetAlertRule, input: BudgetAlertInput):
   const repo = job?.repo;
   if (repo !== undefined && inScope(repo)) {
     for (const b of PAIRS.repo) look(b, `repo:${repo}`, day.day, day.repos[repo], input.caps[b], (s) => `The jobs of ${repo} reached ${s} its day's <which> budget on ${day.day} (UTC)`, { repo });
+  }
+  if (month && rule.scope.kind === 'all') {
+    for (const b of PAIRS.month) look(b, 'month', month.month, month.total, input.caps[b], (s) => `The jobs reached ${s} the month's <which> budget in ${month.month} (UTC)`, {});
+  }
+  if (month && repo !== undefined && inScope(repo)) {
+    for (const b of PAIRS.repoMonth) look(b, `repo:${repo}`, month.month, month.repos[repo], input.caps[b], (s) => `The jobs of ${repo} reached ${s} its month's <which> budget in ${month.month} (UTC)`, { repo });
   }
   return { bases, crossings };
 }

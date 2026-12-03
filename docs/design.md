@@ -38224,7 +38224,7 @@ live reads no windows as usage unknown; analytics reads another plan as no limit
 an explicit instance wins, a taken name), `test/cli/usage-limits.test.ts`, `test/store/migration-usage-meter.test.ts`,
 `test/ui/usage-meter.test.ts`.
 
-## Usage alerts (issue #3023, parts 1 to 9, 2026-12-02)
+## Usage alerts (issue #3023, parts 1 to 10, 2026-12-02)
 
 **Problem.** The hopper has caps (the token budget, the day budgets, the account day budget) and waste signals, but it
 tells nobody before a cap fires: the budget pause or hold is the first sign. Issue #3023 asks for an alert engine: budget,
@@ -38421,13 +38421,22 @@ is `park` parks the job as at a checkpoint, and every other rule only notifies. 
 send again after a lost answer) checks nothing. The budget pause is not run there: the receiver does not touch the token
 ledger it reads. The checkpoint still runs the alerts too, for a job whose harness the receiver does not read.
 
-**Left for later parts** (issue #3023): the account day budget's and the per-user and per-project monthly budgets' alerts;
+**Part 10: the month budgets' alerts** (2026-12-02, `budgetCrossings`). The budget rule also looks at the month budgets
+(issue #3022 part 3): the month's (`monthTokens`, `monthCostUsd`, subject `month`) and each repository's month
+(`repoMonthTokens`, `repoMonthCostUsd`, subject `repo:<owner/name>`), by the UTC calendar month (`period` `YYYY-MM`), as
+the month hold counts it. It notifies at the rule's shares before the month hold fires; a higher share takes the place of
+a lower one, as for a day. A repository rule looks only at its repository's month. The checkpoint reads the token ledger
+from the month's start only while a month cap is on or a month alert of the job's subjects is open; else it reads the
+day's, as before, and leaves the month's bases alone. A month cap turned off clears its open alert at the next checkpoint
+(`under`).
+
+**Left for later parts** (issue #3023): the account day budget's alerts (the Analytics API's day, #2966) and per-project monthly budgets (none exist yet: the month budgets are the user's and each repository's);
 the spike rule's tokens per minute on one job; the runaway job rule's `hold` action, and its repeated-call and
 no-push metrics (the same tool call N times, many turns with no push); the other rogue prompt
 checks (the metadata checks that need a baseline or new event fields; the content checks opt-in, off by default); the reconciliation of the cost with the Analytics API
 (the last check of model and price drift); a quiet alert sent when its quiet hours end (part 8 sends none); the preview of a budget rule, a drift rule and a rogue prompt rule; rules in the policy layers of #3020.
 
-**Verification:** `test/integration/usage-alert-receiver.test.ts` (part 9: with the receiver on, a job that loops on one
+**Verification:** `test/domain/usage-alerts.test.ts` and `test/integration/usage-alerts.test.ts` (part 10: the month's and a repository's month budget by UTC month, a repository rule's month, no month read leaves the month's bases alone; a checkpoint raises the month alert once and clears it when the cap is turned off), `test/integration/usage-alert-receiver.test.ts` (part 9: with the receiver on, a job that loops on one
 tool call raises its runaway alert within one minute of its calls, with no checkpoint, and only notifies; the same batch
 again raises nothing; with the rule's action park, the job parks), `test/domain/usage-alert-quiet.test.ts` (part 8: the window, past midnight, in a time zone, the rule
 checks, a raise in quiet hours marked quiet), `test/plugins/grokbot-usage-alerts.test.ts` (part 8: a raised alert posted,

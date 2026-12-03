@@ -34,7 +34,11 @@
         "dayTokens",
         "dayCostUsd",
         "repoDayTokens",
-        "repoDayCostUsd"
+        "repoDayCostUsd",
+        "monthTokens",
+        "monthCostUsd",
+        "repoMonthTokens",
+        "repoMonthCostUsd"
       ]
     },
     "metric": {
