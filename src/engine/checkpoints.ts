@@ -13,6 +13,7 @@ import type { JobCheckpoint } from '../domain/checkpoints.ts';
 import { withTurnUse, type SessionTokenUse } from '../domain/token-usage.ts';
 import { withPricedParts } from '../domain/priced-parts.ts';
 import { PROVIDER, requestedModelOf, retentionCut, usageEvent, usageEventSettingsOf, type Harness } from '../domain/usage-events.ts';
+import { usageGuardOf } from '../domain/routing-policy.ts';
 import { CHECKPOINT_COMMITS } from '../domain/checkpoints.ts';
 import { PROXY_PUSH_EVENTS, PUSHES_READ, pushedBranchOf } from '../domain/kept-work.ts';
 import { TERMINAL_STATUSES, type Job } from '../domain/types.ts';
@@ -75,13 +76,16 @@ export function keepTokenUse(c: Pick<EngineContext, 'store' | 'clock'>, job: Job
   const at = { jobId: job.id, session, harness, source: turn ? 'print' : 'log', readAt, machineId, ...(provider ? { provider } : {}), ...(requested ? { requestedModel: requested } : {}), ...(account ? { account } : {}) } as const;
   // Each call priced by the user's price book at its time (issue #3021 part 5).
   const book = bookOfStore(c.store);
-  // Not for a harness an admin turned off; past the retention, none is kept and the old ones go (part 3).
-  const settings = usageEventSettingsOf(c.store.settings.getUsageEvents()), cut = retentionCut(settings, c.clock.now());
+  // Not for a harness an admin turned off; past the retention, none is kept and the old ones go (part 3). The job's routing
+  // policy may keep its events fewer days (issue #3020 part 8): the shorter retention holds for them.
+  const settings = usageEventSettingsOf(c.store.settings.getUsageEvents()), now = c.clock.now(), cut = retentionCut(settings, now);
+  const days = usageGuardOf(job.spec.routingPolicy).retentionDays, own = days !== undefined && days < settings.retentionDays ? days : undefined;
+  const jobCut = own === undefined ? cut : retentionCut({ ...settings, retentionDays: own }, now);
   // A print turn whose calls the usage receiver kept as they happened (part 5, codex) adds no event: the same calls, read twice.
   const received = turn !== undefined && (settings.receiver as readonly string[]).includes(turn) && use.first !== undefined
     && c.store.usageEvents.list({ jobId: job.id, harness: turn, since: use.first }).some((e) => e.source === 'otel' && e.session === session);
-  if (!settings.off.includes(harness) && !received) c.store.usageEvents.add((use.calls ?? []).flatMap((call) => usageEvent(call, at, book) ?? []).filter((e) => (e.at ?? e.readAt) >= cut));
-  c.store.usageEvents.prune(cut);
+  if (!settings.off.includes(harness) && !received) c.store.usageEvents.add((use.calls ?? []).flatMap((call) => usageEvent(call, at, book) ?? []).filter((e) => (e.at ?? e.readAt) >= jobCut), own);
+  c.store.usageEvents.prune(cut, now.toISOString());
 }
 
 /**

@@ -7,9 +7,10 @@
 // notice, never the reason a checkpoint fails. Part 3: the spike pass (`alertSpikes`), every SPIKES_EVERY_MS on the host that
 // holds its lease, sums each spike rule's window and the same window on the days before, raises and clears; no job's.
 // Part 6: each drift rule looks at the job's model calls in its window, against the routing policy and the price book now.
-// Part 7: each rogue prompt rule looks at the token counts of the job's model calls in its window. Part 10: the budget rules
-// also look at the month budgets; the ledger is read from the month's start only while a month cap is on or a month alert
-// of the job's subjects is open.
+// Part 7: each rogue prompt rule looks at the token counts of the job's model calls in its window, unless the job's routing
+// policy turns the rogue prompt rules off (issue #3020 part 8): then it reads no call, and an open alert clears. Part 10: the
+// budget rules also look at the month budgets; the ledger is read from the month's start only while a month cap is on or a
+// month alert of the job's subjects is open.
 import { randomUUID } from 'node:crypto';
 import { daySpendOf, monthBudgetOn, monthSpendOf, spendOf, tokenBudgetOf } from '../domain/token-budget.ts';
 import { sumTokenUse } from '../domain/token-usage.ts';
@@ -18,6 +19,7 @@ import { budgetCrossings, planAlerts, usageAlertsOf, type BudgetAlertRule, type 
 import { spikeCrossings, spikeWindows, type SpikeAlertRule } from '../domain/usage-alert-spike.ts';
 import { driftCrossings, windowCallsOf, type DriftAlertRule } from '../domain/usage-alert-drift.ts';
 import { promptCrossings, type PromptAlertRule } from '../domain/usage-alert-prompt.ts';
+import { usageGuardOf } from '../domain/routing-policy.ts';
 import type { UsageEvent } from '../domain/usage-events.ts';
 import { effectivePolicy, modelAllowed } from '../domain/routing-policy.ts';
 import type { UserStore } from '../domain/ports.ts';
@@ -62,7 +64,7 @@ export function alertUsage(c: AlertContext, jobId: string, park: (jobId: string)
     const why = alertRunaway(c, jobId, all.filter((r): r is RunawayAlertRule => r.kind === 'runaway'));
     if (why) parkRunaway(c, jobId, why, park);
     alertDrift(c, jobId, all.filter((r): r is DriftAlertRule => r.kind === 'drift'));
-    alertWindows(c, jobId, all.filter((r): r is PromptAlertRule => r.kind === 'prompt'), (rule, job, calls) => promptCrossings(rule, { job, calls }));
+    alertWindows(c, jobId, all.filter((r): r is PromptAlertRule => r.kind === 'prompt'), (rule, job, calls, j) => promptCrossings(rule, { job, calls: usageGuardOf(j.spec.routingPolicy).promptRules ? calls : [] }));
   } catch (e) {
     console.warn(`hopper: the usage alerts of job ${jobId} could not be checked: ${(e as Error).message}`);
   }

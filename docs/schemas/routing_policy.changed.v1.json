@@ -124,6 +124,17 @@
                     "type": "number",
                     "minimum": 0,
                     "maximum": 1000000
+                  },
+                  "promptRules": {
+                    "type": "boolean"
+                  },
+                  "contentChecks": {
+                    "type": "boolean"
+                  },
+                  "usageRetentionDays": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3650
                   }
                 },
                 "additionalProperties": false
@@ -326,6 +337,17 @@
                     "type": "number",
                     "minimum": 0,
                     "maximum": 1000000
+                  },
+                  "promptRules": {
+                    "type": "boolean"
+                  },
+                  "contentChecks": {
+                    "type": "boolean"
+                  },
+                  "usageRetentionDays": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3650
                   }
                 },
                 "additionalProperties": false
@@ -471,6 +493,17 @@
                     "type": "number",
                     "minimum": 0,
                     "maximum": 1000000
+                  },
+                  "promptRules": {
+                    "type": "boolean"
+                  },
+                  "contentChecks": {
+                    "type": "boolean"
+                  },
+                  "usageRetentionDays": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3650
                   }
                 },
                 "additionalProperties": false
@@ -673,6 +706,17 @@
                     "type": "number",
                     "minimum": 0,
                     "maximum": 1000000
+                  },
+                  "promptRules": {
+                    "type": "boolean"
+                  },
+                  "contentChecks": {
+                    "type": "boolean"
+                  },
+                  "usageRetentionDays": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3650
                   }
                 },
                 "additionalProperties": false
