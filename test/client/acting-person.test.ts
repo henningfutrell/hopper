@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { generateKeyPairSync } from 'node:crypto';
 import { SignJWT } from 'jose';
 import { ACTING_PERSON_KEY, actingOnMachine, createActingPersonSigner, machineActor } from '../../src/auth/acting-person.ts';
-import { actingPersonAudience, allowed, checkActingPersonToken, createActingPersonGate, modeOf, parseAllowRules, type PublicJwk } from '../../src/client/acting-person.ts';
+import { ACTOR_GROUPS_MAX_CHARS, actingPersonAudience, allowed, checkActingPersonToken, createActingPersonGate, modeOf, parseAllowRules, type PublicJwk } from '../../src/client/acting-person.ts';
 import { createKeyOf } from '../../src/client/once.ts';
 
 const KEY = 'k'.repeat(43);
@@ -112,7 +112,7 @@ describe('the machine\'s settings', () => {
     expect(() => modeOf('on')).toThrow(/off, log, required/);
     const rules = parseAllowRules('email:Ada@Corp.example, email:*@ops.example,sub:bob');
     expect(rules).toEqual([{ kind: 'email', value: 'ada@corp.example' }, { kind: 'email-domain', value: 'ops.example' }, { kind: 'sub', value: 'bob' }]);
-    expect(() => parseAllowRules('group:ops')).toThrow(/is not a rule/);
+    expect(() => parseAllowRules('team:ops')).toThrow(/is not a rule/);
     const p = (sub: string, email?: string) => ({ iss: 'urn:hopper:instance:i', sub, ...(email ? { email } : {}) });
     expect(allowed([], p('x'))).toBe(true);
     expect(allowed(rules, p('x', 'ada@corp.example'))).toBe(true);
@@ -139,6 +139,60 @@ describe('the machine\'s settings', () => {
     const only = parseAllowRules('actor:alice@corp.example');
     expect(allowed(only, p('bob'))).toBe(true);
     expect(allowed(only, p('bob', 'eve@corp.example'))).toBe(false);
+  });
+});
+
+describe('the actor\'s realm and groups (issue #3149 part 3)', () => {
+  it('are in the actor claim; the client reads them', async () => {
+    const { s } = signer();
+    const alice = { person: 'alice@corp.example', via: 'ui' as const, realm: 'okta', groups: ['ops', 'dev'] };
+    const token = await actingOnMachine(alice, () => s.token(KEY, person));
+    const { keys } = await s.jwks();
+    expect(checkActingPersonToken(token, keys, actingPersonAudience(KEY), T0)).toMatchObject({ ok: true, person: {
+      sub: 'ada', act: { sub: 'alice@corp.example', via: 'ui', realm: 'okta', groups: ['ops', 'dev'] },
+    } });
+  });
+
+  it('keep the groups in their order up to ACTOR_GROUPS_MAX_CHARS, and the token stays one the client takes', async () => {
+    const { s } = signer();
+    const groups = Array.from({ length: 400 }, (_, i) => `cn=group-${i},ou=groups,dc=corp,dc=example`);
+    const token = await actingOnMachine({ person: 'alice@corp.example', via: 'ui', realm: 'ldap', groups }, () => s.token(KEY, person));
+    const { keys } = await s.jwks();
+    const c = checkActingPersonToken(token, keys, actingPersonAudience(KEY), T0);
+    if (!c.ok) throw new Error(c.why);
+    const kept = c.person.act!.groups!;
+    expect(kept.length).toBeGreaterThan(10);
+    expect(kept).toEqual(groups.slice(0, kept.length));
+    expect(JSON.stringify(kept).length).toBeLessThanOrEqual(ACTOR_GROUPS_MAX_CHARS);
+  });
+
+  it('group and realm rules judge the actor; realm rules must also pass beside the other actor rules', () => {
+    const rules = parseAllowRules('group:Ops, actor:*@corp.example, realm:okta');
+    expect(rules).toEqual([{ kind: 'group', value: 'ops' }, { kind: 'actor-domain', value: 'corp.example' }, { kind: 'realm', value: 'okta' }]);
+    expect(() => parseAllowRules('group:')).toThrow(/group:<name>/);
+    expect(() => parseAllowRules('realm:')).toThrow(/realm:<name>/);
+    const p = (act?: { sub: string; realm?: string; groups?: string[] }) => ({ iss: 'urn:hopper:instance:i', sub: 'ada', ...(act ? { act: { via: 'ui', ...act } } : {}) });
+    // A job's own call names no actor: no actor rule judges it.
+    expect(allowed(rules, p())).toBe(true);
+    expect(allowed(rules, p({ sub: 'bob@else.example', realm: 'okta', groups: ['OPS'] }))).toBe(true);
+    expect(allowed(rules, p({ sub: 'alice@corp.example', realm: 'okta', groups: [] }))).toBe(true);
+    expect(allowed(rules, p({ sub: 'bob@else.example', realm: 'okta', groups: ['dev'] }))).toBe(false);
+    // The right group or domain from another realm is refused.
+    expect(allowed(rules, p({ sub: 'alice@corp.example', realm: 'github', groups: ['ops'] }))).toBe(false);
+    expect(allowed(rules, p({ sub: 'alice@corp.example' }))).toBe(false);
+    // Realm rules alone: every actor of that realm.
+    expect(allowed(parseAllowRules('realm:okta'), p({ sub: 'x', realm: 'okta' }))).toBe(true);
+    expect(allowed(parseAllowRules('realm:okta'), p({ sub: 'x', realm: 'local' }))).toBe(false);
+  });
+
+  it('the gate refuses an actor of a group it does not allow, and logs the actor\'s realm', async () => {
+    const { s } = signer();
+    const lines: string[] = [];
+    const g = createActingPersonGate({ mode: 'required', allow: parseAllowRules('group:ops'), machineKey: KEY, readKeys: async () => (await s.jwks()).keys as PublicJwk[], log: (l) => lines.push(l), now: () => T0 });
+    const as = async (groups: string[]) => JSON.stringify({ args: ['pane', 'list'], actingPerson: await actingOnMachine({ person: 'alice@corp.example', via: 'ui', realm: 'okta', groups }, () => s.token(KEY, person)) });
+    expect(await g('/herdr', await as(['ops']))).toBeUndefined();
+    expect(lines.at(-1)).toMatch(/^hopper-client: acting person alice@corp\.example via ui, realm okta, for ada <ada@corp\.example> \(Ada\) on \/herdr, /);
+    expect(await g('/herdr', await as(['dev']))).toBe('refused: alice@corp.example is not allowed on this machine (HOPPER_CLIENT_ACTING_PERSON_ALLOW)');
   });
 });
 

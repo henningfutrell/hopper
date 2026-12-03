@@ -7,11 +7,12 @@
 // (src/client/acting-person.ts). Without the master key no key is kept, so no token is signed: a machine that requires
 // one then refuses the call, and says why. A call a person makes through the hopper on the machine — a terminal read or
 // input (issue #3149 part 2) — runs inside `actingOnMachine`: the token signed in it names that person as its actor
-// (`act`, RFC 8693 4.1), so the machine knows the user it acts for and the person who acts.
+// (`act`, RFC 8693 4.1), so the machine knows the user it acts for and the person who acts — and, part 3, the sign-in
+// realm they signed in through and their groups there, the first that fit in ACTOR_GROUPS_MAX_CHARS.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, type KeyObject } from 'node:crypto';
 import { calculateJwkThumbprint, SignJWT } from 'jose';
-import { ACTING_PERSON_TTL_S, ISSUER_PREFIX, actingPersonAudience, type PublicJwk } from '../client/acting-person.ts';
+import { ACTING_PERSON_TTL_S, ACTOR_GROUPS_MAX_CHARS, ISSUER_PREFIX, actingPersonAudience, type PublicJwk } from '../client/acting-person.ts';
 import type { Clock } from '../domain/ports.ts';
 import type { ActingPerson } from '../domain/types.ts';
 import type { SystemSecretName } from '../domain/vault.ts';
@@ -25,12 +26,33 @@ const BY = 'hopper (acting person key)';
 /** The person a call acts for: the hopper's user, their name, and their verified email when they have one. */
 export interface ActingPersonOf { user: string; name: string; email?: string }
 
-const actors = new AsyncLocalStorage<ActingPerson>();
+/** The person who acts on a machine, the way they act, and the sign-in realm and groups they signed in with. */
+export interface MachineActor extends ActingPerson { realm?: string; groups?: readonly string[] }
+
+const actors = new AsyncLocalStorage<MachineActor>();
 
 /** Runs `fn` as `actor`'s call: each acting person token signed in it names them as its actor. */
-export const actingOnMachine = <T>(actor: ActingPerson, fn: () => Promise<T>): Promise<T> => actors.run(actor, fn);
+export const actingOnMachine = <T>(actor: MachineActor, fn: () => Promise<T>): Promise<T> => actors.run(actor, fn);
 /** The person whose call this is, when one is (`actingOnMachine`); undefined for a job's own call. */
-export const machineActor = (): ActingPerson | undefined => actors.getStore();
+export const machineActor = (): MachineActor | undefined => actors.getStore();
+
+/** The first of `groups`, in their order, whose JSON fits in ACTOR_GROUPS_MAX_CHARS. */
+export function groupsThatFit(groups: readonly string[]): string[] {
+  const kept: string[] = [];
+  let chars = 2; // []
+  for (const g of groups) {
+    const add = JSON.stringify(g).length + (kept.length ? 1 : 0);
+    if (chars + add > ACTOR_GROUPS_MAX_CHARS) break;
+    kept.push(g);
+    chars += add;
+  }
+  return kept;
+}
+
+/** The actor claim (`act`) for `actor`. */
+const actClaim = (actor: MachineActor): Record<string, unknown> => ({
+  sub: actor.person, via: actor.via, ...(actor.realm ? { realm: actor.realm } : {}), ...(actor.groups ? { groups: groupsThatFit(actor.groups) } : {}),
+});
 
 export interface ActingPersonSigner {
   /**
@@ -97,7 +119,7 @@ export function createActingPersonSigner(o: {
       const k = await loaded(true);
       if (!k) return undefined;
       const now = Math.floor(o.clock.now().getTime() / 1000);
-      return new SignJWT({ name: person.name, ...(person.email ? { email: person.email } : {}), ...(actor ? { act: { sub: actor.person, via: actor.via } } : {}) })
+      return new SignJWT({ name: person.name, ...(person.email ? { email: person.email } : {}), ...(actor ? { act: actClaim(actor) } : {}) })
         .setProtectedHeader({ alg: 'EdDSA', kid: k.jwk.kid!, typ: 'JWT' })
         .setIssuer(`${ISSUER_PREFIX}${o.instanceId()}`).setAudience(actingPersonAudience(machineKey)).setSubject(person.user)
         .setIssuedAt(now).setNotBefore(now).setExpirationTime(now + ACTING_PERSON_TTL_S).setJti(randomUUID())

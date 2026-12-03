@@ -13,6 +13,7 @@
 // (issue #647): it expired just now, it ended earlier (with its reason, while this process remembers it), or no stored
 // session has it.
 import { createHash } from 'node:crypto';
+import type { MachineActor } from '../../auth/acting-person.ts';
 import type { SignIn } from '../../auth/index.ts';
 import type { Clock, UiSessionRepository, UiSessionRow } from '../../domain/ports.ts';
 import { API_TOKEN_PREFIX, lowerRole, type ActingPerson, type ApiTokenView, type Identity, type SessionEndReason, type SessionKind, type SessionLengths, type SessionUser, type UiRole } from '../../domain/types.ts';
@@ -79,6 +80,10 @@ export const personOf = (s: { identity: Identity; email?: string }): string =>
 /** Who acts through a session, and the way (issue #623): an API token's (issue #718), the operator CLI's session, or the UI's. */
 export const actingOf = (s: { identity: Identity; email?: string; kind?: SessionKind }): ActingPerson =>
   ({ person: personOf(s), via: s.kind === 'api' ? 'api' : s.identity.realm === CLI_REALM ? 'cli' : 'ui' });
+
+/** Who acts through a session on a machine (issue #3149 part 3): as `actingOf`, with the realm and groups they signed in with. */
+export const machineActorOf = (s: { identity: Identity; email?: string; kind?: SessionKind }): MachineActor =>
+  ({ ...actingOf(s), realm: s.identity.realm, groups: s.identity.groups });
 
 /** An API token's id, as it is listed and revoked: the start of the token's hash. */
 export const apiTokenId = (tokenHash: string): string => tokenHash.slice(0, 16);

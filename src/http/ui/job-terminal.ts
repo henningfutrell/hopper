@@ -8,7 +8,7 @@ import { TERMINAL_KEYS, TERMINAL_LINES, TERMINAL_MAX_LINES, TERMINAL_MAX_TEXT, t
 import { HttpError, parseWith } from '../errors.ts';
 import type { Operation } from '../openapi-operation.ts';
 import { signedInOf, type TenantParts } from '../tenants.ts';
-import { actingOf } from './sessions.ts';
+import { actingOf, machineActorOf } from './sessions.ts';
 import { actingOnMachine } from '../../auth/acting-person.ts';
 
 type Guard = { onRequest: (req: FastifyRequest, reply: FastifyReply) => Promise<unknown> };
@@ -36,16 +36,16 @@ export function registerJobTerminalRoutes(app: FastifyInstance, o: { operator: G
     if (!s) throw new HttpError(401, 'sign in to use a job\'s terminal');
     const d = await o.access.decideTerminal(s.userId, { ownerId: s.userId, jobId });
     if (!d.allowed) throw new HttpError(403, `the job's terminal is refused: ${d.reason}`);
-    return actingOf(s);
+    return { acting: actingOf(s), onMachine: machineActorOf(s) };
   };
   const refused = (r: TerminalRefusal): never => { throw new HttpError(STATUS[r.reason], r.message); };
 
   app.post('/ui/api/jobs/:id/terminal/screen', o.operator, async (req) => {
     const { id } = parseWith(idParams, req.params);
     const { lines } = parseWith(terminalScreenBody, req.body ?? {});
-    const acting = await allowed(req, id);
-    // The machine's calls name the person who attached (issue #3149 part 2).
-    const r = await actingOnMachine(acting, () => o.tenant(req).terminal.screen(id, lines ?? TERMINAL_LINES, acting));
+    const { acting, onMachine } = await allowed(req, id);
+    // The machine's calls name the person who attached (issue #3149 part 2), their realm and groups (part 3).
+    const r = await actingOnMachine(onMachine, () => o.tenant(req).terminal.screen(id, lines ?? TERMINAL_LINES, acting));
     if (!r.ok) return refused(r);
     const { ok: _ok, ...screen } = r;
     return screen;
@@ -54,8 +54,8 @@ export function registerJobTerminalRoutes(app: FastifyInstance, o: { operator: G
     const { id } = parseWith(idParams, req.params);
     const { text, keys } = parseWith(terminalInputBody, req.body ?? {});
     if ((text === undefined) === (keys === undefined)) throw new HttpError(400, 'send text or keys, one of the two');
-    const acting = await allowed(req, id);
-    const r = await actingOnMachine(acting, () => o.tenant(req).terminal.type(id, text !== undefined ? { text } : { keys: keys! }, acting));
+    const { acting, onMachine } = await allowed(req, id);
+    const r = await actingOnMachine(onMachine, () => o.tenant(req).terminal.type(id, text !== undefined ? { text } : { keys: keys! }, acting));
     if (!r.ok) return refused(r);
     return { sessionId: r.sessionId };
   });
