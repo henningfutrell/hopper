@@ -48,6 +48,8 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, { harness: Harness; sourc
   codex: { harness: 'codex', sources: ['print'] },
   opencode: { harness: 'opencode', sources: ['print'] },
   omp: { harness: 'omp', sources: ['print'] },
+  // Its JSON result's `usage` (part 6): the turn's tokens, one event a turn.
+  'cursor-agent': { harness: 'cursor-agent', sources: ['print'] },
 };
 
 /** The harness of an executor plugin, when an adapter reads it. */

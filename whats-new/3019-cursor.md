@@ -1,0 +1,1 @@
+- Cursor jobs now show the tokens each turn used and its estimated cost, so they are measured like the other agents.
