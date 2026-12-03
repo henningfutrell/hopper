@@ -4,7 +4,7 @@
 // opencode 2.1, omp 18.7, claude 2.1.292). Only the call and the reading differ; the turn is print-agent.ts's.
 
 import { printTurnTokenUse, type SessionTokenUse } from '../domain/token-usage.ts';
-import { codexUsage, ompUsage, opencodeUsage, type TurnAt } from './print-usage.ts';
+import { codexUsage, cursorUsage, ompUsage, opencodeUsage, type TurnAt } from './print-usage.ts';
 
 /** The agent CLIs a print-mode executor runs, by the id of its executor plugin. */
 export const PRINT_AGENTS = ['cursor-agent', 'codex', 'opencode', 'omp', 'claude'] as const;
@@ -32,7 +32,7 @@ export interface Dialect {
   textOnStdin?: true;
   /**
    * The token use the turn's output says, by its session (issue #2302, part 6; codex, opencode and omp: issue #3019 part 2,
-   * `print-usage.ts`), `at.model` the model the turn asked for; absent: the CLI says none the hopper reads.
+   * cursor-agent: part 6; `print-usage.ts`), `at.model` the model the turn asked for; absent: the CLI says none the hopper reads.
    */
   usage?(stdout: string, at: TurnAt): { session: string; use: SessionTokenUse } | undefined;
   /** Whether the turn takes `maxBudgetUsd`, and what the CLI said when it stopped there; absent: it takes none. */
@@ -82,10 +82,14 @@ function readResult(stdout: string): TurnSaid {
   return { text: said, ...(session ? { session } : {}) };
 }
 
-const cursor = dialect(
-  (c) => [c.bin, '-p', '--output-format', 'json', '--workspace', c.cwd, ...c.args, ...model(c), ...(c.session ? ['--resume', c.session] : []), '--', c.text],
-  readResult, 'chat id',
-);
+const cursor: Dialect = {
+  ...dialect(
+    (c) => [c.bin, '-p', '--output-format', 'json', '--workspace', c.cwd, ...c.args, ...model(c), ...(c.session ? ['--resume', c.session] : []), '--', c.text],
+    readResult, 'chat id',
+  ),
+  // Its result's `usage` (issue #3019 part 6): the turn's tokens.
+  usage: cursorUsage,
+};
 
 /**
  * `claude -p --output-format json` (issue #533): Claude Code in print mode shows no screen — no onboarding, no trust

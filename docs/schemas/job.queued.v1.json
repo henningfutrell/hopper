@@ -561,6 +561,68 @@
                 },
                 "why": {
                   "type": "string"
+                },
+                "turn": {
+                  "type": "object",
+                  "properties": {
+                    "applied": {
+                      "type": "boolean"
+                    },
+                    "why": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "applied",
+                    "why"
+                  ],
+                  "additionalProperties": false
+                },
+                "stage": {
+                  "type": "object",
+                  "properties": {
+                    "sensitivity": {
+                      "type": "string",
+                      "enum": [
+                        "conservative",
+                        "balanced",
+                        "aggressive"
+                      ]
+                    },
+                    "confidence": {
+                      "type": "number"
+                    },
+                    "priceRatio": {
+                      "type": "number"
+                    },
+                    "imageFrontier": {
+                      "type": "boolean"
+                    },
+                    "models": {
+                      "type": "object",
+                      "properties": {
+                        "efficient": {
+                          "type": "string"
+                        },
+                        "frontier": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "efficient",
+                        "frontier"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "sensitivity",
+                    "confidence",
+                    "priceRatio",
+                    "imageFrontier",
+                    "models"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [

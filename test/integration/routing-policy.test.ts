@@ -72,6 +72,22 @@ describe('routing policy', () => {
     expect((await submit({ guard: { dayTokens: 10 } })).status).toBe(400);
   });
 
+  it('takes a job rule in the dry run: it narrows the layers above and its preferences win; a bad one is refused (part 9)', async () => {
+    const a = await boot();
+    const token = await a.login();
+    await a.ui('/ui/api/routing-policy/org', { rules: [{ name: 'ceiling', layer: 'org', guard: { models: ['sonnet', 'opus'] }, prefer: { effort: 'low' } }] }, { token });
+    const dry = (job: object | string) => a.api<{ outcome: { ok: boolean; refused?: string; decision?: { model: string; effort?: { value: string } } }; effective: { fired: unknown[] } }>(
+      'GET', `/api/routing-policy/dry-run?repo=owner/a&model=haiku&routingPolicy=${encodeURIComponent(typeof job === 'string' ? job : JSON.stringify(job))}`);
+    const narrowed = await dry({ guard: { models: ['sonnet'] }, prefer: { effort: 'high' } });
+    expect(narrowed.status).toBe(200);
+    expect(narrowed.body.outcome).toMatchObject({ ok: true, decision: { model: 'sonnet', effort: { value: 'high' } } });
+    expect(narrowed.body.effective.fired).toEqual(expect.arrayContaining([{ layer: 'job', rule: 'api', kind: 'guardrail' }, { layer: 'job', rule: 'api', kind: 'preference' }]));
+    // the job rule cannot widen the org ceiling
+    expect((await dry({ guard: { models: ['*'] }, prefer: { efficient: 'haiku', frontier: 'haiku' } })).body.outcome).toMatchObject({ ok: false, refused: expect.stringContaining('org/ceiling allows sonnet, opus') });
+    expect((await dry('{')).status).toBe(400);
+    expect((await dry({ guard: { dayTokens: 10 } })).status).toBe(400);
+  });
+
   it('refuses a job when the guardrails leave no model, with the reason', async () => {
     const a = await boot();
     const token = await a.login();

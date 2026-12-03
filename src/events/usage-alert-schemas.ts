@@ -27,14 +27,16 @@ export const USAGE_ALERT_RULE = z.discriminatedUnion('kind', [
 const rules = strict({ rules: z.array(USAGE_ALERT_RULE) });
 const budget = z.enum(['jobTokens', 'jobCostUsd', 'dayTokens', 'dayCostUsd', 'repoDayTokens', 'repoDayCostUsd', 'monthTokens', 'monthCostUsd', 'repoMonthTokens', 'repoMonthCostUsd']);
 
+const raisedFields = {
+  alertId: z.string(), rule: z.string(), kind: z.enum(USAGE_ALERT_KINDS), severity: z.enum(USAGE_ALERT_SEVERITIES), budget: budget.optional(),
+  metric: z.enum(RUNAWAY_METRICS).optional(), windowMinutes: z.number().optional(), action: z.enum(USAGE_ALERT_ACTIONS).optional(),
+  baselineDays: z.number().optional(), baseline: z.number().optional(), check: z.enum([...DRIFT_CHECKS, ...PROMPT_CHECKS]).optional(), model: z.string().optional(), subject: z.string(),
+  period: z.string(), threshold: z.number(), used: z.number(), cap: z.number(), unit: z.enum(['tokens', 'USD', 'calls', 'retries', 'ratio']), repo: z.string().optional(), text: z.string(),
+};
+
 export const USAGE_ALERT_EVENT_SCHEMAS = {
-  'usage_alert.raised': strict({
-    alertId: z.string(), rule: z.string(), kind: z.enum(USAGE_ALERT_KINDS), severity: z.enum(USAGE_ALERT_SEVERITIES), budget: budget.optional(),
-    metric: z.enum(RUNAWAY_METRICS).optional(), windowMinutes: z.number().optional(), action: z.enum(USAGE_ALERT_ACTIONS).optional(),
-    baselineDays: z.number().optional(), baseline: z.number().optional(), check: z.enum([...DRIFT_CHECKS, ...PROMPT_CHECKS]).optional(), model: z.string().optional(), subject: z.string(),
-    period: z.string(), threshold: z.number(), used: z.number(), cap: z.number(), unit: z.enum(['tokens', 'USD', 'calls', 'retries', 'ratio']), repo: z.string().optional(), text: z.string(),
-    quiet: z.literal(true).optional(),
-  }),
+  'usage_alert.raised': strict({ ...raisedFields, quiet: z.literal(true).optional() }),
+  'usage_alert.quiet_ended': strict({ ...raisedFields, raisedAt: z.string() }),
   'usage_alert.cleared': strict({ alertId: z.string(), rule: z.string(), subject: z.string(), why: z.enum(['superseded', 'under', 'off']) }),
   'usage_alert.acknowledged': strict({ alertId: z.string(), by: z.string() }),
   'usage_alert.snoozed': strict({ alertId: z.string(), until: z.string(), by: z.string() }),
@@ -46,6 +48,7 @@ export const USAGE_ALERT_EVENT_DOCS = {
   'usage_alert.raised': 'A usage alert rule raised an alert (issue #3023): for a budget rule (`kind` `budget`, with `budget`), a share of a budget (`threshold`, in percent) the spend reached at a checkpoint — `used` of `cap` in `unit` —, before the budget pause or hold fires; for a runaway job rule (`kind` `runaway`, with `metric`, `windowMinutes` and `action`), a job whose `windowMinutes` up to its last model call held `used` of its `metric` — tokens, `costUsd`, model `calls` or `retries` —, the rule\'s limit (`cap`, also `threshold`) or more; with the action `park` the job is parked as the budget pause parks it; for a spike rule (`kind` `spike`, with `metric` — tokens or `costUsd` —, `windowMinutes`, `baselineDays` and `baseline`), the jobs of its scope used `used` in the `windowMinutes` that end now, the rule\'s multiple (`threshold`) of `baseline` — the median of the same window on each of the `baselineDays` before — and its minimum or more (`cap`: the higher of the two); for a drift rule (`kind` `drift`, with `check`, `model` and `windowMinutes`), a job whose `windowMinutes` up to its last model call held `used` calls of `model`, a model its routing policy does not allow (`check` `policy`), with no price in the price book (`unpriced`), or other than the model the job asked for (`served`); `threshold` and `cap` are 1, one alert per model and job; for a rogue prompt rule (`kind` `prompt`, with `check` and `windowMinutes`), from token counts only, a job whose `windowMinutes` up to its last model call read `used` times as many fresh input tokens (input and cache writes) as it wrote output tokens, the rule\'s limit (`cap`, also `threshold`) or more, in `unit` `ratio` (`check` `bloat`, prompt bloat), or whose context grew at each of its last `used` model calls with no compaction, in `unit` `calls` (`growth`); one alert per check and job, never the text of a prompt. `subject`: `job:<id>` (the event is on the job\'s timeline), `day` or `month` (a budget rule\'s, part 10: `period` its UTC day or month), `all` (a spike rule\'s, every job) or `repo:<owner/name>`; `period`: the UTC day of a day budget. Raised once per cause: not again while it is open, nor within the rule\'s cool-down after it cleared, nor past the rule\'s daily cap. Webhooks and the outbound channels (the Grok Bot routine) take it; `quiet` (part 8): raised in the rule\'s quiet hours, so the outbound channels do not send it, and webhooks still get it.',
   'usage_alert.cleared': 'A usage alert cleared (issue #3023): `superseded` — a higher share of the same budget took its place —, `under` — the spend is under every threshold again (a pick up, a raised cap, a new UTC day), a runaway job\'s window under its limit, a spike rule\'s window under its bar, a drift rule\'s window with no call of its model, or a rogue prompt rule\'s window that no longer holds its check —, or `off` — its rule is off or gone.',
   'usage_alert.acknowledged': 'A person acknowledged a usage alert (issue #3023), from the UI, the API or `hopper usage alerts ack`. It stays open until it clears.',
+  'usage_alert.quiet_ended': 'The quiet hours of a usage alert\'s rule ended while the alert, raised in them (`usage_alert.raised` with `quiet`), was still open, and no person acknowledged or snoozed it (issue #3023 part 13): the alert\'s fields as raised, and `raisedAt`. Sent once, at the first spike pass (each minute) out of the quiet hours. Webhooks and the outbound channels (the Grok Bot routine) take it.',
   'usage_alert.snoozed': 'A person snoozed a usage alert until `until` (issue #3023): the open list leaves it out until then.',
   'usage_alert.rules_changed': 'An admin replaced the usage alert rules (issue #3023), from Settings, the API or `hopper usage alerts rules set`. Applies from the next checkpoint (a spike rule: from the next spike pass, each minute).',
 } as const;
@@ -58,6 +61,7 @@ export const USAGE_ALERT_EVENT_EXAMPLES = {
   'usage_alert.raised': { alertId: ALERT, rule: 'budget', kind: 'budget', severity: 'warning', budget: 'jobTokens', subject: 'job:f3b1c2d4-0000-4000-8000-000000000001', period: '', threshold: 80, used: 812000, cap: 1000000, unit: 'tokens', repo: 'acme/app', text: 'The job reached 80% of its token budget: 812,000 of 1,000,000 tokens.' },
   'usage_alert.cleared': { alertId: ALERT, rule: 'budget', subject: 'job:f3b1c2d4-0000-4000-8000-000000000001', why: 'superseded' },
   'usage_alert.acknowledged': { alertId: ALERT, by: 'Pat' },
+  'usage_alert.quiet_ended': { alertId: ALERT, rule: 'runaway-calls', kind: 'runaway', severity: 'warning', metric: 'calls', windowMinutes: 10, action: 'notify', subject: 'job:f3b1c2d4-0000-4000-8000-000000000001', period: '', threshold: 200, used: 250, cap: 200, unit: 'calls', repo: 'acme/app', text: 'The job made 250 model calls in 10 minutes, at the limit of 200 or over it.', raisedAt: '2026-12-02T23:00:00.000Z' },
   'usage_alert.snoozed': { alertId: ALERT, until: '2026-12-02T12:00:00.000Z', by: 'Pat' },
   'usage_alert.rules_changed': { from: { rules: [RULE] }, to: { rules: [{ ...RULE, thresholds: [80, 100] }] }, by: 'Pat' },
 } as const;

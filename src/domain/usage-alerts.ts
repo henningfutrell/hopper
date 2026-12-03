@@ -5,11 +5,11 @@
 // subject, period and threshold; a higher share takes the place of a lower one (`superseded`); a share under every
 // threshold, a cap turned off or a rule turned off clears it; a key cleared within the rule's cool-down is not raised
 // again; a rule raises at most its daily cap in a UTC day. Part 2, the runaway job rule (`usage-alert-runaway.ts`): one
-// job's use in a short window, with the action notify or park. Part 3, the spike rule (`usage-alert-spike.ts`): a scope's use
+// job's use in a short window, with the action notify, park or hold (part 11). Part 3, the spike rule (`usage-alert-spike.ts`): a scope's use
 // in a window against the median of the same window on the days before. Part 6, the drift rule (`usage-alert-drift.ts`): a
 // model the routing policy does not allow, a model with no price, a served model that differs. Part 7, the rogue prompt rule
 // (`usage-alert-prompt.ts`): prompt bloat and a context that grows with no compaction, from token counts only. Part 8, quiet
-// hours (`usage-alert-quiet.ts`): an alert a rule raises in them is marked `quiet`, and the outbound channels do not send it. Counts,
+// hours (`usage-alert-quiet.ts`): an alert a rule raises in them is marked `quiet`, and the outbound channels do not send it; part 13 sends it when they end. Counts,
 // numbers and model names only, never the text of a prompt. Part 10: the budget rule also looks at the month budgets (the
 // month's and a repository's month, issue #3022 part 3). Pure.
 import type { DaySpend, MonthSpend, TokenBudgetSettings, TokenSpend } from './token-budget.ts';
@@ -139,6 +139,8 @@ export interface UsageAlert extends UsageAlertFacts {
   acknowledgedAt?: string;
   acknowledgedBy?: string;
   snoozedUntil?: string;
+  /** Part 13: when an alert raised in quiet hours was sent, as the quiet hours ended (`usage_alert.quiet_ended`). */
+  quietEndedAt?: string;
 }
 
 /** Why an alert cleared: a higher share took its place, the numbers went under every threshold, or its rule is off or gone. */
@@ -253,5 +255,5 @@ export interface UsageAlertRepository {
   /** How many alerts the rule raised at or after `since`. */
   raisedSince(rule: string, since: string): number;
   /** Marks it acknowledged, or snoozed until a time. */
-  update(id: string, patch: Pick<UsageAlert, 'acknowledgedAt' | 'acknowledgedBy'> | Pick<UsageAlert, 'snoozedUntil'>): UsageAlert | undefined;
+  update(id: string, patch: Pick<UsageAlert, 'acknowledgedAt' | 'acknowledgedBy'> | Pick<UsageAlert, 'snoozedUntil'> | Pick<UsageAlert, 'quietEndedAt'>): UsageAlert | undefined;
 }

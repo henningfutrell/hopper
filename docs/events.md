@@ -4423,7 +4423,7 @@ Version 1 (`docs/schemas/routing_policy.changed.v1.json`). A routing policy reco
 
 ## `job.turn_routed`
 
-Version 1 (`docs/schemas/job.turn_routed.v1.json`). The routing policy's `stage` strategy (issue #3020 part 4) chose the model of a print-mode job's turn before the hopper started it: `turn` its number in the job, `side` `frontier` or `efficient` and `model` its model, `signal` the signal that decided it (`image`, `tool-errors`, `repeated-tool-errors`, `compaction`, `turn-depth`, `tests-passed`, `routine`, `ambiguous` — decided by the sensitivity —, or `price`: the efficient model costs more than the price ratio allows), `confidence` the turn's score, `errorTurns` the turns in a row with tool errors, and `signals` what the turn before showed (counts only, no text). The turn ran on that model.
+Version 1 (`docs/schemas/job.turn_routed.v1.json`). The routing policy's `stage` strategy (issue #3020 part 4) chose the model of a print-mode job's turn before the hopper started it: `turn` its number in the job, `side` `frontier` or `efficient` and `model` its model, `signal` the signal that decided it (`image`, `tool-errors`, `repeated-tool-errors`, `compaction`, `turn-depth`, `tests-passed`, `routine`, `ambiguous` — decided by the sensitivity —, or `price`: the efficient model costs more than the price ratio allows), `confidence` the turn's score, `errorTurns` the turns in a row with tool errors, and `signals` what the turn before showed (counts only, no text). The turn ran on that model; with `shadow` (part 9), the choice a sampled `stage` shadow run would have made, and the turn ran on the job's own model.
 
 | field | type | required |
 |---|---|---|
@@ -4435,6 +4435,7 @@ Version 1 (`docs/schemas/job.turn_routed.v1.json`). The routing policy's `stage`
 | `errorTurns` | integer | yes |
 | `why` | string | yes |
 | `signals` | object | yes |
+| `shadow` | boolean | no |
 
 ```json
 {
@@ -9142,7 +9143,7 @@ Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised
 | `budget` | `jobTokens` \| `jobCostUsd` \| `dayTokens` \| `dayCostUsd` \| `repoDayTokens` \| `repoDayCostUsd` \| `monthTokens` \| `monthCostUsd` \| `repoMonthTokens` \| `repoMonthCostUsd` | no |
 | `metric` | `tokens` \| `costUsd` \| `calls` \| `retries` | no |
 | `windowMinutes` | number | no |
-| `action` | `notify` \| `park` | no |
+| `action` | `notify` \| `park` \| `hold` | no |
 | `baselineDays` | number | no |
 | `baseline` | number | no |
 | `check` | `policy` \| `unpriced` \| `served` \| `bloat` \| `growth` | no |
@@ -9229,6 +9230,55 @@ Version 1 (`docs/schemas/usage_alert.snoozed.v1.json`). A person snoozed a usage
 }
 ```
 
+## `usage_alert.quiet_ended`
+
+Version 1 (`docs/schemas/usage_alert.quiet_ended.v1.json`). The quiet hours of a usage alert's rule ended while the alert, raised in them (`usage_alert.raised` with `quiet`), was still open, and no person acknowledged or snoozed it (issue #3023 part 13): the alert's fields as raised, and `raisedAt`. Sent once, at the first spike pass (each minute) out of the quiet hours. Webhooks and the outbound channels (the Grok Bot routine) take it.
+
+| field | type | required |
+|---|---|---|
+| `alertId` | string | yes |
+| `rule` | string | yes |
+| `kind` | `budget` \| `runaway` \| `spike` \| `drift` \| `prompt` | yes |
+| `severity` | `info` \| `warning` \| `critical` | yes |
+| `budget` | `jobTokens` \| `jobCostUsd` \| `dayTokens` \| `dayCostUsd` \| `repoDayTokens` \| `repoDayCostUsd` \| `monthTokens` \| `monthCostUsd` \| `repoMonthTokens` \| `repoMonthCostUsd` | no |
+| `metric` | `tokens` \| `costUsd` \| `calls` \| `retries` | no |
+| `windowMinutes` | number | no |
+| `action` | `notify` \| `park` \| `hold` | no |
+| `baselineDays` | number | no |
+| `baseline` | number | no |
+| `check` | `policy` \| `unpriced` \| `served` \| `bloat` \| `growth` | no |
+| `model` | string | no |
+| `subject` | string | yes |
+| `period` | string | yes |
+| `threshold` | number | yes |
+| `used` | number | yes |
+| `cap` | number | yes |
+| `unit` | `tokens` \| `USD` \| `calls` \| `retries` \| `ratio` | yes |
+| `repo` | string | no |
+| `text` | string | yes |
+| `raisedAt` | string | yes |
+
+```json
+{
+  "alertId": "7c1d9e2a-0000-4000-8000-000000003023",
+  "rule": "runaway-calls",
+  "kind": "runaway",
+  "severity": "warning",
+  "metric": "calls",
+  "windowMinutes": 10,
+  "action": "notify",
+  "subject": "job:f3b1c2d4-0000-4000-8000-000000000001",
+  "period": "",
+  "threshold": 200,
+  "used": 250,
+  "cap": 200,
+  "unit": "calls",
+  "repo": "acme/app",
+  "text": "The job made 250 model calls in 10 minutes, at the limit of 200 or over it.",
+  "raisedAt": "2026-12-02T23:00:00.000Z"
+}
+```
+
 ## `usage_alert.rules_changed`
 
 Version 1 (`docs/schemas/usage_alert.rules_changed.v1.json`). An admin replaced the usage alert rules (issue #3023), from Settings, the API or `hopper usage alerts rules set`. Applies from the next checkpoint (a spike rule: from the next spike pass, each minute).
@@ -9286,7 +9336,7 @@ Version 1 (`docs/schemas/usage_alert.rules_changed.v1.json`). An admin replaced 
 
 ## `financials.settings_changed`
 
-Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed the financials settings (issue #3022 part 4), from Settings, the API or `hopper usage financials settings set`: the default range, the forecast method, the oversized-job and cache-shift thresholds, the columns or the decimals. Applies from the next read of the financials.
+Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed the financials settings (issue #3022 part 4), from Settings, the API or `hopper usage financials settings set`: the default range, the forecast method, the oversized-job and cache-shift thresholds, the columns, the decimals or (part 6) the idle and heavy seat thresholds. Applies from the next read of the financials.
 
 | field | type | required |
 |---|---|---|
@@ -9321,7 +9371,11 @@ Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed
       "forecast",
       "cacheReadRatio"
     ],
-    "decimals": 2
+    "decimals": 2,
+    "seats": {
+      "idleValue": 0.5,
+      "heavyValue": 2
+    }
   },
   "to": {
     "defaultRange": "month",
@@ -9348,7 +9402,55 @@ Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed
       "forecast",
       "cacheReadRatio"
     ],
-    "decimals": 2
+    "decimals": 2,
+    "seats": {
+      "idleValue": 0.5,
+      "heavyValue": 2
+    }
+  },
+  "by": "Pat"
+}
+```
+
+## `usage_pull.settings_changed`
+
+Version 1 (`docs/schemas/usage_pull.settings_changed.v1.json`). An admin changed the usage pull settings (issue #3076 part 2), from Settings → Usage pull or the API: the default range, grain or format of the usage stats and the usage pull, the page size or its cap, the most buckets, the follow interval, or the usage metrics (on loopback, across the LAN, their range). Applies from the next read.
+
+| field | type | required |
+|---|---|---|
+| `from` | object | yes |
+| `to` | object | yes |
+| `by` | string | yes |
+
+```json
+{
+  "from": {
+    "defaultRange": "week",
+    "defaultGrain": "day",
+    "defaultFormat": "json",
+    "pageSize": 1000,
+    "pageMax": 10000,
+    "maxBuckets": 50000,
+    "followSeconds": 15,
+    "metrics": {
+      "loopback": true,
+      "lan": false,
+      "range": "day"
+    }
+  },
+  "to": {
+    "defaultRange": "week",
+    "defaultGrain": "day",
+    "defaultFormat": "json",
+    "pageSize": 1000,
+    "pageMax": 10000,
+    "maxBuckets": 50000,
+    "followSeconds": 15,
+    "metrics": {
+      "loopback": true,
+      "lan": true,
+      "range": "day"
+    }
   },
   "by": "Pat"
 }

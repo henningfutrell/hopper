@@ -9,6 +9,8 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { ExecutionContext } from '../../src/domain/ports.ts';
 import type { Job, MachineSnapshot } from '../../src/domain/types.ts';
+import type { SessionTokenUse } from '../../src/domain/token-usage.ts';
+import type { Harness } from '../../src/domain/usage-events.ts';
 import { createPrintAgentExecutor } from '../../src/executors/index.ts';
 import { STATUS_NOTE_NUDGE } from '../../src/executors/herdr/index.ts';
 import { testSshAuth } from '../support/ssh.ts';
@@ -36,6 +38,7 @@ afterAll(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retry
 beforeEach(() => {
   delete process.env.FAKE_CURSOR_MODE;
   delete process.env.FAKE_CURSOR_REPLIES;
+  delete process.env.FAKE_CURSOR_USAGE;
   rmSync(join(dir, 'cursor-calls.jsonl'), { force: true });
 });
 
@@ -48,6 +51,7 @@ const reply = (text: string) => { process.env.FAKE_CURSOR_REPLY = text; };
 
 function ctxFor(payload: Record<string, unknown>, machine: MachineSnapshot, o: { state?: Record<string, unknown>; signal?: AbortSignal } = {}) {
   const saved: Record<string, unknown>[] = [];
+  const tokens: { session: string; use: SessionTokenUse; harness?: Harness | undefined }[] = [];
   const workTrees: string[] = [];
   const job: Job = {
     id: ID, spec: { executor: 'cursor', payload, machineId: machine.id }, priority: 50, status: 'running', approved: false,
@@ -55,9 +59,9 @@ function ctxFor(payload: Record<string, unknown>, machine: MachineSnapshot, o: {
   };
   const ctx: ExecutionContext = {
     job, laneId: `${machine.id}/lane-1`, machine, signal: o.signal ?? new AbortController().signal, progress() {}, saveState: (s) => { saved.push(s); },
-    workTree: (path) => { workTrees.push(path); },
+    workTree: (path) => { workTrees.push(path); }, tokenUse: (session, use, harness) => { tokens.push({ session, use, harness }); },
   };
-  return { ctx, saved, workTrees };
+  return { ctx, saved, workTrees, tokens };
 }
 
 describe('cursor-agent executor', () => {
@@ -74,6 +78,17 @@ describe('cursor-agent executor', () => {
     expect(call!.argv.slice(0, -1)).toEqual(['-p', '--output-format', 'json', '--workspace', work, '--force', '--trust', '--model', 'sonnet-4', '--']);
     expect(call!.argv.at(-1)).toMatch(/^Write a greeting\n\n\[hopper publishing rule\][\s\S]*HOPPER_FAILED followed by the reason\.$/);
     expect(readFileSync(join(work, '.worktrees', '.gitignore'), 'utf8')).toBe('*\n');
+  });
+
+  // Issue #3019 part 6: cursor-agent's JSON result carries the turn's `usage`, kept as the turn's token use and one usage event.
+  it('keeps the turn\'s token use from its result\'s usage, as the cursor-agent harness', async () => {
+    reply('Done.\n\nHOPPER_DONE');
+    process.env.FAKE_CURSOR_USAGE = JSON.stringify({ inputTokens: 40, outputTokens: 12, cacheReadTokens: 900, cacheWriteTokens: 30 });
+    const { ctx, tokens } = ctxFor({ prompt: 'Write a greeting', cwd: work, model: 'sonnet-4' }, HERE);
+    await ex.run(ctx);
+    expect(tokens).toHaveLength(1);
+    expect(tokens[0]).toMatchObject({ session: 'chat-1', harness: 'cursor-agent', use: { models: [{ model: 'sonnet-4', turns: 1, input: 40, output: 12, cacheRead: 900, cacheWrite: 30 }] } });
+    expect(tokens[0]!.use.calls).toEqual([expect.objectContaining({ id: 'r-1', model: 'sonnet-4', status: 'ok' })]);
   });
 
   it('runs with the job\'s way to the hopper, as herdr-claude does (issues #214, #652)', async () => {

@@ -1,7 +1,7 @@
 // The routing savings (issue #3020 part 7, design.md "Routing savings"): for each routed job of a range — one model routing
 // (issue #2848) or the routing policy chose the model of — its actual cost next to the counterfactual: the same tokens at
 // the frontier model's price. Beside it, the sampled shadow runs compared with what ran, per strategy, and the per-turn
-// choices of the `stage` strategy counted by side and signal. Every cost is the ledger's list-price equivalent, priced by
+// choices of the `stage` strategy counted by side and signal, a `stage` shadow run's apart (part 9). Every cost is the ledger's list-price equivalent, priced by
 // the user's price book. Counts and metadata only. Pure.
 import { modelOfAlias } from './financials.ts';
 import type { Pricing } from './price-book.ts';
@@ -19,8 +19,10 @@ export interface RoutedJob {
 }
 export type RoutedOf = (jobId: string) => RoutedJob | undefined;
 
-/** A per-turn choice as `job.turn_routed` records it. */
-export interface TurnChoice { side: 'efficient' | 'frontier'; signal: string }
+/** A per-turn choice as `job.turn_routed` records it; `shadow`: a `stage` shadow run's, not applied (part 9). */
+export interface TurnChoice { side: 'efficient' | 'frontier'; signal: string; shadow?: boolean | undefined }
+/** Per-turn choices counted by side and signal. */
+export interface TurnCounts { efficient: number; frontier: number; signals: Record<string, number> }
 
 /** One routed job: the models it ran on, its cost, and its cost at the frontier model's price (absent: that model has no price). */
 export interface SavedJob { jobId: string; title?: string; repo?: string; frontier: string; models: string[]; actualUsd: number; frontierUsd?: number; savingUsd?: number }
@@ -39,7 +41,9 @@ export interface ShadowComparison { strategy: string; runs: number; same: number
  */
 export interface RoutingSavings {
   jobs: number; actualUsd: number; frontierUsd: number; savingUsd: number; savingShare?: number; unpriced: number;
-  rows: SavedJob[]; shadow: ShadowComparison[]; turns: { efficient: number; frontier: number; signals: Record<string, number> };
+  rows: SavedJob[]; shadow: ShadowComparison[];
+  /** The per-turn choices that ran, and (part 9) those `stage` shadow runs recorded. */
+  turns: TurnCounts; shadowTurns: TurnCounts;
 }
 
 /**
@@ -60,7 +64,7 @@ const costAt = (model: string, rows: readonly TokenLedgerEntry[], pricing?: Pric
 export function routingSavings(entries: readonly TokenLedgerEntry[], routed: RoutedOf, turns: readonly TurnChoice[], pricing?: Pricing): RoutingSavings {
   const byJob = new Map<string, TokenLedgerEntry[]>();
   for (const e of entries) if (routed(e.jobId)) byJob.set(e.jobId, [...(byJob.get(e.jobId) ?? []), e]);
-  const out: RoutingSavings = { jobs: byJob.size, actualUsd: 0, frontierUsd: 0, savingUsd: 0, unpriced: 0, rows: [], shadow: [], turns: { efficient: 0, frontier: 0, signals: {} } };
+  const out: RoutingSavings = { jobs: byJob.size, actualUsd: 0, frontierUsd: 0, savingUsd: 0, unpriced: 0, rows: [], shadow: [], turns: { efficient: 0, frontier: 0, signals: {} }, shadowTurns: { efficient: 0, frontier: 0, signals: {} } };
   const shadows = new Map<string, ShadowComparison>();
   for (const [jobId, rows] of byJob) {
     const r = routed(jobId)!, actual = sumTokenUse(rows, pricing).costUsd, frontier = costAt(r.frontier, rows, pricing);
@@ -86,6 +90,6 @@ export function routingSavings(entries: readonly TokenLedgerEntry[], routed: Rou
   if (out.frontierUsd > 0) out.savingShare = out.savingUsd / out.frontierUsd;
   out.rows = out.rows.sort((a, b) => (b.savingUsd ?? -Infinity) - (a.savingUsd ?? -Infinity) || b.actualUsd - a.actualUsd || a.jobId.localeCompare(b.jobId)).slice(0, ROUTING_SAVINGS.rows);
   out.shadow = [...shadows.values()].sort((a, b) => a.strategy.localeCompare(b.strategy));
-  for (const t of turns) { out.turns[t.side]++; out.turns.signals[t.signal] = (out.turns.signals[t.signal] ?? 0) + 1 }
+  for (const t of turns) { const n = t.shadow ? out.shadowTurns : out.turns; n[t.side]++; n.signals[t.signal] = (n.signals[t.signal] ?? 0) + 1 }
   return out;
 }

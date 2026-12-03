@@ -44,8 +44,17 @@ const VIEW: FinancialsView = {
     rows: [{ jobId: 'j7', title: 'routed fix', repo: 'o/a', frontier: 'claude-opus-5-5', models: ['claude-sonnet-5-5'], actualUsd: 1, frontierUsd: 4, savingUsd: 3 }],
     shadow: [{ strategy: 'escalation', runs: 4, same: 3, differ: 1, refused: 0, actualUsd: 0.5, wouldUsd: 2, unpriced: 0 }],
     turns: { efficient: 5, frontier: 1, signals: { routine: 5, 'repeated-tool-errors': 1 } },
+    shadowTurns: { efficient: 3, frontier: 2, signals: { routine: 3, 'tool-errors': 2 } },
   },
   settings: DEFAULT_FINANCIALS_SETTINGS,
+  value: {
+    months: ['2026-12'], thresholds: { idleValue: 0.5, heavyValue: 2 }, idle: 1, heavy: 1,
+    seats: [
+      { account: 'quiet@example.com', month: '2026-12', equivalentUsd: 0, tokens: 0, jobs: 0, elapsedDays: 2, days: 31, seatFeeUsd: 100, seatValue: 0, paceValue: 0, use: 'idle' },
+      { account: 'busy@example.com', month: '2026-12', equivalentUsd: 40, tokens: 9000, jobs: 3, elapsedDays: 2, days: 31, seatFeeUsd: 200, seatValue: 0.2, paceValue: 3.1, use: 'heavy' },
+    ],
+    billed: [{ account: 'api@example.com', month: '2026-12', mode: 'api-key', equivalentUsd: 6, billedUsd: 6, tokens: 3000, jobs: 1 }],
+  },
 };
 const DRILL: FinancialsView = { ...VIEW, jobs: [{ jobId: 'j1', title: 'first job', repo: 'o/a', ...totals(2), tokens: 4000 }, { jobId: 'j2', ...totals(1), tokens: 2000 }] };
 const TOKENS = { by: 'day', total: totals(4), groups: [{ key: '2026-12-02', jobs: 1, ...totals(4), parts: [{ key: 'o/a', jobs: 1, ...totals(3) }, { key: 'o/b', jobs: 1, ...totals(1) }] }], top: [], waste: [], perMerged: { pullRequests: 0 } };
@@ -208,6 +217,17 @@ describe('the Financials view', () => {
     expect(texts('financials-routing-shadow')[0]).toContain('escalation: 4 sampled · 3 same model · 1 another model');
     expect(texts('financials-routing-shadow')[0]).toContain('$0.50 ran, $2.00 on its choice');
     expect(texts('financials-routing-turns')[0]).toContain('5 on the efficient model, 1 on the frontier model');
+    expect(texts('financials-routing-shadow-turns')[0]).toContain('3 on the efficient model, 2 on the frontier model');
+  });
+
+  it('shows each seat against its fee, idle and heavy marked, the pace value\'s inputs on hover, and the billed accounts (part 6)', async () => {
+    await render(VIEW_MODULE, 'Financials');
+    const seats = [...document.querySelectorAll<HTMLElement>('[data-slot="financials-seat"]')];
+    expect(seats.map((s) => s.dataset.use)).toEqual(['idle', 'heavy']);
+    expect(seats[0]!.textContent).toBe("2026-12 · quiet@example.com: $0.00 equivalent against a $100.00 seat fee: 0% of it, 0% at the month's pace · idle");
+    expect(seats[1]!.textContent).toContain('$40.00 equivalent against a $200.00 seat fee: 20% of it, 310% at the month\'s pace · heavy');
+    expect(seats[1]!.title).toBe('3 jobs, 9,000 tokens. Pace value: $40.00 equivalent over $200.00 × 2/31 days = $12.90, so 310%. Idle under 50%, heavy from 200%.');
+    expect(texts('financials-billed-account')).toEqual(['2026-12 · api@example.com: $6.00 billed (api-key) · $6.00 equivalent · 1 job']);
   });
 
   it('a group, a range or custom dates read again', async () => {

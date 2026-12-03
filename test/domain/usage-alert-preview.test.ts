@@ -2,7 +2,8 @@
 // run. A spike rule at each whole minute against its baseline; a runaway rule at each model call of a job in its scope;
 // one cause alerts once, the cool-down and the daily cap hold; a budget rule is not previewed. Pure.
 import { describe, expect, it } from 'vitest';
-import { minuteOf, notPreviewed, previewRunaway, previewSpike, PREVIEW_ALERTS_MAX } from '../../src/domain/usage-alert-preview.ts';
+import { minuteOf, notPreviewed, previewPrompt, previewRunaway, previewSpike, PREVIEW_ALERTS_MAX } from '../../src/domain/usage-alert-preview.ts';
+import type { PromptAlertRule } from '../../src/domain/usage-alert-prompt.ts';
 import type { RunawayAlertRule } from '../../src/domain/usage-alert-runaway.ts';
 import type { SpikeAlertRule, SpikeTotals } from '../../src/domain/usage-alert-spike.ts';
 import { DEFAULT_USAGE_ALERTS } from '../../src/domain/usage-alerts.ts';
@@ -27,7 +28,8 @@ function minutes(pairs: [number, number][]): Map<number, SpikeTotals> {
   return m;
 }
 
-const call = (jobId: string, ago: number, n = 0): ReplayCall => ({ jobId, id: `${jobId}-${ago}-${n}`, at: iso(ago), tokens: 10, costUsd: 0.01, retries: 0 });
+const call = (jobId: string, ago: number, n = 0, counts: Partial<Pick<ReplayCall, 'input' | 'output' | 'cacheRead' | 'cacheWrite'>> = {}): ReplayCall =>
+  ({ jobId, id: `${jobId}-${ago}-${n}`, at: iso(ago), tokens: 10, costUsd: 0.01, retries: 0, input: 5, output: 5, cacheRead: 0, cacheWrite: 0, ...counts });
 
 describe('previewSpike (issue #3023, part 5)', () => {
   // The baseline: 1,000 tokens in the hour before 10:00 on each of the 3 days before.
@@ -99,9 +101,37 @@ describe('notPreviewed (issue #3023, part 5)', () => {
     expect(notPreviewed(drift).why).toBe('A drift rule is not previewed yet: it reads the routing policy and the price book as they are now, not as they were on the days before.');
   });
 
-  it('says why a rogue prompt rule is not previewed (part 7)', () => {
-    const prompt = DEFAULT_USAGE_ALERTS.rules.find((r) => r.kind === 'prompt')!;
-    expect(notPreviewed(prompt)).toMatchObject({ rule: 'prompt-bloat', kind: 'prompt', previewed: false, raised: 0, alerts: [] });
-    expect(notPreviewed(prompt).why).toBe('A rogue prompt rule is not previewed yet: the replay reads only the tokens and the cost of each call, not its input, output and cache tokens.');
+});
+
+describe('previewPrompt (issue #3023, part 12)', () => {
+  const BLOAT: PromptAlertRule = { id: 'bloat', kind: 'prompt', on: true, severity: 'warning', scope: { kind: 'all' }, check: 'bloat', windowMinutes: 10, limit: 10, minimum: 1000, cooldownMinutes: 0, dailyCap: 20 };
+  const GROWTH: PromptAlertRule = { ...BLOAT, id: 'growth', check: 'growth', limit: 3, minimum: 0 };
+  const on = (): boolean => true;
+
+  it('raises a bloat alert at the call whose window crosses the ratio, and clears it when the window no longer holds it', () => {
+    const calls = [call('j1', 50, 0, { input: 2000, output: 100 }), call('j1', 30, 0, { input: 100, output: 100 })];
+    const p = previewPrompt(BLOAT, calls, () => undefined, on, range(60));
+    expect(p).toMatchObject({ rule: 'bloat', kind: 'prompt', previewed: true, raised: 1 });
+    expect(p.alerts[0]).toMatchObject({ raisedAt: iso(50), subject: 'job:j1', jobId: 'j1', used: 20, cap: 10, unit: 'ratio', clearedAt: iso(30), cleared: 'under' });
+  });
+
+  it('raises a growth alert after the limit of calls in a row with a growing context', () => {
+    const calls = [10, 20, 30, 40].map((input, i) => call('j1', 50 - i, 0, { input }));
+    const p = previewPrompt(GROWTH, calls, () => undefined, on, range(60));
+    expect(p.raised).toBe(1);
+    expect(p.alerts[0]).toMatchObject({ raisedAt: iso(48), used: 3, unit: 'calls' });
+  });
+
+  it('passes over the jobs whose routing policy turns rogue prompt rules off, and the jobs outside a repository rule\'s repository', () => {
+    const calls = [call('j1', 50, 0, { input: 2000, output: 100 }), call('j2', 50, 0, { input: 2000, output: 100 })];
+    expect(previewPrompt(BLOAT, calls, () => undefined, (id) => id === 'j2', range(60)).alerts.map((a) => a.jobId)).toEqual(['j2']);
+    const repoOf = (id: string): string => (id === 'j1' ? 'owner/a' : 'owner/b');
+    expect(previewPrompt({ ...BLOAT, scope: { kind: 'repo', repo: 'owner/a' } }, calls, repoOf, on, range(60)).alerts.map((a) => a.jobId)).toEqual(['j1']);
+  });
+
+  it('reads the calls before the range for its first windows, but steps only in the range', () => {
+    const calls = [call('j1', 65, 0, { input: 2000, output: 100 }), call('j1', 58, 0, { input: 100, output: 100 })];
+    // The window at 58 minutes ago holds the call 65 minutes ago: 2,100 fresh input against 200 output.
+    expect(previewPrompt(BLOAT, calls, () => undefined, on, range(60)).alerts.map((a) => [a.raisedAt, a.used])).toEqual([[iso(58), 10.5]]);
   });
 });

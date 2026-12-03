@@ -106,13 +106,15 @@ export const versionRows = (r: RoutingPolicyRecord): VersionRow[] => [...r.histo
 }));
 
 /** The work a dry run is for, as a person types it. */
-export interface DryRunDraft { repo: string; labels: string; kind: string; executor: string; model: string }
-export const EMPTY_DRY_RUN: DryRunDraft = { repo: '', labels: '', kind: '', executor: '', model: '' };
+/** `job`: a job's own rule as JSON (part 9), as a direct job takes it; the daemon checks it. */
+export interface DryRunDraft { repo: string; labels: string; kind: string; executor: string; model: string; job: string }
+export const EMPTY_DRY_RUN: DryRunDraft = { repo: '', labels: '', kind: '', executor: '', model: '', job: '' };
 
 /** The dry run's path: only the fields typed. */
 export function dryRunPath(d: DryRunDraft): string {
   const q = new URLSearchParams();
   for (const k of ['repo', 'labels', 'kind', 'executor', 'model'] as const) if (d[k].trim()) q.set(k, d[k].trim());
+  if (d.job.trim()) q.set('routingPolicy', d.job.trim());
   return q.size > 0 ? `/api/routing-policy/dry-run?${q}` : '/api/routing-policy/dry-run';
 }
 

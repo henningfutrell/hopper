@@ -27,6 +27,11 @@ describe('the financials settings in Settings (issue #3022 part 4)', () => {
     expect(financialsSettingsPatch(S, { ...d, decimals: '5' })).toEqual({ ok: false, error: 'Decimals: a whole number from 0 to 4' });
     expect(financialsSettingsPatch(S, { ...d, cacheDropPercent: '150' })).toEqual({ ok: false, error: 'Cache drop: a percent from 0 to 100' });
     expect(financialsSettingsPatch(S, { ...d, oversizedSizes: [] })).toEqual({ ok: false, error: 'Oversized jobs: tick at least one size' });
+    // Part 6: the seat thresholds, in percent of the seat fee.
+    expect(d).toMatchObject({ idleSeatPercent: '50', heavySeatPercent: '200' });
+    expect(financialsSettingsPatch(S, { ...d, idleSeatPercent: '25' })).toEqual({ ok: true, patch: { seats: { idleValue: 0.25 } } });
+    expect(financialsSettingsPatch(S, { ...d, idleSeatPercent: '300' })).toEqual({ ok: false, error: 'Idle seat: at most the heavy seat percent' });
+    expect(financialsSettingsPatch(S, { ...d, heavySeatPercent: '-1' })).toEqual({ ok: false, error: 'Heavy seat: a percent of the seat fee from 0 to 10000' });
   });
 
   it('rounds money to the decimals, words the trailing-average forecast, and keeps the columns in their order', () => {

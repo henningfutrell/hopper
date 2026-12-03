@@ -51,4 +51,16 @@ describe('Grok Bot routine: usage alerts', () => {
       subject: 'job:j1', repo: 'acme/app', used: 250, cap: 200, unit: 'calls', action: 'notify', text: 'The job made 250 model calls in 10 minutes.',
     }));
   });
+
+  it('posts a quiet alert when its quiet hours end (part 13)', async () => {
+    const r = await receiver();
+    const listeners: ((e: DomainEvent) => void)[] = [];
+    const n = createGrokBotNotifier({ name: 'grok-bot', routine: () => ({ url: r.url, key: 'k' }), logger: { info: () => undefined, warn: () => undefined }, clock: { now: () => new Date() }, baseMs: 10 });
+    n.start({ subscribe: (l) => { listeners.push(l); return () => undefined; }, job: () => undefined, question: () => undefined, waitingOnHuman: () => [], answerUrl: () => '' });
+    const ended = { ...raised('e4', { raisedAt: '2026-12-02T23:00:00.000Z' }), type: 'usage_alert.quiet_ended' } as DomainEvent;
+    for (const l of listeners) l(ended);
+    await waitFor(() => r.hits.length >= 1, { what: 'one post' });
+    await n.stop();
+    expect(r.hits[0]).toEqual(expect.objectContaining({ kind: 'usage_alert.quiet_ended', alertId: 'a-e4', alertKind: 'runaway', raisedAt: '2026-12-02T23:00:00.000Z', used: 250 }));
+  });
 });

@@ -1,11 +1,12 @@
 // Usage pull from the command line (issue #3076, design.md "Usage pull"): `hopper usage stats` reads GET /api/usage/stats and
 // `hopper usage pull` GET /api/usage/pull, with the same filters, range and paging. The CLI reads the JSON and prints it as
 // `json`, `ndjson`, `csv` (by the daemon's own CSV and NDJSON code, so both say the same) or a `table` (the default on a
-// terminal; `json` otherwise). `usage pull --follow` pulls again after the watermark each `--interval` seconds (default 15)
+// terminal; `json` otherwise). `usage pull --follow` pulls again after the watermark each `--interval` seconds (default the pull's `followSeconds`,
+// Settings → Usage pull)
 // until stopped. The daemon checks every value and answers 400 for a bad one.
 import { parseArgs } from 'node:util';
 import { usage, type Call } from './cli-operator-call.ts';
-import { ndjson, PULL_COLUMNS, USAGE_DIMENSIONS, USAGE_PULL_DEFAULTS, usagePullCsv, usageStatsCells, usageStatsCsv, type UsagePullView, type UsageStatsView } from './domain/usage-stats.ts';
+import { ndjson, PULL_COLUMNS, USAGE_DIMENSIONS, usagePullCsv, usageStatsCells, usageStatsCsv, type UsagePullView, type UsageStatsView } from './domain/usage-stats.ts';
 
 const FILTER_LINE = '[--user <u>] [--project <p>] [--repository <owner/name>] [--job <id>] [--machine <m>] [--harness <h>] [--model <m>] [--provider <p>] [--account <a>] [--status ok|error]';
 const STATS_LINE = `usage stats [--range hour|day|week|month | --from <time> [--to <time>]] [--grain minute|hour|day|week|month] [--group-by <dims>] [--metrics <sets>] ${FILTER_LINE} [--limit <n>] [--cursor <c>] [--format json|ndjson|csv|table]`;
@@ -21,7 +22,8 @@ export const USAGE_PULL_USAGE = `  hopper usage stats [--range hour|day|week|mon
   hopper usage pull [--after <watermark>] [--from <time>] [--to <time>] [filters] [--limit <n>]
                     [--format json|ndjson|csv|table] [--follow [--interval <s>]]
                                                      the usage events in the order kept, after a watermark: give the watermark it
-                                                     answers to the next pull; --follow pulls again until stopped; counts only
+                                                     answers to the next pull; --follow pulls again until stopped (each
+                                                     followSeconds of Settings → Usage pull); counts only
                      filters: ${FILTER_LINE}`;
 
 const FORMATS = ['json', 'ndjson', 'csv', 'table'] as const;
@@ -79,7 +81,6 @@ export function usagePullCall(args: string[]): Call {
   const v = parse(args, PULL_LINE, { after: str, follow: { type: 'boolean' }, interval: str });
   const format = formatOf(v.format, PULL_LINE);
   if (v.interval !== undefined && (!v.follow || typeof v.interval !== 'string' || !/^\d+$/.test(v.interval) || Number(v.interval) < 1)) throw usage(PULL_LINE);
-  const intervalMs = (v.interval ? Number(v.interval) : USAGE_PULL_DEFAULTS.followSeconds) * 1000;
   const callAfter = (after: string | undefined, first: boolean): Call => {
     const p = query({ ...v, after }, [['after', 'after'], ['from', 'from'], ['to', 'to'], ...dims, ['limit', 'limit']]);
     const q = p.toString(), path = q ? `/api/usage/pull?${q}` : '/api/usage/pull';
@@ -94,7 +95,7 @@ export function usagePullCall(args: string[]): Call {
     return {
       role: 'viewer', path, ...(format === 'json' ? {} : { raw: true }),
       pick: (a) => { seen = a as UsagePullView; return print(seen); },
-      ...(v.follow ? { follow: { wait: () => (seen?.more ? 0 : intervalMs), next: () => callAfter(seen?.watermark ?? after, false) } } : {}),
+      ...(v.follow ? { follow: { wait: () => (seen?.more ? 0 : (v.interval ? Number(v.interval) : seen?.followSeconds ?? 15) * 1000), next: () => callAfter(seen?.watermark ?? after, false) } } : {}),
     };
   };
   return callAfter(typeof v.after === 'string' ? v.after : undefined, true);

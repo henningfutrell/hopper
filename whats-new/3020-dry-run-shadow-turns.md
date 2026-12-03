@@ -1,0 +1,2 @@
+- In Settings, the routing rule test can now include a job's own rule, so you can see which model a job you submit with its own rule would get.
+- A routing rule can now try the step-by-step model choice on a sample of jobs without using it: at each step it records which model it would have picked, and the Financials page counts those steps apart from the steps that ran.

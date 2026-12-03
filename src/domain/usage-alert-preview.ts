@@ -4,9 +4,10 @@
 // alert state of its own, in memory: nothing is kept, raised or sent. A spike rule is replayed at each whole minute, as
 // the spike pass runs; a runaway rule at each model call of a job, as when each call comes in on its own; a budget rule is
 // not replayed (its caps and a job's budget start are read at checkpoints, which the events do not hold), nor yet a drift rule
-// (it reads the routing policy and the price book as they are now), nor yet a rogue prompt rule (the replay reads only
-// each call's tokens and cost). A rule turned
-// off is replayed as if it were on. Counts only, never the text of a prompt. Pure.
+// (it reads the routing policy and the price book as they are now). A rogue prompt rule (part 12) is replayed as a runaway
+// rule is, at each model call, with the window's token counts. A rule turned off is replayed as if it were on. Counts
+// only, never the text of a prompt. Pure.
+import { promptCrossings, type PromptAlertRule } from './usage-alert-prompt.ts';
 import { runawayCrossings, RUNAWAY_WINDOW_CALLS, type RunawayAlertRule, type WindowUse } from './usage-alert-runaway.ts';
 import { spikeCrossings, type SpikeAlertRule, type SpikeTotals } from './usage-alert-spike.ts';
 import type { ReplayCall } from './usage-events.ts';
@@ -73,7 +74,6 @@ function replayer(rule: UsageAlertRule) {
 export function notPreviewed(rule: UsageAlertRule): RulePreview {
   const why = rule.kind === 'drift'
     ? 'A drift rule is not previewed yet: it reads the routing policy and the price book as they are now, not as they were on the days before.'
-    : rule.kind === 'prompt' ? 'A rogue prompt rule is not previewed yet: the replay reads only the tokens and the cost of each call, not its input, output and cache tokens.'
     : 'A budget rule is not previewed: its caps and each job\'s budget start are read at checkpoints, and the usage events do not hold them.';
   return { rule: rule.id, kind: rule.kind, previewed: false, why, raised: 0, alerts: [] };
 }
@@ -102,20 +102,22 @@ export function previewSpike(rule: SpikeAlertRule, totals: ReadonlyMap<number, S
   return r.result();
 }
 
+/** One step of a replay at a model call: its time, its job, and the calls of the job's window that ends at it. */
+interface WindowStep { t: number; jobId: string; window: readonly ReplayCall[] }
+
 /**
- * A runaway rule replayed at each time a job of its scope made a model call in (`from`, `to`]: the window that ends at
- * that call, read as the checkpoint reads it — the newest RUNAWAY_WINDOW_CALLS calls at or after its start —, its
- * crossings, then the plan. `calls`: by job, then time, then id, from `windowMinutes` before `from` at least.
+ * The steps of a per-job window rule, by time: at each time a job of the scope made a model call in (`from`, `to`], the
+ * window that ends at that call, read as the checkpoint reads it — the newest RUNAWAY_WINDOW_CALLS calls at or after its
+ * start, then those after it. `calls`: by job, then time, then id, from `windowMinutes` before `from` at least.
  */
-export function previewRunaway(rule: RunawayAlertRule, calls: readonly ReplayCall[], repoOf: (jobId: string) => string | undefined, range: { from: string; to: string }): RulePreview {
+function windowSteps(rule: RunawayAlertRule | PromptAlertRule, calls: readonly ReplayCall[], repoOf: (jobId: string) => string | undefined, range: { from: string; to: string }): WindowStep[] {
   const from = Date.parse(range.from), to = Date.parse(range.to), span = rule.windowMinutes * MINUTE;
-  const steps: { t: number; jobId: string; use: WindowUse }[] = [];
+  const steps: WindowStep[] = [];
   for (let start = 0; start < calls.length;) {
     const jobId = calls[start]!.jobId;
     let end = start;
     while (end < calls.length && calls[end]!.jobId === jobId) end++;
-    const repo = repoOf(jobId);
-    if (rule.scope.kind === 'all' || repo === rule.scope.repo) {
+    if (rule.scope.kind === 'all' || repoOf(jobId) === rule.scope.repo) {
       const times = calls.slice(start, end).map((c) => Date.parse(c.at));
       for (let i = start; i < end; i++) {
         const t = times[i - start]!;
@@ -124,19 +126,38 @@ export function previewRunaway(rule: RunawayAlertRule, calls: readonly ReplayCal
         if (!(t > from && t <= to)) continue;
         let lo = i;
         while (lo > start && i - lo + 1 < RUNAWAY_WINDOW_CALLS && times[lo - 1 - start]! >= t - span) lo--;
-        const use: WindowUse = { calls: 0, tokens: 0, costUsd: 0, retries: 0, from: new Date(t - span).toISOString(), to: new Date(t).toISOString() };
-        for (let k = lo; k <= i; k++) {
-          if (!(times[k - start]! > t - span)) continue;
-          const c = calls[k]!;
-          use.calls += 1; use.tokens += c.tokens; use.costUsd += c.costUsd; use.retries += c.retries;
-        }
-        steps.push({ t, jobId, use });
+        steps.push({ t, jobId, window: calls.slice(lo, i + 1).filter((_, k) => times[lo + k - start]! > t - span) });
       }
     }
     start = end;
   }
-  steps.sort((a, b) => a.t - b.t);
+  return steps.sort((a, b) => a.t - b.t);
+}
+
+/**
+ * A runaway rule replayed at each time a job of its scope made a model call in (`from`, `to`] (`windowSteps`): the
+ * window's sums, its crossings, then the plan.
+ */
+export function previewRunaway(rule: RunawayAlertRule, calls: readonly ReplayCall[], repoOf: (jobId: string) => string | undefined, range: { from: string; to: string }): RulePreview {
+  const span = rule.windowMinutes * MINUTE, r = replayer(rule);
+  for (const s of windowSteps(rule, calls, repoOf, range)) {
+    const use: WindowUse = { calls: 0, tokens: 0, costUsd: 0, retries: 0, from: new Date(s.t - span).toISOString(), to: new Date(s.t).toISOString() };
+    for (const c of s.window) { use.calls += 1; use.tokens += c.tokens; use.costUsd += c.costUsd; use.retries += c.retries; }
+    r.step(new Date(s.t).toISOString(), runawayCrossings(rule, { job: { id: s.jobId, repo: repoOf(s.jobId) }, use }));
+  }
+  return r.result();
+}
+
+/**
+ * A rogue prompt rule replayed as a runaway rule is (`windowSteps`): at each model call, the window's token counts, its
+ * crossings, then the plan. `promptRulesOn`: the job's routing policy lets rogue prompt rules read its calls; a job whose
+ * policy does not is given no calls, as the live rule gives it none.
+ */
+export function previewPrompt(rule: PromptAlertRule, calls: readonly ReplayCall[], repoOf: (jobId: string) => string | undefined, promptRulesOn: (jobId: string) => boolean, range: { from: string; to: string }): RulePreview {
   const r = replayer(rule);
-  for (const s of steps) r.step(new Date(s.t).toISOString(), runawayCrossings(rule, { job: { id: s.jobId, repo: repoOf(s.jobId) }, use: s.use }));
+  for (const s of windowSteps(rule, calls, repoOf, range)) {
+    const window = promptRulesOn(s.jobId) ? s.window.map((c) => ({ ...c, readAt: c.at })) : [];
+    r.step(new Date(s.t).toISOString(), promptCrossings(rule, { job: { id: s.jobId, repo: repoOf(s.jobId) }, calls: window }));
+  }
   return r.result();
 }

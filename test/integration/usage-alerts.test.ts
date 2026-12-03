@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { CheckpointCapture } from '../../src/domain/types.ts';
 import type { UsageAlert, UsageAlertSettings } from '../../src/domain/usage-alerts.ts';
 import { createFakeHerdrClient, type FakeHerdrClient } from '../../src/executors/herdr/index.ts';
+import { alertQuietEnded } from '../../src/engine/usage-alerts.ts';
 import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
 import { waitFor } from '../support/wait.ts';
 
@@ -160,7 +161,7 @@ describe('the month budget alerts (issue #3023, part 10)', () => {
 });
 
 describe('the runaway job alerts (issue #3023, part 2)', () => {
-  async function looping(action: 'notify' | 'park', extra: object = {}): Promise<{ a: TestApp; jobId: string }> {
+  async function looping(action: 'notify' | 'park' | 'hold', extra: object = {}): Promise<{ a: TestApp; jobId: string }> {
     const herdr = createFakeHerdrClient({ session: 'jh-test', turns: [WORKING, WORKING], repositories: [`${homedir()}/shed`], checkpoint: capture(loop(4)) });
     const a = await boot(herdr);
     const token = await a.login();
@@ -190,6 +191,18 @@ describe('the runaway job alerts (issue #3023, part 2)', () => {
     expect(await a.events('types=usage_alert.raised')).toHaveLength(1);
   });
 
+  it('hold new work while its alert is open and nobody acknowledged it, when the rule\'s action is hold (part 11)', async () => {
+    const { a, jobId } = await looping('hold');
+    const [alert] = await alerts(a);
+    expect(alert).toMatchObject({ jobId, action: 'hold', text: 'The job made 4 model calls in 10 minutes, at the limit of 3 or over it. Its rule holds new work in every repository.' });
+    expect((await a.job(jobId)).status).toBe('running');
+    const next = await a.pull({}, item);
+    expect((await a.waitForStatus(next.id, 'held', 5000)).holdReason).toBe(`Held by the usage alert loop: the job ${jobId} made 4 model calls in 10 minutes, at the limit of 3 or over it. Acknowledge or snooze the alert to let new work start.`);
+    const token = await a.login();
+    expect((await a.ui(`/ui/api/usage-alerts/${alert!.id}`, { action: 'acknowledge' }, { token })).status).toBe(200);
+    await waitFor(async () => (await a.job(next.id)).status !== 'held', { what: 'the hold released' });
+  });
+
   it('mark an alert raised in its rule\'s quiet hours quiet (part 8): kept and listed, not sent to the outbound channels', async () => {
     const hour = (h: number) => `${String(((h % 24) + 24) % 24).padStart(2, '0')}:00`;
     const now = new Date().getUTCHours();
@@ -199,5 +212,17 @@ describe('the runaway job alerts (issue #3023, part 2)', () => {
     expect(raised).toHaveLength(1);
     expect(raised[0]!.data).toMatchObject({ rule: 'loop', quiet: true });
     expect((await alerts(a))[0]).toMatchObject({ jobId, quiet: true });
+    // Part 13: still open when the quiet hours end, it is sent once.
+    const c = { store: a.user().store, clock: { now: () => new Date(Date.now() + 3 * 3_600_000) } };
+    alertQuietEnded({ ...c, clock: { now: () => new Date() } });
+    expect(await a.events('types=usage_alert.quiet_ended')).toHaveLength(0);
+    alertQuietEnded(c);
+    alertQuietEnded(c);
+    const ended = await a.events('types=usage_alert.quiet_ended');
+    expect(ended).toHaveLength(1);
+    expect(ended[0]!.jobId).toBe(jobId);
+    expect(ended[0]!.data).toMatchObject({ alertId: raised[0]!.data.alertId, rule: 'loop', kind: 'runaway', used: 4, cap: 3, raisedAt: expect.any(String) });
+    expect(ended[0]!.data).not.toHaveProperty('quiet');
+    expect((await alerts(a))[0]!.quietEndedAt).toEqual(expect.any(String));
   });
 });

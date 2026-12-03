@@ -1,6 +1,6 @@
 // The financials settings (issue #3022 part 4), in Settings, an admin's: the range the Financials view opens on, its
 // forecast method, when a job counts as oversized, when a drop of the cache read ratio counts as a cache shift, the columns
-// of the rows and the decimals of money. Saved to the daemon (POST /ui/api/financials-settings) and read at each read of the
+// of the rows and the decimals of money; part 6, when a subscription seat is idle or heavy. Saved to the daemon (POST /ui/api/financials-settings) and read at each read of the
 // financials, without a restart.
 import { Landmark } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -34,7 +34,7 @@ function Form({ view, onSaved }: { view: FinancialsSettings; onSaved: (v: Financ
     }
     setBusy(false);
   };
-  const number = (key: 'trailingDays' | 'decimals' | 'oversizedMaxTokens' | 'cacheDropPercent' | 'cacheMinPercent' | 'cacheMinTokens', label: string, unit: string) => (
+  const number = (key: 'trailingDays' | 'decimals' | 'oversizedMaxTokens' | 'cacheDropPercent' | 'cacheMinPercent' | 'cacheMinTokens' | 'idleSeatPercent' | 'heavySeatPercent', label: string, unit: string) => (
     <label className="flex flex-wrap items-center gap-2">
       <span className="min-w-56">{label}</span>
       <Input className="h-8 w-32" inputMode="decimal" aria-label={label} disabled={busy} value={draft[key]} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })} />
@@ -82,6 +82,12 @@ function Form({ view, onSaved }: { view: FinancialsSettings; onSaved: (v: Financ
       {number('cacheDropPercent', 'Cache shift: falls to at most', 'percent of before')}
       {number('cacheMinPercent', 'Cache shift: read before at least', 'percent')}
       {number('cacheMinTokens', 'Cache shift: at least', 'tokens in each period')}
+      <p className="text-xs text-muted-foreground">
+        A subscription seat is idle when its list-price equivalent is under the percent of its seat fee you name, at the month&apos;s pace,
+        and heavy at the second percent or more. Set seat fees in Settings, Prices and billing.
+      </p>
+      {number('idleSeatPercent', 'Idle seat: under', 'percent of the seat fee')}
+      {number('heavySeatPercent', 'Heavy seat: at least', 'percent of the seat fee')}
       {!checked.ok && <p role="alert" className="text-xs text-destructive">{checked.error}</p>}
       <Button size="sm" disabled={busy || !checked.ok || !checked.patch} onClick={() => void save()}>Save</Button>
     </div>

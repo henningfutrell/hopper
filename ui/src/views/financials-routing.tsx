@@ -1,15 +1,26 @@
 // The Financials view's routing savings (issue #3020 part 7): each routed job's cost next to the same tokens at its frontier
-// model's price, the shadow runs against what ran, and the per-turn choices. From GET /api/usage/financials `routing`.
+// model's price, the shadow runs against what ran, and the per-turn choices (a `stage` shadow run's apart, part 9). From GET /api/usage/financials `routing`.
 import { Route } from 'lucide-react';
 import { Empty, Panel } from '@/components/panel';
 import { decimalsOf, money as moneyAt, percent } from '@/model/financials';
 import { jobHref } from '@/model/job';
 import type { FinancialsView } from '@/model/wire';
 
+/** Per-turn choices by side, then by signal; none: nothing. */
+function Turns({ slot, label, t }: { slot: string; label: string; t: FinancialsView['routing']['turns'] | undefined }) {
+  if (!t || t.efficient + t.frontier === 0) return null;
+  const signals = Object.entries(t.signals).sort((a, b) => b[1] - a[1]);
+  return (
+    <div data-slot={slot} className="border-t pt-2 tabular-nums">
+      {label}: {t.efficient} on the efficient model, {t.frontier} on the frontier model
+      <span className="text-muted-foreground"> · {signals.map(([k, n]) => `${k} ${n}`).join(', ')}</span>
+    </div>
+  );
+}
+
 export function RoutingSavingsPanel({ view }: { view: FinancialsView }) {
   const r = view.routing, d = decimalsOf(view);
   const money = (usd: number) => moneyAt(usd, d);
-  const signals = Object.entries(r.turns.signals).sort((a, b) => b[1] - a[1]);
   return (
     <Panel title="Routing savings" icon={Route} count={r.jobs || undefined} bodyClassName="grid gap-2 p-3 text-xs">
       <p className="text-muted-foreground">
@@ -39,10 +50,8 @@ export function RoutingSavingsPanel({ view }: { view: FinancialsView }) {
           </div>
         ))}
       </div>}
-      {r.turns.efficient + r.turns.frontier > 0 && <div data-slot="financials-routing-turns" className="border-t pt-2 tabular-nums">
-        Turns chosen by the stage strategy: {r.turns.efficient} on the efficient model, {r.turns.frontier} on the frontier model
-        <span className="text-muted-foreground"> · {signals.map(([k, n]) => `${k} ${n}`).join(', ')}</span>
-      </div>}
+      <Turns slot="financials-routing-turns" label="Turns chosen by the stage strategy" t={r.turns} />
+      <Turns slot="financials-routing-shadow-turns" label="Turns a stage shadow run would have chosen (nothing ran on them)" t={r.shadowTurns} />
     </Panel>
   );
 }

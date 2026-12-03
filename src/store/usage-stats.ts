@@ -45,7 +45,7 @@ export function usageStatsSums(db: Db, q: UsageStatsQuery): { sums: UsageStatsSu
   const args: Param[] = [];
   const where = whereOf(q, args);
   if (!where) return { sums: [], prices: [] };
-  const bucket = `to_char(date_trunc('${q.grain}', (${AT})::timestamptz AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS bucket`;
+  const bucket = q.grain === 'range' ? `'${q.from.replace(/[^0-9TZ:.-]/g, '')}'::text AS bucket` : `to_char(date_trunc('${q.grain}', (${AT})::timestamptz AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS bucket`;
   const groups = q.groupBy.map((d, i) => `${columnOf(d)} AS g${i}`);
   const from = `FROM usage_events e${join}${where.length ? ` WHERE ${where.join(' AND ')}` : ''}`;
   const by = (n: number) => Array.from({ length: n }, (_, i) => i + 1).join(', ');
