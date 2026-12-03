@@ -1,0 +1,1 @@
+- A machine's card on Machines now says whether that machine checks who acts on it, and how many allow rules it has.

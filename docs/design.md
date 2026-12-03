@@ -39603,3 +39603,35 @@ Verification: `test/client/acting-person.test.ts` (the realm and groups in `act`
 budget in their order; `group:` and `realm:` rules, a realm rule that must also pass; the gate refuses a group not
 allowed and logs the realm), `test/integration/job-terminal.test.ts` (the real daemon: the terminal's herdr calls carry
 the session's realm and groups).
+
+### Part 4: each machine's mode on the Machines page (2026-12-03)
+
+The mode is the machine's own setting, so a person on the hopper could not see whether a machine checks who acts. Now
+the client says it, and the machine's card shows it.
+
+**Decisions** (taken in this part, none asked):
+- **The client says it in `/release`**, which the hopper already reads at each probe: `actingPerson`, the mode (`off`,
+  `log` or `required`) and `rules`, how many allow rules the machine has. A client that predates this part says none,
+  and the card shows no line. The hopper keeps it on the machine's `client` (`MachineSnapshot`), as it keeps `vault` and
+  `door`.
+- **A count, not the rules.** The rules name people (email addresses, groups) and stay on the machine. The count tells a
+  person whether the machine allows every person the hopper signs for. A count that is not a whole number from 0 to 10 000,
+  or a mode not known, is no setting (`actingPersonSettingOf`).
+- **It changes nothing on the hopper.** The hopper still signs a token for every call, whatever the machine says: the
+  machine judges each call, and a hopper that reads the mode wrong cannot turn the check off.
+- **The card's line is "acting person"**, beside "client release": `off`, `log` or `required`, what that does, and the
+  count of allow rules or that it allows every person the hopper signs for.
+
+**As built.** `src/client/acting-person.ts` (`ActingPersonSetting`, `actingPersonSettingOf`), `src/client/server.ts`
+(`actingPerson` in the `/release` answer), `src/client/main.ts` (a linked client says its setting, `off` when none is
+set), `src/executors/client.ts` (`clientRunningRelease` reads it), `src/machines/client-release.ts` (kept on the
+machine's `client`), `ui/src/model/machines.ts` (`actingPersonText`), `ui/src/views/machine-card.tsx` (the line).
+
+**Left for later parts.** A mapping of the person to a local OS user or work dir; global or per-machine issuer and
+audience settings, with the identity provider's token through RFC 8693 token exchange, per issuer; ssh targets:
+OpenPubkey ssh (`opkssh`) or short-lived ssh certificates from the token.
+
+Verification: `test/client/acting-person.test.ts` (the setting read: a known mode and a whole count only, never more
+fields), `test/adapters/client-acting-person.test.ts` (a real link: the client says its mode and count, the hopper reads
+them), `test/integration/client-release.test.ts` (the real daemon: a client with no setting shows `off` and no rules on
+its machine), `test/ui/machines.test.ts` (the card's text for each mode).

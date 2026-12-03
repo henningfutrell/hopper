@@ -84,7 +84,9 @@ describe('the hopper client, released from the hopper and loaded onto client tar
     const m = await waitFor(async () => { const s = await studio(a); return s?.client?.release ? s : undefined; }, { timeoutMs: 10000, what: 'studio\'s release' });
     // Its vault's helper too (issue #558): the path the hopper gives its jobs as HOPPER_SECRET; and its client door
     // (issue #695), on loopback there: the URL the hopper gives its jobs as HOPPER_URL.
-    expect(m.client).toEqual({ release: HOPPERS.id, current: true, vault: expect.stringMatching(/\/hopper-secret$/), door: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/) });
+    expect(m.client).toEqual({ release: HOPPERS.id, current: true, vault: expect.stringMatching(/\/hopper-secret$/), door: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/),
+      // Its acting person mode (issue #3149 part 4): a client started with no setting says off, with no allow rule.
+      actingPerson: { mode: 'off', rules: 0 } });
     expect(loaded).toEqual([]);
   });
 });
