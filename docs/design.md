@@ -22072,6 +22072,45 @@ what each harness already writes, never from a gateway that calls models for it.
   receiver port and bind address, retention, sampling, redaction; a receiver secret in the vault); the events table on the job
   page; prompt text export, off unless an admin turns it on, and never stored; the optional pass-through proxy, off by default.
 
+## Reconciliation, and prices and billing in Settings (issue #3021 part 3, 2026-12-03)
+
+Parts 1 and 2 kept the price book, the billing modes and the usage projects only as API and CLI settings, and nothing
+showed whether the ledger's billed cost agreed with what the account was billed. Part 3 adds both.
+
+- **Reconciliation** (`src/domain/usage-reconciliation.ts`, pure; `GET /api/usage/reconciliation?days=N`, at most 90,
+  default 30, up to yesterday). For each usage-based account, each UTC day: `ledgerUsd` (the ledger's cost of the rows
+  whose last counted message is that day, priced by the price book; on a usage-based account the billed cost) and
+  `ledgerTokens`, `reportUsd` and `reportTokens` (the Analytics API's daily report, #2966; absent: no report), and
+  `differenceUsd` (ledger minus report, to the cent). `costKnown` false and `unpricedTokens`: a model of the day has no
+  price. `total` sums only the days that have a report, so both sides cover the same days. Usage shows it under the daily
+  usage trend, with one sentence that says the total difference.
+- **What a difference means.** The report counts all the account's use, also work outside the hopper. A ledger below the
+  report is therefore not drift by itself; a ledger above it is (a price too high, or a parser that counts twice).
+- **Settings → Prices and billing** (an admin's): the models of the last 90 days with no price, each with **Add a
+  price**; each account's billing mode (or none: detected or the default) and seat fee; the user's own prices as JSON; the
+  shipped prices, listed. A change that reprices kept spend shows its prices and needs its box ticked, then sends
+  `reprice: true`; the daemon still checks and records it.
+- **The one-click price.** Add a price puts a row in the draft, from the first day kept, so the spend already kept gets a
+  cost: a Claude model gets the prices of the newest shipped model of its family (opus, sonnet, haiku, fable, mythos);
+  any other model gets 0 in every field, to fill in. Nothing is saved until the person saves.
+- **Settings → Usage projects** (an admin's): the projects as JSON, the labels switch, and the spend of each project in
+  the last 90 days.
+- The view types `UsagePricingView` and `UsageAttributionView` move to `src/domain`, so the UI reads them as types.
+
+Decisions: the reconciliation is a read, not a stored record: the ledger and the daily usage are both kept, and the
+price book changes what the ledger side says. Only usage-based accounts are reconciled: an API key account has no daily
+report, and a subscription account is not billed its tokens. The prices and projects are edited as JSON, as model
+routing's rules are: a form per field would add much UI for a setting an admin changes rarely.
+
+Left for later parts: reasoning tokens and fast, flex, batch and region multipliers (per-call records, #3019); value
+metrics per seat and cost per merged pull request by mode; the retention of attribution detail; per-call pricing of
+usage events with the user's price book; a routing policy rule that sets a project or tags, if usage projects prove not
+enough.
+
+Verification: `test/domain/usage-reconciliation.test.ts`, `test/integration/usage-reconciliation.test.ts` (the real
+daemon), `test/ui/usage-pricing-model.test.ts` (drafts, the reprice box, the suggested price, the sentence),
+`test/ui/usage-pricing-view.test.ts` (the Settings sections and the Usage table in the whole app).
+
 ## Usage attribution (issue #3021 part 2, 2026-12-03)
 
 The token ledger said what each job spent, by repository, model and account, but not whose work it was or which project
