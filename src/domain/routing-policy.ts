@@ -219,8 +219,12 @@ export interface PolicyDecision {
     /** `stage`'s knobs with their defaults, and its two models within the guardrails: what each turn's choice reads. */
     stage?: StageKnobs & { models: Record<ModelSide, string> };
   };
-  /** A sampled shadow run: the model another strategy would have started the job on, within the guardrails, and whether it is the one that ran. */
-  shadow?: { strategy: StrategyName; model: string; side?: ModelSide; same: boolean; refused?: true; why: string };
+  /**
+   * A sampled shadow run: the model another strategy would have started the job on, within the guardrails, and whether it is
+   * the one that ran. A `stage` shadow of a job that runs another strategy (part 9) also keeps `turn` and `stage`: its choice
+   * at each turn is recorded (`job.turn_routed` with `shadow`) where the executor starts each turn, and never applied.
+   */
+  shadow?: { strategy: StrategyName; model: string; side?: ModelSide; same: boolean; refused?: true; why: string } & Partial<Pick<NonNullable<PolicyDecision['strategy']>, 'turn' | 'stage'>>;
   /** The usage guardrails that held at intake (part 8). Absent: none set, so every usage check may run and the settings' retention holds. */
   usage?: UsageGuard;
 }
@@ -268,10 +272,10 @@ function guarded(g: EffectiveGuard, prefer: Preferences, models: Record<ModelSid
 }
 
 /** A per-turn strategy's record (part 4): applied where the executor starts each turn, else advisory only; its knobs and its two models within the guardrails. */
-function perTurn(g: EffectiveGuard, prefer: Preferences, models: Record<ModelSide, string>, model: string, ask: PolicyAsk): Pick<NonNullable<PolicyDecision['strategy']>, 'turn' | 'stage'> {
+function perTurn(g: EffectiveGuard, prefer: Preferences, models: Record<ModelSide, string>, model: string, ask: PolicyAsk, shadow = false): Pick<NonNullable<PolicyDecision['strategy']>, 'turn' | 'stage'> {
   const held = (m: string) => { const k = guarded(g, prefer, models, m); return k.ok ? k.model : model; };
   const applied = ask.points?.includes('turn') === true;
-  const why = applied ? `executor ${ask.executor} starts each turn, so the model is chosen again before each one.`
+  const why = applied ? `executor ${ask.executor} starts each turn, so the model ${shadow ? 'the shadow run would choose is recorded before each one, and not applied' : 'is chosen again before each one'}.`
     : ask.points ? `advisory only: executor ${ask.executor} takes a model only at a job's start (an interactive pane), and no pass-through proxy is on.` : 'advisory only: a dry run starts no turn.';
   return { turn: { applied, why }, stage: { ...stageKnobs(prefer.stage), models: { efficient: held(models.efficient), frontier: held(models.frontier) } } };
 }
@@ -308,6 +312,7 @@ export function policyChoice(p: EffectivePolicy, ask: PolicyAsk): PolicyOutcome 
     const would = held.ok ? held.model : other.model;
     decision.shadow = { strategy: shadow.strategy, model: would, ...(other.side ? { side: other.side } : {}), same: held.ok && would === model, ...(held.ok ? {} : { refused: true as const }),
       why: held.ok ? [other.why, ...held.why].join(' ') : `${other.why} The guardrails refuse it: ${held.refused}` };
+    if (held.ok && prefer.strategy !== shadow.strategy && STRATEGIES[shadow.strategy].needs.includes('turn')) Object.assign(decision.shadow, perTurn(g, prefer, models, model, ask, true));
   }
   if (prefer.effort) {
     const cap = Object.entries(g.maxEffort).filter(([m]) => glob(m, model)).map(([, e]) => e).sort((a, b) => EFFORT_RANK(a) - EFFORT_RANK(b))[0];

@@ -24,6 +24,8 @@ describe('hopper policy (issue #3020 part 2)', () => {
     expect(policyCall(['dry-run'])).toEqual({ role: 'viewer', path: '/api/routing-policy/dry-run' });
     expect(policyCall(['dry-run', '--repo', 'octo/shed', '--labels', 'docs,hopper:effort-high', '--kind', 'research', '--executor', 'claude', '--model', 'opus', '--title', 'Fix it']))
       .toEqual({ role: 'viewer', path: '/api/routing-policy/dry-run?repo=octo%2Fshed&labels=docs%2Chopper%3Aeffort-high&title=Fix+it&kind=research&executor=claude&model=opus' });
+    expect(policyCall(['dry-run', '--routing-policy', '{"guard":{"frontier":false}}']))
+      .toEqual({ role: 'viewer', path: '/api/routing-policy/dry-run?routingPolicy=%7B%22guard%22%3A%7B%22frontier%22%3Afalse%7D%7D' });
   });
 
   it('saves the org or the user rules from a file: a list, or an object with rules', async () => {
