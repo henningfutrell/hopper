@@ -1,8 +1,9 @@
 // The financials settings in Settings (issue #3022 part 4, design.md "Financials"), an admin's: what is set, in one
 // sentence; the draft the form edits (numbers as text, shares in percent); and the change a save sends — only what differs,
 // or why the draft is refused. Part 6: the idle and heavy seat thresholds; part 7, the reasoning shift thresholds; part 9,
-// the currency and its rate per US dollar. Pure.
+// the currency and its rate per US dollar; part 11, the work units, as text. Pure.
 import type { FinancialColumn, FinancialsSettings, FinancialsSettingsPatch } from './wire.ts';
+import { unitsFromText, unitsToText } from './financials-units.ts';
 
 type Size = FinancialsSettings['oversized']['sizes'][number];
 export const RANGE_CHOICES = ['day', 'week', 'month'] as const satisfies readonly FinancialsSettings['defaultRange'][];
@@ -27,6 +28,8 @@ export interface FinancialsSettingsDraft {
   reasoningRiseFactor: string; reasoningMinPercent: string; reasoningMinTokens: string;
   /** Part 9: the currency's code and how many of it one US dollar is. */
   currencyCode: string; currencyRate: string;
+  /** Part 11: the work units, one a line (`name=outcome[:kind+kind]`). */
+  workUnits: string;
 }
 
 const percentOf = (share: number): string => String(Math.round(share * 10_000) / 100);
@@ -37,7 +40,7 @@ export const financialsSettingsDraft = (s: FinancialsSettings): FinancialsSettin
   cacheDropPercent: percentOf(s.cacheShift.dropShare), cacheMinPercent: percentOf(s.cacheShift.minRatio), cacheMinTokens: String(s.cacheShift.minTokens),
   idleSeatPercent: percentOf(s.seats.idleValue), heavySeatPercent: percentOf(s.seats.heavyValue),
   reasoningRiseFactor: String(s.reasoningShift.riseFactor), reasoningMinPercent: percentOf(s.reasoningShift.minShare), reasoningMinTokens: String(s.reasoningShift.minTokens),
-  currencyCode: s.currency.code, currencyRate: String(s.currency.perUsd),
+  currencyCode: s.currency.code, currencyRate: String(s.currency.perUsd), workUnits: unitsToText(s.workUnits),
 });
 
 class Refused extends Error {}
@@ -91,6 +94,8 @@ export function financialsSettingsPatch(s: FinancialsSettings, d: FinancialsSett
       code: code(d.currencyCode), perUsd: rate(d.currencyRate),
     };
     if (to.idleValue > to.heavyValue) throw new Refused('Idle seat: at most the heavy seat percent');
+    const units = unitsFromText(d.workUnits);
+    if (!units.ok) throw new Refused(`Work units: ${units.error}`);
     const p: FinancialsSettingsPatch = {};
     if (d.defaultRange !== s.defaultRange) p.defaultRange = d.defaultRange;
     if (d.forecast !== s.forecast) p.forecast = d.forecast;
@@ -119,6 +124,7 @@ export function financialsSettingsPatch(s: FinancialsSettings, d: FinancialsSett
     if (to.code !== was.code) currency.code = to.code;
     if (to.perUsd !== was.perUsd) currency.perUsd = to.perUsd;
     if (Object.keys(currency).length > 0) p.currency = currency;
+    if (unitsToText(units.units) !== unitsToText(s.workUnits)) p.workUnits = units.units;
     return { ok: true, patch: Object.keys(p).length > 0 ? p : undefined };
   } catch (e) {
     if (e instanceof Refused) return { ok: false, error: e.message };

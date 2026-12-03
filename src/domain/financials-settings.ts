@@ -3,11 +3,13 @@
 // run rate, or the average of the trailing days —; when a job counts as oversized (the sizes of work, and at most so many
 // tokens); when a drop of the cache read ratio counts as a cache shift; the columns the view shows; the decimals money shows
 // with; part 6, when a subscription seat counts as idle or heavy; part 7, when a rise of the reasoning share counts as a
-// reasoning shift; part 9, the currency money shows in and its rate per US dollar. A stored record is read with these
+// reasoning shift; part 9, the currency money shows in and its rate per US dollar; part 11, the work units an admin names.
+// A stored record is read with these
 // defaults, a value not valid read as its default. Pure.
 import { WORK_SIZES, type WorkSize } from './model-routing.ts';
 import type { SeatThresholds } from './financials-value.ts';
 import type { ReasoningShiftThresholds } from './financials-reasoning.ts';
+import { workUnitsOf, type WorkUnit } from './financials-units.ts';
 
 export const FINANCIAL_DEFAULT_RANGES = ['day', 'week', 'month'] as const;
 export const FORECAST_METHODS = ['run_rate', 'trailing_average'] as const;
@@ -43,16 +45,18 @@ export interface FinancialsSettings {
   reasoningShift: ReasoningShiftThresholds;
   /** Part 9: the currency the view shows money in, at a rate a person sets; a display knob only, as `decimals` is. */
   currency: FinancialsCurrency;
+  /** Part 11: the units of work the view costs (a pull request merged, a job finished, an issue closed), at most ten; none by default. */
+  workUnits: WorkUnit[];
 }
 
 export const DEFAULT_FINANCIALS_SETTINGS: FinancialsSettings = {
   defaultRange: 'month', forecast: 'run_rate', trailingDays: 7, oversized: { sizes: ['small'], maxTokens: 0 },
   cacheShift: { dropShare: 0.5, minRatio: 0.2, minTokens: 1_000_000 },
   columns: [...FINANCIAL_COLUMNS], decimals: 2, seats: { idleValue: 0.5, heavyValue: 2 },
-  reasoningShift: { riseFactor: 2, minShare: 0.1, minTokens: 100_000 }, currency: { code: 'USD', perUsd: 1 },
+  reasoningShift: { riseFactor: 2, minShare: 0.1, minTokens: 100_000 }, currency: { code: 'USD', perUsd: 1 }, workUnits: [],
 };
 
-/** A change: any field; in `oversized`, `cacheShift`, `seats`, `reasoningShift` and `currency`, any of theirs. One left out keeps its value. */
+/** A change: any field; in `oversized`, `cacheShift`, `seats`, `reasoningShift` and `currency`, any of theirs. One left out keeps its value; `workUnits` replaces the whole list. */
 export type FinancialsSettingsPatch = Partial<Omit<FinancialsSettings, 'oversized' | 'cacheShift' | 'seats' | 'reasoningShift' | 'currency'>> & {
   oversized?: Partial<FinancialsSettings['oversized']>; cacheShift?: Partial<FinancialsSettings['cacheShift']>; seats?: Partial<SeatThresholds>; reasoningShift?: Partial<ReasoningShiftThresholds>; currency?: Partial<FinancialsCurrency>;
 };
@@ -87,6 +91,7 @@ export function financialsSettingsOf(stored: FinancialsSettingsPatch | undefined
       minTokens: int(s.reasoningShift?.minTokens, B.minTokens, d.reasoningShift.minTokens),
     },
     currency: currencyOf(s.currency),
+    workUnits: workUnitsOf(s.workUnits),
   };
 }
 

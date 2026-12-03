@@ -146,6 +146,43 @@
             "perUsd"
           ],
           "additionalProperties": false
+        },
+        "workUnits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "pull_request_merged",
+                  "job_finished",
+                  "issue_closed"
+                ]
+              },
+              "kinds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "code",
+                    "research",
+                    "proposal",
+                    "tend"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "name",
+              "outcome",
+              "kinds"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [
@@ -303,6 +340,43 @@
             "perUsd"
           ],
           "additionalProperties": false
+        },
+        "workUnits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "pull_request_merged",
+                  "job_finished",
+                  "issue_closed"
+                ]
+              },
+              "kinds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "code",
+                    "research",
+                    "proposal",
+                    "tend"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "name",
+              "outcome",
+              "kinds"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [

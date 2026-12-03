@@ -26,6 +26,7 @@ import { FinancialsBudgets } from './financials-budgets';
 import { FinancialsParts } from './financials-parts';
 import { SubscriptionValuePanel } from './financials-value';
 import { ReasoningSharePanel } from './financials-reasoning';
+import { WorkUnitsPanel } from './financials-units';
 import { FinancialsAlerts } from './usage-alerts';
 
 const DAY = 86_400_000;
@@ -212,6 +213,7 @@ export function Financials() {
       {view && <FinancialsBudgets budgets={view.budgets ?? []} money={d} />}
       {view && <SubscriptionValuePanel view={view} />}
       {view && <ReasoningSharePanel view={view} />}
+      {view && <WorkUnitsPanel view={view} />}
       <FinancialsAlerts />
       {view && view.total.tokens > 0 && <FinancialsParts view={view} />}
     </div>
