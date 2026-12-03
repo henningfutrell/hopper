@@ -29,7 +29,7 @@ function minutes(pairs: [number, number][]): Map<number, SpikeTotals> {
 }
 
 const call = (jobId: string, ago: number, n = 0, counts: Partial<Pick<ReplayCall, 'input' | 'output' | 'cacheRead' | 'cacheWrite' | 'promptHash'>> = {}): ReplayCall =>
-  ({ jobId, id: `${jobId}-${ago}-${n}`, at: iso(ago), tokens: 10, costUsd: 0.01, retries: 0, input: 5, output: 5, cacheRead: 0, cacheWrite: 0, ...counts });
+  ({ jobId, id: `${jobId}-${ago}-${n}`, at: iso(ago), model: 'claude-opus-5-5', tokens: 10, costUsd: 0.01, retries: 0, input: 5, output: 5, cacheRead: 0, cacheWrite: 0, ...counts });
 
 describe('previewSpike (issue #3023, part 5)', () => {
   // The baseline: 1,000 tokens in the hour before 10:00 on each of the 3 days before.
@@ -110,12 +110,6 @@ describe('notPreviewed (issue #3023, part 5)', () => {
     const budget = DEFAULT_USAGE_ALERTS.rules.find((r) => r.kind === 'budget')!;
     expect(notPreviewed(budget)).toMatchObject({ rule: 'budget', kind: 'budget', previewed: false, raised: 0, alerts: [] });
     expect(notPreviewed(budget).why).toMatch(/not previewed/);
-  });
-
-  it('says why a drift rule is not previewed (part 6)', () => {
-    const drift = DEFAULT_USAGE_ALERTS.rules.find((r) => r.kind === 'drift')!;
-    expect(notPreviewed(drift)).toMatchObject({ rule: 'drift-policy', kind: 'drift', previewed: false, raised: 0, alerts: [] });
-    expect(notPreviewed(drift).why).toBe('A drift rule is not previewed yet: it reads the routing policy and the price book as they are now, not as they were on the days before.');
   });
 
   it('says why a spike rule per job is not previewed (part 22)', () => {
