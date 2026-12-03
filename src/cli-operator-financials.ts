@@ -2,13 +2,16 @@
 // ledger read as money over a range, per group, with the trend, forecast, unit cost and model mix —, and with `--csv` the
 // rows as CSV. The daemon checks the range, group and filters and answers 400 for a bad one. Part 4: `usage financials
 // settings [set …]`, the financials settings, GET /api/financials-settings or an admin's POST /ui/api/financials-settings.
+// Part 5: `--by` user, project, tag (with `--tag <key>`), provider, harness or billing_mode, and `--project`.
 import { parseArgs } from 'node:util';
 import { usage, type Call } from './cli-operator-call.ts';
 
-export const FINANCIALS_USAGE = `  hopper usage financials [--range day|week|month|custom] [--from <date> --to <date>] [--by <group>]
-                          [--repo <owner/repo>] [--model <model>] [--key <row>] [--csv]
-                                                     spend by repo, model, tier, kind, account, machine, day or job (default
-                                                     repo) this month (default), against the period before, with the run-rate
+export const FINANCIALS_USAGE = `  hopper usage financials [--range day|week|month|custom] [--from <date> --to <date>] [--by <group>] [--tag <key>]
+                          [--repo <owner/repo>] [--model <model>] [--project <name>] [--key <row>] [--csv]
+                                                     spend by repo, project, user, tag (--tag team|feature|environment|
+                                                     cost_center|product), model, provider, tier, kind, harness, account,
+                                                     billing_mode, machine, day or job (default repo) this month (default),
+                                                     against the period before, equivalent and billed cost, with the run-rate
                                                      forecast, cost per merged pull request, model mix and oversized jobs;
                                                      --key lists one row's jobs; --csv prints the rows as CSV; estimated cost
   hopper usage financials settings                   the financials settings: default range, forecast method, thresholds,
@@ -18,7 +21,7 @@ export const FINANCIALS_USAGE = `  hopper usage financials [--range day|week|mon
                           [--oversized-max-tokens <n>] [--cache-drop-share <0..1>] [--cache-min-ratio <0..1>]
                           [--cache-min-tokens <n>]          change the ones named (admin)`;
 
-const LINE = 'usage financials [--range day|week|month|custom] [--from <date> --to <date>] [--by <group>] [--repo <owner/repo>] [--model <model>] [--key <row>] [--csv]';
+const LINE = 'usage financials [--range day|week|month|custom] [--from <date> --to <date>] [--by <group>] [--tag <key>] [--repo <owner/repo>] [--model <model>] [--project <name>] [--key <row>] [--csv]';
 
 const SETTINGS_LINE = 'usage financials settings [set [--default-range day|week|month] [--forecast run_rate|trailing_average] [--trailing-days <n>] [--columns <col,…>] [--decimals <n>] [--oversized-sizes small,large] [--oversized-max-tokens <n>] [--cache-drop-share <0..1>] [--cache-min-ratio <0..1>] [--cache-min-tokens <n>]]';
 const SETTING_OPTIONS = ['default-range', 'forecast', 'trailing-days', 'columns', 'decimals', 'oversized-sizes', 'oversized-max-tokens', 'cache-drop-share', 'cache-min-ratio', 'cache-min-tokens'] as const;
@@ -57,7 +60,7 @@ export function financialsCall(args: string[]): Call {
   if (args[1] === 'settings') return settingsCall(args.slice(2));
   let parsed;
   try {
-    parsed = parseArgs({ args: args.slice(1), allowPositionals: false, strict: true, options: { range: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' }, by: { type: 'string' }, repo: { type: 'string' }, model: { type: 'string' }, key: { type: 'string' }, csv: { type: 'boolean' } } });
+    parsed = parseArgs({ args: args.slice(1), allowPositionals: false, strict: true, options: { range: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' }, by: { type: 'string' }, tag: { type: 'string' }, repo: { type: 'string' }, model: { type: 'string' }, project: { type: 'string' }, key: { type: 'string' }, csv: { type: 'boolean' } } });
   } catch {
     throw usage(LINE);
   }
@@ -66,7 +69,7 @@ export function financialsCall(args: string[]): Call {
   // Dates name a custom range by themselves.
   const range = v.range ?? (v.from !== undefined || v.to !== undefined ? 'custom' : undefined);
   if (range !== undefined) p.set('range', range);
-  for (const k of ['from', 'to', 'by', 'repo', 'model', 'key'] as const) if (v[k] !== undefined) p.set(k, v[k]);
+  for (const k of ['from', 'to', 'by', 'tag', 'repo', 'model', 'project', 'key'] as const) if (v[k] !== undefined) p.set(k, v[k]);
   if (v.csv) p.set('format', 'csv');
   const q = p.toString();
   return { role: 'viewer', path: q ? `/api/usage/financials?${q}` : '/api/usage/financials', ...(v.csv ? { raw: true } : {}) };

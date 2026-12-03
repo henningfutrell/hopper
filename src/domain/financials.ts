@@ -4,13 +4,15 @@
 // on the strong tier, issue #2848, and what the cheap tier would have cost); the cache read ratio and its sharp drops. Every
 // cost is the ledger's list-price equivalent, priced by the user's price book (issue #3021, `pricing`; absent: the shipped
 // prices). Part 4: the forecast method, the oversized and cache shift thresholds come from the financials settings
-// (financials-settings.ts). Counts and metadata only. Pure.
+// (financials-settings.ts). Part 5: groups by the job's attribution (issue #3021: user, project, one tag key's values), the
+// model's provider, the job's harness and the account's billing mode; the billed cost is a column apart. Counts and metadata only. Pure.
 import type { BudgetUse } from './financials-budgets.ts';
 import { DEFAULT_FINANCIALS_SETTINGS, type FinancialsSettings } from './financials-settings.ts';
 import { estimatedCostUsd, sumTokenUse, type TokenLedgerEntry, type TokenTotals } from './token-usage.ts';
-import type { Pricing } from './price-book.ts';
+import { SHIPPED_PRICING, type Pricing } from './price-book.ts';
+import { UNATTRIBUTED } from './usage-attribution.ts';
 
-export const FINANCIAL_GROUPS = ['repo', 'model', 'tier', 'kind', 'account', 'machine', 'day', 'job'] as const;
+export const FINANCIAL_GROUPS = ['repo', 'model', 'tier', 'kind', 'account', 'machine', 'day', 'job', 'user', 'project', 'tag', 'provider', 'harness', 'billing_mode'] as const;
 export type FinancialGroup = (typeof FINANCIAL_GROUPS)[number];
 export const FINANCIAL_RANGES = ['day', 'week', 'month', 'custom'] as const;
 export type FinancialRangeKind = (typeof FINANCIAL_RANGES)[number];
@@ -60,13 +62,21 @@ export function financialRange(range: FinancialRangeKind, now: Date, custom?: { 
 export const entryAt = (e: TokenLedgerEntry): string => e.last ?? e.readAt;
 export const inRange = (e: TokenLedgerEntry, r: { from: string; to: string }): boolean => entryAt(e) >= r.from && entryAt(e) < r.to;
 
-/** What the financials need to know of a job: its repository, its work kind, size and model tier (issue #2848), its title. */
-export interface FinancialJobFacts { repo?: string | undefined; kind?: string | undefined; size?: string | undefined; tier?: string | undefined; title?: string | undefined }
+/**
+ * What the financials need to know of a job: its repository, its work kind, size and model tier (issue #2848), its title;
+ * part 5, its attribution (issue #3021: `user`, `project`, and `tag`, the value of the tag key the query groups by) and its
+ * executor (`harness`).
+ */
+export interface FinancialJobFacts {
+  repo?: string | undefined; kind?: string | undefined; size?: string | undefined; tier?: string | undefined; title?: string | undefined;
+  user?: string | undefined; project?: string | undefined; tag?: string | undefined; harness?: string | undefined;
+}
 export type FactsOf = (jobId: string) => FinancialJobFacts | undefined;
 
 const NONE = '(none)';
 
-export function groupKey(e: TokenLedgerEntry, by: FinancialGroup, facts: FactsOf): string {
+/** A row's group. `provider` (the model's, as its price names it) and `billing_mode` (the account's) read the pricing. */
+export function groupKey(e: TokenLedgerEntry, by: FinancialGroup, facts: FactsOf, pricing: Pricing = SHIPPED_PRICING): string {
   switch (by) {
     case 'repo': return facts(e.jobId)?.repo ?? NONE;
     case 'model': return e.model;
@@ -76,6 +86,12 @@ export function groupKey(e: TokenLedgerEntry, by: FinancialGroup, facts: FactsOf
     case 'machine': return e.machineId ?? NONE;
     case 'day': return entryAt(e).slice(0, 10);
     case 'job': return e.jobId;
+    case 'user': return facts(e.jobId)?.user ?? UNATTRIBUTED;
+    case 'project': return facts(e.jobId)?.project ?? UNATTRIBUTED;
+    case 'tag': return facts(e.jobId)?.tag || UNATTRIBUTED;
+    case 'provider': return pricing.priceOf(e.model, entryAt(e))?.provider ?? NONE;
+    case 'harness': return facts(e.jobId)?.harness ?? NONE;
+    case 'billing_mode': return pricing.modeOf(e.account);
   }
 }
 
@@ -123,19 +139,19 @@ export interface FinancialRow extends TokenTotals {
   cacheReadRatio?: number; previousCacheReadRatio?: number; forecast?: Forecast;
 }
 
-function grouped(entries: readonly TokenLedgerEntry[], by: FinancialGroup, facts: FactsOf): Map<string, TokenLedgerEntry[]> {
+function grouped(entries: readonly TokenLedgerEntry[], by: FinancialGroup, facts: FactsOf, pricing?: Pricing): Map<string, TokenLedgerEntry[]> {
   const out = new Map<string, TokenLedgerEntry[]>();
-  for (const e of entries) { const k = groupKey(e, by, facts); out.set(k, [...(out.get(k) ?? []), e]) }
+  for (const e of entries) { const k = groupKey(e, by, facts, pricing); out.set(k, [...(out.get(k) ?? []), e]) }
   return out;
 }
 
 /** The range's rows per group, the costliest first, then by key, each against the same group in the period before. */
 export function financialRows(current: readonly TokenLedgerEntry[], previous: readonly TokenLedgerEntry[], by: FinancialGroup, facts: FactsOf, r: FinancialRange, now: Date, forecast: RowForecast = { method: 'run_rate' }, pricing?: Pricing): FinancialRow[] {
   const total = sumTokenUse(current, pricing).costUsd;
-  const before = grouped(previous, by, facts);
-  const trailing = forecast.method === 'trailing_average' ? grouped(forecast.trailing, by, facts) : undefined;
+  const before = grouped(previous, by, facts, pricing);
+  const trailing = forecast.method === 'trailing_average' ? grouped(forecast.trailing, by, facts, pricing) : undefined;
   const basis = (key: string): ForecastBasis => (forecast.method === 'trailing_average' ? { method: 'trailing_average', trailingDays: forecast.trailingDays, trailingUsd: sumTokenUse(trailing!.get(key) ?? [], pricing).costUsd } : forecast);
-  return [...grouped(current, by, facts)].map(([key, rows]): FinancialRow => {
+  return [...grouped(current, by, facts, pricing)].map(([key, rows]): FinancialRow => {
     const t = sumTokenUse(rows, pricing), p = sumTokenUse(before.get(key) ?? [], pricing);
     const ratio = cacheReadRatio(t), pRatio = cacheReadRatio(p);
     return {
@@ -185,7 +201,7 @@ export interface UnitCost extends Spread { key: string; meanTokens: number }
 export function unitCosts(merged: readonly MergedWork[], facts: FactsOf, by?: FinancialGroup, pricing?: Pricing): UnitCost[] {
   const per = new Map<string, { costs: number[]; tokens: number }>();
   for (const pr of merged) {
-    for (const [key, rows] of by ? grouped(pr.entries, by, facts) : new Map([['all', [...pr.entries]]])) {
+    for (const [key, rows] of by ? grouped(pr.entries, by, facts, pricing) : new Map([['all', [...pr.entries]]])) {
       const t = sumTokenUse(rows, pricing), g = per.get(key) ?? { costs: [], tokens: 0 };
       g.costs.push(t.costUsd); g.tokens += tokensOf(t);
       per.set(key, g);
@@ -218,8 +234,8 @@ export function oversizedJobs(entries: readonly TokenLedgerEntry[], facts: Facts
   return out.sort((a, b) => (b.savingUsd ?? 0) - (a.savingUsd ?? 0) || b.costUsd - a.costUsd).slice(0, FINANCIALS.oversizedRows);
 }
 
-/** The columns of the CSV export of a view's rows, in order. */
-export const FINANCIAL_CSV_COLUMNS = ['key', 'jobs', 'tokens', 'input', 'output', 'cacheRead', 'cacheWrite', 'costUsd', 'costKnown', 'share', 'previousCostUsd', 'change', 'forecastUsd', 'cacheReadRatio'] as const;
+/** The columns of the CSV export of a view's rows, in order. `equivalentUsd` and `billedUsd` (part 5): the row's `cost`, issue #3021. */
+export const FINANCIAL_CSV_COLUMNS = ['key', 'jobs', 'tokens', 'input', 'output', 'cacheRead', 'cacheWrite', 'costUsd', 'costKnown', 'equivalentUsd', 'billedUsd', 'share', 'previousCostUsd', 'change', 'forecastUsd', 'cacheReadRatio'] as const;
 
 const cell = (v: unknown): string => {
   const s = v === undefined ? '' : String(v);
@@ -230,7 +246,8 @@ const cell = (v: unknown): string => {
 
 /** A view's rows as CSV, one line per row, with a header line. */
 export function financialCsv(rows: readonly FinancialRow[]): string {
-  const lines = rows.map((r) => FINANCIAL_CSV_COLUMNS.map((c) => cell(c === 'forecastUsd' ? r.forecast?.forecastUsd : r[c])).join(','));
+  const value = (r: FinancialRow, c: (typeof FINANCIAL_CSV_COLUMNS)[number]): unknown => (c === 'forecastUsd' ? r.forecast?.forecastUsd : c === 'equivalentUsd' || c === 'billedUsd' ? r.cost[c] : r[c]);
+  const lines = rows.map((r) => FINANCIAL_CSV_COLUMNS.map((c) => cell(value(r, c))).join(','));
   return `${[FINANCIAL_CSV_COLUMNS.join(','), ...lines].join('\n')}\n`;
 }
 

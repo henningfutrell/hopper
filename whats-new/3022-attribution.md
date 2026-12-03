@@ -1,0 +1,1 @@
+- The Financials view can now show spend by project, user, tag, provider, harness and billing mode, and it shows the billed cost next to the list-price cost.
