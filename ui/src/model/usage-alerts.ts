@@ -2,7 +2,7 @@
 // acknowledged or snoozed, the critical ones first —, an alert's state in words and the acts it offers, the reads of the job
 // view's and the Financials view's Alerts panels, and the rules in Settings, one line each and as JSON. Numbers and the
 // alert's own plain words only: an alert holds no prompt text. Part 5: the "would have fired" preview of the rules being
-// edited (POST /ui/api/usage-alerts/preview), in words. Pure.
+// edited (POST /ui/api/usage-alerts/preview), in words. Part 6: the drift rule's line. Pure.
 import type { RulePreview, UsageAlert, UsageAlertPreview, UsageAlertRule, UsageAlertSeverity } from './wire.ts';
 
 /** Needs you's read: open and not snoozed. */
@@ -69,12 +69,15 @@ const METRIC: Record<string, (n: number) => string> = {
 };
 const amount = (metric: string, n: number): string => (METRIC[metric] ?? ((x: number) => `${x} ${metric}`))(n);
 
+const DRIFT: Record<string, string> = { policy: 'a model the routing policy does not allow', unpriced: 'a model with no price', served: 'a served model other than the one asked for' };
+
 /** A rule in one line, for Settings. */
 export function ruleLine(r: UsageAlertRule): string {
   const scope = r.scope.kind === 'repo' ? `repository ${r.scope.repo}` : 'every job';
   const what = r.kind === 'budget' ? `at ${r.thresholds.join(', ')}% of each token budget`
     : r.kind === 'runaway' ? `${amount(r.metric, r.limit)} in ${r.windowMinutes} min of one job · ${r.action}`
-      : `${r.multiple}× the median of the same ${r.windowMinutes} min over ${r.baselineDays} days, ${amount(r.metric, r.minimum)} at least`;
+      : r.kind === 'spike' ? `${r.multiple}× the median of the same ${r.windowMinutes} min over ${r.baselineDays} days, ${amount(r.metric, r.minimum)} at least`
+        : `${DRIFT[r.check]}, in ${r.windowMinutes} min of one job`;
   return [r.id, r.on ? 'on' : 'off', r.severity, scope, what, `cool-down ${r.cooldownMinutes} min`, `at most ${r.dailyCap} a day`].join(' · ');
 }
 

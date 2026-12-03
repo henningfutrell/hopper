@@ -13,7 +13,8 @@
       "enum": [
         "budget",
         "runaway",
-        "spike"
+        "spike",
+        "drift"
       ]
     },
     "severity": {
@@ -59,6 +60,17 @@
     },
     "baseline": {
       "type": "number"
+    },
+    "check": {
+      "type": "string",
+      "enum": [
+        "policy",
+        "unpriced",
+        "served"
+      ]
+    },
+    "model": {
+      "type": "string"
     },
     "subject": {
       "type": "string"
