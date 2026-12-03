@@ -11,6 +11,7 @@
 // usage event (issue #3019).
 import type { JobCheckpoint } from '../domain/checkpoints.ts';
 import { withTurnUse, type SessionTokenUse } from '../domain/token-usage.ts';
+import { withPricedParts } from '../domain/priced-parts.ts';
 import { PROVIDER, requestedModelOf, retentionCut, usageEvent, usageEventSettingsOf, type Harness } from '../domain/usage-events.ts';
 import { CHECKPOINT_COMMITS } from '../domain/checkpoints.ts';
 import { PROXY_PUSH_EVENTS, PUSHES_READ, pushedBranchOf } from '../domain/kept-work.ts';
@@ -42,6 +43,8 @@ export interface Checkpoints {
   soon(jobId: string): void;
   /** The job's token use read on its machine now, as its run ends, and kept in the token ledger: no checkpoint. Never throws. */
   tokens(jobId: string): Promise<void>;
+  /** The usage alerts of the job checked now, as at a checkpoint, with no checkpoint (issue #3023 part 9). Never throws. */
+  alert(jobId: string): void;
 }
 
 export const machineOf = (c: Pick<EngineContext, 'store'>, job: Job): string =>
@@ -62,7 +65,9 @@ export function keepTokenUse(c: Pick<EngineContext, 'store' | 'clock'>, job: Job
   const harness = turn ?? 'claude-code';
   // The account is Claude's only: the hopper reads no other harness's sign-in yet.
   const account = harness === 'claude-code' ? c.store.lastAccounts.get(machineId, 'claude')?.identity : undefined;
-  const whole = turn ? withTurnUse(c.store.tokenLedger.list({ jobId: job.id }).filter((e) => e.session === session), use) : use;
+  // Each model's price parts from its calls (issue #3021 part 6), so the ledger's cost counts fast mode, batch and reasoning.
+  const priced = withPricedParts(use);
+  const whole = turn ? withTurnUse(c.store.tokenLedger.list({ jobId: job.id }).filter((e) => e.session === session), priced) : priced;
   const readAt = nowIso(c);
   c.store.tokenLedger.put(job.id, session, whole, { readAt, machineId, ...(job.laneId ? { laneId: job.laneId } : {}), ...(account ? { account } : {}) });
   // The same use one call at a time (issue #3019): from the harness's log or its print-mode answer.
@@ -72,7 +77,10 @@ export function keepTokenUse(c: Pick<EngineContext, 'store' | 'clock'>, job: Job
   const book = bookOfStore(c.store);
   // Not for a harness an admin turned off; past the retention, none is kept and the old ones go (part 3).
   const settings = usageEventSettingsOf(c.store.settings.getUsageEvents()), cut = retentionCut(settings, c.clock.now());
-  if (!settings.off.includes(harness)) c.store.usageEvents.add((use.calls ?? []).flatMap((call) => usageEvent(call, at, book) ?? []).filter((e) => (e.at ?? e.readAt) >= cut));
+  // A print turn whose calls the usage receiver kept as they happened (part 5, codex) adds no event: the same calls, read twice.
+  const received = turn !== undefined && (settings.receiver as readonly string[]).includes(turn) && use.first !== undefined
+    && c.store.usageEvents.list({ jobId: job.id, harness: turn, since: use.first }).some((e) => e.source === 'otel' && e.session === session);
+  if (!settings.off.includes(harness) && !received) c.store.usageEvents.add((use.calls ?? []).flatMap((call) => usageEvent(call, at, book) ?? []).filter((e) => (e.at ?? e.readAt) >= cut));
   c.store.usageEvents.prune(cut);
 }
 
@@ -80,8 +88,9 @@ export function keepTokenUse(c: Pick<EngineContext, 'store' | 'clock'>, job: Job
  * `spent`: told after a checkpoint kept a job's token use, while the job may still run (issue #2302, part 3: the budget
  * pause looks at it there). True: the job is near its budget (issue #2848 part 3), and is checkpointed every
  * CHECKPOINT_SOON_GAP_MS until a checkpoint says it is not, so it goes over its budget by a minute's spend at most.
+ * `alerts`: the usage alerts of a job, which `alert` runs when the usage receiver kept new calls of it (issue #3023 part 9).
  */
-export function createCheckpoints(c: Pick<EngineContext, 'store' | 'executors' | 'clock' | 'stopping' | 'deliveredSecrets'>, everyMs = CHECKPOINT_EVERY_MS, spent?: (jobId: string) => boolean): Checkpoints {
+export function createCheckpoints(c: Pick<EngineContext, 'store' | 'executors' | 'clock' | 'stopping' | 'deliveredSecrets'>, everyMs = CHECKPOINT_EVERY_MS, spent?: (jobId: string) => boolean, alerts?: (jobId: string) => void): Checkpoints {
   const { store } = c;
   const inFlight = new Set<string>();
   /** When each job's checkpoint was last tried, taken or not: a machine that cannot be reached is not asked every pass. */
@@ -140,6 +149,7 @@ export function createCheckpoints(c: Pick<EngineContext, 'store' | 'executors' |
 
   return {
     take,
+    alert: (jobId) => alerts?.(jobId),
     async tokens(jobId) {
       const job = store.jobs.get(jobId);
       const executor = job ? c.executors.get(job.spec.executor) : undefined;

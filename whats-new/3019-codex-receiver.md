@@ -1,0 +1,1 @@
+- An admin can now turn on live usage records for Codex jobs in Settings too. Then the hopper records each Codex model call as it happens.

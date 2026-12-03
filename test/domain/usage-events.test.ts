@@ -91,6 +91,13 @@ describe('usage events', () => {
     // Print mode keeps its answer: its Claude is not pointed at the receiver.
     expect(meteringOf('claude', on)).toEqual({ metered: true, harness: 'claude-code', sources: ['print'] });
     // A harness the receiver does not read yet is dropped from the list.
-    expect(usageEventSettingsOf({ receiver: ['claude-code', 'codex' as never] })).toEqual({ off: [], retentionDays: 90, receiver: ['claude-code'] });
+    expect(usageEventSettingsOf({ receiver: ['claude-code', 'opencode' as never] })).toEqual({ off: [], retentionDays: 90, receiver: ['claude-code'] });
+  });
+
+  it('adds the receiver to the sources of a codex job when an admin turned it on for codex (part 5)', () => {
+    const on = { off: [], retentionDays: 90, receiver: ['codex' as const] };
+    expect(meteringOf('codex', on)).toEqual({ metered: true, harness: 'codex', sources: ['print', 'otel'] });
+    expect(meteringOf('herdr-claude', on)).toEqual({ metered: true, harness: 'claude-code', sources: ['log'] });
+    expect(meteringOf('opencode', on)).toEqual({ metered: true, harness: 'opencode', sources: ['print'] });
   });
 });

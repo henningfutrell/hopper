@@ -419,6 +419,7 @@
         "usage_alert.acknowledged",
         "usage_alert.snoozed",
         "usage_alert.rules_changed",
+        "financials.settings_changed",
         "repo_memory.learned",
         "repo_memory.flagged",
         "repo_memory.changed",
@@ -473,6 +474,8 @@
         "waiting_room.watcher_changed",
         "waiting_room.watcher_acted",
         "waiting_room.watcher_act_settled",
+        "waiting_room.watcher_run_started",
+        "waiting_room.watcher_run_ended",
         "jev.mode_changed",
         "router.mode_changed"
       ]

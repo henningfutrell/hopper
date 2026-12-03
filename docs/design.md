@@ -52,6 +52,7 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/failures/` | the failure assessor (issue #509, "Failure assessment"): the signature (`signature.ts`, pure), the known causes (`causes.ts`, pure), the judgement of one failed job (`assess.ts`, pure), a timed-out job's rules (`timed-out.ts`, pure), what the assessor reads of a job's chain (`chain.ts`), its pull request lookup and Continue (`timeouts.ts`, issue #630), the machine it ran on and its evidence (`evidence.ts`, pure), the profile (`profile.ts`, pure), the service — assessing on `job.failed`, the pending runs again through the sync loop's Run again, the checks, the prune (`service.ts`) —, the check before any run again that finishes a job whose work is done at its source in its place, and a done-check miss's look again before it is assessed (`done-at-source.ts`, issue #637), the done-check backfill (`backfill.ts`, issue #637), a poison failure, whose assessment throws, handed to a person with the reason (`poison.ts`, issue #1961), a heap abort pattern — the pattern, pure (`heap-pattern.ts`), and what the assessor reads and holds for it, and the heap retry of a failure handed to a person (`heap-holds.ts`) — (issue #2722), the hand-offs to a person (issue #516: when one opens, `handoff.ts`, pure; opening, closing and a person's resolution, `handoffs.ts`; what a pass over many of them finds stale, with a fixed number of reads of the jobs (`pass-reads.ts`, issue #1411); what a job that follows one is told, `brief.ts`, pure — issue #551; the work check, asking the source what an open hand-off's work shows, `work-check.ts`, and its card, `card.ts`, pure — issue #621) and what the Failures view reads, with each action's refusal (`view.ts`), and a stuck cause's bulk action (`stuck.ts`, issue #1010), and the check of each give-back it runs — Retry, Continue, I fixed it, Push it, Tend again — from what the act names, which the sync loop asks at the answer and at the send of its GitHub outbox row (`give-backs.ts`, issue #1238 part 5). Its records, problems and hand-offs through the `FailureRepository`, `ProblemRepository` and `HandoffRepository` ports | engine, http, store, plugins, executors, decider, questions |
 | `src/minor-decisions/` | decider calls through Jev first (issue #550, "Decider calls"): Jev at its seam (`jev.ts`, `jev_pick.py`: one TypeSafe Choice, or several in one call, through `typesafe_sdk`), the service — each point's settings, the pick and whether it is applied, the comparison with what was decided after it, the override, the view (`service.ts`) —, the risk call on a level's answer (`risk.ts`, issue #679), a call's ceiling (`deadline.ts`), what makes a decision consequential and which of it are the guards (`guard.ts`, over the question risk rules), the view from the events (`view.ts`), the user's TypeSafe API key — checked, kept in the vault's system scope, imported once from the variable (`typesafe-key.ts`, issue #657); all but `jev.ts`, `service.ts`, `risk.ts` and `typesafe-key.ts` pure. Its ports (`JevChooser`, `JevFirst`, `QuestionRisk`) are in `src/domain/minor-decisions.ts`; the question pipeline (the risk call, `QuestionRisk`) and the failure assessor (`src/failures/jev.ts`) ask it | engine, http, store, plugins, executors, decider |
 | `src/completion-reviews/` | the model review of a completion review (issue #2846 part 3, "Completion reviews"): the sweep that asks the model the settings name for each kept review with none, under the daily cost cap, and keeps its answer with the review; its model, Claude through the `claude` CLI (`model.ts`, composed by the user runtime alone) | engine, http, executors, decider; plugins but `claude-print.ts` |
+| `src/room-watcher/` | the waiting room watcher's runs (issue #3026 part 2, "The waiting room watcher: its runs"): the service that ends the last run — the acts of its answer judged and kept through the engine's `recordWatcherRun` — and starts the next on an event or the sweep, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); what starts a run, its brief and the acts read back are `src/domain/room-watcher-run.ts` | http, executors, decider, plugins, sources |
 | `src/tldr/` | the TL;DR (issue #569, "TL;DR"): its rules — the text a card's TL;DR is written from, which cards get one, the prompt, the answer made plain text, the agent's summary as the fallback, which stored one a card shows (`text.ts`, pure but for the hash) —, the sweep that writes them (`service.ts`), its model: Claude Haiku through the `claude` CLI and the sweep with it (`haiku.ts`, composed by the user runtime alone) | engine, http, executors, decider; plugins but in `haiku.ts` |
 | `src/reliability/` | lane reliability (issue #535, "High priority everywhere"): runs read from the event log and each lane's figures over a window (`measure.ts`), the lane fault (`fault.ts`, over the failure assessor's known causes), choosing the priority lanes with hysteresis (`rank.ts`); all pure | everything but `domain/` and `failures/causes.ts` |
 | `src/blast-radius/` | blast radius (issue #542, "Blast radius and actor machines"): a discovery's output read into its facts (`read.ts`), each machine's reach and level rated by the rules, what a discovery changed, and why the gate keeps a machine (`rate.ts`); a template's rating from its operation profiles and vault secrets (`template.ts`, issue #584, "A template's blast radius"); all pure | everything but `domain/` and `client/discover.ts` |
@@ -9732,10 +9733,49 @@ order it replaced, a link is taken off, a flag or a hold lifted, and a suggestio
 `POST /ui/api/waiting-room/watcher/settings` (admin), `waiting_room.watcher_changed`. Also `harness` and `model`, what its
 runs use (absent: the routing's choice), and `quietHours`.
 
-**Left for later parts.** The runs themselves: the hopper starts one on an event (a new item in the room, a merged pull
-request, a finished job, a freed lane, a tag change, a dependency that ended) and on the sweep, as a short hopper job through
-the harness, with the room, the running jobs and their areas in its prompt, and records the acts its result names; and the
-UI: the trail on each row of the room and as a room log, Confirm and Undo, and the setting in Settings → Waiting room.
+**Left for later parts.** The UI: the trail on each row of the room and as a room log, Confirm and Undo, and the setting in
+Settings → Waiting room.
+
+## The waiting room watcher: its runs (issue #3026 part 2, 2026-12-02)
+
+Before: the watcher judged the acts a run sent (`POST /ui/api/waiting-room/watcher/runs`), but nothing started a run.
+
+**A watcher run is a short, look-only job the hopper starts itself** (`src/room-watcher/runs.ts`, composed by the user
+runtime; pure: `src/domain/room-watcher-run.ts`). Every 30 s, on the host that holds its sweep lease (`room-watcher`), the
+service:
+
+1. **Ends the last run** when its job ended or is gone: the acts of its answer are judged and kept as any run's
+   (`recordWatcherRun`, `by: waiting room watcher`, the run's trigger), in the transaction that records the end,
+   `waiting_room.watcher_run_ended { outcome: recorded | unread | failed, acts, dropped, error? }` on the run's job. So a stop
+   loses nothing and records nothing twice: the next check, on any host, ends what the last one started.
+2. **Starts a run** (`nextRun`) when the watcher is on for some job (its level or one override is not `off`), the room holds a
+   job of a source it gardens, the last run ended (or started more than two hours ago), and a minute passed since the last
+   start, on:
+   - an **event** since the last start: `job.queued` (a new item), `job.pull_request_merged`, `job.finished`, `job.failed`,
+     `job.cancelled` (a lane is free), `job.room_held`, `job.room_released`, `job.room_returned`, `waiting_room.changed` (a
+     wait or hot tag, the room's setting), `job.dependency_ended` (a hold that ends). Never an event of the watcher's own runs'
+     jobs or its own releases (`by: waiting room watcher`), so a run does not start the next;
+   - else the **sweep**: `sweepMinutes` passed since the last start.
+
+**The run's job** is a direct query (design.md "Direct queries"; `by: waiting room watcher`, `via: api`): look-only — the
+GitHub and git proxies refuse its writes —, labelled `direct:query` and `hopper:room-watcher` (a routing rule can send it to a
+seat), priority 90, on the setting's `harness` (absent: the direct default) and `model` (a job routing policy that prefers it
+for both choices). It is accepted at once (`job.accepted { by: watcher }`), so it never waits in the room it gardens;
+`waiting_room.watcher_run_started { trigger, event?, room, atWork }` is on it. Its brief (`watcherBrief`) lists the room in its
+order (each job one JSON line: id, issue, title, source, priority, level, what holds it, its dependencies, its room rank), the
+jobs at work (id, issue, title, status, labels), what to garden — duplicates and overlap, dependencies it can defend from the
+issue text, plan steps and recent pull requests, likely conflicts of files, module or area with jobs at work, the order of a
+dependent chain, thin or stale specs, and promotion of a ready job that conflicts with nothing — and how to answer: its final
+message starts with a fenced `watcher-acts` block, one act per line as JSON, at most 30 (an executor keeps the start of a long
+answer). A line that is no well-formed act is dropped and counted.
+
+**No session waits.** Between runs nothing of the watcher is at work: its runs hold a lane only while they run, and the
+dependency holds stay with #3025's dependency pass. The test app turns the runs off (`AppSeams.watcherRuns: false`): the
+default level is `advisory`.
+
+Why a direct query and not a plain job: it is the existing job of no issue that only looks, and its proxies already enforce
+that, so a watcher run cannot change code or GitHub whatever its answer says. Why the result's block and not a route the job
+calls: a job's proxy token reaches no `/ui/api/` route, and the hopper judges the acts anyway.
 
 ## Config in the database: no config files (issue #198, 2026-10-05)
 
@@ -22027,7 +22067,7 @@ answer count both turns in one session).
 
 Owner request: a page that answers who and what spends money, on which models, and whether it is worth it. Part 1 is the
 read, over the token ledger as it is ("The token ledger"); part 2 is the view; part 3 the month budgets and the budget
-view. The user and project groups, the price book
+view; part 4 the financials settings. The user and project groups, the price book
 and the billed cost come after the attribution issue (#3021).
 
 - **What it reads.** The user's token ledger only (`job_token_use`): no new table, migration, setting or event. A user
@@ -22050,7 +22090,7 @@ and the billed cost come after the attribution issue (#3021).
   strong tier, with what the cheap tier's model (Settings → model routing; an alias as the price list names it) would have
   cost for the same tokens at list price, and the saving. A model with no price has no saving.
 - **Cache shifts.** A row whose cache read ratio fell to half or less of a ratio of at least 20% in the period before, over at
-  least 1M tokens in each (`FINANCIALS`), with why.
+  least 1M tokens in each (by default; part 4, the financials settings), with why.
 - **Reads.** `GET /api/usage/financials` (`range`, `from`, `to`, `by`, `repo`, `model`; `key` adds `jobs`, the jobs of one
   row, the drill down; `format=csv` answers the rows as CSV, a cell a spreadsheet would run as a formula quoted as text) and
   `hopper usage financials` (`--csv` prints the CSV). Read only; counts and metadata only.
@@ -22082,6 +22122,23 @@ and the billed cost come after the attribution issue (#3021).
   or routing policy can set its own (`capsOf`), and the view does not show those. With every cap off it reads nothing. The
   Financials view lists them in a **Budgets** panel, the reached ones marked, a month cap's forecast on hover, a job's linked
   to its job view. The account day budgets (issue #2966) stay on Usage, with their usage source.
+- **The financials settings** (part 4, `src/domain/financials-settings.ts`, pure; the user's settings record `financials`).
+  The knobs the issue asks for that need no attribution: `defaultRange` (the range a query with no `range` reads, `day`,
+  `week` or `month`, default `month`); `forecast` (`run_rate`, the default, or `trailing_average`: the spend so far, and the
+  average day of the last `trailingDays`, 1 to 90, default 7, for each day left of the range — `forecastOf`, its inputs in
+  the `Forecast`; each row counts its own group's trailing days); `oversized` (`sizes`, default `small`, and `maxTokens`, 0
+  for any: a strong-tier job counts when its size is one of them and it used at most that many tokens); `cacheShift`
+  (`dropShare` 0.5, `minRatio` 0.2, `minTokens` 1M, the old `FINANCIALS` thresholds); `columns` (the columns of the rows the
+  view shows, default all); `decimals` (of money in the view, 0 to 4, default 2). The API and the CSV answer every column
+  and full numbers: columns and decimals are the view's. A record stored with a value not valid reads it as its default
+  (`financialsSettingsOf`), so nothing migrates. `GET /api/financials-settings`; an admin's `POST
+  /ui/api/financials-settings` (any field, and any of `oversized` and `cacheShift`'s, one left out kept;
+  `financials.settings_changed`); Settings → Financials; `hopper usage financials settings [set …]`. `GET
+  /api/usage/financials` answers `settings`, the ones it read with, and reads them at each request, so a change applies
+  without a restart. The view's first read names no range, so the daemon's default applies, and it marks the range the
+  daemon answered; a drill down and an export name the same query. The month budgets' forecast stays a run rate. The idle
+  seat threshold, the currency, the summary schedule and who may see per-user figures wait for the parts they belong to
+  (subscription value, the price book, the scheduled summary, the user groups).
 
 ## Usage events (issue #3019, 2026-12-02)
 
@@ -22169,8 +22226,33 @@ what each harness already writes, never from a gateway that calls models for it.
     counts them. The token ledger is not touched by the receiver: the log stays its rollup, and the events still sum to it.
   - **Metering** says `sources: ['log', 'otel']` for a herdr-claude job while the receiver is on. Usage alerts read the events,
     so they see a call within seconds.
-- **Left for the next parts.** Codex's export (`codex.api_request`, `codex.sse_event`, from its `[otel]` config through `-c`,
-  which needs its headers from a helper too), which also gives the model codex served; opencode's served model; the
+- **Codex through the receiver** (part 5, `src/executors/print-receiver.ts`). `receiver` takes `codex` too, for `codex` jobs.
+  - **Which harness exports.** A job's start gives it `HOPPER_OTEL_HARNESSES` beside the URL, the harnesses the receiver reads
+    now, comma-separated, and both only while it reads one. An executor exports only when its own harness is named: herdr-claude
+    for `claude-code`, the codex executor for `codex`. So a harness an admin left off sends nothing.
+  - **How a codex turn exports.** Each turn adds `-c` overrides to codex's own arguments, which rank over the machine's
+    `config.toml`: `otel.exporter` OTLP over HTTP with JSON to the URL, `otel.log_user_prompt=false`,
+    `otel.log_agent_responses=false`, and metrics and traces off (`"none"`). Codex reads no headers helper, but its exporter
+    reads `OTEL_EXPORTER_OTLP_LOGS_HEADERS`. So the turn starts codex through a short shell launcher that reads the token file
+    (`HOPPER_TOKEN_FILE`) into that variable and then runs codex: the token is in no argument, no variable the hopper keeps,
+    and no saga data. Codex 0.173 sends its export as it exits, before the hopper reads the turn's answer.
+  - **What it reads** (codex-cli 0.173 `exec`, `service.name` `codex_exec`). Each `codex.sse_event` of kind
+    `response.completed` with token counts is one call: `input_token_count` less `cached_token_count`, `output_token_count`,
+    the cache read and write, `reasoning_token_count`, the time, the `model` and `conversation.id`, which is the thread
+    `codex exec --json` names, so the job's session. Each `codex.tool_decision` after it in the same export is one of its tool
+    calls. A `codex.api_request` its provider answered with no 2xx is a failed call with no tokens, its `attempt` its retries.
+    Codex sends some counts as strings of digits, which the reader takes. It reads no text: `prompt`, `error.message` and
+    `user.email` are passed over.
+  - **The id.** Codex gives no request id. A call's id is its conversation, its time (to the millisecond) and its place among
+    the calls of that time in the export (`<thread>@<time>:r0`, `:e0` for a failed one). The exporter sends a lost batch again
+    as it was, so the same call gets the same id and is kept once.
+  - **Once, with the print answer.** The answer's events are per turn, with other ids. So a codex turn whose calls the receiver
+    kept adds no events from its answer (`keepTokenUse`: an `otel` event of the session at or after the turn's start). A turn the
+    receiver kept nothing of, because the export did not arrive, keeps its answer's events as before. The token ledger stays the
+    answer's rollup either way, and the calls of a turn sum to its `turn.completed` use (checked with the real CLI against the
+    fake model server).
+  - **Metering** says `sources: ['print', 'otel']` for a codex job while the receiver is on for codex.
+- **Left for the next parts.** opencode's served model; the
   cursor-agent adapter (its print answer has no use); adapters as a plugin role; a `user` filter across users for an instance
   admin; prompt text export, off unless an admin turns it on, only for the alert checks and never stored; the optional
   pass-through proxy, off by default.
@@ -22349,7 +22431,8 @@ amounts, and a ledger row does not know them. The usage events (#3019) keep each
   and `GET /api/jobs/:id/usage` price each event again at the read (`pricedEvent`), so a price changed since it was
   kept counts. Usage alerts read the cost kept with the event.
 - **The ledger is unchanged.** Its rows have no speed or reasoning, so its totals, groups and the job page's two cost
-  figures stay at the standard price. Every `by` still sums to the same total.
+  figures stay at the standard price. Every `by` still sums to the same total. Part 6 changes this: "The ledger's price
+  parts".
 - No migration: the new fields are optional in the `usagePricing` settings record, and `cost_usd` was already kept.
 
 Left for later parts: the ledger's cost from its events, where a job has them; how long attribution detail is kept; a
@@ -22358,6 +22441,40 @@ routing policy rule that sets a project or tags; `hopper usage reconcile`.
 Verification: `test/domain/call-cost.test.ts` (shipped multipliers; reasoning at its price and at the output price;
 region, speed and tier; an event priced by the user's book at its time and again at a read; a Claude call's speed from
 its log; the schema of the new fields), `test/executors/print-usage.test.ts` (opencode's reasoning in its output).
+
+## The ledger's price parts (issue #3021 part 6, 2026-12-03)
+
+Part 5 priced each usage event, but the token ledger stayed at the standard price, so the job page, the ledger's totals
+and every group left out fast mode, batch and reasoning. Part 6 keeps the part of each ledger row that its calls price
+apart, and prices the row from it.
+
+- **Price parts** (`src/domain/priced-parts.ts`, pure). When a session's use is kept (`keepTokenUse`), each model's calls
+  are summed by speed and service tier (`pricedParts`): a call at `fast` speed, a call of the `flex` or `batch` tier, and
+  a call with reasoning tokens is a **price part**; a plain call is none. A speed or tier that names no multiplier
+  (`standard`, `priority`) is plain. A print-mode turn's parts are added to its session's (`withTurnUse`).
+- **Kept with the row.** Tenant migration 116 adds `job_token_use.priced_parts`, a JSON list of counts, reasoning and the
+  speed or tier only (`partsOf` reads back only those). A column only: the build before writes its columns by name and
+  never reads it. A row kept before, or by the build before, has none and is priced as before.
+- **A row's cost** (`useCostUsd`): its parts priced as calls (`callCostUsd`), and the rest of its tokens at the plain
+  price, all times the price's `region`, at the price valid on the day of the row's last counted message. `sumTokenUse`
+  prices every row so, so the job page's two cost figures, `GET /api/usage/tokens` (every `by` and `split`),
+  reconciliation, value metrics, Financials and the token budgets all count them, and every group still sums to the same
+  total. A model with no price stays unpriced, its tokens counted in `unpricedTokens`.
+- **Why on the row, and not read from the events.** The events have a retention (#3019 part 3); a cost read from them
+  would change when old events go. The parts are the row's own facts, as its counts are, so a row's cost changes only
+  with a price.
+- **`hopper usage reconcile [--days <n>]`** reads `GET /api/usage/reconciliation` (part 3) from the command line.
+
+Decisions: the parts are summed per row, not kept per call: the row prices them at its own day, as it prices its counts.
+A routing policy rule that sets a project or tags is not built. The usage projects (part 2) already set a job's project
+and tags from rules on repositories, labels and job sources, and from the item's labels; a second place that sets them
+would make two answers to one question. No separate retention for attribution detail: attribution is computed at each
+read and not stored.
+
+Verification: `test/domain/priced-parts.test.ts` (parts from a session log, a fast and a batch call in the ledger and
+in each group, reasoning and region, a later price only later, an unpriced model, a print-mode turn's parts, what a row
+reads back), `test/integration/usage-pricing.test.ts` (the real daemon and database: the job page and the `day`,
+`model`, `project` and `user` groups), `test/cli/usage-attribution.test.ts` (`hopper usage reconcile`).
 
 ## Model routing (issue #2848, 2026-10-26)
 
@@ -38207,7 +38324,7 @@ live reads no windows as usage unknown; analytics reads another plan as no limit
 an explicit instance wins, a taken name), `test/cli/usage-limits.test.ts`, `test/store/migration-usage-meter.test.ts`,
 `test/ui/usage-meter.test.ts`.
 
-## Usage alerts (issue #3023, parts 1 to 8, 2026-12-02)
+## Usage alerts (issue #3023, parts 1 to 9, 2026-12-02)
 
 **Problem.** The hopper has caps (the token budget, the day budgets, the account day budget) and waste signals, but it
 tells nobody before a cap fires: the budget pause or hold is the first sign. Issue #3023 asks for an alert engine: budget,
@@ -38395,14 +38512,24 @@ numbers and words) and the job, through the notifier's deliveries and the outbou
 alert is not sent later when the quiet hours end: the person sees it in Needs you. Settings shows a rule's quiet hours
 in its line.
 
+**Part 9: alerts as the usage receiver keeps each call** (2026-12-02, `src/http/job-otel.ts`, `Checkpoints.alert`). Up to
+part 8 the rules looked at a job only at its checkpoints, which read the session log every few minutes, so a runaway could
+pass its limit long before it was seen. With the usage receiver on (usage events, #3019 part 4), a job's Claude exports
+each model call within seconds; when `POST /job/otel/v1/logs` keeps one or more new calls of a job, the route runs that
+job's usage alerts at once (`alertUsage`, the same pass a checkpoint runs, with the same park): a runaway rule whose action
+is `park` parks the job as at a checkpoint, and every other rule only notifies. A batch with no new call (the exporter's
+send again after a lost answer) checks nothing. The budget pause is not run there: the receiver does not touch the token
+ledger it reads. The checkpoint still runs the alerts too, for a job whose harness the receiver does not read.
+
 **Left for later parts** (issue #3023): the account day budget's and the per-user and per-project monthly budgets' alerts;
 the spike rule's tokens per minute on one job; the runaway job rule's `hold` action, and its repeated-call and
-no-push metrics (the same tool call N times, many turns with no push); a live check of the OTel receiver's events within
-a minute, once usage events come by OTel; the other rogue prompt
+no-push metrics (the same tool call N times, many turns with no push); the other rogue prompt
 checks (the metadata checks that need a baseline or new event fields; the content checks opt-in, off by default); the reconciliation of the cost with the Analytics API
 (the last check of model and price drift); a quiet alert sent when its quiet hours end (part 8 sends none); the preview of a budget rule, a drift rule and a rogue prompt rule; rules in the policy layers of #3020.
 
-**Verification:** `test/domain/usage-alert-quiet.test.ts` (part 8: the window, past midnight, in a time zone, the rule
+**Verification:** `test/integration/usage-alert-receiver.test.ts` (part 9: with the receiver on, a job that loops on one
+tool call raises its runaway alert within one minute of its calls, with no checkpoint, and only notifies; the same batch
+again raises nothing; with the rule's action park, the job parks), `test/domain/usage-alert-quiet.test.ts` (part 8: the window, past midnight, in a time zone, the rule
 checks, a raise in quiet hours marked quiet), `test/plugins/grokbot-usage-alerts.test.ts` (part 8: a raised alert posted,
 a quiet one and a cleared one not), `test/integration/usage-alerts.test.ts` (part 8: a runaway alert raised in its
 rule's quiet hours is kept, listed and evented with `quiet`), `test/domain/usage-alert-prompt.test.ts` (part 7: the defaults, the rule checks, the bloat ratio and its minimum, no output, the growth run, a compaction, the order of calls, scope, raise once and clear, no text field), `test/integration/usage-alert-prompt.test.ts` (part 7: a job with bloated prompts and a growing context raises one alert per rule, once, with no prompt text in the alert or its event, and runs on; nothing with lean prompts), `test/domain/usage-alert-drift.test.ts` (part 6: the defaults, the rule checks, a served model and its alias, the window of calls, the crossings of each check, one alert per model, the agent's own default, scope, raise once and clear when the model leaves the window), `test/integration/usage-alert-drift.test.ts` (part 6: with the default rules, a job that ran a model the policy does not allow, a model with no price and models other than the one asked for raises one alert per rule and model, once, and runs on; nothing with every model allowed and priced), `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alert-preview.test.ts` (part 5: a spike and a runaway rule replayed, raise once, clear, cool-down, daily cap, scope, the newest 100; the preview matches the spike pass run at each whole minute and the runaway rule run after each model call on the same events; the route checks the rules and keeps, raises and sends nothing), the preview's words and its button in `test/ui/usage-alerts.test.ts` and `test/ui/usage-alerts-view.test.ts`, `test/cli/usage-alerts.test.ts` (`rules preview`), `test/ui/usage-alerts.test.ts` and `test/ui/usage-alerts-view.test.ts` (part 4: the Alerts row, an alert's state and acts, the panel's reads, Acknowledge and Snooze, the rules' lines and their save), `test/domain/usage-alerts.test.ts` (defaults, rule checks, crossings by subject and scope, the plan:

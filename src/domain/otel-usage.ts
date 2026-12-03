@@ -1,9 +1,13 @@
 // The usage receiver's reading (issue #3019 part 4, design.md "Usage events"): the OpenTelemetry log records a job's harness
 // exports to the hopper as OTLP over HTTP with JSON (`ExportLogsServiceRequest`), turned into model calls. Claude Code's
 // `claude_code.api_request` (one call, with the provider's request id, the tokens, the duration, the effort and the speed)
-// and `claude_code.api_error` (a failed call, its retries the attempts before it). Every other record is passed over, and
-// only counts and identifiers are read: no attribute that holds text (a prompt, a response, an error) is read. A call with
-// no request id is no call: the session log reads it, by the same id, so a call is never kept twice. Pure.
+// and `claude_code.api_error` (a failed call, its retries the attempts before it). Codex's (part 5, codex-cli 0.173 `exec`):
+// each `codex.sse_event` of kind `response.completed` (one call, with its tokens; its tool calls the `codex.tool_decision`
+// records after it in the same export) and each failed `codex.api_request` (a failed call). Every other record is passed
+// over, and only counts and identifiers are read: no attribute that holds text (a prompt, a response, an error, an email)
+// is read. A Claude call with no request id is no call: the session log reads it, by the same id, so a call is never kept
+// twice. Codex gives no request id: a call's id is its conversation, its time and its place among the records of that time
+// in the export, which is the same when the exporter sends the export again. Pure.
 import { ident, isoTime, type ReceiverHarness, type UsageCall } from './usage-events.ts';
 
 /** The receiver's route, on the hopper's own URL (src/http/job-otel.ts). */
@@ -16,8 +20,15 @@ export const otelLogsUrl = (base: string): string => `${base.replace(/\/+$/, '')
 /** One model call the receiver read: the harness and session that made it, its effort and speed when the harness says. */
 export interface ReceivedCall { harness: ReceiverHarness; session: string; call: UsageCall; effort?: string; speed?: string }
 
-/** The OTLP `service.name` of each harness the receiver reads. */
-const SERVICES: Readonly<Record<string, ReceiverHarness>> = { 'claude-code': 'claude-code' };
+/** The variable that names the harnesses the receiver reads now, comma-separated: an executor exports only when it names its own. */
+export const OTEL_HARNESSES_VARIABLE = 'HOPPER_OTEL_HARNESSES';
+
+/** A job's receiver variables under the hopper URL `base`, while the receiver reads harnesses `on`; none while it reads none. */
+export const receiverVars = (base: string, on: readonly ReceiverHarness[]): Record<string, string> =>
+  (on.length > 0 ? { [OTEL_LOGS_URL_VARIABLE]: otelLogsUrl(base), [OTEL_HARNESSES_VARIABLE]: on.join(',') } : {});
+
+/** The OTLP `service.name` of each harness the receiver reads: codex names its `exec` mode, the only one the hopper runs. */
+const SERVICES: Readonly<Record<string, ReceiverHarness>> = { 'claude-code': 'claude-code', codex_exec: 'codex' };
 const CALLS = new Set(['api_request', 'api_error']);
 
 type Attributes = Map<string, string | number>;
@@ -36,11 +47,13 @@ function attributesOf(v: unknown): Attributes {
   return out;
 }
 
-const count = (a: Attributes, key: string): number => { const v = a.get(key); return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : 0; };
+/** A number attribute; codex sends some counts as strings of digits. */
+const numberOf = (a: Attributes, key: string): number | undefined => { const v = a.get(key); const n = typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v; return typeof n === 'number' && Number.isFinite(n) ? n : undefined; };
+const count = (a: Attributes, key: string): number => { const v = numberOf(a, key); return v !== undefined && v > 0 ? Math.round(v) : 0; };
 const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => typeof x === 'object' && x !== null) : []);
 
-/** One record as a call, when it is a model call of a known harness with a request id and a model. */
-function callOf(harness: ReceiverHarness, a: Attributes): ReceivedCall | undefined {
+/** One Claude Code record as a call, when it is a model call with a request id and a model. */
+function claudeCallOf(harness: ReceiverHarness, a: Attributes): ReceivedCall | undefined {
   const name = a.get('event.name');
   const id = ident(a.get('request_id')), model = ident(a.get('model')), session = ident(a.get('session.id'));
   if (typeof name !== 'string' || !CALLS.has(name) || !id || !model || !session) return undefined;
@@ -55,6 +68,34 @@ function callOf(harness: ReceiverHarness, a: Attributes): ReceivedCall | undefin
   return { harness, session, call, ...(effort ? { effort } : {}), ...(speed ? { speed } : {}) };
 }
 
+/**
+ * Codex's records as calls, in their order: a `response.completed` with its token counts is a call (its input counts the
+ * cached input, which is taken out), a `tool_decision` after it is one of its tool calls, and an `api_request` its provider
+ * answered with no 2xx is a failed call, its retries its attempt (counted from 0).
+ */
+function codexCallsOf(records: readonly Attributes[]): ReceivedCall[] {
+  const out: ReceivedCall[] = [], seen = new Map<string, number>(), last = new Map<string, ReceivedCall>();
+  for (const a of records) {
+    const name = a.get('event.name'), session = ident(a.get('conversation.id')), model = ident(a.get('model')), at = isoTime(a.get('event.timestamp'));
+    if (!session || !model || !at) continue;
+    if (name === 'codex.tool_decision') { const c = last.get(session); if (c) c.call.toolCalls = (c.call.toolCalls ?? 0) + 1; continue; }
+    const status = numberOf(a, 'http.response.status_code');
+    const completed = name === 'codex.sse_event' && a.get('event.kind') === 'response.completed' && a.has('input_token_count');
+    const failed = name === 'codex.api_request' && !(status !== undefined && status >= 200 && status < 300);
+    if (!completed && !failed) continue;
+    const key = `${session}@${at}:${completed ? 'r' : 'e'}`, n = seen.get(key) ?? 0;
+    seen.set(key, n + 1);
+    const cached = count(a, 'cached_token_count'), reasoning = count(a, 'reasoning_token_count'), duration = numberOf(a, 'duration_ms'), attempt = count(a, 'attempt');
+    const call: UsageCall = completed
+      ? { id: `${key}${n}`, model, at, input: Math.max(0, count(a, 'input_token_count') - cached), output: count(a, 'output_token_count'), cacheRead: cached, cacheWrite: count(a, 'cache_write_token_count'), ...(reasoning ? { reasoning } : {}), status: 'ok' }
+      : { id: `${key}${n}`, model, at, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, ...(duration !== undefined ? { durationMs: Math.round(duration) } : {}), status: 'error', ...(attempt ? { retries: attempt } : {}) };
+    const got: ReceivedCall = { harness: 'codex', session, call };
+    out.push(got);
+    if (completed) last.set(session, got);
+  }
+  return out;
+}
+
 /** The model calls in an OTLP/JSON logs export; anything that is not one is passed over. */
 export function otlpUsageCalls(body: unknown): ReceivedCall[] {
   const out: ReceivedCall[] = [];
@@ -62,12 +103,9 @@ export function otlpUsageCalls(body: unknown): ReceivedCall[] {
     const service = attributesOf((r.resource as { attributes?: unknown } | undefined)?.attributes).get('service.name');
     const harness = typeof service === 'string' ? SERVICES[service] : undefined;
     if (!harness) continue;
-    for (const s of list(r.scopeLogs)) {
-      for (const record of list(s.logRecords)) {
-        const got = callOf(harness, attributesOf(record.attributes));
-        if (got) out.push(got);
-      }
-    }
+    const records = list(r.scopeLogs).flatMap((s) => list(s.logRecords).map((record) => attributesOf(record.attributes)));
+    if (harness === 'codex') out.push(...codexCallsOf(records));
+    else out.push(...records.flatMap((a) => claudeCallOf(harness, a) ?? []));
   }
   return out;
 }

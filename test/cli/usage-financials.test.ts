@@ -22,3 +22,22 @@ describe('hopper usage financials (issue #3022)', () => {
     expect(() => usageCall(['financials', 'more'])).toThrow(/usage: hopper usage financials/);
   });
 });
+
+describe('hopper usage financials settings (issue #3022 part 4)', () => {
+  it('reads the settings, and an admin sets the ones named', async () => {
+    expect(usageCall(['financials', 'settings'])).toEqual({ role: 'viewer', path: '/api/financials-settings' });
+    const set = usageCall(['financials', 'settings', 'set', '--default-range', 'week', '--forecast', 'trailing_average', '--trailing-days', '14', '--columns', 'tokens,costUsd',
+      '--decimals', '0', '--oversized-sizes', 'small,large', '--oversized-max-tokens', '200000', '--cache-drop-share', '0.4', '--cache-min-ratio', '0.1', '--cache-min-tokens', '5000']);
+    expect(set).toMatchObject({ role: 'admin', path: '/ui/api/financials-settings' });
+    expect(await set.body!(async () => ({}))).toEqual({
+      defaultRange: 'week', forecast: 'trailing_average', trailingDays: 14, columns: ['tokens', 'costUsd'], decimals: 0,
+      oversized: { sizes: ['small', 'large'], maxTokens: 200000 }, cacheShift: { dropShare: 0.4, minRatio: 0.1, minTokens: 5000 },
+    });
+    expect(await usageCall(['financials', 'settings', 'set', '--decimals', '3']).body!(async () => ({}))).toEqual({ decimals: 3 });
+  });
+
+  it('refuses a set with nothing to set, or a number that is not one', () => {
+    expect(() => usageCall(['financials', 'settings', 'set'])).toThrow(/usage: hopper usage financials settings/);
+    expect(() => usageCall(['financials', 'settings', 'set', '--trailing-days', 'many'])).toThrow(/usage: hopper usage financials settings/);
+  });
+});

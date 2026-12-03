@@ -1,0 +1,1 @@
+- In Settings, you can now choose how Financials works: the period it opens on, how it forecasts the month (from the spend so far, or from the average of the last days), which columns it shows, how many decimals money shows with, and when a job counts as oversized or a cache drop counts as sharp.
