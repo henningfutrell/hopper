@@ -146,3 +146,84 @@ describe('the waiting room order (issue #3025, part 2)', () => {
     expect((await a.ui('/ui/api/waiting-room/order', { jobIds: [three.id] }, { token })).status).toBe(409);
   });
 });
+
+describe('the wait tag on an accepted job, and the wait label on GitHub (issue #3025, part 3)', () => {
+  it('a wait tag added to an accepted job that has not started puts it back in the room; the tag off lets it go', async () => {
+    const a = await boot();
+    const token = await a.login();
+    await a.ui('/ui/api/waiting-room/settings', { disposition: 'auto-launch', waitLabels: ['hopper:wait'], hotLabels: ['hopper:hot'], dependencyHolds: true, overrides: [] }, { token });
+    const busy = await a.pull({ op: 'sleep', ms: 4000 });
+    await a.waitForStatus(busy.id, 'running');
+    const job = await offer(a, 41);
+    await waitFor(async () => (await a.job(job.id)).accepted === true, { timeoutMs: 5000 });
+
+    await relabel(a, 41, ['hopper', 'hopper:wait']);
+    await inRoom(a, job.id, 'wait-tag');
+    expect(await a.job(job.id)).toMatchObject({ accepted: false });
+    expect((await a.events('types=job.room_returned')).find((e) => e.jobId === job.id)?.data).toEqual({ label: 'hopper:wait' });
+
+    await relabel(a, 41, ['hopper']);
+    await a.waitForStatus(job.id, 'finished', 15_000);
+  });
+
+  it('a hold puts the wait label on the issue through the GitHub outbox, and a release takes it off', async () => {
+    const a = await boot();
+    const token = await a.login();
+    await a.ui('/ui/api/queue-gate', { mode: 'review', autoAcceptPerHour: null }, { token });
+    const job = await offer(a, 51);
+    const { store } = a.user();
+    store.jobs.update(job.id, { source: { ...job.source!, kind: 'github' } });
+    const rows = () => store.githubOutbox.of(job.source!.source, job.source!.key).filter((r) => r.act === 'room').map((r) => r.change);
+
+    expect((await a.ui('/ui/api/waiting-room/hold', { jobIds: [job.id] }, { token })).status).toBe(200);
+    expect(rows()).toEqual([{ op: 'add_labels', labels: ['hopper:wait'] }]);
+    expect((await a.ui('/ui/api/waiting-room/release', { jobIds: [job.id] }, { token })).status).toBe(200);
+    expect(rows()).toEqual([{ op: 'add_labels', labels: ['hopper:wait'] }, { op: 'remove_labels', labels: ['hopper:wait'] }]);
+  });
+});
+
+describe('plan step dependencies, the GitLab wait label, and priority levels (issue #3025, part 4)', () => {
+  it('a plan task blocked by another issue waits blocked, with no text that says so, until the dependency pass reads it ended', async () => {
+    const a = await boot();
+    const token = await a.login();
+    await a.ui('/ui/api/waiting-room/settings', { disposition: 'auto-launch', waitLabels: ['hopper:wait'], hotLabels: ['hopper:hot'], dependencyHolds: true, overrides: [] }, { token });
+    const issue = (n: number) => ({ id: `octo/app#${n}`, repo: 'octo/app', number: n, title: `step ${n}`, url: `https://github.com/octo/app/issues/${n}` });
+    const task = (n: number, dependsOn: string[]) => ({ ...issue(n), issues: [{ id: `octo/app#${n}`, url: issue(n).url, closed: false }], dependsOn });
+    a.user().store.workPlans.keep({ tree: { ...issue(60), pieces: [{ ...issue(60), tasks: [task(61, []), task(62, ['octo/app#61'])] }] }, jobLinks: [], pullRequests: [] }, 'off', new Date().toISOString());
+
+    const job = await offer(a, 62);
+    expect(job.dependsOn).toEqual([{ repo: 'octo/app', number: 61, url: 'https://github.com/octo/app/issues/61', state: 'open' }]);
+    await inRoom(a, job.id, 'blocked');
+    a.source.endWatched('octo/app', 61, 'closed');
+    await a.waitForStatus(job.id, 'finished', 15_000);
+  });
+
+  it('a hold and a release of a job with a GitLab issue keep the wait label in step through the outbox', async () => {
+    const a = await boot();
+    const token = await a.login();
+    await a.ui('/ui/api/queue-gate', { mode: 'review', autoAcceptPerHour: null }, { token });
+    const job = await offer(a, 71);
+    const { store } = a.user();
+    const key = 'https://gitlab.example/octo/app/-/issues/71';
+    store.jobs.update(job.id, { source: { ...job.source!, kind: 'gitlab-account', key } });
+    const rows = () => store.githubOutbox.of(job.source!.source, key).filter((r) => r.act === 'room').map((r) => r.change);
+
+    expect((await a.ui('/ui/api/waiting-room/hold', { jobIds: [job.id] }, { token })).status).toBe(200);
+    expect((await a.ui('/ui/api/waiting-room/release', { jobIds: [job.id] }, { token })).status).toBe(200);
+    expect(rows()).toEqual([{ op: 'add_labels', labels: ['hopper:wait'] }, { op: 'remove_labels', labels: ['hopper:wait'] }]);
+  });
+
+  it('each job in the room shows its priority level, and the order oldest ignores priority', async () => {
+    const a = await boot();
+    const token = await a.login();
+    const low = await a.pull({ op: 'echo' }, { key: 'https://github.com/octo/app/issues/81', repo: 'octo/app', number: 81, labels: ['hopper'], body: 'work', priority: 10 });
+    const high = await a.pull({ op: 'echo' }, { key: 'https://github.com/octo/app/issues/82', repo: 'octo/app', number: 82, labels: ['hopper'], body: 'work', priority: 90 });
+    await inRoom(a, high.id, 'default');
+    type Levelled = { jobs: { jobId: string; level?: string }[] };
+    expect((await a.api<Levelled>('GET', '/api/waiting-room')).body.jobs).toMatchObject([{ jobId: high.id, level: 'high' }, { jobId: low.id, level: 'low' }]);
+
+    const set = await a.ui('/ui/api/waiting-room/settings', { ...(await room(a)).settings, order: 'oldest', priorityLevels: [{ name: 'urgent', min: 80 }, { name: 'later', min: 0 }] }, { token });
+    expect(set.status).toBe(200);
+    expect((await a.api<Levelled>('GET', '/api/waiting-room')).body.jobs).toMatchObject([{ jobId: low.id, level: 'later' }, { jobId: high.id, level: 'urgent' }]);
+  });
+});

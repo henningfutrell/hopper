@@ -144,11 +144,18 @@ export interface UserSettingsRepository {
   setTokenBudget(settings: import('./token-budget.ts').TokenBudgetSettings): void;
   /** The usage alert rules (issue #3023); undefined: the default. */
   getUsageAlerts(): Partial<import('./usage-alerts.ts').UsageAlertSettings> | undefined; setUsageAlerts(settings: import('./usage-alerts.ts').UsageAlertSettings): void;
+  /** The usage event settings (issue #3019 part 3). */
+  getUsageEvents(): Partial<import('./usage-events.ts').UsageEventSettings> | undefined; setUsageEvents(settings: import('./usage-events.ts').UsageEventSettings): void;
   /** Model routing (issue #2848); undefined: never saved. */
   /** The user layer of the routing policy (issue #3020); never set: empty. */
   getRoutingPolicy(): import('./routing-policy.ts').RoutingPolicyRecord; setRoutingPolicy(record: import('./routing-policy.ts').RoutingPolicyRecord): void;
   getModelRouting(): Partial<import('./model-routing.ts').ModelRoutingSettings> | undefined;
   setModelRouting(settings: import('./model-routing.ts').ModelRoutingSettings): void;
+  /** The price book and billing modes (issue #3021); undefined: never saved. */
+  getUsagePricing(): Partial<import('./price-book.ts').UsagePricingSettings> | undefined;
+  setUsagePricing(settings: import('./price-book.ts').UsagePricingSettings): void;
+  /** Usage attribution (issue #3021 part 2): the projects and whether item labels count; undefined: never saved. */
+  getUsageAttribution(): Partial<import('./usage-attribution.ts').UsageAttributionSettings> | undefined; setUsageAttribution(settings: import('./usage-attribution.ts').UsageAttributionSettings): void;
   /** Preemption (issue #1525): whether a higher-priority job takes a running job's lane, and its minimum run time; absent: never set (on, 10 min). */
   getPreemption(): PreemptionSettings | undefined;
   setPreemption(settings: PreemptionSettings): void;

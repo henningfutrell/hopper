@@ -12,7 +12,7 @@ import {
 } from '../domain/grades.ts';
 import type { Job } from '../domain/types.ts';
 import type { UserStore } from '../domain/store.ts';
-import { jobTokenView } from '../domain/token-usage.ts';
+import { jobTokenView } from '../domain/token-usage.ts'; import { bookOfStore } from './usage-pricing.ts';
 import { itemGradesDue } from './item-grades.ts';
 
 export const GRADES_EVERY_MS = 60_000;
@@ -87,7 +87,7 @@ export function gradeOf(store: UserStore, jobId: string, now: Date, settings: Gr
   const merged = events.find((e) => e.type === 'job.pull_request_merged');
   const reverts = merged ? revertsOf(store.events.between(REVERT_EVENTS, merged.at)) : new Map();
   const fixes = merged ? fixIssuesOf(store.events.between(FIX_EVENTS, merged.at)) : new Map();
-  const tokens = jobTokenView(jobId, store.tokenLedger.list({ jobId }));
+  const tokens = jobTokenView(jobId, store.tokenLedger.list({ jobId }), bookOfStore(store));
   const waste = store.completionReviews.get(jobId)?.waste.map((w) => w.kind);
   const later = { reverts, fixes, reopens: reopensOf(store, job) };
   const facts = gradeFactsOf(job, events, tokens.sessions > 0 ? tokens.total : undefined, later, settings.revertWindowDays, waste);

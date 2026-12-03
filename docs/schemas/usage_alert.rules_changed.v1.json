@@ -311,6 +311,99 @@
                   "minimum"
                 ],
                 "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "drift"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "on": {
+                    "type": "boolean"
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": [
+                      "info",
+                      "warning",
+                      "critical"
+                    ]
+                  },
+                  "scope": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "all"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "repo"
+                          },
+                          "repo": {
+                            "type": "string",
+                            "pattern": "^[^/\\s]+\\/[^/\\s]+$"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "repo"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "cooldownMinutes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10080
+                  },
+                  "dailyCap": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "check": {
+                    "type": "string",
+                    "enum": [
+                      "policy",
+                      "unpriced",
+                      "served"
+                    ]
+                  },
+                  "windowMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "on",
+                  "severity",
+                  "scope",
+                  "cooldownMinutes",
+                  "dailyCap",
+                  "check",
+                  "windowMinutes"
+                ],
+                "additionalProperties": false
               }
             ]
           }
@@ -628,6 +721,99 @@
                   "baselineDays",
                   "multiple",
                   "minimum"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "drift"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "on": {
+                    "type": "boolean"
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": [
+                      "info",
+                      "warning",
+                      "critical"
+                    ]
+                  },
+                  "scope": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "all"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "repo"
+                          },
+                          "repo": {
+                            "type": "string",
+                            "pattern": "^[^/\\s]+\\/[^/\\s]+$"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "repo"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "cooldownMinutes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10080
+                  },
+                  "dailyCap": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "check": {
+                    "type": "string",
+                    "enum": [
+                      "policy",
+                      "unpriced",
+                      "served"
+                    ]
+                  },
+                  "windowMinutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "on",
+                  "severity",
+                  "scope",
+                  "cooldownMinutes",
+                  "dailyCap",
+                  "check",
+                  "windowMinutes"
                 ],
                 "additionalProperties": false
               }

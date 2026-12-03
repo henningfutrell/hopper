@@ -1,0 +1,1 @@
+- When you hold work in the waiting room, its issue gets the hopper:wait label, and when you let it go the label comes off. Add the wait label to an issue that is queued but not started, and it goes back to the waiting room.

@@ -3,10 +3,13 @@
 // chose next to the models the harness ran. Counts and identifiers only: no text of a prompt or an answer. Read only.
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { cursorOf, HARNESSES, meteringOf, requestedModelOf, type Metering, type UsageEvent } from '../domain/usage-events.ts';
+import { cursorOf, HARNESSES, meteringOf, requestedModelOf, serves, usageEventSettingsOf, type Metering, type UsageEvent } from '../domain/usage-events.ts';
 import { HttpError, parseWith } from './errors.ts';
 import type { Operation } from './openapi-operation.ts';
 import type { TenantParts } from './tenants.ts';
+import type { UsageAttribution } from '../domain/usage-attribution.ts';
+import { attributionSettingsOf, jobAttribution } from '../engine/usage-attribution.ts';
+import { ownerOf } from './ui/usage-attribution.ts';
 
 const when = z.union([z.iso.date(), z.iso.datetime({ offset: true })]);
 const asTime = (t: string | undefined): string | undefined => (t && t.length === 10 ? `${t}T00:00:00.000Z` : t);
@@ -15,6 +18,7 @@ export const usageEventQuery = z.object({
   job: z.string().min(1).optional(),
   repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/).optional(),
   harness: z.enum(HARNESSES).optional(),
+  project: z.string().min(1).max(200).optional(),
   model: z.string().min(1).max(200).optional(),
   since: when.optional(),
   until: when.optional(),
@@ -23,25 +27,30 @@ export const usageEventQuery = z.object({
 });
 
 export const USAGE_EVENT_OPERATIONS: Operation[] = [
-  { method: 'get', path: '/api/usage/events', tag: 'Machines and usage', summary: 'The usage events: one record per model call of a job\'s harness', description: 'The request\'s user\'s usage events (issue #3019), newest first: each model call of a job\'s harness, read from what the harness already writes (its session log at each checkpoint and as a run ends, its print-mode answer), never from a call the hopper makes to a model. Each event: `id` (the harness\'s request id where it gives one, so an event read again is kept once), `jobId`, `session`, `turn`, `at`, `harness`, `source` (`log` or `print`), `provider`, `requestedModel` (what the job asked for), `model` (what served it), `input`, `output`, `cacheRead`, `cacheWrite`, `cacheWrite1h`, `reasoning`, `durationMs`, `status`, `retries`, `toolCalls`, `machineId`, `account` and `costUsd` (estimated at list price, unrounded; absent: no known price). A job\'s events sum to its token ledger rows (`GET /api/jobs/:id/tokens`). Filters: `job`, `repo` (`owner/name`), `harness`, `model`, `since`, `until` (a date or a time). Paged: `limit` (default 100, at most 500); `next`, when there is more, is the `before` of the next page. Counts and identifiers only: never the text of a prompt or an answer. 400: a bad query.', query: usageEventQuery, returns: '`{ events: UsageEvent[], next?: string }`', errors: [400] },
-  { method: 'get', path: '/api/jobs/:id/usage', tag: 'Jobs', summary: 'A job\'s usage events, how its harness is metered, and the model it asked for next to the models it ran', description: 'One job\'s usage events (issue #3019), newest first, at most 500. `metering`: `{ metered: true, harness, sources }` when a harness adapter reads its executor, else `{ metered: false, why }` — an unmetered job has no events, and its use is not known, not zero. `routing`: `requested` (the model routing chose, else its payload\'s; absent: the harness\'s default), `served` (the models its events name) and `differs` (a model served that is not the one asked for: a fallback, an escalation or a harness default). 404: no such job.', returns: '`{ events: UsageEvent[], metering: Metering, routing: { requested?, served: string[], differs: boolean } }`', errors: [404] },
+  { method: 'get', path: '/api/usage/events', tag: 'Machines and usage', summary: 'The usage events: one record per model call of a job\'s harness', description: 'The request\'s user\'s usage events (issue #3019), newest first: each model call of a job\'s harness, read from what the harness already writes (its session log at each checkpoint and as a run ends, its print-mode answer), never from a call the hopper makes to a model. Each event: `id` (the harness\'s request id where it gives one, so an event read again is kept once), `jobId`, `session`, `turn`, `at`, `harness`, `source` (`log` or `print`), `provider`, `requestedModel` (what the job asked for), `model` (what served it), `input`, `output`, `cacheRead`, `cacheWrite`, `cacheWrite1h`, `reasoning`, `durationMs`, `status`, `retries`, `toolCalls`, `machineId`, `account`, `serviceTier` (issue #3020 part 6: the provider\'s service tier that served the call, where the harness reports it) and `costUsd` (estimated at list price, unrounded; absent: no known price). A job\'s events sum to its token ledger rows (`GET /api/jobs/:id/tokens`). Each event\'s `attribution` (issue #3021 part 2): its job\'s `user`, `project`, `projectFrom` and `tags`, as on `GET /api/jobs/:id/tokens`. Filters: `job`, `repo` (`owner/name`), `harness`, `project` (an attributed project), `model`, `since`, `until` (a date or a time). Paged: `limit` (default 100, at most 500); `next`, when there is more, is the `before` of the next page. Counts and identifiers only: never the text of a prompt or an answer. 400: a bad query.', query: usageEventQuery, returns: '`{ events: (UsageEvent & { attribution?: UsageAttribution })[], next?: string }`', errors: [400] },
+  { method: 'get', path: '/api/jobs/:id/usage', tag: 'Jobs', summary: 'A job\'s usage events, how its harness is metered, and the model it asked for next to the models it ran', description: 'One job\'s usage events (issue #3019), newest first, at most 500. `metering`: `{ metered: true, harness, sources }` when a harness adapter reads its executor, else `{ metered: false, why }` — an unmetered job has no events, and its use is not known, not zero. `routing`: `requested` (the model routing chose, else its payload\'s; absent: the harness\'s default), `served` (the models its events name) and `differs` (a model served that is not the one asked for: a fallback, an escalation or a harness default; an alias asked for, such as `sonnet`, is served by a model whose name has it as one part). 404: no such job.', returns: '`{ events: UsageEvent[], metering: Metering, routing: { requested?, served: string[], differs: boolean } }`', errors: [404] },
 ];
 
 export interface JobUsage { events: UsageEvent[]; metering: Metering; routing: { requested?: string; served: string[]; differs: boolean } }
 
-/** A served model is the requested one when it names it: `claude-opus-5-5-20261101` serves `claude-opus-5-5`, `opus` none. */
-const serves = (served: string, requested: string): boolean => served === requested || served.startsWith(`${requested}-`) || served.startsWith(`${requested}[`);
 
 export function usageEventRoutes(app: FastifyInstance, o: { tenant: (req: FastifyRequest) => TenantParts }): void {
-  app.get('/api/usage/events', async (req): Promise<{ events: UsageEvent[]; next?: string }> => {
+  app.get('/api/usage/events', async (req): Promise<{ events: (UsageEvent & { attribution?: UsageAttribution })[]; next?: string }> => {
     const q = parseWith(usageEventQuery, req.query);
     const { store } = o.tenant(req);
-    const jobIds = q.repo ? [...store.jobs.getMany(store.usageEvents.jobIds()).values()].filter((j) => j.source?.repo === q.repo).map((j) => j.id) : undefined;
+    // Each event's attribution (issue #3021 part 2): its job's user, project and tags.
+    const settings = attributionSettingsOf(store), owner = ownerOf(req), jobs = new Map<string, UsageAttribution | undefined>();
+    const attributionOf = (jobId: string) => {
+      if (!jobs.has(jobId)) { const j = store.jobs.get(jobId); jobs.set(jobId, j && jobAttribution(settings, j, owner)); }
+      return jobs.get(jobId);
+    };
+    const jobIds = q.repo || q.project ? [...store.jobs.getMany(store.usageEvents.jobIds()).values()]
+      .filter((j) => (!q.repo || j.source?.repo === q.repo) && (!q.project || jobAttribution(settings, j, owner).project === q.project)).map((j) => j.id) : undefined;
     const since = asTime(q.since), until = asTime(q.until);
     const events = store.usageEvents.list({ ...(q.job ? { jobId: q.job } : {}), ...(jobIds ? { jobIds } : {}), ...(q.harness ? { harness: q.harness } : {}), ...(q.model ? { model: q.model } : {}),
       ...(since ? { since } : {}), ...(until ? { until } : {}), ...(q.before ? { before: q.before } : {}), limit: q.limit + 1 });
     const page = events.slice(0, q.limit);
-    return { events: page, ...(events.length > q.limit ? { next: cursorOf(page.at(-1)!) } : {}) };
+    return { events: page.map((e) => { const a = attributionOf(e.jobId); return a ? { ...e, attribution: a } : e; }), ...(events.length > q.limit ? { next: cursorOf(page.at(-1)!) } : {}) };
   });
 
   app.get('/api/jobs/:id/usage', async (req): Promise<JobUsage> => {
@@ -53,8 +62,8 @@ export function usageEventRoutes(app: FastifyInstance, o: { tenant: (req: Fastif
     const events = store.usageEvents.list({ jobId: id });
     const requested = requestedModelOf(job), served = [...new Set(events.map((e) => e.model))].sort();
     // Events of an executor no longer configured still say which harness ran.
-    const known = meteringOf(plugin);
-    const metering: Metering = known.metered || events.length === 0 ? known : { metered: true, harness: events[0]!.harness, sources: [...new Set(events.map((e) => e.source))].sort() };
+    const known = meteringOf(plugin, usageEventSettingsOf(store.settings.getUsageEvents()));
+    const metering: Metering = known.metered || events.length === 0 || plugin !== undefined ? known : { metered: true, harness: events[0]!.harness, sources: [...new Set(events.map((e) => e.source))].sort() };
     return { events, metering, routing: { ...(requested ? { requested } : {}), served, differs: requested !== undefined && served.some((m) => !serves(m, requested)) } };
   });
 }

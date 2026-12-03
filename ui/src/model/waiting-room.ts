@@ -1,6 +1,6 @@
 // The waiting room view (issue #3025, design.md "The waiting room"): the words of each reason a job waits, the filters, the
 // room order as a person moves rows, and the dependent chains among the room's jobs. Pure.
-import type { RoomDisposition, RoomEntry, RoomOverride, RoomScope, WaitingRoomSettings } from '../../../src/domain/waiting-room.ts';
+import type { PriorityLevel, RoomDisposition, RoomEntry, RoomOrder, RoomOverride, RoomScope, WaitingRoomSettings } from '../../../src/domain/waiting-room.ts';
 
 export type RoomKind = RoomEntry['kind'];
 
@@ -12,17 +12,17 @@ export const ROOM_KIND_LABEL: Record<RoomKind, string> = {
 /** What a row shows of its state: ready to release, or blocked (a dependency is open, or it is flagged). */
 export type RoomState = 'all' | 'ready' | 'blocked';
 
-export interface RoomFilter { source: string; repo: string; kind: RoomKind | ''; state: RoomState; high: boolean }
-export const NO_FILTER: RoomFilter = { source: '', repo: '', kind: '', state: 'all', high: false };
+export interface RoomFilter { source: string; repo: string; kind: RoomKind | ''; state: RoomState; high: boolean; level: string }
+export const NO_FILTER: RoomFilter = { source: '', repo: '', kind: '', state: 'all', high: false, level: '' };
 
 /** The jobs `f` lets through, in their order. `highPriority`: the threshold at or above which a job is high priority; none until the queue answered one. */
 export function filterRoom(jobs: readonly RoomEntry[], f: RoomFilter, highPriority: number | null): RoomEntry[] {
   return jobs.filter((j) => (!f.source || j.source === f.source) && (!f.repo || j.repo === f.repo) && (!f.kind || j.kind === f.kind)
-    && (f.state === 'all' || (f.state === 'ready') === j.ready) && (!f.high || (highPriority !== null && j.priority >= highPriority)));
+    && (f.state === 'all' || (f.state === 'ready') === j.ready) && (!f.level || j.level === f.level) && (!f.high || (highPriority !== null && j.priority >= highPriority)));
 }
 
 /** The distinct values of one field among the jobs, sorted, for a filter's options. */
-export const optionsOf = (jobs: readonly RoomEntry[], field: 'source' | 'repo'): string[] =>
+export const optionsOf = (jobs: readonly RoomEntry[], field: 'source' | 'repo' | 'level'): string[] =>
   [...new Set(jobs.map((j) => j[field]).filter((v): v is string => typeof v === 'string'))].sort();
 
 /** The room order after a person moves `id` up, down or to the top: every job's id, in the new order. */
@@ -66,14 +66,30 @@ export function chainsOf(jobs: readonly RoomEntry[]): ChainRow[] {
 /** A label list as a person types it: names apart by commas, trimmed, the empty ones dropped. */
 export const labelsOf = (text: string): string[] => text.split(',').map((l) => l.trim()).filter((l) => l !== '');
 
-/** The settings form as a person edits it: the label lists as text. */
+/** The priority levels as a person types them: `name min`, apart by commas; or what is wrong with them. */
+function levelsOf(text: string): { ok: true; levels: PriorityLevel[] } | { ok: false; error: string } {
+  const levels: PriorityLevel[] = [];
+  for (const part of text.split(',').map((p) => p.trim()).filter((p) => p !== '')) {
+    const m = /^(.+?)\s+(\d+)$/.exec(part);
+    const min = m ? Number(m[2]) : NaN;
+    if (!m || min > 100) return { ok: false, error: `Each priority level is a name and its lowest priority, a whole number from 0 to 100: ${part}.` };
+    const name = m[1]!.trim();
+    if (levels.some((l) => l.name.toLowerCase() === name.toLowerCase())) return { ok: false, error: `Two priority levels are named ${name.toLowerCase()}.` };
+    if (levels.some((l) => l.min === min)) return { ok: false, error: `Two priority levels start at ${min}.` };
+    levels.push({ name, min });
+  }
+  return { ok: true, levels };
+}
+
+/** The settings form as a person edits it: the label lists and the priority levels as text. */
 export interface RoomDraft {
-  disposition: RoomDisposition; waitLabels: string; hotLabels: string; dependencyHolds: boolean;
+  disposition: RoomDisposition; waitLabels: string; hotLabels: string; dependencyHolds: boolean; order: RoomOrder; priorityLevels: string;
   overrides: { scope: RoomScope; name: string; disposition: RoomDisposition | ''; waitLabels: string; hotLabels: string }[];
 }
 
 export const draftOf = (s: WaitingRoomSettings): RoomDraft => ({
   disposition: s.disposition, waitLabels: s.waitLabels.join(', '), hotLabels: s.hotLabels.join(', '), dependencyHolds: s.dependencyHolds,
+  order: s.order, priorityLevels: s.priorityLevels.map((l) => `${l.name} ${l.min}`).join(', '),
   overrides: s.overrides.map((o) => ({ scope: o.scope, name: o.name, disposition: o.disposition ?? '', waitLabels: o.waitLabels?.join(', ') ?? '', hotLabels: o.hotLabels?.join(', ') ?? '' })),
 });
 
@@ -92,5 +108,7 @@ export function settingsOf(d: RoomDraft): { ok: true; settings: WaitingRoomSetti
     const hot = labelsOf(o.hotLabels);
     overrides.push({ scope: o.scope, name, ...(o.disposition ? { disposition: o.disposition } : {}), ...(wait.length ? { waitLabels: wait } : {}), ...(hot.length ? { hotLabels: hot } : {}) });
   }
-  return { ok: true, settings: { disposition: d.disposition, waitLabels: labelsOf(d.waitLabels), hotLabels: labelsOf(d.hotLabels), dependencyHolds: d.dependencyHolds, overrides } };
+  const levels = levelsOf(d.priorityLevels);
+  if (!levels.ok) return levels;
+  return { ok: true, settings: { disposition: d.disposition, waitLabels: labelsOf(d.waitLabels), hotLabels: labelsOf(d.hotLabels), dependencyHolds: d.dependencyHolds, overrides, order: d.order, priorityLevels: levels.levels } };
 }

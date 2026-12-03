@@ -9620,14 +9620,18 @@ already) never waits in the room; a **direct job** (issue #901, a person's own s
 disposition, only for a person's hold, a wait tag or a dependency.
 
 **Settings** (`settings` row `waitingRoom`, absent → `disposition: wait`, `waitLabels: [hopper:wait, wait]`, `hotLabels:
-[hopper:hot, hot]`, `dependencyHolds: true`, no overrides): `POST /ui/api/waiting-room/settings` (admin),
+[hopper:hot, hot]`, `dependencyHolds: true`, no overrides, `order: priority`, `priorityLevels: [high 75, normal 25, low 0]`;
+a row kept before part 4 reads with the default order and levels): `POST /ui/api/waiting-room/settings` (admin),
 `waiting_room.changed`. An **override** sets the disposition or the label names for an organisation (a repository's owner),
 a repository or a job source; a source's wins over a repository's, which wins over its organisation's. A change applies at
 the next Decision; a job already accepted or running is not touched. Labels match case blind. The test app's runtime
 passes `auto-launch` as the default (`UserSeams.waitingRoom`), so tests written before the room run as they did.
 
-**Labels follow the item.** A waiting job not yet accepted takes its item's labels at each sync (`followLabels`, from
-`SourceHost.refresh`), so a wait tag taken off on GitHub lets it go and a hot tag added sends it on.
+**Labels follow the item.** A waiting job that has not started takes its item's labels at each sync (`followLabels`, from
+`SourceHost.refresh`). In the room, a wait tag taken off on GitHub lets it go and a hot tag added sends it on. Accepted
+(part 3), a wait tag just added puts it back in the room: no longer accepted, its user rank gone, `job.room_returned
+{ label }`. Only a tag just added does so: a person's Release of a tagged job stands until the tag comes off and goes on
+again. A tend job never goes back.
 
 **Dependencies.** At intake (`SourceHost.ingest`) the item's text is read for lines `Depends on …` and `Blocked by …`
 (`dependenciesIn`): `#N` in the item's own repository, `owner/name#N`, `name#N` in its owner, and issue or pull request
@@ -9638,11 +9642,24 @@ wait check (issue #1694), the job's source asked, never a lane or an agent sessi
 merged or closed, is `ended`; one the source cannot read is `not_found`. Each change is `job.dependency_ended { dependency,
 url, state, open }` and wakes the engine.
 
+**Plan step dependencies** (part 4, "Planned work", issue #2840). At intake the hopper also reads the kept work plans
+(`workPlans.list()`, `intakeDependencies`; pure: `planDependenciesOf`): when the item's issue is a plan task's own issue or
+one under it, each issue that blocks that plan task (its `dependsOn`, GitHub's `blocked_by` as the plan sync read it) is a
+dependency too, after the ones its text names, once each — never a blocker the plan read closed as completed, nor the item
+itself. They are kept and checked as the text's are; nothing else changes. A plan kept after the job was queued does not
+add to it: dependencies are read once, at intake.
+
 **Acts** (operator, each recorded with who): **Release** (`POST /ui/api/waiting-room/release { jobIds }`, `hopper waiting
 release <id>...`) accepts each job (`job.accepted { by: user }`) and records `job.room_released { by, reason }`, the reason
 what held it — so an early release of a dependency hold is audited; a job not in the room → 409, and none is released.
 **Hold** (`POST /ui/api/waiting-room/hold { jobIds }`, `hopper waiting hold <id>...`) puts a waiting job that has not
 started back in the room (no longer accepted, its user rank gone); a job that ran before or resumes with an answer → 409.
+**The wait label on GitHub** (part 3): in the act's own transaction, a hold of a job with a GitHub issue keeps a GitHub
+outbox row (act `room`) that adds the first wait label name, unless the job carries a wait tag; a release keeps one that
+removes each wait tag the job carries and the label its hold added (`roomLabelChange`). The hopper's database changes at
+once; GitHub follows when the outbox sends (issue #1238). A bulk Hold so puts the wait tag on each issue. A GitLab issue
+(part 4) gets the same rows: the GitLab source sends its own rows of the outbox, under its own source name (issue #1892
+part 17), as label edits.
 The Queue view's Accept (the user order) is a person's release too. **Accept pre-sort** takes the jobs the room holds by its
 disposition only, never one held, tagged to wait, flagged or blocked.
 
@@ -9650,23 +9667,28 @@ disposition only, never one held, tagged to wait, flagged or blocked.
 `roomRank` on each job named, in that order, and clears it on every other job in the room; recorded as `waiting_room.ordered
 { by, jobIds }`. It orders the room only: no job is accepted. A release clears it; a job not in the room → 409.
 
+**Priority levels and the order** (part 4). The setting's `order` says what orders the room after the room order:
+`priority` (highest first, then oldest) or `oldest` alone (`sortRoom`). Its `priorityLevels` are named levels, each
+`{ name, min }`: a job is of the level with the highest `min` at or below its priority (`levelOf`), and none below every
+level. Names and floors are each unique; a floor is a whole number from 0 to 100. A level only names a band of priority:
+the priority itself still follows the item at each sync, and a person orders the room with the room order.
+
 **Read.** `GET /api/waiting-room`, `hopper waiting`: `settings`, `defaults`, `gate` and `jobs` — each unaccepted waiting job,
-the room order first, then highest priority, then oldest, with its `repo` and `number`, its `kind` (`held`, `wait-tag`, `flagged`, `blocked`, `default`, or `review`: the
-gate, not the room, holds it), `reason`, `ready` (not `blocked` or `flagged`), `on` and `dependsOn`.
+the room order first, then as `order` says, with its `repo` and `number`, its `kind` (`held`, `wait-tag`, `flagged`, `blocked`, `default`, or `review`: the
+gate, not the room, holds it), `reason`, `ready` (not `blocked` or `flagged`), `on`, `dependsOn` and `level`.
 
 **The UI** (part 2). The room is a tab of Jobs, beside Queue order (`#jobs/waiting-room`; `#waiting-room` opens it), and not
 a nav entry: the nav holds 25 entries at most (issue #2374). It is not Parked, Failures or Intake, and none of them counts
 it. A compact list (`ui/src/views/waiting-room.tsx`, pure parts `ui/src/model/waiting-room.ts`), one row per job: its title
 and issue, the reason it waits (held by a person, wait tag, flagged for a person, blocked on `owner/name#N`, default hold, or
-the queue gate's review), ready or not, its priority and age. Filters by source, repository, reason, ready or blocked, and
-high priority. Up, Down and Top set the room order. **Group dependent chains** puts each job right after the job of the room
+the queue gate's review), ready or not, its priority, its priority level and age. Filters by source, repository, reason,
+ready or blocked, priority level, and high priority. Up, Down and Top set the room order. **Group dependent chains** puts each job right after the job of the room
 it waits on, one step in (`chainsOf`; a cycle shows each job once). Release and Hold on a row; on the rows ticked, Release,
 Hold and Reject (each job's own reject, confirmed). Settings → Waiting room (`ui/src/views/waiting-room-settings.tsx`, an
-admin's) edits the whole setting: the disposition, the wait and hot label names, the dependency holds and the overrides.
+admin's) edits the whole setting: the disposition, the wait and hot label names, the dependency holds, the overrides, the
+order and the priority levels (typed `high 75, normal 25, low 0`).
 
-**Not yet** (later parts of issue #3025): the wait label put on or taken off on GitHub at a hold or a release, through the
-GitHub outbox (so a bulk wait-tag acts on GitHub); plan step dependencies (issue #2840) as dependency holds; a wait tag added
-to an accepted job that has not started putting it back in the room; configurable priority levels in the room.
+The gardener that tends the room continuously is issue #3026, built on this one.
 
 ## Config in the database: no config files (issue #198, 2026-10-05)
 
@@ -22058,13 +22080,177 @@ what each harness already writes, never from a gateway that calls models for it.
 - **Reads.** `GET /api/usage/events` (filters `job`, `repo`, `harness`, `model`, `since`, `until`; newest first; `limit` up
   to 500, `next` the `before` of the next page) and `GET /api/jobs/:id/usage` (the job's events, its **metering**, and
   `routing`: the model asked for, the models served, `differs` when one served is not the one asked for — a fallback, an
-  escalation or a harness default). `hopper usage events [filters]` and `hopper usage events --job <id>` read them.
+  escalation or a harness default; an alias asked for, such as `sonnet`, is served by a model whose name has it as one
+  part, issue #3023 part 6). `hopper usage events [filters]` and `hopper usage events --job <id>` read them.
+- **The usage event settings** (part 3, `usageEvents` in the user's settings, `src/http/ui/usage-event-settings.ts`), an
+  admin's in Settings → Usage events: `off`, the harnesses whose events are not kept, and `retentionDays` (default 90, 1 to
+  3650). Read at each `keepTokenUse`, so a change applies without a restart. A harness that is off keeps no new event — the
+  token ledger still counts its jobs — and its jobs' metering says `metered: false` with why ("usage events are off for the
+  codex harness in Settings"). An event older than the retention (its own time, else its read time) is not kept, and each keep
+  removes the events past it, one `DELETE` per keep; a save removes them at once and answers how many (`pruned`).
+  `GET /api/usage/event-settings`, `POST /ui/api/usage/event-settings` (`usage_events.settings_changed`).
+- **The job page's Model calls panel** (part 3, `ui/src/views/job-usage-events.tsx`), beside the Tokens panel: how the job is
+  metered (an unmetered job says its use is not known, not zero), the model asked for next to the models that ran (a warning
+  when they differ), and one row per call, newest first: time, harness, model, tokens, estimated cost, duration, tool calls.
 - **Left for the next parts.** The local OpenTelemetry receiver (Claude Code's `claude_code.api_request`, codex's
-  `codex.api_request` and `codex.sse_event`), pointed at by each job's own environment and scoped by a job token; the
-  cursor-agent adapter (its print answer has no use); codex's and opencode's served model, which only the receiver or their
-  session logs say; adapters as a plugin role; the Settings knobs (adapters per harness,
-  receiver port and bind address, retention, sampling, redaction; a receiver secret in the vault); the events table on the job
-  page; prompt text export, off unless an admin turns it on, and never stored; the optional pass-through proxy, off by default.
+  `codex.api_request` and `codex.sse_event`), pointed at by each job's own environment and scoped by a job token, with its
+  knobs (port and bind address, sampling, redaction level; a receiver secret in the vault); the cursor-agent adapter (its
+  print answer has no use); codex's and opencode's served model, which only the receiver or their session logs say; adapters
+  as a plugin role; a `user` filter across users for an instance admin; prompt text export, off unless an admin turns it on,
+  and never stored; the optional pass-through proxy, off by default.
+
+## Value metrics (issue #3021 part 4, 2026-12-03)
+
+A subscription account's list-price equivalent says what its work would cost on the API, but not whether the seat is
+worth its fee. Part 4 holds each account's and each billing mode's spend against its seat fee, its seats and the pull
+requests merged.
+
+- **Value metrics** (`src/domain/usage-value.ts`, pure; `GET /api/usage/value?months=N`, default 3, at most 12, the
+  last N UTC calendar months with this one so far). A ledger row counts in the month of its session's last counted
+  message; a merged pull request (`job.pull_request_merged`, its first merge) in the month of its merge, as the ledger's
+  `perMerged` counts it.
+  - `accounts`: each account and month — `mode`, `equivalentUsd`, `billedUsd` (0 on a subscription), `costKnown`,
+    `unpricedTokens`, `tokens`, `jobs`; with a configured seat fee, `seatFeeUsd` and `seatValue` (the equivalent over the
+    fee); `mergedPullRequests` (merged that month, whose jobs spent on the account at any time) and
+    `perMergedPullRequest` (`equivalentUsd`, `billedUsd`: the month's spend over them). Work with no account is `(none)`.
+  - `modes`: each billing mode and month, summed — the same fields, `seats` (its accounts that spent; `(none)` is no
+    seat), `perSeatUsd` (the seats' equivalent over them), and `seatFeesUsd` and `seatValue` of the seats with a fee.
+- **Usage** shows it under reconciliation: one line per mode of the newest month, and a table per account and month.
+  A subscription's cells say its seat fee and its equivalent; only a usage-based or API key account's say billed.
+- **CLI.** `hopper usage value [--months <n>]`.
+
+Decisions: value metrics are a read, as reconciliation is. A pull request counts on each account and mode its jobs spent
+on, so the accounts of one month can count one pull request more than once; the mode line counts it once per mode. The
+month's spend is divided by the month's merges, as the ledger's `perMerged` divides, not by the spend of the merged pull
+requests' own jobs (Financials' unit cost does that).
+
+Left for later parts: reasoning tokens and fast, flex, batch and region multipliers (per-call records, #3019); the
+retention of attribution detail; per-call pricing of usage events with the user's price book; a routing policy rule that
+sets a project or tags.
+
+Verification: `test/domain/usage-value.test.ts`, `test/integration/usage-value.test.ts` (the real daemon),
+`test/ui/usage-value-model.test.ts`, `test/ui/usage-pricing-view.test.ts` (the table in the whole app),
+`test/cli/usage-attribution.test.ts`.
+
+## Reconciliation, and prices and billing in Settings (issue #3021 part 3, 2026-12-03)
+
+Parts 1 and 2 kept the price book, the billing modes and the usage projects only as API and CLI settings, and nothing
+showed whether the ledger's billed cost agreed with what the account was billed. Part 3 adds both.
+
+- **Reconciliation** (`src/domain/usage-reconciliation.ts`, pure; `GET /api/usage/reconciliation?days=N`, at most 90,
+  default 30, up to yesterday). For each usage-based account, each UTC day: `ledgerUsd` (the ledger's cost of the rows
+  whose last counted message is that day, priced by the price book; on a usage-based account the billed cost) and
+  `ledgerTokens`, `reportUsd` and `reportTokens` (the Analytics API's daily report, #2966; absent: no report), and
+  `differenceUsd` (ledger minus report, to the cent). `costKnown` false and `unpricedTokens`: a model of the day has no
+  price. `total` sums only the days that have a report, so both sides cover the same days. Usage shows it under the daily
+  usage trend, with one sentence that says the total difference.
+- **What a difference means.** The report counts all the account's use, also work outside the hopper. A ledger below the
+  report is therefore not drift by itself; a ledger above it is (a price too high, or a parser that counts twice).
+- **Settings → Prices and billing** (an admin's): the models of the last 90 days with no price, each with **Add a
+  price**; each account's billing mode (or none: detected or the default) and seat fee; the user's own prices as JSON; the
+  shipped prices, listed. A change that reprices kept spend shows its prices and needs its box ticked, then sends
+  `reprice: true`; the daemon still checks and records it.
+- **The one-click price.** Add a price puts a row in the draft, from the first day kept, so the spend already kept gets a
+  cost: a Claude model gets the prices of the newest shipped model of its family (opus, sonnet, haiku, fable, mythos);
+  any other model gets 0 in every field, to fill in. Nothing is saved until the person saves.
+- **Settings → Usage projects** (an admin's): the projects as JSON, the labels switch, and the spend of each project in
+  the last 90 days.
+- The view types `UsagePricingView` and `UsageAttributionView` move to `src/domain`, so the UI reads them as types.
+
+Decisions: the reconciliation is a read, not a stored record: the ledger and the daily usage are both kept, and the
+price book changes what the ledger side says. Only usage-based accounts are reconciled: an API key account has no daily
+report, and a subscription account is not billed its tokens. The prices and projects are edited as JSON, as model
+routing's rules are: a form per field would add much UI for a setting an admin changes rarely.
+
+Left for later parts: reasoning tokens and fast, flex, batch and region multipliers (per-call records, #3019); value
+metrics per seat and cost per merged pull request by mode; the retention of attribution detail; per-call pricing of
+usage events with the user's price book; a routing policy rule that sets a project or tags, if usage projects prove not
+enough.
+
+Verification: `test/domain/usage-reconciliation.test.ts`, `test/integration/usage-reconciliation.test.ts` (the real
+daemon), `test/ui/usage-pricing-model.test.ts` (drafts, the reprice box, the suggested price, the sentence),
+`test/ui/usage-pricing-view.test.ts` (the Settings sections and the Usage table in the whole app).
+
+## Usage attribution (issue #3021 part 2, 2026-12-03)
+
+The token ledger said what each job spent, by repository, model and account, but not whose work it was or which project
+it served. Part 2 of #3021 attributes spend to a user, a project and tags.
+
+- **Usage attribution** (`src/domain/usage-attribution.ts`, pure; `src/engine/usage-attribution.ts` reads it for a job).
+  A job's `user` is the hopper user who owns it (each user's jobs are in their own schema, so it is the store's owner, by
+  their email). Its `project`: the item's `project:<name>` label first, then the first **usage project** whose `repos`
+  (globs), `labels` or `sources` (job source names) match, then its repository — a repository in no project is its own
+  project —, else `(unattributed)`. Its `tags` (keys `team`, `feature`, `environment`, `cost_center`, `product`): the
+  project's defaults, then the item's `<key>:<value>` labels. `labels: false` makes only the projects count.
+- **Settings.** A settings record, `usageAttribution` (`projects`, `labels`), read and saved by `GET /api/usage/attribution`
+  and an admin's `POST /ui/api/usage/attribution` (event `usage_attribution.settings_changed`), and `hopper usage
+  attribution [set --file <json>]`. The read also lists each project the last 90 days of the ledger attribute spend to.
+- **Read time, not intake.** Attribution is read from the job (its item's repository, labels and job source, kept at
+  intake) and the current settings at each read. So a project saved later also groups earlier spend, and nothing is
+  migrated: `job_token_use` and the usage events are unchanged, and every row stays readable.
+- **Reads.** `GET /api/usage/tokens` `by`/`split` also take `user`, `project` and `tag` (with `tag=<key>`). Work the
+  attribution does not name is the group `(unattributed)`, never dropped, so every `by` sums to the same total as
+  `by=day`. `GET /api/jobs/:id/tokens` carries `attribution`; the job page says the project, user, harness and tags.
+  `GET /api/usage/events` gives each event its job's `attribution` and filters by `project`.
+
+Decisions: projects are the user's own settings record, saved by an admin, as the price book is. Attribution is read
+at each read instead of stamped on the job at intake: a person who defines a project wants the work already done in it,
+and no migration is needed. The routing policy (#3020) does not set a project or tags: its file is at its size limit, and
+a usage project's rules match the same things (repository, label) that a policy rule does.
+
+Left for later parts: reasoning tokens and fast, flex, batch and region multipliers (per-call records, #3019); value
+metrics per seat and cost per merged pull request by mode; reconciliation with the Analytics daily report; the Settings
+page for prices, billing modes and usage projects, with a one-click price for an unpriced model; the retention of
+attribution detail; per-call pricing of usage events with the user's price book; a routing policy rule that sets a
+project or tags, if usage projects prove not enough.
+
+Verification: `test/domain/usage-attribution.test.ts` (label, rule, repository and unattributed; labels off; schema
+refusals; user, project and tag groups each sum to the `day` total), `test/integration/usage-attribution.test.ts` (the
+real daemon: save projects, the groups, a job's attribution, the usage events' filter, labels off),
+`test/cli/usage-attribution.test.ts`, `test/ui/job-tokens-view.test.ts` (the attribution line).
+
+## The price book (issue #3021, 2026-12-02)
+
+The token ledger priced tokens with a list fixed in code, and gave one cost figure. On a flat subscription that figure
+is what the work would cost on the API, not what is billed. Part 1 of #3021 makes the prices data and gives two figures.
+
+- **The price book** (`src/domain/price-book.ts`, pure). Each price: `model`, `provider`, `validFrom` (a UTC day), and
+  US dollars per million tokens of `input`, `output`, `cacheRead`, `cacheWrite5m`, `cacheWrite1h`. The hopper ships the
+  old list (`SHIPPED_PRICES`, from `2000-01-01`). The user's own prices (a settings record, `usagePricing`) are added;
+  on the same model and day the user's win. A model id is matched as before (`priceKey`: no provider prefix, no date).
+- **Which price.** A ledger row is priced at the price valid on the UTC day of its session's last counted message (else
+  its read time). So a new price from a later day changes later spend and leaves earlier spend as it was. A session that
+  spans a price change is priced whole at its last day: per-call prices need the usage events (#3019).
+- **Reprice is explicit.** A price added, changed or removed whose `validFrom` is before today changes spend already
+  kept. `POST /ui/api/usage/pricing` refuses it (400) unless the body says `reprice: true`, and the event
+  `usage_pricing.settings_changed` names each such price (`repriced`).
+- **Billing mode per account** (`accounts`: `mode`, `seatFeeUsd`): `subscription`, `usage-based`, `api-key`. An account
+  with no setting is `usage-based` when the Analytics API keeps daily usage of it (#2966: only an Enterprise
+  organization's accounts have it), else `subscription`. A row with no account is `subscription`.
+- **Two figures.** Every total carries `cost`: `equivalentUsd` (the list-price equivalent, always), `billedUsd` (the
+  part on `usage-based` and `api-key` accounts), `costKnown`, and `unpricedTokens` (tokens of models with no price,
+  counted as no cost and never as a known 0). `costUsd` stays, equal to `equivalentUsd`. No screen calls the equivalent
+  billed: the job page says "list-price equivalent", and the billed part only when there is one.
+- **Groups.** `GET /api/usage/tokens` `by`/`split` also take `harness` (the job's executor), `provider` (the price's)
+  and `billing_mode`. Every group of any `by` sums to the same total.
+- **Readers.** The ledger routes read the user's pricing with detection (`pricingOfStore`, `src/engine/usage-pricing.ts`).
+  The token budget, its day budgets, the account day budget, grades and completion reviews read the user's price book
+  without detection (`bookOfStore`): they need the equivalent only, and the checkpoint path reads no daily usage.
+- **No migration.** The price book is a settings record; `job_token_use` is unchanged.
+
+Decisions: an account with no setting and no detection is `subscription` — most hopper users run a Pro or Max seat, and
+calling a figure billed when it is not is the worse mistake. The seat fee is kept, but value metrics (spend per seat,
+equivalent over fee, cost per merged pull request by mode) are left to the Financials view (#3022).
+
+Left for later parts: the user and project dimensions, projects as records and rules, tags (need the policy layers,
+#3020); reasoning tokens and fast, flex, batch and region multipliers (need per-call records, #3019); reconciliation
+with the Analytics daily report; the Settings page for prices and modes, with a one-click price for an unpriced model.
+
+Verification: `test/domain/price-book.test.ts` (shipped prices; a dated price changes later spend only; the user's
+price wins on its day; unpriced tokens; billed only for billing modes that bill tokens, with detection; each new group
+sums to the `day` total; `repricedBy`; duplicates refused), `test/integration/usage-pricing.test.ts` (the real daemon:
+both figures, the billing mode group, reprice refused then allowed and recorded), `test/cli/usage-pricing.test.ts`,
+`test/ui/job-tokens-view.test.ts` (list-price equivalent, billed, billing modes).
 
 ## Model routing (issue #2848, 2026-10-26)
 
@@ -22234,9 +22420,8 @@ executor, model, effort and speed that a job starts with, within a policy, and r
 - **Reading it.** `GET /api/routing-policy` (both records) and `GET /api/routing-policy/dry-run` (for work named in the
   query: the effective policy with the rule that set each field, model routing's choice, and the outcome). Changes nothing.
 - **Left for later parts** (the strategy seam, `fixed`, `tiered`, `escalation`, shadow runs and the Switchyard evaluation
-  are part 3, "Routing strategies" below): the per-turn `stage` switch in the manner of Switchyard, a native port, with
-  per-turn choices for print-mode jobs; budgets per day and month, per user and project; the service tier on usage events;
-  the savings view. They need the usage events of issue #3019 and the price book of issue #3021.
+  are part 3, "Routing strategies" below; the per-turn `stage` switch is part 4, "The stage strategy" below): budgets per
+  day and month, per user and project; the service tier on usage events; the savings view. They need the usage events of issue #3019 and the price book of issue #3021.
 
 ### Settings, the job page and the CLI (part 2 of the issue)
 
@@ -22301,6 +22486,79 @@ session log only to have the library read signals back out of it; the strategy m
 state, as the decider is; and a pre-1.0 native module with month-old bindings is a cost the five signals (tool errors,
 compaction, passing tests, turn depth, and image input) do not need. Revisit when the optional pass-through proxy (the usage
 events issue) is on: there the hopper holds the request, as Switchyard's host does.
+
+### The stage strategy (part 4 of the issue)
+
+- **What it is.** `stage` (`src/domain/routing-strategies.ts`, `src/domain/routing-stage.ts`, pure) is the native port of
+  Switchyard's stage signals. Its first turn runs on the **efficient model**. Before each later turn, the turn before's
+  **turn signals** and the turn depth move the job between the **frontier model** and the efficient model. `needs`:
+  `start`, `resume`, `turn`.
+- **Where a choice is applied.** An executor declares where it takes a model (`modelPoints` on the executor, `ports.ts`).
+  A print-mode executor (`claude`, `codex`, `opencode`, `omp`, Cursor's agent) starts every turn, so it takes `start`,
+  `resume` and `turn`: the decision keeps `strategy.turn` `{ applied: true }`. Any other executor (an interactive pane)
+  takes a model only at its start; with no pass-through proxy on, its per-turn choices are **advisory only**, and the
+  decision says why. A dry run starts no turn, so it says advisory only too. The job page shows a `Per-turn choice` part of
+  the `Strategy` line.
+- **Turn signals** (`src/executors/print-signals.ts`): read from what each CLI prints, counts only, never text. Tool errors:
+  a codex command that exited non-zero, an opencode tool part with status `error` (or a bash exit code not 0), an omp
+  `toolResult` with `isError`, a tool call claude refused (`permission_denials`). Passing tests: a test command (the token
+  ledger's `TEST_RUN`) that passed, with none failed. Compaction: an opencode `compaction` part. Image input: an image in a
+  turn's input (omp). A CLI that prints a signal not at all gives false or 0 for it. A resumed turn has no turn before in
+  the process: no signals.
+- **The choice.** In order: image input goes to the frontier model while `imageFrontier` is on; the efficient model is used
+  only while its output price is at most `priceRatio` of the frontier model's (both prices known, the token ledger's price
+  list; else not checked) — else every turn goes to the frontier model (`price`); passing tests with no tool error return to
+  the efficient model. Else a frontier score: tool errors over the sensitivity's limit (conservative 1, balanced 2,
+  aggressive 3), 1 for tool errors in two turns in a row, 0.6 for a compaction, 0.6 past the sensitivity's turn depth
+  (20, 40, 80). At or above `confidence` → frontier, with the signal of the highest score; at or below 1 − `confidence` →
+  efficient (`routine`); between → `ambiguous`, which the sensitivity decides: conservative frontier, aggressive efficient,
+  balanced the side the turn before ran on.
+- **Knobs** as a preference, `prefer.stage` (`sensitivity` default `balanced`, `confidence` 0.5 to 1 default 0.7,
+  `priceRatio` default 0.5, `imageFrontier` default on), with the layers, versions, rollback and audit of every preference.
+  At intake the decision keeps them with their defaults and the two models within the guardrails (`strategy.stage`): a
+  frontier model the guardrails refuse becomes the model they keep, so a turn never leaves the guardrails.
+- **Each turn is recorded.** The engine (`turnModelFor`, `src/engine/routing-policy.ts`) reads the job's last
+  `job.turn_routed` event (its turn number, side and tool-error streak), computes the step, and appends a new
+  `job.turn_routed` (`turn`, `side`, `model`, `signal`, `confidence`, `errorTurns`, `why`, `signals`). The turn runs with
+  `--model` of that model, and its usage events name it. A lost prompt cache when the model changes is a real cost, seen in
+  the usage events' cache counts.
+
+### Routing policy budgets (part 5 of the issue)
+
+- **What it is.** A guardrail also takes day and month caps: `dayTokens`, `dayCostUsd`, `monthTokens`, `monthCostUsd`
+  (`PeriodCaps`, `src/domain/routing-budgets.ts`, pure), each 0 or absent for none. Each is a **spend cap**. An org or user
+  rule's cap counts all the user's jobs (`scope: user`). A project rule's cap counts the jobs of the repositories its
+  `match.repo` glob matches (`scope: project`). The spend is the token ledger's, as the token budget's day and month
+  budgets count it (`daySpendOf`, `monthSpendOf`; UTC day, UTC calendar month; tokens are every token, cost the price
+  book's estimate).
+- **Precedence.** Every cap of every layer holds (`EffectiveGuard.spend`), so a lower layer only adds caps and narrows. An
+  admin's override widens the org rule's own caps, as it widens its other guardrails.
+- **Where it holds.** Admission, as the token budget's day and month budgets hold: in each Decision, `budgetHeldOf`
+  (`src/engine/token-budget.ts`) reads the policy that holds now for each waiting job (`spendCapsFor`,
+  `src/engine/routing-policy.ts`), and holds a job while a cap that covers it is reached (`spendCapHold`), with why. It
+  reads the current policy, not the decision kept at intake, so a cap an admin raises lets the job start. The ledger is
+  read only while a cap is on and a job waits. A running job runs on: the cap slows the spend, it does not stop it. The
+  words do not change with the spend, so a held job is held once.
+- **Recorded.** The decision keeps the caps that held at intake (`spend`), each a `why` line; the job page's `Policy caps`
+  line names them. A dry run shows them.
+
+### The job layer through the API, and the service tier (part 6 of the issue)
+
+- **The job layer through the API.** A direct job (`POST /ui/api/direct-jobs`, `hopper job submit --routing-policy <json>`)
+  takes its own rule, `routingPolicy: { guard?, prefer? }` (`JobPolicy`, `JOB_POLICY` in `src/domain/routing-policy.ts`).
+  The direct job keeps it, and its item carries it (`SourceItem.routingPolicy`) to the policy at intake (`policyFor`,
+  `work.job`). Its guardrails narrow last, as every lower layer's: they only narrow what the org, project and user layers
+  allow, so an agent or an API token that submits a job can only narrow. They take no day or month cap: a spend cap counts
+  a user's or a project's jobs, not one job's (400). Its preferences are set last, so they win over every other layer, the
+  job's labels too. The decision names the rule `job/api` (`JOB_API_RULE`), as a guardrail, a preference or both. With no
+  saved rule, a job rule alone fires the policy.
+- **The service tier on usage events.** A usage event keeps `serviceTier`, the provider's service tier that served the call
+  (`standard`, `priority`, `batch`), where the harness reports it: Claude Code's session log (`usage.service_tier` of each
+  assistant message) and its print-mode answer (the answer's `usage.service_tier`, on each call of the turn). An identifier
+  only, as every name in an event. Tenant migration 114 adds the column `service_tier`; the build before writes its columns
+  by name and never reads it. codex, opencode and omp report none yet.
+- **Not in this part.** The rogue-prompt guardrail waits for the rogue-prompt rules of the usage alerts (issue #3023). The
+  retention of usage detail as a guardrail is a later part.
 
 ## Stack resources (issue #947, 2026-10-12)
 
@@ -37822,7 +38080,7 @@ live reads no windows as usage unknown; analytics reads another plan as no limit
 an explicit instance wins, a taken name), `test/cli/usage-limits.test.ts`, `test/store/migration-usage-meter.test.ts`,
 `test/ui/usage-meter.test.ts`.
 
-## Usage alerts (issue #3023, parts 1 to 3, 2026-12-02)
+## Usage alerts (issue #3023, parts 1 to 6, 2026-12-02)
 
 **Problem.** The hopper has caps (the token budget, the day budgets, the account day budget) and waste signals, but it
 tells nobody before a cap fires: the budget pause or hold is the first sign. Issue #3023 asks for an alert engine: budget,
@@ -37918,15 +38176,71 @@ the jobs with an event since the oldest window. With no spike rule on and no spi
 open spike alert of a rule taken away clears `off`. The events come at checkpoints, so a window sees a job's calls up to
 its checkpoint gap late; the window ends at the time now, so the burst still counts once read.
 
-**Left for later parts** (issue #3023): Needs you's Alerts row, Settings → Usage alerts, the Alerts list on the job view
-and on the Financials view (#3022); the account day budget's and the per-user and per-project monthly budgets' alerts;
+**Part 4: the alerts in the UI** (2026-12-02, `ui/src/model/usage-alerts.ts`). Needs you has an **Alerts** row, after
+Budgets, linked to the Financials view: one line per open alert that no person acknowledged and that is not snoozed now,
+the critical ones first, each with its words, its rule and when it was raised; a critical one marks the badge. Its read
+is `GET /api/usage/alerts?state=open`, again after each `usage_alert.` event, and judged against the minute, so a snooze
+that ends shows the alert again with no event. An acknowledged alert leaves the row (a person saw it) but stays open until
+it clears. The **Alerts panel** (`ui/src/views/usage-alerts.tsx`) lists alerts, open ones first, then the newest, each
+with its severity, its words, its state (open since, acknowledged by, snoozed until, or cleared and why) and its rule, and
+Acknowledge and Snooze 1 hour or 1 day while it is open (`POST /ui/api/usage-alerts/:id`, least role operator): on the
+job view, the job's own alerts (`?state=all&job=<id>&limit=50`), hidden when it has none; on the Financials view, under
+Budgets, the newest 50 of every scope, each linked to its job. **Settings → Usage alerts** (`ui/src/views/usage-alert-rules.tsx`,
+group Jobs and agents) lists the rules, one line each, and edits the whole list as JSON; Save sends it only when it changed,
+and the daemon checks it (an admin's, `POST /ui/api/usage-alerts/rules`). The UI reads only the alerts' numbers and their
+own words: an alert holds no prompt text.
+
+**Part 5: the "would have fired" preview** (2026-12-02, `src/domain/usage-alert-preview.ts`, `src/engine/usage-alert-preview.ts`).
+`POST /ui/api/usage-alerts/preview` (least role operator) takes a list of rules — checked as a save checks it, never saved
+— and `days` (1 to 30, default 30), and replays each rule over the usage events of (now − days, the last whole minute],
+as if it were on. The replay runs the functions the live rule runs — its crossings and `planAlerts`, with the cool-down
+and the daily cap — against an alert state of its own, in memory, so the preview is what the rule does on those events.
+It keeps, raises and sends nothing. A **spike rule** is replayed at each whole minute, as the spike pass runs: one sum
+of its scope's events by minute (an event counts in the minute at or after its time, so a window (from, to] of whole
+minutes is a sum of minutes), from its earliest baseline window, and prefix sums, the cost in millionths of a dollar. A
+**runaway rule** is replayed at each time a job of its scope made a model call: the window that ends at that call, read
+as the checkpoint reads it (the newest 500 calls at or after its start). This is the rule as it runs when each call comes
+in on its own; with calls read at checkpoints, the live rule looks only at a checkpoint's last call, so it raises the
+same alerts or fewer. The runaway rules read at most 200,000 calls (`truncated`). A **budget rule** is not previewed: its
+caps and each job's budget start are read at checkpoints, and the events do not hold them. The answer, per rule: how many
+alerts it would have raised, and the newest 100, each with when it would have cleared. Settings → Usage alerts has
+**Preview** beside Save: it sends the list being edited, saved or not, and shows each rule's count and its newest three
+alerts. `hopper usage alerts rules preview <file> [--days <n>]` calls it too.
+
+**Part 6: the model and price drift rule** (2026-12-02, `src/domain/usage-alert-drift.ts`). A rule of `kind` `drift` has
+`check` (`policy`, `unpriced` or `served`) and `windowMinutes` (1 to 1440). At each checkpoint, after the runaway rules,
+it reads the job's model calls in the window that ends at the job's last call (the newest 500 at most, as the runaway
+rule reads them), and names each model that drifts by its check:
+- `policy`: a model the routing policy (design.md "Routing policy") does not allow — a guardrail miss. The policy is the
+  one that holds now for the job's repository and labels: the org and project layers and overrides, and the user's layer
+  (`effectivePolicy`, `modelAllowed`). A call is let through when its model is allowed, or when it serves the model the
+  job asked for and that model is allowed (a policy names `sonnet`; `claude-sonnet-5-5` serves it). The agent's own
+  default (`<harness>:default`) is tested as the empty model, which only `*` allows.
+- `unpriced`: a model with no price in the user's price book (design.md "The price book") on the day of its call. The
+  agent's own default is never unpriced: the harness did not name the model.
+- `served`: a model that served a call the job asked another model for (`serves`, `src/domain/usage-events.ts`, which
+  the job view's `differs` uses too). A model serves the one asked for when its name is that name, or that name and a
+  date or a context mark (`claude-opus-5-5-20261101`, `claude-opus-5-5[1m]`), or, for an alias with no `-` (`sonnet`),
+  when the alias is one part of its name. Part 6 adds the alias case, so the default efficient model (`sonnet`) is not
+  shown as differing.
+
+One alert per model and job: subject `job:<id>`, base `rule|check|job:<id>`, key the base and the model; `threshold` and
+`cap` 1, `used` the window's calls of the model, `unit` `calls`, with `check` and `model` on the alert and its event. It
+clears `under` when the window holds no call of that model. Defaults: `drift-policy` (`warning`), `drift-unpriced` and
+`drift-served` (`info`), each over 60 minutes, notify only. A stored record keeps its own list: an admin adds them. A
+drift rule reads the events only while one is on or one of its alerts is open for the job, and it is not previewed yet:
+it reads the routing policy and the price book as they are now, not as they were on the days before. The reconciliation
+of the cost with the Analytics API (#2966) is left for a later part.
+
+**Left for later parts** (issue #3023): the account day budget's and the per-user and per-project monthly budgets' alerts;
 the spike rule's tokens per minute on one job; the runaway job rule's `hold` action, and its repeated-call and
 no-push metrics (the same tool call N times, many turns with no push); a live check of the OTel receiver's events within
 a minute, once usage events come by OTel; rogue prompt
-checks (metadata first; the content checks opt-in, off by default); model and price drift; the outbound channels, quiet
-hours; the "would have fired" preview; rules in the policy layers of #3020.
+checks (metadata first; the content checks opt-in, off by default); the reconciliation of the cost with the Analytics API
+(the last check of model and price drift); the outbound channels, quiet
+hours; the preview of a budget rule and of a drift rule; rules in the policy layers of #3020.
 
-**Verification:** `test/domain/usage-alerts.test.ts` (defaults, rule checks, crossings by subject and scope, the plan:
+**Verification:** `test/domain/usage-alert-drift.test.ts` (part 6: the defaults, the rule checks, a served model and its alias, the window of calls, the crossings of each check, one alert per model, the agent's own default, scope, raise once and clear when the model leaves the window), `test/integration/usage-alert-drift.test.ts` (part 6: with the default rules, a job that ran a model the policy does not allow, a model with no price and models other than the one asked for raises one alert per rule and model, once, and runs on; nothing with every model allowed and priced), `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alert-preview.test.ts` (part 5: a spike and a runaway rule replayed, raise once, clear, cool-down, daily cap, scope, the newest 100; the preview matches the spike pass run at each whole minute and the runaway rule run after each model call on the same events; the route checks the rules and keeps, raises and sends nothing), the preview's words and its button in `test/ui/usage-alerts.test.ts` and `test/ui/usage-alerts-view.test.ts`, `test/cli/usage-alerts.test.ts` (`rules preview`), `test/ui/usage-alerts.test.ts` and `test/ui/usage-alerts-view.test.ts` (part 4: the Alerts row, an alert's state and acts, the panel's reads, Acknowledge and Snooze, the rules' lines and their save), `test/domain/usage-alerts.test.ts` (defaults, rule checks, crossings by subject and scope, the plan:
 superseded, under, off, cool-down, daily cap), `test/domain/usage-alert-runaway.test.ts` (part 2: the defaults, the
 rule checks, the window of use, the crossings by metric and scope, raise once and clear under), `test/domain/usage-alert-spike.test.ts`
 (part 3: the defaults, the rule checks, the windows, the median, the crossings, the minimum, raise once and clear

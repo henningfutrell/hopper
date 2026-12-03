@@ -30,7 +30,7 @@ const capture = (lines: string[]): CheckpointCapture => ({
 });
 const ONE = [
   JSON.stringify({ type: 'user', message: { content: SECRET_TEXT } }),
-  assistant('m1', 'claude-opus-5-5', { input_tokens: 10, output_tokens: 100, cache_read_input_tokens: 1000, cache_creation_input_tokens: 500 }, '2026-10-21T08:00:00.000Z',
+  assistant('m1', 'claude-opus-5-5', { input_tokens: 10, output_tokens: 100, cache_read_input_tokens: 1000, cache_creation_input_tokens: 500, service_tier: 'priority' }, '2026-10-21T08:00:00.000Z',
     [{ type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: `echo ${SECRET_TEXT}` } }]),
 ];
 const TWO = [...ONE,
@@ -66,7 +66,7 @@ describe('the usage events', () => {
     const { store } = a.user();
 
     await a.user().engine.checkpoints.take(job.id);
-    expect(store.usageEvents.list({ jobId: job.id })).toMatchObject([{ id: 'req_m1', session: agentSession, harness: 'claude-code', source: 'log', provider: 'anthropic', model: 'claude-opus-5-5', at: '2026-10-21T08:00:00.000Z', machineId: 'local', input: 10, output: 100, cacheRead: 1000, cacheWrite: 500, toolCalls: 1 }]);
+    expect(store.usageEvents.list({ jobId: job.id })).toMatchObject([{ id: 'req_m1', session: agentSession, harness: 'claude-code', source: 'log', provider: 'anthropic', model: 'claude-opus-5-5', at: '2026-10-21T08:00:00.000Z', machineId: 'local', input: 10, output: 100, cacheRead: 1000, cacheWrite: 500, toolCalls: 1, serviceTier: 'priority' }]);
 
     machine.checkpoint = capture(TWO);
     await a.user().engine.checkpoints.take(job.id);
@@ -85,7 +85,7 @@ describe('the usage events', () => {
     expect(totals.size).toBe(store.tokenLedger.list({ jobId: job.id }).length);
 
     // No column of an event holds text of the log: neither the prompt nor the tool's command.
-    expect(USAGE_EVENT_COLUMNS.length).toBe(26);
+    expect(USAGE_EVENT_COLUMNS.length).toBe(27);
     expect(JSON.stringify(events)).not.toContain(SECRET_TEXT);
     expect(JSON.stringify(events)).not.toContain('echo');
   });
@@ -120,6 +120,47 @@ describe('the usage events', () => {
     expect(usage.body.routing).toEqual({ served: ['claude-haiku-4-5', 'claude-opus-5-5'], differs: false });
     expect(JSON.stringify(usage.body)).not.toContain(SECRET_TEXT);
     expect((await a.api('GET', '/api/jobs/nope/usage')).status).toBe(404);
+  });
+
+  it('keeps no events of a harness an admin turned off, and drops events past the retention (part 3)', async () => {
+    const machine: { checkpoint: CheckpointCapture } = { checkpoint: capture(ONE) };
+    const herdr = createFakeHerdrClient(Object.assign(machine, { session: 'jh-test', turns: [WORKING], repositories: [tree()] }));
+    const a = await boot(herdr);
+    const token = await a.login();
+    type Settings = { off: string[]; retentionDays: number; pruned?: number };
+    expect((await a.api<Settings>('GET', '/api/usage/event-settings')).body).toEqual({ off: [], retentionDays: 90 });
+
+    const job = await a.pull({}, item);
+    await a.waitForStatus(job.id, 'running');
+    await waitFor(() => herdr.prompts.length > 0, { what: 'the prompt sent' });
+    const { store } = a.user();
+    await a.user().engine.checkpoints.take(job.id);
+    expect(store.usageEvents.list({ jobId: job.id })).toHaveLength(1);
+
+    // Off for Claude Code: the ledger still counts the session, but no new event is kept.
+    const off = await a.ui<Settings>('/ui/api/usage/event-settings', { off: ['claude-code'] }, { token });
+    expect(off.status).toBe(200);
+    expect(off.body).toEqual({ off: ['claude-code'], retentionDays: 90, pruned: 0 });
+    machine.checkpoint = capture(TWO);
+    await a.user().engine.checkpoints.take(job.id);
+    expect(store.usageEvents.list({ jobId: job.id }).map((e) => e.id)).toEqual(['req_m1']);
+    expect(store.tokenLedger.list({ jobId: job.id }).map((r) => r.model).sort()).toEqual(['claude-haiku-4-5', 'claude-opus-5-5']);
+    expect((await a.api<JobUsage>('GET', `/api/jobs/${job.id}/usage`)).body.metering).toEqual({ metered: false, why: 'usage events are off for the claude-code harness in Settings' });
+    expect(store.events.recent(10, ['usage_events.settings_changed']).map((e) => e.data)).toEqual([
+      { from: { off: [], retentionDays: 90 }, to: { off: ['claude-code'], retentionDays: 90 }, by: expect.any(String) },
+    ]);
+
+    // The events are from October: a 30-day retention drops them at once.
+    const short = await a.ui<Settings>('/ui/api/usage/event-settings', { off: [], retentionDays: 30 }, { token });
+    expect(short.body).toEqual({ off: [], retentionDays: 30, pruned: 1 });
+    expect(store.usageEvents.list({ jobId: job.id })).toEqual([]);
+    // And the next checkpoint keeps none of them again.
+    await a.user().engine.checkpoints.take(job.id);
+    expect(store.usageEvents.list({ jobId: job.id })).toEqual([]);
+
+    expect((await a.ui('/ui/api/usage/event-settings', { retentionDays: 0 }, { token })).status).toBe(400);
+    expect((await a.ui('/ui/api/usage/event-settings', { off: ['colour'] }, { token })).status).toBe(400);
+    expect((await a.ui('/ui/api/usage/event-settings', {}, { token })).status).toBe(400);
   });
 
   it('shows a job of an executor no adapter reads as unmetered, not as zero', async () => {

@@ -57,6 +57,21 @@ describe('routing policy', () => {
     expect(queued.data).toMatchObject({ spec: { routingPolicy: { model: 'sonnet' } } });
   });
 
+  it('takes a direct job\'s own rule as the job layer: it narrows, and its preferences win (part 6)', async () => {
+    const a = await boot();
+    const token = await a.login();
+    await a.ui('/ui/api/routing-policy/org', { rules: [{ name: 'ceiling', layer: 'org', guard: { models: ['sonnet', 'opus'] }, prefer: { effort: 'low' } }] }, { token });
+    const submit = (routingPolicy: object) => a.ui<{ job: Job }>('/ui/api/direct-jobs', { title: 'Paint', brief: 'Paint the shed', executor: 'test', routingPolicy }, { token });
+    const made = await submit({ guard: { models: ['sonnet', '*'] }, prefer: { efficient: 'sonnet', effort: 'high' } });
+    expect(made.status).toBe(200);
+    expect(made.body.job.spec.routingPolicy).toMatchObject({ model: 'sonnet', effort: { value: 'high', applied: false } });
+    expect(made.body.job.spec.routingPolicy?.fired).toEqual(expect.arrayContaining([{ layer: 'job', rule: 'api', kind: 'guardrail' }, { layer: 'job', rule: 'api', kind: 'preference' }]));
+    // a job rule that tries to widen only narrows: the org ceiling still holds
+    const wide = await submit({ guard: { models: ['*'] }, prefer: { efficient: 'haiku', frontier: 'haiku' } });
+    expect(wide.body.job.spec.routingPolicy?.model).not.toBe('haiku');
+    expect((await submit({ guard: { dayTokens: 10 } })).status).toBe(400);
+  });
+
   it('refuses a job when the guardrails leave no model, with the reason', async () => {
     const a = await boot();
     const token = await a.login();
@@ -114,5 +129,32 @@ describe('routing policy', () => {
     const next = await waitFor(async () => (await a.api<{ jobs: Job[] }>('GET', '/api/jobs?limit=1000')).body.jobs.find((j) => j.rerunOf === first.id), { what: 'the next job', timeoutMs: 10_000 });
     expect(next.spec.routingPolicy).toMatchObject({ model: '', strategy: { name: 'escalation', side: 'frontier', escalated: true } });
     expect(next.spec.payload.model).toBeUndefined();
+  });
+});
+
+// Part 5: a guardrail's day and month caps. The org rule's counts all the user's jobs; a project rule's, the jobs of the
+// repositories it matches. A waiting job is held while a cap it is under is reached, and starts once an admin raises it.
+describe('routing policy budgets', () => {
+  /** 1,610 tokens of today, in the ledger of a job of owner/a that ended. */
+  async function spent(a: TestApp): Promise<void> {
+    const job = await a.pull({ op: 'echo' }, { title: 'Paint the shed', repo: 'owner/a' });
+    await a.waitForStatus(job.id, 'finished', 5000);
+    const now = new Date().toISOString();
+    a.user().store.tokenLedger.put(job.id, 'session-1', { models: [{ model: 'claude-opus-5-5', turns: 1, input: 10, output: 100, cacheRead: 1000, cacheWrite: 500 }], first: now, last: now }, { readAt: now });
+  }
+
+  it('holds the jobs a reached project cap covers, and only those; raised, they start', async () => {
+    const a = await boot();
+    const token = await a.login();
+    await spent(a);
+    const rules = (dayTokens: number) => [{ name: 'shed', layer: 'project', match: { repo: 'owner/a' }, guard: { dayTokens } }];
+    expect((await a.ui('/ui/api/routing-policy/org', { rules: rules(1000) }, { token })).status).toBe(200);
+    const same = await a.pull({ op: 'echo' }, { title: 'Paint the door', repo: 'owner/a' });
+    const other = await a.pull({ op: 'echo' }, { title: 'Paint the gate', repo: 'owner/b' });
+    expect(same.spec.routingPolicy).toMatchObject({ spend: [{ layer: 'project', rule: 'shed', scope: 'project', repo: 'owner/a', period: 'day', unit: 'tokens', limit: 1000 }] });
+    await a.waitForStatus(other.id, 'finished', 5000);
+    expect((await a.waitForStatus(same.id, 'held', 5000)).holdReason).toMatch(/^Held by the routing policy: guardrail project\/shed caps the day of owner\/a at 1,000 tokens, and their jobs used it on \d{4}-\d{2}-\d{2} \(UTC\)\./);
+    await a.ui('/ui/api/routing-policy/org', { rules: rules(5000) }, { token });
+    await a.waitForStatus(same.id, 'finished', 5000);
   });
 });

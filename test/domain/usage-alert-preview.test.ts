@@ -1,0 +1,101 @@
+// The "would have fired" preview (issue #3023, part 5): rules replayed over usage numbers with the functions the live rules
+// run. A spike rule at each whole minute against its baseline; a runaway rule at each model call of a job in its scope;
+// one cause alerts once, the cool-down and the daily cap hold; a budget rule is not previewed. Pure.
+import { describe, expect, it } from 'vitest';
+import { minuteOf, notPreviewed, previewRunaway, previewSpike, PREVIEW_ALERTS_MAX } from '../../src/domain/usage-alert-preview.ts';
+import type { RunawayAlertRule } from '../../src/domain/usage-alert-runaway.ts';
+import type { SpikeAlertRule, SpikeTotals } from '../../src/domain/usage-alert-spike.ts';
+import { DEFAULT_USAGE_ALERTS } from '../../src/domain/usage-alerts.ts';
+import type { ReplayCall } from '../../src/domain/usage-events.ts';
+
+const NOW = Date.parse('2026-12-02T10:00:00.000Z');
+const MIN = 60_000, DAY = 1440;
+const iso = (minutesAgo: number): string => new Date(NOW - minutesAgo * MIN).toISOString();
+const range = (minutes: number) => ({ from: iso(minutes), to: iso(0) });
+
+const SPIKE: SpikeAlertRule = { id: 'spike', kind: 'spike', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'tokens', windowMinutes: 60, baselineDays: 3, multiple: 3, minimum: 1000, cooldownMinutes: 0, dailyCap: 20 };
+const RUNAWAY: RunawayAlertRule = { id: 'loop', kind: 'runaway', on: true, severity: 'critical', scope: { kind: 'all' }, metric: 'calls', limit: 3, windowMinutes: 10, action: 'notify', cooldownMinutes: 0, dailyCap: 20 };
+
+/** Totals by minute from (minutes ago, tokens) pairs. */
+function minutes(pairs: [number, number][]): Map<number, SpikeTotals> {
+  const m = new Map<number, SpikeTotals>();
+  for (const [ago, tokens] of pairs) {
+    const k = minuteOf(NOW - ago * MIN);
+    const t = m.get(k) ?? { tokens: 0, costUsd: 0 };
+    m.set(k, { tokens: t.tokens + tokens, costUsd: t.costUsd });
+  }
+  return m;
+}
+
+const call = (jobId: string, ago: number, n = 0): ReplayCall => ({ jobId, id: `${jobId}-${ago}-${n}`, at: iso(ago), tokens: 10, costUsd: 0.01, retries: 0 });
+
+describe('previewSpike (issue #3023, part 5)', () => {
+  // The baseline: 1,000 tokens in the hour before 10:00 on each of the 3 days before.
+  const baseline: [number, number][] = [1, 2, 3].map((d) => [d * DAY + 30, 1000]);
+
+  it('raises one alert for a spike against the baseline, at the minute the window crosses, and clears it when the window goes back', () => {
+    // 4,000 tokens 5 hours ago: the 60-minute windows that hold it are 4 times the baseline of that hour, which holds none: 0.
+    const p = previewSpike(SPIKE, minutes([...baseline, [300, 4000]]), range(600));
+    expect(p).toMatchObject({ rule: 'spike', kind: 'spike', previewed: true, raised: 1 });
+    expect(p.alerts[0]).toMatchObject({ raisedAt: iso(300), subject: 'all', used: 4000, cap: 1000, unit: 'tokens', clearedAt: iso(240), cleared: 'under' });
+  });
+
+  it('does not alert under the multiple of the baseline, or under the minimum', () => {
+    expect(previewSpike(SPIKE, minutes([...baseline, [5, 2500]]), range(60)).raised).toBe(0);
+    expect(previewSpike(SPIKE, minutes([[5, 900]]), range(60)).raised).toBe(0);
+  });
+
+  it('holds the daily cap and the cool-down, as the live rule does', () => {
+    // Three bursts an hour and a half apart: each its own alert, cleared between.
+    const bursts = minutes([[400, 2000], [310, 2000], [220, 2000]]);
+    expect(previewSpike(SPIKE, bursts, range(600)).raised).toBe(3);
+    expect(previewSpike({ ...SPIKE, dailyCap: 2 }, bursts, range(600)).raised).toBe(2);
+    expect(previewSpike({ ...SPIKE, cooldownMinutes: 120 }, bursts, range(600)).raised).toBe(2);
+  });
+
+  it('replays a rule turned off as if it were on', () => {
+    expect(previewSpike({ ...SPIKE, on: false }, minutes([[5, 4000]]), range(60)).raised).toBe(1);
+  });
+});
+
+describe('previewRunaway (issue #3023, part 5)', () => {
+  it('raises one alert for a job that loops, at the call that reaches the limit, and clears it at a call after the burst', () => {
+    const calls = [call('j1', 50), call('j1', 49), call('j1', 48), call('j1', 47), call('j1', 20)];
+    const p = previewRunaway(RUNAWAY, calls, () => undefined, range(60));
+    expect(p).toMatchObject({ rule: 'loop', kind: 'runaway', previewed: true, raised: 1 });
+    expect(p.alerts[0]).toMatchObject({ raisedAt: iso(48), subject: 'job:j1', jobId: 'j1', used: 3, cap: 3, unit: 'calls', clearedAt: iso(20), cleared: 'under' });
+  });
+
+  it('counts each job on its own, only the jobs of a repository rule\'s repository, and one step per time', () => {
+    const calls = [call('j1', 50), call('j1', 49), call('j2', 50), call('j2', 49), call('j2', 48, 0), call('j2', 48, 1)];
+    const repoOf = (id: string): string => (id === 'j1' ? 'owner/a' : 'owner/b');
+    expect(previewRunaway(RUNAWAY, calls, repoOf, range(60)).alerts.map((a) => [a.jobId, a.used])).toEqual([['j2', 4]]);
+    expect(previewRunaway({ ...RUNAWAY, scope: { kind: 'repo', repo: 'owner/a' } }, calls, repoOf, range(60)).raised).toBe(0);
+  });
+
+  it('reads the calls before the range for its first windows, but steps only in the range', () => {
+    const calls = [call('j1', 65), call('j1', 64), call('j1', 63), call('j1', 58)];
+    expect(previewRunaway(RUNAWAY, calls, () => undefined, range(60)).alerts.map((a) => a.raisedAt)).toEqual([iso(58)]);
+  });
+
+  it('lists the newest alerts, at most PREVIEW_ALERTS_MAX, and counts them all', () => {
+    const calls = Array.from({ length: 150 }, (_, i) => [call(`j${String(i).padStart(3, '0')}`, 30, 0), call(`j${String(i).padStart(3, '0')}`, 30, 1), call(`j${String(i).padStart(3, '0')}`, 29)]).flat();
+    const p = previewRunaway({ ...RUNAWAY, dailyCap: 1000 }, calls, () => undefined, range(60));
+    expect(p.raised).toBe(150);
+    expect(p.alerts).toHaveLength(PREVIEW_ALERTS_MAX);
+  });
+});
+
+describe('notPreviewed (issue #3023, part 5)', () => {
+  it('says why a budget rule is not previewed', () => {
+    const budget = DEFAULT_USAGE_ALERTS.rules.find((r) => r.kind === 'budget')!;
+    expect(notPreviewed(budget)).toMatchObject({ rule: 'budget', kind: 'budget', previewed: false, raised: 0, alerts: [] });
+    expect(notPreviewed(budget).why).toMatch(/not previewed/);
+  });
+
+  it('says why a drift rule is not previewed (part 6)', () => {
+    const drift = DEFAULT_USAGE_ALERTS.rules.find((r) => r.kind === 'drift')!;
+    expect(notPreviewed(drift)).toMatchObject({ rule: 'drift-policy', kind: 'drift', previewed: false, raised: 0, alerts: [] });
+    expect(notPreviewed(drift).why).toBe('A drift rule is not previewed yet: it reads the routing policy and the price book as they are now, not as they were on the days before.');
+  });
+});

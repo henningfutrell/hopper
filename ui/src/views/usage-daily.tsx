@@ -2,7 +2,7 @@
 // usage of Claude Enterprise seats, one row per matched account (cost, tokens, sessions, commits, pull requests, lines),
 // labelled daily and one day late; "no account matched" for each account no user of the organization matched; the "analytics
 // key not configured" state with its steps; the trend of the kept days (part 4, GET /api/usage/daily?days=30), stacked by
-// account. Under it, the Claude Analytics API key: its status for everyone
+// account; the reconciliation of the ledger with the report (issue #3021 part 3). Under it, the Claude Analytics API key: its status for everyone
 // (GET /api/claude-analytics-key), and for an admin a write-only form that sets or removes it (POST /ui/api/claude-analytics-key).
 import { KeyRound } from 'lucide-react';
 import { useCallback, useState } from 'react';
@@ -19,6 +19,7 @@ import { tokenCount } from '@/model/token-ledger';
 import { keyStatus } from '@/model/minor-decisions';
 import type { AnalyticsKeyView, DailyUsageTrend, UsageSourceReport } from '@/model/wire';
 import { useCanAdmin } from '@/store/selectors';
+import { ReconciliationTable } from '@/views/usage-reconciliation'; import { ValueTable } from '@/views/usage-value';
 
 /** A source that reads daily usage: the claude-analytics source, read or not configured yet. */
 export const readsDailyUsage = (s: UsageSourceReport): boolean => s.daily !== undefined || s.notConfigured !== undefined || s.informational === true;
@@ -53,6 +54,8 @@ export function DailyUsageView({ source }: { source: UsageSourceReport }) {
         </>
       ) : !source.notConfigured && <Empty>no daily usage read yet</Empty>}
       <DailyTrendChart />
+      <ReconciliationTable />
+      <ValueTable />
       <AnalyticsKeyField />
     </div>
   );

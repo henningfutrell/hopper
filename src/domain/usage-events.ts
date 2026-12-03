@@ -16,10 +16,11 @@ export type UsageSource = (typeof USAGE_SOURCES)[number];
 /**
  * One model call, as its harness's adapter read it. `id`: stable — the harness's own request id where it gives one —, so an
  * event read again is kept once. `model`: the model that served it; `requestedModel`: the one the job asked for. Tool calls:
- * the tool uses the call asked for. `provider`: the call's own, when its harness names one per call. `costUsd`: estimated at list price, unrounded; absent when the model has no known price.
+ * the tool uses the call asked for. `provider`: the call's own, when its harness names one per call. `serviceTier`: the
+ * provider's service tier that served it (`standard`, `priority`, `batch`), where the harness reports it (issue #3020 part 6). `costUsd`: estimated at list price, unrounded; absent when the model has no known price.
  */
 export interface UsageCall extends TokenCounts {
-  id: string; at?: string; model: string; provider?: string; turn?: string; reasoning?: number; durationMs?: number; status?: 'ok' | 'error'; retries?: number; toolCalls?: number;
+  id: string; at?: string; model: string; provider?: string; turn?: string; reasoning?: number; durationMs?: number; status?: 'ok' | 'error'; retries?: number; toolCalls?: number; serviceTier?: string;
 }
 
 /** A usage event as kept: the call, its job and session, the harness and adapter that read it, and where it ran. */
@@ -47,10 +48,27 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, { harness: Harness; sourc
 /** The harness of an executor plugin, when an adapter reads it. */
 export const harnessOf = (plugin: string): Harness | undefined => HARNESS_ADAPTERS[plugin]?.harness;
 
+/**
+ * The usage event settings (part 3), an admin's: the harnesses whose events are not kept (`off`; the token ledger still counts
+ * their jobs), and how many days an event is kept (`retentionDays`). Read at each keep, so a change applies without a restart.
+ */
+export interface UsageEventSettings { off: Harness[]; retentionDays: number }
+export const DEFAULT_USAGE_EVENT_SETTINGS: UsageEventSettings = { off: [], retentionDays: 90 };
+export const MAX_USAGE_EVENT_RETENTION_DAYS = 3650;
+
+/** The settings as kept, over the defaults; a harness the build does not know is dropped. */
+export function usageEventSettingsOf(s: Partial<UsageEventSettings> | undefined): UsageEventSettings {
+  return { off: (s?.off ?? []).filter((h) => (HARNESSES as readonly string[]).includes(h)), retentionDays: s?.retentionDays ?? DEFAULT_USAGE_EVENT_SETTINGS.retentionDays };
+}
+
+/** The time before which an event is past the retention. */
+export const retentionCut = (s: UsageEventSettings, now: Date): string => new Date(now.getTime() - s.retentionDays * 86_400_000).toISOString();
+
 /** How the jobs of an executor plugin are metered; `plugin` undefined: the executor is not configured now. */
-export function meteringOf(plugin: string | undefined): Metering {
+export function meteringOf(plugin: string | undefined, settings?: UsageEventSettings): Metering {
   if (plugin === undefined) return { metered: false, why: 'its executor is not configured now' };
   const a = HARNESS_ADAPTERS[plugin];
+  if (a && settings?.off.includes(a.harness)) return { metered: false, why: `usage events are off for the ${a.harness} harness in Settings` };
   return a ? { metered: true, harness: a.harness, sources: [...a.sources] } : { metered: false, why: `no harness adapter reads the ${plugin} executor yet` };
 }
 
@@ -81,6 +99,14 @@ export function requestedModelOf(job: { spec: { modelRoute?: { model: string }; 
   return typeof m === 'string' && m ? m : undefined;
 }
 
+/**
+ * A served model is the requested one when it names it — `claude-opus-5-5-20261101` and `claude-opus-5-5[1m]` serve
+ * `claude-opus-5-5` —, or when the request is an alias (a name with no `-`) that is one part of the served name:
+ * `claude-sonnet-5-5` serves `sonnet`, not `opus`.
+ */
+export const serves = (served: string, requested: string): boolean =>
+  served === requested || served.startsWith(`${requested}-`) || served.startsWith(`${requested}[`) || (!requested.includes('-') && served.replace(/\[[^\]]*\]$/, '').split('-').includes(requested));
+
 /** A time as an event keeps it: an ISO time only. */
 export const isoTime = (v: unknown): string | undefined => (typeof v === 'string' && /^\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)$/.test(v) ? v : undefined);
 
@@ -89,12 +115,13 @@ export function usageEvent(call: UsageCall, at: Omit<UsageEvent, Exclude<keyof U
   const id = ident(call.id), model = ident(call.model);
   if (!id || !model) return undefined;
   const cost = estimatedCostUsd(model, call);
-  const time = isoTime(call.at), turn = ident(call.turn), requested = ident(at.requestedModel), account = ident(at.account);
+  const time = isoTime(call.at), turn = ident(call.turn), tier = ident(call.serviceTier), requested = ident(at.requestedModel), account = ident(at.account);
   return {
     id, model, input: call.input, output: call.output, cacheRead: call.cacheRead, cacheWrite: call.cacheWrite,
     ...(call.cacheWrite1h ? { cacheWrite1h: call.cacheWrite1h } : {}), ...(call.reasoning ? { reasoning: call.reasoning } : {}),
     ...(time ? { at: time } : {}), ...(turn ? { turn } : {}), ...(call.durationMs !== undefined ? { durationMs: call.durationMs } : {}),
     ...(call.status ? { status: call.status } : {}), ...(call.retries ? { retries: call.retries } : {}), ...(call.toolCalls ? { toolCalls: call.toolCalls } : {}),
+    ...(tier ? { serviceTier: tier } : {}),
     jobId: at.jobId, session: at.session, harness: at.harness, source: at.source, readAt: at.readAt,
     ...(ident(call.provider) ?? at.provider ? { provider: ident(call.provider) ?? at.provider } : {}), ...(requested ? { requestedModel: requested } : {}),
     ...(ident(at.effort) ? { effort: at.effort } : {}), ...(ident(at.speed) ? { speed: at.speed } : {}),
@@ -105,6 +132,9 @@ export function usageEvent(call: UsageCall, at: Omit<UsageEvent, Exclude<keyof U
 /** A filter of the usage events; `before`: the paging cursor, the last event of the page before (`<at>|<id>`). */
 export interface UsageEventQuery { jobId?: string; jobIds?: readonly string[]; harness?: string; model?: string; since?: string; until?: string; before?: string; limit?: number }
 
+/** A model call as a replay reads it (issue #3023, the "would have fired" preview): counts only. */
+export interface ReplayCall { jobId: string; id: string; at: string; tokens: number; costUsd: number; retries: number }
+
 export interface UsageEventRepository {
   /** The events not kept yet, by job and id: an event read again is passed over. Answers how many were new. */
   add(events: readonly UsageEvent[]): number;
@@ -114,6 +144,12 @@ export interface UsageEventRepository {
   windowTotals(windows: readonly { from: string; to: string }[], jobIds?: readonly string[]): { tokens: number; costUsd: number }[];
   /** The events the filter keeps, newest first. */
   list(q?: UsageEventQuery): UsageEvent[];
+  /** The tokens and the estimated cost by minute (`minuteOf` its time) of the events after `from`, up to and with `to`, of these jobs or all. */
+  minuteTotals(from: string, to: string, jobIds?: readonly string[]): { minute: number; tokens: number; costUsd: number }[];
+  /** The model calls at or after `since`, up to and with `until`, by job, then time, then id; at most `limit`. */
+  replayCalls(since: string, until: string, limit: number): ReplayCall[];
+  /** Removes the events from before `before` (an ISO time; an event with no time of its own by its read time). Answers how many. */
+  prune(before: string): number;
 }
 
 /** An event's paging key: its time (its read time when it has none) and its id. */

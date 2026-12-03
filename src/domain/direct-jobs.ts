@@ -54,6 +54,8 @@ export interface DirectJobInput {
   priority?: number;
   /** Offer its promotion to GitHub once it finished (issue #946): never posted without a person's confirmed preview. */
   promoteWhenDone?: boolean;
+  /** Its own routing policy rule, the job layer through the API (issue #3020 part 6): guardrails that only narrow, preferences that win. */
+  routingPolicy?: import('./routing-policy.ts').JobPolicy;
   /**
    * The job's own push requirements (issue #2555 part 3, design.md "Push requirements"): the highest level, so one of the
    * same id replaces the repository's, a folder's and the hopper's default. Absent: none of its own.

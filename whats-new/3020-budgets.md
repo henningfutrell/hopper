@@ -1,0 +1,1 @@
+- A routing policy rule can now cap what jobs spend in a day or a month, for each user or for the repositories of a project. While a cap is used up, new jobs it covers wait, and they start again the next day or month, or when an admin raises the cap.

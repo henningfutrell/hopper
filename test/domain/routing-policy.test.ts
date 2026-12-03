@@ -100,6 +100,22 @@ describe('strategies and shadow runs (part 3)', () => {
     expect(r).toMatchObject({ ok: true, decision: { model: 'sonnet', strategy: { name: 'fixed', side: 'frontier' } } });
   });
 
+  it('applies the stage strategy at each turn of a print-mode job, with its knobs and its models within the guardrails (part 4)', () => {
+    const stage = [rule({ name: 'stage', layer: 'org', prefer: { strategy: 'stage', stage: { sensitivity: 'conservative' } } })];
+    const r = choose(stage, [], { executor: 'codex', model: 'opus', choice: 'strong', models, points: ['start', 'resume', 'turn'] });
+    expect(r).toMatchObject({ ok: true, decision: { model: 'sonnet', strategy: {
+      name: 'stage', side: 'efficient', needs: ['start', 'resume', 'turn'], applied: true, turn: { applied: true },
+      stage: { sensitivity: 'conservative', confidence: 0.7, priceRatio: 0.5, imageFrontier: true, models: { efficient: 'sonnet', frontier: 'opus' } },
+    } } });
+    // an interactive pane takes a model only at its start, and no proxy is on: per-turn choices are advisory only
+    const pane = choose(stage, [], { executor: 'herdr-claude', models, points: ['start'] });
+    expect(pane).toMatchObject({ ok: true, decision: { strategy: { applied: true, turn: { applied: false } } } });
+    expect(pane?.ok && pane.decision.strategy?.turn?.why).toBe('advisory only: executor herdr-claude takes a model only at a job\'s start (an interactive pane), and no pass-through proxy is on.');
+    // frontier models off: the stage's frontier model is the efficient one
+    const off = choose([rule({ name: 'no-frontier', layer: 'org', guard: { frontier: false }, prefer: { strategy: 'stage' } })], [], { executor: 'codex', models, points: ['turn'] });
+    expect(off).toMatchObject({ ok: true, decision: { strategy: { stage: { models: { efficient: 'sonnet', frontier: 'sonnet' } } } } });
+  });
+
   it('lets a user preference pick another strategy than the org one', () => {
     const r = choose([rule({ name: 'org', layer: 'org', prefer: { strategy: 'fixed' } })], [rule({ name: 'mine', layer: 'user', prefer: { strategy: 'escalation' } })], { models });
     expect(r).toMatchObject({ ok: true, decision: { model: 'sonnet', strategy: { name: 'escalation' } } });
@@ -118,7 +134,9 @@ describe('strategies and shadow runs (part 3)', () => {
   });
 
   it('checks the strategy and shadow preferences', () => {
-    expect(ORG_RULES.safeParse([{ name: 's', layer: 'org', prefer: { strategy: 'stage' } }]).success).toBe(false);
+    expect(ORG_RULES.safeParse([{ name: 's', layer: 'org', prefer: { strategy: 'switchyard' } }]).success).toBe(false);
+    expect(ORG_RULES.safeParse([{ name: 's', layer: 'org', prefer: { strategy: 'stage', stage: { sensitivity: 'conservative', priceRatio: 0.4 } } }]).success).toBe(true);
+    expect(ORG_RULES.safeParse([{ name: 's', layer: 'org', prefer: { stage: { sensitivity: 'strict' } } }]).success).toBe(false);
     expect(ORG_RULES.safeParse([{ name: 's', layer: 'org', prefer: { shadow: { strategy: 'fixed', sample: 2 } } }]).success).toBe(false);
     expect(ORG_RULES.safeParse([{ name: 's', layer: 'org', prefer: { strategy: 'escalation', shadow: { strategy: 'fixed' } } }]).success).toBe(true);
   });

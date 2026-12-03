@@ -1,0 +1,66 @@
+// The usage event settings (issue #3019, part 3), in Settings, an admin's: the harnesses whose model calls are kept as usage
+// events, and how many days an event is kept. Saved to the daemon (POST /ui/api/usage/event-settings) and read at each keep
+// of a job's token use, without a restart. A shorter retention drops the older events at once.
+import { Activity } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
+import { Panel } from '@/components/panel';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { get, post, RoleRefused, SessionRejected } from '@/lib/api';
+import { HARNESS_LIST, HARNESS_NAMES, usageEventSettingsPatch, type UsageEventSettingsDraft } from '@/model/usage-events';
+import type { UsageEventSettings } from '@/model/wire';
+import { useHopper } from '@/store';
+
+function Form({ view, onSaved }: { view: UsageEventSettings; onSaved: (v: UsageEventSettings) => void }) {
+  const [draft, setDraft] = useState<UsageEventSettingsDraft>({ off: [...view.off], retentionDays: String(view.retentionDays) });
+  const [busy, setBusy] = useState(false);
+  const checked = usageEventSettingsPatch(view, draft);
+  const save = async () => {
+    if (!checked.ok || !checked.patch) return;
+    setBusy(true);
+    try {
+      const saved = await post<UsageEventSettings & { pruned: number }>('/ui/api/usage/event-settings', checked.patch);
+      onSaved({ off: saved.off, retentionDays: saved.retentionDays });
+      toast.success(saved.pruned > 0 ? `Usage event settings saved: ${saved.pruned} older events removed` : 'Usage event settings saved');
+    } catch (e) {
+      if (e instanceof SessionRejected) useHopper.setState({ authed: false, user: null });
+      toast.error(e instanceof RoleRefused ? 'Only an admin changes the usage event settings' : (e as Error).message);
+    }
+    setBusy(false);
+  };
+  return (
+    <div data-slot="usage-event-settings" className="space-y-3 text-sm">
+      <p className="text-xs text-muted-foreground">
+        The hopper keeps one usage event for each model call of a job: its model, tokens, cost and time. It reads them from what each agent CLI already
+        writes. It calls no model itself, and it keeps no prompt or answer text. When you turn a harness off, the hopper keeps no new events for it, and
+        its jobs show as unmetered. The token ledger still counts them.
+      </p>
+      {HARNESS_LIST.map((h) => (
+        <label key={h} className="flex items-center gap-2">
+          <input type="checkbox" data-slot="usage-event-harness" aria-label={HARNESS_NAMES[h]} disabled={busy} checked={!draft.off.includes(h)}
+            onChange={(e) => setDraft({ ...draft, off: e.target.checked ? draft.off.filter((x) => x !== h) : [...draft.off, h] })} />
+          <span>{HARNESS_NAMES[h]}</span>
+        </label>
+      ))}
+      <label className="flex flex-wrap items-center gap-2">
+        <span className="min-w-56">Keep usage events for</span>
+        <Input className="h-8 w-24" inputMode="numeric" aria-label="Retention in days" disabled={busy} value={draft.retentionDays} onChange={(e) => setDraft({ ...draft, retentionDays: e.target.value })} />
+        <span className="text-xs text-muted-foreground">days</span>
+      </label>
+      {!checked.ok && <p role="alert" className="text-xs text-destructive">{checked.error}</p>}
+      <Button size="sm" disabled={busy || !checked.ok || !checked.patch} onClick={() => void save()}>Save</Button>
+    </div>
+  );
+}
+
+/** Read when shown; keyed by the saved values, so a save starts the form from them. */
+export function UsageEventSettingsView() {
+  const [view, setView] = useState<UsageEventSettings | null>(null);
+  useEffect(() => { get<UsageEventSettings>('/api/usage/event-settings').then((v) => { if (Array.isArray(v?.off) && typeof v.retentionDays === 'number') setView(v); }, () => {}); }, []);
+  return (
+    <Panel title="Usage events" icon={Activity} className="max-w-3xl">
+      {view ? <Form key={JSON.stringify(view)} view={view} onSaved={setView} /> : <p className="text-sm text-muted-foreground">Loading…</p>}
+    </Panel>
+  );
+}

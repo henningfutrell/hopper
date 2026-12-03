@@ -98,9 +98,29 @@
                   "jobTokens": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 10000000000
+                    "maximum": 1000000000000
                   },
                   "jobCostUsd": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "dayTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000000000
+                  },
+                  "dayCostUsd": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "monthTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000000000
+                  },
+                  "monthCostUsd": {
                     "type": "number",
                     "minimum": 0,
                     "maximum": 1000000
@@ -149,7 +169,8 @@
                     "enum": [
                       "fixed",
                       "tiered",
-                      "escalation"
+                      "escalation",
+                      "stage"
                     ]
                   },
                   "shadow": {
@@ -160,7 +181,8 @@
                         "enum": [
                           "fixed",
                           "tiered",
-                          "escalation"
+                          "escalation",
+                          "stage"
                         ]
                       },
                       "sample": {
@@ -172,6 +194,33 @@
                     "required": [
                       "strategy"
                     ],
+                    "additionalProperties": false
+                  },
+                  "stage": {
+                    "type": "object",
+                    "properties": {
+                      "sensitivity": {
+                        "type": "string",
+                        "enum": [
+                          "conservative",
+                          "balanced",
+                          "aggressive"
+                        ]
+                      },
+                      "confidence": {
+                        "type": "number",
+                        "minimum": 0.5,
+                        "maximum": 1
+                      },
+                      "priceRatio": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "imageFrontier": {
+                        "type": "boolean"
+                      }
+                    },
                     "additionalProperties": false
                   }
                 },
@@ -251,9 +300,29 @@
                   "jobTokens": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 10000000000
+                    "maximum": 1000000000000
                   },
                   "jobCostUsd": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "dayTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000000000
+                  },
+                  "dayCostUsd": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "monthTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000000000
+                  },
+                  "monthCostUsd": {
                     "type": "number",
                     "minimum": 0,
                     "maximum": 1000000
@@ -376,9 +445,29 @@
                   "jobTokens": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 10000000000
+                    "maximum": 1000000000000
                   },
                   "jobCostUsd": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "dayTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000000000
+                  },
+                  "dayCostUsd": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "monthTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000000000
+                  },
+                  "monthCostUsd": {
                     "type": "number",
                     "minimum": 0,
                     "maximum": 1000000
@@ -427,7 +516,8 @@
                     "enum": [
                       "fixed",
                       "tiered",
-                      "escalation"
+                      "escalation",
+                      "stage"
                     ]
                   },
                   "shadow": {
@@ -438,7 +528,8 @@
                         "enum": [
                           "fixed",
                           "tiered",
-                          "escalation"
+                          "escalation",
+                          "stage"
                         ]
                       },
                       "sample": {
@@ -450,6 +541,33 @@
                     "required": [
                       "strategy"
                     ],
+                    "additionalProperties": false
+                  },
+                  "stage": {
+                    "type": "object",
+                    "properties": {
+                      "sensitivity": {
+                        "type": "string",
+                        "enum": [
+                          "conservative",
+                          "balanced",
+                          "aggressive"
+                        ]
+                      },
+                      "confidence": {
+                        "type": "number",
+                        "minimum": 0.5,
+                        "maximum": 1
+                      },
+                      "priceRatio": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "imageFrontier": {
+                        "type": "boolean"
+                      }
+                    },
                     "additionalProperties": false
                   }
                 },
@@ -529,9 +647,29 @@
                   "jobTokens": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 10000000000
+                    "maximum": 1000000000000
                   },
                   "jobCostUsd": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "dayTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000000000
+                  },
+                  "dayCostUsd": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "monthTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000000000
+                  },
+                  "monthCostUsd": {
                     "type": "number",
                     "minimum": 0,
                     "maximum": 1000000

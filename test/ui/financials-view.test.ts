@@ -19,7 +19,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FinancialRow, FinancialsView, Forecast, UnitCost } from '../../src/domain/financials.ts';
 import type { BudgetUse } from '../../src/domain/financials-budgets.ts';
 
-const totals = (costUsd: number, input = costUsd * 1000) => ({ turns: 1, input, output: 0, cacheRead: input, cacheWrite: 0, costUsd, costKnown: true });
+const totals = (costUsd: number, input = costUsd * 1000) => ({ turns: 1, input, output: 0, cacheRead: input, cacheWrite: 0, costUsd, costKnown: true, cost: { equivalentUsd: costUsd, billedUsd: 0, costKnown: true, unpricedTokens: 0 } });
 const forecast = (spentUsd: number): Forecast => ({ method: 'run_rate', spentUsd, elapsedDays: 2, days: 31, forecastUsd: (spentUsd / 2) * 31 });
 const row = (key: string, costUsd: number, extra: Partial<FinancialRow> = {}): FinancialRow => ({
   key, ...totals(costUsd), jobs: 1, tokens: costUsd * 2000, share: 0, previousCostUsd: 0, previousTokens: 0, cacheReadRatio: 0.5, forecast: forecast(costUsd), ...extra,

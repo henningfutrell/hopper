@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "turn": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "side": {
+      "type": "string",
+      "enum": [
+        "efficient",
+        "frontier"
+      ]
+    },
+    "model": {
+      "type": "string"
+    },
+    "signal": {
+      "type": "string",
+      "enum": [
+        "image",
+        "tool-errors",
+        "repeated-tool-errors",
+        "compaction",
+        "turn-depth",
+        "tests-passed",
+        "routine",
+        "ambiguous",
+        "price"
+      ]
+    },
+    "confidence": {
+      "type": "number"
+    },
+    "errorTurns": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "why": {
+      "type": "string"
+    },
+    "signals": {
+      "type": "object",
+      "properties": {
+        "toolErrors": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "compacted": {
+          "type": "boolean"
+        },
+        "testsPassed": {
+          "type": "boolean"
+        },
+        "image": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "toolErrors",
+        "compacted",
+        "testsPassed",
+        "image"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "turn",
+    "side",
+    "model",
+    "signal",
+    "confidence",
+    "errorTurns",
+    "why",
+    "signals"
+  ],
+  "additionalProperties": false
+}

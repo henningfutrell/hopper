@@ -4206,6 +4206,32 @@ Version 1 (`docs/schemas/token_budget.settings_changed.v1.json`). An admin chang
 }
 ```
 
+## `usage_events.settings_changed`
+
+Version 1 (`docs/schemas/usage_events.settings_changed.v1.json`). An admin changed the usage event settings (issue #3019 part 3): `off`, the harnesses whose usage events are not kept (the token ledger still counts their jobs), and `retentionDays`, how many days a usage event is kept. `from` and `to`, each whole.
+
+| field | type | required |
+|---|---|---|
+| `from` | object | yes |
+| `to` | object | yes |
+| `by` | string | yes |
+
+```json
+{
+  "from": {
+    "off": [],
+    "retentionDays": 90
+  },
+  "to": {
+    "off": [
+      "codex"
+    ],
+    "retentionDays": 30
+  },
+  "by": "admin"
+}
+```
+
 ## `model_routing.settings_changed`
 
 Version 1 (`docs/schemas/model_routing.settings_changed.v1.json`). An admin changed model routing (issue #2848): on or off, the executors it routes, each model choice's model and budget (`cheap`, `strong`), the model rules, the repositories' budgets, whether a failed cheap job escalates, and (part 3) tuning from grades (`tune`: `on`, `minSamples`, `margin`; absent in an event from before it). `from` and `to`, each whole.
@@ -4388,6 +4414,121 @@ Version 1 (`docs/schemas/routing_policy.changed.v1.json`). A routing policy reco
   },
   "by": "admin",
   "change": "rules"
+}
+```
+
+## `job.turn_routed`
+
+Version 1 (`docs/schemas/job.turn_routed.v1.json`). The routing policy's `stage` strategy (issue #3020 part 4) chose the model of a print-mode job's turn before the hopper started it: `turn` its number in the job, `side` `frontier` or `efficient` and `model` its model, `signal` the signal that decided it (`image`, `tool-errors`, `repeated-tool-errors`, `compaction`, `turn-depth`, `tests-passed`, `routine`, `ambiguous` — decided by the sensitivity —, or `price`: the efficient model costs more than the price ratio allows), `confidence` the turn's score, `errorTurns` the turns in a row with tool errors, and `signals` what the turn before showed (counts only, no text). The turn ran on that model.
+
+| field | type | required |
+|---|---|---|
+| `turn` | integer | yes |
+| `side` | `efficient` \| `frontier` | yes |
+| `model` | string | yes |
+| `signal` | `image` \| `tool-errors` \| `repeated-tool-errors` \| `compaction` \| `turn-depth` \| `tests-passed` \| `routine` \| `ambiguous` \| `price` | yes |
+| `confidence` | number | yes |
+| `errorTurns` | integer | yes |
+| `why` | string | yes |
+| `signals` | object | yes |
+
+```json
+{
+  "turn": 3,
+  "side": "frontier",
+  "model": "gpt-5.5",
+  "signal": "repeated-tool-errors",
+  "confidence": 1,
+  "errorTurns": 2,
+  "why": "Turn 3: tool errors in 2 turns in a row, so gpt-5.5.",
+  "signals": {
+    "toolErrors": 2,
+    "compacted": false,
+    "testsPassed": false,
+    "image": false
+  }
+}
+```
+
+## `usage_pricing.settings_changed`
+
+Version 1 (`docs/schemas/usage_pricing.settings_changed.v1.json`). An admin changed the price book or the billing modes (issue #3021): the user's own prices (`prices`: each model's US dollars per million tokens from its `validFrom` day) and each account's billing (`accounts`: `mode` `subscription`, `usage-based` or `api-key`, and `seatFeeUsd`). `from` and `to`, each whole. `repriced`: each price added, changed or removed whose `validFrom` is before the day of the change, so spend already kept is priced again; absent: none was.
+
+| field | type | required |
+|---|---|---|
+| `from` | object | yes |
+| `to` | object | yes |
+| `repriced` | object[] | no |
+| `by` | string | yes |
+
+```json
+{
+  "from": {
+    "prices": [],
+    "accounts": []
+  },
+  "to": {
+    "prices": [
+      {
+        "model": "claude-opus-5-5",
+        "provider": "anthropic",
+        "validFrom": "2026-12-01",
+        "input": 3.5,
+        "output": 18,
+        "cacheRead": 0.18,
+        "cacheWrite5m": 4.375,
+        "cacheWrite1h": 7
+      }
+    ],
+    "accounts": [
+      {
+        "account": "seat@example.com",
+        "mode": "usage-based"
+      }
+    ]
+  },
+  "repriced": [
+    {
+      "model": "claude-opus-5-5",
+      "validFrom": "2026-12-01"
+    }
+  ],
+  "by": "admin"
+}
+```
+
+## `usage_attribution.settings_changed`
+
+Version 1 (`docs/schemas/usage_attribution.settings_changed.v1.json`). An admin changed the projects spend is attributed to (issue #3021 part 2): `projects`, in order, each with the `repos` (globs), `labels` and `sources` that put a job in it, its `owner` and default `tags`; `labels`: whether item labels (`project:<name>`, `<tag key>:<value>`) count. `from` and `to`, each whole. Attribution is read at each read, so the change also regroups earlier spend.
+
+| field | type | required |
+|---|---|---|
+| `from` | object | yes |
+| `to` | object | yes |
+| `by` | string | yes |
+
+```json
+{
+  "from": {
+    "projects": [],
+    "labels": true
+  },
+  "to": {
+    "projects": [
+      {
+        "name": "storefront",
+        "repos": [
+          "acme/shop-*"
+        ],
+        "owner": "lead@example.com",
+        "tags": {
+          "team": "web"
+        }
+      }
+    ],
+    "labels": true
+  },
+  "by": "admin"
 }
 ```
 
@@ -8986,13 +9127,13 @@ Version 1 (`docs/schemas/step_schedule.run_failed.v1.json`). A run of a step sch
 
 ## `usage_alert.raised`
 
-Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised an alert (issue #3023): for a budget rule (`kind` `budget`, with `budget`), a share of a budget (`threshold`, in percent) the spend reached at a checkpoint — `used` of `cap` in `unit` —, before the budget pause or hold fires; for a runaway job rule (`kind` `runaway`, with `metric`, `windowMinutes` and `action`), a job whose `windowMinutes` up to its last model call held `used` of its `metric` — tokens, `costUsd`, model `calls` or `retries` —, the rule's limit (`cap`, also `threshold`) or more; with the action `park` the job is parked as the budget pause parks it; for a spike rule (`kind` `spike`, with `metric` — tokens or `costUsd` —, `windowMinutes`, `baselineDays` and `baseline`), the jobs of its scope used `used` in the `windowMinutes` that end now, the rule's multiple (`threshold`) of `baseline` — the median of the same window on each of the `baselineDays` before — and its minimum or more (`cap`: the higher of the two). `subject`: `job:<id>` (the event is on the job's timeline), `day`, `all` (a spike rule's, every job) or `repo:<owner/name>`; `period`: the UTC day of a day budget. Raised once per cause: not again while it is open, nor within the rule's cool-down after it cleared, nor past the rule's daily cap. Webhooks and the outbound channels can take it.
+Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised an alert (issue #3023): for a budget rule (`kind` `budget`, with `budget`), a share of a budget (`threshold`, in percent) the spend reached at a checkpoint — `used` of `cap` in `unit` —, before the budget pause or hold fires; for a runaway job rule (`kind` `runaway`, with `metric`, `windowMinutes` and `action`), a job whose `windowMinutes` up to its last model call held `used` of its `metric` — tokens, `costUsd`, model `calls` or `retries` —, the rule's limit (`cap`, also `threshold`) or more; with the action `park` the job is parked as the budget pause parks it; for a spike rule (`kind` `spike`, with `metric` — tokens or `costUsd` —, `windowMinutes`, `baselineDays` and `baseline`), the jobs of its scope used `used` in the `windowMinutes` that end now, the rule's multiple (`threshold`) of `baseline` — the median of the same window on each of the `baselineDays` before — and its minimum or more (`cap`: the higher of the two); for a drift rule (`kind` `drift`, with `check`, `model` and `windowMinutes`), a job whose `windowMinutes` up to its last model call held `used` calls of `model`, a model its routing policy does not allow (`check` `policy`), with no price in the price book (`unpriced`), or other than the model the job asked for (`served`); `threshold` and `cap` are 1, one alert per model and job. `subject`: `job:<id>` (the event is on the job's timeline), `day`, `all` (a spike rule's, every job) or `repo:<owner/name>`; `period`: the UTC day of a day budget. Raised once per cause: not again while it is open, nor within the rule's cool-down after it cleared, nor past the rule's daily cap. Webhooks and the outbound channels can take it.
 
 | field | type | required |
 |---|---|---|
 | `alertId` | string | yes |
 | `rule` | string | yes |
-| `kind` | `budget` \| `runaway` \| `spike` | yes |
+| `kind` | `budget` \| `runaway` \| `spike` \| `drift` | yes |
 | `severity` | `info` \| `warning` \| `critical` | yes |
 | `budget` | `jobTokens` \| `jobCostUsd` \| `dayTokens` \| `dayCostUsd` \| `repoDayTokens` \| `repoDayCostUsd` | no |
 | `metric` | `tokens` \| `costUsd` \| `calls` \| `retries` | no |
@@ -9000,6 +9141,8 @@ Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised
 | `action` | `notify` \| `park` | no |
 | `baselineDays` | number | no |
 | `baseline` | number | no |
+| `check` | `policy` \| `unpriced` \| `served` | no |
+| `model` | string | no |
 | `subject` | string | yes |
 | `period` | string | yes |
 | `threshold` | number | yes |
@@ -9029,7 +9172,7 @@ Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised
 
 ## `usage_alert.cleared`
 
-Version 1 (`docs/schemas/usage_alert.cleared.v1.json`). A usage alert cleared (issue #3023): `superseded` — a higher share of the same budget took its place —, `under` — the spend is under every threshold again (a pick up, a raised cap, a new UTC day), a runaway job's window under its limit, or a spike rule's window under its bar —, or `off` — its rule is off or gone.
+Version 1 (`docs/schemas/usage_alert.cleared.v1.json`). A usage alert cleared (issue #3023): `superseded` — a higher share of the same budget took its place —, `under` — the spend is under every threshold again (a pick up, a raised cap, a new UTC day), a runaway job's window under its limit, a spike rule's window under its bar, or a drift rule's window with no call of its model —, or `off` — its rule is off or gone.
 
 | field | type | required |
 |---|---|---|
@@ -10352,7 +10495,7 @@ Version 1 (`docs/schemas/job.room_released.v1.json`). A person released a job fr
 
 ## `job.room_held`
 
-Version 1 (`docs/schemas/job.room_held.v1.json`). A person held a waiting job that has not started in the waiting room (issue #3025, `POST /ui/api/waiting-room/hold`, `hopper waiting hold`): it is no longer accepted, and nothing but a person's release lets it go. `by` is who.
+Version 1 (`docs/schemas/job.room_held.v1.json`). A person held a waiting job that has not started in the waiting room (issue #3025, `POST /ui/api/waiting-room/hold`, `hopper waiting hold`): it is no longer accepted, and nothing but a person's release lets it go. `by` is who. Its issue gets the wait label through the outbox (GitHub, part 3; GitLab, part 4), and a release takes it off.
 
 | field | type | required |
 |---|---|---|
@@ -10364,9 +10507,23 @@ Version 1 (`docs/schemas/job.room_held.v1.json`). A person held a waiting job th
 }
 ```
 
+## `job.room_returned`
+
+Version 1 (`docs/schemas/job.room_returned.v1.json`). A wait tag was added to the issue of an accepted job that has not started, as a sync read it (issue #3025 part 3): the job is no longer accepted and waits in the waiting room again, until the tag comes off or a person releases it. `label` is the wait tag, as the issue carries it.
+
+| field | type | required |
+|---|---|---|
+| `label` | string | yes |
+
+```json
+{
+  "label": "hopper:wait"
+}
+```
+
 ## `job.dependency_ended`
 
-Version 1 (`docs/schemas/job.dependency_ended.v1.json`). An issue a job in the waiting room depends on (its text said `Depends on` or `Blocked by` it) ended, as the dependency pass read it (issue #3025): `state` `ended` — the issue closed, or the pull request merged or closed —, or `not_found`, it cannot be read, and the job is flagged for a person. `dependency` is `owner/name#N`, `url` its link, `open` how many of the job's dependencies are still open. With none open the room lets the job go, unless something else holds it.
+Version 1 (`docs/schemas/job.dependency_ended.v1.json`). An issue a job in the waiting room depends on (its text said `Depends on` or `Blocked by` it) ended, as the dependency pass read it (issue #3025; part 4: or it blocks the job's plan task in a kept work plan): `state` `ended` — the issue closed, or the pull request merged or closed —, or `not_found`, it cannot be read, and the job is flagged for a person. `dependency` is `owner/name#N`, `url` its link, `open` how many of the job's dependencies are still open. With none open the room lets the job go, unless something else holds it.
 
 | field | type | required |
 |---|---|---|
@@ -10386,7 +10543,7 @@ Version 1 (`docs/schemas/job.dependency_ended.v1.json`). An issue a job in the w
 
 ## `waiting_room.changed`
 
-Version 1 (`docs/schemas/waiting_room.changed.v1.json`). An admin set the user's waiting room (issue #3025, `POST /ui/api/waiting-room/settings`): `disposition`, what a job the queue gate would auto-accept does (`wait` in the room, or `auto-launch`); `waitLabels` and `hotLabels`, the label names of the wait tag and the hot tag; `dependencyHolds`, whether an open dependency holds a job; `overrides`, how many organisation, repository and source overrides there are. `by` is who.
+Version 1 (`docs/schemas/waiting_room.changed.v1.json`). An admin set the user's waiting room (issue #3025, `POST /ui/api/waiting-room/settings`): `disposition`, what a job the queue gate would auto-accept does (`wait` in the room, or `auto-launch`); `waitLabels` and `hotLabels`, the label names of the wait tag and the hot tag; `dependencyHolds`, whether an open dependency holds a job; `overrides`, how many organisation, repository and source overrides there are; `order`, what orders the room after the room order (`priority` or `oldest`), and `priorityLevels`, how many priority levels there are (part 4; absent on an older event). `by` is who.
 
 | field | type | required |
 |---|---|---|
@@ -10396,6 +10553,8 @@ Version 1 (`docs/schemas/waiting_room.changed.v1.json`). An admin set the user's
 | `hotLabels` | string[] | yes |
 | `dependencyHolds` | boolean | yes |
 | `overrides` | integer | yes |
+| `order` | `priority` \| `oldest` | no |
+| `priorityLevels` | integer | no |
 
 ```json
 {
@@ -10410,7 +10569,9 @@ Version 1 (`docs/schemas/waiting_room.changed.v1.json`). An admin set the user's
     "hot"
   ],
   "dependencyHolds": true,
-  "overrides": 1
+  "overrides": 1,
+  "order": "priority",
+  "priorityLevels": 3
 }
 ```
 

@@ -1,0 +1,1 @@
+- Admins can now set model prices, how each account is billed, and usage projects in Settings, and give a model with no price a price in one click. On Usage, an Enterprise account's daily cost from the hopper is shown beside the cost Anthropic reports, with the difference.

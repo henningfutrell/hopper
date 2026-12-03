@@ -26,6 +26,8 @@ export function dailyTrend(rows: readonly DailyUsage[], days: number, to: string
   const totals = (d: Pick<DailyUsage, 'tokens' | 'costCents'>) => ({
     input: d.tokens.input, output: d.tokens.output, cacheRead: d.tokens.cacheRead, cacheWrite: d.tokens.cacheCreation,
     costUsd: d.costCents / 100, costKnown: true, turns: 0, jobs: 0,
+    // The Analytics API's cost is what the account is billed.
+    cost: { equivalentUsd: d.costCents / 100, billedUsd: d.costCents / 100, costKnown: true, unpricedTokens: 0 },
   });
   const groups = [...byDay].map(([day, rs]) => ({ key: day, ...totals({ tokens: { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 }, costCents: 0 }), parts: rs.map((r) => ({ key: r.account, ...totals(r) })) }));
   return tokenDays(groups, days, to);

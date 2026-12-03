@@ -1,12 +1,15 @@
 // The routing policy at intake (issue #3020, design.md "Routing policy"): after model routing chose the job's model choice and
 // model, the policy that holds for this user and this work — the instance's org and project layers and overrides, the
 // user's layer, the job's labels — takes the strategy its preferences name (part 3), keeps the model within its
-// guardrails, takes its preferences, records a sampled shadow run, or refuses the job.
+// guardrails, takes its preferences, records a sampled shadow run, or refuses the job. Before each turn of a job whose strategy
+// chooses at each turn (`stage`, part 4), the turn's model from what the turn before showed, recorded (`job.turn_routed`).
 import type { SourceItem } from '../domain/ports.ts';
 import type { Job, JobSpec } from '../domain/types.ts';
 import { modelRoutingOf, routeAs, type ModelRoute } from '../domain/model-routing.ts';
 import { effectivePolicy, policyChoice, type PolicyDecision, type PolicyOutcome } from '../domain/routing-policy.ts';
+import type { SpendCap } from '../domain/routing-budgets.ts';
 import type { EarlierChoice } from '../domain/routing-strategies.ts';
+import { stageStep, type StageStep, type TurnSignals } from '../domain/routing-stage.ts';
 import type { EngineContext } from './context.ts';
 
 /** The item's job before this one, as a strategy reads it: its status, the model side it ran on, whether its item escalated. */
@@ -17,15 +20,16 @@ function earlierChoice(j: Job): EarlierChoice {
 }
 
 /** The policy's choice for the item's new job, or its refusal; undefined: no rule fired, nothing changes. `earlier`: the item's job before it. */
-export function policyFor(c: Pick<EngineContext, 'store' | 'clock' | 'routingPolicy'>, item: Pick<SourceItem, 'key' | 'repo' | 'labels' | 'model'>, spec: Pick<JobSpec, 'executor'>, route: ModelRoute | undefined, earlier?: Job): PolicyOutcome | undefined {
+export function policyFor(c: Pick<EngineContext, 'store' | 'clock' | 'routingPolicy' | 'executors'>, item: Pick<SourceItem, 'key' | 'repo' | 'labels' | 'model' | 'routingPolicy'>, spec: Pick<JobSpec, 'executor'>, route: ModelRoute | undefined, earlier?: Job): PolicyOutcome | undefined {
   const policy = effectivePolicy({
     org: c.routingPolicy.org(), user: c.store.settings.getRoutingPolicy(), userId: c.routingPolicy.userId, now: c.clock.now(),
-    work: { ...(item.repo !== undefined ? { repo: item.repo } : {}), labels: item.labels },
+    work: { ...(item.repo !== undefined ? { repo: item.repo } : {}), labels: item.labels, ...(item.routingPolicy ? { job: item.routingPolicy } : {}) },
   });
   const s = modelRoutingOf(c.store.settings.getModelRouting());
   return policyChoice(policy, {
     executor: spec.executor, model: item.model || route?.model || '', models: { efficient: s.cheap.model, frontier: s.strong.model }, ...(route ? { choice: route.choice } : {}),
     ...(item.model ? { itemModel: item.model } : {}), ...(route?.escalated ? { escalatedBy: route.escalated.jobId } : {}), ...(earlier ? { earlier: earlierChoice(earlier) } : {}), sample: item.key,
+    points: c.executors.get(spec.executor)?.modelPoints ?? ['start'],
   });
 }
 
@@ -40,8 +44,36 @@ export function strategyRoute(c: Pick<EngineContext, 'store'>, route: ModelRoute
   return routeAs(modelRoutingOf(c.store.settings.getModelRouting()), route, st.side === 'efficient' ? 'cheap' : 'strong', `Strategy ${st.name}: ${st.why}`, repo, after);
 }
 
+/**
+ * The day and month caps the routing policy holds each waiting job under now (part 5): the current policy's, not its decision's
+ * at intake, so a cap an admin raises lets the job start. Reads each record once; none while no rule is saved.
+ */
+export function spendCapsFor(c: Pick<EngineContext, 'store' | 'clock' | 'routingPolicy'>, jobs: readonly Pick<Job, 'id' | 'source'>[]): Map<string, SpendCap[]> {
+  const org = c.routingPolicy?.org(), user = c.store.settings.getRoutingPolicy(), now = c.clock.now();
+  if (!org?.rules.length && !user.rules.length) return new Map();
+  return new Map(jobs.map((j) => {
+    const repo = j.source?.repo, work = { ...(repo !== undefined ? { repo } : {}), labels: j.source?.labels ?? [] };
+    return [j.id, effectivePolicy({ ...(org ? { org } : {}), user, userId: c.routingPolicy?.userId ?? '', now, work }).guard.spend];
+  }));
+}
+
 /** The caps a job's policy decision adds: each the lower of the two, a 0 none. */
 export const policyCaps = <T extends { jobTokens: number; jobCostUsd: number }>(caps: T, spec: Pick<JobSpec, 'routingPolicy'>): T => {
   const b = spec.routingPolicy?.budget, low = (a: number, p = 0) => (p > 0 && (a === 0 || p < a) ? p : a);
   return b ? { ...caps, jobTokens: low(caps.jobTokens, b.jobTokens), jobCostUsd: low(caps.jobCostUsd, b.jobCostUsd) } : caps;
 };
+
+/**
+ * The model of a job's next turn (part 4), when its decision's strategy chooses at each turn and the job takes it: the stage
+ * strategy's step from the turn before's signals and the job's last `job.turn_routed`, recorded as a new one. Undefined: the
+ * job keeps its model.
+ */
+export function turnModelFor(c: Pick<EngineContext, 'store'>, jobId: string, signals: TurnSignals): string | undefined {
+  const st = c.store.jobs.get(jobId)?.spec.routingPolicy?.strategy;
+  if (st?.name !== 'stage' || !st.turn?.applied || !st.stage) return undefined;
+  const { models, ...knobs } = st.stage;
+  const last = c.store.events.recent(1, ['job.turn_routed'], jobId)[0]?.data as StageStep | undefined;
+  const step = stageStep({ turn: (last?.turn ?? 1) + 1, side: last?.side ?? st.side ?? 'efficient', errorTurns: last?.errorTurns ?? 0, signals, knobs, models });
+  c.store.events.append({ type: 'job.turn_routed', jobId, data: { ...step, signals } });
+  return step.model;
+}

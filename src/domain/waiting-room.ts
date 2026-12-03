@@ -24,6 +24,13 @@ export interface RoomOverride {
   hotLabels?: string[];
 }
 
+/** What orders the room after the room order a person set: `priority` (highest first, then oldest) or `oldest` alone. */
+export type RoomOrder = 'priority' | 'oldest';
+export const ROOM_ORDERS: readonly RoomOrder[] = ['priority', 'oldest'];
+
+/** A named priority level (part 4): a job whose priority is `min` or more, and below the next level's, is of it. */
+export interface PriorityLevel { name: string; min: number }
+
 /** A user's waiting room. `dependencyHolds`: whether an open dependency holds a job. */
 export interface WaitingRoomSettings {
   disposition: RoomDisposition;
@@ -31,11 +38,19 @@ export interface WaitingRoomSettings {
   hotLabels: string[];
   dependencyHolds: boolean;
   overrides: RoomOverride[];
+  order: RoomOrder;
+  priorityLevels: PriorityLevel[];
 }
 
 export const DEFAULT_WAITING_ROOM: WaitingRoomSettings = {
   disposition: 'wait', waitLabels: ['hopper:wait', 'wait'], hotLabels: ['hopper:hot', 'hot'], dependencyHolds: true, overrides: [],
+  order: 'priority', priorityLevels: [{ name: 'high', min: 75 }, { name: 'normal', min: 25 }, { name: 'low', min: 0 }],
 };
+
+/** The level of `priority`: the one with the highest `min` at or below it; undefined below every level. */
+export function levelOf(priority: number, levels: readonly PriorityLevel[]): string | undefined {
+  return [...levels].sort((a, b) => b.min - a.min).find((l) => l.min <= priority)?.name;
+}
 
 /**
  * An issue a job depends on, as its text named it at intake (`Depends on #N`, `Blocked by owner/repo#N`, a link), and what
@@ -62,7 +77,13 @@ export interface JobRoomFields {
 export interface RoomEntry {
   jobId: JobId; title?: string; url?: string; repo?: string; number?: number; source?: string; priority: number; queuedAt: string;
   kind: RoomHold['kind'] | 'review'; reason: string; ready: boolean; on: string[]; dependsOn: RoomDependency[]; roomRank?: number;
+  /** Its priority level (part 4); absent when its priority is below every level. */
+  level?: string;
 }
+
+/** The room in its order: the room order a person set first, then by `order`. */
+export const sortRoom = <E extends Pick<RoomEntry, 'roomRank' | 'priority' | 'queuedAt'>>(entries: readonly E[], order: RoomOrder): E[] => [...entries]
+  .sort((a, b) => (a.roomRank ?? Infinity) - (b.roomRank ?? Infinity) || (order === 'priority' ? b.priority - a.priority : 0) || a.queuedAt.localeCompare(b.queuedAt));
 
 /** The waiting room read: its settings, the default ones, the queue gate's mode and each job in the room. */
 export interface WaitingRoomView { settings: WaitingRoomSettings; defaults: WaitingRoomSettings; gate: QueueGateMode; jobs: RoomEntry[] }
@@ -96,6 +117,33 @@ export function dependenciesIn(body: string, ownRepo: string | undefined, ownNum
     .map((f) => ({ repo: f.repo, number: f.number, url: `https://github.com/${f.repo}/issues/${f.number}`, state: 'open' as const }));
 }
 
+/** A plan task's issues and the issues that block it (`owner/name#n`, the repository lowercase), as a kept work plan holds them. */
+interface PlanTaskDeps { dependsOn: readonly string[]; issues: readonly { id: string; closed: boolean }[] }
+
+/**
+ * `named`, then each issue that blocks the plan task `repo`'s issue `number` is of (its own issue or one under it) in the kept
+ * work plans (part 4, design.md "Planned work"), once each: never a blocker the plan read closed as completed, nor the issue itself.
+ */
+export function planDependenciesOf(plans: readonly { pieces: readonly { tasks: readonly PlanTaskDeps[] }[] }[], repo: string, number: number, named: readonly RoomDependency[] = []): RoomDependency[] {
+  const own = refKey(repo, number);
+  const out = [...named];
+  const seen = new Set([own, ...named.map((d) => refKey(d.repo, d.number))]);
+  for (const t of plans.flatMap((p) => p.pieces.flatMap((x) => x.tasks))) {
+    if (!t.issues.some((i) => i.id.toLowerCase() === own)) continue;
+    const closed = new Set(t.issues.filter((i) => i.closed).map((i) => i.id.toLowerCase()));
+    for (const p of plans) for (const x of p.pieces) for (const u of x.tasks) for (const i of u.issues) if (i.closed) closed.add(i.id.toLowerCase());
+    for (const ref of t.dependsOn) {
+      const at = ref.lastIndexOf('#');
+      const r = ref.slice(0, at), n = Number(ref.slice(at + 1));
+      const key = refKey(r, n);
+      if (!r || !Number.isInteger(n) || closed.has(key) || seen.has(key)) continue;
+      seen.add(key);
+      out.push({ repo: r, number: n, url: `https://github.com/${r}/issues/${n}`, state: 'open' });
+    }
+  }
+  return out;
+}
+
 /** The settings that apply to `job`: the user's, then its organisation's override, its repository's, its source's. */
 export function effectiveRoom(s: WaitingRoomSettings, job: Pick<Job, 'source'>): Pick<WaitingRoomSettings, 'disposition' | 'waitLabels' | 'hotLabels' | 'dependencyHolds'> {
   const repo = job.source?.repo?.toLowerCase();
@@ -113,6 +161,23 @@ const labelIn = (job: Pick<Job, 'source'>, names: readonly string[]): string | u
   const wanted = new Set(names.map((n) => n.toLowerCase()));
   return job.source?.labels?.find((l) => wanted.has(l.toLowerCase()));
 };
+
+/** The wait tag `job` carries, as it carries it, or undefined. */
+export const waitTagOf = (job: Pick<Job, 'source'>, s: WaitingRoomSettings): string | undefined => labelIn(job, effectiveRoom(s, job).waitLabels);
+
+/**
+ * The label change on `job`'s issue that keeps a person's hold or release in step on it (part 3, sent through the GitHub
+ * outbox): a hold adds the first wait label name, unless the job carries a wait tag; a release removes each wait tag the
+ * job carries, and the label a hold of it added, which a sync may not have read yet.
+ */
+export function roomLabelChange(job: Pick<Job, 'source' | 'roomHeld'>, s: WaitingRoomSettings, act: 'hold' | 'release'): { add: string[]; remove: string[] } {
+  const names = effectiveRoom(s, job).waitLabels;
+  if (act === 'hold') return { add: waitTagOf(job, s) || !names[0] ? [] : [names[0]], remove: [] };
+  const wanted = new Set(names.map((n) => n.toLowerCase()));
+  const carried = (job.source?.labels ?? []).filter((l) => wanted.has(l.toLowerCase()));
+  const added = job.roomHeld && names[0] && !carried.some((l) => l.toLowerCase() === names[0]!.toLowerCase()) ? [names[0]] : [];
+  return { add: [], remove: [...carried, ...added] };
+}
 
 /** Why `job` waits in the room, or undefined: it may go on. `cycles`: the waiting jobs whose dependencies make a cycle. */
 export function roomHoldOf(job: RoomJob, s: WaitingRoomSettings, cycles: ReadonlySet<string> = new Set()): RoomHold | undefined {
@@ -166,6 +231,15 @@ export function waitingRoomProblem(s: WaitingRoomSettings): string | undefined {
     const key = `${o.scope} ${o.name.toLowerCase()}`;
     if (seen.has(key)) return `${key} has two overrides`;
     seen.add(key);
+  }
+  const names = new Set<string>(), floors = new Set<number>();
+  for (const l of s.priorityLevels) {
+    if (l.name === '' || l.name.trim() !== l.name) return `a priority level has a name with no spaces at its ends: "${l.name}"`;
+    if (names.has(l.name.toLowerCase())) return `two priority levels are named ${l.name.toLowerCase()}`;
+    if (!Number.isInteger(l.min) || l.min < 0 || l.min > 100) return `priority level ${l.name} starts at a whole number from 0 to 100`;
+    if (floors.has(l.min)) return `two priority levels start at ${l.min}`;
+    names.add(l.name.toLowerCase());
+    floors.add(l.min);
   }
   return undefined;
 }

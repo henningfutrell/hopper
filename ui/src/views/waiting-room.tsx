@@ -1,7 +1,7 @@
 // The waiting room (issue #3025, design.md "The waiting room"): the hopper's pre-queue, a tab of Jobs beside Queue order
 // (#jobs/waiting-room; #waiting-room opens it) — not Parked, not Failures, not Intake, and counted under none of them. A compact list of every waiting job not yet accepted, one row each: the reason it waits
 // (a person's hold, the wait tag, flagged for a person, blocked on #N, the default hold, or the queue gate's review), ready
-// or blocked, its priority, and what it waits on. Filters by source, repository, reason, ready or blocked and high priority;
+// or blocked, its priority and its priority level, and what it waits on. Filters by source, repository, reason, ready or blocked, priority level and high priority;
 // the room order (Up, Down, Top) and a view of the dependent chains; Release and Hold on a row, and on the rows ticked,
 // with Reject. Release accepts a job onto the active queue; Hold keeps it here until a person releases it.
 import { ArrowUp, ArrowUpToLine, ArrowDown, Check, Hourglass, Pause, Settings2, X } from 'lucide-react';
@@ -46,7 +46,7 @@ function Row({ r, chains, ticked, onTick, canOperate, now, onMove, onAct }: {
         {high && <HighTag priority={j.priority} className="ml-2" />}
         <span className="block truncate text-muted-foreground" title={j.reason}>
           <span data-room-reason className={cn('mr-1 rounded border px-1', KIND_CLS[j.kind])}>{ROOM_KIND_LABEL[j.kind]}{j.on.length ? `: ${j.on.join(', ')}` : ''}</span>
-          {j.ready ? 'ready' : 'not ready'} · priority {j.priority} · <span title={j.queuedAt}>queued {ago(j.queuedAt, now)}</span>
+          {j.ready ? 'ready' : 'not ready'} · priority {j.priority}{j.level ? ` (${j.level})` : ''} · <span title={j.queuedAt}>queued {ago(j.queuedAt, now)}</span>
           {j.source ? ` · ${j.source}` : ''}{chains && r.after.length ? ` · after ${r.after.join(', ')}` : ''}
         </span>
       </span>
@@ -110,7 +110,7 @@ export function WaitingRoom() {
     <div data-waiting-room className="space-y-4">
       <p className="text-sm text-muted-foreground">
         New jobs wait here before they take a lane. Release a job to send it onto the active queue. A job tagged <code>hopper:hot</code> goes on at once;
-        a job tagged <code>hopper:wait</code> stays here. A job whose issue says <code>Depends on #N</code> stays blocked until #N closes or its pull request merges.
+        a job tagged <code>hopper:wait</code> stays here. A job whose issue says <code>Depends on #N</code>, or whose plan task is blocked by #N, stays blocked until #N closes or its pull request merges.
         {canAdmin && <> <a href="#settings/waiting-room" className="underline"><Settings2 className="inline size-3" /> Set up the waiting room</a></>}
       </p>
       <Panel title="Waiting room" icon={Hourglass} count={jobs.length ? `${ready} ready · ${jobs.length - ready} blocked` : ''} bodyClassName="p-0 text-xs">
@@ -119,6 +119,7 @@ export function WaitingRoom() {
           <Filter slot="room-filter-repo" label="Repository" value={filter.repo || null} choices={optionsOf(jobs, 'repo')} name={(v) => v} onPick={(v) => setFilter({ ...filter, repo: v ?? '' })} />
           <Filter slot="room-filter-kind" label="Reason" value={filter.kind || null} choices={Object.keys(ROOM_KIND_LABEL) as RoomKind[]} name={(v) => ROOM_KIND_LABEL[v]} onPick={(v) => setFilter({ ...filter, kind: v ?? '' })} />
           <Filter slot="room-filter-state" label="State" value={filter.state === 'all' ? null : filter.state} choices={STATES} name={(v) => v} onPick={(v) => setFilter({ ...filter, state: v ?? 'all' })} />
+          <Filter slot="room-filter-level" label="Level" value={filter.level || null} choices={optionsOf(jobs, 'level')} name={(v) => v} onPick={(v) => setFilter({ ...filter, level: v ?? '' })} />
           <label className="flex items-center gap-1"><input type="checkbox" data-slot="room-filter-high" checked={filter.high} onChange={(e) => setFilter({ ...filter, high: e.target.checked })} />High priority only</label>
           <label className="flex items-center gap-1"><input type="checkbox" data-slot="room-chains" checked={chains} onChange={(e) => setChains(e.target.checked)} />Group dependent chains</label>
           {canOperate && shown.length > 0 && (

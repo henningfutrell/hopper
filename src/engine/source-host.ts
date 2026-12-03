@@ -2,7 +2,7 @@
 // write is one store.tx that re-reads the job (compare-and-set), so a re-sort can never land on a
 // job a Decision has just claimed. design.md "Job sources".
 import type { RerunResult, SourceHost, SourceItem, SourceRef } from '../domain/ports.ts';
-import { SPECIALTY_LABEL } from '../domain/elbow-in.ts'; import { dependenciesIn } from '../domain/waiting-room.ts'; import { followLabels } from './waiting-room.ts';
+import { SPECIALTY_LABEL } from '../domain/elbow-in.ts'; import { followLabels, intakeDependencies } from './waiting-room.ts';
 import { asksOf, isRerunnable, machineRanOn, PUSHABLE_ENDS, reworkBrief, REVIEW_SECTIONS, TERMINAL_STATUSES } from '../domain/types.ts';
 import type { Job, JobSourceRef, JobSpec, RoutedBy, SpecFromConfig } from '../domain/types.ts';
 import { settleLiveAgain } from '../failures/continued.ts';
@@ -178,8 +178,7 @@ export function createSourceHost(c: EngineContext, commands: Pick<Commands, 'can
     const earlier = store.jobs.getBySourceKey(item.key), routed = modelRouteFor(c, item, asked, earlier, grades);
     // The routing policy (issue #3020): its strategy picks the model, its guardrails keep it allowed or refuse the job; its decision is kept on the job.
     const policy = policyFor(c, item, asked, routed, earlier), decided = policy?.ok ? policy.decision : undefined;
-    const modelRoute = strategyRoute(c, routed, decided, item.repo, earlier?.id);
-    const fromConfig = fromConfigFor(item, routedBy, graded, modelRoute, decided?.model);
+    const modelRoute = strategyRoute(c, routed, decided, item.repo, earlier?.id), fromConfig = fromConfigFor(item, routedBy, graded, modelRoute, decided?.model);
     const spec = modelRoute || decided ? { ...withParts(asked, fromConfig, routedBy, graded), ...(modelRoute ? { modelRoute } : {}), ...(decided ? { routingPolicy: decided } : {}) } : asked;
     const invalid = problemWith(c, item, spec) ?? (policy && !policy.ok ? policy.refused : undefined);
     return store.tx((): Job | null => {
@@ -201,7 +200,7 @@ export function createSourceHost(c: EngineContext, commands: Pick<Commands, 'can
       // the next sync judges its issue, stamps it again by the rules or opens its request card in Intake.
       if (invalid === undefined) {
         const pending = awaitsOrigin(job) ? { originPending: true as const } : {};
-        const deps = dependenciesIn(item.text?.body ?? item.body, item.repo, item.number); // the waiting room holds it while one is open (issue #3025)
+        const deps = intakeDependencies(c, item); // the waiting room holds it while one is open (issue #3025)
         const queued = store.jobs.update(job.id, { accepted: false, fromConfig, ...pending, ...(deps.length ? { dependsOn: deps } : {}), ...(known ? { rerunOf: known.id } : {}) });
         // The notes its item's earlier job never delivered go on to this one (issue #997).
         if (!known) return queued;

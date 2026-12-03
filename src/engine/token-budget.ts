@@ -7,14 +7,16 @@
 import { budgetNear, budgetReached, dayBudgetHold, dayBudgetOn, daySpendOf, monthBudgetHold, monthBudgetOn, monthSpendOf, spendOf, tokenBudgetOf, type JobBudgetPaused, type TokenSpend, type TokenBudgetSettings } from '../domain/token-budget.ts';
 import { sumTokenUse, type TokenTotals } from '../domain/token-usage.ts';
 import { cheapStallOf, escalateOnPickUp, jobBudgetOf, modelRoutingOf } from '../domain/model-routing.ts';
-import { tokenWaste } from '../domain/token-waste.ts'; import { policyCaps } from './routing-policy.ts';
+import { tokenWaste } from '../domain/token-waste.ts'; import { policyCaps, spendCapsFor } from './routing-policy.ts';
+import { spendCapHold } from '../domain/routing-budgets.ts';
 import { PROXY_PUSH_EVENTS, PUSHES_READ } from '../domain/kept-work.ts';
 import type { UserStore } from '../domain/ports.ts';
 import type { Job, JobId } from '../domain/types.ts';
 import { nowIso, type EngineContext } from './context.ts';
+import { bookOfStore } from './usage-pricing.ts';
 
 /** What the job has spent in all, as its token ledger holds it. */
-export const jobSpend = (store: Pick<UserStore, 'tokenLedger'>, jobId: string): TokenSpend => spendOf(sumTokenUse(store.tokenLedger.list({ jobId })));
+export const jobSpend = (store: Pick<UserStore, 'tokenLedger' | 'settings'>, jobId: string): TokenSpend => spendOf(sumTokenUse(store.tokenLedger.list({ jobId }), bookOfStore(store)));
 
 /** The caps that hold for a job: a person's job budget, else its model route's (issue #2848), over the user's job caps. */
 export const capsOf = (store: Pick<UserStore, 'settings'>, job: Job): TokenBudgetSettings => policyCaps(jobBudgetOf(job.spec.modelRoute, tokenBudgetOf(store.settings.getTokenBudget()), job.jobBudget), job.spec); // and the routing policy's caps (issue #3020)
@@ -38,7 +40,7 @@ export function budgetPauseOf(c: Pick<EngineContext, 'store' | 'clock'>, jobId: 
   const budget = capsOf(store, job);
   const routed = job.spec.modelRoute?.choice === 'cheap';
   if (budget.jobTokens <= 0 && budget.jobCostUsd <= 0 && !routed) return undefined;
-  const totals = sumTokenUse(store.tokenLedger.list({ jobId }));
+  const totals = sumTokenUse(store.tokenLedger.list({ jobId }), bookOfStore(store));
   const spend = spendOf(totals);
   const why = budgetReached(spend, job.budgetFrom, budget);
   if (why) return { at: nowIso(c), ...spend, why };
@@ -103,18 +105,22 @@ export function escalateStalled(c: Pick<EngineContext, 'store'>, job: Job): void
  * its usage or memory. Issue #3022 part 3: a month budget holds them the same way. Reads the ledger only while a day or
  * month cap is on and a job waits, from the month's start only while a month cap is on. A job's repository is its item's.
  */
-export function budgetHeldOf(c: Pick<EngineContext, 'store' | 'clock'>, waiting: readonly Job[]): { jobId: JobId; reason: string }[] {
+export function budgetHeldOf(c: Pick<EngineContext, 'store' | 'clock' | 'routingPolicy'>, waiting: readonly Job[]): { jobId: JobId; reason: string }[] {
   if (waiting.length === 0) return [];
   const budget = tokenBudgetOf(c.store.settings.getTokenBudget());
-  const dayOn = dayBudgetOn(budget), monthOn = monthBudgetOn(budget);
+  const caps = spendCapsFor(c, waiting);
+  const capped = [...caps.values()].flat();
+  const dayOn = dayBudgetOn(budget) || capped.some((x) => x.period === 'day'), monthOn = monthBudgetOn(budget) || capped.some((x) => x.period === 'month');
   if (!dayOn && !monthOn) return [];
   const now = nowIso(c), day = now.slice(0, 10), month = now.slice(0, 7);
   const entries = c.store.tokenLedger.list({ since: monthOn ? `${month}-01T00:00:00.000Z` : `${day}T00:00:00.000Z` });
   const jobs = c.store.jobs.getMany([...new Set(entries.map((e) => e.jobId))]);
   const repoOf = (id: string) => jobs.get(id)?.source?.repo;
-  const daySpend = dayOn ? daySpendOf(entries, day, repoOf) : undefined, monthSpend = monthOn ? monthSpendOf(entries, month, repoOf) : undefined;
+  const book = bookOfStore(c.store);
+  const daySpend = dayOn ? daySpendOf(entries, day, repoOf, book) : undefined, monthSpend = monthOn ? monthSpendOf(entries, month, repoOf, book) : undefined;
   return waiting.flatMap((j) => {
-    const reason = (daySpend && dayBudgetHold(j.source?.repo, daySpend, budget)) ?? (monthSpend && monthBudgetHold(j.source?.repo, monthSpend, budget));
+    const repo = j.source?.repo;
+    const reason = (daySpend && dayBudgetHold(repo, daySpend, budget)) ?? (monthSpend && monthBudgetHold(repo, monthSpend, budget)) ?? spendCapHold(caps.get(j.id) ?? [], repo, { day: daySpend, month: monthSpend }); // and the routing policy's (issue #3020 part 5)
     return reason ? [{ jobId: j.id, reason }] : [];
   });
 }
