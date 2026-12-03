@@ -5,7 +5,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { IntakeSignal, SignalGroup } from '../../src/domain/signals.ts';
 import { lanes, startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
-import { waitFor } from '../support/wait.ts';
 
 let t: TestApp | undefined;
 let cleanup: (() => void) | undefined;
@@ -40,20 +39,21 @@ describe('Signals (issue #3164)', () => {
     await a.waitForStatus(job.id, 'finished'); // the hot tag still sends it on
   });
 
-  it('an item offered again, and run again, keeps one Signal that lists each job', async () => {
+  it('an item offered again keeps one Signal, which lists each job it made', async () => {
     const a = await boot();
-    const token = await a.login();
     const key = 'https://github.com/octo/app/issues/6';
-    const first = await a.pull({ op: 'echo' }, { key, url: key, repo: 'octo/app', number: 6, labels: ['hopper', 'hopper:hot'] });
+    const offer = { key, url: key, repo: 'octo/app', number: 6, labels: ['hopper'] };
+    const first = await a.pull({ op: 'echo' }, offer);
+    await a.pull({ op: 'echo' }, offer); // its job waits in the room: no second job
+    expect((await read(a)).signals).toMatchObject([{ key, jobIds: [first.id] }]);
+    const token = await a.login();
+    expect((await a.ui('/ui/api/waiting-room/release', { jobIds: [first.id] }, { token })).status).toBe(200);
     await a.waitForStatus(first.id, 'finished');
-    await a.pull({ op: 'echo' }, { key, url: key, repo: 'octo/app', number: 6, labels: ['hopper', 'hopper:hot'] });
-    expect((await read(a)).signals).toHaveLength(1);
-    expect((await a.ui(`/ui/api/jobs/${first.id}/rerun`, {}, { token })).status).toBe(200);
-    const again = await waitFor(async () => {
-      const s = (await read(a)).signals;
-      return s.length === 1 && s[0]!.jobIds.length === 2 ? s[0] : undefined;
-    }, { timeoutMs: 5000 });
-    expect(again.jobIds[0]).toBe(first.id);
+    const second = await a.pull({ op: 'echo' }, offer); // offered again after its job ended: a new job of the same item
+    expect(second.id).not.toBe(first.id);
+    const { signals } = await read(a);
+    expect(signals).toHaveLength(1);
+    expect(signals[0]!.jobIds).toEqual([first.id, second.id]);
   });
 
   it('groups Signals that share an entity link, and filters by a link', async () => {
