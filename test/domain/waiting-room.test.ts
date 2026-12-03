@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Job } from '../../src/domain/types.ts';
 import {
-  DEFAULT_WAITING_ROOM, dependenciesIn, dependencyCycles, effectiveRoom, roomHoldOf, roomLabelChange, waitingRoomProblem, type RoomDependency, type WaitingRoomSettings,
+  DEFAULT_WAITING_ROOM, dependenciesIn, dependencyCycles, effectiveRoom, levelOf, planDependenciesOf, roomHoldOf, roomLabelChange, sortRoom, waitingRoomProblem, type RoomDependency, type RoomEntry, type WaitingRoomSettings,
 } from '../../src/domain/waiting-room.ts';
 
 const job = (o: { id?: string; labels?: string[]; repo?: string; number?: number; source?: string; dependsOn?: RoomDependency[]; roomHeld?: true; tend?: true }): Pick<Job, 'id' | 'source' | 'dependsOn' | 'roomHeld' | 'spec'> => {
@@ -120,5 +120,48 @@ describe('roomLabelChange (issue #3025, part 3)', () => {
     expect(roomLabelChange(job(['hopper'], true), s, 'release')).toEqual({ add: [], remove: ['hopper:wait'] });
     expect(roomLabelChange(job(['hopper', 'hopper:wait'], true), s, 'release')).toEqual({ add: [], remove: ['hopper:wait'] });
     expect(roomLabelChange(job(['hopper']), s, 'release')).toEqual({ add: [], remove: [] });
+  });
+});
+
+describe('plan step dependencies (issue #3025, part 4)', () => {
+  const task = (id: string, dependsOn: string[], closed: string[] = [], under: string[] = []) => ({
+    id, repo: id.split('#')[0]!, number: Number(id.split('#')[1]), title: id, url: `https://github.com/${id.replace('#', '/issues/')}`,
+    dependsOn, issues: [id, ...under].map((i) => ({ id: i, url: '', closed: closed.includes(i) })),
+  });
+  const plan = (tasks: ReturnType<typeof task>[]) => ({ pieces: [{ id: 'octo/app#1', repo: 'octo/app', number: 1, title: '', url: '', tasks }] });
+  it('the blockers of a plan task hold its issue and each issue under it, after the ones its text names, each once', () => {
+    const plans = [plan([task('octo/app#2', []), task('octo/app#3', ['octo/app#2', 'octo/lib#7'], [], ['octo/app#4'])])];
+    expect(planDependenciesOf(plans, 'octo/app', 3)).toEqual([dep('octo/app', 2), dep('octo/lib', 7)]);
+    expect(planDependenciesOf(plans, 'Octo/App', 4, [dep('octo/lib', 7)])).toEqual([dep('octo/lib', 7), dep('octo/app', 2)]);
+    expect(planDependenciesOf(plans, 'octo/app', 2)).toEqual([]);
+    expect(planDependenciesOf(plans, 'octo/app', 9)).toEqual([]);
+  });
+  it('a blocker the plan read closed as completed, or the issue itself, holds nothing', () => {
+    const plans = [plan([task('octo/app#2', [], ['octo/app#2']), task('octo/app#3', ['octo/app#2', 'octo/app#3'])])];
+    expect(planDependenciesOf(plans, 'octo/app', 3)).toEqual([]);
+  });
+});
+
+describe('priority levels and the room order (issue #3025, part 4)', () => {
+  const levels = DEFAULT_WAITING_ROOM.priorityLevels;
+  it('a priority is the level with the highest floor at or below it', () => {
+    expect(levels.map((l) => l.name)).toEqual(['high', 'normal', 'low']);
+    expect(levelOf(90, levels)).toBe('high');
+    expect(levelOf(75, levels)).toBe('high');
+    expect(levelOf(50, levels)).toBe('normal');
+    expect(levelOf(0, levels)).toBe('low');
+    expect(levelOf(10, [{ name: 'urgent', min: 80 }])).toBeUndefined();
+  });
+  const entry = (jobId: string, priority: number, queuedAt: string, roomRank?: number) => ({ jobId, priority, queuedAt, ...(roomRank !== undefined ? { roomRank } : {}) }) as RoomEntry;
+  const room = [entry('a', 10, '2026-01-01'), entry('b', 90, '2026-01-03'), entry('c', 50, '2026-01-02'), entry('d', 10, '2026-01-04', 0)];
+  it('the room order first, then by priority, or by age alone when the order is oldest', () => {
+    expect(sortRoom(room, 'priority').map((e) => e.jobId)).toEqual(['d', 'b', 'c', 'a']);
+    expect(sortRoom(room, 'oldest').map((e) => e.jobId)).toEqual(['d', 'a', 'c', 'b']);
+  });
+  it('refuses a level with no name, two levels of one name or one floor, and a floor out of 0 to 100', () => {
+    expect(waitingRoomProblem({ ...DEFAULT_WAITING_ROOM, priorityLevels: [{ name: '', min: 1 }] })).toBe('a priority level has a name with no spaces at its ends: ""');
+    expect(waitingRoomProblem({ ...DEFAULT_WAITING_ROOM, priorityLevels: [{ name: 'a', min: 1 }, { name: 'A', min: 2 }] })).toBe('two priority levels are named a');
+    expect(waitingRoomProblem({ ...DEFAULT_WAITING_ROOM, priorityLevels: [{ name: 'a', min: 1 }, { name: 'b', min: 1 }] })).toBe('two priority levels start at 1');
+    expect(waitingRoomProblem({ ...DEFAULT_WAITING_ROOM, priorityLevels: [{ name: 'a', min: 101 }] })).toBe('priority level a starts at a whole number from 0 to 100');
   });
 });

@@ -5,8 +5,10 @@
 // issues the room's jobs depend on, through the same reads as a wait check (`waitReads.endedWatched`), never a lane or an
 // agent session: an issue closed, or a pull request merged or closed, ends that hold.
 import type { Job, JobId, QueueGateMode } from '../domain/types.ts';
-import { DEFAULT_WAITING_ROOM, dependencyCycles, dependencyName, roomHoldOf, roomLabelChange, waitTagOf, type RoomDependency, type RoomEntry, type RoomHold, type WaitingRoomSettings, type WaitingRoomView } from '../domain/waiting-room.ts';
+import type { SourceItem } from '../domain/ports.ts';
+import { DEFAULT_WAITING_ROOM, dependenciesIn, dependencyCycles, dependencyName, levelOf, planDependenciesOf, roomHoldOf, roomLabelChange, sortRoom, waitTagOf, type RoomDependency, type RoomEntry, type RoomHold, type WaitingRoomSettings, type WaitingRoomView } from '../domain/waiting-room.ts';
 import { NOT_FOUND, type WatchedRef } from '../domain/watched-items.ts';
+import { GITLAB_SOURCE_KIND } from '../domain/gitlab-account.ts';
 import type { EngineContext } from './context.ts';
 import { EngineError } from './errors.ts';
 import { acceptJob, gateOf, isWaiting, unacceptedJobs } from './queue-gate.ts';
@@ -45,7 +47,7 @@ export function judgeRoom(c: EngineContext, unaccepted: readonly Job[]): Job[] {
 const gateReason = (mode: QueueGateMode): string => (mode === 'review' ? 'queue gate: review; accept it in the Queue view, or release it here' : 'queue gate: past its hourly limit, or not judged yet');
 
 export interface WaitingRoomCommands {
-  /** The room now: every waiting job not accepted, the room order first, then highest priority, then oldest. */
+  /** The room now: every waiting job not accepted, the room order first, then as the setting's `order` says. */
   waitingRoomView(): WaitingRoomView;
   setWaitingRoom(room: WaitingRoomSettings, by: string): WaitingRoomSettings;
   /** Release these jobs from the room: each is accepted by the user, so it may take a lane. 409: one is not in the room. */
@@ -56,15 +58,17 @@ export interface WaitingRoomCommands {
   orderRoom(jobIds: readonly string[], by: string): Job[];
 }
 
-const GITHUB_KINDS: ReadonlySet<string> = new Set(['github', 'github-account', 'github-app']);
+// The GitLab source sends its own rows of the same outbox (issue #1892 part 17), so a GitLab issue's label is kept the same way (part 4).
+const LABELLED_KINDS: ReadonlySet<string> = new Set(['github', 'github-account', 'github-app', GITLAB_SOURCE_KIND]);
 
 /**
- * In the caller's transaction, the GitHub outbox rows (act `room`) that put the wait label on `job`'s issue at a person's
- * hold, or take it off at a release (part 3): the hopper's database first, GitHub after. None for a job with no GitHub issue.
+ * In the caller's transaction, the outbox rows (act `room`) that put the wait label on `job`'s issue at a person's hold, or
+ * take it off at a release (part 3; GitLab's, part 4): the hopper's database first, GitHub or GitLab after. None for a job
+ * with no such issue.
  */
 function keepLabelInStep(c: EngineContext, job: Job, act: 'hold' | 'release'): void {
   const src = job.source;
-  if (!src?.repo || !GITHUB_KINDS.has(src.kind)) return;
+  if (!src?.repo || !LABELLED_KINDS.has(src.kind)) return;
   const { add, remove } = roomLabelChange(job, waitingRoomOf(c), act);
   const base = { source: src.source, repo: src.repo, key: src.key, act: 'room' as const, tag: `${act}:${job.id}` };
   const rows = [
@@ -73,6 +77,11 @@ function keepLabelInStep(c: EngineContext, job: Job, act: 'hold' | 'release'): v
   ];
   if (rows.length) c.store.githubOutbox.add(rows, c.clock.now().toISOString());
 }
+
+const levelField = (priority: number, s: WaitingRoomSettings): { level?: string } => {
+  const level = levelOf(priority, s.priorityLevels);
+  return level === undefined ? {} : { level };
+};
 
 const named = (c: EngineContext, ids: readonly string[], ok: (j: Job) => string | undefined): Job[] => ids.map((id) => {
   const job = c.store.jobs.get(id);
@@ -89,21 +98,23 @@ export function createWaitingRoomCommands(c: EngineContext): WaitingRoomCommands
       const unaccepted = unacceptedJobs(c);
       const holds = roomHolds(c, unaccepted);
       const gate = gateOf(c).mode;
-      const jobs = unaccepted.map((j): RoomEntry => {
+      const settings = waitingRoomOf(c);
+      const jobs = sortRoom(unaccepted.map((j): RoomEntry => {
         const hold = holds.get(j.id);
         const kind = hold?.kind ?? 'review';
         return {
           jobId: j.id, ...(j.source?.title ? { title: j.source.title } : {}), ...(j.source?.url ? { url: j.source.url } : {}), ...(j.source?.repo ? { repo: j.source.repo } : {}), ...(j.source?.number !== undefined ? { number: j.source.number } : {}), ...(j.source ? { source: j.source.source } : {}),
           priority: j.priority, queuedAt: j.createdAt, kind, reason: hold?.reason ?? gateReason(gate), ready: kind !== 'blocked' && kind !== 'flagged', on: hold?.on ?? [], dependsOn: j.dependsOn ?? [], ...(j.roomRank !== undefined ? { roomRank: j.roomRank } : {}),
+          ...levelField(j.priority, settings),
         };
-      }).sort((a, b) => (a.roomRank ?? Infinity) - (b.roomRank ?? Infinity) || b.priority - a.priority || a.queuedAt.localeCompare(b.queuedAt));
-      return { settings: waitingRoomOf(c), defaults: DEFAULT_WAITING_ROOM, gate, jobs };
+      }), settings.order);
+      return { settings, defaults: DEFAULT_WAITING_ROOM, gate, jobs };
     },
 
     setWaitingRoom(room, by) {
       store.tx(() => {
         store.settings.setWaitingRoom(room);
-        store.events.append({ type: 'waiting_room.changed', data: { by, disposition: room.disposition, waitLabels: room.waitLabels, hotLabels: room.hotLabels, dependencyHolds: room.dependencyHolds, overrides: room.overrides.length } });
+        store.events.append({ type: 'waiting_room.changed', data: { by, disposition: room.disposition, waitLabels: room.waitLabels, hotLabels: room.hotLabels, dependencyHolds: room.dependencyHolds, overrides: room.overrides.length, order: room.order, priorityLevels: room.priorityLevels.length } });
       });
       c.trigger('waiting_room.changed');
       return room;
@@ -173,6 +184,16 @@ export function followLabels(c: Pick<EngineContext, 'store' | 'waitingRoomDefaul
     c.store.events.append({ type: 'job.room_returned', jobId: job.id, data: { label } });
   }
   return true;
+}
+
+/**
+ * What a new job of `item` depends on: the issues its text names, then the blockers of its plan task in the kept work plans
+ * (part 4, design.md "Planned work"), once each. Read once, at intake.
+ */
+export function intakeDependencies(c: Pick<EngineContext, 'store'>, item: Pick<SourceItem, 'text' | 'body' | 'repo' | 'number'>): RoomDependency[] {
+  const named = dependenciesIn(item.text?.body ?? item.body, item.repo, item.number);
+  if (!item.repo || item.number === undefined) return named;
+  return planDependenciesOf(c.store.workPlans.list(), item.repo, item.number, named);
 }
 
 const depKey = (repo: string, number: number): string => `${repo.toLowerCase()}#${number}`;

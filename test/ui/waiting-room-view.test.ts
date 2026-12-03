@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const J1 = 'aaaaaaaa-0000-4000-8000-000000000001';
 const J2 = 'aaaaaaaa-0000-4000-8000-000000000002';
 const J3 = 'aaaaaaaa-0000-4000-8000-000000000003';
-const SETTINGS = { disposition: 'wait', waitLabels: ['hopper:wait', 'wait'], hotLabels: ['hopper:hot', 'hot'], dependencyHolds: true, overrides: [] };
+const SETTINGS = { disposition: 'wait', waitLabels: ['hopper:wait', 'wait'], hotLabels: ['hopper:hot', 'hot'], dependencyHolds: true, overrides: [], order: 'priority', priorityLevels: [{ name: 'high', min: 75 }, { name: 'normal', min: 25 }, { name: 'low', min: 0 }] };
 const entry = (jobId: string, number: number, o: Record<string, unknown> = {}) => ({
   jobId, title: `Step ${number}`, url: `https://github.com/octo/app/issues/${number}`, repo: 'octo/app', number, source: 'github', priority: 50,
   queuedAt: '2026-12-02T10:00:00.000Z', kind: 'default', reason: 'waiting room: the default is to wait; release it, or tag it hopper:hot', ready: true, on: [], dependsOn: [], ...o,
@@ -148,7 +148,7 @@ describe('the waiting room view (issue #3025, part 2)', () => {
     expect(row(J2)!.textContent).toContain('after octo/app#1');
   });
 
-  it('Settings → Waiting room saves the disposition, the labels and an override', async () => {
+  it('Settings → Waiting room saves the disposition, the labels, an override, the order and the priority levels', async () => {
     const daemon = await boot('#settings/waiting-room');
     await vi.waitFor(() => expect(document.querySelector('[data-slot="waiting-room-settings"]')).not.toBeNull());
     const form = document.querySelector('[data-slot="waiting-room-settings"]')!;
@@ -162,9 +162,16 @@ describe('the waiting room view (issue #3025, part 2)', () => {
     });
     const disposition = form.querySelector('[aria-label="Disposition"]') as HTMLSelectElement;
     await act(async () => { disposition.value = 'wait'; disposition.dispatchEvent(new Event('change', { bubbles: true })); });
+    await act(async () => { button(form, 'age only').click(); });
+    const levels = form.querySelector('[aria-label="Priority levels"]') as HTMLInputElement;
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      set.call(levels, 'urgent 90, later 0');
+      levels.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     await act(async () => { button(form, 'Save').click(); });
     await vi.waitFor(() => expect(posted(daemon, '/ui/api/waiting-room/settings').at(-1)?.body).toEqual({
-      ...SETTINGS, disposition: 'auto-launch', overrides: [{ scope: 'repo', name: 'octo/app', disposition: 'wait' }],
+      ...SETTINGS, disposition: 'auto-launch', overrides: [{ scope: 'repo', name: 'octo/app', disposition: 'wait' }], order: 'oldest', priorityLevels: [{ name: 'urgent', min: 90 }, { name: 'later', min: 0 }],
     }));
   });
 });

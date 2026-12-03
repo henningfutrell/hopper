@@ -9620,7 +9620,8 @@ already) never waits in the room; a **direct job** (issue #901, a person's own s
 disposition, only for a person's hold, a wait tag or a dependency.
 
 **Settings** (`settings` row `waitingRoom`, absent → `disposition: wait`, `waitLabels: [hopper:wait, wait]`, `hotLabels:
-[hopper:hot, hot]`, `dependencyHolds: true`, no overrides): `POST /ui/api/waiting-room/settings` (admin),
+[hopper:hot, hot]`, `dependencyHolds: true`, no overrides, `order: priority`, `priorityLevels: [high 75, normal 25, low 0]`;
+a row kept before part 4 reads with the default order and levels): `POST /ui/api/waiting-room/settings` (admin),
 `waiting_room.changed`. An **override** sets the disposition or the label names for an organisation (a repository's owner),
 a repository or a job source; a source's wins over a repository's, which wins over its organisation's. A change applies at
 the next Decision; a job already accepted or running is not touched. Labels match case blind. The test app's runtime
@@ -9641,6 +9642,13 @@ wait check (issue #1694), the job's source asked, never a lane or an agent sessi
 merged or closed, is `ended`; one the source cannot read is `not_found`. Each change is `job.dependency_ended { dependency,
 url, state, open }` and wakes the engine.
 
+**Plan step dependencies** (part 4, "Planned work", issue #2840). At intake the hopper also reads the kept work plans
+(`workPlans.list()`, `intakeDependencies`; pure: `planDependenciesOf`): when the item's issue is a plan task's own issue or
+one under it, each issue that blocks that plan task (its `dependsOn`, GitHub's `blocked_by` as the plan sync read it) is a
+dependency too, after the ones its text names, once each — never a blocker the plan read closed as completed, nor the item
+itself. They are kept and checked as the text's are; nothing else changes. A plan kept after the job was queued does not
+add to it: dependencies are read once, at intake.
+
 **Acts** (operator, each recorded with who): **Release** (`POST /ui/api/waiting-room/release { jobIds }`, `hopper waiting
 release <id>...`) accepts each job (`job.accepted { by: user }`) and records `job.room_released { by, reason }`, the reason
 what held it — so an early release of a dependency hold is audited; a job not in the room → 409, and none is released.
@@ -9649,7 +9657,9 @@ started back in the room (no longer accepted, its user rank gone); a job that ra
 **The wait label on GitHub** (part 3): in the act's own transaction, a hold of a job with a GitHub issue keeps a GitHub
 outbox row (act `room`) that adds the first wait label name, unless the job carries a wait tag; a release keeps one that
 removes each wait tag the job carries and the label its hold added (`roomLabelChange`). The hopper's database changes at
-once; GitHub follows when the outbox sends (issue #1238). A bulk Hold so puts the wait tag on each issue.
+once; GitHub follows when the outbox sends (issue #1238). A bulk Hold so puts the wait tag on each issue. A GitLab issue
+(part 4) gets the same rows: the GitLab source sends its own rows of the outbox, under its own source name (issue #1892
+part 17), as label edits.
 The Queue view's Accept (the user order) is a person's release too. **Accept pre-sort** takes the jobs the room holds by its
 disposition only, never one held, tagged to wait, flagged or blocked.
 
@@ -9657,22 +9667,28 @@ disposition only, never one held, tagged to wait, flagged or blocked.
 `roomRank` on each job named, in that order, and clears it on every other job in the room; recorded as `waiting_room.ordered
 { by, jobIds }`. It orders the room only: no job is accepted. A release clears it; a job not in the room → 409.
 
+**Priority levels and the order** (part 4). The setting's `order` says what orders the room after the room order:
+`priority` (highest first, then oldest) or `oldest` alone (`sortRoom`). Its `priorityLevels` are named levels, each
+`{ name, min }`: a job is of the level with the highest `min` at or below its priority (`levelOf`), and none below every
+level. Names and floors are each unique; a floor is a whole number from 0 to 100. A level only names a band of priority:
+the priority itself still follows the item at each sync, and a person orders the room with the room order.
+
 **Read.** `GET /api/waiting-room`, `hopper waiting`: `settings`, `defaults`, `gate` and `jobs` — each unaccepted waiting job,
-the room order first, then highest priority, then oldest, with its `repo` and `number`, its `kind` (`held`, `wait-tag`, `flagged`, `blocked`, `default`, or `review`: the
-gate, not the room, holds it), `reason`, `ready` (not `blocked` or `flagged`), `on` and `dependsOn`.
+the room order first, then as `order` says, with its `repo` and `number`, its `kind` (`held`, `wait-tag`, `flagged`, `blocked`, `default`, or `review`: the
+gate, not the room, holds it), `reason`, `ready` (not `blocked` or `flagged`), `on`, `dependsOn` and `level`.
 
 **The UI** (part 2). The room is a tab of Jobs, beside Queue order (`#jobs/waiting-room`; `#waiting-room` opens it), and not
 a nav entry: the nav holds 25 entries at most (issue #2374). It is not Parked, Failures or Intake, and none of them counts
 it. A compact list (`ui/src/views/waiting-room.tsx`, pure parts `ui/src/model/waiting-room.ts`), one row per job: its title
 and issue, the reason it waits (held by a person, wait tag, flagged for a person, blocked on `owner/name#N`, default hold, or
-the queue gate's review), ready or not, its priority and age. Filters by source, repository, reason, ready or blocked, and
-high priority. Up, Down and Top set the room order. **Group dependent chains** puts each job right after the job of the room
+the queue gate's review), ready or not, its priority, its priority level and age. Filters by source, repository, reason,
+ready or blocked, priority level, and high priority. Up, Down and Top set the room order. **Group dependent chains** puts each job right after the job of the room
 it waits on, one step in (`chainsOf`; a cycle shows each job once). Release and Hold on a row; on the rows ticked, Release,
 Hold and Reject (each job's own reject, confirmed). Settings → Waiting room (`ui/src/views/waiting-room-settings.tsx`, an
-admin's) edits the whole setting: the disposition, the wait and hot label names, the dependency holds and the overrides.
+admin's) edits the whole setting: the disposition, the wait and hot label names, the dependency holds, the overrides, the
+order and the priority levels (typed `high 75, normal 25, low 0`).
 
-**Not yet** (later parts of issue #3025): plan step dependencies (issue #2840) as dependency holds; configurable priority
-levels in the room. A GitLab issue gets no wait label at a hold yet.
+The gardener that tends the room continuously is issue #3026, built on this one.
 
 ## Config in the database: no config files (issue #198, 2026-10-05)
 

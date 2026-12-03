@@ -10467,7 +10467,7 @@ Version 1 (`docs/schemas/job.room_released.v1.json`). A person released a job fr
 
 ## `job.room_held`
 
-Version 1 (`docs/schemas/job.room_held.v1.json`). A person held a waiting job that has not started in the waiting room (issue #3025, `POST /ui/api/waiting-room/hold`, `hopper waiting hold`): it is no longer accepted, and nothing but a person's release lets it go. `by` is who. Its issue gets the wait label through the GitHub outbox, and a release takes it off (part 3).
+Version 1 (`docs/schemas/job.room_held.v1.json`). A person held a waiting job that has not started in the waiting room (issue #3025, `POST /ui/api/waiting-room/hold`, `hopper waiting hold`): it is no longer accepted, and nothing but a person's release lets it go. `by` is who. Its issue gets the wait label through the outbox (GitHub, part 3; GitLab, part 4), and a release takes it off.
 
 | field | type | required |
 |---|---|---|
@@ -10495,7 +10495,7 @@ Version 1 (`docs/schemas/job.room_returned.v1.json`). A wait tag was added to th
 
 ## `job.dependency_ended`
 
-Version 1 (`docs/schemas/job.dependency_ended.v1.json`). An issue a job in the waiting room depends on (its text said `Depends on` or `Blocked by` it) ended, as the dependency pass read it (issue #3025): `state` `ended` — the issue closed, or the pull request merged or closed —, or `not_found`, it cannot be read, and the job is flagged for a person. `dependency` is `owner/name#N`, `url` its link, `open` how many of the job's dependencies are still open. With none open the room lets the job go, unless something else holds it.
+Version 1 (`docs/schemas/job.dependency_ended.v1.json`). An issue a job in the waiting room depends on (its text said `Depends on` or `Blocked by` it) ended, as the dependency pass read it (issue #3025; part 4: or it blocks the job's plan task in a kept work plan): `state` `ended` — the issue closed, or the pull request merged or closed —, or `not_found`, it cannot be read, and the job is flagged for a person. `dependency` is `owner/name#N`, `url` its link, `open` how many of the job's dependencies are still open. With none open the room lets the job go, unless something else holds it.
 
 | field | type | required |
 |---|---|---|
@@ -10515,7 +10515,7 @@ Version 1 (`docs/schemas/job.dependency_ended.v1.json`). An issue a job in the w
 
 ## `waiting_room.changed`
 
-Version 1 (`docs/schemas/waiting_room.changed.v1.json`). An admin set the user's waiting room (issue #3025, `POST /ui/api/waiting-room/settings`): `disposition`, what a job the queue gate would auto-accept does (`wait` in the room, or `auto-launch`); `waitLabels` and `hotLabels`, the label names of the wait tag and the hot tag; `dependencyHolds`, whether an open dependency holds a job; `overrides`, how many organisation, repository and source overrides there are. `by` is who.
+Version 1 (`docs/schemas/waiting_room.changed.v1.json`). An admin set the user's waiting room (issue #3025, `POST /ui/api/waiting-room/settings`): `disposition`, what a job the queue gate would auto-accept does (`wait` in the room, or `auto-launch`); `waitLabels` and `hotLabels`, the label names of the wait tag and the hot tag; `dependencyHolds`, whether an open dependency holds a job; `overrides`, how many organisation, repository and source overrides there are; `order`, what orders the room after the room order (`priority` or `oldest`), and `priorityLevels`, how many priority levels there are (part 4; absent on an older event). `by` is who.
 
 | field | type | required |
 |---|---|---|
@@ -10525,6 +10525,8 @@ Version 1 (`docs/schemas/waiting_room.changed.v1.json`). An admin set the user's
 | `hotLabels` | string[] | yes |
 | `dependencyHolds` | boolean | yes |
 | `overrides` | integer | yes |
+| `order` | `priority` \| `oldest` | no |
+| `priorityLevels` | integer | no |
 
 ```json
 {
@@ -10539,7 +10541,9 @@ Version 1 (`docs/schemas/waiting_room.changed.v1.json`). An admin set the user's
     "hot"
   ],
   "dependencyHolds": true,
-  "overrides": 1
+  "overrides": 1,
+  "order": "priority",
+  "priorityLevels": 3
 }
 ```
 
