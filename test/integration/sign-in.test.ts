@@ -56,6 +56,27 @@ describe('OIDC', () => {
     expect(await session(app, run.token)).toMatchObject({ authenticated: true, user: { role: 'operator', realm: 'corp', name: 'Ada' } });
   });
 
+  it('with the realm\'s token exchange on, the person\'s refresh token is kept sealed in the user\'s vault, never shown (issue #3149 part 7)', async () => {
+    const idp = await oidc({ claims: { email: 'ada@example.com', email_verified: true, name: 'Ada' } });
+    const { app, origin } = await start({ version: 1, realms: [oidcRealm(idp, { admin: { emails: ['ada@example.com'] } }, { tokenExchange: { audience: 'hopper-machines' } })] });
+    const run = await signIn(app.url, origin, 'corp');
+    expect(run.complete?.status).toBe(200);
+    const vault = await app.api<{ system: { secrets: { name: string; kind: string; scope: string; last4?: string; setBy: string }[] } }>('GET', '/api/vault', undefined, { 'x-hopper-session': run.token! });
+    const kept = vault.body.system.secrets.filter((s) => s.kind === 'idp-refresh');
+    expect(kept).toEqual([expect.objectContaining({ name: expect.stringMatching(/^idp-refresh\.corp\.[0-9a-f]{32}$/), scope: 'user', setBy: 'hopper (sign-in token exchange)' })]);
+    expect(kept[0]!.last4).toBeUndefined();
+    expect(JSON.stringify(vault.body)).not.toContain('ada@example.com');
+  });
+
+  it('with the realm\'s token exchange off, no refresh token is kept', async () => {
+    const idp = await oidc({ claims: { email: 'ada@example.com', email_verified: true } });
+    const { app, origin } = await start({ version: 1, realms: [oidcRealm(idp, { admin: { emails: ['ada@example.com'] } })] });
+    const run = await signIn(app.url, origin, 'corp');
+    expect(run.complete?.status).toBe(200);
+    const vault = await app.api<{ system: { secrets: { kind: string }[] } }>('GET', '/api/vault', undefined, { 'x-hopper-session': run.token! });
+    expect(vault.body.system.secrets.filter((s) => s.kind === 'idp-refresh')).toEqual([]);
+  });
+
   it('groups from userinfo grant a role', async () => {
     const idp = await oidc({ userinfo: { groups: ['hopper-admins'] } });
     const { app, origin } = await start({ version: 1, realms: [oidcRealm(idp, { admin: { groups: ['hopper-admins'] } })] });
