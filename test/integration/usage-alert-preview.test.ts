@@ -1,0 +1,101 @@
+// The "would have fired" preview (issue #3023, part 5) over the real database: the preview of a rule matches what the
+// live rule does on the same events — the spike pass run at each whole minute, the runaway rule at a checkpoint after
+// each model call. POST /ui/api/usage-alerts/preview checks the rules as a save does, and keeps, raises and sends nothing.
+import { afterEach, describe, expect, it } from 'vitest';
+import type { UsageAlertPreview } from '../../src/domain/usage-alert-preview.ts';
+import type { UsageAlert, UsageAlertRule } from '../../src/domain/usage-alerts.ts';
+import type { UsageEvent } from '../../src/domain/usage-events.ts';
+import { previewUsageAlerts } from '../../src/engine/usage-alert-preview.ts';
+import { alertSpikes, alertUsage } from '../../src/engine/usage-alerts.ts';
+import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
+
+const apps: TestApp[] = [];
+const cleanups: (() => void)[] = [];
+
+afterEach(async () => {
+  for (const a of apps.splice(0)) await a.stop();
+  for (const c of cleanups.splice(0)) c();
+});
+
+async function boot(): Promise<TestApp> {
+  const db = tempDbPath();
+  cleanups.push(db.cleanup);
+  const a = await startTestApp({ dbPath: db.dbPath, plugins: { executors: [{ name: 'test', plugin: 'test' }] } });
+  apps.push(a);
+  return a;
+}
+
+const SPIKE = { id: 'spike', kind: 'spike', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'tokens', windowMinutes: 30, baselineDays: 2, multiple: 3, minimum: 1000, cooldownMinutes: 20, dailyCap: 20 } as UsageAlertRule;
+const RUNAWAY = { id: 'loop', kind: 'runaway', on: true, severity: 'critical', scope: { kind: 'all' }, metric: 'calls', limit: 3, windowMinutes: 10, action: 'notify', cooldownMinutes: 0, dailyCap: 20 } as UsageAlertRule;
+const NOW = Date.parse('2026-12-02T10:00:00.000Z');
+const ago = (minutes: number): string => new Date(NOW - minutes * 60_000).toISOString();
+const DAY = 24 * 60;
+let n = 0;
+const event = (jobId: string, at: string, tokens: number): UsageEvent => ({
+  id: `e${++n}`, at, jobId, session: 's1', harness: 'claude-code', source: 'log', readAt: at, model: 'claude-opus-5-5', input: tokens, output: 0, cacheRead: 0, cacheWrite: 0,
+});
+/** What the live rule kept, as the preview lists it: newest first. */
+const kept = (alerts: UsageAlert[]) => alerts.map(({ raisedAt, clearedAt, cleared, subject, jobId, used, cap }) => ({ raisedAt, clearedAt, cleared, subject, jobId, used, cap }));
+const previewed = (p: UsageAlertPreview, i = 0) => p.rules[i]!.alerts.map(({ raisedAt, clearedAt, cleared, subject, jobId, used, cap }) => ({ raisedAt, clearedAt, cleared, subject, jobId, used, cap }));
+
+describe('the "would have fired" preview (issue #3023, part 5)', () => {
+  it('matches the spike pass run at each whole minute over the same events', async () => {
+    const a = await boot();
+    const token = await a.login();
+    expect((await a.ui('/ui/api/usage-alerts/rules', { rules: [SPIKE] }, { token })).status).toBe(200);
+    const job = await a.pull({ op: 'echo' });
+    const { store } = a.user();
+    // A baseline on the 2 days before; then bursts, one under the multiple, two close enough that the cool-down holds one back.
+    store.usageEvents.add([1, 2].flatMap((d) => [event(job.id, ago(d * DAY + 100), 600), event(job.id, ago(d * DAY + 30), 400)]));
+    store.usageEvents.add([event(job.id, ago(170), 1500), event(job.id, ago(100), 2500), event(job.id, ago(95), 1000), event(job.id, ago(60), 3000), event(job.id, ago(25), 5000)]);
+    let at = NOW - 180 * 60_000;
+    const c = { store, clock: { now: () => new Date(at) } };
+    for (at += 60_000; at <= NOW; at += 60_000) alertSpikes(c);
+
+    const live = kept(store.usageAlerts.list({ state: 'all', now: ago(0) }));
+    expect(live.length).toBeGreaterThan(1);
+    const p = previewUsageAlerts(store, [SPIKE], { from: ago(180), to: ago(0) });
+    expect(p.rules[0]).toMatchObject({ rule: 'spike', previewed: true, raised: live.length });
+    expect(previewed(p)).toEqual(live);
+  });
+
+  it('matches the runaway rule run at a checkpoint after each model call', async () => {
+    const a = await boot();
+    const token = await a.login();
+    expect((await a.ui('/ui/api/usage-alerts/rules', { rules: [RUNAWAY] }, { token })).status).toBe(200);
+    const one = await a.pull({ op: 'echo' }, { repo: 'owner/a' });
+    const two = await a.pull({ op: 'echo' }, { repo: 'owner/b' });
+    const { store } = a.user();
+    const calls = [[one.id, 50], [two.id, 49], [one.id, 48], [one.id, 47], [two.id, 46], [one.id, 30], [one.id, 29], [one.id, 28], [one.id, 27], [one.id, 5]] as const;
+    for (const [jobId, minutes] of calls) {
+      store.usageEvents.add([event(jobId, ago(minutes), 10)]);
+      alertUsage({ store, clock: { now: () => new Date(ago(minutes)) } }, jobId, () => false);
+    }
+
+    const live = kept(store.usageAlerts.list({ state: 'all', now: ago(0) }));
+    expect(live.length).toBe(2);
+    const p = previewUsageAlerts(store, [RUNAWAY], { from: ago(60), to: ago(0) });
+    expect(p.rules[0]).toMatchObject({ rule: 'loop', previewed: true, raised: 2 });
+    expect(previewed(p)).toEqual(live);
+  });
+
+  it('answers at POST /ui/api/usage-alerts/preview, checks the rules, and keeps, raises and sends nothing', async () => {
+    const a = await boot();
+    const token = await a.login();
+    const job = await a.pull({ op: 'echo' });
+    const { store } = a.user();
+    store.usageEvents.add(Array.from({ length: 4 }, (_, i) => event(job.id, new Date(Date.now() - (10 + i) * 60_000).toISOString(), 10)));
+    const budget = { id: 'budget', kind: 'budget', on: true, severity: 'warning', scope: { kind: 'all' }, thresholds: [50], cooldownMinutes: 60, dailyCap: 20 };
+    const r = await a.ui('/ui/api/usage-alerts/preview', { rules: [RUNAWAY, budget], days: 1 }, { token });
+    expect(r.status).toBe(200);
+    const p = r.body as UsageAlertPreview;
+    expect(Date.parse(p.to) - Date.parse(p.from)).toBe(DAY * 60_000);
+    expect(p).toMatchObject({ truncated: false, rules: [{ rule: 'loop', previewed: true, raised: 1 }, { rule: 'budget', previewed: false, raised: 0 }] });
+    expect(p.rules[0]!.alerts[0]).toMatchObject({ jobId: job.id, used: 3, unit: 'calls' });
+    expect(store.usageAlerts.list({ state: 'all', now: new Date().toISOString() })).toEqual([]);
+    expect(await a.events('types=usage_alert.raised')).toEqual([]);
+
+    expect((await a.ui('/ui/api/usage-alerts/preview', { rules: [RUNAWAY, RUNAWAY] }, { token })).status).toBe(400);
+    expect((await a.ui('/ui/api/usage-alerts/preview', { rules: [], days: 31 }, { token })).status).toBe(400);
+  });
+});

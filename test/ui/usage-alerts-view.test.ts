@@ -7,6 +7,7 @@
 //   Scenario: Acknowledge and Snooze send the act and show the answer
 //   Scenario: the Financials view's Alerts panel says so when no alert was raised
 //   Scenario: Settings lists the rules and saves the JSON
+//   Scenario: Preview shows what the edited rules would have raised, and saves nothing (part 5)
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -31,6 +32,12 @@ function fakeDaemon() {
     if (path.startsWith('/api/usage/alerts')) return json({ alerts });
     if (path === '/api/usage-alerts/rules') return json(DEFAULT_USAGE_ALERTS);
     if (path === '/ui/api/usage-alerts/rules') return json(body);
+    if (path === '/ui/api/usage-alerts/preview') {
+      return json({ from: '2026-11-02T12:00:00.000Z', to: '2026-12-02T12:00:00.000Z', truncated: false, rules: [
+        { rule: 'budget', kind: 'budget', previewed: false, why: 'A budget rule is not previewed.', raised: 0, alerts: [] },
+        { rule: 'spike-tokens', kind: 'spike', previewed: true, raised: 2, alerts: [{ raisedAt: '2026-12-01T09:00:00.000Z', subject: 'all', threshold: 3, used: 9, cap: 3, unit: 'tokens', text: 'A spike.' }] },
+      ] });
+    }
     const m = /^\/ui\/api\/usage-alerts\/(.+)$/.exec(path);
     if (m) {
       const a = alerts.find((x) => x.id === m[1])!;
@@ -107,5 +114,16 @@ describe('Settings, Usage alerts (issue #3023 part 4)', () => {
     await act(async () => { set.call(area, '[]'); area.dispatchEvent(new Event('input', { bubbles: true })); });
     await click(button(/^Save$/));
     expect(calls.at(-1)).toMatchObject({ path: '/ui/api/usage-alerts/rules', method: 'POST', body: { rules: [] } });
+  });
+});
+
+describe('Settings, Usage alerts preview (issue #3023 part 5)', () => {
+  it('previews the edited rules, saved or not, and shows what each would have raised', async () => {
+    await render('../../ui/src/views/usage-alert-rules.tsx', 'UsageAlertRules');
+    await click(button(/^Preview$/));
+    expect(calls.at(-1)).toMatchObject({ path: '/ui/api/usage-alerts/preview', method: 'POST', body: { rules: DEFAULT_USAGE_ALERTS.rules } });
+    expect(texts('usage-alert-preview-rule')).toEqual(['budget: A budget rule is not previewed.', 'spike-tokens: would have raised 2 alerts in the last 30 days.']);
+    expect(document.querySelector('[data-slot="usage-alert-preview"]')?.textContent).toContain('2026-12-01 09:00 UTC: A spike.');
+    expect(calls.some((c) => c.path === '/ui/api/usage-alerts/rules' && c.method === 'POST')).toBe(false);
   });
 });

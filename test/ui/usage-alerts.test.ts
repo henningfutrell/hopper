@@ -6,7 +6,7 @@ import type { UsageAlert, UsageAlertRule } from '../../src/domain/usage-alerts.t
 import { DEFAULT_USAGE_ALERTS } from '../../src/domain/usage-alerts.ts';
 import { needsYouRows, type NeedsYouCounts } from '../../ui/src/model/needs-you.ts';
 import {
-  alertActions, alertLines, alertState, jobAlertsPath, openAlertLines, ruleLine, rulesBody, rulesText, RECENT_ALERTS_PATH, OPEN_ALERTS_PATH,
+  alertActions, alertLines, alertState, jobAlertsPath, openAlertLines, ruleLine, rulesBody, rulesText, previewBody, previewLines, RECENT_ALERTS_PATH, OPEN_ALERTS_PATH,
 } from '../../ui/src/model/usage-alerts.ts';
 
 const NOW = Date.parse('2026-12-02T12:00:00Z');
@@ -95,5 +95,22 @@ describe('the usage alert rules in Settings (issue #3023 part 4)', () => {
     expect(rulesBody('[]', rules)).toEqual({ ok: true, body: { rules: [] } });
     expect(rulesBody('[', rules)).toEqual({ ok: false, error: 'Rules: not JSON' });
     expect(rulesBody('{"rules":[]}', rules)).toEqual({ ok: false, error: 'Rules: a JSON list of rules' });
+  });
+});
+
+describe('the preview in words (issue #3023 part 5)', () => {
+  const p = { from: '2026-11-25T00:00:00.000Z', to: '2026-12-02T00:00:00.000Z', truncated: false, rules: [] };
+  it('sends the list as it is, saved or not, and refuses what is not a list', () => {
+    expect(previewBody('[]')).toEqual({ ok: true, body: { rules: [] } });
+    expect(previewBody('{}')).toEqual({ ok: false, error: 'Rules: a JSON list of rules' });
+  });
+
+  it('says what a rule would have raised, its newest alerts, or why it is not previewed', () => {
+    const alert = (h: number) => ({ raisedAt: `2026-12-01T0${h}:00:00.000Z`, subject: 'all', threshold: 3, used: 9, cap: 3, unit: 'tokens' as const, text: `Spike ${h}.` });
+    expect(previewLines(p, { rule: 's', kind: 'spike', previewed: true, raised: 4, alerts: [alert(4), alert(3), alert(2), alert(1)] })).toEqual({
+      head: 's: would have raised 4 alerts in the last 7 days.', alerts: ['2026-12-01 04:00 UTC: Spike 4.', '2026-12-01 03:00 UTC: Spike 3.', '2026-12-01 02:00 UTC: Spike 2.'],
+    });
+    expect(previewLines(p, { rule: 'r', kind: 'runaway', previewed: true, raised: 0, alerts: [] }).head).toBe('r: would have raised no alert in the last 7 days.');
+    expect(previewLines(p, { rule: 'b', kind: 'budget', previewed: false, why: 'Not replayed.', raised: 0, alerts: [] })).toEqual({ head: 'b: Not replayed.', alerts: [] });
   });
 });

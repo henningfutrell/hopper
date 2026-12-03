@@ -38,3 +38,21 @@ describe('hopper usage alerts (issue #3023)', () => {
     expect(() => usageCall(['alerts', 'rules', 'set'])).toThrow(/usage: hopper usage alerts/);
   });
 });
+
+describe('hopper usage alerts rules preview (issue #3023, part 5)', () => {
+  it('previews the rules of a JSON file, over the days it is given, and saves nothing', async () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'alerts-')), 'rules.json');
+    writeFileSync(file, '{"rules":[]}');
+    const preview = usageCall(['alerts', 'rules', 'preview', file]);
+    expect(preview).toMatchObject({ role: 'operator', path: '/ui/api/usage-alerts/preview' });
+    expect(await preview.body!(async () => undefined)).toEqual({ rules: [] });
+    expect(await usageCall(['alerts', 'rules', 'preview', file, '--days', '7']).body!(async () => undefined)).toEqual({ rules: [], days: 7 });
+  });
+
+  it('refuses a preview with no file, a bad number of days, or days on another verb', () => {
+    expect(() => usageCall(['alerts', 'rules', 'preview'])).toThrow(/usage: hopper usage alerts/);
+    expect(() => usageCall(['alerts', 'rules', 'preview', 'f.json', '--days', 'week'])).toThrow(/usage: hopper usage alerts/);
+    expect(() => usageCall(['alerts', 'rules', 'set', 'f.json', '--days', '7'])).toThrow(/usage: hopper usage alerts/);
+    expect(() => usageCall(['alerts', '--days', '7'])).toThrow(/usage: hopper usage alerts/);
+  });
+});
