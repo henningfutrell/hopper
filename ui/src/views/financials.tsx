@@ -6,7 +6,7 @@
 // (financials-parts.tsx); part 3, each budget against its spend (financials-budgets.tsx); the usage alerts (issue #3023 part 4,
 // usage-alerts.tsx); part 4, the first read leaves the range to the financials settings' default, and the rows show the columns
 // and the money the decimals those settings name; part 5, the groups by user, project, tag (with its key), provider, harness
-// and billing mode, and the billed cost apart from the equivalent; part 6, the subscription value (financials-value.tsx). Export CSV or JSON reads the same query as a file.
+// and billing mode, and the billed cost apart from the equivalent; part 6, the subscription value (financials-value.tsx); part 7, the reasoning share (financials-reasoning.tsx). Export CSV or JSON reads the same query as a file.
 // Counts only. Read only.
 import { ArrowDown, ArrowUp, Download, Landmark } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -25,6 +25,7 @@ import type { FinancialGroup, FinancialRangeKind, FinancialRow, FinancialsView, 
 import { FinancialsBudgets } from './financials-budgets';
 import { FinancialsParts } from './financials-parts';
 import { SubscriptionValuePanel } from './financials-value';
+import { ReasoningSharePanel } from './financials-reasoning';
 import { FinancialsAlerts } from './usage-alerts';
 
 const DAY = 86_400_000;
@@ -209,6 +210,7 @@ export function Financials() {
       </Panel>
       {view && <FinancialsBudgets budgets={view.budgets ?? []} />}
       {view && <SubscriptionValuePanel view={view} />}
+      {view && <ReasoningSharePanel view={view} />}
       <FinancialsAlerts />
       {view && view.total.tokens > 0 && <FinancialsParts view={view} />}
     </div>

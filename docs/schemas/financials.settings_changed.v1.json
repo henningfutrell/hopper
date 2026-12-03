@@ -108,6 +108,28 @@
             "heavyValue"
           ],
           "additionalProperties": false
+        },
+        "reasoningShift": {
+          "type": "object",
+          "properties": {
+            "riseFactor": {
+              "type": "number"
+            },
+            "minShare": {
+              "type": "number"
+            },
+            "minTokens": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "riseFactor",
+            "minShare",
+            "minTokens"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -225,6 +247,28 @@
           "required": [
             "idleValue",
             "heavyValue"
+          ],
+          "additionalProperties": false
+        },
+        "reasoningShift": {
+          "type": "object",
+          "properties": {
+            "riseFactor": {
+              "type": "number"
+            },
+            "minShare": {
+              "type": "number"
+            },
+            "minTokens": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "riseFactor",
+            "minShare",
+            "minTokens"
           ],
           "additionalProperties": false
         }
