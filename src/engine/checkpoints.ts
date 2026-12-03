@@ -12,7 +12,7 @@
 import type { JobCheckpoint } from '../domain/checkpoints.ts';
 import { withTurnUse, type SessionTokenUse } from '../domain/token-usage.ts';
 import { withPricedParts } from '../domain/priced-parts.ts';
-import { PROVIDER, requestedModelOf, retentionCut, usageEvent, usageEventSettingsOf, type Harness } from '../domain/usage-events.ts';
+import { PROVIDER, requestedModelOf, retentionCut, usageEvent, usageEventSettingsOf, type Harness, type UsageSource } from '../domain/usage-events.ts';
 import { usageGuardOf } from '../domain/routing-policy.ts';
 import { CHECKPOINT_COMMITS } from '../domain/checkpoints.ts';
 import { PROXY_PUSH_EVENTS, PUSHES_READ, pushedBranchOf } from '../domain/kept-work.ts';
@@ -92,9 +92,12 @@ export function keepTokenUse(c: Pick<EngineContext, 'store' | 'clock'>, job: Job
   const jobCut = own === undefined ? cut : retentionCut({ ...settings, retentionDays: own }, now);
   // A print turn whose calls the usage receiver (part 5, codex) or the model proxy (issue #3108, opencode) kept as they
   // happened adds no event: the same calls, read twice.
-  const live = turn === undefined ? [] : [...((settings.receiver as readonly string[]).includes(turn) ? ['otel'] : []), ...((settings.proxy as readonly string[]).includes(turn) ? ['proxy'] : [])];
+  const live: UsageSource[] = turn === undefined ? [] : [...((settings.receiver as readonly string[]).includes(turn) ? ['otel' as const] : []), ...((settings.proxy as readonly string[]).includes(turn) ? ['proxy' as const] : [])];
   const received = turn !== undefined && live.length > 0 && use.first !== undefined
     && c.store.usageEvents.list({ jobId: job.id, harness: turn, since: use.first }).some((e) => live.includes(e.source) && e.session === session);
+  // Their answer still knows the prompt the hopper sent (issue #3023 part 34): its hash goes on the first call kept of the turn.
+  const prompt = received ? use.calls?.find((call) => call.promptHash)?.promptHash : undefined;
+  if (prompt) c.store.usageEvents.markPrompt(job.id, session, use.first!, live, prompt);
   if (!settings.off.includes(harness) && !received) c.store.usageEvents.add((use.calls ?? []).flatMap((call) => usageEvent(call, at, book) ?? []).filter((e) => (e.at ?? e.readAt) >= jobCut), own);
   c.store.usageEvents.prune(cut, now.toISOString());
 }

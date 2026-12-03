@@ -74,6 +74,8 @@ export const DEFAULT_USAGE_ALERTS: UsageAlertSettings = {
     { id: 'reconcile-cost', kind: 'reconcile', on: true, severity: 'info', scope: { kind: 'all' }, share: 10, minimum: 1, days: 7, direction: 'above', cooldownMinutes: 60, dailyCap: 20 },
     { id: 'spike-job-tokens', kind: 'spike', per: 'job', on: true, severity: 'info', scope: { kind: 'all' }, metric: 'tokens', windowMinutes: 5, baselineDays: 14, multiple: 5, minimum: 1_000_000, cooldownMinutes: 60, dailyCap: 20 },
     { id: 'prompt-repeat', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'repeat', windowMinutes: 60, limit: 5, minimum: 10_000, cooldownMinutes: 60, dailyCap: 20 },
+    // Part 34: cache-write churn, 3,000,000 tokens written to the cache in 30 minutes.
+    { id: 'runaway-cache-writes', kind: 'runaway', on: true, severity: 'info', scope: { kind: 'all' }, metric: 'cacheWrites', limit: 3_000_000, windowMinutes: 30, action: 'notify', cooldownMinutes: 60, dailyCap: 20 },
     // Part 24: the content checks, off: an admin turns one on, and only then does a job export the text of its prompts.
     { id: 'content-secret', kind: 'content', on: false, severity: 'warning', scope: { kind: 'all' }, check: 'secret', cooldownMinutes: 60, dailyCap: 20 },
     { id: 'content-override', kind: 'content', on: false, severity: 'warning', scope: { kind: 'all' }, check: 'override', cooldownMinutes: 60, dailyCap: 20 },

@@ -5,6 +5,7 @@
 // holds text gets into a call.
 import { describe, expect, it } from 'vitest';
 import { otlpUsageCalls } from '../../src/domain/otel-usage.ts';
+import { toolHashOf } from '../../src/domain/token-usage.ts';
 
 const s = (key: string, v: string) => ({ key, value: { stringValue: v } });
 const n = (key: string, v: number) => ({ key, value: { intValue: v } });
@@ -78,6 +79,21 @@ describe('otlpUsageCalls: codex', () => {
       { harness: 'codex', session: 'thread-1', call: { id: 'thread-1@2026-12-03T03:30:23.273Z:r0', model: 'gpt-5.5', at: '2026-12-03T03:30:23.273Z', input: 8, output: 10, cacheRead: 4, cacheWrite: 0, reasoning: 3, status: 'ok' } },
     ]);
     expect(JSON.stringify(got)).not.toContain('example.com');
+  });
+
+  // Issue #3023 part 34: the tool hash of a codex call, from each tool_result after it: the tool's name and its arguments,
+  // as the print answer and the session log hash them. Only the hash is kept, never the arguments or the output.
+  it('gives a call its tool hash from the tool results after it: each its name and its arguments, never its output', () => {
+    const result = (id: string, args: string, at: string) => codexRecord('codex.tool_result', [s('tool_name', 'exec_command'), s('call_id', id), s('arguments', args), s('output', 'secret output'), s('success', 'true')], at);
+    const got = otlpUsageCalls(codexBody([
+      completed('2026-12-03T03:30:23.255Z', '10'),
+      result('call_1', '{"cmd":"npm test"}', '2026-12-03T03:30:23.261Z'),
+      result('call_2', '{"cmd":"ls"}', '2026-12-03T03:30:23.262Z'),
+      completed('2026-12-03T03:30:23.273Z', '12'),
+    ]));
+    expect(got.map((c) => c.call.toolHash)).toEqual([toolHashOf(['exec_command\n{"cmd":"npm test"}', 'exec_command\n{"cmd":"ls"}']), undefined]);
+    expect(JSON.stringify(got)).not.toContain('secret output');
+    expect(JSON.stringify(got)).not.toContain('npm test');
   });
 
   it('two calls in the same millisecond keep two ids, the same in a batch sent again', () => {

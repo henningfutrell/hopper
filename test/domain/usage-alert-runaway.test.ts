@@ -11,7 +11,7 @@ import type { UsageEvent } from '../../src/domain/usage-events.ts';
 const rule: RunawayAlertRule = {
   id: 'runaway-calls', kind: 'runaway', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'calls', limit: 3, windowMinutes: 10, action: 'notify', cooldownMinutes: 60, dailyCap: 20,
 };
-const use = (o: Partial<WindowUse> = {}): WindowUse => ({ calls: 0, tokens: 0, costUsd: 0, retries: 0, repeats: 0, noPush: 0, from: '2026-12-02T09:50:00.000Z', to: '2026-12-02T10:00:00.000Z', ...o });
+const use = (o: Partial<WindowUse> = {}): WindowUse => ({ calls: 0, tokens: 0, costUsd: 0, retries: 0, repeats: 0, noPush: 0, cacheWrites: 0, from: '2026-12-02T09:50:00.000Z', to: '2026-12-02T10:00:00.000Z', ...o });
 const job = { id: 'j1', repo: 'owner/a' };
 
 const event = (id: string, at: string, o: Partial<UsageEvent> = {}): UsageEvent => ({
@@ -21,7 +21,7 @@ const event = (id: string, at: string, o: Partial<UsageEvent> = {}): UsageEvent 
 
 describe('the default usage alert rules (issue #3023, part 2)', () => {
   it('add two runaway rules that only notify: model calls and cost in 10 minutes', () => {
-    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'runaway-repeats', 'runaway-no-push', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served', 'prompt-bloat', 'prompt-growth', 'prompt-reasoning', 'prompt-size', 'prompt-new', 'prompt-tier', 'reconcile-cost', 'spike-job-tokens', 'prompt-repeat', 'content-secret', 'content-override', 'content-url']);
+    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'runaway-repeats', 'runaway-no-push', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served', 'prompt-bloat', 'prompt-growth', 'prompt-reasoning', 'prompt-size', 'prompt-new', 'prompt-tier', 'reconcile-cost', 'spike-job-tokens', 'prompt-repeat', 'runaway-cache-writes', 'content-secret', 'content-override', 'content-url']);
     expect(DEFAULT_USAGE_ALERTS.rules.slice(1, 5)).toEqual([
       { id: 'runaway-calls', kind: 'runaway', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'calls', limit: 200, windowMinutes: 10, action: 'notify', cooldownMinutes: 60, dailyCap: 20 },
       { id: 'runaway-cost', kind: 'runaway', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'costUsd', limit: 25, windowMinutes: 10, action: 'notify', cooldownMinutes: 60, dailyCap: 20 },
@@ -30,6 +30,14 @@ describe('the default usage alert rules (issue #3023, part 2)', () => {
       // Part 21: 150 model calls in 60 minutes with no push.
       { id: 'runaway-no-push', kind: 'runaway', on: true, severity: 'info', scope: { kind: 'all' }, metric: 'noPush', limit: 150, windowMinutes: 60, action: 'notify', cooldownMinutes: 60, dailyCap: 20 },
     ]);
+  });
+
+  // Part 34: cache-write churn, the tokens written to the cache in the window (the `cache_churn` waste signal's, in a short window).
+  it('add a cache-write churn rule that only notifies, before the content rules', () => {
+    expect(DEFAULT_USAGE_ALERTS.rules.find((r) => r.id === 'runaway-cache-writes')).toEqual(
+      { id: 'runaway-cache-writes', kind: 'runaway', on: true, severity: 'info', scope: { kind: 'all' }, metric: 'cacheWrites', limit: 3_000_000, windowMinutes: 30, action: 'notify', cooldownMinutes: 60, dailyCap: 20 });
+    expect(usageAlertRulesProblem({ rules: [{ ...rule, metric: 'cacheWrites', limit: 2.5 }] })).toMatch(/limit/);
+    expect(usageAlertRulesProblem({ rules: [{ ...rule, metric: 'cacheWrites', limit: 5_000_000 }] })).toBeUndefined();
   });
 
   it('refuses a runaway rule with no limit, or a part of a call or retry as its limit', () => {
@@ -51,8 +59,20 @@ describe('a job\'s window of use', () => {
       event('e2', '2026-12-02T09:55:00.000Z', { costUsd: 1.5, retries: 2 }),
       event('e3', '2026-12-02T10:00:00.000Z', { costUsd: 0.5 }),
     ];
-    expect(windowUseOf(events, 10)).toEqual({ calls: 2, tokens: 260, costUsd: 2, retries: 2, repeats: 0, noPush: 2, from: '2026-12-02T09:50:00.000Z', to: '2026-12-02T10:00:00.000Z' });
+    expect(windowUseOf(events, 10)).toEqual({ calls: 2, tokens: 260, costUsd: 2, retries: 2, repeats: 0, noPush: 2, cacheWrites: 0, from: '2026-12-02T09:50:00.000Z', to: '2026-12-02T10:00:00.000Z' });
     expect(windowUseOf([], 10)).toBeUndefined();
+  });
+
+  it('sums the tokens written to the cache in the window as its cache writes (part 34)', () => {
+    const events = [
+      event('e1', '2026-12-02T09:40:00.000Z', { cacheWrite: 9000 }),
+      event('e2', '2026-12-02T09:55:00.000Z', { cacheWrite: 400 }),
+      event('e3', '2026-12-02T10:00:00.000Z', { cacheWrite: 600 }),
+    ];
+    expect(windowUseOf(events, 10)?.cacheWrites).toBe(1000);
+    const crossed = runawayCrossings({ ...rule, metric: 'cacheWrites', limit: 1000 }, { job, use: windowUseOf(events, 10) });
+    expect(crossed.crossings).toMatchObject([{ metric: 'cacheWrites', used: 1000, unit: 'tokens', text: 'The job wrote 1,000 tokens to the cache in 10 minutes, at the limit of 1,000 or over it.' }]);
+    expect(runawayCrossings({ ...rule, metric: 'cacheWrites', limit: 1001 }, { job, use: windowUseOf(events, 10) }).crossings).toEqual([]);
   });
 
   it('counts the most calls of the window with one tool hash as its repeats (part 20)', () => {

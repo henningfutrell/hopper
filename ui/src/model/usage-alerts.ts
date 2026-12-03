@@ -68,6 +68,7 @@ const METRIC: Record<string, (n: number) => string> = {
   retries: (n) => `${n.toLocaleString('en-US')} retries`,
   repeats: (n) => `${n.toLocaleString('en-US')} times the same tool call`,
   noPush: (n) => `${n.toLocaleString('en-US')} model calls with no push`,
+  cacheWrites: (n) => `${n.toLocaleString('en-US')} tokens written to the cache`,
 };
 const amount = (metric: string, n: number): string => (METRIC[metric] ?? ((x: number) => `${x} ${metric}`))(n);
 

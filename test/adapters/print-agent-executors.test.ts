@@ -11,7 +11,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { ExecutionContext } from '../../src/domain/ports.ts';
 import type { Job, MachineSnapshot } from '../../src/domain/types.ts';
 import type { TaskCount } from '../../src/domain/task-count.ts';
-import type { SessionTokenUse } from '../../src/domain/token-usage.ts';
+import { promptHashOf, type SessionTokenUse } from '../../src/domain/token-usage.ts';
 import type { Harness } from '../../src/domain/usage-events.ts';
 import { createPrintAgentExecutor, type PrintAgent } from '../../src/executors/index.ts';
 import { STATUS_NOTE_NUDGE } from '../../src/executors/herdr/index.ts';
@@ -213,6 +213,9 @@ describe.each(AGENTS)('the $agent executor', ({ agent, args, first, resumed, ses
     const sum = (k: 'input' | 'output' | 'cacheRead' | 'cacheWrite') => (use.calls ?? []).reduce((n, c) => n + c[k], 0);
     for (const m of use.models) expect(m).toMatchObject({ input: sum('input'), output: sum('output'), cacheRead: sum('cacheRead'), cacheWrite: sum('cacheWrite') });
     expect(use.models.map((m) => m.model)).toEqual(['claude-sonnet-4-5']);
+    // Issue #3023 part 34: the turn's first call has the hash of the text the hopper sent, never the text.
+    expect(use.calls?.[0]?.promptHash).toBe(promptHashOf(sentBy(calls().at(-1)!).text));
+    expect(JSON.stringify(use)).not.toContain('Write a greeting');
   });
 
   // Issue #794: the last task count the turn wrote is the job's progress.

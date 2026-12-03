@@ -224,6 +224,12 @@ export interface UsageEventRepository {
    * their job's routing policy keeps them that many days at most (issue #3020 part 8), so `prune` removes each one after it.
    */
   add(events: readonly UsageEvent[], retentionDays?: number): number;
+  /**
+   * Gives `promptHash` to the first event of the job's session at or after `since` from one of `sources` that has no prompt
+   * hash (issue #3023 part 34: a print turn the receiver or the model proxy kept, whose answer knows the prompt the hopper
+   * sent). True when one was marked.
+   */
+  markPrompt(jobId: string, session: string, since: string, sources: readonly UsageSource[], promptHash: string): boolean;
   /** The jobs that have an event; with `since`, an event at or after it. */
   jobIds(since?: string): string[];
   /** The tokens and the estimated cost of the events in each window (after `from`, up to and with `to`), of these jobs or all. */
