@@ -222,5 +222,7 @@ export interface FinancialsView {
   rows: FinancialRow[]; tiers: FinancialRow[]; unitCost: { all?: UnitCost; rows: UnitCost[] }; oversized: OversizedJob[]; cacheShifts: CacheShift[];
   /** Each cap of the token budget that is on, against what it counts now (part 3). */
   budgets: BudgetUse[];
+  /** The routing savings (issue #3020 part 7): each routed job's cost against its frontier model's, shadow runs against what ran, the per-turn choices. */
+  routing: import('./routing-savings.ts').RoutingSavings;
   jobs?: (TokenTotals & { jobId: string; title?: string; repo?: string; tokens: number })[];
 }

@@ -74,6 +74,33 @@ describe('GET /api/usage/financials (issue #3022)', () => {
     expect(lines.slice(1).map((l) => l.split(',')[0])).toEqual(['octo/barn', 'octo/shed']);
   });
 
+  it('shows the routing savings: a routed job at its frontier model\'s price, its shadow run and the turns (issue #3020 part 7)', async () => {
+    const a = await boot();
+    const routed = await a.pull({}, { repo: 'octo/shed', number: 1, title: 'Paint the shed' });
+    const plain = await a.pull({}, { repo: 'octo/barn', number: 2, title: 'Fix the barn' });
+    const store = a.user().store;
+    store.jobs.respecify(routed.id, {
+      ...store.jobs.get(routed.id)!.spec,
+      routingPolicy: {
+        model: 'claude-sonnet-5-5', models: { efficient: 'claude-sonnet-5-5', frontier: 'claude-opus-5-5' }, budget: { jobTokens: 0, jobCostUsd: 0 }, why: [], fired: [{ layer: 'org', rule: 'cheap-first', kind: 'preference' }], versions: { org: 1, user: 0 },
+        shadow: { strategy: 'fixed', model: 'claude-opus-5-5', same: false, why: 'fixed' },
+      },
+    });
+    const at = new Date(Date.now() - 1000).toISOString();
+    store.tokenLedger.put(routed.id, 's1', { models: [use('claude-sonnet-5-5', 10_000, 2000)], last: at }, { readAt: at });
+    store.tokenLedger.put(plain.id, 's2', { models: [use('claude-opus-5-5', 10_000, 2000)], last: at }, { readAt: at });
+    store.events.append({ type: 'job.turn_routed', jobId: routed.id, data: { turn: 1, side: 'efficient', model: 'claude-sonnet-5-5', signal: 'routine', confidence: 0.2, errorTurns: 0, why: 'routine', signals: { toolErrors: 0, compacted: false, testsPassed: false, image: false } } });
+
+    const r = (await a.api<FinancialsView>('GET', '/api/usage/financials?range=week')).body.routing;
+    expect(r.jobs).toBe(1);
+    expect(r.rows.map((j) => [j.jobId, j.frontier, j.models])).toEqual([[routed.id, 'claude-opus-5-5', ['claude-sonnet-5-5']]]);
+    expect(r.actualUsd).toBeGreaterThan(0);
+    expect(r.frontierUsd).toBeGreaterThan(r.actualUsd);
+    expect(r.savingUsd).toBeCloseTo(r.frontierUsd - r.actualUsd, 12);
+    expect(r.shadow).toEqual([{ strategy: 'fixed', runs: 1, same: 0, differ: 1, refused: 0, actualUsd: r.actualUsd, wouldUsd: r.frontierUsd, unpriced: 0 }]);
+    expect(r.turns).toEqual({ efficient: 1, frontier: 0, signals: { routine: 1 } });
+  });
+
   it('refuses a custom range with no dates, dates on another range, and an end before its start', async () => {
     const a = await boot();
     expect((await a.api('GET', '/api/usage/financials?range=custom')).status).toBe(400);

@@ -1,0 +1,1 @@
+- The Financials page now shows what routing saved: for each job whose model was chosen for it, what it cost next to what the same work would have cost on the strongest model, and how the trial strategies compare with what ran.

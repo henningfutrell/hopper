@@ -50,15 +50,17 @@ export function createUsageEventRepository(c: StoreContext): UsageEventRepositor
       if (events.length === 0) return 0;
       return c.tx(() => {
         // One read of the ids kept, then only the new events written: a long session's checkpoint writes only its new calls.
-        const kept = new Set<string>();
+        // A call the receiver kept first (part 4) takes its tool calls from the session log, which counts them; nothing else.
+        const kept = new Map<string, string>();
         for (const [job = '', session = ''] of [...new Set(events.map((e) => `${e.jobId}\n${e.session}`))].map((k) => k.split('\n'))) {
-          for (const r of c.db.all('SELECT id FROM usage_events WHERE job_id = ? AND session = ?', job, session)) kept.add(`${job}\n${session}\n${String(r.id)}`);
+          for (const r of c.db.all('SELECT id, source FROM usage_events WHERE job_id = ? AND session = ?', job, session)) kept.set(`${job}\n${session}\n${String(r.id)}`, String(r.source));
         }
         let added = 0;
         for (const e of events) {
-          const key = `${e.jobId}\n${e.session}\n${e.id}`;
-          if (kept.has(key)) continue;
-          kept.add(key);
+          const key = `${e.jobId}\n${e.session}\n${e.id}`, was = kept.get(key);
+          if (was === 'otel' && e.source === 'log' && e.toolCalls) c.db.run('UPDATE usage_events SET tool_calls = ? WHERE job_id = ? AND session = ? AND id = ?', e.toolCalls, e.jobId, e.session, e.id);
+          if (was !== undefined) continue;
+          kept.set(key, e.source);
           c.db.run(`INSERT INTO usage_events (${USAGE_EVENT_COLUMNS.join(', ')}) VALUES (${USAGE_EVENT_COLUMNS.map(() => '?').join(', ')}) ON CONFLICT DO NOTHING`, ...values(e));
           added++;
         }

@@ -18,7 +18,7 @@ const strict = z.strictObject;
 // A point from before (issue #679 removed `question-answer`) stays valid in the events that name it.
 const decisionPoint = z.enum(EVENT_DECISION_POINTS);
 const decisionPointSettings = z.strictObject({ mode: z.enum(MINOR_DECISION_MODES), threshold: z.number().min(0).max(1) });
-const gateActor = z.enum(['user', 'pre-sort']);
+const gateActor = z.enum(['user', 'pre-sort', 'watcher']);
 const queueGate = strict({ mode: z.enum(QUEUE_GATE_MODES), autoAcceptPerHour: z.number().int().min(1).nullable() });
 /** Who asked the GitHub proxy (issue #563): the request, the job's machine, whether the job is the hopper's own user's. */
 const skillAsked = { requestId: z.string(), machine: z.string().optional(), template: z.string().optional(), asset: z.string().optional() };
@@ -111,7 +111,7 @@ const reviewKind = z.enum(REVIEW_KINDS);
 const yoloMode = strict({ on: z.boolean(), repos: z.record(z.string(), z.boolean()), changeKinds: changeKinds.optional(), push: z.array(z.string()).optional() });
 // `holdHighPriority` (additive, issue #679): absent on a change made before it, which held high-priority jobs.
 const autoAnswerSettings = strict({ enabled: z.boolean(), threshold: z.enum(CONFIDENCES), holdHighPriority: z.boolean().optional() });
-const usageEventSettings = strict({ off: z.array(z.string()), retentionDays: z.number().int().min(1) }); const autoParkSettings = strict({ minutes: z.number().min(0), highPriorityMinutes: z.number().min(0) }); const tokenBudgetSettings = strict({ jobTokens: z.number().min(0), jobCostUsd: z.number().min(0), dayTokens: z.number().min(0).optional(), dayCostUsd: z.number().min(0).optional(), repoDayTokens: z.number().min(0).optional(), repoDayCostUsd: z.number().min(0).optional(), monthTokens: z.number().min(0).optional(), monthCostUsd: z.number().min(0).optional(), repoMonthTokens: z.number().min(0).optional(), repoMonthCostUsd: z.number().min(0).optional() });
+const usageEventSettings = strict({ off: z.array(z.string()), retentionDays: z.number().int().min(1), receiver: z.array(z.string()).optional() }); const autoParkSettings = strict({ minutes: z.number().min(0), highPriorityMinutes: z.number().min(0) }); const tokenBudgetSettings = strict({ jobTokens: z.number().min(0), jobCostUsd: z.number().min(0), dayTokens: z.number().min(0).optional(), dayCostUsd: z.number().min(0).optional(), repoDayTokens: z.number().min(0).optional(), repoDayCostUsd: z.number().min(0).optional(), monthTokens: z.number().min(0).optional(), monthCostUsd: z.number().min(0).optional(), repoMonthTokens: z.number().min(0).optional(), repoMonthCostUsd: z.number().min(0).optional() });
 // `forkParent`: on a change made before issue #2335, which removed the setting (a fork's parent always parks).
 const phaseShiftSettings = strict({ defaultMode: z.enum(SHIFT_MODES), forkParent: z.enum(['wait', 'park']).optional(), levels: z.array(z.string()) });
 

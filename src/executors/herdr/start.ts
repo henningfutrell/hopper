@@ -26,7 +26,7 @@ import { jobScratchOf, worktreesOf } from '../../domain/job-layout.ts';
 import { awaitOnScreen, shows } from './pane-wait.ts';
 import { seedClaudeConfig, settleStartup } from './startup.ts';
 import { shellQuote } from '../ssh.ts'; import { traceJobStep } from '../../telemetry/job-steps.ts';
-import { ENV_SCOPE_VARIABLE, withEnvKeep } from '../../sandbox/env-scope.ts'; import { EGRESS_ROUTE_VARIABLE } from '../../sandbox/egress-script.ts';
+import { ENV_SCOPE_VARIABLE, withEnvKeep } from '../../sandbox/env-scope.ts'; import { EGRESS_ROUTE_VARIABLE } from '../../sandbox/egress-script.ts'; import { OTEL_LOGS_URL_VARIABLE } from '../../domain/otel-usage.ts'; import { withUsageReceiver } from './usage-receiver.ts';
 
 export const WORKSPACE_LABEL = 'hopper';
 const START_TIMEOUT_MS = 60000;
@@ -401,8 +401,9 @@ async function startAgent(d: StartDeps, s: PaneState, args: string[]): Promise<A
  * the hopper chose, or (`resume`) resumes that session (issue #501); once it is up, the id is the job's
  * `agentSession`. A parked job's worktree is still there: the worktree command finds it and enters it. `restore`: the
  * command that rebuilds the job's work from its checkpoint in a new worktree (issue #921), run before Claude resumes.
+ * `receiver`: the usage receiver's URL (issue #3019 part 4), which Claude exports its OpenTelemetry log events to.
  */
-export async function startClaude(d: StartDeps, ctx: ExecutionContext, s: PaneState, p: ClaudeJobPayload, resume?: string, restore?: string): Promise<ExecutionOutcome | StartTimedOut | null> {
+export async function startClaude(d: StartDeps, ctx: ExecutionContext, s: PaneState, p: ClaudeJobPayload, resume?: string, restore?: string, receiver?: string): Promise<ExecutionOutcome | StartTimedOut | null> {
   const unmade = await makeScratch(d, ctx, s, p.makeWorkTree === true);
   if (unmade || ctx.signal.aborted) return unmade;
   const unscoped = await enterScope(d, ctx, s);
@@ -429,7 +430,7 @@ export async function startClaude(d: StartDeps, ctx: ExecutionContext, s: PaneSt
   if (d.unattended) await seedClaudeConfig(d, ctx, s);
   if (ctx.signal.aborted) return null;
   const session = resume ?? (d.newSession ?? randomUUID)();
-  const args = [...d.claudeArgs, ...(p.model ? ['--model', p.model] : []), ...(resume ? ['--resume', resume] : ['--session-id', session])];
+  const args = [...(receiver ? withUsageReceiver(d.claudeArgs, receiver) : d.claudeArgs), ...(p.model ? ['--model', p.model] : []), ...(resume ? ['--resume', resume] : ['--session-id', session])];
   const until = d.clock.now().getTime() + START_TIMEOUT_MS;
   let started = await startAgent(d, s, args);
   // A pane spawned a moment ago is not at its shell prompt yet; herdr refuses `agent start` until it is.
@@ -481,11 +482,11 @@ export interface StartHooks {
  */
 export async function startInPane(d: StartDeps, ctx: ExecutionContext, p: ClaudeJobPayload, h: StartHooks): Promise<PaneState | ExecutionOutcome | Interrupt> {
   for (let attempt = 1; ; attempt++) {
-    const s = await openPane(d, ctx, p.cwd, await h.env());
+    const env = await h.env(), s = await openPane(d, ctx, p.cwd, env);
     const refused = h.opened(s);
     if (refused) return refused;
     if (ctx.signal.aborted) return { interrupt: abortReason(ctx.signal) };
-    const failed = await startClaude(d, ctx, s, p, h.resume, h.restore);
+    const failed = await startClaude(d, ctx, s, p, h.resume, h.restore, env[OTEL_LOGS_URL_VARIABLE]);
     if (!failed) return ctx.signal.aborted ? { interrupt: abortReason(ctx.signal) } : s;
     await h.close(s);
     if (!('startTimedOut' in failed)) return failed;

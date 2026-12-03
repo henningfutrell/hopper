@@ -54,7 +54,7 @@ describe('the usage alert rules (issue #3023)', () => {
     const a = await boot(createFakeHerdrClient({ session: 'jh-test', turns: [] }));
     const token = await a.login();
     const view = (await a.api('GET', '/api/usage-alerts/rules')).body as UsageAlertSettings;
-    expect(view.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served']);
+    expect(view.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served', 'prompt-bloat', 'prompt-growth']);
     const to = { rules: [{ ...view.rules[0]!, thresholds: [90] }] };
     const r = await a.ui<UsageAlertSettings>('/ui/api/usage-alerts/rules', to, { token });
     expect(r.status).toBe(200);
@@ -130,11 +130,11 @@ describe('the budget alerts (issue #3023)', () => {
 });
 
 describe('the runaway job alerts (issue #3023, part 2)', () => {
-  async function looping(action: 'notify' | 'park'): Promise<{ a: TestApp; jobId: string }> {
+  async function looping(action: 'notify' | 'park', extra: object = {}): Promise<{ a: TestApp; jobId: string }> {
     const herdr = createFakeHerdrClient({ session: 'jh-test', turns: [WORKING, WORKING], repositories: [`${homedir()}/shed`], checkpoint: capture(loop(4)) });
     const a = await boot(herdr);
     const token = await a.login();
-    expect((await a.ui('/ui/api/usage-alerts/rules', { rules: [{ ...RUNAWAY, action }] }, { token })).status).toBe(200);
+    expect((await a.ui('/ui/api/usage-alerts/rules', { rules: [{ ...RUNAWAY, action, ...extra }] }, { token })).status).toBe(200);
     const job = await a.pull({}, item);
     await a.waitForStatus(job.id, 'running');
     await waitFor(() => herdr.prompts.length > 0, { what: 'the prompt sent' });
@@ -158,5 +158,16 @@ describe('the runaway job alerts (issue #3023, part 2)', () => {
     const parked = await a.waitForStatus(jobId, 'parked', 5000);
     expect(parked.budgetPaused?.why).toBe('The job made 4 model calls in 10 minutes, at the limit of 3 or over it. Its rule parks it.');
     expect(await a.events('types=usage_alert.raised')).toHaveLength(1);
+  });
+
+  it('mark an alert raised in its rule\'s quiet hours quiet (part 8): kept and listed, not sent to the outbound channels', async () => {
+    const hour = (h: number) => `${String(((h % 24) + 24) % 24).padStart(2, '0')}:00`;
+    const now = new Date().getUTCHours();
+    const { a, jobId } = await looping('notify', { quietHours: { from: hour(now - 1), to: hour(now + 2), timeZone: 'UTC' } });
+    await a.user().engine.checkpoints.take(jobId);
+    const raised = await a.events('types=usage_alert.raised');
+    expect(raised).toHaveLength(1);
+    expect(raised[0]!.data).toMatchObject({ rule: 'loop', quiet: true });
+    expect((await alerts(a))[0]).toMatchObject({ jobId, quiet: true });
   });
 });

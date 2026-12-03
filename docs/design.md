@@ -9688,7 +9688,54 @@ Hold and Reject (each job's own reject, confirmed). Settings → Waiting room (`
 admin's) edits the whole setting: the disposition, the wait and hot label names, the dependency holds, the overrides, the
 order and the priority levels (typed `high 75, normal 25, low 0`).
 
-The gardener that tends the room continuously is issue #3026, built on this one.
+The watcher that tends the room continuously is issue #3026, built on this one: "The waiting room watcher" below.
+
+## The waiting room watcher (issue #3026, 2026-12-02)
+
+Before: the waiting room (issue #3025) held, tagged and blocked jobs by fixed rules, and a person ordered, linked and released
+the rest by hand. Nothing walked the room to order it, see overlap, or promote ready jobs as lanes free.
+
+**The watcher gardens the room in short runs.** A run reads the room and the running jobs, sends **watcher acts**, and
+ends: it never holds a lane, and no agent session sits and waits. The deterministic dependency holds stay with #3025's
+dependency pass; a dependency the watcher links is one more of them, read the same way.
+
+**Acts** (`POST /ui/api/waiting-room/watcher/runs { trigger, event?, acts }`, operator; engine `recordWatcherRun`,
+`src/engine/room-watcher.ts`; pure: `judgeAct`, `src/domain/room-watcher.ts`). Each act `{ kind, reason, jobId?, jobIds?,
+dependency? }` is judged in the order sent, in one transaction, against the room as it is then:
+
+- An act on a job not in the room, or of a source the watcher does not garden (`sources`, empty: every one; level `off`),
+  is **skipped**, with why. So is a link the job holds already, or one to the job's own issue.
+- A **promotion** is applied only for a job that nothing but the default disposition holds (`roomHoldOf` kind `default`).
+  A job tagged to wait, flagged, blocked, held by a person or by the watcher, or under the queue gate's review is skipped
+  at every level: **the wait tag always wins.**
+- Else the **watcher level** that applies to the job decides (the user's, then the organisation's, repository's and
+  source's override; a reorder the least of its jobs'): `advisory` suggests each act; `auto-promote` applies promotions
+  and the flags and holds, which only keep work back; `auto-reorder` applies every act; in **quiet hours** (`HH:MM` to
+  `HH:MM`, UTC) a promotion is suggested.
+
+What an applied act does: `promote` accepts the job (`job.accepted { by: watcher }`) and records `job.room_released { by:
+waiting room watcher, reason }`; `reorder` sets the room order as a person's does (`waiting_room.ordered { by: waiting room
+watcher }`) and keeps the order it replaced; `link` adds `{ …, by: watcher }` to the job's `dependsOn`, a **dependency hold**;
+`flag` and `hold` set `roomFlag { actId, kind, reason }`, and the room holds the job `flagged` or `held`, after a wait tag. A
+person's Release ends a flag or a hold.
+
+**The watcher trail.** Each act is a row of `watcher_acts` (tenant migration 115) with its trigger, level, outcome and why,
+and a `waiting_room.watcher_acted` event (on its job). A person **confirms** an act (`POST
+/ui/api/waiting-room/watcher/acts/:id/confirm`, `hopper waiting confirm`): a suggestion is applied now as a person's act,
+whatever the level, but still never a promotion of a job that something else holds; or **undoes** it (`…/undo`, `hopper
+waiting undo`): a promotion is undone only before its job starts (it goes back into the room), a reorder puts back the
+order it replaced, a link is taken off, a flag or a hold lifted, and a suggestion is dropped. Each answer is kept on the act
+(`settled { how, by, at }`) and recorded as `waiting_room.watcher_act_settled`. A skipped act has no answer (409).
+`GET /api/waiting-room/watcher` (`jobId`, `limit`), `hopper waiting trail [<job id>]`, reads the trail, newest first.
+
+**Settings** (`settings` row `roomWatcher`, absent → `level: advisory`, `sweepMinutes: 5`, no overrides, every source):
+`POST /ui/api/waiting-room/watcher/settings` (admin), `waiting_room.watcher_changed`. Also `harness` and `model`, what its
+runs use (absent: the routing's choice), and `quietHours`.
+
+**Left for later parts.** The runs themselves: the hopper starts one on an event (a new item in the room, a merged pull
+request, a finished job, a freed lane, a tag change, a dependency that ended) and on the sweep, as a short hopper job through
+the harness, with the room, the running jobs and their areas in its prompt, and records the acts its result names; and the
+UI: the trail on each row of the room and as a room log, Confirm and Undo, and the setting in Settings → Waiting room.
 
 ## Config in the database: no config files (issue #198, 2026-10-05)
 
@@ -22045,7 +22092,7 @@ what each harness already writes, never from a gateway that calls models for it.
 
 - **The usage event** (`src/domain/usage-events.ts`, pure). One model call: its stable `id` (the harness's request id where
   it gives one), the job, the agent session, the turn, the time, the harness (`claude-code`, `codex`, `cursor-agent`,
-  `opencode`, `omp`), the adapter's source (`log`, `print`), the provider, the model the job asked for (`requestedModel`:
+  `opencode`, `omp`), the adapter's source (`log`, `print`, `otel` for the usage receiver), the provider, the model the job asked for (`requestedModel`:
   model routing's choice, else its payload's) and the model that served it, the input, output, cache-read, cache-write
   (one-hour part too) and reasoning tokens, the duration, the status, the retries, the tool calls, the machine, the
   **last account**, and the estimated cost at list price, unrounded. Counts and identifiers only: `ident` keeps a value only
@@ -22092,12 +22139,41 @@ what each harness already writes, never from a gateway that calls models for it.
 - **The job page's Model calls panel** (part 3, `ui/src/views/job-usage-events.tsx`), beside the Tokens panel: how the job is
   metered (an unmetered job says its use is not known, not zero), the model asked for next to the models that ran (a warning
   when they differ), and one row per call, newest first: time, harness, model, tokens, estimated cost, duration, tool calls.
-- **Left for the next parts.** The local OpenTelemetry receiver (Claude Code's `claude_code.api_request`, codex's
-  `codex.api_request` and `codex.sse_event`), pointed at by each job's own environment and scoped by a job token, with its
-  knobs (port and bind address, sampling, redaction level; a receiver secret in the vault); the cursor-agent adapter (its
-  print answer has no use); codex's and opencode's served model, which only the receiver or their session logs say; adapters
-  as a plugin role; a `user` filter across users for an instance admin; prompt text export, off unless an admin turns it on,
-  and never stored; the optional pass-through proxy, off by default.
+- **The usage receiver** (part 4, `src/http/job-otel.ts`, `src/domain/otel-usage.ts`, `src/engine/usage-receiver.ts`). The
+  session log is read at a checkpoint, every 10 minutes: a runaway job shows late. The receiver takes each model call as it
+  happens, from the harness's own OpenTelemetry export, still with no call to a model and no change to how the harness signs in.
+  - **On per harness, off by default.** `receiver` in the usage event settings: the harnesses whose jobs export to it. Part 4
+    reads Claude Code only, and only for `herdr-claude` jobs: print mode keeps its answer, whose events have other ids, so no
+    call counts twice. Off, the hopper behaves as before: the job gets no URL and the route keeps nothing (403).
+  - **How a job exports.** With it on, a job's start gives it `HOPPER_OTEL_LOGS_URL` (the hopper's URL and
+    `/job/otel/v1/logs`). herdr-claude starts Claude with `--settings` (`src/executors/herdr/usage-receiver.ts`), joined to the
+    yolo settings: telemetry on, logs as OTLP over HTTP with JSON to that URL every 5 seconds, metrics and traces off, and
+    `OTEL_LOG_USER_PROMPTS`, `OTEL_LOG_ASSISTANT_RESPONSES`, `OTEL_LOG_TOOL_DETAILS` and `OTEL_LOG_RAW_API_BODIES` set to `0`,
+    whatever the machine's own settings say. Settings on the command line rank over the machine's user settings, and a
+    repository's settings cannot point the export elsewhere. The header is the job's own **proxy token**: Claude's
+    `otelHeadersHelper` reads it from `HOPPER_TOKEN_FILE` as it sends, so the token is in no variable, no setting and no saga
+    data. An instance whose `args` name a settings file is left alone: its jobs are read from the log as before. The URL is the
+    hopper's own, which a job already reaches outside the egress allowlist, so the receiver needs no port, bind address or
+    secret of its own.
+  - **The route.** `POST /job/otel/v1/logs`, the job's proxy token, only while the job is at work: 401 else; 415 protobuf (the
+    settings ask for JSON); 400 a body that is not JSON. It answers `{}`, or OTLP's `partialSuccess` with the records of a harness
+    it does not read now. It changes no job, question, webhook or setting.
+  - **What it reads.** `otlpUsageCalls` takes `claude_code.api_request` (one call: `request_id`, `model`, the four token kinds and
+    the one-hour cache write, `duration_ms`, `prompt.id` as the turn, `effort`, `speed`, the time) and `claude_code.api_error`
+    (a failed call with no tokens, its `attempt` less one as its retries). Every other record, and every attribute that holds
+    text (`prompt`, `response`, `error`), is passed over; values still go through `ident`. A call with no request id is no
+    event: the session log reads it.
+  - **Once, with the log.** An event's key is its job, session and id. The receiver's id is the provider's request id, which is
+    the session log's id for the same call, and its session Claude's `session.id`, the job's agent session. So whichever reads a
+    call first keeps it, and the other is passed over; a call the receiver kept first takes its tool calls from the log, which
+    counts them. The token ledger is not touched by the receiver: the log stays its rollup, and the events still sum to it.
+  - **Metering** says `sources: ['log', 'otel']` for a herdr-claude job while the receiver is on. Usage alerts read the events,
+    so they see a call within seconds.
+- **Left for the next parts.** Codex's export (`codex.api_request`, `codex.sse_event`, from its `[otel]` config through `-c`,
+  which needs its headers from a helper too), which also gives the model codex served; opencode's served model; the
+  cursor-agent adapter (its print answer has no use); adapters as a plugin role; a `user` filter across users for an instance
+  admin; prompt text export, off unless an admin turns it on, only for the alert checks and never stored; the optional
+  pass-through proxy, off by default.
 
 ## Value metrics (issue #3021 part 4, 2026-12-03)
 
@@ -22251,6 +22327,37 @@ price wins on its day; unpriced tokens; billed only for billing modes that bill 
 sums to the `day` total; `repricedBy`; duplicates refused), `test/integration/usage-pricing.test.ts` (the real daemon:
 both figures, the billing mode group, reprice refused then allowed and recorded), `test/cli/usage-pricing.test.ts`,
 `test/ui/job-tokens-view.test.ts` (list-price equivalent, billed, billing modes).
+
+## Prices per call: reasoning, speed and region (issue #3021 part 5, 2026-12-03)
+
+The price book priced a ledger row at one price per token kind. Fast mode, a batch and reasoning tokens cost other
+amounts, and a ledger row does not know them. The usage events (#3019) keep each call, so part 5 prices each call.
+
+- **A price's new fields** (`ModelPrice`, all optional): `reasoning` (US dollars per million reasoning tokens; absent:
+  the output price), and the multipliers `fast`, `flex`, `batch` and `region` (absent: 1; each above 0, at most 100).
+  The hopper ships `batch: 0.5` on every Claude model and `fast: 2` on the models that offer fast mode (Fable 5.2,
+  Mythos 5.2, Opus 5.5, Opus 5, Opus 4.8). It also ships Fable 5.2, Mythos 5.2 and Haiku 5.5.
+- **A call's cost** (`callCostUsd`, `src/domain/usage-events.ts`, pure), at the price valid on the day of the call:
+  input, output, cache read and cache write as before, with the reasoning part of the output at `reasoning`; times
+  `region`; times the multiplier the call's `speed` (`fast`) or service tier (`flex`, `batch`) names, where the price
+  has one. A call with no such multiplier is priced at the standard price.
+- **Reasoning is a part of the output** on an event, as Claude and codex report it. opencode reports reasoning apart
+  from its output, so its adapter now adds it to the output. Events and ledger rows kept before stay as they are.
+- **Speed.** A Claude call's `speed` comes from its session log (`usage.speed`). The service tier comes from the
+  harness where it reports it (`serviceTier`, routing policy part 6, #3061); until that lands, no call names `batch`.
+- **Where.** A new event is priced with the user's price book at its time (`bookOfStore`). `GET /api/usage/events`
+  and `GET /api/jobs/:id/usage` price each event again at the read (`pricedEvent`), so a price changed since it was
+  kept counts. Usage alerts read the cost kept with the event.
+- **The ledger is unchanged.** Its rows have no speed or reasoning, so its totals, groups and the job page's two cost
+  figures stay at the standard price. Every `by` still sums to the same total.
+- No migration: the new fields are optional in the `usagePricing` settings record, and `cost_usd` was already kept.
+
+Left for later parts: the ledger's cost from its events, where a job has them; how long attribution detail is kept; a
+routing policy rule that sets a project or tags; `hopper usage reconcile`.
+
+Verification: `test/domain/call-cost.test.ts` (shipped multipliers; reasoning at its price and at the output price;
+region, speed and tier; an event priced by the user's book at its time and again at a read; a Claude call's speed from
+its log; the schema of the new fields), `test/executors/print-usage.test.ts` (opencode's reasoning in its output).
 
 ## Model routing (issue #2848, 2026-10-26)
 
@@ -22559,6 +22666,26 @@ events issue) is on: there the hopper holds the request, as Switchyard's host do
   by name and never reads it. codex, opencode and omp report none yet.
 - **Not in this part.** The rogue-prompt guardrail waits for the rogue-prompt rules of the usage alerts (issue #3023). The
   retention of usage detail as a guardrail is a later part.
+
+### Routing savings (part 7 of the issue)
+
+- **What it shows.** `GET /api/usage/financials` answers `routing` (`RoutingSavings`, `src/domain/routing-savings.ts`), and
+  the Financials view shows it as the panel **Routing savings**. A **routed job** is a job of the range's ledger rows that
+  model routing (issue #2848) or the routing policy chose the model of (`spec.modelRoute` or `spec.routingPolicy`). For
+  each one: the models it ran on, its actual cost, and the **counterfactual cost** — the same tokens at its frontier model's
+  price, priced by the user's price book. The saving is the difference; below 0 it is a job that ran on a model that costs
+  more than the frontier model. The totals (`actualUsd`, `frontierUsd`, `savingUsd`, `savingShare`) sum only the jobs whose
+  frontier model has a price; `unpriced` counts the others. The rows: the largest saving first, at most 20
+  (`ROUTING_SAVINGS.rows`).
+- **A job's frontier model.** The decision now keeps the two models its choice was made between (`decision.models`,
+  `{ efficient, frontier }`). A job from before it uses its `stage` strategy's models, else model routing's current strong
+  model. An agent default (`''`) is no frontier model: the job is not counted.
+- **Shadow runs against what ran.** Per strategy: the sampled runs, how many chose the model that ran, another model, or one
+  the guardrails refused; for the runs that chose another model, what ran cost and what the shadow's model would have cost
+  for the same tokens (`wouldUsd`).
+- **Per-turn choices.** The range's `job.turn_routed` events of the range's jobs, counted by side and by signal. A ledger
+  row is per session, not per turn, so a turn has no cost of its own here.
+- The query's `repo` and `model` filters hold for it too. Read only; counts and metadata only.
 
 ## Stack resources (issue #947, 2026-10-12)
 
@@ -38080,7 +38207,7 @@ live reads no windows as usage unknown; analytics reads another plan as no limit
 an explicit instance wins, a taken name), `test/cli/usage-limits.test.ts`, `test/store/migration-usage-meter.test.ts`,
 `test/ui/usage-meter.test.ts`.
 
-## Usage alerts (issue #3023, parts 1 to 6, 2026-12-02)
+## Usage alerts (issue #3023, parts 1 to 8, 2026-12-02)
 
 **Problem.** The hopper has caps (the token budget, the day budgets, the account day budget) and waste signals, but it
 tells nobody before a cap fires: the budget pause or hold is the first sign. Issue #3023 asks for an alert engine: budget,
@@ -38232,15 +38359,53 @@ drift rule reads the events only while one is on or one of its alerts is open fo
 it reads the routing policy and the price book as they are now, not as they were on the days before. The reconciliation
 of the cost with the Analytics API (#2966) is left for a later part.
 
+**Part 7: the rogue prompt rule, metadata checks** (2026-12-02, `src/domain/usage-alert-prompt.ts`). A rule of `kind`
+`prompt` has `check` (`bloat` or `growth`), `windowMinutes` (1 to 1440), `limit` and `minimum` (whole tokens, 0 or more).
+At each checkpoint, after the drift rules, it reads the job's model calls in the window that ends at the job's last call,
+as the drift rule reads them (one shared pass, `alertWindows`, `src/engine/usage-alerts.ts`), and only their token
+counts: the usage events hold no text of a prompt, so the rule reads none.
+- `bloat` (prompt bloat): the window's **fresh input** — input and cache writes, what the model read that was not cached
+  — is `limit` times its output or more (a ratio of more than 1; a window with no output counts one output token), and
+  `minimum` tokens at least. Cache reads do not count: an agent rereads its whole context from the cache at each call, so
+  a ratio with them is always high. `used` is the ratio, to one decimal, `unit` `ratio`.
+- `growth` (a context that grows with no compaction): the **context** of each call — input, cache reads and cache
+  writes — was larger than the call before at each of the job's last `limit` calls in a row (a whole number, 2 to 500;
+  calls by time, then id), and the last call's context is `minimum` tokens at least. A compaction makes the context
+  smaller, and the run starts again. `used` is the run's calls, `unit` `calls`.
+
+One alert per check and job: subject `job:<id>`, base and key `rule|check|job:<id>`; `threshold` and `cap` the limit,
+with `check` on the alert and its event. It clears `under` when the window no longer holds the check. Defaults:
+`prompt-bloat` (20 times, 1,000,000 tokens at least) and `prompt-growth` (30 calls in a row, to 300,000 tokens at least),
+each over 60 minutes, `info`, notify only. A stored record keeps its own list: an admin adds them. A rogue prompt rule is
+not previewed yet: the replay reads only each call's tokens and cost. The other metadata checks (a prompt far above the
+scope's usual size, the same prompt hash repeated, a new model or harness for a scope, a model above the work class's
+tier, reasoning tokens where the model used none before) need a baseline or fields the usage events do not hold yet; the
+content checks are opt-in and off by default. Both are left for later parts.
+
+**Part 8: quiet hours and the outbound channels** (2026-12-02, `src/domain/usage-alert-quiet.ts`). Every rule may have
+`quietHours`, `{ from, to, timeZone }`: two times `HH:MM` that differ and an IANA time zone, read by Node's own `Intl` (no
+library: it is a minute-of-day test in a time zone). The window holds a time at `from` or after and before `to`; a `to`
+before `from` passes midnight. An alert the rule raises in its quiet hours (`planAlerts`, at the time of the raise) is
+kept, listed (Needs you, the Financials view, the job, `GET /api/usage/alerts`) and evented as any other, marked
+`quiet: true` on the alert and on `usage_alert.raised`. Webhooks get every alert, quiet ones too, with the mark: a
+subscriber decides. The **outbound channels** — the Grok Bot routine notifier, the one notifier the hopper ships — now
+send `usage_alert.raised`, but not a quiet one; a `usage_alert.cleared` is not sent, so alerts are silent when nothing is
+new. The post carries the event's fields (the rule, `alertKind` for the alert's kind, severity, subject, repository,
+numbers and words) and the job, through the notifier's deliveries and the outbound guard, as its other posts. A quiet
+alert is not sent later when the quiet hours end: the person sees it in Needs you. Settings shows a rule's quiet hours
+in its line.
+
 **Left for later parts** (issue #3023): the account day budget's and the per-user and per-project monthly budgets' alerts;
 the spike rule's tokens per minute on one job; the runaway job rule's `hold` action, and its repeated-call and
 no-push metrics (the same tool call N times, many turns with no push); a live check of the OTel receiver's events within
-a minute, once usage events come by OTel; rogue prompt
-checks (metadata first; the content checks opt-in, off by default); the reconciliation of the cost with the Analytics API
-(the last check of model and price drift); the outbound channels, quiet
-hours; the preview of a budget rule and of a drift rule; rules in the policy layers of #3020.
+a minute, once usage events come by OTel; the other rogue prompt
+checks (the metadata checks that need a baseline or new event fields; the content checks opt-in, off by default); the reconciliation of the cost with the Analytics API
+(the last check of model and price drift); a quiet alert sent when its quiet hours end (part 8 sends none); the preview of a budget rule, a drift rule and a rogue prompt rule; rules in the policy layers of #3020.
 
-**Verification:** `test/domain/usage-alert-drift.test.ts` (part 6: the defaults, the rule checks, a served model and its alias, the window of calls, the crossings of each check, one alert per model, the agent's own default, scope, raise once and clear when the model leaves the window), `test/integration/usage-alert-drift.test.ts` (part 6: with the default rules, a job that ran a model the policy does not allow, a model with no price and models other than the one asked for raises one alert per rule and model, once, and runs on; nothing with every model allowed and priced), `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alert-preview.test.ts` (part 5: a spike and a runaway rule replayed, raise once, clear, cool-down, daily cap, scope, the newest 100; the preview matches the spike pass run at each whole minute and the runaway rule run after each model call on the same events; the route checks the rules and keeps, raises and sends nothing), the preview's words and its button in `test/ui/usage-alerts.test.ts` and `test/ui/usage-alerts-view.test.ts`, `test/cli/usage-alerts.test.ts` (`rules preview`), `test/ui/usage-alerts.test.ts` and `test/ui/usage-alerts-view.test.ts` (part 4: the Alerts row, an alert's state and acts, the panel's reads, Acknowledge and Snooze, the rules' lines and their save), `test/domain/usage-alerts.test.ts` (defaults, rule checks, crossings by subject and scope, the plan:
+**Verification:** `test/domain/usage-alert-quiet.test.ts` (part 8: the window, past midnight, in a time zone, the rule
+checks, a raise in quiet hours marked quiet), `test/plugins/grokbot-usage-alerts.test.ts` (part 8: a raised alert posted,
+a quiet one and a cleared one not), `test/integration/usage-alerts.test.ts` (part 8: a runaway alert raised in its
+rule's quiet hours is kept, listed and evented with `quiet`), `test/domain/usage-alert-prompt.test.ts` (part 7: the defaults, the rule checks, the bloat ratio and its minimum, no output, the growth run, a compaction, the order of calls, scope, raise once and clear, no text field), `test/integration/usage-alert-prompt.test.ts` (part 7: a job with bloated prompts and a growing context raises one alert per rule, once, with no prompt text in the alert or its event, and runs on; nothing with lean prompts), `test/domain/usage-alert-drift.test.ts` (part 6: the defaults, the rule checks, a served model and its alias, the window of calls, the crossings of each check, one alert per model, the agent's own default, scope, raise once and clear when the model leaves the window), `test/integration/usage-alert-drift.test.ts` (part 6: with the default rules, a job that ran a model the policy does not allow, a model with no price and models other than the one asked for raises one alert per rule and model, once, and runs on; nothing with every model allowed and priced), `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alert-preview.test.ts` (part 5: a spike and a runaway rule replayed, raise once, clear, cool-down, daily cap, scope, the newest 100; the preview matches the spike pass run at each whole minute and the runaway rule run after each model call on the same events; the route checks the rules and keeps, raises and sends nothing), the preview's words and its button in `test/ui/usage-alerts.test.ts` and `test/ui/usage-alerts-view.test.ts`, `test/cli/usage-alerts.test.ts` (`rules preview`), `test/ui/usage-alerts.test.ts` and `test/ui/usage-alerts-view.test.ts` (part 4: the Alerts row, an alert's state and acts, the panel's reads, Acknowledge and Snooze, the rules' lines and their save), `test/domain/usage-alerts.test.ts` (defaults, rule checks, crossings by subject and scope, the plan:
 superseded, under, off, cool-down, daily cap), `test/domain/usage-alert-runaway.test.ts` (part 2: the defaults, the
 rule checks, the window of use, the crossings by metric and scope, raise once and clear under), `test/domain/usage-alert-spike.test.ts`
 (part 3: the defaults, the rule checks, the windows, the median, the crossings, the minimum, raise once and clear

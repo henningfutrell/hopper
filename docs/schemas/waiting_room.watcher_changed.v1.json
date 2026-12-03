@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "by": {
+      "type": "string"
+    },
+    "level": {
+      "type": "string",
+      "enum": [
+        "off",
+        "advisory",
+        "auto-promote",
+        "auto-reorder"
+      ]
+    },
+    "sweepMinutes": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "overrides": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "sources": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "quietHours": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "by",
+    "level",
+    "sweepMinutes",
+    "overrides",
+    "sources",
+    "quietHours"
+  ],
+  "additionalProperties": false
+}

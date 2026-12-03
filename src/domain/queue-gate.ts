@@ -15,7 +15,8 @@ export interface QueueGate {
 export const DEFAULT_QUEUE_GATE: QueueGate = { mode: 'auto-accept', autoAcceptPerHour: null };
 
 /** Who let a job through the gate, or turned it away: the user, or the pre-sort. */
-export type GateActor = 'user' | 'pre-sort';
+/** Who let a job through the gate: the user, the pre-sort, or the waiting room watcher's promotion (issue #3026). */
+export type GateActor = 'user' | 'pre-sort' | 'watcher';
 
 /** A job the pre-sort would reject, and why. */
 export interface PreSortReject {

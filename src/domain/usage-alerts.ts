@@ -7,14 +7,18 @@
 // again; a rule raises at most its daily cap in a UTC day. Part 2, the runaway job rule (`usage-alert-runaway.ts`): one
 // job's use in a short window, with the action notify or park. Part 3, the spike rule (`usage-alert-spike.ts`): a scope's use
 // in a window against the median of the same window on the days before. Part 6, the drift rule (`usage-alert-drift.ts`): a
-// model the routing policy does not allow, a model with no price, a served model that differs. Counts, numbers and model
-// names only, never the text of a prompt. Pure.
+// model the routing policy does not allow, a model with no price, a served model that differs. Part 7, the rogue prompt rule
+// (`usage-alert-prompt.ts`): prompt bloat and a context that grows with no compaction, from token counts only. Part 8, quiet
+// hours (`usage-alert-quiet.ts`): an alert a rule raises in them is marked `quiet`, and the outbound channels do not send it. Counts,
+// numbers and model names only, never the text of a prompt. Pure.
 import type { DaySpend, TokenBudgetSettings, TokenSpend } from './token-budget.ts';
 import { runawayRuleProblem, type RunawayAlertRule, type RunawayMetric, type UsageAlertAction } from './usage-alert-runaway.ts';
 import { spikeRuleProblem, type SpikeAlertRule } from './usage-alert-spike.ts';
 import { driftRuleProblem, type DriftAlertRule, type DriftCheck } from './usage-alert-drift.ts';
+import { promptRuleProblem, type PromptAlertRule, type PromptCheck } from './usage-alert-prompt.ts';
+import { inQuietHours, quietHoursProblem, type QuietHours } from './usage-alert-quiet.ts';
 
-export const USAGE_ALERT_KINDS = ['budget', 'runaway', 'spike', 'drift'] as const;
+export const USAGE_ALERT_KINDS = ['budget', 'runaway', 'spike', 'drift', 'prompt'] as const;
 export type UsageAlertKind = (typeof USAGE_ALERT_KINDS)[number];
 export const USAGE_ALERT_SEVERITIES = ['info', 'warning', 'critical'] as const;
 export type UsageAlertSeverity = (typeof USAGE_ALERT_SEVERITIES)[number];
@@ -32,13 +36,15 @@ export interface UsageAlertRuleBase {
   cooldownMinutes: number;
   /** The most alerts the rule raises in one UTC day. */
   dailyCap: number;
+  /** When an alert of the rule is kept and listed, but not sent to the outbound channels. Absent: never. */
+  quietHours?: QuietHours;
 }
 
 /** A budget alert rule. `thresholds`: the shares of a budget, in percent (1 to 100), it notifies at. */
 export interface BudgetAlertRule extends UsageAlertRuleBase { kind: 'budget'; thresholds: number[] }
 
-/** One usage alert rule: a budget rule, a runaway job rule, a spike rule or a drift rule. */
-export type UsageAlertRule = BudgetAlertRule | RunawayAlertRule | SpikeAlertRule | DriftAlertRule;
+/** One usage alert rule: a budget rule, a runaway job rule, a spike rule, a drift rule or a rogue prompt rule. */
+export type UsageAlertRule = BudgetAlertRule | RunawayAlertRule | SpikeAlertRule | DriftAlertRule | PromptAlertRule;
 
 export interface UsageAlertSettings { rules: UsageAlertRule[] }
 
@@ -52,6 +58,8 @@ export const DEFAULT_USAGE_ALERTS: UsageAlertSettings = {
     { id: 'drift-policy', kind: 'drift', on: true, severity: 'warning', scope: { kind: 'all' }, check: 'policy', windowMinutes: 60, cooldownMinutes: 60, dailyCap: 20 },
     { id: 'drift-unpriced', kind: 'drift', on: true, severity: 'info', scope: { kind: 'all' }, check: 'unpriced', windowMinutes: 60, cooldownMinutes: 60, dailyCap: 20 },
     { id: 'drift-served', kind: 'drift', on: true, severity: 'info', scope: { kind: 'all' }, check: 'served', windowMinutes: 60, cooldownMinutes: 60, dailyCap: 20 },
+    { id: 'prompt-bloat', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'bloat', windowMinutes: 60, limit: 20, minimum: 1_000_000, cooldownMinutes: 60, dailyCap: 20 },
+    { id: 'prompt-growth', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'growth', windowMinutes: 60, limit: 30, minimum: 300_000, cooldownMinutes: 60, dailyCap: 20 },
   ],
 };
 
@@ -68,9 +76,11 @@ export function usageAlertRulesProblem(s: UsageAlertSettings): string | undefine
     if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(r.id)) return `rule id ${JSON.stringify(r.id)}: lower-case letters, digits and -, at most 40`;
     if (seen.has(r.id)) return `rule ${r.id} is named twice`;
     seen.add(r.id);
+    if (r.quietHours) { const p = quietHoursProblem(r.quietHours); if (p) return `rule ${r.id}: ${p}`; }
     if (r.kind === 'runaway') { const p = runawayRuleProblem(r); if (p) return p; continue; }
     if (r.kind === 'spike') { const p = spikeRuleProblem(r); if (p) return p; continue; }
     if (r.kind === 'drift') { const p = driftRuleProblem(r); if (p) return p; continue; }
+    if (r.kind === 'prompt') { const p = promptRuleProblem(r); if (p) return p; continue; }
     if (r.thresholds.length === 0 || r.thresholds.some((t) => !Number.isInteger(t) || t < 1 || t > 100)) return `rule ${r.id}: each threshold is a whole percent from 1 to 100, and there is one at least`;
   }
   return undefined;
@@ -93,8 +103,8 @@ export interface UsageAlertFacts {
   /** A spike rule's: over how many days before, and their median. */
   baselineDays?: number;
   baseline?: number;
-  /** A drift rule's: what it checks, and the model that drifted. */
-  check?: DriftCheck;
+  /** A drift rule's: what it checks, and the model that drifted; a rogue prompt rule's: what it checks. */
+  check?: DriftCheck | PromptCheck;
   model?: string;
   /** `job:<id>`, `day` (every job's, a budget rule's), `all` (every job's, a spike rule's), or `repo:<owner/name>`. */
   subject: string;
@@ -102,7 +112,7 @@ export interface UsageAlertFacts {
   repo?: string;
   /** The UTC day of a day budget; empty for a job's. */
   period: string;
-  /** A budget rule's share in percent; a runaway rule's limit; a spike rule's multiple; a drift rule's 1 (one call). */
+  /** A budget rule's share in percent; a runaway rule's limit; a spike rule's multiple; a drift rule's 1 (one call); a rogue prompt rule's limit. */
   threshold: number;
   used: number;
   cap: number;
@@ -112,9 +122,12 @@ export interface UsageAlertFacts {
   /** The base, period and threshold: one open alert per key. */
   key: string;
   text: string;
+  /** Raised in its rule's quiet hours: the outbound channels do not send it. */
+  quiet?: true;
 }
 
-export type UsageAlertUnit = 'tokens' | 'USD' | 'calls' | 'retries';
+/** `ratio`: a rogue prompt rule's fresh input to output. */
+export type UsageAlertUnit = 'tokens' | 'USD' | 'calls' | 'retries' | 'ratio';
 
 /** A raised usage alert, as kept. `cleared`: why it cleared. */
 export interface UsageAlert extends UsageAlertFacts {
@@ -196,6 +209,7 @@ export function planAlerts(rule: UsageAlertRule, e: RuleEvaluation, open: readon
   const openKeys = new Set(mine.map((a) => a.key));
   const cool = Date.parse(gate.now) - rule.cooldownMinutes * 60_000;
   let left = rule.dailyCap - gate.raisedToday;
+  const quiet = rule.quietHours !== undefined && inQuietHours(rule.quietHours, gate.now);
   const raise = e.crossings.filter((c) => {
     if (openKeys.has(c.key)) return false;
     const last = gate.lastClearedAt(c.key);
@@ -203,7 +217,7 @@ export function planAlerts(rule: UsageAlertRule, e: RuleEvaluation, open: readon
     if (left <= 0) return false;
     left -= 1;
     return true;
-  });
+  }).map((c) => (quiet ? { ...c, quiet: true as const } : c));
   return { raise, clear };
 }
 

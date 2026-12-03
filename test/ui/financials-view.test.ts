@@ -38,6 +38,12 @@ const VIEW: FinancialsView = {
     { cap: 'repoMonthCostUsd', window: 'month', key: 'o/a', repo: 'o/a', period: '2026-12', unit: 'USD', limit: 2, used: 3, share: 1.5, reached: true, forecast: { method: 'run_rate', used: 3, elapsedDays: 2, days: 31, forecastUsed: 46.5 } },
     { cap: 'jobTokens', window: 'job', key: 'j1', title: 'first job', repo: 'o/a', unit: 'tokens', limit: 1_000_000, used: 400_000, share: 0.4, reached: false },
   ],
+  routing: {
+    jobs: 2, actualUsd: 1, frontierUsd: 4, savingUsd: 3, savingShare: 0.75, unpriced: 1,
+    rows: [{ jobId: 'j7', title: 'routed fix', repo: 'o/a', frontier: 'claude-opus-5-5', models: ['claude-sonnet-5-5'], actualUsd: 1, frontierUsd: 4, savingUsd: 3 }],
+    shadow: [{ strategy: 'escalation', runs: 4, same: 3, differ: 1, refused: 0, actualUsd: 0.5, wouldUsd: 2, unpriced: 0 }],
+    turns: { efficient: 5, frontier: 1, signals: { routine: 5, 'repeated-tool-errors': 1 } },
+  },
 };
 const DRILL: FinancialsView = { ...VIEW, jobs: [{ jobId: 'j1', title: 'first job', repo: 'o/a', ...totals(2), tokens: 4000 }, { jobId: 'j2', ...totals(1), tokens: 2000 }] };
 const TOKENS = { by: 'day', total: totals(4), groups: [{ key: '2026-12-02', jobs: 1, ...totals(4), parts: [{ key: 'o/a', jobs: 1, ...totals(3) }, { key: 'o/b', jobs: 1, ...totals(1) }] }], top: [], waste: [], perMerged: { pullRequests: 0 } };
@@ -180,6 +186,18 @@ describe('the Financials view', () => {
     expect(document.querySelector<HTMLAnchorElement>('[data-slot="financials-oversized"] a')!.getAttribute('href')).toBe('#job/j9');
     expect(texts('financials-cache-shift')).toEqual(['o/b: The cache answered 10% of the input, against 60% in the period before.']);
     expect(texts('financials-chart-stack')).toEqual(['o/a', 'o/b']);
+  });
+
+  it('shows the routing savings: the frontier cost against the actual one, the shadow runs and the turns (issue #3020 part 7)', async () => {
+    await render(VIEW_MODULE, 'Financials');
+    expect(texts('financials-routing-total')[0]).toContain('$1.00 spent · $4.00 on the frontier model · saves $3.00 (75%)');
+    expect(texts('financials-routing-total')[0]).toContain('1 job with no known frontier price, left out');
+    expect(texts('financials-routing-job')[0]).toContain('routed fix');
+    expect(texts('financials-routing-job')[0]).toContain('on claude-opus-5-5: $4.00, saves $3.00');
+    expect(document.querySelector<HTMLAnchorElement>('[data-slot="financials-routing-job"] a')!.getAttribute('href')).toBe('#job/j7');
+    expect(texts('financials-routing-shadow')[0]).toContain('escalation: 4 sampled · 3 same model · 1 another model');
+    expect(texts('financials-routing-shadow')[0]).toContain('$0.50 ran, $2.00 on its choice');
+    expect(texts('financials-routing-turns')[0]).toContain('5 on the efficient model, 1 on the frontier model');
   });
 
   it('a group, a range or custom dates read again', async () => {

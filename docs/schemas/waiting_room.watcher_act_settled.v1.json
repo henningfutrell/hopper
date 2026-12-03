@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "actId": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "promote",
+        "reorder",
+        "link",
+        "flag",
+        "hold",
+        "skip"
+      ]
+    },
+    "how": {
+      "type": "string",
+      "enum": [
+        "confirmed",
+        "undone"
+      ]
+    },
+    "by": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "actId",
+    "kind",
+    "how",
+    "by"
+  ],
+  "additionalProperties": false
+}

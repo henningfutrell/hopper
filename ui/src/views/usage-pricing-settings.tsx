@@ -87,7 +87,7 @@ function PricingForm({ view, onSaved }: { view: UsagePricingView; onSaved: (v: U
         ) : <Empty>no account in the ledger yet</Empty>}
       </section>
       <label className="block space-y-1">
-        <span className="font-medium">Your prices (JSON: model, provider, validFrom, and US dollars per million tokens of input, output, cacheRead, cacheWrite5m, cacheWrite1h)</span>
+        <span className="font-medium">Your prices (JSON: model, provider, validFrom, and US dollars per million tokens of input, output, cacheRead, cacheWrite5m, cacheWrite1h; optional: reasoning, and the multipliers fast, flex, batch and region)</span>
         <Textarea aria-label="Your prices" className="min-h-40 font-mono text-xs" disabled={busy} value={draft.prices} onChange={(e) => setDraft({ ...draft, prices: e.target.value })} />
       </label>
       {needs && (
@@ -101,7 +101,7 @@ function PricingForm({ view, onSaved }: { view: UsagePricingView; onSaved: (v: U
       <details className="text-xs">
         <summary className="cursor-pointer text-muted-foreground">Shipped prices ({view.shipped.length})</summary>
         <ul className="num mt-1 space-y-0.5 font-mono">
-          {view.shipped.map((p) => <li key={`${p.model} ${p.validFrom}`}>{p.model}: in ${p.input} · out ${p.output} · cache read ${p.cacheRead} · cache write ${p.cacheWrite5m} (5 min), ${p.cacheWrite1h} (1 h)</li>)}
+          {view.shipped.map((p) => <li key={`${p.model} ${p.validFrom}`}>{p.model}: in ${p.input} · out ${p.output} · cache read ${p.cacheRead} · cache write ${p.cacheWrite5m} (5 min), ${p.cacheWrite1h} (1 h){p.reasoning !== undefined ? ` · reasoning $${p.reasoning}` : ''}{p.fast ? ` · fast ${p.fast}×` : ''}{p.batch ? ` · batch ${p.batch}×` : ''}</li>)}
         </ul>
       </details>
     </div>

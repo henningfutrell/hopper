@@ -1,0 +1,1 @@
+- An admin can now turn on live usage records for Claude jobs in Settings. Then the hopper records each model call while the job runs, not only every ten minutes.

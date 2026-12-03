@@ -797,7 +797,7 @@ Version 1 (`docs/schemas/job.accepted.v1.json`). A job passed the queue gate and
 
 | field | type | required |
 |---|---|---|
-| `by` | `user` \| `pre-sort` | yes |
+| `by` | `user` \| `pre-sort` \| `watcher` | yes |
 
 ```json
 {
@@ -811,7 +811,7 @@ Version 1 (`docs/schemas/job.rejected.v1.json`). A waiting job was turned away a
 
 | field | type | required |
 |---|---|---|
-| `by` | `user` \| `pre-sort` | yes |
+| `by` | `user` \| `pre-sort` \| `watcher` | yes |
 | `reason` | string | yes |
 
 ```json
@@ -4208,7 +4208,7 @@ Version 1 (`docs/schemas/token_budget.settings_changed.v1.json`). An admin chang
 
 ## `usage_events.settings_changed`
 
-Version 1 (`docs/schemas/usage_events.settings_changed.v1.json`). An admin changed the usage event settings (issue #3019 part 3): `off`, the harnesses whose usage events are not kept (the token ledger still counts their jobs), and `retentionDays`, how many days a usage event is kept. `from` and `to`, each whole.
+Version 1 (`docs/schemas/usage_events.settings_changed.v1.json`). An admin changed the usage event settings (issue #3019 part 3): `off`, the harnesses whose usage events are not kept (the token ledger still counts their jobs), `retentionDays`, how many days a usage event is kept, and `receiver` (part 4; absent before it), the harnesses whose jobs export to the usage receiver. `from` and `to`, each whole.
 
 | field | type | required |
 |---|---|---|
@@ -4220,13 +4220,17 @@ Version 1 (`docs/schemas/usage_events.settings_changed.v1.json`). An admin chang
 {
   "from": {
     "off": [],
-    "retentionDays": 90
+    "retentionDays": 90,
+    "receiver": []
   },
   "to": {
     "off": [
       "codex"
     ],
-    "retentionDays": 30
+    "retentionDays": 30,
+    "receiver": [
+      "claude-code"
+    ]
   },
   "by": "admin"
 }
@@ -9127,13 +9131,13 @@ Version 1 (`docs/schemas/step_schedule.run_failed.v1.json`). A run of a step sch
 
 ## `usage_alert.raised`
 
-Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised an alert (issue #3023): for a budget rule (`kind` `budget`, with `budget`), a share of a budget (`threshold`, in percent) the spend reached at a checkpoint — `used` of `cap` in `unit` —, before the budget pause or hold fires; for a runaway job rule (`kind` `runaway`, with `metric`, `windowMinutes` and `action`), a job whose `windowMinutes` up to its last model call held `used` of its `metric` — tokens, `costUsd`, model `calls` or `retries` —, the rule's limit (`cap`, also `threshold`) or more; with the action `park` the job is parked as the budget pause parks it; for a spike rule (`kind` `spike`, with `metric` — tokens or `costUsd` —, `windowMinutes`, `baselineDays` and `baseline`), the jobs of its scope used `used` in the `windowMinutes` that end now, the rule's multiple (`threshold`) of `baseline` — the median of the same window on each of the `baselineDays` before — and its minimum or more (`cap`: the higher of the two); for a drift rule (`kind` `drift`, with `check`, `model` and `windowMinutes`), a job whose `windowMinutes` up to its last model call held `used` calls of `model`, a model its routing policy does not allow (`check` `policy`), with no price in the price book (`unpriced`), or other than the model the job asked for (`served`); `threshold` and `cap` are 1, one alert per model and job. `subject`: `job:<id>` (the event is on the job's timeline), `day`, `all` (a spike rule's, every job) or `repo:<owner/name>`; `period`: the UTC day of a day budget. Raised once per cause: not again while it is open, nor within the rule's cool-down after it cleared, nor past the rule's daily cap. Webhooks and the outbound channels can take it.
+Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised an alert (issue #3023): for a budget rule (`kind` `budget`, with `budget`), a share of a budget (`threshold`, in percent) the spend reached at a checkpoint — `used` of `cap` in `unit` —, before the budget pause or hold fires; for a runaway job rule (`kind` `runaway`, with `metric`, `windowMinutes` and `action`), a job whose `windowMinutes` up to its last model call held `used` of its `metric` — tokens, `costUsd`, model `calls` or `retries` —, the rule's limit (`cap`, also `threshold`) or more; with the action `park` the job is parked as the budget pause parks it; for a spike rule (`kind` `spike`, with `metric` — tokens or `costUsd` —, `windowMinutes`, `baselineDays` and `baseline`), the jobs of its scope used `used` in the `windowMinutes` that end now, the rule's multiple (`threshold`) of `baseline` — the median of the same window on each of the `baselineDays` before — and its minimum or more (`cap`: the higher of the two); for a drift rule (`kind` `drift`, with `check`, `model` and `windowMinutes`), a job whose `windowMinutes` up to its last model call held `used` calls of `model`, a model its routing policy does not allow (`check` `policy`), with no price in the price book (`unpriced`), or other than the model the job asked for (`served`); `threshold` and `cap` are 1, one alert per model and job; for a rogue prompt rule (`kind` `prompt`, with `check` and `windowMinutes`), from token counts only, a job whose `windowMinutes` up to its last model call read `used` times as many fresh input tokens (input and cache writes) as it wrote output tokens, the rule's limit (`cap`, also `threshold`) or more, in `unit` `ratio` (`check` `bloat`, prompt bloat), or whose context grew at each of its last `used` model calls with no compaction, in `unit` `calls` (`growth`); one alert per check and job, never the text of a prompt. `subject`: `job:<id>` (the event is on the job's timeline), `day`, `all` (a spike rule's, every job) or `repo:<owner/name>`; `period`: the UTC day of a day budget. Raised once per cause: not again while it is open, nor within the rule's cool-down after it cleared, nor past the rule's daily cap. Webhooks and the outbound channels (the Grok Bot routine) take it; `quiet` (part 8): raised in the rule's quiet hours, so the outbound channels do not send it, and webhooks still get it.
 
 | field | type | required |
 |---|---|---|
 | `alertId` | string | yes |
 | `rule` | string | yes |
-| `kind` | `budget` \| `runaway` \| `spike` \| `drift` | yes |
+| `kind` | `budget` \| `runaway` \| `spike` \| `drift` \| `prompt` | yes |
 | `severity` | `info` \| `warning` \| `critical` | yes |
 | `budget` | `jobTokens` \| `jobCostUsd` \| `dayTokens` \| `dayCostUsd` \| `repoDayTokens` \| `repoDayCostUsd` | no |
 | `metric` | `tokens` \| `costUsd` \| `calls` \| `retries` | no |
@@ -9141,16 +9145,17 @@ Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised
 | `action` | `notify` \| `park` | no |
 | `baselineDays` | number | no |
 | `baseline` | number | no |
-| `check` | `policy` \| `unpriced` \| `served` | no |
+| `check` | `policy` \| `unpriced` \| `served` \| `bloat` \| `growth` | no |
 | `model` | string | no |
 | `subject` | string | yes |
 | `period` | string | yes |
 | `threshold` | number | yes |
 | `used` | number | yes |
 | `cap` | number | yes |
-| `unit` | `tokens` \| `USD` \| `calls` \| `retries` | yes |
+| `unit` | `tokens` \| `USD` \| `calls` \| `retries` \| `ratio` | yes |
 | `repo` | string | no |
 | `text` | string | yes |
+| `quiet` | boolean | no |
 
 ```json
 {
@@ -9172,7 +9177,7 @@ Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised
 
 ## `usage_alert.cleared`
 
-Version 1 (`docs/schemas/usage_alert.cleared.v1.json`). A usage alert cleared (issue #3023): `superseded` — a higher share of the same budget took its place —, `under` — the spend is under every threshold again (a pick up, a raised cap, a new UTC day), a runaway job's window under its limit, a spike rule's window under its bar, or a drift rule's window with no call of its model —, or `off` — its rule is off or gone.
+Version 1 (`docs/schemas/usage_alert.cleared.v1.json`). A usage alert cleared (issue #3023): `superseded` — a higher share of the same budget took its place —, `under` — the spend is under every threshold again (a pick up, a raised cap, a new UTC day), a runaway job's window under its limit, a spike rule's window under its bar, a drift rule's window with no call of its model, or a rogue prompt rule's window that no longer holds its check —, or `off` — its rule is off or gone.
 
 | field | type | required |
 |---|---|---|
@@ -10577,7 +10582,7 @@ Version 1 (`docs/schemas/waiting_room.changed.v1.json`). An admin set the user's
 
 ## `waiting_room.ordered`
 
-Version 1 (`docs/schemas/waiting_room.ordered.v1.json`). A person set the waiting room order (issue #3025, `POST /ui/api/waiting-room/order`): `jobIds`, the jobs in the room first, in this order; every other job in the room lost its place. A release takes a job out of the order. `by` is who.
+Version 1 (`docs/schemas/waiting_room.ordered.v1.json`). A person set the waiting room order (issue #3025, `POST /ui/api/waiting-room/order`): `jobIds`, the jobs in the room first, in this order; every other job in the room lost its place. A release takes a job out of the order. `by` is who: `waiting room watcher` when the watcher applied a reorder (issue #3026).
 
 | field | type | required |
 |---|---|---|
@@ -10591,5 +10596,82 @@ Version 1 (`docs/schemas/waiting_room.ordered.v1.json`). A person set the waitin
     "7d3c1e52-0000-4000-8000-000000000002",
     "7d3c1e52-0000-4000-8000-000000000001"
   ]
+}
+```
+
+## `waiting_room.watcher_changed`
+
+Version 1 (`docs/schemas/waiting_room.watcher_changed.v1.json`). An admin set the waiting room watcher (issue #3026, `POST /ui/api/waiting-room/watcher/settings`): `level`, its autonomy level (`off`, `advisory`, `auto-promote` or `auto-reorder`); `sweepMinutes`, how often a sweep starts a run; `overrides`, how many organisation, repository and source levels there are; `sources`, how many job sources it gardens (0: every source); `quietHours`, whether quiet hours are set. `by` is who.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `level` | `off` \| `advisory` \| `auto-promote` \| `auto-reorder` | yes |
+| `sweepMinutes` | integer | yes |
+| `overrides` | integer | yes |
+| `sources` | integer | yes |
+| `quietHours` | boolean | yes |
+
+```json
+{
+  "by": "Pat",
+  "level": "advisory",
+  "sweepMinutes": 5,
+  "overrides": 1,
+  "sources": 0,
+  "quietHours": false
+}
+```
+
+## `waiting_room.watcher_acted`
+
+Version 1 (`docs/schemas/waiting_room.watcher_acted.v1.json`). A run of the waiting room watcher sent an act, and the hopper judged it (issue #3026, the watcher trail): `kind` (`promote`, `reorder`, `link`, `flag`, `hold`, `skip`), `outcome` — `applied`, `suggested` for a person to confirm (the level or the quiet hours do not let it apply), or `skipped` with `why` (the job is not in the room, its source is not gardened, or something but the default disposition holds it: the watcher never promotes a job tagged to wait, flagged, blocked, held or under the queue gate's review) —, `trigger` (`event` with its `event` type, `sweep`, or `person`), the `level` in force and the run's `reason`. `jobIds` is a reorder's room order, `dependency` a link's `owner/name#N`. On the job it names, when it names one.
+
+| field | type | required |
+|---|---|---|
+| `actId` | string | yes |
+| `runId` | string | yes |
+| `kind` | `promote` \| `reorder` \| `link` \| `flag` \| `hold` \| `skip` | yes |
+| `outcome` | `applied` \| `suggested` \| `skipped` | yes |
+| `trigger` | `event` \| `sweep` \| `person` | yes |
+| `event` | string | no |
+| `level` | `off` \| `advisory` \| `auto-promote` \| `auto-reorder` | yes |
+| `reason` | string | yes |
+| `why` | string | no |
+| `jobIds` | string[] | no |
+| `dependency` | string | no |
+
+```json
+{
+  "actId": "3c1e52aa-0000-4000-8000-000000000001",
+  "runId": "3c1e52aa-0000-4000-8000-000000000000",
+  "kind": "link",
+  "outcome": "suggested",
+  "trigger": "event",
+  "event": "job.queued",
+  "level": "advisory",
+  "reason": "octo/app#31 builds on the schema octo/app#30 adds",
+  "why": "advisory only suggests it",
+  "dependency": "octo/app#30"
+}
+```
+
+## `waiting_room.watcher_act_settled`
+
+Version 1 (`docs/schemas/waiting_room.watcher_act_settled.v1.json`). A person answered an act of the waiting room watcher (issue #3026): `how` `confirmed` — a suggestion is applied now — or `undone` — an applied act is reverted (a promotion only before its job starts), a suggestion dropped. `by` is who.
+
+| field | type | required |
+|---|---|---|
+| `actId` | string | yes |
+| `kind` | `promote` \| `reorder` \| `link` \| `flag` \| `hold` \| `skip` | yes |
+| `how` | `confirmed` \| `undone` | yes |
+| `by` | string | yes |
+
+```json
+{
+  "actId": "3c1e52aa-0000-4000-8000-000000000001",
+  "kind": "link",
+  "how": "confirmed",
+  "by": "Pat"
 }
 ```

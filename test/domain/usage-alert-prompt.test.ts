@@ -1,0 +1,105 @@
+// Usage alerts (issue #3023, part 7): the rogue prompt rule, metadata checks. A rule looks at the model calls of one job in
+// a window that ends at the job's last call, and reads only their token counts, never the text of a prompt: `bloat`, the
+// fresh input of the window (input and cache writes) is the rule's limit times its output or more (prompt bloat); `growth`,
+// the context (input, cache reads and cache writes) grew at each of the job's last calls, the limit of them in a row, with
+// no compaction. One alert per job and check; it clears when the window no longer holds it. Pure.
+import { describe, expect, it } from 'vitest';
+import { promptCrossings, type PromptAlertRule, type PromptCall } from '../../src/domain/usage-alert-prompt.ts';
+import { DEFAULT_USAGE_ALERTS, planAlerts, usageAlertRulesProblem, type UsageAlert } from '../../src/domain/usage-alerts.ts';
+
+const rule = (check: PromptAlertRule['check'], o: Partial<PromptAlertRule> = {}): PromptAlertRule => ({
+  id: `prompt-${check}`, kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check, windowMinutes: 60,
+  limit: check === 'bloat' ? 10 : 3, minimum: 1000, cooldownMinutes: 60, dailyCap: 20, ...o,
+});
+const job = { id: 'j1', repo: 'owner/a' };
+let n = 0;
+const call = (o: Partial<PromptCall> = {}): PromptCall => ({ id: `c${++n}`, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, at: `2026-12-02T10:${String(n % 60).padStart(2, '0')}:00.000Z`, readAt: '2026-12-02T11:00:00.000Z', ...o });
+
+describe('the default rogue prompt rules (issue #3023, part 7)', () => {
+  it('add two rules that notify: prompt bloat and a context that grows with no compaction', () => {
+    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served', 'prompt-bloat', 'prompt-growth']);
+    expect(DEFAULT_USAGE_ALERTS.rules.slice(8)).toEqual([
+      { id: 'prompt-bloat', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'bloat', windowMinutes: 60, limit: 20, minimum: 1_000_000, cooldownMinutes: 60, dailyCap: 20 },
+      { id: 'prompt-growth', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'growth', windowMinutes: 60, limit: 30, minimum: 300_000, cooldownMinutes: 60, dailyCap: 20 },
+    ]);
+  });
+
+  it('refuses a bad window, limit or minimum', () => {
+    expect(usageAlertRulesProblem({ rules: [rule('bloat'), rule('growth')] })).toBeUndefined();
+    expect(usageAlertRulesProblem({ rules: [rule('bloat', { windowMinutes: 0 })] })).toMatch(/window/);
+    expect(usageAlertRulesProblem({ rules: [rule('bloat', { limit: 1 })] })).toMatch(/limit/);
+    expect(usageAlertRulesProblem({ rules: [rule('growth', { limit: 1 })] })).toMatch(/limit/);
+    expect(usageAlertRulesProblem({ rules: [rule('growth', { limit: 2.5 })] })).toMatch(/limit/);
+    expect(usageAlertRulesProblem({ rules: [rule('growth', { limit: 501 })] })).toMatch(/limit/);
+    expect(usageAlertRulesProblem({ rules: [rule('growth', { minimum: -1 })] })).toMatch(/minimum/);
+  });
+});
+
+describe('the prompt bloat check', () => {
+  it('crosses when the fresh input is the limit times the output or more, and the minimum at least', () => {
+    const calls = [call({ input: 500, cacheWrite: 9_500, cacheRead: 50_000, output: 400 }), call({ input: 100, cacheWrite: 1_900, output: 400 })];
+    expect(promptCrossings(rule('bloat'), { job, calls })).toEqual({
+      bases: ['prompt-bloat|bloat|job:j1'],
+      crossings: [{
+        rule: 'prompt-bloat', kind: 'prompt', severity: 'info', check: 'bloat', windowMinutes: 60, subject: 'job:j1', jobId: 'j1', repo: 'owner/a',
+        period: '', threshold: 10, used: 15, cap: 10, unit: 'ratio', base: 'prompt-bloat|bloat|job:j1', key: 'prompt-bloat|bloat|job:j1',
+        text: 'The job\'s prompts read 15 times the tokens its answers wrote: 12,000 fresh input tokens against 800 output tokens in 60 minutes.',
+      }],
+    });
+  });
+
+  it('does not cross under the limit or under the minimum, nor with no call', () => {
+    expect(promptCrossings(rule('bloat'), { job, calls: [call({ input: 5_000, output: 600 })] }).crossings).toEqual([]);
+    expect(promptCrossings(rule('bloat', { minimum: 100_000 }), { job, calls: [call({ input: 50_000, output: 10 })] }).crossings).toEqual([]);
+    expect(promptCrossings(rule('bloat'), { job, calls: [] })).toEqual({ bases: ['prompt-bloat|bloat|job:j1'], crossings: [] });
+  });
+
+  it('counts a window with no output as one output token', () => {
+    expect(promptCrossings(rule('bloat'), { job, calls: [call({ input: 2_000 })] }).crossings[0]).toMatchObject({ used: 2000 });
+  });
+});
+
+describe('the context growth check', () => {
+  const ctx = (sizes: number[]): PromptCall[] => sizes.map((s) => call({ input: 10, cacheRead: s - 10 }));
+
+  it('crosses when the context grew at each of the last calls, the limit of them in a row, to the minimum at least', () => {
+    const r = promptCrossings(rule('growth'), { job, calls: ctx([5_000, 900, 1_000, 2_000, 3_000]) });
+    expect(r.crossings).toEqual([{
+      rule: 'prompt-growth', kind: 'prompt', severity: 'info', check: 'growth', windowMinutes: 60, subject: 'job:j1', jobId: 'j1', repo: 'owner/a',
+      period: '', threshold: 3, used: 4, cap: 3, unit: 'calls', base: 'prompt-growth|growth|job:j1', key: 'prompt-growth|growth|job:j1',
+      text: 'The job\'s context grew at each of its last 4 model calls with no compaction, to 3,000 tokens, in 60 minutes.',
+    }]);
+  });
+
+  it('does not cross after a compaction, under the minimum, or with too few calls in a row', () => {
+    expect(promptCrossings(rule('growth'), { job, calls: ctx([1_000, 2_000, 3_000, 1_500]) }).crossings).toEqual([]);
+    expect(promptCrossings(rule('growth', { minimum: 10_000 }), { job, calls: ctx([1_000, 2_000, 3_000]) }).crossings).toEqual([]);
+    expect(promptCrossings(rule('growth'), { job, calls: ctx([1_000, 2_000]) }).crossings).toEqual([]);
+  });
+
+  it('orders the calls by time, then id', () => {
+    const calls = [call({ cacheRead: 3_000, at: '2026-12-02T10:03:00.000Z' }), call({ cacheRead: 1_000, at: '2026-12-02T10:01:00.000Z' }), call({ cacheRead: 2_000, at: '2026-12-02T10:02:00.000Z' })];
+    expect(promptCrossings(rule('growth'), { job, calls }).crossings[0]).toMatchObject({ used: 3 });
+  });
+});
+
+describe('the rogue prompt crossings', () => {
+  it('look only at a job in its scope', () => {
+    expect(promptCrossings(rule('bloat', { scope: { kind: 'repo', repo: 'owner/b' } }), { job, calls: [call({ input: 50_000 })] })).toEqual({ bases: [], crossings: [] });
+  });
+
+  it('raise once while the window holds it, and clear when it no longer does', () => {
+    const r = rule('bloat'), now = '2026-12-02T10:00:00.000Z';
+    const gate = { now, lastClearedAt: () => undefined, raisedToday: 0 };
+    const bloated = promptCrossings(r, { job, calls: [call({ input: 20_000, output: 100 })] });
+    expect(planAlerts(r, bloated, [], gate).raise).toHaveLength(1);
+    const open: UsageAlert[] = bloated.crossings.map((c) => ({ id: 'a1', ...c, raisedAt: now }));
+    expect(planAlerts(r, promptCrossings(r, { job, calls: [call({ input: 40_000, output: 100 })] }), open, gate)).toEqual({ raise: [], clear: [] });
+    expect(planAlerts(r, promptCrossings(r, { job, calls: [call({ input: 2_000, output: 1_000 })] }), open, gate)).toEqual({ raise: [], clear: [{ alert: open[0], why: 'under' }] });
+  });
+
+  it('keep no text of a prompt: every field is a number, a name of the hopper\'s or the hopper\'s own words', () => {
+    const [c] = promptCrossings(rule('bloat'), { job, calls: [call({ input: 20_000, output: 100 })] }).crossings;
+    expect(Object.keys(c!).sort()).toEqual(['base', 'cap', 'check', 'jobId', 'key', 'kind', 'period', 'repo', 'rule', 'severity', 'subject', 'text', 'threshold', 'unit', 'used', 'windowMinutes']);
+  });
+});

@@ -1,12 +1,13 @@
 // The Financials view's tables under its rows (issue #3022 part 2): the model mix (the rows by model tier), the unit cost
 // of a merged pull request — overall and per group, the spread's inputs on hover —, the oversized jobs (small jobs on the
-// strong tier, with what the cheap tier would have cost) and the cache shifts. All from one GET /api/usage/financials.
+// strong tier, with what the cheap tier would have cost), the routing savings (issue #3020 part 7) and the cache shifts. All from one GET /api/usage/financials.
 import { Layers, Receipt, TriangleAlert } from 'lucide-react';
 import { Empty, Panel } from '@/components/panel';
 import { GROUP_NAMES, money, percent, spreadTitle } from '@/model/financials';
 import { jobHref } from '@/model/job';
 import { tokenCount, usd } from '@/model/token-ledger';
 import type { FinancialGroup, FinancialsView } from '@/model/wire';
+import { RoutingSavingsPanel } from './financials-routing';
 
 const TIER_NAMES: Record<string, string> = { cheap: 'cheap', strong: 'strong' };
 
@@ -79,6 +80,7 @@ export function FinancialsParts({ view }: { view: FinancialsView }) {
       <ModelMix view={view} />
       <UnitCost view={view} />
       <Oversized view={view} />
+      <RoutingSavingsPanel view={view} />
       <Panel title="Cache shifts" icon={TriangleAlert} bodyClassName="grid gap-1 p-3 text-xs">
         <p className="text-muted-foreground">Rows whose cache read ratio fell to half or less of what it was in the period before.</p>
         {view.cacheShifts.length === 0 ? <Empty>No sharp drop in this range.</Empty> : view.cacheShifts.map((c) => (
