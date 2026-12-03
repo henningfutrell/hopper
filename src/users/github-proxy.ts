@@ -105,7 +105,8 @@ export interface UserGitHubProxy {
 export interface UserGitHubProxyOptions {
   user: User;
   store: UserStore;
-  clock: Clock;
+  /** `alertRules`: the usage alert rules of the policy layers (issue #3023 part 25); absent: the user's own. */
+  clock: Clock; alertRules?: () => import('../domain/usage-alerts.ts').UsageAlertRule[];
   logger: { warn(line: string): void };
   /** The private half of the hopper's link key for this user (issue #308): the key its jobs' tokens are derived under. */
   linkPrivateKey: string;
@@ -248,7 +249,7 @@ export function createUserGitHubProxy(o: UserGitHubProxyOptions): { githubProxy:
         // the vault gives nothing to any other machine (issue #652). It asks with this job's proxy token.
         // git's way to GitHub, through the hopper (issue #652): the job holds no GitHub token.
         vars: {
-          [PROXY_URL_VARIABLE]: url, ...(machine.client?.vault && machine.template ? { [SECRET_HELPER_VARIABLE]: machine.client.vault } : {}), ...egressVars(egress), ...envScopeVars(egress), ...receiverVars(url, usageEventSettingsOf(o.store.settings.getUsageEvents()).receiver, contentChecksOn(usageAlertsOf(o.store.settings.getUsageAlerts()).rules) && usageGuardOf(job.spec.routingPolicy).contentChecks), ...modelProxyVars(url, usageEventSettingsOf(o.store.settings.getUsageEvents()).proxy),
+          [PROXY_URL_VARIABLE]: url, ...(machine.client?.vault && machine.template ? { [SECRET_HELPER_VARIABLE]: machine.client.vault } : {}), ...egressVars(egress), ...envScopeVars(egress), ...receiverVars(url, usageEventSettingsOf(o.store.settings.getUsageEvents()).receiver, contentChecksOn(o.alertRules?.() ?? usageAlertsOf(o.store.settings.getUsageAlerts()).rules) && usageGuardOf(job.spec.routingPolicy).contentChecks), ...modelProxyVars(url, usageEventSettingsOf(o.store.settings.getUsageEvents()).proxy),
           // The usage receiver's URL (issue #3019 part 4) and the harnesses it reads (part 5), and the model proxy's (issue #3108), read at each start: a job's harness uses each when it is named.
           // A GitLab job's git (issue #1448 part 3): to its user's GitLab, through the hopper too; the job holds no GitLab token.
           ...jobGitConfig(url, o.accounts.endpoints('github').url, gitlabOf(job), o.traceparent?.(job.id)), // the job's trace parent too (issue #1486 part 6)

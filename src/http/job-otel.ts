@@ -17,7 +17,6 @@ import type { Clock } from '../domain/ports.ts';
 import type { JobStatus } from '../domain/types.ts';
 import { usageEventSettingsOf } from '../domain/usage-events.ts';
 import { keepReceivedCalls } from '../engine/usage-receiver.ts';
-import { alertContent } from '../engine/usage-alert-content.ts';
 import { parseProxyToken } from '../github-proxy/token.ts';
 import type { Tenants } from './tenants.ts';
 
@@ -37,7 +36,7 @@ export function jobOtelRoutes(app: FastifyInstance, o: { tenants: Tenants; clock
     // New calls are checked by the usage alert rules at once (issue #3023 part 9): a runaway is seen as it happens.
     if (kept > 0) t.engine.checkpoints.alert(job.id);
     // The prompts' text is read only when a content rule is on: alertContent calls for it then.
-    alertContent({ store: t.store, clock: o.clock }, job, () => otlpPrompts(req.body));
+    t.engine.checkpoints.content(job, () => otlpPrompts(req.body));
     reply.header('cache-control', 'no-store');
     return reply.send(refused > 0 ? { partialSuccess: { rejectedLogRecords: refused, errorMessage: 'the usage receiver does not read this harness now' } } : {});
   });

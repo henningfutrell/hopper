@@ -9344,6 +9344,58 @@ Version 1 (`docs/schemas/usage_alert.rules_changed.v1.json`). An admin replaced 
 }
 ```
 
+## `usage_alert.policy_changed`
+
+Version 1 (`docs/schemas/usage_alert.policy_changed.v1.json`). The instance admin changed the org layer of the usage alert rules (issue #3023 part 25), in the instance's events: `change` `rules` (the org rules and the allowed `actions` replaced), `override_granted` (an override turns one org rule off for one user until it expires, with its reason) or `override_removed`; `from` and `to` are the whole org record. Applies from each user's next checkpoint or pass.
+
+| field | type | required |
+|---|---|---|
+| `from` | object | yes |
+| `to` | object | yes |
+| `by` | string | yes |
+| `change` | `rules` \| `override_granted` \| `override_removed` | yes |
+
+```json
+{
+  "from": {
+    "rules": [],
+    "actions": [
+      "notify",
+      "park",
+      "hold"
+    ],
+    "overrides": []
+  },
+  "to": {
+    "rules": [
+      {
+        "id": "org-budget",
+        "kind": "budget",
+        "on": true,
+        "severity": "warning",
+        "scope": {
+          "kind": "all"
+        },
+        "thresholds": [
+          50,
+          80,
+          100
+        ],
+        "cooldownMinutes": 60,
+        "dailyCap": 20
+      }
+    ],
+    "actions": [
+      "notify",
+      "hold"
+    ],
+    "overrides": []
+  },
+  "by": "Pat",
+  "change": "rules"
+}
+```
+
 ## `financials.settings_changed`
 
 Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed the financials settings (issue #3022 part 4), from Settings, the API or `hopper usage financials settings set`: the default range, the forecast method, the oversized-job and cache-shift thresholds, the columns, the decimals, (part 6) the idle and heavy seat thresholds or (part 7) the reasoning shift thresholds or (part 9) the currency of the view and its rate or (part 11) the work units the view costs (a pull request merged, a job finished, an issue closed, maybe of some kinds of work). Applies from the next read of the financials.

@@ -1,0 +1,1 @@
+- The hopper's admin can now set usage alert rules for every user at once, and choose which actions a rule may take. A user can add stricter rules of their own, but cannot turn off one of the admin's rules. Only the admin can turn such a rule off for one user, for a set time and with a reason.

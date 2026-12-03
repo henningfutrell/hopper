@@ -58,7 +58,8 @@ export interface EngineOptions {
   /** A done job whose source cannot be read is read again after this long, then after twice as long, before it fails (issue #2235). Default 5 s. */
   doneReadRetryMs?: number;
   /** The routing policy's org and project layers and overrides, the instance's (issue #3020), and this user's id the overrides name. Absent: none. */
-  routingPolicy?: { org: () => import('../domain/routing-policy.ts').RoutingPolicyRecord; userId: string };
+  /** `alerts`: the org layer of the usage alert rules (issue #3023 part 25), absent where no instance gives one. */
+  routingPolicy?: { org: () => import('../domain/routing-policy.ts').RoutingPolicyRecord; userId: string; alerts?: () => import('../domain/usage-alert-policy.ts').UsageAlertPolicy };
   /** A job waiting on its own command whose pane shows no background work this long is nudged once; this long after, stuck (issue #1037). Default 5 min. */
   ownCommandGraceMs?: number;
   /** Skip executor cleanup on terminal outcomes (HOPPER_KEEP_PANES). */

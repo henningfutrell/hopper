@@ -20,6 +20,8 @@ import { TERMINAL_STATUSES, type Job } from '../domain/types.ts';
 import { scrubCheckpoint } from './checkpoint-scrub.ts';
 import { nowIso, type EngineContext } from './context.ts';
 import { bookOfStore } from './usage-pricing.ts';
+import { alertContent } from './usage-alert-content.ts';
+import type { ReceivedPrompt } from '../domain/otel-usage.ts';
 
 /** How often a job at work is checkpointed. */
 export const CHECKPOINT_EVERY_MS = 10 * 60000;
@@ -46,6 +48,8 @@ export interface Checkpoints {
   tokens(jobId: string): Promise<void>;
   /** The usage alerts of the job checked now, as at a checkpoint, with no checkpoint (issue #3023 part 9). Never throws. */
   alert(jobId: string): void;
+  /** The content alerts of one export of the job's prompts (issue #3023 parts 24, 25); `prompts` is called only while a content rule is on. Never throws. */
+  content(job: Job, prompts: () => readonly ReceivedPrompt[]): void;
 }
 
 export const machineOf = (c: Pick<EngineContext, 'store'>, job: Job): string =>
@@ -96,7 +100,7 @@ export function keepTokenUse(c: Pick<EngineContext, 'store' | 'clock'>, job: Job
  * CHECKPOINT_SOON_GAP_MS until a checkpoint says it is not, so it goes over its budget by a minute's spend at most.
  * `alerts`: the usage alerts of a job, which `alert` runs when the usage receiver kept new calls of it (issue #3023 part 9).
  */
-export function createCheckpoints(c: Pick<EngineContext, 'store' | 'executors' | 'clock' | 'stopping' | 'deliveredSecrets'>, everyMs = CHECKPOINT_EVERY_MS, spent?: (jobId: string) => boolean, alerts?: (jobId: string) => void): Checkpoints {
+export function createCheckpoints(c: Pick<EngineContext, 'store' | 'executors' | 'clock' | 'stopping' | 'deliveredSecrets' | 'routingPolicy'>, everyMs = CHECKPOINT_EVERY_MS, spent?: (jobId: string) => boolean, alerts?: (jobId: string) => void): Checkpoints {
   const { store } = c;
   const inFlight = new Set<string>();
   /** When each job's checkpoint was last tried, taken or not: a machine that cannot be reached is not asked every pass. */
@@ -156,6 +160,7 @@ export function createCheckpoints(c: Pick<EngineContext, 'store' | 'executors' |
   return {
     take,
     alert: (jobId) => alerts?.(jobId),
+    content: (job, prompts) => { alertContent(c, job, prompts); },
     async tokens(jobId) {
       const job = store.jobs.get(jobId);
       const executor = job ? c.executors.get(job.spec.executor) : undefined;
