@@ -211,6 +211,18 @@ describe('the runaway job alerts (issue #3023, part 2)', () => {
     expect(parked.budgetPaused?.why).toBe('The job made the same tool call 4 times in 10 minutes, at the limit of 3 or over it. Its rule parks it.');
   });
 
+  it('raise one alert for model calls with no push, and clear it once the job pushes through the hopper (part 21)', async () => {
+    const { a, jobId } = await looping('notify', { metric: 'noPush' });
+    const raised = await a.events('types=usage_alert.raised');
+    expect(raised.map((e) => e.data)).toEqual([expect.objectContaining({ rule: 'loop', kind: 'runaway', metric: 'noPush', used: 4, cap: 3, unit: 'calls' })]);
+    expect((await alerts(a))[0]).toMatchObject({ jobId, text: 'The job made 4 model calls with no push in 10 minutes, at the limit of 3 or over it.' });
+    // A push after the window's calls: none of them is with no push now.
+    a.user().store.events.append({ type: 'github_proxy.done', jobId, data: { requestId: 'push-1', op: 'git.push', repo: 'octo/shed', refs: ['refs/heads/hopper/shed'], heads: ['c'.repeat(40)] } });
+    await a.user().engine.checkpoints.take(jobId);
+    expect(await a.events('types=usage_alert.cleared')).toHaveLength(1);
+    expect(await a.events('types=usage_alert.raised')).toHaveLength(1);
+  });
+
   it('hold new work while its alert is open and nobody acknowledged it, when the rule\'s action is hold (part 11)', async () => {
     const { a, jobId } = await looping('hold');
     const [alert] = await alerts(a);

@@ -79,6 +79,30 @@ describe('the "would have fired" preview (issue #3023, part 5)', () => {
     expect(previewed(p)).toEqual(live);
   });
 
+  it('matches the rule of calls with no push run at a checkpoint after each model call and push (part 21)', async () => {
+    const a = await boot();
+    const rule = { ...RUNAWAY, metric: 'noPush' } as UsageAlertRule;
+    const token = await a.login();
+    expect((await a.ui('/ui/api/usage-alerts/rules', { rules: [rule] }, { token })).status).toBe(200);
+    const job = await a.pull({ op: 'echo' });
+    const { store } = a.user();
+    const push = (minutes: number): void => {
+      store.events.append({ type: 'github_proxy.done', jobId: job.id, at: ago(minutes), data: { requestId: `p${minutes}`, op: 'git.push', repo: 'owner/a', refs: ['refs/heads/x'], heads: ['c'.repeat(40)] } });
+    };
+    // Three calls, a push, one call (clears), then three calls with no push again.
+    for (const step of [50, 49, 48, 'push', 46, 45, 44, 43] as const) {
+      if (step === 'push') { push(47); continue; }
+      store.usageEvents.add([event(job.id, ago(step), 10)]);
+      alertUsage({ store, clock: { now: () => new Date(ago(step)) } }, job.id, () => false);
+    }
+
+    const live = kept(store.usageAlerts.list({ state: 'all', now: ago(0) }));
+    expect(live.map((l) => [l.raisedAt, l.clearedAt])).toEqual([[ago(44), undefined], [ago(48), ago(46)]]);
+    const p = previewUsageAlerts(store, [rule], { from: ago(60), to: ago(0) });
+    expect(p.rules[0]).toMatchObject({ rule: 'loop', previewed: true, raised: 2 });
+    expect(previewed(p)).toEqual(live);
+  });
+
   it('matches the rogue prompt rules run at a checkpoint after each model call (part 12)', async () => {
     const a = await boot();
     const token = await a.login();

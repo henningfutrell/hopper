@@ -20,7 +20,8 @@
 import { randomUUID } from 'node:crypto';
 import { accountDays, dayBudgetsOn, daySpendOf, monthBudgetOn, monthSpendOf, spendOf, tokenBudgetOf } from '../domain/token-budget.ts';
 import { sumTokenUse } from '../domain/token-usage.ts';
-import { RUNAWAY_WINDOW_CALLS, runawayCrossings, runawayHolds, windowUseOf, type RunawayAlertRule, type WindowUse } from '../domain/usage-alert-runaway.ts';
+import { PROXY_PUSH_EVENTS, PUSHES_READ } from '../domain/kept-work.ts';
+import { pushTimesOf, RUNAWAY_WINDOW_CALLS, runawayCrossings, runawayHolds, windowUseOf, type RunawayAlertRule, type WindowUse } from '../domain/usage-alert-runaway.ts';
 import { budgetCrossings, planAlerts, usageAlertsOf, type BudgetAlertRule, type UsageAlert, type UsageAlertClearWhy, type UsageAlertFacts, type RuleEvaluation, type UsageAlertRule } from '../domain/usage-alerts.ts';
 import { spikeCrossings, spikeWindows, type SpikeAlertRule } from '../domain/usage-alert-spike.ts';
 import { driftCrossings, windowCallsOf, type DriftAlertRule } from '../domain/usage-alert-drift.ts';
@@ -129,8 +130,10 @@ function alertRunaway(c: Pick<EngineContext, 'store' | 'clock'>, jobId: string, 
     if (!rules.some((r) => r.on) && open.length === 0) return undefined;
     const at = nowIso(c), day = at.slice(0, 10);
     const windows = new Map<number, WindowUse | undefined>();
+    // Part 21: the job's last push, read only while a rule of calls with no push is on.
+    const lastPushAt = rules.some((r) => r.on && r.metric === 'noPush') ? lastPushOf(store, jobId) : undefined;
     const useOf = (minutes: number): WindowUse | undefined => {
-      if (!windows.has(minutes)) windows.set(minutes, readWindow(store, jobId, minutes));
+      if (!windows.has(minutes)) windows.set(minutes, readWindow(store, jobId, minutes, lastPushAt));
       return windows.get(minutes);
     };
     let parks: string | undefined;
@@ -162,12 +165,16 @@ export function alertHeldOf(c: Pick<EngineContext, 'store' | 'clock'>, waiting: 
 const runningUnpaused = (job: Job): boolean => job.status === 'running' && !job.budgetPaused;
 
 /** The job's use in the `minutes` that end at its last model call: its newest event, then the events of the window. */
-function readWindow(store: UserStore, jobId: string, minutes: number): WindowUse | undefined {
+function readWindow(store: UserStore, jobId: string, minutes: number, lastPushAt?: string): WindowUse | undefined {
   const [last] = store.usageEvents.list({ jobId, limit: 1 });
   if (!last) return undefined;
   const since = new Date(Date.parse(last.at ?? last.readAt) - minutes * 60_000).toISOString();
-  return windowUseOf(store.usageEvents.list({ jobId, since, limit: RUNAWAY_WINDOW_CALLS }), minutes);
+  return windowUseOf(store.usageEvents.list({ jobId, since, limit: RUNAWAY_WINDOW_CALLS }), minutes, lastPushAt);
 }
+
+/** Part 21: the times of the job's git pushes through the hopper, oldest first; the last is its last push. */
+export const pushTimesOfJob = (store: UserStore, jobId: string): string[] => pushTimesOf(store.events.recent(PUSHES_READ, [...PROXY_PUSH_EVENTS], jobId));
+const lastPushOf = (store: UserStore, jobId: string): string | undefined => pushTimesOfJob(store, jobId).at(-1);
 
 /** Park the job as the budget pause does: marked, then parked by its run; the mark goes again when no run takes the park. */
 function parkRunaway(c: Pick<EngineContext, 'store' | 'clock'>, jobId: string, why: string, park: (jobId: string) => boolean): void {

@@ -57,6 +57,7 @@ export const DEFAULT_USAGE_ALERTS: UsageAlertSettings = {
     { id: 'runaway-calls', kind: 'runaway', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'calls', limit: 200, windowMinutes: 10, action: 'notify', cooldownMinutes: 60, dailyCap: 20 },
     { id: 'runaway-cost', kind: 'runaway', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'costUsd', limit: 25, windowMinutes: 10, action: 'notify', cooldownMinutes: 60, dailyCap: 20 },
     { id: 'runaway-repeats', kind: 'runaway', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'repeats', limit: 10, windowMinutes: 10, action: 'notify', cooldownMinutes: 60, dailyCap: 20 },
+    { id: 'runaway-no-push', kind: 'runaway', on: true, severity: 'info', scope: { kind: 'all' }, metric: 'noPush', limit: 150, windowMinutes: 60, action: 'notify', cooldownMinutes: 60, dailyCap: 20 },
     { id: 'spike-tokens', kind: 'spike', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'tokens', windowMinutes: 60, baselineDays: 14, multiple: 3, minimum: 2_000_000, cooldownMinutes: 60, dailyCap: 20 },
     { id: 'spike-cost', kind: 'spike', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'costUsd', windowMinutes: 60, baselineDays: 14, multiple: 3, minimum: 10, cooldownMinutes: 60, dailyCap: 20 },
     { id: 'drift-policy', kind: 'drift', on: true, severity: 'warning', scope: { kind: 'all' }, check: 'policy', windowMinutes: 60, cooldownMinutes: 60, dailyCap: 20 },
