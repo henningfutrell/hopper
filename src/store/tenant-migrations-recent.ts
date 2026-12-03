@@ -44,6 +44,7 @@ import { MEMORY_ENTRY_TABLE } from './repo-memories.ts';
 import { WORK_PLAN_TABLES } from './work-plans.ts'; import { VAULT_SCOPE_GRANT_TABLE } from './vault-scope-grants.ts'; import { DAILY_USAGE_TABLE } from './daily-usage.ts'; import { USAGE_ALERT_TABLE } from './usage-alerts.ts';
 import { usageMeterOption } from './migration-usage-meter.ts';
 import { USAGE_EVENT_SERVICE_TIER, USAGE_EVENT_TABLE } from './usage-events.ts';
+import { WATCHER_ACT_TABLE } from './watcher-acts.ts';
 
 export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 48: Job checkpoints (issue #921): each job's latest patch and agent session. A table only: the build before runs on it.
@@ -258,4 +259,7 @@ export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 114: The service tier of each usage event (issue #3020 part 6), where its harness reports it. A column only: the build
   // before writes its columns by name, and never reads it.
   USAGE_EVENT_SERVICE_TIER,
+  // 115: The watcher trail (issue #3026): one row per act of the waiting room watcher. A table only: the build before runs on
+  // it, and never reads it.
+  WATCHER_ACT_TABLE,
 ];

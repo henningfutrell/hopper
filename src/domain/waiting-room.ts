@@ -54,9 +54,10 @@ export function levelOf(priority: number, levels: readonly PriorityLevel[]): str
 
 /**
  * An issue a job depends on, as its text named it at intake (`Depends on #N`, `Blocked by owner/repo#N`, a link), and what
- * the sync read of it last: `open`, `ended` (the issue closed or the pull request merged or closed), or `not_found`.
+ * the sync read of it last: `open`, `ended` (the issue closed or the pull request merged or closed), or `not_found`. `by`:
+ * `watcher` when the waiting room watcher linked it (issue #3026), not the item's text or a plan.
  */
-export interface RoomDependency { repo: string; number: number; url: string; state: 'open' | 'ended' | 'not_found' }
+export interface RoomDependency { repo: string; number: number; url: string; state: 'open' | 'ended' | 'not_found'; by?: 'watcher' }
 
 /** Why a job waits in the room. `on`: the dependencies that hold it (`owner/repo#N`). */
 export interface RoomHold { kind: 'held' | 'wait-tag' | 'flagged' | 'blocked' | 'default'; reason: string; on?: string[] }
@@ -71,6 +72,8 @@ export interface JobRoomFields {
   roomReason?: string;
   /** Its place in the room order a person set (0 first, part 2); a release ends it. Absent: after the ordered jobs. */
   roomRank?: number;
+  /** The waiting room watcher flagged it for a person, or held it (issue #3026): its act and why. A release or the act's undo ends it. */
+  roomFlag?: { actId: string; kind: 'flag' | 'hold'; reason: string };
 }
 
 /** One job in the room, as the waiting room read (`GET /api/waiting-room`) shows it. `ready`: nothing but the default, a tag or a person holds it. `roomRank`: its place in the room order. */
@@ -88,7 +91,7 @@ export const sortRoom = <E extends Pick<RoomEntry, 'roomRank' | 'priority' | 'qu
 /** The waiting room read: its settings, the default ones, the queue gate's mode and each job in the room. */
 export interface WaitingRoomView { settings: WaitingRoomSettings; defaults: WaitingRoomSettings; gate: QueueGateMode; jobs: RoomEntry[] }
 
-type RoomJob = Pick<Job, 'id' | 'source' | 'dependsOn' | 'roomHeld'> & { spec?: Pick<Job['spec'], 'tend'> };
+type RoomJob = Pick<Job, 'id' | 'source' | 'dependsOn' | 'roomHeld' | 'roomFlag'> & { spec?: Pick<Job['spec'], 'tend'> };
 
 const LINE = /\b(?:depends\s+on|blocked\s+by)\b:?([^\n]*)/gi;
 const BARE = /(?<![\w/#-])#(\d+)\b/g;
@@ -188,6 +191,8 @@ export function roomHoldOf(job: RoomJob, s: WaitingRoomSettings, cycles: Readonl
   const hot = labelIn(job, room.hotLabels);
   const wait = labelIn(job, room.waitLabels);
   if (wait) return { kind: 'wait-tag', reason: `waiting room: tagged ${wait}${hot ? ` (it wins over ${hot})` : ''}` };
+  if (job.roomFlag?.kind === 'flag') return { kind: 'flagged', reason: `waiting room: flagged for a person by the watcher: ${job.roomFlag.reason}` };
+  if (job.roomFlag) return { kind: 'held', reason: `waiting room: held by the watcher: ${job.roomFlag.reason}` };
   const deps = room.dependencyHolds ? job.dependsOn ?? [] : [];
   const missing = deps.filter((d) => d.state === 'not_found').map(dependencyName);
   if (missing.length) return { kind: 'flagged', reason: `waiting room: flagged for a person: ${missing.join(', ')} cannot be read`, on: missing };

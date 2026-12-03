@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "actId": {
+      "type": "string"
+    },
+    "runId": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "promote",
+        "reorder",
+        "link",
+        "flag",
+        "hold",
+        "skip"
+      ]
+    },
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "applied",
+        "suggested",
+        "skipped"
+      ]
+    },
+    "trigger": {
+      "type": "string",
+      "enum": [
+        "event",
+        "sweep",
+        "person"
+      ]
+    },
+    "event": {
+      "type": "string"
+    },
+    "level": {
+      "type": "string",
+      "enum": [
+        "off",
+        "advisory",
+        "auto-promote",
+        "auto-reorder"
+      ]
+    },
+    "reason": {
+      "type": "string"
+    },
+    "why": {
+      "type": "string"
+    },
+    "jobIds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "dependency": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "actId",
+    "runId",
+    "kind",
+    "outcome",
+    "trigger",
+    "level",
+    "reason"
+  ],
+  "additionalProperties": false
+}

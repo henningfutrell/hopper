@@ -127,7 +127,7 @@ export function createWaitingRoomCommands(c: EngineContext): WaitingRoomCommands
         return jobs.map((job) => {
           const reason = holds.get(job.id)?.reason ?? job.roomReason;
           keepLabelInStep(c, job, 'release');
-          store.jobs.update(job.id, { roomHeld: undefined, roomReason: undefined, roomRank: undefined });
+          store.jobs.update(job.id, { roomHeld: undefined, roomReason: undefined, roomRank: undefined, roomFlag: undefined });
           acceptJob(c, job, 'user');
           store.events.append({ type: 'job.room_released', jobId: job.id, data: { by, ...(reason ? { reason } : {}) } });
           return store.jobs.get(job.id)!;
