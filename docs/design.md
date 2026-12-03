@@ -9777,6 +9777,25 @@ Why a direct query and not a plain job: it is the existing job of no issue that 
 that, so a watcher run cannot change code or GitHub whatever its answer says. Why the result's block and not a route the job
 calls: a job's proxy token reaches no `/ui/api/` route, and the hopper judges the acts anyway.
 
+## The waiting room watcher in the UI (issue #3026 part 3, 2026-12-02)
+
+Before: the watcher's setting, trail and runs were read and set through the API and `hopper waiting trail` only.
+
+- **Each row of the waiting room** (`ui/src/views/room-watcher.tsx`) shows the newest watcher act that names its job: its
+  outcome and kind in words, its reason, when, its trigger and level. **Confirm** and **Undo** show while no person answered
+  it (never for a skipped act), and post `/ui/api/waiting-room/watcher/acts/:id/confirm|undo`. **Trail** opens every act of
+  the recent trail that names the job. The daemon answers the act on the row: `GET /api/waiting-room` gives each job its
+  `lastAct`, read from the newest 300 acts, and none when the room is empty. So `hopper waiting` shows it too.
+- **The room log**, under the room, lists the watcher's acts and its runs, newest first, at most 40: each run with its
+  trigger, how many jobs the room and the work held, and its end (acts kept, lines dropped, no acts block, or failed and
+  why), a link to the run's job. `GET /api/waiting-room/watcher` answers `runs`, the newest 20 runs, read from the two run
+  events (`watcherRunsOf`, `src/domain/room-watcher-run.ts`): no new table.
+- **Settings → Waiting room** has a second panel, **Waiting room watcher** (`ui/src/views/room-watcher-settings.tsx`), an
+  admin's: the autonomy level, the sweep, the sources it gardens, its harness and model, quiet hours (UTC), and level
+  overrides for an organisation, a repository or a job source. Saved whole (`POST /ui/api/waiting-room/watcher/settings`).
+
+The UI polls the watcher read with the room, every 5 s. Its pure parts are `ui/src/model/room-watcher.ts`.
+
 ## Config in the database: no config files (issue #198, 2026-10-05)
 
 Owner direction: the hopper does not do files for config — no YAML and no other config file. Config lives

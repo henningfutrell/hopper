@@ -5,11 +5,15 @@
 // the watcher promotes only a job nothing but the default disposition holds.
 import type { Job } from '../domain/types.ts';
 import { DEFAULT_ROOM_WATCHER, gardens, inQuietHours, judgeAct, leastLevel, parseDependency, watcherActProblem, watcherLevelOf, type RoomWatcherSettings, type RoomWatcherView, type WatcherAct, type WatcherActInput, type WatcherLevel, type WatcherTrigger } from '../domain/room-watcher.ts';
+import { RUN_ENDED, RUN_STARTED, watcherRunsOf } from '../domain/room-watcher-run.ts';
 import type { EngineContext } from './context.ts';
 import { nowIso } from './context.ts';
 import { EngineError } from './errors.ts';
 import { acceptJob, isWaiting, unacceptedJobs } from './queue-gate.ts';
 import { roomHolds } from './waiting-room.ts';
+
+/** How many of the newest runs the watcher read lists, for the room log (part 3). */
+const ROOM_LOG_RUNS = 20;
 
 /** Who the watcher's acts are `by` on the events they share with a person's. */
 export const WATCHER_BY = 'waiting room watcher';
@@ -124,7 +128,10 @@ export function createRoomWatcherCommands(c: EngineContext): RoomWatcherCommands
     return out;
   };
   return {
-    roomWatcherView: (q = {}) => ({ settings: roomWatcherOf(c), defaults: DEFAULT_ROOM_WATCHER, acts: store.watcherActs.list(q) }),
+    roomWatcherView: (q = {}) => ({
+      settings: roomWatcherOf(c), defaults: DEFAULT_ROOM_WATCHER, acts: store.watcherActs.list(q),
+      runs: watcherRunsOf([...store.events.recent(ROOM_LOG_RUNS, [RUN_STARTED]), ...store.events.recent(ROOM_LOG_RUNS + 1, [RUN_ENDED])]),
+    }),
 
     setRoomWatcher(watcher, by) {
       store.tx(() => {

@@ -2,6 +2,7 @@
 // (`wait` in the room, or `auto-launch` onto the queue as before), the wait tag's and the hot tag's label names, whether an
 // open dependency holds a job, and overrides of the disposition and the label names for an organisation, a repository or a
 // job source; the room's order after the room order a person set, and its priority levels (part 4). Saved whole to the daemon and read at the next Decision; a job that runs already is not touched.
+// Below it, the waiting room watcher's settings (issue #3026 part 3, room-watcher-settings.tsx).
 import { Hourglass, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -15,6 +16,7 @@ import { cn } from '@/lib/utils';
 import { draftOf, settingsOf, type RoomDraft } from '@/model/waiting-room';
 import { useHopper } from '@/store';
 import { useCanAdmin } from '@/store/selectors';
+import { RoomWatcherSettingsView } from '@/views/room-watcher-settings';
 import type { RoomScope, WaitingRoomSettings, WaitingRoomView } from '../../../src/domain/waiting-room.ts';
 
 const SCOPE_TEXT: Record<RoomScope, string> = { org: 'organisation', repo: 'repository', source: 'job source' };
@@ -104,8 +106,11 @@ export function WaitingRoomSettingsView() {
   const [settings, setSettings] = useState<WaitingRoomSettings | null>(null);
   useEffect(() => { get<WaitingRoomView>('/api/waiting-room').then((v) => { if (v?.settings && Array.isArray(v.settings.overrides)) setSettings(v.settings); }, () => {}); }, []);
   return (
-    <Panel title="Waiting room" icon={Hourglass} className="max-w-4xl">
-      {settings ? <Form key={JSON.stringify(settings)} view={settings} onSaved={setSettings} /> : <p className="text-sm text-muted-foreground">Loading…</p>}
-    </Panel>
+    <div className="space-y-4">
+      <Panel title="Waiting room" icon={Hourglass} className="max-w-4xl">
+        {settings ? <Form key={JSON.stringify(settings)} view={settings} onSaved={setSettings} /> : <p className="text-sm text-muted-foreground">Loading…</p>}
+      </Panel>
+      <RoomWatcherSettingsView />
+    </div>
   );
 }

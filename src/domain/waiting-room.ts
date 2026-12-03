@@ -6,6 +6,7 @@
 import type { Job, JobId, QueueGateMode } from './types.ts';
 import { refsIn } from './watched-items.ts';
 import { DIRECT_SOURCE } from './direct-jobs.ts';
+import type { WatcherAct } from './room-watcher.ts';
 
 /** What a job the gate would auto-accept does: `wait` in the room (the default), or `auto-launch` onto the queue as before. */
 export type RoomDisposition = 'wait' | 'auto-launch';
@@ -82,6 +83,8 @@ export interface RoomEntry {
   kind: RoomHold['kind'] | 'review'; reason: string; ready: boolean; on: string[]; dependsOn: RoomDependency[]; roomRank?: number;
   /** Its priority level (part 4); absent when its priority is below every level. */
   level?: string;
+  /** The newest act of the waiting room watcher that names it (issue #3026 part 3), its own or a reorder's. */
+  lastAct?: WatcherAct;
 }
 
 /** The room in its order: the room order a person set first, then by `order`. */

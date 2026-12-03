@@ -3,7 +3,8 @@
 // (a person's hold, the wait tag, flagged for a person, blocked on #N, the default hold, or the queue gate's review), ready
 // or blocked, its priority and its priority level, and what it waits on. Filters by source, repository, reason, ready or blocked, priority level and high priority;
 // the room order (Up, Down, Top) and a view of the dependent chains; Release and Hold on a row, and on the rows ticked,
-// with Reject. Release accepts a job onto the active queue; Hold keeps it here until a person releases it.
+// with Reject. Release accepts a job onto the active queue; Hold keeps it here until a person releases it. The waiting room
+// watcher (issue #3026 part 3, views/room-watcher.tsx): each row's newest act and its trail, and the room log under the room.
 import { ArrowUp, ArrowUpToLine, ArrowDown, Check, Hourglass, Pause, Settings2, X } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
@@ -21,6 +22,9 @@ import { NO_FILTER, ROOM_KIND_LABEL, chainsOf, filterRoom, movedInRoom, optionsO
 import { act, useHopper } from '@/store';
 import { useCanAdmin, useCanOperate } from '@/store/selectors';
 import { Filter } from '@/views/jobs-filters';
+import { RoomLog, RowWatcher, type AnswerAct } from '@/views/room-watcher';
+import { actsOfJob } from '@/model/room-watcher';
+import type { RoomWatcherView } from '../../../src/domain/room-watcher.ts';
 import type { RoomEntry, WaitingRoomView } from '../../../src/domain/waiting-room.ts';
 
 const KIND_CLS: Record<RoomKind, string> = {
@@ -30,9 +34,10 @@ const KIND_CLS: Record<RoomKind, string> = {
 const STATES: readonly RoomState[] = ['ready', 'blocked'];
 
 /** One row: tick, title, repository and number, the reason, priority, age, and the row's acts. */
-function Row({ r, chains, ticked, onTick, canOperate, now, onMove, onAct }: {
+function Row({ r, chains, ticked, onTick, canOperate, now, onMove, onAct, watcher }: {
   r: ChainRow; chains: boolean; ticked: boolean; onTick: () => void; canOperate: boolean; now: number;
   onMove: (to: 'up' | 'down' | 'top') => void; onAct: (verb: 'release' | 'hold', ids: string[]) => void;
+  watcher: { acts: RoomWatcherView['acts']; open: boolean; onToggle: () => void; onAnswer: AnswerAct };
 }) {
   const j = r.job;
   const high = useHopper((s) => isHighJob(j, s.highPriority));
@@ -61,6 +66,7 @@ function Row({ r, chains, ticked, onTick, canOperate, now, onMove, onAct }: {
           {j.kind !== 'held' && <Button size="xs" variant="ghost" title="Hold it here until a person releases it" onClick={() => onAct('hold', [j.jobId])}><Pause />Hold</Button>}
         </span>
       )}
+      <RowWatcher j={j} trail={actsOfJob(watcher.acts, j.jobId)} open={watcher.open} onToggle={watcher.onToggle} now={now} canOperate={canOperate} onAnswer={watcher.onAnswer} />
     </li>
   );
 }
@@ -89,7 +95,12 @@ export function WaitingRoom() {
   const canAdmin = useCanAdmin();
   const highPriority = useHopper((s) => s.highPriority);
   const now = useNow();
-  const load = useCallback(() => get<WaitingRoomView>('/api/waiting-room').then((v) => { if (Array.isArray(v?.jobs)) setView(v); }), []);
+  const [watcher, setWatcher] = useState<RoomWatcherView | null>(null);
+  const [trails, setTrails] = useState<ReadonlySet<string>>(new Set());
+  const load = useCallback(() => Promise.all([
+    get<WaitingRoomView>('/api/waiting-room').then((v) => { if (Array.isArray(v?.jobs)) setView(v); }),
+    get<RoomWatcherView>('/api/waiting-room/watcher?limit=200').then((v) => { if (Array.isArray(v?.acts)) setWatcher({ ...v, runs: Array.isArray(v.runs) ? v.runs : [] }); }, () => {}),
+  ]), []);
   usePoll(load, 5000);
   const jobs: RoomEntry[] = view?.jobs ?? [];
   const shown = filterRoom(jobs, filter, highPriority);
@@ -104,6 +115,8 @@ export function WaitingRoom() {
     await done(true);
   };
   const onMove = (id: string, to: 'up' | 'down' | 'top') => void act('/ui/api/waiting-room/order', { jobIds: movedInRoom(jobs.map((j) => j.jobId), id, to) }).then(done);
+  const onAnswer: AnswerAct = (id, how) => void act(`/ui/api/waiting-room/watcher/acts/${encodeURIComponent(id)}/${how}`, {}, how === 'confirm' ? 'Act confirmed' : 'Act undone').then((ok) => { if (ok) void load().catch(() => {}); });
+  const toggleTrail = (id: string) => setTrails((t) => { const n = new Set(t); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const tick = (id: string) => setTicked((t) => { const n = new Set(t); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const ready = jobs.filter((j) => j.ready).length;
   return (
@@ -134,10 +147,12 @@ export function WaitingRoom() {
         {jobs.length > 0 && shown.length === 0 && <div className="p-3"><Empty>No job in the waiting room matches these filters.</Empty></div>}
         {rows.length > 0 && (
           <ul className="divide-y">
-            {rows.map((r) => <Row key={r.job.jobId} r={r} chains={chains} ticked={ticked.has(r.job.jobId)} onTick={() => tick(r.job.jobId)} canOperate={canOperate} now={now} onMove={(to) => onMove(r.job.jobId, to)} onAct={onAct} />)}
+            {rows.map((r) => <Row key={r.job.jobId} r={r} chains={chains} ticked={ticked.has(r.job.jobId)} onTick={() => tick(r.job.jobId)} canOperate={canOperate} now={now} onMove={(to) => onMove(r.job.jobId, to)} onAct={onAct}
+              watcher={{ acts: watcher?.acts ?? [], open: trails.has(r.job.jobId), onToggle: () => toggleTrail(r.job.jobId), onAnswer }} />)}
           </ul>
         )}
       </Panel>
+      {watcher && (watcher.acts.length > 0 || watcher.runs.length > 0) && <RoomLog acts={watcher.acts} runs={watcher.runs} jobs={jobs} now={now} canOperate={canOperate} onAnswer={onAnswer} />}
     </div>
   );
 }
