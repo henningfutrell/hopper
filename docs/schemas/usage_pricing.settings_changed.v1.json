@@ -1,0 +1,238 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "from": {
+      "type": "object",
+      "properties": {
+        "prices": {
+          "maxItems": 500,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "model": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "provider": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "validFrom": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              },
+              "input": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "output": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "cacheRead": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "cacheWrite5m": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "cacheWrite1h": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              }
+            },
+            "required": [
+              "model",
+              "provider",
+              "validFrom",
+              "input",
+              "output",
+              "cacheRead",
+              "cacheWrite5m",
+              "cacheWrite1h"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "accounts": {
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "account": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "subscription",
+                  "usage-based",
+                  "api-key"
+                ]
+              },
+              "seatFeeUsd": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              }
+            },
+            "required": [
+              "account",
+              "mode"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "prices",
+        "accounts"
+      ],
+      "additionalProperties": false
+    },
+    "to": {
+      "type": "object",
+      "properties": {
+        "prices": {
+          "maxItems": 500,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "model": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "provider": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "validFrom": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              },
+              "input": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "output": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "cacheRead": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "cacheWrite5m": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "cacheWrite1h": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              }
+            },
+            "required": [
+              "model",
+              "provider",
+              "validFrom",
+              "input",
+              "output",
+              "cacheRead",
+              "cacheWrite5m",
+              "cacheWrite1h"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "accounts": {
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "account": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "subscription",
+                  "usage-based",
+                  "api-key"
+                ]
+              },
+              "seatFeeUsd": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              }
+            },
+            "required": [
+              "account",
+              "mode"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "prices",
+        "accounts"
+      ],
+      "additionalProperties": false
+    },
+    "repriced": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "validFrom": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "model",
+          "validFrom"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "by": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "from",
+    "to",
+    "by"
+  ],
+  "additionalProperties": false
+}

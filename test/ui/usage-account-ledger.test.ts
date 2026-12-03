@@ -26,7 +26,7 @@ interface UsageModel { noUsageLimits(s: UsageSourceReport, readings: Pick<UsageR
 const ACCOUNT = 'seat@example.com';
 const today = new Date().toISOString().slice(0, 10);
 const daysAgo = (n: number) => new Date(Date.parse(`${today}T00:00:00.000Z`) - n * 86_400_000).toISOString().slice(0, 10);
-const totals = (input: number, costUsd: number, costKnown = true) => ({ turns: 1, input, output: 0, cacheRead: 0, cacheWrite: 0, costUsd, costKnown });
+const totals = (input: number, costUsd: number, costKnown = true) => ({ turns: 1, input, output: 0, cacheRead: 0, cacheWrite: 0, costUsd, costKnown, cost: { equivalentUsd: costUsd, billedUsd: 0, costKnown, unpricedTokens: 0 } });
 const part = (key: string, input: number, costUsd: number, costKnown = true): TokenRollupRow => ({ key, jobs: 1, ...totals(input, costUsd, costKnown) });
 const day = (key: string, parts: TokenRollupRow[]): TokenRollupRow =>
   ({ key, jobs: parts.length, ...totals(parts.reduce((n, p) => n + p.input, 0), parts.reduce((n, p) => n + p.costUsd, 0)), parts });

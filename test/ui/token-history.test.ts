@@ -19,7 +19,7 @@ interface Model {
   perMergedLine(p: { pullRequests: number; tokens?: number; costUsd?: number }): string;
 }
 
-const totals = (input: number, costUsd = input / 1000) => ({ turns: 1, input, output: 0, cacheRead: 0, cacheWrite: 0, costUsd, costKnown: true });
+const totals = (input: number, costUsd = input / 1000) => ({ turns: 1, input, output: 0, cacheRead: 0, cacheWrite: 0, costUsd, costKnown: true, cost: { equivalentUsd: costUsd, billedUsd: 0, costKnown: true, unpricedTokens: 0 } });
 const part = (key: string, input: number): TokenRollupRow => ({ key, jobs: 1, ...totals(input) });
 const day = (key: string, parts: TokenRollupRow[]): TokenRollupRow =>
   ({ key, jobs: parts.length, ...totals(parts.reduce((n, p) => n + p.input, 0)), parts });

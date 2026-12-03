@@ -22066,6 +22066,49 @@ what each harness already writes, never from a gateway that calls models for it.
   receiver port and bind address, retention, sampling, redaction; a receiver secret in the vault); the events table on the job
   page; prompt text export, off unless an admin turns it on, and never stored; the optional pass-through proxy, off by default.
 
+## The price book (issue #3021, 2026-12-02)
+
+The token ledger priced tokens with a list fixed in code, and gave one cost figure. On a flat subscription that figure
+is what the work would cost on the API, not what is billed. Part 1 of #3021 makes the prices data and gives two figures.
+
+- **The price book** (`src/domain/price-book.ts`, pure). Each price: `model`, `provider`, `validFrom` (a UTC day), and
+  US dollars per million tokens of `input`, `output`, `cacheRead`, `cacheWrite5m`, `cacheWrite1h`. The hopper ships the
+  old list (`SHIPPED_PRICES`, from `2000-01-01`). The user's own prices (a settings record, `usagePricing`) are added;
+  on the same model and day the user's win. A model id is matched as before (`priceKey`: no provider prefix, no date).
+- **Which price.** A ledger row is priced at the price valid on the UTC day of its session's last counted message (else
+  its read time). So a new price from a later day changes later spend and leaves earlier spend as it was. A session that
+  spans a price change is priced whole at its last day: per-call prices need the usage events (#3019).
+- **Reprice is explicit.** A price added, changed or removed whose `validFrom` is before today changes spend already
+  kept. `POST /ui/api/usage/pricing` refuses it (400) unless the body says `reprice: true`, and the event
+  `usage_pricing.settings_changed` names each such price (`repriced`).
+- **Billing mode per account** (`accounts`: `mode`, `seatFeeUsd`): `subscription`, `usage-based`, `api-key`. An account
+  with no setting is `usage-based` when the Analytics API keeps daily usage of it (#2966: only an Enterprise
+  organization's accounts have it), else `subscription`. A row with no account is `subscription`.
+- **Two figures.** Every total carries `cost`: `equivalentUsd` (the list-price equivalent, always), `billedUsd` (the
+  part on `usage-based` and `api-key` accounts), `costKnown`, and `unpricedTokens` (tokens of models with no price,
+  counted as no cost and never as a known 0). `costUsd` stays, equal to `equivalentUsd`. No screen calls the equivalent
+  billed: the job page says "list-price equivalent", and the billed part only when there is one.
+- **Groups.** `GET /api/usage/tokens` `by`/`split` also take `harness` (the job's executor), `provider` (the price's)
+  and `billing_mode`. Every group of any `by` sums to the same total.
+- **Readers.** The ledger routes read the user's pricing with detection (`pricingOfStore`, `src/engine/usage-pricing.ts`).
+  The token budget, its day budgets, the account day budget, grades and completion reviews read the user's price book
+  without detection (`bookOfStore`): they need the equivalent only, and the checkpoint path reads no daily usage.
+- **No migration.** The price book is a settings record; `job_token_use` is unchanged.
+
+Decisions: an account with no setting and no detection is `subscription` — most hopper users run a Pro or Max seat, and
+calling a figure billed when it is not is the worse mistake. The seat fee is kept, but value metrics (spend per seat,
+equivalent over fee, cost per merged pull request by mode) are left to the Financials view (#3022).
+
+Left for later parts: the user and project dimensions, projects as records and rules, tags (need the policy layers,
+#3020); reasoning tokens and fast, flex, batch and region multipliers (need per-call records, #3019); reconciliation
+with the Analytics daily report; the Settings page for prices and modes, with a one-click price for an unpriced model.
+
+Verification: `test/domain/price-book.test.ts` (shipped prices; a dated price changes later spend only; the user's
+price wins on its day; unpriced tokens; billed only for billing modes that bill tokens, with detection; each new group
+sums to the `day` total; `repricedBy`; duplicates refused), `test/integration/usage-pricing.test.ts` (the real daemon:
+both figures, the billing mode group, reprice refused then allowed and recorded), `test/cli/usage-pricing.test.ts`,
+`test/ui/job-tokens-view.test.ts` (list-price equivalent, billed, billing modes).
+
 ## Model routing (issue #2848, 2026-10-26)
 
 Owner request: the token ledger and the token budget (issue #2302) say what a job spent and cap it, but every job ran on

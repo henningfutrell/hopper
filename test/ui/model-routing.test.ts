@@ -5,7 +5,7 @@ import { DEFAULT_MODEL_ROUTING } from '../../src/domain/model-routing.ts';
 import { jobBudgetLine, jobBudgetPatch, modelRoutingDraftOf, modelRoutingPatch, modelRoutingSummary } from '../../ui/src/model/model-routing.ts';
 
 const S = DEFAULT_MODEL_ROUTING;
-const totals = { turns: 3, input: 1000, output: 1000, cacheRead: 0, cacheWrite: 0, costUsd: 1.5, costKnown: true };
+const totals = { turns: 3, input: 1000, output: 1000, cacheRead: 0, cacheWrite: 0, costUsd: 1.5, costKnown: true, cost: { equivalentUsd: 1.5, billedUsd: 0, costKnown: true, unpricedTokens: 0 } };
 
 describe('model routing in Settings (issue #2848, part 2)', () => {
   it('says what is on', () => {

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { budgetReached, dayBudgetHold, daySpendOf, monthBudgetHold, monthBudgetOn, monthSpendOf, spendOf, tokenBudgetOf, DEFAULT_TOKEN_BUDGET, type TokenBudgetSettings } from '../../src/domain/token-budget.ts';
 import type { TokenLedgerEntry, TokenTotals } from '../../src/domain/token-usage.ts';
 
-const totals = (o: Partial<TokenTotals>): TokenTotals => ({ turns: 1, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0, costKnown: true, ...o });
+const totals = (o: Partial<TokenTotals>): TokenTotals => ({ turns: 1, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0, costKnown: true, cost: { equivalentUsd: 0, billedUsd: 0, costKnown: true, unpricedTokens: 0 }, ...o });
 
 describe('the token budget (issue #2302, part 3)', () => {
   it('counts every token, as the ledger views do, and the estimated cost', () => {

@@ -178,8 +178,7 @@ export function createSourceHost(c: EngineContext, commands: Pick<Commands, 'can
     const earlier = store.jobs.getBySourceKey(item.key), routed = modelRouteFor(c, item, asked, earlier, grades);
     // The routing policy (issue #3020): its strategy picks the model, its guardrails keep it allowed or refuse the job; its decision is kept on the job.
     const policy = policyFor(c, item, asked, routed, earlier), decided = policy?.ok ? policy.decision : undefined;
-    const modelRoute = strategyRoute(c, routed, decided, item.repo, earlier?.id);
-    const fromConfig = fromConfigFor(item, routedBy, graded, modelRoute, decided?.model);
+    const modelRoute = strategyRoute(c, routed, decided, item.repo, earlier?.id), fromConfig = fromConfigFor(item, routedBy, graded, modelRoute, decided?.model);
     const spec = modelRoute || decided ? { ...withParts(asked, fromConfig, routedBy, graded), ...(modelRoute ? { modelRoute } : {}), ...(decided ? { routingPolicy: decided } : {}) } : asked;
     const invalid = problemWith(c, item, spec) ?? (policy && !policy.ok ? policy.refused : undefined);
     return store.tx((): Job | null => {
