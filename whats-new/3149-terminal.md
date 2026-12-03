@@ -1,0 +1,1 @@
+- On a machine that checks who acts, you can now also say which people may open its terminals, and its log names the person who did.

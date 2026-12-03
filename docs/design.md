@@ -39530,3 +39530,40 @@ rules; the gate's modes and its log; a create sent again with a new token is the
 `test/adapters/client-acting-person.test.ts` (a real link and client, the real route: a signed herdr call and turn run
 and are logged; with no token, a token for another machine or a person not allowed, refused 403 when required; let
 through and logged in `log` mode; the JWK set holds public halves only).
+
+### Part 2: the person who attached a terminal (2026-12-03)
+
+A terminal read or input (`/ui/api/jobs/:id/terminal/*`, `/ui/api/machines/:id/terminal/*`, issue #1128) is a person's
+act, audited on the hopper as `terminal.opened` and `terminal.typed` with `person` and `via`. Part 1's token named only
+the user the machine belongs to, so the machine could not tell that person from the job's own calls.
+
+**Decisions** (taken in this part, none asked):
+- **The person is the actor, not the subject.** The token keeps `sub` the machine's user and adds `act` (RFC 8693 4.1,
+  the actor claim): `act.sub` the person as `terminal.opened` names them (their verified email, else their sign-in name),
+  `act.via` `ui`, `api` or `cli`. A changed `sub` would break part 1's `sub:` rules for every terminal call, and the
+  machine is still the user's: the person acts on the user's behalf, which is what `act` says.
+- **The call carries its person through an async context.** The terminal routes run their tenant call inside
+  `actingOnMachine` (`src/auth/acting-person.ts`, Node's `AsyncLocalStorage`); the signer reads it when it signs. No
+  executor, herdr client or transport signature changes. A job's own calls (its monitor, its turns) run outside any such
+  call, so their token names no actor.
+- **Actor rules beside user rules.** `actor:<person>` and `actor:*@<domain>` in `HOPPER_CLIENT_ACTING_PERSON_ALLOW`. A
+  call passes when its user matches a user rule (or there is none) and its actor, when it names one, matches an actor
+  rule (or there is none). So `sub:ada, actor:*@corp.example` lets ada's jobs run and lets only corp people attach. A
+  refusal names whom it refused: the actor when only the actor failed, else the user.
+- **The audit line names both**: `acting person <actor> via <via>, for <user> <email> (<name>) on <path>`, once per
+  person, way and call kind in 10 minutes, as in part 1.
+
+**As built.** `src/auth/acting-person.ts` (`actingOnMachine`, `machineActor`, `act` in the token),
+`src/client/acting-person.ts` (`act` read, actor rules, the log line), `src/http/ui/job-terminal.ts` and
+`src/http/ui/machine-terminal.ts` (their calls inside `actingOnMachine`).
+
+**Left for later parts.** Groups and org claims, and allow rules for them; a mapping of the person to a local OS user or
+work dir; the hopper-side view of each machine's mode on the Machines page, and global or per-machine issuer and
+audience settings; the identity provider's token through RFC 8693 token exchange, per issuer; ssh targets: OpenPubkey
+ssh (`opkssh`) or short-lived ssh certificates from the token.
+
+Verification: `test/client/acting-person.test.ts` (a token signed inside `actingOnMachine` names the actor, one outside
+does not; the actor rules; the gate logs the actor and refuses one not allowed), `test/adapters/client-acting-person.test.ts`
+(a real link: a call made for an actor runs and is logged with them, one for an actor not allowed is refused 403, the
+job's own call passes on the user rule), `test/integration/job-terminal.test.ts` (the real daemon: the herdr calls of a
+terminal read and input run as the person who attached; the job's own calls name no one).
