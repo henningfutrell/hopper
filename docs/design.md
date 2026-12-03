@@ -38160,7 +38160,7 @@ live reads no windows as usage unknown; analytics reads another plan as no limit
 an explicit instance wins, a taken name), `test/cli/usage-limits.test.ts`, `test/store/migration-usage-meter.test.ts`,
 `test/ui/usage-meter.test.ts`.
 
-## Usage alerts (issue #3023, parts 1 to 7, 2026-12-02)
+## Usage alerts (issue #3023, parts 1 to 8, 2026-12-02)
 
 **Problem.** The hopper has caps (the token budget, the day budgets, the account day budget) and waste signals, but it
 tells nobody before a cap fires: the budget pause or hold is the first sign. Issue #3023 asks for an alert engine: budget,
@@ -38335,15 +38335,30 @@ scope's usual size, the same prompt hash repeated, a new model or harness for a 
 tier, reasoning tokens where the model used none before) need a baseline or fields the usage events do not hold yet; the
 content checks are opt-in and off by default. Both are left for later parts.
 
+**Part 8: quiet hours and the outbound channels** (2026-12-02, `src/domain/usage-alert-quiet.ts`). Every rule may have
+`quietHours`, `{ from, to, timeZone }`: two times `HH:MM` that differ and an IANA time zone, read by Node's own `Intl` (no
+library: it is a minute-of-day test in a time zone). The window holds a time at `from` or after and before `to`; a `to`
+before `from` passes midnight. An alert the rule raises in its quiet hours (`planAlerts`, at the time of the raise) is
+kept, listed (Needs you, the Financials view, the job, `GET /api/usage/alerts`) and evented as any other, marked
+`quiet: true` on the alert and on `usage_alert.raised`. Webhooks get every alert, quiet ones too, with the mark: a
+subscriber decides. The **outbound channels** — the Grok Bot routine notifier, the one notifier the hopper ships — now
+send `usage_alert.raised`, but not a quiet one; a `usage_alert.cleared` is not sent, so alerts are silent when nothing is
+new. The post carries the event's fields (the rule, `alertKind` for the alert's kind, severity, subject, repository,
+numbers and words) and the job, through the notifier's deliveries and the outbound guard, as its other posts. A quiet
+alert is not sent later when the quiet hours end: the person sees it in Needs you. Settings shows a rule's quiet hours
+in its line.
+
 **Left for later parts** (issue #3023): the account day budget's and the per-user and per-project monthly budgets' alerts;
 the spike rule's tokens per minute on one job; the runaway job rule's `hold` action, and its repeated-call and
 no-push metrics (the same tool call N times, many turns with no push); a live check of the OTel receiver's events within
 a minute, once usage events come by OTel; the other rogue prompt
 checks (the metadata checks that need a baseline or new event fields; the content checks opt-in, off by default); the reconciliation of the cost with the Analytics API
-(the last check of model and price drift); the outbound channels, quiet
-hours; the preview of a budget rule, a drift rule and a rogue prompt rule; rules in the policy layers of #3020.
+(the last check of model and price drift); a quiet alert sent when its quiet hours end (part 8 sends none); the preview of a budget rule, a drift rule and a rogue prompt rule; rules in the policy layers of #3020.
 
-**Verification:** `test/domain/usage-alert-prompt.test.ts` (part 7: the defaults, the rule checks, the bloat ratio and its minimum, no output, the growth run, a compaction, the order of calls, scope, raise once and clear, no text field), `test/integration/usage-alert-prompt.test.ts` (part 7: a job with bloated prompts and a growing context raises one alert per rule, once, with no prompt text in the alert or its event, and runs on; nothing with lean prompts), `test/domain/usage-alert-drift.test.ts` (part 6: the defaults, the rule checks, a served model and its alias, the window of calls, the crossings of each check, one alert per model, the agent's own default, scope, raise once and clear when the model leaves the window), `test/integration/usage-alert-drift.test.ts` (part 6: with the default rules, a job that ran a model the policy does not allow, a model with no price and models other than the one asked for raises one alert per rule and model, once, and runs on; nothing with every model allowed and priced), `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alert-preview.test.ts` (part 5: a spike and a runaway rule replayed, raise once, clear, cool-down, daily cap, scope, the newest 100; the preview matches the spike pass run at each whole minute and the runaway rule run after each model call on the same events; the route checks the rules and keeps, raises and sends nothing), the preview's words and its button in `test/ui/usage-alerts.test.ts` and `test/ui/usage-alerts-view.test.ts`, `test/cli/usage-alerts.test.ts` (`rules preview`), `test/ui/usage-alerts.test.ts` and `test/ui/usage-alerts-view.test.ts` (part 4: the Alerts row, an alert's state and acts, the panel's reads, Acknowledge and Snooze, the rules' lines and their save), `test/domain/usage-alerts.test.ts` (defaults, rule checks, crossings by subject and scope, the plan:
+**Verification:** `test/domain/usage-alert-quiet.test.ts` (part 8: the window, past midnight, in a time zone, the rule
+checks, a raise in quiet hours marked quiet), `test/plugins/grokbot-usage-alerts.test.ts` (part 8: a raised alert posted,
+a quiet one and a cleared one not), `test/integration/usage-alerts.test.ts` (part 8: a runaway alert raised in its
+rule's quiet hours is kept, listed and evented with `quiet`), `test/domain/usage-alert-prompt.test.ts` (part 7: the defaults, the rule checks, the bloat ratio and its minimum, no output, the growth run, a compaction, the order of calls, scope, raise once and clear, no text field), `test/integration/usage-alert-prompt.test.ts` (part 7: a job with bloated prompts and a growing context raises one alert per rule, once, with no prompt text in the alert or its event, and runs on; nothing with lean prompts), `test/domain/usage-alert-drift.test.ts` (part 6: the defaults, the rule checks, a served model and its alias, the window of calls, the crossings of each check, one alert per model, the agent's own default, scope, raise once and clear when the model leaves the window), `test/integration/usage-alert-drift.test.ts` (part 6: with the default rules, a job that ran a model the policy does not allow, a model with no price and models other than the one asked for raises one alert per rule and model, once, and runs on; nothing with every model allowed and priced), `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alert-preview.test.ts` (part 5: a spike and a runaway rule replayed, raise once, clear, cool-down, daily cap, scope, the newest 100; the preview matches the spike pass run at each whole minute and the runaway rule run after each model call on the same events; the route checks the rules and keeps, raises and sends nothing), the preview's words and its button in `test/ui/usage-alerts.test.ts` and `test/ui/usage-alerts-view.test.ts`, `test/cli/usage-alerts.test.ts` (`rules preview`), `test/ui/usage-alerts.test.ts` and `test/ui/usage-alerts-view.test.ts` (part 4: the Alerts row, an alert's state and acts, the panel's reads, Acknowledge and Snooze, the rules' lines and their save), `test/domain/usage-alerts.test.ts` (defaults, rule checks, crossings by subject and scope, the plan:
 superseded, under, off, cool-down, daily cap), `test/domain/usage-alert-runaway.test.ts` (part 2: the defaults, the
 rule checks, the window of use, the crossings by metric and scope, raise once and clear under), `test/domain/usage-alert-spike.test.ts`
 (part 3: the defaults, the rule checks, the windows, the median, the crossings, the minimum, raise once and clear
