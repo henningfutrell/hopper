@@ -418,6 +418,7 @@
         "usage_alert.cleared",
         "usage_alert.acknowledged",
         "usage_alert.snoozed",
+        "usage_alert.quiet_ended",
         "usage_alert.rules_changed",
         "financials.settings_changed",
         "usage_pull.settings_changed",

@@ -12,6 +12,7 @@
 // budget rules also look at the month budgets; the ledger is read from the month's start only while a month cap is on or a
 // month alert of the job's subjects is open. Part 11: a runaway rule whose action is `hold` holds the waiting jobs of the
 // runaway job's repository while its alert is open, unacknowledged and not snoozed (`alertHeldOf`, a Decision's input).
+// Part 13: an alert raised in quiet hours is sent when they end (`alertQuietEnded`, with the spike pass).
 import { randomUUID } from 'node:crypto';
 import { daySpendOf, monthBudgetOn, monthSpendOf, spendOf, tokenBudgetOf } from '../domain/token-budget.ts';
 import { sumTokenUse } from '../domain/token-usage.ts';
@@ -20,6 +21,7 @@ import { budgetCrossings, planAlerts, usageAlertsOf, type BudgetAlertRule, type 
 import { spikeCrossings, spikeWindows, type SpikeAlertRule } from '../domain/usage-alert-spike.ts';
 import { driftCrossings, windowCallsOf, type DriftAlertRule } from '../domain/usage-alert-drift.ts';
 import { promptCrossings, type PromptAlertRule } from '../domain/usage-alert-prompt.ts';
+import { quietEnded } from '../domain/usage-alert-quiet.ts';
 import { usageGuardOf } from '../domain/routing-policy.ts';
 import type { UsageEvent } from '../domain/usage-events.ts';
 import { effectivePolicy, modelAllowed } from '../domain/routing-policy.ts';
@@ -244,5 +246,28 @@ export function alertSpikes(c: Pick<EngineContext, 'store' | 'clock'>): void {
     });
   } catch (e) {
     console.warn(`hopper: the spike alerts could not be checked: ${(e as Error).message}`);
+  }
+}
+
+/**
+ * Part 13: send each open alert raised in its rule's quiet hours once they end (`usage_alert.quiet_ended`, which the outbound
+ * channels send), unless a person acknowledged or snoozed it. Runs with the spike pass, each minute: one read of the open
+ * alerts while a rule is on (a rule whose quiet hours were taken away still sends the alerts it raised in them). Never throws.
+ */
+export function alertQuietEnded(c: Pick<EngineContext, 'store' | 'clock'>): void {
+  const { store } = c;
+  try {
+    const rules = usageAlertsOf(store.settings.getUsageAlerts()).rules;
+    if (!rules.some((r) => r.on)) return;
+    store.tx(() => {
+      const at = nowIso(c);
+      for (const a of quietEnded(rules, store.usageAlerts.open(), at)) {
+        if (!store.usageAlerts.update(a.id, { quietEndedAt: at })) continue;
+        const { quiet: _quiet, ...data } = raisedData(a);
+        store.events.append({ type: 'usage_alert.quiet_ended', ...(a.jobId && a.subject.startsWith('job:') ? { jobId: a.jobId } : {}), data: { ...data, raisedAt: a.raisedAt } });
+      }
+    });
+  } catch (e) {
+    console.warn(`hopper: the quiet usage alerts could not be sent: ${(e as Error).message}`);
   }
 }

@@ -38466,7 +38466,7 @@ keys makes "one open alert per key" hold across hoppers on one store. Numbers an
 prompt, a session or a log.
 
 **Events** (`src/events/usage-alert-schemas.ts`). `usage_alert.raised` (on the job's timeline for a job's own budget),
-`usage_alert.cleared`, `usage_alert.acknowledged`, `usage_alert.snoozed`, `usage_alert.rules_changed`. A webhook
+`usage_alert.cleared`, `usage_alert.acknowledged`, `usage_alert.snoozed`, `usage_alert.quiet_ended` (part 13), `usage_alert.rules_changed`. A webhook
 subscription that lists them, and so the Grok Bot routine, takes them.
 
 **Reads and acts.** `GET /api/usage/alerts?state=open|snoozed|all&rule=&job=&limit=`: newest first; `open` (the default)
@@ -38606,9 +38606,9 @@ kept, listed (Needs you, the Financials view, the job, `GET /api/usage/alerts`) 
 subscriber decides. The **outbound channels** — the Grok Bot routine notifier, the one notifier the hopper ships — now
 send `usage_alert.raised`, but not a quiet one; a `usage_alert.cleared` is not sent, so alerts are silent when nothing is
 new. The post carries the event's fields (the rule, `alertKind` for the alert's kind, severity, subject, repository,
-numbers and words) and the job, through the notifier's deliveries and the outbound guard, as its other posts. A quiet
-alert is not sent later when the quiet hours end: the person sees it in Needs you. Settings shows a rule's quiet hours
-in its line.
+numbers and words) and the job, through the notifier's deliveries and the outbound guard, as its other posts. Up to part
+12 a quiet alert was not sent later; part 13 sends it when the quiet hours end. Settings shows a rule's quiet hours in
+its line.
 
 **Part 9: alerts as the usage receiver keeps each call** (2026-12-02, `src/http/job-otel.ts`, `Checkpoints.alert`). Up to
 part 8 the rules looked at a job only at its checkpoints, which read the session log every few minutes, so a runaway could
@@ -38645,13 +38645,21 @@ routing policy turns the rogue prompt rules off (`usageGuardOf(...).promptRules`
 no calls, as the live rule gives it none. The runaway and rogue prompt rules share one read of the calls, from the longest
 window of either before the range, at most 200,000.
 
+**Part 13: a quiet alert sent when its quiet hours end** (2026-12-02, `quietEnded`, `alertQuietEnded`). With the spike pass
+(each minute, on the host that holds its lease), the hopper reads the open alerts and sends each one raised in its rule's
+quiet hours whose rule is now on and out of them: it marks the alert `quietEndedAt` (in its kept fields, no migration)
+and appends `usage_alert.quiet_ended` — the alert's fields as raised, with `raisedAt`, and no `quiet` — on the job's
+timeline for a job's alert. The Grok Bot routine sends that event as it sends a raised one; webhooks get it too. Each
+alert is sent once. An alert that cleared, that a person acknowledged or snoozed (the person saw it), or whose rule is
+off or gone is not sent. A rule whose quiet hours were taken away sends the alerts it raised in them at the next pass.
+
 **Left for later parts** (issue #3023): the account day budget's alerts (the Analytics API's day, #2966) and per-project monthly budgets (none exist yet: the month budgets are the user's and each repository's);
 the spike rule's tokens per minute on one job; the runaway job rule's repeated-call and
 no-push metrics (the same tool call N times, many turns with no push); the other rogue prompt
 checks (the metadata checks that need a baseline or new event fields; the content checks opt-in, off by default); the reconciliation of the cost with the Analytics API
-(the last check of model and price drift); a quiet alert sent when its quiet hours end (part 8 sends none); the preview of a budget rule and a drift rule; rules in the policy layers of #3020.
+(the last check of model and price drift); the preview of a budget rule and a drift rule; rules in the policy layers of #3020.
 
-**Verification:** `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alert-preview.test.ts` (part 12: a bloat alert raised at the call whose window crosses and cleared when the window no longer holds it, a growth alert after the limit of calls in a row, a job whose routing policy turns the rules off passed over, a repository rule's repository only, the calls before the range read for the first windows; over the real database the preview of both checks matches the live rules run at a checkpoint after each model call), `test/domain/usage-alert-runaway.test.ts` and `test/integration/usage-alerts.test.ts` (part 11: the hold's words, the waiting jobs of the runaway job's repository held, every one with no repository, none once acknowledged, while snoozed or when the rule no longer holds; against the real daemon a waiting job is held with the reason while the alert is open and starts to wait as usual once a person acknowledges it), `test/domain/usage-alerts.test.ts` and `test/integration/usage-alerts.test.ts` (part 10: the month's and a repository's month budget by UTC month, a repository rule's month, no month read leaves the month's bases alone; a checkpoint raises the month alert once and clears it when the cap is turned off), `test/integration/usage-alert-receiver.test.ts` (part 9: with the receiver on, a job that loops on one
+**Verification:** `test/domain/usage-alert-quiet.test.ts`, `test/integration/usage-alerts.test.ts` and `test/plugins/grokbot-usage-alerts.test.ts` (part 13: a quiet alert sent once its rule is out of its quiet hours, never twice, nor when cleared, acknowledged, snoozed, its rule off or gone, or not quiet; over the real database the pass in the quiet hours sends nothing and after them one `usage_alert.quiet_ended`, with no `quiet`; the Grok Bot routine posts it), `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alert-preview.test.ts` (part 12: a bloat alert raised at the call whose window crosses and cleared when the window no longer holds it, a growth alert after the limit of calls in a row, a job whose routing policy turns the rules off passed over, a repository rule's repository only, the calls before the range read for the first windows; over the real database the preview of both checks matches the live rules run at a checkpoint after each model call), `test/domain/usage-alert-runaway.test.ts` and `test/integration/usage-alerts.test.ts` (part 11: the hold's words, the waiting jobs of the runaway job's repository held, every one with no repository, none once acknowledged, while snoozed or when the rule no longer holds; against the real daemon a waiting job is held with the reason while the alert is open and starts to wait as usual once a person acknowledges it), `test/domain/usage-alerts.test.ts` and `test/integration/usage-alerts.test.ts` (part 10: the month's and a repository's month budget by UTC month, a repository rule's month, no month read leaves the month's bases alone; a checkpoint raises the month alert once and clears it when the cap is turned off), `test/integration/usage-alert-receiver.test.ts` (part 9: with the receiver on, a job that loops on one
 tool call raises its runaway alert within one minute of its calls, with no checkpoint, and only notifies; the same batch
 again raises nothing; with the rule's action park, the job parks), `test/domain/usage-alert-quiet.test.ts` (part 8: the window, past midnight, in a time zone, the rule
 checks, a raise in quiet hours marked quiet), `test/plugins/grokbot-usage-alerts.test.ts` (part 8: a raised alert posted,

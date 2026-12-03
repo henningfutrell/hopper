@@ -135,7 +135,7 @@ export function artifactPayload(e: DomainEvent, job: Job | undefined, url: strin
 }
 
 /**
- * A usage alert a rule raised (issue #3023 part 8): its rule, kind (`alertKind`, as `kind` is the event's), severity, what it
+ * A usage alert a rule raised (issue #3023 part 8), or a quiet one sent as its quiet hours end (part 13, with `raisedAt`): its rule, kind (`alertKind`, as `kind` is the event's), severity, what it
  * looked at and its numbers, and its words. Counts, numbers and model names only, never the text of a prompt.
  */
 export function usageAlertPayload(e: DomainEvent, job: Job | undefined): Record<string, unknown> {

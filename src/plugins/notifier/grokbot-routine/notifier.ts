@@ -66,6 +66,7 @@ function wanted(e: DomainEvent): boolean {
   if (e.type === 'machine.offline' || e.type === 'machine.back_online' || e.type === 'machine.drained_idle') return true;
   // A usage alert (issue #3023 part 8): not one raised in its rule's quiet hours; a cleared one is nothing new.
   if (e.type === 'usage_alert.raised') return e.data.quiet !== true;
+  if (e.type === 'usage_alert.quiet_ended') return true; // part 13: a quiet one, sent as its quiet hours end
   // An apply (issue #870 part 4): a credential minted for a plan; its renewal is the same apply going on.
   if (e.type === 'vault.minted') return typeof e.data.plan === 'string' && e.data.renewal !== true;
   return e.type === 'question.escalated_to_human';
@@ -173,7 +174,7 @@ export function createGrokBotNotifier(o: GrokBotNotifierOptions): Notifier {
     if (e.type === 'infra.plan_recorded' || e.type === 'infra.plan_approved' || e.type === 'vault.minted') return planPayload(e, job, feed?.infraPlan?.(String(e.data.plan)), feed?.infraUrl?.());
     if (e.type === 'vault.run_card_opened') return runCardPayload(e, job, feed?.highPriority?.(), feed?.accessUrl?.());
     if (e.type === 'artifact.created') return artifactPayload(e, job, feed?.artifactUrl?.(String(e.data.artifact)));
-    if (e.type === 'usage_alert.raised') return usageAlertPayload(e, job);
+    if (e.type === 'usage_alert.raised' || e.type === 'usage_alert.quiet_ended') return usageAlertPayload(e, job);
     if (e.type !== 'question.escalated_to_human') return intakePayload(e, job, e.type === 'infra.out_of_band_recorded' ? feed?.infraUrl?.() : undefined);
     const q = feed?.question(String(e.data.questionId));
     if (!q) return 'question not found';

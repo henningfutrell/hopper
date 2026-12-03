@@ -27,7 +27,7 @@ import { createPriorityLanes, type PriorityLanes } from './priority-lanes.ts';
 import { DISCOVER_CHECK_MS, createBlastRadius, type BlastRadius } from './blast-radius.ts';
 import { SWEEP_CHECK_MS, createSweep } from './sweep.ts'; import { createLeftoverCheck } from './cleanup-leftovers.ts';
 import { createPassLeases } from './pass-leases.ts'; import { createMaids } from './maids.ts';
-import { CHECKPOINT_CHECK_MS, createCheckpoints, type Checkpoints } from './checkpoints.ts'; import { pauseForBudget } from './token-budget.ts'; import { SPIKES_EVERY_MS, alertSpikes, alertUsage } from './usage-alerts.ts';
+import { CHECKPOINT_CHECK_MS, createCheckpoints, type Checkpoints } from './checkpoints.ts'; import { pauseForBudget } from './token-budget.ts'; import { SPIKES_EVERY_MS, alertQuietEnded, alertSpikes, alertUsage } from './usage-alerts.ts';
 import { createPhaseShifts, type PhaseShifts } from './phase-shifts.ts';
 import { createLaneTuning, type LaneTuningService } from './lane-tuning.ts';
 import { createMachineDrains, drainedMachines, type MachineDrains } from './machine-drains.ts'; import { createSandboxHostSetting, sandboxHostMachines, type SandboxHostSetting } from './sandbox-host.ts';
@@ -350,7 +350,7 @@ export function createEngine(o: EngineOptions): Engine {
           gradesAt = c.clock.now().getTime();
           try { keepGrades(store, c.clock.now()); } catch (e) { console.error('hopper: the grade pass failed', e); }
         }
-        if (c.clock.now().getTime() - spikesAt >= SPIKES_EVERY_MS && passes.held('usageSpikes')) { spikesAt = c.clock.now().getTime(); alertSpikes(c); }
+        if (c.clock.now().getTime() - spikesAt >= SPIKES_EVERY_MS && passes.held('usageSpikes')) { spikesAt = c.clock.now().getTime(); alertSpikes(c); alertQuietEnded(c); }
         if (c.clock.now().getTime() - reviewsAt >= COMPLETION_REVIEWS_EVERY_MS && passes.held('completionReviews')) {
           reviewsAt = c.clock.now().getTime();
           try { completionReviews(c.clock.now()); } catch (e) { console.error('hopper: the completion review pass failed', e); }
