@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { CheckpointCapture } from '../../src/domain/types.ts';
 import type { UsageAlert, UsageAlertSettings } from '../../src/domain/usage-alerts.ts';
 import { createFakeHerdrClient, type FakeHerdrClient } from '../../src/executors/herdr/index.ts';
+import { alertQuietEnded } from '../../src/engine/usage-alerts.ts';
 import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
 import { waitFor } from '../support/wait.ts';
 
@@ -211,5 +212,17 @@ describe('the runaway job alerts (issue #3023, part 2)', () => {
     expect(raised).toHaveLength(1);
     expect(raised[0]!.data).toMatchObject({ rule: 'loop', quiet: true });
     expect((await alerts(a))[0]).toMatchObject({ jobId, quiet: true });
+    // Part 13: still open when the quiet hours end, it is sent once.
+    const c = { store: a.user().store, clock: { now: () => new Date(Date.now() + 3 * 3_600_000) } };
+    alertQuietEnded({ ...c, clock: { now: () => new Date() } });
+    expect(await a.events('types=usage_alert.quiet_ended')).toHaveLength(0);
+    alertQuietEnded(c);
+    alertQuietEnded(c);
+    const ended = await a.events('types=usage_alert.quiet_ended');
+    expect(ended).toHaveLength(1);
+    expect(ended[0]!.jobId).toBe(jobId);
+    expect(ended[0]!.data).toMatchObject({ alertId: raised[0]!.data.alertId, rule: 'loop', kind: 'runaway', used: 4, cap: 3, raisedAt: expect.any(String) });
+    expect(ended[0]!.data).not.toHaveProperty('quiet');
+    expect((await alerts(a))[0]!.quietEndedAt).toEqual(expect.any(String));
   });
 });

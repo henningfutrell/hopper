@@ -2,8 +2,8 @@
 // raises is still kept, listed and sent to webhooks, but marked quiet, so the outbound channels do not send it. A window
 // can pass midnight. Pure.
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_USAGE_ALERTS, planAlerts, usageAlertRulesProblem, type UsageAlertFacts, type UsageAlertRule } from '../../src/domain/usage-alerts.ts';
-import { inQuietHours, quietHoursProblem } from '../../src/domain/usage-alert-quiet.ts';
+import { DEFAULT_USAGE_ALERTS, planAlerts, usageAlertRulesProblem, type UsageAlert, type UsageAlertFacts, type UsageAlertRule } from '../../src/domain/usage-alerts.ts';
+import { inQuietHours, quietEnded, quietHoursProblem } from '../../src/domain/usage-alert-quiet.ts';
 
 const night = { from: '22:00', to: '07:00', timeZone: 'UTC' };
 
@@ -61,5 +61,31 @@ describe('an alert raised in quiet hours', () => {
   it('is not marked outside the quiet hours, nor for a rule with none', () => {
     expect(planAlerts({ ...rule, quietHours: night }, { bases: [crossing.base], crossings: [crossing] }, [], gate('2026-12-02T12:00:00.000Z')).raise).toEqual([crossing]);
     expect(planAlerts(rule, { bases: [crossing.base], crossings: [crossing] }, [], gate('2026-12-02T23:00:00.000Z')).raise).toEqual([crossing]);
+  });
+});
+
+describe('a quiet alert when its quiet hours end (part 13)', () => {
+  const rule = { ...DEFAULT_USAGE_ALERTS.rules[1]!, quietHours: night };
+  const alert: UsageAlert = {
+    id: 'a1', rule: rule.id, kind: 'runaway', severity: 'warning', subject: 'job:j1', jobId: 'j1', period: '', threshold: 200, used: 250, cap: 200,
+    unit: 'calls', base: 'b', key: 'k', text: 'The job made 250 model calls in 10 minutes.', quiet: true, raisedAt: '2026-12-02T23:00:00.000Z',
+  };
+  const day = '2026-12-03T08:00:00.000Z';
+
+  it('is sent once the rule is out of its quiet hours', () => {
+    expect(quietEnded([rule], [alert], '2026-12-03T03:00:00.000Z')).toEqual([]);
+    expect(quietEnded([rule], [alert], day)).toEqual([alert]);
+    expect(quietEnded([{ ...rule, quietHours: undefined }], [alert], '2026-12-03T03:00:00.000Z')).toEqual([alert]);
+  });
+
+  it('is not sent twice, nor when cleared, acknowledged or snoozed, nor for a rule off or gone, nor when not quiet', () => {
+    expect(quietEnded([rule], [{ ...alert, quietEndedAt: day }], day)).toEqual([]);
+    expect(quietEnded([rule], [{ ...alert, clearedAt: day, cleared: 'under' }], day)).toEqual([]);
+    expect(quietEnded([rule], [{ ...alert, acknowledgedAt: day, acknowledgedBy: 'Pat' }], day)).toEqual([]);
+    expect(quietEnded([rule], [{ ...alert, snoozedUntil: '2026-12-03T07:00:00.000Z' }], day)).toEqual([]);
+    expect(quietEnded([{ ...rule, on: false }], [alert], day)).toEqual([]);
+    expect(quietEnded([], [alert], day)).toEqual([]);
+    const { quiet: _q, ...loud } = alert;
+    expect(quietEnded([rule], [loud], day)).toEqual([]);
   });
 });
