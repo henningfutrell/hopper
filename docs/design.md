@@ -38804,8 +38804,8 @@ harness's sign-in: it reads only what the hopper already keeps.
   `--follow` is refused: a script pulls again with the watermark.
 - **No text.** An event holds counts and identifiers only (`ident`), so no row, line, column or format holds the text of a
   prompt or an answer.
-- **Later parts.** Part 3: OTLP export of the stats and the events, the scheduled and webhook sinks (the scheduled export
-  the financials left), and a metrics token for a scraper across the LAN. Part 4: the usage collectors, a plugin seam for
+- **Later parts.** Part 2: the settings, the usage metrics and `usage:read`. Part 3: the usage sinks. Part 4: the metrics
+  token for a scraper across the LAN. Next: OTLP export of the stats and the events; the usage collectors, a plugin seam for
   pulling usage from other sources, and a fixture collector. The waste signals are counted once events carry them.
 
 Verification: `test/integration/usage-pull.test.ts` (the real daemon: stats by model and day for one project, with every
@@ -38876,3 +38876,37 @@ Verification: `test/integration/usage-sinks.test.ts` (the real daemon and a loop
 refusals; Send now equal to `GET /api/usage/stats` for the same query and signed with the subscription's secret; a pull sink's
 watermark read back from its events; the sends at each due time, none twice, none in quiet hours; a failed send tried again,
 then recorded), `test/domain/usage-sinks.test.ts`, `test/ui/usage-sinks-model.test.ts`.
+
+### Usage pull, part 4: the metrics token (issue #3076, 2026-12-03)
+
+Part 2 put the usage metrics across the LAN behind a session or an API token. A Prometheus scraper keeps neither: a UI session
+ends, and an API token lasts 5 to 15 minutes and needs a refresh that a scraper's static config cannot do. So a scraper on
+another machine could not read the usage metrics.
+
+- **The metrics token** (`src/domain/usage-metrics-token.ts` pure, `src/http/metrics-token-door.ts`, Settings → Usage pull).
+  One token of a user's, `hopper_mt_` and 32 random bytes (base64url). An admin mints it (`POST
+  /ui/api/usage-pull-settings/metrics-token`, `usage_pull.metrics_token_minted`, `replaced` when it replaced one); that
+  answer is the one place its value shows. A new one replaces the old at once. A revoke (`…/metrics-token/revoke`,
+  `usage_pull.metrics_token_revoked`) ends it. `GET /api/usage-pull-settings/metrics-token` shows only when it was minted
+  and by whom. It does not expire: a scraper's config holds it, as it holds any scrape credential.
+- **Only its hash is kept**: SHA-256 of the token, in the user's settings record `usageMetricsToken`, with `mintedAt` and
+  `by`; compared in constant time. A token the hopper mints is only hashed ("Secrets"), so it is no sealed secret and needs
+  no master key. 32 random bytes need no salt or slow hash: nobody can guess them.
+- **It reads one route.** The tenancy hook (`src/http/tenants.ts`) asks the door after the request's session and before the
+  API door: `Authorization: Bearer hopper_mt_…` reads as the user whose token it is, and only `GET /api/usage/metrics`. On
+  any other route, a read or a write, on loopback too, it is 401. It sets no role and no identity, so no guard takes it for
+  a person, and it never stands in for a session or an API token. The Host guard is unchanged: a LAN request with
+  `Authorization` already goes on to the tenancy hook, as the API door's does. The usage metrics still answer across the LAN
+  only while `metrics.lan` is on.
+- **On loopback too, when an admin says so**: `metrics.tokenOnLoopback` (default off) makes a loopback scrape need the
+  metrics token, an API token or a session (401 without), so another local process cannot read the usage numbers.
+  `usage_pull.settings_changed` takes the new field as optional, so a change kept before this part still reads.
+- **Why not an API token with a long life.** An API token is a session with a role, scopes and grants, and its lifetime cap
+  (5 to 15 minutes) is the API door's rule. The metrics token is smaller: no role, one route, counts and identifiers only.
+- **Why no OpenFGA check.** The token reads only the user's own usage metrics, which the user's admin turned on for the
+  LAN; it acts on nothing. Access decides the API token's uses because a grant can act.
+
+Verification: `test/integration/usage-metrics-token.test.ts` (the real daemon: mint, the event, only the hash kept; a LAN
+scrape with the token equal to one with a session; refused on every other route and on a write; replaced, kept across a
+restart, revoked; an admin's act only; loopback needs a token only with `metrics.tokenOnLoopback`),
+`test/domain/usage-metrics-token.test.ts`.

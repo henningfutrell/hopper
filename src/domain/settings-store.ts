@@ -154,6 +154,7 @@ export interface UserSettingsRepository {
   getUsagePull(): import('./usage-pull-settings.ts').UsagePullSettingsPatch | undefined; setUsagePull(settings: import('./usage-pull-settings.ts').UsagePullSettings): void;
   /** The usage sinks (issue #3076 part 3); undefined: never saved. */
   getUsageSinks(): { sinks?: unknown } | undefined; setUsageSinks(settings: import('./usage-sinks.ts').UsageSinkSettings): void;
+  /** The metrics token's record (issue #3076 part 4): its hash, never the token; undefined: none. Set undefined to remove it. */ getUsageMetricsToken(): import('./usage-metrics-token.ts').UsageMetricsTokenRecord | undefined; setUsageMetricsToken(record: import('./usage-metrics-token.ts').UsageMetricsTokenRecord | undefined): void;
   /** Model routing (issue #2848); undefined: never saved. */
   /** The user layer of the routing policy (issue #3020); never set: empty. */
   getRoutingPolicy(): import('./routing-policy.ts').RoutingPolicyRecord; setRoutingPolicy(record: import('./routing-policy.ts').RoutingPolicyRecord): void;

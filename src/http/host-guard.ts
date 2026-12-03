@@ -4,7 +4,8 @@
 // another name that resolves here reads nothing; a peer outside loopback and the LAN peers is 403.
 // A LAN or public request reads /api/ only with a live UI session: the x-hopper-session header,
 // or for the event stream (EventSource sends no headers) the `session` query parameter — or with a token
-// in `Authorization` (the API door, issue #255), which the tenancy hook checks next (src/http/tenants.ts).
+// in `Authorization` (the API door, issue #255), which the tenancy hook checks next (src/http/tenants.ts). The metrics token
+// (issue #3076 part 4) comes that way too: the tenancy hook lets it read `GET /api/usage/metrics` and nothing else.
 // One exception (issue #712): a LAN read of `GET /api/health` without a session, which has no user and so answers the
 // instance's health only, `{ ok, version, uptimeS }` — so a probe on the same machine (Windows beside a hopper in WSL)
 // learns the hopper is up. A public request still needs a session.

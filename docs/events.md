@@ -9453,7 +9453,8 @@ Version 1 (`docs/schemas/usage_pull.settings_changed.v1.json`). An admin changed
     "metrics": {
       "loopback": true,
       "lan": false,
-      "range": "day"
+      "range": "day",
+      "tokenOnLoopback": false
     }
   },
   "to": {
@@ -9467,9 +9468,40 @@ Version 1 (`docs/schemas/usage_pull.settings_changed.v1.json`). An admin changed
     "metrics": {
       "loopback": true,
       "lan": true,
-      "range": "day"
+      "range": "day",
+      "tokenOnLoopback": false
     }
   },
+  "by": "Pat"
+}
+```
+
+## `usage_pull.metrics_token_minted`
+
+Version 1 (`docs/schemas/usage_pull.metrics_token_minted.v1.json`). An admin minted the metrics token (issue #3076 part 4), from Settings → Usage pull or the API: a read-only token a scraper sends to read the usage metrics, across the LAN too, with no session. `replaced`: it replaced the token before, which no longer reads. Never the token or its hash.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `replaced` | boolean | yes |
+
+```json
+{
+  "by": "Pat",
+  "replaced": false
+}
+```
+
+## `usage_pull.metrics_token_revoked`
+
+Version 1 (`docs/schemas/usage_pull.metrics_token_revoked.v1.json`). An admin revoked the metrics token (issue #3076 part 4): a scrape with it is refused from the next request.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+
+```json
+{
   "by": "Pat"
 }
 ```
