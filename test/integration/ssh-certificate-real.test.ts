@@ -84,7 +84,7 @@ describe('an acting person ssh certificate on a real target (issue #3149 part 5)
     const r = await ssh(ALIAS, withCert(c), 'echo "in as $(id -un)"');
     expect(r).toMatchObject({ code: 0, stdout: 'in as hopper\n' });
     const log = serverLog().slice(before.length);
-    expect(log).toMatch(/Accepted publickey for hopper .*ID "hopper inst-1 user ada actor grace@corp.example via ui"/);
+    expect(log).toMatch(/Accepted publickey for hopper .*ED25519-CERT .* ID hopper inst-1 user ada actor grace@corp.example via ui \(serial \d+\)/);
   }, 30000);
 
   it('a certificate for another login user is refused', async () => {

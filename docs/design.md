@@ -39659,7 +39659,7 @@ certificates. This part takes the second, signed by the hopper, as part 1 does f
   signed (a machine's clock may be behind) for 5 minutes; signed again when less than a minute is left. The key id keeps
   printable characters only, never a quote, at most 256.
 - **The mode is the machine's sshd.** sshd logs the key id of a certificate it accepts (`Accepted publickey for <login>
-  ... ID "<key id>"`): that is the audit line on the host. A machine opts in by trusting the CA: `cert-authority,restrict
+  ... ED25519-CERT ... ID <key id> (serial <n>) ...`): that is the audit line on the host. A machine opts in by trusting the CA: `cert-authority,restrict
   <CA>` in the login user's `~/.ssh/authorized_keys` (no root needed), or sshd's `TrustedUserCAKeys`. To require it, it
   removes the line of the hopper's own key. A machine that does not trust the CA refuses the certificate, and ssh goes
   on with the hopper's own key, so nothing changes there. No setting on the hopper turns it on or off, as in part 4.
