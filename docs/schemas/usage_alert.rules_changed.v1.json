@@ -586,7 +586,8 @@
                       "reasoning",
                       "size",
                       "new",
-                      "tier"
+                      "tier",
+                      "repeat"
                     ]
                   },
                   "windowMinutes": {
@@ -1340,7 +1341,8 @@
                       "reasoning",
                       "size",
                       "new",
-                      "tier"
+                      "tier",
+                      "repeat"
                     ]
                   },
                   "windowMinutes": {

@@ -16,8 +16,8 @@ const gate = { now: '2026-12-02T10:00:00.000Z', lastClearedAt: () => undefined, 
 const call = (input: number, costUsd?: number) => ({ input, output: 0, cacheRead: 0, cacheWrite: 0, ...(costUsd !== undefined ? { costUsd } : {}) });
 
 describe('the default spike rule per job (issue #3023, part 22)', () => {
-  it('is the last default: a job\'s tokens per minute in 5 minutes against 5 times the usual minute over 14 days', () => {
-    expect(DEFAULT_USAGE_ALERTS.rules.at(-1)).toEqual({
+  it('is a default: a job\'s tokens per minute in 5 minutes against 5 times the usual minute over 14 days', () => {
+    expect(DEFAULT_USAGE_ALERTS.rules.find((r) => r.id === 'spike-job-tokens')).toEqual({
       id: 'spike-job-tokens', kind: 'spike', per: 'job', on: true, severity: 'info', scope: { kind: 'all' }, metric: 'tokens', windowMinutes: 5, baselineDays: 14,
       multiple: 5, minimum: 1_000_000, cooldownMinutes: 60, dailyCap: 20,
     });

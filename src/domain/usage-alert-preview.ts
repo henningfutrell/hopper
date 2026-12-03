@@ -5,7 +5,7 @@
 // the spike pass runs; a runaway rule at each model call of a job, as when each call comes in on its own; a budget rule is
 // not replayed (its caps and a job's budget start are read at checkpoints, which the events do not hold), nor yet a drift rule
 // (it reads the routing policy and the price book as they are now). A rogue prompt rule (part 12) is replayed as a runaway
-// rule is, at each model call, with the window's token counts: only its `bloat` and `growth` checks (`PREVIEWED_PROMPT_CHECKS`),
+// rule is, at each model call, with the window's token counts: only its `bloat`, `growth` and `repeat` (part 23) checks (`PREVIEWED_PROMPT_CHECKS`),
 // which read the window alone. A rule turned off is replayed as if it were on. Counts
 // only, never the text of a prompt. Pure.
 import { promptCrossings, type PromptAlertRule, type PromptCheck } from './usage-alert-prompt.ts';
@@ -20,7 +20,7 @@ export const PREVIEW_DAYS_MAX = 30;
 export const PREVIEW_ALERTS_MAX = 100;
 
 /** The rogue prompt checks the preview replays: those that read only the window's calls. */
-export const PREVIEWED_PROMPT_CHECKS: readonly PromptCheck[] = ['bloat', 'growth'];
+export const PREVIEWED_PROMPT_CHECKS: readonly PromptCheck[] = ['bloat', 'growth', 'repeat'];
 
 /** Whether a rule is a rogue prompt rule the preview replays. */
 export const previewedPrompt = (r: UsageAlertRule): r is PromptAlertRule => r.kind === 'prompt' && PREVIEWED_PROMPT_CHECKS.includes(r.check);
