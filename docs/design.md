@@ -38569,7 +38569,7 @@ harness's sign-in: it reads only what the hopper already keeps.
   rows. A job dimension is no column: the route gives each job's attribution as one JSON value that the statement joins
   (`jsonb_to_recordset`), and a job filter as one JSON list of job ids.
 - **The usage pull** (`GET /api/usage/pull`). The events in the order the hopper kept them, after a **watermark** (`after`):
-  `seq`, a column of `usage_events` (tenant migration 116) that numbers each event as it is kept, the rows kept before
+  `seq`, a column of `usage_events` (tenant migration 117) that numbers each event as it is kept, the rows kept before
   numbered by the migration. Ordered by `seq`, not by the call's time: a session log read at a checkpoint keeps calls whose
   time is before events already pulled, and a sync that resumes from a time would miss them. The watermark is in the
   database, so it holds across a restart. Each event is priced again by the user's price book, with its job's repository,
