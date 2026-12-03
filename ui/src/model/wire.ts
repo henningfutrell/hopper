@@ -156,6 +156,7 @@ export type { UsagePullFormat, UsagePullSettings, UsagePullSettingsPatch } from 
 export type { BilledMonth, FinancialsValue, SeatMonthValue, SeatUse } from '../../../src/domain/financials-value.ts';
 export type { FinancialsReasoning, ReasoningRow, ReasoningShift, ReasoningShiftThresholds } from '../../../src/domain/financials-reasoning.ts';
 export type { UsageSink, UsageSinkLast, UsageSinksView } from '../../../src/domain/usage-sinks.ts';
+export type { UsageMetricsTokenView } from '../../../src/domain/usage-metrics-token.ts';
 export type { AdvisoryChoice, FiredRule, Guardrails, PolicyDecision, PolicyDryRun, PolicyOverride, PolicyRule, RoutingPolicyRecord } from '../../../src/domain/routing-policy.ts';
 export type { BudgetUse } from '../../../src/domain/financials-budgets.ts';
 export type { RoutingSavings, SavedJob, ShadowComparison } from '../../../src/domain/routing-savings.ts';

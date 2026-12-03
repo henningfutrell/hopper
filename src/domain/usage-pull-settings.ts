@@ -21,13 +21,16 @@ export interface UsagePullSettings {
   maxBuckets: number;
   /** How often `hopper usage pull --follow` pulls again when it names no `--interval`. */
   followSeconds: number;
-  /** The usage metrics (`GET /api/usage/metrics`): served on loopback, across the LAN (with a session), and the range they sum. */
-  metrics: { loopback: boolean; lan: boolean; range: UsageRange };
+  /**
+   * The usage metrics (`GET /api/usage/metrics`): served on loopback, across the LAN (with a session, an API token or the
+   * metrics token), and the range they sum. `tokenOnLoopback` (part 4): on loopback too, only with one of those.
+   */
+  metrics: { loopback: boolean; lan: boolean; range: UsageRange; tokenOnLoopback: boolean };
 }
 
 export const DEFAULT_USAGE_PULL_SETTINGS: UsagePullSettings = {
   defaultRange: 'week', defaultGrain: 'day', defaultFormat: 'json', pageSize: 1000, pageMax: 10_000, maxBuckets: 50_000, followSeconds: 15,
-  metrics: { loopback: true, lan: false, range: 'day' },
+  metrics: { loopback: true, lan: false, range: 'day', tokenOnLoopback: false },
 };
 
 /** A change: any field; in `metrics`, any of its. One left out keeps its value. */
@@ -46,7 +49,7 @@ export function usagePullSettingsOf(stored: UsagePullSettingsPatch | undefined):
     defaultFormat: oneOf(USAGE_PULL_FORMATS, s.defaultFormat, d.defaultFormat),
     pageSize: Math.min(int(s.pageSize, B.pageSize, d.pageSize), pageMax), pageMax,
     maxBuckets: int(s.maxBuckets, B.maxBuckets, d.maxBuckets), followSeconds: int(s.followSeconds, B.followSeconds, d.followSeconds),
-    metrics: { loopback: bool(s.metrics?.loopback, d.metrics.loopback), lan: bool(s.metrics?.lan, d.metrics.lan), range: oneOf(USAGE_RANGES, s.metrics?.range, d.metrics.range) },
+    metrics: { loopback: bool(s.metrics?.loopback, d.metrics.loopback), lan: bool(s.metrics?.lan, d.metrics.lan), range: oneOf(USAGE_RANGES, s.metrics?.range, d.metrics.range), tokenOnLoopback: bool(s.metrics?.tokenOnLoopback, d.metrics.tokenOnLoopback) },
   };
 }
 
