@@ -181,7 +181,7 @@ export function pricedEvent(e: UsageEvent, pricing: Pricing): UsageEvent {
 export interface UsageEventQuery { jobId?: string; jobIds?: readonly string[]; harness?: string; model?: string; since?: string; until?: string; before?: string; limit?: number }
 
 /** A model call as a replay reads it (issue #3023, the "would have fired" preview): counts only. */
-export interface ReplayCall { jobId: string; id: string; at: string; tokens: number; costUsd: number; retries: number }
+export interface ReplayCall { jobId: string; id: string; at: string; tokens: number; costUsd: number; retries: number; input: number; output: number; cacheRead: number; cacheWrite: number }
 
 export interface UsageEventRepository {
   /**
