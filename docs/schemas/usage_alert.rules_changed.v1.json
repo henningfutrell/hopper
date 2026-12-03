@@ -578,7 +578,8 @@
                       "bloat",
                       "growth",
                       "reasoning",
-                      "size"
+                      "size",
+                      "new"
                     ]
                   },
                   "windowMinutes": {
@@ -1324,7 +1325,8 @@
                       "bloat",
                       "growth",
                       "reasoning",
-                      "size"
+                      "size",
+                      "new"
                     ]
                   },
                   "windowMinutes": {

@@ -78,10 +78,14 @@
         "bloat",
         "growth",
         "reasoning",
-        "size"
+        "size",
+        "new"
       ]
     },
     "model": {
+      "type": "string"
+    },
+    "harness": {
       "type": "string"
     },
     "subject": {

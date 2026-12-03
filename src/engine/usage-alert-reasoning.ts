@@ -1,8 +1,9 @@
 // The baselines of the rogue prompt rule (issue #3023 parts 16 and 17, design.md "Usage alerts"): the calls in the
 // `baselineDays` before a job's window — of the jobs of the job's repository, every job's when it has none —, by one read of
 // the usage events. `reasoning`: for the models of the window that used reasoning tokens, their calls; reads nothing when no
-// call of the window used reasoning tokens. `size`: the count and the median context of the calls.
-import { reasoningModels, type PromptAlertRule, type PromptCall, type ReasoningBaseline, type SizeBaseline } from '../domain/usage-alert-prompt.ts';
+// call of the window used reasoning tokens. `size`: the count and the median context of the calls. `new` (part 18): the count,
+// and which of the window's models and harnesses the calls used.
+import { newcomers, reasoningModels, type PromptAlertRule, type PromptCall, type ReasoningBaseline, type SeenBaseline, type SizeBaseline } from '../domain/usage-alert-prompt.ts';
 import type { UserStore } from '../domain/ports.ts';
 
 /** The baseline's range for the rule — `since` up to `until`, the window's start — and the jobs it reads, all when undefined. */
@@ -28,4 +29,12 @@ export function sizeBaselineOf(store: UserStore, rule: PromptAlertRule, repo: st
   if (calls.length === 0) return undefined;
   const { since, until, jobIds } = rangeOf(store, rule, repo, calls);
   return store.usageEvents.contextBaseline(since, until, jobIds);
+}
+
+/** What the baseline of a new rule saw, for the job of `repo` whose window holds `calls`; undefined with no call. */
+export function seenBaselineOf(store: UserStore, rule: PromptAlertRule, repo: string | undefined, calls: readonly PromptCall[]): SeenBaseline | undefined {
+  if (calls.length === 0) return undefined;
+  const { since, until, jobIds } = rangeOf(store, rule, repo, calls), { models, harnesses } = newcomers(calls);
+  const seen = store.usageEvents.seenBaseline(models, harnesses, since, until, jobIds);
+  return { calls: seen.calls, models: new Set(seen.models), harnesses: new Set(seen.harnesses) };
 }

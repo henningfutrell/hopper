@@ -151,3 +151,11 @@ describe('the preview of a size rule (issue #3023, part 17)', () => {
     expect(r.why).toMatch(/size rule is not previewed/);
   });
 });
+
+describe('the preview of a new model or harness rule (issue #3023, part 18)', () => {
+  it('is not previewed yet, with its reason', () => {
+    const r = notPreviewed({ id: 'prompt-new', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'new', windowMinutes: 60, baselineDays: 14, limit: 20, minimum: 10_000, cooldownMinutes: 60, dailyCap: 20 });
+    expect(r).toMatchObject({ rule: 'prompt-new', previewed: false, raised: 0 });
+    expect(r.why).toMatch(/new model or harness rule is not previewed/);
+  });
+});

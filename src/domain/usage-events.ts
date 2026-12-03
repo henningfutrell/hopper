@@ -219,6 +219,11 @@ export interface UsageEventRepository {
    * cache reads and cache writes; 0 with no call). Issue #3023 part 17, the rogue prompt rule's size baseline.
    */
   contextBaseline(since: string, until: string, jobIds?: readonly string[]): SizeBaseline;
+  /**
+   * The calls at or after `since` and before `until`, of these jobs or all: how many, and which of `models` and of `harnesses`
+   * they used, each in name order. Issue #3023 part 18, the rogue prompt rule's new model or harness baseline.
+   */
+  seenBaseline(models: readonly string[], harnesses: readonly string[], since: string, until: string, jobIds?: readonly string[]): { calls: number; models: string[]; harnesses: string[] };
   /** The model calls at or after `since`, up to and with `until`, by job, then time, then id; at most `limit`. */
   replayCalls(since: string, until: string, limit: number): ReplayCall[];
   /** The usage stats' sums per bucket and group, and with `cost` the token sums each price reads (issue #3076). */
