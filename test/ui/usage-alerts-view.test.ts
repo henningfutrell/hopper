@@ -8,6 +8,7 @@
 //   Scenario: the Financials view's Alerts panel says so when no alert was raised
 //   Scenario: Settings lists the rules and saves the JSON
 //   Scenario: Preview shows what the edited rules would have raised, and saves nothing (part 5)
+//   Scenario: the form edits a rule, removes one and adds one, and the JSON and the save follow it (part 33)
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -125,5 +126,44 @@ describe('Settings, Usage alerts preview (issue #3023 part 5)', () => {
     expect(texts('usage-alert-preview-rule')).toEqual(['budget: A budget rule is not previewed.', 'spike-tokens: would have raised 2 alerts in the last 30 days.']);
     expect(document.querySelector('[data-slot="usage-alert-preview"]')?.textContent).toContain('2026-12-01 09:00 UTC: A spike.');
     expect(calls.some((c) => c.path === '/ui/api/usage-alerts/rules' && c.method === 'POST')).toBe(false);
+  });
+});
+
+describe('Settings, Usage alerts form (issue #3023 part 33)', () => {
+  const field = (rule: number, label: string) => document.querySelectorAll('[data-slot="usage-alert-form-rule"]')[rule]!.querySelector(`[aria-label="${label}"]`) as HTMLInputElement | HTMLSelectElement;
+  const type = async (el: HTMLInputElement | HTMLSelectElement, v: string) => {
+    const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    await act(async () => { Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, v); el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true })); });
+    await settle();
+  };
+
+  it('edits a rule, removes one and adds one; the JSON shows it and Save sends it', async () => {
+    await render('../../ui/src/views/usage-alert-rules.tsx', 'UsageAlertRules');
+    const n = DEFAULT_USAGE_ALERTS.rules.length;
+    expect(document.querySelectorAll('[data-slot="usage-alert-form-rule"]')).toHaveLength(n);
+    await type(field(0, 'budget: dailyCap'), '5');
+    await type(field(1, 'runaway-calls: action'), 'park');
+    // A number being typed that does not parse yet changes nothing.
+    await type(field(1, 'runaway-calls: limit'), '');
+    expect(JSON.parse(document.querySelector('textarea')!.value)[1]).toMatchObject({ action: 'park', limit: 200 });
+    await click(button(/^Remove$/, document.querySelectorAll('[data-slot="usage-alert-form-rule"]')[2]!));
+    await type(document.querySelector('[aria-label="New rule kind"]') as HTMLSelectElement, 'drift');
+    await click(button(/^Add rule$/));
+    const rules = JSON.parse(document.querySelector('textarea')!.value) as { id: string; kind: string; dailyCap: number }[];
+    expect(rules).toHaveLength(n);
+    expect(rules[0]!.dailyCap).toBe(5);
+    expect(rules.map((r) => r.id)).not.toContain('runaway-cost');
+    expect(rules.at(-1)).toMatchObject({ id: 'drift', kind: 'drift' });
+    await click(button(/^Save$/));
+    expect(calls.at(-1)).toMatchObject({ path: '/ui/api/usage-alerts/rules', method: 'POST', body: { rules } });
+  });
+
+  it('says so when the JSON is not a list of rules', async () => {
+    await render('../../ui/src/views/usage-alert-rules.tsx', 'UsageAlertRules');
+    const area = document.querySelector('textarea')!;
+    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+    await act(async () => { set.call(area, '[{'); area.dispatchEvent(new Event('input', { bubbles: true })); });
+    expect(document.querySelectorAll('[data-slot="usage-alert-form-rule"]')).toHaveLength(0);
+    expect(document.querySelector('[data-slot="usage-alert-form"]')?.textContent).toContain('The form shows the rules once the JSON below is a list of rules.');
   });
 });

@@ -2,7 +2,7 @@
 // whole list as JSON, which an admin saves (POST /ui/api/usage-alerts/rules; the daemon checks each rule and records
 // `usage_alert.rules_changed`). Read at GET /api/usage-alerts/rules: the stored list, else the defaults. Part 5: Preview
 // replays the list being edited over the last 30 days (POST /ui/api/usage-alerts/preview), before a save, and saves nothing.
-// Part 26: below them, the org layer (usage-alert-policy.tsx).
+// Part 26: below them, the org layer (usage-alert-policy.tsx). Part 33: the form editor (usage-alert-form.tsx) above the JSON, on the same list.
 import { BellRing } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -11,8 +11,10 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { get, post, RoleRefused, SessionRejected } from '@/lib/api';
 import { previewBody, previewLines, ruleLine, rulesBody, rulesText } from '@/model/usage-alerts';
+import { formRules } from '@/model/usage-alert-form';
 import type { UsageAlertPreview, UsageAlertSettings } from '@/model/wire';
 import { useHopper } from '@/store';
+import { UsageAlertForm } from '@/views/usage-alert-form';
 import { UsageAlertPolicyView } from '@/views/usage-alert-policy';
 
 function Editor({ settings, onSaved }: { settings: UsageAlertSettings; onSaved: (s: UsageAlertSettings) => void }) {
@@ -43,6 +45,7 @@ function Editor({ settings, onSaved }: { settings: UsageAlertSettings; onSaved: 
   };
   return (
     <div className="space-y-2">
+      <UsageAlertForm rules={formRules(text)} disabled={busy} onChange={(rules) => setText(rulesText(rules))} />
       <Textarea aria-label="Usage alert rules (JSON)" className="min-h-60 font-mono text-xs" disabled={busy} value={text} onChange={(e) => setText(e.target.value)} />
       {!checked.ok && <p role="alert" className="text-xs text-destructive">{checked.error}</p>}
       <div className="flex gap-2">
@@ -81,7 +84,7 @@ export function UsageAlertRules() {
             Each rule raises a usage alert when its condition holds, once per cause, and clears it when the numbers go back under. Kinds: budget (shares of
             the token budget, before the pause or hold fires), runaway (one job&apos;s use in a short window; action notify, park or hold), and spike (the use in a
             window against the median of the same window on the days before; with per job, one job&apos;s use a minute against the usual minute of the repository&apos;s jobs). Each rule has on, severity (info, warning or critical), scope (all, or repo
-            with repo), cooldownMinutes and dailyCap. An empty list turns every alert off. Needs you lists the open alerts; the Financials view and the job
+            with repo), cooldownMinutes and dailyCap. Edit the rules in the form, or as JSON below it: both edit one list. An empty list turns every alert off. Needs you lists the open alerts; the Financials view and the job
             view list them with Acknowledge and Snooze.
           </p>
           <ul className="space-y-0.5 text-xs">{settings.rules.map((r) => <li key={r.id} data-slot="usage-alert-rule">{ruleLine(r)}</li>)}</ul>
