@@ -39,6 +39,7 @@ beforeEach(() => {
   delete process.env.FAKE_CURSOR_MODE;
   delete process.env.FAKE_CURSOR_REPLIES;
   delete process.env.FAKE_CURSOR_USAGE;
+  delete process.env.FAKE_CURSOR_CALLS;
   rmSync(join(dir, 'cursor-calls.jsonl'), { force: true });
 });
 
@@ -74,8 +75,8 @@ describe('cursor-agent executor', () => {
     expect(out).toEqual({ kind: 'finished', result: { machine: 'local', summary: 'I wrote greeting.txt.', chatId: 'chat-1' } });
     const [call] = calls();
     expect(call!.cwd).toBe(work);
-    expect(call!.env).toEqual({ TMPDIR: `/tmp/hopper-${ID}`, HOPPER_JOB_ID: ID, HOPPER_REPO: 'o/r' });
-    expect(call!.argv.slice(0, -1)).toEqual(['-p', '--output-format', 'json', '--workspace', work, '--force', '--trust', '--model', 'sonnet-4', '--']);
+    expect(call!.env).toEqual({ TMPDIR: `/tmp/hopper-${ID}`, HOPPER_JOB_ID: ID, HOPPER_REPO: 'o/r', CURSOR_EMIT_MODEL_CALL_USAGE: '1' });
+    expect(call!.argv.slice(0, -1)).toEqual(['-p', '--output-format', 'stream-json', '--workspace', work, '--force', '--trust', '--model', 'sonnet-4', '--']);
     expect(call!.argv.at(-1)).toMatch(/^Write a greeting\n\n\[hopper publishing rule\][\s\S]*HOPPER_FAILED followed by the reason\.$/);
     expect(readFileSync(join(work, '.worktrees', '.gitignore'), 'utf8')).toBe('*\n');
   });
@@ -89,6 +90,24 @@ describe('cursor-agent executor', () => {
     expect(tokens).toHaveLength(1);
     expect(tokens[0]).toMatchObject({ session: 'chat-1', harness: 'cursor-agent', use: { models: [{ model: 'sonnet-4', turns: 1, input: 40, output: 12, cacheRead: 900, cacheWrite: 30 }] } });
     expect(tokens[0]!.use.calls).toEqual([expect.objectContaining({ id: 'r-1', model: 'sonnet-4', status: 'ok' })]);
+  });
+
+  // Issue #3019 part 8: in stream-json, with CURSOR_EMIT_MODEL_CALL_USAGE=1, cursor-agent prints each model call's usage.
+  it('keeps one usage call per model call the stream prints, with its tool calls, and sums them into the turn\'s use', async () => {
+    reply('Done.\n\nHOPPER_DONE');
+    process.env.FAKE_CURSOR_USAGE = JSON.stringify({ inputTokens: 70, outputTokens: 20, cacheReadTokens: 1900, cacheWriteTokens: 30 });
+    process.env.FAKE_CURSOR_CALLS = JSON.stringify([
+      { id: 'mc-1', tools: 2, at: Date.parse('2026-12-02T10:00:03.000Z'), usage: { inputTokens: 40, outputTokens: 8, cacheReadTokens: 900, cacheWriteTokens: 30 } },
+      { id: 'mc-2', at: Date.parse('2026-12-02T10:00:07.000Z'), usage: { inputTokens: 30, outputTokens: 12, cacheReadTokens: 1000, cacheWriteTokens: 0 } },
+    ]);
+    const { ctx, tokens } = ctxFor({ prompt: 'Write a greeting', cwd: work, model: 'sonnet-4' }, HERE);
+    expect(await ex.run(ctx)).toMatchObject({ kind: 'finished' });
+    expect(tokens).toHaveLength(1);
+    expect(tokens[0]).toMatchObject({ session: 'chat-1', harness: 'cursor-agent', use: { models: [{ model: 'sonnet-4', turns: 2, input: 70, output: 20, cacheRead: 1900, cacheWrite: 30 }] } });
+    expect(tokens[0]!.use.calls).toEqual([
+      expect.objectContaining({ id: 'mc-1', turn: 'r-1', at: '2026-12-02T10:00:03.000Z', toolCalls: 2, input: 40 }),
+      expect.objectContaining({ id: 'mc-2', turn: 'r-1', at: '2026-12-02T10:00:07.000Z', input: 30 }),
+    ]);
   });
 
   it('runs with the job\'s way to the hopper, as herdr-claude does (issues #214, #652)', async () => {
@@ -166,7 +185,7 @@ describe('cursor-agent executor', () => {
     const overSsh = createPrintAgentExecutor({ agent: 'cursor-agent', name: 'cursor', bin: FAKE_CURSOR, args: [], sshBin: FAKE_SSH, sshAuth: testSshAuth(join(dir, 'auth')) });
     reply("It's done.\nHOPPER_DONE");
     expect(await overSsh.run(ctxFor({ prompt: "it's a test" }, { ...LAPTOP, workTree: work }).ctx)).toEqual({ kind: 'finished', result: { machine: 'laptop', summary: "It's done.", chatId: 'chat-1' } });
-    expect(calls().at(-1)).toMatchObject({ cwd: work, argv: ['-p', '--output-format', 'json', '--workspace', work, '--', expect.stringMatching(/^it's a test\n/)] });
+    expect(calls().at(-1)).toMatchObject({ cwd: work, argv: ['-p', '--output-format', 'stream-json', '--workspace', work, '--', expect.stringMatching(/^it's a test\n/)] });
     const ssh = JSON.parse(readFileSync(join(dir, 'ssh-calls.jsonl'), 'utf8').trim().split('\n').at(-1)!) as { argv: string[] };
     expect(ssh.argv.slice(ssh.argv.indexOf('--') + 1, -1)).toEqual(['laptop.example']);
   });
