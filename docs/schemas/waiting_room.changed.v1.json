@@ -31,6 +31,18 @@
       "type": "integer",
       "minimum": -9007199254740991,
       "maximum": 9007199254740991
+    },
+    "order": {
+      "type": "string",
+      "enum": [
+        "priority",
+        "oldest"
+      ]
+    },
+    "priorityLevels": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
     }
   },
   "required": [

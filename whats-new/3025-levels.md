@@ -1,0 +1,1 @@
+- Work that a plan says is blocked by another issue now waits in the waiting room until that issue is done. Each waiting job shows a priority level, such as high, normal or low, and you can filter by it. An admin can name the levels and choose to sort the room by age only. Holding or letting go work from GitLab now changes its wait label too.

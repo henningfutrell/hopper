@@ -1,7 +1,7 @@
 // The waiting room's settings (issue #3025, design.md "The waiting room"), in Settings, an admin's: the default disposition
 // (`wait` in the room, or `auto-launch` onto the queue as before), the wait tag's and the hot tag's label names, whether an
 // open dependency holds a job, and overrides of the disposition and the label names for an organisation, a repository or a
-// job source. Saved whole to the daemon and read at the next Decision; a job that runs already is not touched.
+// job source; the room's order after the room order a person set, and its priority levels (part 4). Saved whole to the daemon and read at the next Decision; a job that runs already is not touched.
 import { Hourglass, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -63,6 +63,17 @@ function Form({ view, onSaved }: { view: WaitingRoomSettings; onSaved: (s: Waiti
         <span className="min-w-56">Hold a job while an issue it depends on is open</span>
         <Switch checked={draft.dependencyHolds} disabled={off} aria-label="Dependency holds" onCheckedChange={(on) => setDraft({ ...draft, dependencyHolds: on })} />
       </label>
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Room order">
+        <span className="min-w-56">After the room order, sort by</span>
+        {([['priority', 'priority, then age'], ['oldest', 'age only']] as const).map(([o, text]) => (
+          <Button key={o} size="sm" variant={draft.order === o ? 'default' : 'outline'} aria-pressed={draft.order === o} disabled={off} onClick={() => setDraft({ ...draft, order: o })}>{text}</Button>
+        ))}
+      </div>
+      <label className="flex flex-wrap items-center gap-2">
+        <span className="min-w-56">Priority levels</span>
+        <Input className="h-8 w-72" aria-label="Priority levels" disabled={off} value={draft.priorityLevels} onChange={(e) => setDraft({ ...draft, priorityLevels: e.target.value })} />
+      </label>
+      <p className="text-xs text-muted-foreground">Each level is a name and its lowest priority (0 to 100), for example <code>high 75, normal 25, low 0</code>. Each job in the room shows its level, and you can filter by it.</p>
       <div className="space-y-2">
         <p className="font-medium">Overrides</p>
         <p className="text-xs text-muted-foreground">An override changes the disposition or the label names for an organisation, a repository (owner/name) or a job source. A source's override wins over a repository's, and a repository's over its organisation's. An empty field keeps the wider setting.</p>
