@@ -21,7 +21,8 @@
           "type": "string",
           "enum": [
             "stats",
-            "pull"
+            "pull",
+            "financials"
           ]
         },
         "query": {
@@ -39,6 +40,10 @@
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991
+        },
+        "monthly": {
+          "type": "boolean",
+          "const": true
         },
         "quietHours": {
           "type": "object",
@@ -94,7 +99,8 @@
           "type": "string",
           "enum": [
             "stats",
-            "pull"
+            "pull",
+            "financials"
           ]
         },
         "query": {
@@ -112,6 +118,10 @@
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991
+        },
+        "monthly": {
+          "type": "boolean",
+          "const": true
         },
         "quietHours": {
           "type": "object",

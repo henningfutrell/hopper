@@ -22247,6 +22247,23 @@ view; part 4 the financials settings; part 5 the groups by attribution and the b
   Settings → Financials edits them as text, one a line, `name=outcome[:kind+kind]`, the form of the CLI's
   `--work-units '<unit>; <unit>'` (`none` for none). The event schema's `workUnits` is optional, so a change recorded before it
   still validates.
+- **The scheduled summary** (part 12). A usage sink ("Usage pull, part 3") may read the financials: `read: financials`, its
+  `query` the query of `GET /api/usage/financials` (checked at the save by `financialsQuery`, now `src/domain/financials-query.ts`),
+  `format` `json` (the whole `FinancialsView`) or `csv` (its rows, as the export); NDJSON is refused (400), since the read
+  answers no stream. So the summary adds no destination, credential or egress path: it goes to a webhook subscription, signed
+  with its secret, through the outbound sends. A financials sink reads **as at the instant before its due time**
+  (`sinkAsAt`), so a daily sink (1440 minutes) of `range=day` sends the day that just ended, a weekly one (10080) of
+  `range=week` the 7 days before, and a sink with `monthly: true` — a new optional field of every sink, due at 00:00 UTC on
+  the first of each month in place of `everyMinutes` (`sinkDueOf`) — of `range=month` the month that just ended; its
+  forecast, budgets and subscription value are as at that time too. A Send now reads as at its current due time. To read the
+  financials outside `src/http`, `financialsOf` moved to `src/engine/financials.ts` and `usageValueOfMonths` to
+  `src/engine/usage-value.ts`; the route reads through them, so a sink sends what the API answers for the same query and
+  time. The account day budgets read the runtime's usage sources, as a request does. The event schema's `monthly` is
+  optional, so a change recorded before it still validates; a stored sink with no `monthly` is due by its minutes, so
+  nothing migrates. A morning brief is no part of the hopper: a brief that reads a webhook takes the summary from there.
+  Verification: `test/integration/usage-sinks-financials.test.ts` (the real daemon and a loopback receiver: a daily sink
+  sends the day before, equal to `financialsOf` as at then; a monthly sink once a month; Send now of CSV equal to the API's
+  export; NDJSON refused), `test/domain/usage-sinks.test.ts`, `test/ui/usage-sinks-model.test.ts`.
 
 ## Usage events (issue #3019, 2026-12-02)
 
@@ -38969,7 +38986,8 @@ pull following them; refusals; the metrics equal to the stats for the same range
 ### Usage pull, part 3: usage sinks (issue #3076, 2026-12-03)
 
 - **A usage sink** (`src/domain/usage-sinks.ts` pure, `src/engine/usage-sinks.ts` the sends, `src/http/ui/usage-sinks.ts`,
-  Settings → Usage pull). It sends the answer of one usage stats or usage pull query, as JSON, NDJSON or CSV, to one of the
+  Settings → Usage pull). It sends the answer of one usage stats or usage pull query (or, issue #3022 part 12, of the
+  financials, "Financials"), as JSON, NDJSON or CSV, to one of the
   user's webhook subscriptions every `everyMinutes` (due at each multiple of it since 1970-01-01 UTC). This is the scheduled
   export that the financials (issue #3022) deferred. A user's settings record `usageSinks`, at most 20, an admin's to change
   (`POST /ui/api/usage-sinks`, `…/remove`, each `usage_sink.changed`), read with each one's last send at

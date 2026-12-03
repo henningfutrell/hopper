@@ -7,6 +7,8 @@
 // `sinkRetryMs`, at most the sink's `retries` times, then recorded `usage_sink.failed`, and the sink waits for its next due
 // time. Each sink's last due time and watermark are read from those events when this host takes the lease, so a restart or
 // another host goes on where the last send stopped. Send now sends one at once, whatever its due time and quiet hours.
+// Issue #3022 part 12: a financials sink sends the financials (./financials.ts, as the API answers them) as they stood at
+// its due time, the scheduled summary; a monthly sink is due at 00:00 UTC on the first of each month.
 import { randomUUID } from 'node:crypto';
 import { soleLease, type SweepLease } from '../domain/leases.ts';
 import type { Clock } from '../domain/ports.ts';
@@ -14,7 +16,12 @@ import type { UserStore } from '../domain/store.ts';
 import type { WebhookSubscription } from '../domain/types.ts';
 import { usagePullQuery, usageStatsQuery } from '../domain/usage-pull-query.ts';
 import { usagePullSettingsOf } from '../domain/usage-pull-settings.ts';
-import { sinkDue, sinkQueryValues, sinkQuiet, sinkRetryMs, usageSinkSettingsOf, type UsageSink } from '../domain/usage-sinks.ts';
+import { sinkAsAt, sinkDueOf, sinkQueryValues, sinkQuiet, sinkRetryMs, usageSinkSettingsOf, type UsageSink } from '../domain/usage-sinks.ts';
+import { financialCsv } from '../domain/financials.ts';
+import { financialsQuery } from '../domain/financials-query.ts';
+import type { UsageSourceReport } from '../domain/usage.ts';
+import { EngineError } from './errors.ts';
+import { financialsOf } from './financials.ts';
 import type { Outbound } from '../outbound/index.ts';
 import { sign } from '../webhooks/signer.ts';
 import { usagePullAnswer, usageStatsAnswer, type UsageAnswer } from './usage-pull.ts';
@@ -34,6 +41,8 @@ export interface UsageSinksOptions {
   secretOf: (sub: WebhookSubscription) => string;
   /** Whose usage it is, for the jobs' attribution (as a request's `ownerOf`). */
   owner: () => string | undefined;
+  /** The user's usage sources and their states, for the financials' account day budgets; none unless given. */
+  sources?: () => readonly UsageSourceReport[];
   lease?: SweepLease;
   everyMs?: number;
   timeoutMs?: number;
@@ -75,7 +84,17 @@ export function createUsageSinks(o: UsageSinksOptions): UsageSinks {
 
   const markOf = (name: string): Mark => { const m = marks.get(name) ?? { attempts: 0 }; marks.set(name, m); return m; };
 
-  function answerOf(s: UsageSink, m: Mark): UsageAnswer<unknown> {
+  /** The financials as at `due`'s instant before, as JSON or CSV (part 12). */
+  function financialsAnswer(s: UsageSink, due: string): UsageAnswer<unknown> {
+    const q = financialsQuery.parse({ ...sinkQueryValues(s.query), format: s.format });
+    const view = financialsOf(o.store, q, sinkAsAt(due), o.owner(), o.sources?.() ?? []);
+    if (!view) throw new EngineError('invalid', 'to is before from');
+    const csv = q.format === 'csv';
+    return { format: q.format, view, text: csv ? financialCsv(view.rows) : JSON.stringify(view), contentType: csv ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8', headers: {} };
+  }
+
+  function answerOf(s: UsageSink, m: Mark, due: string): UsageAnswer<unknown> {
+    if (s.read === 'financials') return financialsAnswer(s, due);
     const values = { ...sinkQueryValues(s.query), format: s.format }, settings = usagePullSettingsOf(o.store.settings.getUsagePull());
     if (s.read === 'stats') return usageStatsAnswer(o.store, o.owner(), usageStatsQuery.parse(values), o.clock.now(), settings);
     return usagePullAnswer(o.store, o.owner(), usagePullQuery.parse({ ...values, after: m.watermark ?? '0' }), settings);
@@ -117,7 +136,7 @@ export function createUsageSinks(o: UsageSinksOptions): UsageSinks {
     if (!sub) return fail(`no webhook subscription is named ${s.webhook}`);
     if (!sub.active) return fail(`the webhook subscription ${s.webhook} is not active`);
     let a: UsageAnswer<unknown>;
-    try { a = answerOf(s, m); } catch (e) { return fail((e as Error).message); }
+    try { a = answerOf(s, m, due); } catch (e) { return fail((e as Error).message); }
     const pulled = s.read === 'pull' ? a.view as { events: unknown[]; watermark: string; more: boolean } : undefined;
     if (pulled && pulled.events.length === 0) { Object.assign(m, { due, more: false, attempts: 0, retryAt: undefined }); return { ok: true, empty: true }; }
     const r = await post(s, sub, a, due);
@@ -131,7 +150,7 @@ export function createUsageSinks(o: UsageSinksOptions): UsageSinks {
   /** Whether the sink sends now, and for which due time. */
   function dueNow(s: UsageSink, now: Date): string | undefined {
     if (!s.on || sinkQuiet(s, now)) return undefined;
-    const m = markOf(s.name), due = sinkDue(s.everyMinutes, now);
+    const m = markOf(s.name), due = sinkDueOf(s, now);
     if (m.retryAt !== undefined) return now.getTime() >= m.retryAt ? due : undefined;
     if (m.due === undefined || m.due < due) return due;
     return s.read === 'pull' && m.more ? due : undefined;
@@ -172,7 +191,7 @@ export function createUsageSinks(o: UsageSinksOptions): UsageSinks {
       if (sending.has(name)) return { ok: false, error: `a send of ${name} is under way` };
       readMarks();
       sending.add(name);
-      try { return await send(s, sinkDue(s.everyMinutes, o.clock.now()), 0, by); } finally { sending.delete(name); }
+      try { return await send(s, sinkDueOf(s, o.clock.now()), 0, by); } finally { sending.delete(name); }
     },
   };
 }

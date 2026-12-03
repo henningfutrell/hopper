@@ -313,7 +313,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
   const levels = (): readonly EscalationLevel[] => seams.levels ?? host.levels();
   // The webhook signing secrets (issues #451, #658): system secrets in the user's vault. A subscription from before reads its variable.
   const webhookSecrets = createWebhookSecrets({ store, system, runtime: runtimeSecrets(o.env), prefix: user.secretPrefix });
-  const dispatcher = createWebhookDispatcher({ store, clock, secretOf: (sub) => webhookSecrets.of(sub), outbound, baseMs: config.webhookBaseMs }), usageSinks = createUsageSinks({ store, clock, logger, outbound, secretOf: (sub) => webhookSecrets.of(sub), owner: () => user.name, lease: lease('usage-sinks') }), usageOtlp = createUsageOtlp({ store, clock, logger, outbound, owner: () => user.name, lease: lease('usage-otlp') }); // issue #3076 parts 3 and 5
+  const dispatcher = createWebhookDispatcher({ store, clock, secretOf: (sub) => webhookSecrets.of(sub), outbound, baseMs: config.webhookBaseMs }), usageSinks = createUsageSinks({ store, clock, logger, outbound, secretOf: (sub) => webhookSecrets.of(sub), owner: () => user.name, sources: () => host.usageSources().map((u) => ({ name: u.name, ...u.state?.() })), lease: lease('usage-sinks') }), usageOtlp = createUsageOtlp({ store, clock, logger, outbound, owner: () => user.name, lease: lease('usage-otlp') }); // issue #3076 parts 3 and 5; the financials' sources, issue #3022 part 12
   // The service calls the engine and the engine calls the service: the engine's handlers are
   // reached through closures that run only after `engine` exists (design.md "Construction
   // contract added").
