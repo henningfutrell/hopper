@@ -2,8 +2,8 @@
 // usage events of the last days, so a person sets thresholds with real numbers before a save. Each rule is replayed with
 // the functions the live rule runs — its crossings and `planAlerts`, with the cool-down and the daily cap — against an
 // alert state of its own, in memory: nothing is kept, raised or sent. A spike rule is replayed at each whole minute, as
-// the spike pass runs; a runaway rule at each model call of a job, as when each call comes in on its own; a budget rule is
-// not replayed (its caps and a job's budget start are read at checkpoints, which the events do not hold). A drift rule (part 28)
+// the spike pass runs; a runaway rule at each model call of a job, as when each call comes in on its own; a budget rule
+// (part 32, `usage-alert-preview-budget.ts`) at each model call too, with the caps as they are now. A drift rule (part 28)
 // is replayed as a runaway rule is, at each model call, with the routing policy's test of a model as the policy is now (no
 // earlier policy is kept) and the price book's test on the day of each call. A rogue prompt rule (part 12) is replayed as a runaway
 // rule is, at each model call, with the window's token counts: only its `bloat`, `growth` and `repeat` (part 23) checks, which
@@ -54,7 +54,7 @@ const MINUTE = 60_000, DAY_MINUTES = 1440;
 export const minuteOf = (t: number): number => Math.ceil(t / MINUTE);
 
 /** A rule's alert state in memory: what `planAlerts` reads, and what the live store would keep. */
-function replayer(rule: UsageAlertRule) {
+export function replayer(rule: UsageAlertRule) {
   const on = { ...rule, on: true } as UsageAlertRule;
   const open: UsageAlert[] = [], all: UsageAlert[] = [];
   const lastCleared = new Map<string, string>(), perDay = new Map<string, number>();
@@ -86,8 +86,7 @@ function replayer(rule: UsageAlertRule) {
 /** A rule the preview does not replay, and why. */
 export function notPreviewed(rule: UsageAlertRule): RulePreview {
   const why = rule.kind === 'content' ? 'A content rule is not previewed: the hopper keeps no prompt text to replay.'
-    : rule.kind === 'reconcile' ? 'A reconciliation rule is not previewed: it reads whole past days of the Analytics API\'s daily report, not the usage events.'
-    : 'A budget rule is not previewed: its caps and each job\'s budget start are read at checkpoints, and the usage events do not hold them.';
+    : 'A reconciliation rule is not previewed: it reads whole past days of the Analytics API\'s daily report, not the usage events.';
   return { rule: rule.id, kind: rule.kind, previewed: false, why, raised: 0, alerts: [] };
 }
 
