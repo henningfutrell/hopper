@@ -5,7 +5,7 @@
 // alone opens the version. A moved section's old hash (#settings/minor-decisions) is replaced by its new one. Settings holds configuration only
 // (issue #897): the question history moved to Questions (#questions/history) and Your reports to its own view (#reports); their old hashes open them.
 // The sections' links are a left sub-nav in six groups that fold (issues #2353, #2373), and a jump list on a narrow screen.
-import { Activity, Award, Brain, Split, CalendarClock, ArrowUpFromLine, Boxes, ChevronDown, ChevronRight, GitBranch, ClipboardCheck, Cloud, Coins, Container, Eye, FileWarning, FolderOpen, Gauge, GitFork, GitPullRequestArrow, Globe, Info, KeyRound, Layers, Link, ListChecks, MessagesSquare, MonitorCog, Network, Radar, Route, Scale, ScrollText, Search, ShieldCheck, TextQuote, type LucideIcon, UserCheck, Waypoints, Webhook, Zap } from 'lucide-react';
+import { Activity, Award, Brain, Split, CalendarClock, ArrowUpFromLine, Boxes, ChevronDown, ChevronRight, GitBranch, ClipboardCheck, Cloud, Coins, Container, Eye, FileWarning, FolderOpen, Gauge, GitFork, GitPullRequestArrow, Globe, Hourglass, Info, KeyRound, Layers, Link, ListChecks, MessagesSquare, MonitorCog, Network, Radar, Route, Scale, ScrollText, Search, ShieldCheck, TextQuote, type LucideIcon, UserCheck, Waypoints, Webhook, Zap } from 'lucide-react';
 import { useEffect } from 'react';
 import { useSection } from '@/app/nav';
 import { VersionDetails } from '@/app/update';
@@ -43,9 +43,9 @@ import { Clusters } from '@/views/clusters';
 import { YoloMode } from '@/views/yolo-mode';
 import { LandingBatches } from '@/views/landing-batches'; import { DeliverySettings } from '@/views/delivery-settings'; import { DeliveryForecasts } from '@/views/delivery-forecasts';
 import { IntakeActors } from '@/views/intake-actors';
-import { CloudLink } from '@/views/cloud-link';
+import { CloudLink } from '@/views/cloud-link'; import { WaitingRoomSettingsView } from '@/views/waiting-room-settings';
 
-const SECTIONS = ['version', 'version-history', 'questions', 'decider', 'token-budget', 'model-routing', 'routing-policy', 'preemption', 'completion-review', 'grades', 'thread-ask', 'tldr', 'job-rules', 'repo-memory', 'windows-hosts', 'podman-hosts', 'intake', 'yolo-mode', 'landing-batches', 'delivery', 'github-rate-limit', 'github-webhook', 'search', 'remote-access', 'allowed-hosts', 'job-egress', 'telemetry', 'host-link', 'cloud-link', 'head-branches', 'contribution', 'shrink-guard', 'push-requirements', 'github-watches', 'component-watchers', 'artifacts', 'routing', 'webhooks', 'clusters', 'sign-in'] as const;
+const SECTIONS = ['version', 'version-history', 'questions', 'decider', 'token-budget', 'model-routing', 'routing-policy', 'preemption', 'completion-review', 'grades', 'thread-ask', 'tldr', 'job-rules', 'repo-memory', 'windows-hosts', 'podman-hosts', 'intake', 'waiting-room', 'yolo-mode', 'landing-batches', 'delivery', 'github-rate-limit', 'github-webhook', 'search', 'remote-access', 'allowed-hosts', 'job-egress', 'telemetry', 'host-link', 'cloud-link', 'head-branches', 'contribution', 'shrink-guard', 'push-requirements', 'github-watches', 'component-watchers', 'artifacts', 'routing', 'webhooks', 'clusters', 'sign-in'] as const;
 type Section = (typeof SECTIONS)[number];
 const ITEMS: Record<Section, { label: string; icon: LucideIcon; view: () => React.ReactNode }> = {
   version: { label: 'Version', icon: Info, view: Version },
@@ -62,7 +62,7 @@ const ITEMS: Record<Section, { label: string; icon: LucideIcon; view: () => Reac
   'repo-memory': { label: 'Repository memory', icon: Brain, view: RepoMemory },
   'windows-hosts': { label: 'Windows hosts', icon: MonitorCog, view: WindowsHosts },
   'podman-hosts': { label: 'Podman hosts', icon: Container, view: PodmanHosts },
-  intake: { label: 'Intake', icon: UserCheck, view: IntakeActors },
+  intake: { label: 'Intake', icon: UserCheck, view: IntakeActors }, 'waiting-room': { label: 'Waiting room', icon: Hourglass, view: WaitingRoomSettingsView },
   'yolo-mode': { label: 'Yolo mode', icon: Zap, view: YoloMode },
   'landing-batches': { label: 'Landing batches', icon: Layers, view: LandingBatches }, delivery: { label: 'Delivery', icon: CalendarClock, view: Delivery },
   'github-rate-limit': { label: 'GitHub rate limit', icon: Gauge, view: GitHubRateLimiter },
@@ -102,7 +102,7 @@ function Version() {
  * shows the link of the section open now. Every section is in one group, and no group holds one section only. */
 const GROUPS = [
   { id: 'jobs', label: 'Jobs and agents', sections: ['token-budget', 'model-routing', 'routing-policy', 'preemption', 'completion-review', 'grades', 'job-rules', 'repo-memory', 'routing', 'windows-hosts', 'podman-hosts', 'clusters', 'artifacts'] },
-  { id: 'intake', label: 'Intake', sections: ['intake', 'questions', 'decider', 'thread-ask', 'tldr'] },
+  { id: 'intake', label: 'Intake', sections: ['intake', 'waiting-room', 'questions', 'decider', 'thread-ask', 'tldr'] },
   { id: 'github', label: 'GitHub', sections: ['yolo-mode', 'landing-batches', 'delivery', 'github-rate-limit', 'github-webhook', 'head-branches', 'contribution', 'shrink-guard', 'push-requirements', 'github-watches', 'component-watchers'] },
   { id: 'security', label: 'Security and access', sections: ['sign-in', 'allowed-hosts', 'job-egress', 'remote-access'] },
   { id: 'integrations', label: 'Integrations', sections: ['webhooks', 'cloud-link', 'telemetry', 'search'] },

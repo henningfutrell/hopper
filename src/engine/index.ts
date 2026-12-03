@@ -32,8 +32,7 @@ import { createPhaseShifts, type PhaseShifts } from './phase-shifts.ts';
 import { createLaneTuning, type LaneTuningService } from './lane-tuning.ts';
 import { createMachineDrains, drainedMachines, type MachineDrains } from './machine-drains.ts'; import { createSandboxHostSetting, sandboxHostMachines, type SandboxHostSetting } from './sandbox-host.ts';
 import { createReachHolds } from './reach-holds.ts'; import { createJobPeaks } from './job-peaks.ts'; import { createLaneHealth } from './lane-health.ts';
-import { createPlacementPicks } from './lane-calls.ts';
-import { createTrustChecks } from './trust-checks.ts';
+import { createPlacementPicks } from './lane-calls.ts'; import { createTrustChecks } from './trust-checks.ts';
 import { createKindChecks } from './kind-checks.ts';
 
 import { EngineError } from './errors.ts';

@@ -10413,3 +10413,22 @@ Version 1 (`docs/schemas/waiting_room.changed.v1.json`). An admin set the user's
   "overrides": 1
 }
 ```
+
+## `waiting_room.ordered`
+
+Version 1 (`docs/schemas/waiting_room.ordered.v1.json`). A person set the waiting room order (issue #3025, `POST /ui/api/waiting-room/order`): `jobIds`, the jobs in the room first, in this order; every other job in the room lost its place. A release takes a job out of the order. `by` is who.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `jobIds` | string[] | yes |
+
+```json
+{
+  "by": "Pat",
+  "jobIds": [
+    "7d3c1e52-0000-4000-8000-000000000002",
+    "7d3c1e52-0000-4000-8000-000000000001"
+  ]
+}
+```

@@ -120,3 +120,29 @@ describe('the waiting room (issue #3025)', () => {
     expect((await a.ui('/ui/api/waiting-room/release', { jobIds: [job.id] }, { token })).status).toBe(409);
   });
 });
+
+describe('the waiting room order (issue #3025, part 2)', () => {
+  it('a person orders the room: the jobs named come first, in that order; a release takes a job out of the order', async () => {
+    const a = await boot();
+    const token = await a.login();
+    const one = await offer(a, 41);
+    const two = await offer(a, 42);
+    const three = await offer(a, 43);
+    await inRoom(a, three.id, 'default');
+    expect((await room(a)).jobs.map((j) => j.jobId)).toEqual([one.id, two.id, three.id]);
+
+    const r = await a.ui<{ jobs: { jobId: string }[] }>('/ui/api/waiting-room/order', { jobIds: [three.id, one.id] }, { token });
+    expect(r.status).toBe(200);
+    expect((await room(a)).jobs.map((j) => j.jobId)).toEqual([three.id, one.id, two.id]);
+    expect((await room(a)).jobs[0]).toMatchObject({ roomRank: 0, repo: 'octo/app', number: 43 });
+    const ordered = (await a.events('types=waiting_room.ordered')).at(-1);
+    expect(ordered?.data).toMatchObject({ jobIds: [three.id, one.id] });
+
+    await a.ui('/ui/api/waiting-room/release', { jobIds: [three.id] }, { token });
+    await a.waitForStatus(three.id, 'finished');
+    expect((await a.job(three.id)).roomRank).toBeUndefined();
+    expect((await room(a)).jobs.map((j) => j.jobId)).toEqual([one.id, two.id]);
+
+    expect((await a.ui('/ui/api/waiting-room/order', { jobIds: [three.id] }, { token })).status).toBe(409);
+  });
+});

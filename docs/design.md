@@ -9646,13 +9646,27 @@ started back in the room (no longer accepted, its user rank gone); a job that ra
 The Queue view's Accept (the user order) is a person's release too. **Accept pre-sort** takes the jobs the room holds by its
 disposition only, never one held, tagged to wait, flagged or blocked.
 
+**Room order** (part 2): `POST /ui/api/waiting-room/order { jobIds }` (operator), `hopper waiting order <id>...`, sets
+`roomRank` on each job named, in that order, and clears it on every other job in the room; recorded as `waiting_room.ordered
+{ by, jobIds }`. It orders the room only: no job is accepted. A release clears it; a job not in the room → 409.
+
 **Read.** `GET /api/waiting-room`, `hopper waiting`: `settings`, `defaults`, `gate` and `jobs` — each unaccepted waiting job,
-highest priority first, then oldest, with its `kind` (`held`, `wait-tag`, `flagged`, `blocked`, `default`, or `review`: the
+the room order first, then highest priority, then oldest, with its `repo` and `number`, its `kind` (`held`, `wait-tag`, `flagged`, `blocked`, `default`, or `review`: the
 gate, not the room, holds it), `reason`, `ready` (not `blocked` or `flagged`), `on` and `dependsOn`.
 
-**Not yet** (later parts of issue #3025): the waiting room view in the UI (a compact list with filters, reorder, bulk acts)
-and its Settings panel; the wait label taken off on GitHub at a release, through the GitHub outbox; plan step dependencies
-(issue #2840) as dependency holds; a wait tag added to an accepted job that has not started putting it back in the room.
+**The UI** (part 2). The room is a tab of Jobs, beside Queue order (`#jobs/waiting-room`; `#waiting-room` opens it), and not
+a nav entry: the nav holds 25 entries at most (issue #2374). It is not Parked, Failures or Intake, and none of them counts
+it. A compact list (`ui/src/views/waiting-room.tsx`, pure parts `ui/src/model/waiting-room.ts`), one row per job: its title
+and issue, the reason it waits (held by a person, wait tag, flagged for a person, blocked on `owner/name#N`, default hold, or
+the queue gate's review), ready or not, its priority and age. Filters by source, repository, reason, ready or blocked, and
+high priority. Up, Down and Top set the room order. **Group dependent chains** puts each job right after the job of the room
+it waits on, one step in (`chainsOf`; a cycle shows each job once). Release and Hold on a row; on the rows ticked, Release,
+Hold and Reject (each job's own reject, confirmed). Settings → Waiting room (`ui/src/views/waiting-room-settings.tsx`, an
+admin's) edits the whole setting: the disposition, the wait and hot label names, the dependency holds and the overrides.
+
+**Not yet** (later parts of issue #3025): the wait label put on or taken off on GitHub at a hold or a release, through the
+GitHub outbox (so a bulk wait-tag acts on GitHub); plan step dependencies (issue #2840) as dependency holds; a wait tag added
+to an accepted job that has not started putting it back in the room; configurable priority levels in the room.
 
 ## Config in the database: no config files (issue #198, 2026-10-05)
 

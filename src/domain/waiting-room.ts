@@ -3,7 +3,7 @@
 // carries the wait tag, an issue it depends on is open (a dependency hold), or the default disposition is `wait` and it
 // carries no hot tag. A person's Release takes it out. Its settings, the dependencies an issue's text names, why a job
 // waits, and the cycles among waiting jobs' dependencies. Pure.
-import type { Job } from './types.ts';
+import type { Job, JobId, QueueGateMode } from './types.ts';
 import { refsIn } from './watched-items.ts';
 import { DIRECT_SOURCE } from './direct-jobs.ts';
 
@@ -54,7 +54,18 @@ export interface JobRoomFields {
   roomHeld?: true;
   /** Why the room holds it, as the engine judged last; absent while nothing does. */
   roomReason?: string;
+  /** Its place in the room order a person set (0 first, part 2); a release ends it. Absent: after the ordered jobs. */
+  roomRank?: number;
 }
+
+/** One job in the room, as the waiting room read (`GET /api/waiting-room`) shows it. `ready`: nothing but the default, a tag or a person holds it. `roomRank`: its place in the room order. */
+export interface RoomEntry {
+  jobId: JobId; title?: string; url?: string; repo?: string; number?: number; source?: string; priority: number; queuedAt: string;
+  kind: RoomHold['kind'] | 'review'; reason: string; ready: boolean; on: string[]; dependsOn: RoomDependency[]; roomRank?: number;
+}
+
+/** The waiting room read: its settings, the default ones, the queue gate's mode and each job in the room. */
+export interface WaitingRoomView { settings: WaitingRoomSettings; defaults: WaitingRoomSettings; gate: QueueGateMode; jobs: RoomEntry[] }
 
 type RoomJob = Pick<Job, 'id' | 'source' | 'dependsOn' | 'roomHeld'> & { spec?: Pick<Job['spec'], 'tend'> };
 
