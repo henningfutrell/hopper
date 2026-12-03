@@ -154,6 +154,7 @@ export type { AdvisoryChoice, FiredRule, Guardrails, PolicyDecision, PolicyDryRu
 export type { BudgetUse } from '../../../src/domain/financials-budgets.ts';
 export type { BillingMode } from '../../../src/domain/price-book.ts';
 export type { UsageAlert, UsageAlertRule, UsageAlertSettings, UsageAlertSeverity } from '../../../src/domain/usage-alerts.ts';
+export type { UsageAlertPreview, RulePreview } from '../../../src/domain/usage-alert-preview.ts';
 export type { TokenBudgetSettings } from '../../../src/domain/token-budget.ts'; export type { JobBudget, ModelBudget, ModelRoutingSettings } from '../../../src/domain/model-routing.ts';
 export type { BugReportRecommendation, RecommendationState, ReviewDefect } from '../../../src/domain/review-defects.ts';
 export type { GradeGroup, GradeLine, GradeSettings, GradeSignal, GradesView, JobGradeView, UserGrade } from '../../../src/domain/grades.ts';

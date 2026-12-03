@@ -96,5 +96,21 @@ export function createUsageEventRepository(c: StoreContext): UsageEventRepositor
       const sql = `SELECT * FROM usage_events${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY ${at} DESC, id DESC LIMIT ${limit}`;
       return c.db.all(sql, ...args).map(eventOf);
     },
+    minuteTotals(from, to, jobIds) {
+      // The "would have fired" preview (issue #3023): one statement, a sum per minute; an event counts in the minute at or after its time.
+      if (jobIds?.length === 0) return [];
+      const at = 'COALESCE(at, read_at)', args: Param[] = [from, to];
+      const jobs = jobIds ? ` AND job_id IN (${jobIds.map(() => '?').join(', ')})` : '';
+      if (jobIds) args.push(...jobIds);
+      return c.db.all(`SELECT ceil(extract(epoch FROM ${at}::timestamptz) / 60)::bigint AS minute, SUM(input + output + cache_read + cache_write) AS tokens,
+        SUM(COALESCE(cost_usd, 0)) AS cost FROM usage_events WHERE ${at} > ? AND ${at} <= ?${jobs} GROUP BY 1`, ...args)
+        .map((r) => ({ minute: Number(r.minute), tokens: Number(r.tokens), costUsd: Number(r.cost) }));
+    },
+    replayCalls(since, until, limit) {
+      const at = 'COALESCE(at, read_at)';
+      return c.db.all(`SELECT job_id, id, ${at} AS at, input + output + cache_read + cache_write AS tokens, COALESCE(cost_usd, 0) AS cost, retries
+        FROM usage_events WHERE ${at} >= ? AND ${at} <= ? ORDER BY job_id, ${at}, id LIMIT ?`, since, until, limit)
+        .map((r) => ({ jobId: String(r.job_id), id: String(r.id), at: String(r.at), tokens: Number(r.tokens), costUsd: Number(r.cost), retries: Number(r.retries) }));
+    },
   };
 }

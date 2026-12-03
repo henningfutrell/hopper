@@ -1,8 +1,9 @@
 // Usage alerts in the UI (issue #3023 part 4, design.md "Usage alerts"): Needs you's Alerts row — the open alerts no person
 // acknowledged or snoozed, the critical ones first —, an alert's state in words and the acts it offers, the reads of the job
 // view's and the Financials view's Alerts panels, and the rules in Settings, one line each and as JSON. Numbers and the
-// alert's own plain words only: an alert holds no prompt text. Pure.
-import type { UsageAlert, UsageAlertRule, UsageAlertSeverity } from './wire.ts';
+// alert's own plain words only: an alert holds no prompt text. Part 5: the "would have fired" preview of the rules being
+// edited (POST /ui/api/usage-alerts/preview), in words. Pure.
+import type { RulePreview, UsageAlert, UsageAlertPreview, UsageAlertRule, UsageAlertSeverity } from './wire.ts';
 
 /** Needs you's read: open and not snoozed. */
 export const OPEN_ALERTS_PATH = '/api/usage/alerts?state=open';
@@ -87,4 +88,24 @@ export function rulesBody(text: string, was: readonly UsageAlertRule[]): Checked
   try { v = JSON.parse(text); } catch { return { ok: false, error: 'Rules: not JSON' }; }
   if (!Array.isArray(v)) return { ok: false, error: 'Rules: a JSON list of rules' };
   return { ok: true, body: JSON.stringify(v) === JSON.stringify(was) ? undefined : { rules: v } };
+}
+
+/** What a preview of the rules being edited sends: the list as it is, saved or not. */
+export function previewBody(text: string): Checked<{ rules: unknown[] }> {
+  const checked = rulesBody(text, []);
+  if (!checked.ok) return checked;
+  return { ok: true, body: { rules: JSON.parse(text) as unknown[] } };
+}
+
+/** How many of a rule's newest previewed alerts the preview shows. */
+export const PREVIEW_SHOWN = 3;
+
+const days = (p: UsageAlertPreview): number => Math.round((Date.parse(p.to) - Date.parse(p.from)) / 86_400_000);
+
+/** One rule's preview in words: what it would have raised, then its newest alerts. */
+export function previewLines(p: UsageAlertPreview, r: RulePreview): { head: string; alerts: string[] } {
+  if (!r.previewed) return { head: `${r.rule}: ${r.why ?? 'not previewed.'}`, alerts: [] };
+  const n = r.raised, span = `in the last ${days(p)} days`;
+  const head = n === 0 ? `${r.rule}: would have raised no alert ${span}.` : `${r.rule}: would have raised ${n} alert${n === 1 ? '' : 's'} ${span}.`;
+  return { head, alerts: r.alerts.slice(0, PREVIEW_SHOWN).map((a) => `${utc(a.raisedAt)}: ${a.text}`) };
 }
