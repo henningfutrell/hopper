@@ -118,6 +118,11 @@ describe('notPreviewed (issue #3023, part 5)', () => {
     expect(notPreviewed(drift).why).toBe('A drift rule is not previewed yet: it reads the routing policy and the price book as they are now, not as they were on the days before.');
   });
 
+  it('says why a spike rule per job is not previewed (part 22)', () => {
+    const perJob = DEFAULT_USAGE_ALERTS.rules.find((r) => r.id === 'spike-job-tokens')!;
+    expect(notPreviewed(perJob)).toMatchObject({ rule: 'spike-job-tokens', kind: 'spike', previewed: false, raised: 0, alerts: [] });
+    expect(notPreviewed(perJob).why).toBe('A spike rule per job is not previewed yet: it reads the calls on the days before each window, not only the calls of the range.');
+  });
 });
 
 describe('previewPrompt (issue #3023, part 12)', () => {
