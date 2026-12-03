@@ -3,7 +3,7 @@
 // Pure.
 import { describe, expect, it } from 'vitest';
 import { cacheShifts, financialRange, financialRows, forecastOf, oversizedJobs, type FinancialJobFacts } from '../../src/domain/financials.ts';
-import { DEFAULT_FINANCIALS_SETTINGS, financialsSettingsOf, financialsSettingsPatch } from '../../src/domain/financials-settings.ts';
+import { DEFAULT_FINANCIALS_SETTINGS, financialsSettingsOf, financialsSettingsPatch, isCurrencyCode } from '../../src/domain/financials-settings.ts';
 import type { TokenLedgerEntry } from '../../src/domain/token-usage.ts';
 
 const NOW = new Date('2026-12-11T12:00:00.000Z');
@@ -23,6 +23,7 @@ describe('the financials settings (issue #3022 part 4)', () => {
       cacheShift: { dropShare: 0.5, minRatio: 0.2, minTokens: 1_000_000 },
       columns: ['jobs', 'tokens', 'costUsd', 'billedUsd', 'share', 'change', 'forecast', 'cacheReadRatio'], decimals: 2,
       seats: { idleValue: 0.5, heavyValue: 2 }, reasoningShift: { riseFactor: 2, minShare: 0.1, minTokens: 100_000 },
+      currency: { code: 'USD', perUsd: 1 },
     });
     expect(financialsSettingsOf(undefined)).toEqual(DEFAULT_FINANCIALS_SETTINGS);
     expect(financialsSettingsOf({ defaultRange: 'week', forecast: 'trailing_average', trailingDays: 14, decimals: 0 }))
@@ -43,6 +44,17 @@ describe('the financials settings (issue #3022 part 4)', () => {
     expect(financialsSettingsOf({ reasoningShift: { riseFactor: 3, minShare: 0.2, minTokens: 5000 } }).reasoningShift).toEqual({ riseFactor: 3, minShare: 0.2, minTokens: 5000 });
     expect(financialsSettingsOf({ reasoningShift: { riseFactor: 0.5, minShare: 2, minTokens: -1 } }).reasoningShift).toEqual({ riseFactor: 2, minShare: 0.1, minTokens: 100_000 });
     expect(financialsSettingsPatch(DEFAULT_FINANCIALS_SETTINGS, { reasoningShift: { minShare: 0.3 } }).reasoningShift).toEqual({ riseFactor: 2, minShare: 0.3, minTokens: 100_000 });
+  });
+
+  it('reads the currency (part 9): a known code and a rate above 0, else US dollars', () => {
+    expect(financialsSettingsOf({ currency: { code: 'EUR', perUsd: 0.92 } }).currency).toEqual({ code: 'EUR', perUsd: 0.92 });
+    // A code that is not a known ISO 4217 code, in lower case, or a rate not above 0: US dollars, as a pair.
+    for (const currency of [{ code: 'QQQ', perUsd: 2 }, { code: 'eur', perUsd: 0.9 }, { code: 'EUR', perUsd: 0 }, { code: 'EUR', perUsd: -1 }, { code: 'EUR' }]) {
+      expect(financialsSettingsOf({ currency } as never).currency).toEqual({ code: 'USD', perUsd: 1 });
+    }
+    expect(isCurrencyCode('JPY')).toBe(true);
+    expect(isCurrencyCode('QQQ')).toBe(false);
+    expect(financialsSettingsPatch(financialsSettingsOf({ currency: { code: 'EUR', perUsd: 0.92 } }), { currency: { perUsd: 0.9 } }).currency).toEqual({ code: 'EUR', perUsd: 0.9 });
   });
 
   it('applies a patch: a field left out keeps its value, also in a nested object', () => {

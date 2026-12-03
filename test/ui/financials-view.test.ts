@@ -178,7 +178,7 @@ describe('the financials model', () => {
 describe('the budget view (part 3)', () => {
   it('words each budget against its spend, and a month cap\'s forecast with its inputs', async () => {
     const { budgetText, budgetTitle } = (await import(MODEL)) as Model;
-    expect(VIEW.budgets.map(budgetText)).toEqual([
+    expect(VIEW.budgets.map((b) => budgetText(b))).toEqual([
       'o/a, this month (2026-12): $3.00 of $2.00 (150%), reached',
       'first job, this run: 400k of 1.0M tokens (40%)',
     ]);
