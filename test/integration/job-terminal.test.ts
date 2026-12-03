@@ -105,7 +105,8 @@ describe('the job terminal', () => {
     const person = { person: opened.data.person, via: 'ui' };
     const attached = seen.slice(jobOwn).filter((c) => c.actor !== undefined);
     expect(attached.map((c) => c.call)).toEqual(expect.arrayContaining(['read', 'sendText']));
-    for (const c of attached) expect(c.actor).toEqual(person);
+    // The actor's realm and groups too (issue #3149 part 3).
+    for (const c of attached) expect(c.actor).toEqual({ ...person, realm: expect.any(String), groups: expect.any(Array) });
   });
 
   it('refuses a job with no pane, an input that is not one, a key herdr has no name for, and a use Access denies', async () => {
