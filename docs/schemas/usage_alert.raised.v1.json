@@ -40,6 +40,8 @@
         "monthCostUsd",
         "repoMonthTokens",
         "repoMonthCostUsd",
+        "projectMonthTokens",
+        "projectMonthCostUsd",
         "accountDayCostUsd"
       ]
     },

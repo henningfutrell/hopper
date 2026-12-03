@@ -158,6 +158,31 @@ describe('the month budget alerts (issue #3023, part 10)', () => {
     expect((await a.events('types=usage_alert.cleared'))[0]!.data).toMatchObject({ rule: 'budget', subject: 'month', why: 'under' });
     expect(await alerts(a)).toEqual([]);
   });
+
+  it('raise once at each share of the job\'s project\'s month budget, and clear when the cap is turned off (issue #3022 part 14)', async () => {
+    const now = new Date().toISOString();
+    const lines = ONE.map((l) => l.replace('2026-10-21T08:00:00.000Z', now));
+    const herdr = createFakeHerdrClient({ session: 'jh-test', turns: [WORKING, WORKING], repositories: [`${homedir()}/shed`], checkpoint: capture(lines) });
+    const a = await boot(herdr);
+    const token = await a.login();
+    a.user().store.settings.setUsageAttribution({ projects: [{ name: 'shed', repos: ['owner/shed'] }], labels: true });
+    await a.ui('/ui/api/token-budget', { projectMonthTokens: 2000 }, { token });
+    const job = await a.pull({}, { ...item, repo: 'owner/shed' });
+    await a.waitForStatus(job.id, 'running');
+    await waitFor(() => herdr.prompts.length > 0, { what: 'the prompt sent' });
+
+    await a.user().engine.checkpoints.take(job.id);
+    await a.user().engine.checkpoints.take(job.id);
+    const raised = await a.events('types=usage_alert.raised');
+    expect(raised).toHaveLength(1);
+    expect(raised[0]!.data).toMatchObject({ rule: 'budget', budget: 'projectMonthTokens', subject: 'project:shed', period: now.slice(0, 7), threshold: 80, used: 1610, cap: 2000 });
+    expect((await alerts(a))[0]!.text).toBe(`The jobs of the project shed reached 80% of its month's token budget in ${now.slice(0, 7)} (UTC): 1,610 of 2,000 tokens.`);
+
+    await a.ui('/ui/api/token-budget', { projectMonthTokens: 0 }, { token });
+    await a.user().engine.checkpoints.take(job.id);
+    expect((await a.events('types=usage_alert.cleared'))[0]!.data).toMatchObject({ rule: 'budget', subject: 'project:shed', why: 'under' });
+    expect(await alerts(a)).toEqual([]);
+  });
 });
 
 describe('the runaway job alerts (issue #3023, part 2)', () => {

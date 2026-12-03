@@ -75,6 +75,23 @@ describe('the budget crossings', () => {
     expect(budgetCrossings(mine, { job: job(0, {}), day: day(), month: m, caps: caps({ monthCostUsd: 100, repoMonthTokens: 1000 }) }).crossings.map((c) => c.subject)).toEqual(['repo:owner/a']);
   });
 
+  it('names the job\'s project\'s month budget, by UTC month (issue #3022 part 14)', () => {
+    const m = month({ projects: { 'billing': { tokens: 0, costUsd: 9 } } });
+    const input = { job: { ...job(0, {}), project: 'billing' }, day: day(), month: m, caps: caps({ projectMonthCostUsd: 10 }) };
+    const r = budgetCrossings(rule, input);
+    expect(r.crossings.map((c) => [c.subject, c.key, c.text])).toEqual([
+      ['project:billing', 'budget|projectMonthCostUsd|project:billing|2026-12|80', 'The jobs of the project billing reached 80% of its month\'s cost budget in 2026-12 (UTC): $9.00 of $10.00.'],
+    ]);
+    expect(r.bases).toEqual(expect.arrayContaining(['budget|projectMonthTokens|project:billing', 'budget|projectMonthCostUsd|project:billing']));
+    // A job of no project, or no month read, does not look at a project's month.
+    expect(budgetCrossings(rule, { ...input, job: job(0, {}) }).bases.some((b) => b.includes('project'))).toBe(false);
+    const { month: _read, ...noMonth } = input;
+    expect(budgetCrossings(rule, noMonth).bases.some((b) => b.includes('project'))).toBe(false);
+    // A project can span repositories: a rule of one repository does not look at it.
+    const mine = { ...rule, id: 'a', scope: { kind: 'repo' as const, repo: 'owner/a' } };
+    expect(budgetCrossings(mine, input).crossings).toEqual([]);
+  });
+
   it('names an account\'s day budget by a short hash of the account, never the account itself (part 15)', () => {
     const accounts = [{ account: 'a@x.example', day: '2026-12-02', used: 8.5, cap: 10 }, { account: 'machine:m', day: '2026-12-02', used: 1, cap: 10 }];
     const r = budgetCrossings(rule, { day: day(), caps: caps({}), accounts });

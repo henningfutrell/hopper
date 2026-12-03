@@ -18,8 +18,9 @@
 // Part 16: a rogue prompt rule's `reasoning` check reads its baseline (`usage-alert-reasoning.ts`); so do `size` (part 17) and `new` (part 18).
 // Part 19: its `tier` check reads the job's model route and the price book's input prices. Part 22: each spike rule per job
 // looks at the job's calls in its window against the usual minute (`minuteBaselineOf`); the spike pass leaves those rules alone.
+// Issue #3022 part 14: the budget rules also look at the month budget of the job's project, its usage attribution's.
 import { randomUUID } from 'node:crypto';
-import { accountDays, dayBudgetsOn, daySpendOf, monthBudgetOn, monthSpendOf, spendOf, tokenBudgetOf } from '../domain/token-budget.ts';
+import { accountDays, dayBudgetsOn, daySpendOf, monthBudgetOn, monthSpendOf, projectMonthBudgetOn, spendOf, tokenBudgetOf } from '../domain/token-budget.ts';
 import { sumTokenUse } from '../domain/token-usage.ts';
 import { PROXY_PUSH_EVENTS, PUSHES_READ } from '../domain/kept-work.ts';
 import { pushTimesOf, RUNAWAY_WINDOW_CALLS, runawayCrossings, runawayHolds, windowUseOf, type RunawayAlertRule, type WindowUse } from '../domain/usage-alert-runaway.ts';
@@ -36,6 +37,7 @@ import type { UserStore } from '../domain/ports.ts';
 import type { Job, JobId } from '../domain/types.ts';
 import { capsOf, jobSpend } from './token-budget.ts';
 import { bookOfStore, tierPricingOf } from './usage-pricing.ts';
+import { projectOfJobs } from './usage-attribution.ts';
 import { nowIso, type EngineContext } from './context.ts';
 
 /** What the checkpoint's alerts read; the routing policy's org layer is absent where no instance gives one. */
@@ -98,7 +100,10 @@ function alertBudgets(c: AlertContext, jobId: string, rules: BudgetAlertRule[], 
     const at = nowIso(c), day = at.slice(0, 10);
     const user = tokenBudgetOf(store.settings.getTokenBudget()), own = capsOf(store, job);
     const repo = job.source?.repo;
-    const subjects = [`job:${jobId}`, 'day', 'month', ...(repo ? [`repo:${repo}`] : [])];
+    // Issue #3022 part 14: the job's project, read only while a project cap is on or a project alert is open.
+    const projectOn = projectMonthBudgetOn(user) || store.usageAlerts.open().some((a) => a.subject.startsWith('project:'));
+    const project = projectOfJobs(store, projectOn, new Map([[jobId, job]]))?.(jobId);
+    const subjects = [`job:${jobId}`, 'day', 'month', ...(repo ? [`repo:${repo}`] : []), ...(project !== undefined ? [`project:${project}`] : [])];
     const open = store.usageAlerts.open().filter((a) => subjects.includes(a.subject) || a.budget === 'accountDayCostUsd');
     // A rule taken away: its open alerts of these subjects clear.
     for (const a of open) if (!ids.includes(a.rule)) clear(store, a, at, 'off');
@@ -109,13 +114,14 @@ function alertBudgets(c: AlertContext, jobId: string, rules: BudgetAlertRule[], 
     const entries = store.tokenLedger.list({ since: `${byMonth ? `${month}-01` : day}T00:00:00.000Z` });
     const jobs = store.jobs.getMany([...new Set(entries.map((e) => e.jobId))]);
     const repoOf = (id: string): string | undefined => jobs.get(id)?.source?.repo;
-    const dayUse = daySpendOf(entries, day, repoOf), monthUse = byMonth ? monthSpendOf(entries, month, repoOf) : undefined;
+    const projectOf = project !== undefined ? projectOfJobs(store, true, jobs) : undefined;
+    const dayUse = daySpendOf(entries, day, repoOf), monthUse = byMonth ? monthSpendOf(entries, month, repoOf, undefined, projectOf) : undefined;
     const spent = spendOf(sumTokenUse(store.tokenLedger.list({ jobId })));
     const from = job.budgetFrom;
     const spend = { tokens: spent.tokens - (from?.tokens ?? 0), costUsd: spent.costUsd - (from?.costUsd ?? 0) };
     const accounts = accountCaps ? accountDays(sources, entries, at, bookOfStore(store)) : [];
     for (const rule of rules) {
-      const e = budgetCrossings(rule, { job: { id: jobId, repo, spend, caps: own }, day: dayUse, ...(monthUse ? { month: monthUse } : {}), caps: user, accounts });
+      const e = budgetCrossings(rule, { job: { id: jobId, repo, project, spend, caps: own }, day: dayUse, ...(monthUse ? { month: monthUse } : {}), caps: user, accounts });
       // An account whose day budget is gone has no base now: its open alert clears too.
       e.bases.push(...open.filter((a) => a.rule === rule.id && a.budget === 'accountDayCostUsd').map((a) => a.base));
       const plan = planAlerts(rule, e, open, { now: at, lastClearedAt: (k) => store.usageAlerts.lastClearedAt(k), raisedToday: store.usageAlerts.raisedSince(rule.id, `${day}T00:00:00.000Z`) });

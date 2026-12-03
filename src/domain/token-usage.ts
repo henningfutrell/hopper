@@ -230,8 +230,11 @@ export interface TokenReadAt { readAt: string; machineId?: string | undefined; l
 export interface TokenLedgerRepository {
   /** A session's use, in place of the one read before: the log only grows, so the last read is the whole session. */
   put(jobId: string, session: string, use: SessionTokenUse, at: TokenReadAt): void;
-  /** The rows of one job, or of the sessions whose last counted message is at or after `since`; oldest first. */
-  list(q?: { jobId?: string; since?: string }): TokenLedgerEntry[];
+  /**
+   * The rows of one job, of the jobs `jobIds` names (issue #3022 part 14: one call for many jobs, read in parts), or of the
+   * sessions whose last counted message is at or after `since`; oldest first.
+   */
+  list(q?: { jobId?: string; jobIds?: readonly string[]; since?: string }): TokenLedgerEntry[];
 }
 
 /**

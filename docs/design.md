@@ -22095,7 +22095,7 @@ Owner request: a page that answers who and what spends money, on which models, a
 read, over the token ledger as it is ("The token ledger"); part 2 is the view; part 3 the month budgets and the budget
 view; part 4 the financials settings; part 5 the groups by attribution and the billed cost, after the attribution issue
 (#3021); part 6 the subscription value; part 7 the reasoning share, after the usage events issue (#3019); part 13 who sees
-per-user figures.
+per-user figures; part 14 the project cap's alert, the Dashboard's seat count and the 90-day read.
 
 - **What it reads.** The user's token ledger only (`job_token_use`): no new table, migration, setting or event. A user
   store holds one user's jobs, so a person reads only their own rows, in the API as in the CLI. Every cost is the ledger's
@@ -22193,7 +22193,9 @@ per-user figures.
   seats, the newest month first and idle seats first, the pace value's inputs on hover, then the billed accounts; Settings
   → Financials sets the two thresholds in percent of the fee (`--idle-seat-value`, `--heavy-seat-value` in the CLI). A
   stored record with no `seats` reads the defaults, an idle value above the heavy one too; the POST refuses that (400).
-  The event schema's `seats` is optional, so a change recorded before it still validates.
+  The event schema's `seats` is optional, so a change recorded before it still validates. Part 14: the Dashboard's
+  Financials panel counts the seats with a fee of this month, and how many are idle and heavy (`seatCountText`), the
+  thresholds on hover; it shows the count also when no job used tokens this month, since an unused seat is idle.
 - **Reasoning share** (part 7, `src/domain/financials-reasoning.ts`). The token ledger holds no reasoning count, so
   `GET /api/usage/financials` answers `reasoning` from the usage events ("Usage events"): per model, the calls, the output
   tokens and the part of them that was reasoning (`SUM(LEAST(reasoning, output))`, the usage stats' own sum), of the range
@@ -22230,8 +22232,8 @@ per-user figures.
   it, after the month's and the repository's caps. As attribution reads the current settings, a project saved later counts
   the month's earlier spend too. The budget view lists each project with spend this month against the cap (`project`, the
   key its name), with its forecast; the Budgets panel says "Project <name>". Settings → Token budget, `POST
-  /ui/api/token-budget` and `hopper usage budget set --project-month-tokens|--project-month-cost`. A usage alert on a project
-  cap is left for later.
+  /ui/api/token-budget` and `hopper usage budget set --project-month-tokens|--project-month-cost`. Part 14: the budget alert
+  rule looks at a project cap too ("Usage alerts", part 10).
 - **Work units** (part 11, `src/domain/financials-units.ts`, the financials settings' `workUnits`). The issue's optional
   "work units the admin names", taken from job outcomes. A unit is a `name`, an `outcome` and `kinds`: `pull_request_merged`
   (`job.pull_request_merged`, once a pull request, its jobs the ones that recorded its merge), `job_finished` (`job.finished`,
@@ -22279,6 +22281,16 @@ per-user figures.
   `test/integration/financials-visibility.test.ts` (two users, the real daemon: each reads only their own rows by every
   group; the admin's sum equals the two users' totals and names nobody; a user who is not the instance admin is refused),
   `test/ui/users-panel.test.ts`.
+
+- **90 days, with no rollup** (part 14). The acceptance asks that the view loads 90 days within a few seconds, with a rollup
+  if one is needed, and that it says when it shows one. None is needed, so the view always reads the rows whole and has no
+  rollup to name. `financialsOf` reads the jobs of the ledger rows in one batch (`getMany`), and the rows of the merged pull
+  requests' jobs in one call (`tokenLedger.list({ jobIds })`, in parts of 500), in place of one read a job. Measured on the
+  test database: 9,000 jobs over 180 days (the range and the period before), 18,000 ledger rows and 3,000 merged pull
+  requests answer `range=custom` of 90 days in about 1.5 s for the first read and 0.6 s after. A rollup would be a second
+  copy of the ledger to keep in step with it, and the ledger is small: add one only when a measure says so.
+  Verification: `test/integration/financials-load.test.ts` (that store, under 5 s by repository and by job; the batch read
+  equal to the read of one job).
 
 ## Usage events (issue #3019, 2026-12-02)
 
@@ -38833,7 +38845,10 @@ the month hold counts it. It notifies at the rule's shares before the month hold
 a lower one, as for a day. A repository rule looks only at its repository's month. The checkpoint reads the token ledger
 from the month's start only while a month cap is on or a month alert of the job's subjects is open; else it reads the
 day's, as before, and leaves the month's bases alone. A month cap turned off clears its open alert at the next checkpoint
-(`under`).
+(`under`). Issue #3022 part 14: also the month budget of the checkpointed job's project (`projectMonthTokens`,
+`projectMonthCostUsd`, subject `project:<name>`), its usage attribution's as the project hold reads it (`projectOfJobs`): a
+named project, else its repository; work no project names has none. Only a rule of every job looks at it, since a project can
+span repositories. The checkpoint reads the job's attribution only while a project cap is on or a project alert is open.
 
 **Part 11: the runaway rule's `hold` action** (2026-12-02, `runawayHolds`, `alertHeldOf`). A runaway rule's `action` may
 be `hold`: when its alert is raised, the job runs on, and new work in the runaway job's repository does not start — every
