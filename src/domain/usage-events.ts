@@ -6,6 +6,7 @@
 import { PRICE_MULTIPLIERS, SHIPPED_PRICING, type Pricing } from './price-book.ts';
 import type { TokenCounts } from './token-usage.ts';
 import type { UsagePriceSums, UsagePullQuery, UsageStatsQuery, UsageStatsSums } from './usage-stats.ts';
+import type { ReasoningBaseline } from './usage-alert-prompt.ts';
 
 /**
  * The harnesses the built-in executor plugins run, in the order a person reads them. A custom executor plugin names its own
@@ -208,6 +209,11 @@ export interface UsageEventRepository {
   list(q?: UsageEventQuery): UsageEvent[];
   /** The tokens and the estimated cost by minute (`minuteOf` its time) of the events after `from`, up to and with `to`, of these jobs or all. */
   minuteTotals(from: string, to: string, jobIds?: readonly string[]): { minute: number; tokens: number; costUsd: number }[];
+  /**
+   * Each of `models`' calls at or after `since` and before `until`, of these jobs or all: how many, and how many used reasoning tokens
+   * (issue #3023 part 16, the rogue prompt rule's reasoning baseline). A model with no call is not in the answer.
+   */
+  modelBaseline(models: readonly string[], since: string, until: string, jobIds?: readonly string[]): ({ model: string } & ReasoningBaseline)[];
   /** The model calls at or after `since`, up to and with `until`, by job, then time, then id; at most `limit`. */
   replayCalls(since: string, until: string, limit: number): ReplayCall[];
   /** The usage stats' sums per bucket and group, and with `cost` the token sums each price reads (issue #3076). */

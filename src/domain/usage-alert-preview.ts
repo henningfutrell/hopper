@@ -75,6 +75,7 @@ export function notPreviewed(rule: UsageAlertRule): RulePreview {
   const why = rule.kind === 'drift'
     ? 'A drift rule is not previewed yet: it reads the routing policy and the price book as they are now, not as they were on the days before.'
     : rule.kind === 'reconcile' ? 'A reconciliation rule is not previewed: it reads whole past days of the Analytics API\'s daily report, not the usage events.'
+    : rule.kind === 'prompt' ? 'A reasoning rule is not previewed yet: it reads each model\'s calls on the days before each window, not only the calls of the range.'
     : 'A budget rule is not previewed: its caps and each job\'s budget start are read at checkpoints, and the usage events do not hold them.';
   return { rule: rule.id, kind: rule.kind, previewed: false, why, raised: 0, alerts: [] };
 }

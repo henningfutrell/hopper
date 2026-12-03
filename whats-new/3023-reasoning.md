@@ -1,0 +1,1 @@
+- The hopper now also raises an alert when a model starts to use reasoning tokens in a job, but used none in the jobs of the same repository on the days before, for example after an update. It reads only the token counts, never the text of a prompt.

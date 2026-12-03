@@ -121,6 +121,16 @@ export function createUsageEventRepository(c: StoreContext): UsageEventRepositor
         SUM(COALESCE(cost_usd, 0)) AS cost FROM usage_events WHERE ${at} > ? AND ${at} <= ?${jobs} GROUP BY 1`, ...args)
         .map((r) => ({ minute: Number(r.minute), tokens: Number(r.tokens), costUsd: Number(r.cost) }));
     },
+    modelBaseline(models, since, until, jobIds) {
+      // The rogue prompt rule's reasoning baseline (issue #3023 part 16): one statement, a count per model.
+      if (models.length === 0 || jobIds?.length === 0) return [];
+      const at = 'COALESCE(at, read_at)', args: Param[] = [...models, since, until];
+      const jobs = jobIds ? ` AND job_id IN (${jobIds.map(() => '?').join(', ')})` : '';
+      if (jobIds) args.push(...jobIds);
+      return c.db.all(`SELECT model, COUNT(*) AS calls, COUNT(*) FILTER (WHERE reasoning > 0) AS reasoning_calls FROM usage_events
+        WHERE model IN (${models.map(() => '?').join(', ')}) AND ${at} >= ? AND ${at} < ?${jobs} GROUP BY model ORDER BY model`, ...args)
+        .map((r) => ({ model: String(r.model), calls: Number(r.calls), reasoningCalls: Number(r.reasoning_calls) }));
+    },
     replayCalls(since, until, limit) {
       const at = 'COALESCE(at, read_at)';
       return c.db.all(`SELECT job_id, id, ${at} AS at, input + output + cache_read + cache_write AS tokens, COALESCE(cost_usd, 0) AS cost, retries,
