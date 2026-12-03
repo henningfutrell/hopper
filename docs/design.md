@@ -22231,6 +22231,22 @@ view; part 4 the financials settings; part 5 the groups by attribution and the b
   key its name), with its forecast; the Budgets panel says "Project <name>". Settings → Token budget, `POST
   /ui/api/token-budget` and `hopper usage budget set --project-month-tokens|--project-month-cost`. A usage alert on a project
   cap is left for later.
+- **Work units** (part 11, `src/domain/financials-units.ts`, the financials settings' `workUnits`). The issue's optional
+  "work units the admin names", taken from job outcomes. A unit is a `name`, an `outcome` and `kinds`: `pull_request_merged`
+  (`job.pull_request_merged`, once a pull request, its jobs the ones that recorded its merge), `job_finished` (`job.finished`,
+  once a job) or `issue_closed` (`work_item.issue_closed`, once a work item, its jobs every job of the item,
+  `idsOfItem`); with `kinds` (`code`, `research`, `proposal`, `tend`), only an outcome one of whose jobs is of one of them —
+  a job's kind is its model route's, else its spec's (`workKindOf`). These are the outcomes the hopper records for every job;
+  a unit of another kind (a review done) needs an outcome event first, so it is not offered. `GET /api/usage/financials`
+  answers `workUnits`: each unit in the settings' order with how many were done in the range, by jobs the query's filters keep,
+  and their cost as the unit cost costs a merged pull request — every ledger row of the jobs that did each, of any time,
+  `model` applied —, with the spread (`spreadOf`) when one was done; a unit none was done of is listed with a count of 0, so
+  the admin sees it. A job that did two units counts in each. It reads the outcome events only while a unit is named. At most
+  10 units, a name once whatever its case: a stored list drops a unit not valid (`workUnitsOf`), so nothing migrates; the POST
+  refuses one (400) and replaces the whole list (`[]`: none). The view's **Work units** panel lists them, the inputs on hover;
+  Settings → Financials edits them as text, one a line, `name=outcome[:kind+kind]`, the form of the CLI's
+  `--work-units '<unit>; <unit>'` (`none` for none). The event schema's `workUnits` is optional, so a change recorded before it
+  still validates.
 
 ## Usage events (issue #3019, 2026-12-02)
 

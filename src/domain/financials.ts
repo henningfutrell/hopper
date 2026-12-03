@@ -266,5 +266,7 @@ export interface FinancialsView {
   value: import('./financials-value.ts').FinancialsValue;
   /** The reasoning share (part 7): per model, the reasoning tokens over the output tokens of the usage events, against the period before, and the reasoning shifts. */
   reasoning: import('./financials-reasoning.ts').FinancialsReasoning;
+  /** The work units (part 11): each unit the settings name, how many were done in the range, their cost and its spread. */
+  workUnits: import('./financials-units.ts').WorkUnitCost[];
   jobs?: (TokenTotals & { jobId: string; title?: string; repo?: string; tokens: number })[];
 }

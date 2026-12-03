@@ -1,0 +1,1 @@
+- An admin can now name units of work in Settings, under Financials, such as merged pull requests, finished research jobs or closed issues. The Financials tab then shows what each unit of work cost, with the middle and the most expensive costs.

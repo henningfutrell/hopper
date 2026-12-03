@@ -1,7 +1,7 @@
 // The financials settings (issue #3022 part 4), in Settings, an admin's: the range the Financials view opens on, its
 // forecast method, when a job counts as oversized, when a drop of the cache read ratio counts as a cache shift, the columns
 // of the rows and the decimals of money; part 6, when a subscription seat is idle or heavy; part 7, when a rise of the
-// reasoning share is a reasoning shift; part 9, the currency of money and its rate. Saved to the daemon (POST /ui/api/financials-settings) and read at each read of the
+// reasoning share is a reasoning shift; part 9, the currency of money and its rate; part 11, the work units. Saved to the daemon (POST /ui/api/financials-settings) and read at each read of the
 // financials, without a restart.
 import { Landmark } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { Panel } from '@/components/panel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { get, post, RoleRefused, SessionRejected } from '@/lib/api';
 import { COLUMNS } from '@/model/financials';
 import {
@@ -101,6 +102,12 @@ function Form({ view, onSaved }: { view: FinancialsSettings; onSaved: (v: Financ
       {number('reasoningRiseFactor', 'Reasoning shift: rises to at least', 'times the share before')}
       {number('reasoningMinPercent', 'Reasoning shift: share at least', 'percent of the output')}
       {number('reasoningMinTokens', 'Reasoning shift: at least', 'output tokens in each period')}
+      <p className="text-xs text-muted-foreground">
+        Work units: the units of work Financials costs, one a line, at most 10, as name=outcome. The outcome is pull_request_merged,
+        job_finished or issue_closed. Add :code, :research, :proposal or :tend (join two with +) to count only a unit done by jobs of that
+        kind of work. For example: Reports=job_finished:research+proposal.
+      </p>
+      <Textarea aria-label="Work units" className="min-h-20 font-mono text-xs" disabled={busy} value={draft.workUnits} placeholder="Merged=pull_request_merged" onChange={(e) => setDraft({ ...draft, workUnits: e.target.value })} />
       {!checked.ok && <p role="alert" className="text-xs text-destructive">{checked.error}</p>}
       <Button size="sm" disabled={busy || !checked.ok || !checked.patch} onClick={() => void save()}>Save</Button>
     </div>

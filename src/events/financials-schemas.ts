@@ -2,7 +2,8 @@
 // of EVENT_SCHEMAS (schemas.ts), with their docs (docs.ts) and examples (examples.ts).
 import { z } from 'zod';
 import { DEFAULT_FINANCIALS_SETTINGS, FINANCIAL_COLUMNS, FINANCIAL_DEFAULT_RANGES, FORECAST_METHODS } from '../domain/financials-settings.ts';
-import { WORK_SIZES } from '../domain/model-routing.ts';
+import { WORK_OUTCOMES } from '../domain/financials-units.ts';
+import { WORK_KINDS, WORK_SIZES } from '../domain/model-routing.ts';
 
 const strict = z.strictObject;
 const settings = strict({
@@ -16,6 +17,8 @@ const settings = strict({
   reasoningShift: strict({ riseFactor: z.number(), minShare: z.number(), minTokens: z.number().int() }).optional(),
   // Part 9; absent in a change recorded before it.
   currency: strict({ code: z.string(), perUsd: z.number() }).optional(),
+  // Part 11; absent in a change recorded before it.
+  workUnits: z.array(strict({ name: z.string(), outcome: z.enum(WORK_OUTCOMES), kinds: z.array(z.enum(WORK_KINDS)) })).optional(),
 });
 
 export const FINANCIALS_EVENT_SCHEMAS = {
@@ -23,7 +26,7 @@ export const FINANCIALS_EVENT_SCHEMAS = {
 } as const;
 
 export const FINANCIALS_EVENT_DOCS = {
-  'financials.settings_changed': 'An admin changed the financials settings (issue #3022 part 4), from Settings, the API or `hopper usage financials settings set`: the default range, the forecast method, the oversized-job and cache-shift thresholds, the columns, the decimals, (part 6) the idle and heavy seat thresholds or (part 7) the reasoning shift thresholds or (part 9) the currency of the view and its rate. Applies from the next read of the financials.',
+  'financials.settings_changed': 'An admin changed the financials settings (issue #3022 part 4), from Settings, the API or `hopper usage financials settings set`: the default range, the forecast method, the oversized-job and cache-shift thresholds, the columns, the decimals, (part 6) the idle and heavy seat thresholds or (part 7) the reasoning shift thresholds or (part 9) the currency of the view and its rate or (part 11) the work units the view costs (a pull request merged, a job finished, an issue closed, maybe of some kinds of work). Applies from the next read of the financials.',
 } as const;
 
 export const FINANCIALS_EVENT_EXAMPLES = {
