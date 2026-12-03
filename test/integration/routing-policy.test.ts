@@ -116,3 +116,30 @@ describe('routing policy', () => {
     expect(next.spec.payload.model).toBeUndefined();
   });
 });
+
+// Part 5: a guardrail's day and month caps. The org rule's counts all the user's jobs; a project rule's, the jobs of the
+// repositories it matches. A waiting job is held while a cap it is under is reached, and starts once an admin raises it.
+describe('routing policy budgets', () => {
+  /** 1,610 tokens of today, in the ledger of a job of owner/a that ended. */
+  async function spent(a: TestApp): Promise<void> {
+    const job = await a.pull({ op: 'echo' }, { title: 'Paint the shed', repo: 'owner/a' });
+    await a.waitForStatus(job.id, 'finished', 5000);
+    const now = new Date().toISOString();
+    a.user().store.tokenLedger.put(job.id, 'session-1', { models: [{ model: 'claude-opus-5-5', turns: 1, input: 10, output: 100, cacheRead: 1000, cacheWrite: 500 }], first: now, last: now }, { readAt: now });
+  }
+
+  it('holds the jobs a reached project cap covers, and only those; raised, they start', async () => {
+    const a = await boot();
+    const token = await a.login();
+    await spent(a);
+    const rules = (dayTokens: number) => [{ name: 'shed', layer: 'project', match: { repo: 'owner/a' }, guard: { dayTokens } }];
+    expect((await a.ui('/ui/api/routing-policy/org', { rules: rules(1000) }, { token })).status).toBe(200);
+    const same = await a.pull({ op: 'echo' }, { title: 'Paint the door', repo: 'owner/a' });
+    const other = await a.pull({ op: 'echo' }, { title: 'Paint the gate', repo: 'owner/b' });
+    expect(same.spec.routingPolicy).toMatchObject({ spend: [{ layer: 'project', rule: 'shed', scope: 'project', repo: 'owner/a', period: 'day', unit: 'tokens', limit: 1000 }] });
+    await a.waitForStatus(other.id, 'finished', 5000);
+    expect((await a.waitForStatus(same.id, 'held', 5000)).holdReason).toMatch(/^Held by the routing policy: guardrail project\/shed caps the day of owner\/a at 1,000 tokens, and their jobs used it on \d{4}-\d{2}-\d{2} \(UTC\)\./);
+    await a.ui('/ui/api/routing-policy/org', { rules: rules(5000) }, { token });
+    await a.waitForStatus(same.id, 'finished', 5000);
+  });
+});
