@@ -2,6 +2,7 @@
 // whole list as JSON, which an admin saves (POST /ui/api/usage-alerts/rules; the daemon checks each rule and records
 // `usage_alert.rules_changed`). Read at GET /api/usage-alerts/rules: the stored list, else the defaults. Part 5: Preview
 // replays the list being edited over the last 30 days (POST /ui/api/usage-alerts/preview), before a save, and saves nothing.
+// Part 26: below them, the org layer (usage-alert-policy.tsx).
 import { BellRing } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -12,6 +13,7 @@ import { get, post, RoleRefused, SessionRejected } from '@/lib/api';
 import { previewBody, previewLines, ruleLine, rulesBody, rulesText } from '@/model/usage-alerts';
 import type { UsageAlertPreview, UsageAlertSettings } from '@/model/wire';
 import { useHopper } from '@/store';
+import { UsageAlertPolicyView } from '@/views/usage-alert-policy';
 
 function Editor({ settings, onSaved }: { settings: UsageAlertSettings; onSaved: (s: UsageAlertSettings) => void }) {
   const [text, setText] = useState(() => rulesText(settings.rules));
@@ -88,5 +90,15 @@ export function UsageAlertRules() {
         </div>
       )}
     </Panel>
+  );
+}
+
+/** Settings → Usage alerts: the user's own rules, then the org layer (part 26). */
+export function UsageAlertsSettings() {
+  return (
+    <div className="space-y-4">
+      <UsageAlertRules />
+      <UsageAlertPolicyView />
+    </div>
   );
 }

@@ -2,9 +2,11 @@
 // `snooze <id> --minutes <n>`, a person's POST /ui/api/usage-alerts/:id; `rules`, GET /api/usage-alerts/rules, and an
 // admin's `rules set <file>`, the whole list as JSON, POST /ui/api/usage-alerts/rules; `rules preview <file> [--days <n>]`,
 // what the file's rules would have raised over the last days, POST /ui/api/usage-alerts/preview. The daemon checks the rules.
+// `policy …` (part 26): the org layer, cli-operator-usage-alert-policy.ts.
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { OperatorRefusal, usage, type Call } from './cli-operator-call.ts';
+import { USAGE_ALERT_POLICY_USAGE, usageAlertPolicyCall } from './cli-operator-usage-alert-policy.ts';
 
 export const USAGE_ALERTS_USAGE = `  hopper usage alerts [--state open|snoozed|all] [--rule <id>] [--job <id>]
                                                      the usage alerts: a share of a budget the jobs reached, and more;
@@ -15,11 +17,13 @@ export const USAGE_ALERTS_USAGE = `  hopper usage alerts [--state open|snoozed|a
   hopper usage alerts rules set <file>               replace them with the JSON file's { "rules": [...] }
   hopper usage alerts rules preview <file> [--days <n>]
                                                      what the file's rules would have raised over the last n days
-                                                     (1 to 30, default 30); saves nothing`;
+                                                     (1 to 30, default 30); saves nothing
+${USAGE_ALERT_POLICY_USAGE}`;
 
 const LINE = 'usage alerts [--state open|snoozed|all] [--rule <id>] [--job <id>] | usage alerts ack <id> | usage alerts snooze <id> --minutes <n> | usage alerts rules [set <file> | preview <file> [--days <n>]]';
 
 export function usageAlertsCall(args: string[]): Call {
+  if (args[1] === 'policy') return usageAlertPolicyCall(args.slice(2));
   let parsed;
   try {
     parsed = parseArgs({ args: args.slice(1), allowPositionals: true, strict: true, options: { state: { type: 'string' }, rule: { type: 'string' }, job: { type: 'string' }, minutes: { type: 'string' }, days: { type: 'string' } } });

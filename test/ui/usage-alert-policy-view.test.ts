@@ -44,7 +44,10 @@ const type = async (el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectEleme
     el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
   });
 };
+const lastPost = () => calls.filter((c) => c.method === 'POST').at(-1);
 const field = (label: string) => document.querySelector(`[aria-label="${label}"]`) as HTMLInputElement;
+
+const VIEW: string = '../../ui/src/views/usage-alert-policy.tsx';
 
 async function render() {
   calls = [];
@@ -55,7 +58,7 @@ async function render() {
   document.body.innerHTML = '<div id="root"></div>';
   vi.resetModules();
   // Browser code, type-checked by ui/tsconfig.json: imported by path.
-  const m = (await import('../../ui/src/views/usage-alert-policy.tsx')) as Record<string, () => ReturnType<typeof createElement>>;
+  const m = (await import(VIEW)) as Record<string, () => ReturnType<typeof createElement>>;
   await act(async () => { root = createRoot(document.getElementById('root')!); root.render(createElement(m.UsageAlertPolicyView!)); });
   await settle();
 }
@@ -79,7 +82,7 @@ describe('Settings, Usage alert policy (issue #3023 part 26)', () => {
     await type(field('Org usage alert rules (JSON)'), '[]');
     await act(async () => { field('Allow hold').click(); });
     await click(button(/^Save org rules$/));
-    expect(calls.at(-1)).toMatchObject({ path: '/ui/api/usage-alerts/policy', method: 'POST', body: { rules: [], actions: ['notify', 'park'] } });
+    expect(lastPost()).toMatchObject({ path: '/ui/api/usage-alerts/policy', method: 'POST', body: { rules: [], actions: ['notify', 'park'] } });
   });
 
   it('grants an override and removes one', async () => {
@@ -90,8 +93,8 @@ describe('Settings, Usage alert policy (issue #3023 part 26)', () => {
     await type(field('Reason'), 'on leave');
     await type(field('Expires'), '2099-06-01T00:00');
     await click(button(/^Grant$/));
-    expect(calls.at(-1)).toMatchObject({ path: '/ui/api/usage-alerts/policy/overrides', method: 'POST', body: { name: 'week', rule: 'org-budget', user: 'u3', reason: 'on leave' } });
+    expect(lastPost()).toMatchObject({ path: '/ui/api/usage-alerts/policy/overrides', method: 'POST', body: { name: 'week', rule: 'org-budget', user: 'u3', reason: 'on leave' } });
     await click(button(/^Remove$/));
-    expect(calls.at(-1)).toMatchObject({ path: '/ui/api/usage-alerts/policy/overrides/remove', method: 'POST', body: { name: 'trial' } });
+    expect(lastPost()).toMatchObject({ path: '/ui/api/usage-alerts/policy/overrides/remove', method: 'POST', body: { name: 'trial' } });
   });
 });
