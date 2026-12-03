@@ -92,4 +92,10 @@ describe('notPreviewed (issue #3023, part 5)', () => {
     expect(notPreviewed(budget)).toMatchObject({ rule: 'budget', kind: 'budget', previewed: false, raised: 0, alerts: [] });
     expect(notPreviewed(budget).why).toMatch(/not previewed/);
   });
+
+  it('says why a drift rule is not previewed (part 6)', () => {
+    const drift = DEFAULT_USAGE_ALERTS.rules.find((r) => r.kind === 'drift')!;
+    expect(notPreviewed(drift)).toMatchObject({ rule: 'drift-policy', kind: 'drift', previewed: false, raised: 0, alerts: [] });
+    expect(notPreviewed(drift).why).toBe('A drift rule is not previewed yet: it reads the routing policy and the price book as they are now, not as they were on the days before.');
+  });
 });

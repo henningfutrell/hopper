@@ -9068,13 +9068,13 @@ Version 1 (`docs/schemas/step_schedule.run_failed.v1.json`). A run of a step sch
 
 ## `usage_alert.raised`
 
-Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised an alert (issue #3023): for a budget rule (`kind` `budget`, with `budget`), a share of a budget (`threshold`, in percent) the spend reached at a checkpoint — `used` of `cap` in `unit` —, before the budget pause or hold fires; for a runaway job rule (`kind` `runaway`, with `metric`, `windowMinutes` and `action`), a job whose `windowMinutes` up to its last model call held `used` of its `metric` — tokens, `costUsd`, model `calls` or `retries` —, the rule's limit (`cap`, also `threshold`) or more; with the action `park` the job is parked as the budget pause parks it; for a spike rule (`kind` `spike`, with `metric` — tokens or `costUsd` —, `windowMinutes`, `baselineDays` and `baseline`), the jobs of its scope used `used` in the `windowMinutes` that end now, the rule's multiple (`threshold`) of `baseline` — the median of the same window on each of the `baselineDays` before — and its minimum or more (`cap`: the higher of the two). `subject`: `job:<id>` (the event is on the job's timeline), `day`, `all` (a spike rule's, every job) or `repo:<owner/name>`; `period`: the UTC day of a day budget. Raised once per cause: not again while it is open, nor within the rule's cool-down after it cleared, nor past the rule's daily cap. Webhooks and the outbound channels can take it.
+Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised an alert (issue #3023): for a budget rule (`kind` `budget`, with `budget`), a share of a budget (`threshold`, in percent) the spend reached at a checkpoint — `used` of `cap` in `unit` —, before the budget pause or hold fires; for a runaway job rule (`kind` `runaway`, with `metric`, `windowMinutes` and `action`), a job whose `windowMinutes` up to its last model call held `used` of its `metric` — tokens, `costUsd`, model `calls` or `retries` —, the rule's limit (`cap`, also `threshold`) or more; with the action `park` the job is parked as the budget pause parks it; for a spike rule (`kind` `spike`, with `metric` — tokens or `costUsd` —, `windowMinutes`, `baselineDays` and `baseline`), the jobs of its scope used `used` in the `windowMinutes` that end now, the rule's multiple (`threshold`) of `baseline` — the median of the same window on each of the `baselineDays` before — and its minimum or more (`cap`: the higher of the two); for a drift rule (`kind` `drift`, with `check`, `model` and `windowMinutes`), a job whose `windowMinutes` up to its last model call held `used` calls of `model`, a model its routing policy does not allow (`check` `policy`), with no price in the price book (`unpriced`), or other than the model the job asked for (`served`); `threshold` and `cap` are 1, one alert per model and job. `subject`: `job:<id>` (the event is on the job's timeline), `day`, `all` (a spike rule's, every job) or `repo:<owner/name>`; `period`: the UTC day of a day budget. Raised once per cause: not again while it is open, nor within the rule's cool-down after it cleared, nor past the rule's daily cap. Webhooks and the outbound channels can take it.
 
 | field | type | required |
 |---|---|---|
 | `alertId` | string | yes |
 | `rule` | string | yes |
-| `kind` | `budget` \| `runaway` \| `spike` | yes |
+| `kind` | `budget` \| `runaway` \| `spike` \| `drift` | yes |
 | `severity` | `info` \| `warning` \| `critical` | yes |
 | `budget` | `jobTokens` \| `jobCostUsd` \| `dayTokens` \| `dayCostUsd` \| `repoDayTokens` \| `repoDayCostUsd` | no |
 | `metric` | `tokens` \| `costUsd` \| `calls` \| `retries` | no |
@@ -9082,6 +9082,8 @@ Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised
 | `action` | `notify` \| `park` | no |
 | `baselineDays` | number | no |
 | `baseline` | number | no |
+| `check` | `policy` \| `unpriced` \| `served` | no |
+| `model` | string | no |
 | `subject` | string | yes |
 | `period` | string | yes |
 | `threshold` | number | yes |
@@ -9111,7 +9113,7 @@ Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised
 
 ## `usage_alert.cleared`
 
-Version 1 (`docs/schemas/usage_alert.cleared.v1.json`). A usage alert cleared (issue #3023): `superseded` — a higher share of the same budget took its place —, `under` — the spend is under every threshold again (a pick up, a raised cap, a new UTC day), a runaway job's window under its limit, or a spike rule's window under its bar —, or `off` — its rule is off or gone.
+Version 1 (`docs/schemas/usage_alert.cleared.v1.json`). A usage alert cleared (issue #3023): `superseded` — a higher share of the same budget took its place —, `under` — the spend is under every threshold again (a pick up, a raised cap, a new UTC day), a runaway job's window under its limit, a spike rule's window under its bar, or a drift rule's window with no call of its model —, or `off` — its rule is off or gone.
 
 | field | type | required |
 |---|---|---|

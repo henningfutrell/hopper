@@ -82,6 +82,9 @@ describe('the usage alert rules in Settings (issue #3023 part 4)', () => {
       'runaway-cost · on · warning · every job · $25.00 in 10 min of one job · notify · cool-down 60 min · at most 20 a day',
       'spike-tokens · on · warning · every job · 3× the median of the same 60 min over 14 days, 2,000,000 tokens at least · cool-down 60 min · at most 20 a day',
       'spike-cost · on · warning · every job · 3× the median of the same 60 min over 14 days, $10.00 at least · cool-down 60 min · at most 20 a day',
+      'drift-policy · on · warning · every job · a model the routing policy does not allow, in 60 min of one job · cool-down 60 min · at most 20 a day',
+      'drift-unpriced · on · info · every job · a model with no price, in 60 min of one job · cool-down 60 min · at most 20 a day',
+      'drift-served · on · info · every job · a served model other than the one asked for, in 60 min of one job · cool-down 60 min · at most 20 a day',
     ]);
     const parked: UsageAlertRule = { id: 'loop', kind: 'runaway', on: false, severity: 'critical', scope: { kind: 'repo', repo: 'o/a' }, metric: 'retries', limit: 5, windowMinutes: 30, action: 'park', cooldownMinutes: 0, dailyCap: 1 };
     expect(ruleLine(parked)).toBe('loop · off · critical · repository o/a · 5 retries in 30 min of one job · park · cool-down 0 min · at most 1 a day');

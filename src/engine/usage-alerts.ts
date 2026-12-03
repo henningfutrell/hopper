@@ -6,23 +6,31 @@
 // whose action is `park` parks the job as the budget pause does, when it raises its alert. Never throws: an alert is a
 // notice, never the reason a checkpoint fails. Part 3: the spike pass (`alertSpikes`), every SPIKES_EVERY_MS on the host that
 // holds its lease, sums each spike rule's window and the same window on the days before, raises and clears; no job's.
+// Part 6: each drift rule looks at the job's model calls in its window, against the routing policy and the price book now.
 import { randomUUID } from 'node:crypto';
 import { daySpendOf, spendOf, tokenBudgetOf } from '../domain/token-budget.ts';
 import { sumTokenUse } from '../domain/token-usage.ts';
 import { RUNAWAY_WINDOW_CALLS, runawayCrossings, windowUseOf, type RunawayAlertRule, type WindowUse } from '../domain/usage-alert-runaway.ts';
 import { budgetCrossings, planAlerts, usageAlertsOf, type BudgetAlertRule, type UsageAlert, type UsageAlertClearWhy, type UsageAlertFacts } from '../domain/usage-alerts.ts';
 import { spikeCrossings, spikeWindows, type SpikeAlertRule } from '../domain/usage-alert-spike.ts';
+import { driftCrossings, windowCallsOf, type DriftAlertRule } from '../domain/usage-alert-drift.ts';
+import { effectivePolicy, modelAllowed } from '../domain/routing-policy.ts';
 import type { UserStore } from '../domain/ports.ts';
 import type { Job } from '../domain/types.ts';
 import { capsOf, jobSpend } from './token-budget.ts';
+import { bookOfStore } from './usage-pricing.ts';
 import { nowIso, type EngineContext } from './context.ts';
+
+/** What the checkpoint's alerts read; the routing policy's org layer is absent where no instance gives one. */
+type AlertContext = Pick<EngineContext, 'store' | 'clock'> & Partial<Pick<EngineContext, 'routingPolicy'>>;
 
 const anyCap = (caps: object): boolean => Object.values(caps).some((v) => typeof v === 'number' && v > 0);
 
 const raisedData = (a: UsageAlert) => ({
   alertId: a.id, rule: a.rule, kind: a.kind, severity: a.severity, ...(a.budget ? { budget: a.budget } : {}),
   ...(a.metric ? { metric: a.metric, windowMinutes: a.windowMinutes } : {}), ...(a.action ? { action: a.action } : {}),
-  ...(a.baselineDays !== undefined ? { baselineDays: a.baselineDays, baseline: a.baseline } : {}), subject: a.subject, period: a.period,
+  ...(a.baselineDays !== undefined ? { baselineDays: a.baselineDays, baseline: a.baseline } : {}), ...(a.check ? { check: a.check, model: a.model, windowMinutes: a.windowMinutes } : {}),
+  subject: a.subject, period: a.period,
   threshold: a.threshold, used: a.used, cap: a.cap, unit: a.unit, ...(a.repo ? { repo: a.repo } : {}), text: a.text,
 });
 
@@ -42,12 +50,13 @@ function raise(store: UserStore, facts: UsageAlertFacts, at: string): UsageAlert
  * Raise and clear the usage alerts a checkpoint of `jobId` calls for; a runaway alert whose rule parks parks the job, by
  * its run (`park`, as the budget pause), marked `budgetPaused` with the alert's words. Never throws.
  */
-export function alertUsage(c: Pick<EngineContext, 'store' | 'clock'>, jobId: string, park: (jobId: string) => boolean): void {
+export function alertUsage(c: AlertContext, jobId: string, park: (jobId: string) => boolean): void {
   try {
     const all = usageAlertsOf(c.store.settings.getUsageAlerts()).rules;
     alertBudgets(c, jobId, all.filter((r): r is BudgetAlertRule => r.kind === 'budget'), all.map((r) => r.id));
     const why = alertRunaway(c, jobId, all.filter((r): r is RunawayAlertRule => r.kind === 'runaway'));
     if (why) parkRunaway(c, jobId, why, park);
+    alertDrift(c, jobId, all.filter((r): r is DriftAlertRule => r.kind === 'drift'));
   } catch (e) {
     console.warn(`hopper: the usage alerts of job ${jobId} could not be checked: ${(e as Error).message}`);
   }
@@ -130,6 +139,34 @@ function parkRunaway(c: Pick<EngineContext, 'store' | 'clock'>, jobId: string, w
   if (!marked || park(jobId)) return;
   c.store.tx(() => { if (c.store.jobs.get(jobId)?.status === 'running') c.store.jobs.update(jobId, { budgetPaused: undefined }); });
   console.warn(`hopper: a runaway alert of job ${jobId} parks it, but no run here or elsewhere took the park`);
+}
+
+/**
+ * The drift alerts of a checkpoint of `jobId`: each rule's window of the job's calls (the newest 500 at most), against the
+ * routing policy that holds now for the job's work and the user's price book. Reads only while one is on or open.
+ */
+function alertDrift(c: AlertContext, jobId: string, rules: DriftAlertRule[]): void {
+  const { store } = c;
+  store.tx(() => {
+    const job = store.jobs.get(jobId);
+    const open = store.usageAlerts.open().filter((a) => a.kind === 'drift' && a.subject === `job:${jobId}`);
+    if (!job || (!rules.some((r) => r.on) && open.length === 0)) return;
+    const at = nowIso(c), day = at.slice(0, 10), repo = job.source?.repo;
+    const { guard } = effectivePolicy({
+      org: c.routingPolicy?.org(), user: store.settings.getRoutingPolicy(), userId: c.routingPolicy?.userId ?? '', now: c.clock.now(),
+      work: { ...(repo !== undefined ? { repo } : {}), labels: job.source?.labels ?? [] },
+    });
+    const book = bookOfStore(store), [last] = store.usageEvents.list({ jobId, limit: 1 });
+    for (const rule of rules) {
+      const since = last && new Date(Date.parse(last.at ?? last.readAt) - rule.windowMinutes * 60_000).toISOString();
+      // A rule turned off reads nothing: planAlerts clears its open alerts.
+      const calls = rule.on && since ? windowCallsOf(store.usageEvents.list({ jobId, since, limit: RUNAWAY_WINDOW_CALLS }), rule.windowMinutes) : [];
+      const e = driftCrossings(rule, { job: { id: jobId, repo }, calls, allowed: (m) => modelAllowed(guard, m), priced: (m, when) => book.priceOf(m, when) !== undefined });
+      const plan = planAlerts(rule, e, open, { now: at, lastClearedAt: (k) => store.usageAlerts.lastClearedAt(k), raisedToday: store.usageAlerts.raisedSince(rule.id, `${day}T00:00:00.000Z`) });
+      for (const { alert, why } of plan.clear) clear(store, alert, at, why);
+      for (const f of plan.raise) raise(store, f, at);
+    }
+  });
 }
 
 /** How often the spike pass runs. */

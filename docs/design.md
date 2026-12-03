@@ -22064,7 +22064,8 @@ what each harness already writes, never from a gateway that calls models for it.
 - **Reads.** `GET /api/usage/events` (filters `job`, `repo`, `harness`, `model`, `since`, `until`; newest first; `limit` up
   to 500, `next` the `before` of the next page) and `GET /api/jobs/:id/usage` (the job's events, its **metering**, and
   `routing`: the model asked for, the models served, `differs` when one served is not the one asked for — a fallback, an
-  escalation or a harness default). `hopper usage events [filters]` and `hopper usage events --job <id>` read them.
+  escalation or a harness default; an alias asked for, such as `sonnet`, is served by a model whose name has it as one
+  part, issue #3023 part 6). `hopper usage events [filters]` and `hopper usage events --job <id>` read them.
 - **Left for the next parts.** The local OpenTelemetry receiver (Claude Code's `claude_code.api_request`, codex's
   `codex.api_request` and `codex.sse_event`), pointed at by each job's own environment and scoped by a job token; the
   cursor-agent adapter (its print answer has no use); codex's and opencode's served model, which only the receiver or their
@@ -37909,7 +37910,7 @@ live reads no windows as usage unknown; analytics reads another plan as no limit
 an explicit instance wins, a taken name), `test/cli/usage-limits.test.ts`, `test/store/migration-usage-meter.test.ts`,
 `test/ui/usage-meter.test.ts`.
 
-## Usage alerts (issue #3023, parts 1 to 5, 2026-12-02)
+## Usage alerts (issue #3023, parts 1 to 6, 2026-12-02)
 
 **Problem.** The hopper has caps (the token budget, the day budgets, the account day budget) and waste signals, but it
 tells nobody before a cap fires: the budget pause or hold is the first sign. Issue #3023 asks for an alert engine: budget,
@@ -38036,14 +38037,40 @@ alerts it would have raised, and the newest 100, each with when it would have cl
 **Preview** beside Save: it sends the list being edited, saved or not, and shows each rule's count and its newest three
 alerts. `hopper usage alerts rules preview <file> [--days <n>]` calls it too.
 
+**Part 6: the model and price drift rule** (2026-12-02, `src/domain/usage-alert-drift.ts`). A rule of `kind` `drift` has
+`check` (`policy`, `unpriced` or `served`) and `windowMinutes` (1 to 1440). At each checkpoint, after the runaway rules,
+it reads the job's model calls in the window that ends at the job's last call (the newest 500 at most, as the runaway
+rule reads them), and names each model that drifts by its check:
+- `policy`: a model the routing policy (design.md "Routing policy") does not allow — a guardrail miss. The policy is the
+  one that holds now for the job's repository and labels: the org and project layers and overrides, and the user's layer
+  (`effectivePolicy`, `modelAllowed`). A call is let through when its model is allowed, or when it serves the model the
+  job asked for and that model is allowed (a policy names `sonnet`; `claude-sonnet-5-5` serves it). The agent's own
+  default (`<harness>:default`) is tested as the empty model, which only `*` allows.
+- `unpriced`: a model with no price in the user's price book (design.md "The price book") on the day of its call. The
+  agent's own default is never unpriced: the harness did not name the model.
+- `served`: a model that served a call the job asked another model for (`serves`, `src/domain/usage-events.ts`, which
+  the job view's `differs` uses too). A model serves the one asked for when its name is that name, or that name and a
+  date or a context mark (`claude-opus-5-5-20261101`, `claude-opus-5-5[1m]`), or, for an alias with no `-` (`sonnet`),
+  when the alias is one part of its name. Part 6 adds the alias case, so the default efficient model (`sonnet`) is not
+  shown as differing.
+
+One alert per model and job: subject `job:<id>`, base `rule|check|job:<id>`, key the base and the model; `threshold` and
+`cap` 1, `used` the window's calls of the model, `unit` `calls`, with `check` and `model` on the alert and its event. It
+clears `under` when the window holds no call of that model. Defaults: `drift-policy` (`warning`), `drift-unpriced` and
+`drift-served` (`info`), each over 60 minutes, notify only. A stored record keeps its own list: an admin adds them. A
+drift rule reads the events only while one is on or one of its alerts is open for the job, and it is not previewed yet:
+it reads the routing policy and the price book as they are now, not as they were on the days before. The reconciliation
+of the cost with the Analytics API (#2966) is left for a later part.
+
 **Left for later parts** (issue #3023): the account day budget's and the per-user and per-project monthly budgets' alerts;
 the spike rule's tokens per minute on one job; the runaway job rule's `hold` action, and its repeated-call and
 no-push metrics (the same tool call N times, many turns with no push); a live check of the OTel receiver's events within
 a minute, once usage events come by OTel; rogue prompt
-checks (metadata first; the content checks opt-in, off by default); model and price drift; the outbound channels, quiet
-hours; the preview of a budget rule; rules in the policy layers of #3020.
+checks (metadata first; the content checks opt-in, off by default); the reconciliation of the cost with the Analytics API
+(the last check of model and price drift); the outbound channels, quiet
+hours; the preview of a budget rule and of a drift rule; rules in the policy layers of #3020.
 
-**Verification:** `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alert-preview.test.ts` (part 5: a spike and a runaway rule replayed, raise once, clear, cool-down, daily cap, scope, the newest 100; the preview matches the spike pass run at each whole minute and the runaway rule run after each model call on the same events; the route checks the rules and keeps, raises and sends nothing), the preview's words and its button in `test/ui/usage-alerts.test.ts` and `test/ui/usage-alerts-view.test.ts`, `test/cli/usage-alerts.test.ts` (`rules preview`), `test/ui/usage-alerts.test.ts` and `test/ui/usage-alerts-view.test.ts` (part 4: the Alerts row, an alert's state and acts, the panel's reads, Acknowledge and Snooze, the rules' lines and their save), `test/domain/usage-alerts.test.ts` (defaults, rule checks, crossings by subject and scope, the plan:
+**Verification:** `test/domain/usage-alert-drift.test.ts` (part 6: the defaults, the rule checks, a served model and its alias, the window of calls, the crossings of each check, one alert per model, the agent's own default, scope, raise once and clear when the model leaves the window), `test/integration/usage-alert-drift.test.ts` (part 6: with the default rules, a job that ran a model the policy does not allow, a model with no price and models other than the one asked for raises one alert per rule and model, once, and runs on; nothing with every model allowed and priced), `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alert-preview.test.ts` (part 5: a spike and a runaway rule replayed, raise once, clear, cool-down, daily cap, scope, the newest 100; the preview matches the spike pass run at each whole minute and the runaway rule run after each model call on the same events; the route checks the rules and keeps, raises and sends nothing), the preview's words and its button in `test/ui/usage-alerts.test.ts` and `test/ui/usage-alerts-view.test.ts`, `test/cli/usage-alerts.test.ts` (`rules preview`), `test/ui/usage-alerts.test.ts` and `test/ui/usage-alerts-view.test.ts` (part 4: the Alerts row, an alert's state and acts, the panel's reads, Acknowledge and Snooze, the rules' lines and their save), `test/domain/usage-alerts.test.ts` (defaults, rule checks, crossings by subject and scope, the plan:
 superseded, under, off, cool-down, daily cap), `test/domain/usage-alert-runaway.test.ts` (part 2: the defaults, the
 rule checks, the window of use, the crossings by metric and scope, raise once and clear under), `test/domain/usage-alert-spike.test.ts`
 (part 3: the defaults, the rule checks, the windows, the median, the crossings, the minimum, raise once and clear

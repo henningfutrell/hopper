@@ -81,6 +81,14 @@ export function requestedModelOf(job: { spec: { modelRoute?: { model: string }; 
   return typeof m === 'string' && m ? m : undefined;
 }
 
+/**
+ * A served model is the requested one when it names it — `claude-opus-5-5-20261101` and `claude-opus-5-5[1m]` serve
+ * `claude-opus-5-5` —, or when the request is an alias (a name with no `-`) that is one part of the served name:
+ * `claude-sonnet-5-5` serves `sonnet`, not `opus`.
+ */
+export const serves = (served: string, requested: string): boolean =>
+  served === requested || served.startsWith(`${requested}-`) || served.startsWith(`${requested}[`) || (!requested.includes('-') && served.replace(/\[[^\]]*\]$/, '').split('-').includes(requested));
+
 /** A time as an event keeps it: an ISO time only. */
 export const isoTime = (v: unknown): string | undefined => (typeof v === 'string' && /^\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)$/.test(v) ? v : undefined);
 
