@@ -122,6 +122,38 @@ describe('the waiting room watcher (issue #3026)', () => {
     expect((await entry(a, first.id))?.roomRank).toBeUndefined();
   });
 
+  // Issue #3164 part 2: related triggers converge into one work item: the joined job waits held, it never runs as a
+  // disconnected job, until a person releases it or undoes the join.
+  it('joins a related job into another: suggested below auto-reorder, applied at it, and undone by a person', async () => {
+    const { a, token } = await boot();
+    const into = await offer(a, 40);
+    const joined = await offer(a, 41);
+    await inRoom(a, joined.id, 'default');
+    const [suggested] = await run(a, token, [{ kind: 'join', jobId: joined.id, into: into.id, reason: 'the same incident' }]);
+    expect(suggested).toMatchObject({ kind: 'join', into: into.id, outcome: 'suggested', why: 'advisory only suggests it' });
+
+    await setLevel(a, token, 'auto-reorder');
+    const acts = await run(a, token, [
+      { kind: 'join', jobId: joined.id, into: into.id, reason: 'the same incident' },
+      { kind: 'join', jobId: into.id, into: 'no-such-job', reason: 'r' },
+      { kind: 'join', jobId: into.id, into: joined.id, reason: 'r' },
+    ]);
+    expect(acts.map((x) => x.outcome)).toEqual(['applied', 'skipped', 'skipped']);
+    expect(acts[1]!.why).toBe('the job it joins is not in the waiting room or at work');
+    expect(acts[2]!.why).toBe(`job ${joined.id} is joined into another job`);
+    await inRoom(a, joined.id, 'held');
+    expect((await entry(a, joined.id))?.reason).toBe(`waiting room: joined into job ${into.id} by the watcher: the same incident`);
+    const acted = (await a.events('types=waiting_room.watcher_acted')).filter((e) => e.jobId === joined.id).at(-1);
+    expect(acted?.data).toMatchObject({ kind: 'join', outcome: 'applied', into: into.id });
+    // The watcher never promotes a joined job.
+    const [promote] = await run(a, token, [{ kind: 'promote', jobId: joined.id, reason: 'ready' }]);
+    expect(promote?.outcome).toBe('skipped');
+
+    expect((await a.ui(`/ui/api/waiting-room/watcher/acts/${acts[0]!.id}/undo`, {}, { token })).status).toBe(200);
+    await inRoom(a, joined.id, 'default');
+    expect((await a.ui('/ui/api/waiting-room/watcher/runs', { trigger: 'sweep', acts: [{ kind: 'join', jobId: 'x', into: 'x', reason: 'r' }] }, { token })).status).toBe(400);
+  });
+
   it('skips an act on a job of a source it does not garden; a suggestion is dropped by its undo; a skipped act has no answer', async () => {
     const { a, token } = await boot();
     expect((await a.ui('/ui/api/waiting-room/watcher/settings', { level: 'auto-promote', ...WATCHER, sources: ['gitlab'] }, { token })).status).toBe(200);

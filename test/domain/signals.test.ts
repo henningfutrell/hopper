@@ -1,7 +1,7 @@
 // Issue #3164 part 1: a Signal is the durable intake record of a work trigger. The pure parts: the entity links of an item,
 // the record a source item makes, its trust tier, and the groups of Signals that share a link (Signal correlation).
 import { describe, expect, it } from 'vitest';
-import { linksOfUrl, signalGroupsOf, signalOfItem, type IntakeSignal } from '../../src/domain/signals.ts';
+import { linksOfUrl, relatedJobsOf, signalGroupsOf, signalOfItem, type IntakeSignal } from '../../src/domain/signals.ts';
 import type { JobSourceRef } from '../../src/domain/types.ts';
 
 const room = { waitLabels: ['hopper:wait'], hotLabels: ['hopper:hot', 'hot'] };
@@ -73,5 +73,19 @@ describe('Signal correlation', () => {
 
   it('a Signal alone is in no group', () => {
     expect(signalGroupsOf([sig('a', [{ kind: 'issue', ref: 'x#1' }])])).toEqual([]);
+  });
+
+  // Part 2: the watcher reads the groups as the jobs they made, so it can join related work into one.
+  it('names the jobs of each group among the jobs asked, a group of one such job left out', () => {
+    const withJobs = (id: string, links: IntakeSignal['links'], jobIds: string[]): IntakeSignal => ({ ...sig(id, links), jobIds });
+    const signals = [
+      withJobs('a', [{ kind: 'pull-request', ref: 'octo/app#9' }], ['j0', 'j1']),
+      withJobs('b', [{ kind: 'pull-request', ref: 'octo/app#9' }, { kind: 'thread', ref: 'c1/t1' }], ['j2']),
+      withJobs('c', [{ kind: 'thread', ref: 'c1/t1' }], ['j3']),
+      withJobs('d', [{ kind: 'incident', ref: 'inc-1' }], ['j4']),
+      withJobs('e', [{ kind: 'incident', ref: 'inc-1' }], ['j5']),
+    ];
+    expect(relatedJobsOf(signals, ['j3', 'j1', 'j2', 'j4'])).toEqual([{ link: { kind: 'pull-request', ref: 'octo/app#9' }, jobIds: ['j3', 'j1', 'j2'] }]);
+    expect(relatedJobsOf(signals, [])).toEqual([]);
   });
 });

@@ -53,6 +53,11 @@ describe('judging an act', () => {
     expect(judgeAct('reorder', 'auto-reorder', { quiet: false }).outcome).toBe('applied');
   });
 
+  it('applies a join only at auto-reorder, whatever holds the job (issue #3164 part 2)', () => {
+    expect(judgeAct('join', 'auto-promote', { hold: ready, quiet: true })).toEqual({ outcome: 'suggested', why: 'auto-promote only suggests it' });
+    expect(judgeAct('join', 'auto-reorder', { hold: { kind: 'wait-tag', reason: 'x' }, quiet: true }).outcome).toBe('applied');
+  });
+
   it('never promotes a job something but the default disposition holds, at any level; the wait tag wins', () => {
     for (const level of ['advisory', 'auto-promote', 'auto-reorder'] as const) {
       expect(judgeAct('promote', level, { hold: { kind: 'wait-tag', reason: 'waiting room: tagged hopper:wait' }, quiet: false })).toEqual({ outcome: 'skipped', why: 'the watcher never promotes it: waiting room: tagged hopper:wait' });
@@ -79,6 +84,9 @@ describe('what is wrong', () => {
     expect(watcherActProblem({ kind: 'reorder', reason: 'chain' })).toBe('a reorder names its jobs in jobIds');
     expect(watcherActProblem({ kind: 'link', reason: 'r', jobId: 'j1', dependency: '#3' })).toBe('a link names its dependency as owner/name#N');
     expect(watcherActProblem({ kind: 'link', reason: 'r', jobId: 'j1', dependency: 'octo/app#3' })).toBeUndefined();
+    expect(watcherActProblem({ kind: 'join', reason: 'r', jobId: 'j1' })).toBe('a join names the job it joins in into');
+    expect(watcherActProblem({ kind: 'join', reason: 'r', jobId: 'j1', into: 'j1' })).toBe('a job does not join itself');
+    expect(watcherActProblem({ kind: 'join', reason: 'r', jobId: 'j1', into: 'j2' })).toBeUndefined();
   });
 
   it('with a setting', () => {
@@ -96,5 +104,9 @@ describe('a job the watcher flagged or held', () => {
     expect(roomHoldOf({ ...job, roomFlag: { actId: 'a1', kind: 'flag', reason: 'the spec is thin' } }, DEFAULT_WAITING_ROOM)).toEqual({ kind: 'flagged', reason: 'waiting room: flagged for a person by the watcher: the spec is thin' });
     expect(roomHoldOf({ ...job, roomFlag: { actId: 'a1', kind: 'hold', reason: 'it overlaps a running job' } }, DEFAULT_WAITING_ROOM)?.kind).toBe('held');
     expect(roomHoldOf({ ...job, source: { ...job.source!, labels: ['hopper:wait'] }, roomFlag: { actId: 'a1', kind: 'flag', reason: 'x' } }, DEFAULT_WAITING_ROOM)?.kind).toBe('wait-tag');
+  });
+
+  it('waits held when the watcher joined it into another job (issue #3164 part 2)', () => {
+    expect(roomHoldOf({ ...job, roomFlag: { actId: 'a1', kind: 'join', into: 'j9', reason: 'the same incident' } }, DEFAULT_WAITING_ROOM)).toEqual({ kind: 'held', reason: 'waiting room: joined into job j9 by the watcher: the same incident' });
   });
 });
