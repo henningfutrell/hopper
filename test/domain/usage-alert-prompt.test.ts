@@ -17,8 +17,8 @@ const call = (o: Partial<PromptCall> = {}): PromptCall => ({ id: `c${++n}`, inpu
 
 describe('the default rogue prompt rules (issue #3023, part 7)', () => {
   it('add two rules that notify: prompt bloat and a context that grows with no compaction', () => {
-    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served', 'prompt-bloat', 'prompt-growth', 'prompt-reasoning', 'prompt-size', 'prompt-new', 'prompt-tier', 'reconcile-cost']);
-    expect(DEFAULT_USAGE_ALERTS.rules.slice(8, 10)).toEqual([
+    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'runaway-repeats', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served', 'prompt-bloat', 'prompt-growth', 'prompt-reasoning', 'prompt-size', 'prompt-new', 'prompt-tier', 'reconcile-cost']);
+    expect(DEFAULT_USAGE_ALERTS.rules.slice(9, 11)).toEqual([
       { id: 'prompt-bloat', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'bloat', windowMinutes: 60, limit: 20, minimum: 1_000_000, cooldownMinutes: 60, dailyCap: 20 },
       { id: 'prompt-growth', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'growth', windowMinutes: 60, limit: 30, minimum: 300_000, cooldownMinutes: 60, dailyCap: 20 },
     ]);

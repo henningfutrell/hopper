@@ -209,7 +209,8 @@
                       "tokens",
                       "costUsd",
                       "calls",
-                      "retries"
+                      "retries",
+                      "repeats"
                     ]
                   },
                   "limit": {
@@ -957,7 +958,8 @@
                       "tokens",
                       "costUsd",
                       "calls",
-                      "retries"
+                      "retries",
+                      "repeats"
                     ]
                   },
                   "limit": {

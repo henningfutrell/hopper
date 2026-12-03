@@ -1,14 +1,15 @@
 // The runaway job rule (issue #3023, part 2, design.md "Usage alerts"): a usage alert rule that looks at one job's usage
 // events in a short window — the `windowMinutes` that end at the job's last model call, so a checkpoint that reads late
 // still sees the burst — and raises an alert when the window holds the rule's `limit` or more of its metric: tokens, the
-// estimated cost, model calls (a job that loops on one tool call makes call after call), or retries. Its action: `notify`,
+// estimated cost, model calls (a job that loops on one tool call makes call after call), retries, or repeats (part 20: the
+// most calls of the window that asked for the same tool uses, by their tool hash, `toolHashOf`). Its action: `notify`,
 // `park` (as the budget pause parks a job, never a kill), or `hold` (part 11: while its alert is open and no person
 // acknowledged or snoozed it, the waiting jobs of the runaway job's repository do not start). Counts only, never the text
 // of a prompt. Pure.
 import type { UsageEvent } from './usage-events.ts';
 import type { RuleEvaluation, UsageAlert, UsageAlertFacts, UsageAlertRuleBase } from './usage-alerts.ts';
 
-export const RUNAWAY_METRICS = ['tokens', 'costUsd', 'calls', 'retries'] as const;
+export const RUNAWAY_METRICS = ['tokens', 'costUsd', 'calls', 'retries', 'repeats'] as const;
 export type RunawayMetric = (typeof RUNAWAY_METRICS)[number];
 export const USAGE_ALERT_ACTIONS = ['notify', 'park', 'hold'] as const;
 export type UsageAlertAction = (typeof USAGE_ALERT_ACTIONS)[number];
@@ -17,7 +18,7 @@ export type UsageAlertAction = (typeof USAGE_ALERT_ACTIONS)[number];
 export interface RunawayAlertRule extends UsageAlertRuleBase {
   kind: 'runaway';
   metric: RunawayMetric;
-  /** Tokens, US dollars, calls or retries; a whole number but for the cost. */
+  /** Tokens, US dollars, calls, retries or repeated calls; a whole number but for the cost. */
   limit: number;
   windowMinutes: number;
   action: UsageAlertAction;
@@ -29,12 +30,20 @@ export const RUNAWAY_WINDOW_CALLS = 500;
 /** What a problem with a runaway rule is, or undefined. */
 export function runawayRuleProblem(r: RunawayAlertRule): string | undefined {
   if (!(r.limit > 0) || (r.metric !== 'costUsd' && !Number.isInteger(r.limit))) return `rule ${r.id}: the limit is more than 0, and a whole number but for a cost`;
-  if (r.metric === 'calls' && r.limit > RUNAWAY_WINDOW_CALLS) return `rule ${r.id}: a calls limit is at most ${RUNAWAY_WINDOW_CALLS}`;
+  if ((r.metric === 'calls' || r.metric === 'repeats') && r.limit > RUNAWAY_WINDOW_CALLS) return `rule ${r.id}: a ${r.metric} limit is at most ${RUNAWAY_WINDOW_CALLS}`;
   return undefined;
 }
 
-/** A job's use in one window: `from` (not in it) to `to`, its last call. */
-export interface WindowUse { calls: number; tokens: number; costUsd: number; retries: number; from: string; to: string }
+/** A job's use in one window: `from` (not in it) to `to`, its last call. `repeats`: `repeatsOf` its calls' tool hashes. */
+export interface WindowUse { calls: number; tokens: number; costUsd: number; retries: number; repeats: number; from: string; to: string }
+
+/** The most calls with one tool hash; a call with none (it used no tool) is no repeat. */
+export function repeatsOf(hashes: Iterable<string | undefined>): number {
+  const n = new Map<string, number>();
+  let most = 0;
+  for (const h of hashes) if (h !== undefined) { const c = (n.get(h) ?? 0) + 1; n.set(h, c); most = Math.max(most, c); }
+  return most;
+}
 
 const timeOf = (e: Pick<UsageEvent, 'at' | 'readAt'>): number => Date.parse(e.at ?? e.readAt);
 
@@ -43,27 +52,31 @@ export function windowUseOf(events: readonly UsageEvent[], minutes: number): Win
   const times = events.map(timeOf).filter((t) => Number.isFinite(t));
   if (times.length === 0) return undefined;
   const to = Math.max(...times), from = to - minutes * 60_000;
-  const use = { calls: 0, tokens: 0, costUsd: 0, retries: 0, from: new Date(from).toISOString(), to: new Date(to).toISOString() };
+  const use = { calls: 0, tokens: 0, costUsd: 0, retries: 0, repeats: 0, from: new Date(from).toISOString(), to: new Date(to).toISOString() };
+  const hashes: (string | undefined)[] = [];
   for (const e of events) {
     const t = timeOf(e);
     if (!(t > from && t <= to)) continue;
+    hashes.push(e.toolHash);
     use.calls += 1;
     use.tokens += e.input + e.output + e.cacheRead + e.cacheWrite;
     use.costUsd += e.costUsd ?? 0;
     use.retries += e.retries ?? 0;
   }
+  use.repeats = repeatsOf(hashes);
   return use;
 }
 
 const whole = (n: number): string => Math.round(n).toLocaleString('en-US');
 const usd = (n: number): string => `$${n.toFixed(2)}`;
-const UNITS = { tokens: 'tokens', costUsd: 'USD', calls: 'calls', retries: 'retries' } as const;
+const UNITS = { tokens: 'tokens', costUsd: 'USD', calls: 'calls', retries: 'retries', repeats: 'calls' } as const;
 
 function words(metric: RunawayMetric, used: number, limit: number, minutes: number): string {
   const tail = `in ${minutes} minutes, at the limit of ${metric === 'costUsd' ? usd(limit) : whole(limit)} or over it.`;
   if (metric === 'tokens') return `The job used ${whole(used)} tokens ${tail}`;
   if (metric === 'costUsd') return `The job spent ${usd(used)} ${tail}`;
   if (metric === 'calls') return `The job made ${whole(used)} model calls ${tail}`;
+  if (metric === 'repeats') return `The job made the same tool call ${whole(used)} times ${tail}`;
   return `The job retried model calls ${whole(used)} times ${tail}`;
 }
 

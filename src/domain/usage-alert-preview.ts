@@ -9,7 +9,7 @@
 // which read the window alone. A rule turned off is replayed as if it were on. Counts
 // only, never the text of a prompt. Pure.
 import { promptCrossings, type PromptAlertRule, type PromptCheck } from './usage-alert-prompt.ts';
-import { runawayCrossings, RUNAWAY_WINDOW_CALLS, type RunawayAlertRule, type WindowUse } from './usage-alert-runaway.ts';
+import { repeatsOf, runawayCrossings, RUNAWAY_WINDOW_CALLS, type RunawayAlertRule, type WindowUse } from './usage-alert-runaway.ts';
 import { spikeCrossings, type SpikeAlertRule, type SpikeTotals } from './usage-alert-spike.ts';
 import type { ReplayCall } from './usage-events.ts';
 import { planAlerts, type RuleEvaluation, type UsageAlert, type UsageAlertKind, type UsageAlertRule } from './usage-alerts.ts';
@@ -153,7 +153,7 @@ function windowSteps(rule: RunawayAlertRule | PromptAlertRule, calls: readonly R
 export function previewRunaway(rule: RunawayAlertRule, calls: readonly ReplayCall[], repoOf: (jobId: string) => string | undefined, range: { from: string; to: string }): RulePreview {
   const span = rule.windowMinutes * MINUTE, r = replayer(rule);
   for (const s of windowSteps(rule, calls, repoOf, range)) {
-    const use: WindowUse = { calls: 0, tokens: 0, costUsd: 0, retries: 0, from: new Date(s.t - span).toISOString(), to: new Date(s.t).toISOString() };
+    const use: WindowUse = { calls: 0, tokens: 0, costUsd: 0, retries: 0, repeats: repeatsOf(s.window.map((c) => c.toolHash)), from: new Date(s.t - span).toISOString(), to: new Date(s.t).toISOString() };
     for (const c of s.window) { use.calls += 1; use.tokens += c.tokens; use.costUsd += c.costUsd; use.retries += c.retries; }
     r.step(new Date(s.t).toISOString(), runawayCrossings(rule, { job: { id: s.jobId, repo: repoOf(s.jobId) }, use }));
   }
