@@ -96,7 +96,7 @@ export function storeSourceContext(store: UserStore, otherUsersKnow: ((keys: str
       dropReported: (key) => { const id = store.workItems.get(key)?.jobId; return dropReported(id === undefined ? undefined : store.jobs.get(id)); },
       promotedOpen: (key) => promotedOpen(store.workItems.get(key), (repo) => store.settings.getLandingBatches()?.repos[repo] !== undefined),
     }),
-    intakeTrust: storeIntakeTrust(store, decideActor),
+    intakeTrust: storeIntakeTrust(store, decideActor), signals: store.signals,
     ...pullRequestSettings(store),
     // Each read kept names its issues and pull requests to search (issue #945), once the store has it.
     issueGraph: {

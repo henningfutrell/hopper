@@ -3,7 +3,7 @@
 // type stripping erases, so a plugin needs nothing of hopper at runtime. Types only here.
 import type { DoneCriterion } from '../domain/conditional-skills.ts';
 import type { z } from 'zod';
-import type { IntakeContext, IntakeTrust } from '../domain/intake.ts';
+import type { IntakeContext, IntakeTrust } from '../domain/intake.ts'; import type { SignalRepository } from '../domain/signals.ts';
 import type {
   AnswerRequest, Clock, ConnectedAccountTokens, EscalationLevel, ExecutionContext, ExecutionOutcome, Executor, JobSource, LevelReply,
   MachineSource, Notifier, NotifierEvents, QueueEntry, QueueSorter, ReviewReply, ReviewRequest, Router, SourceItem, SourceReport, SourceSignal, UsageSource,
@@ -221,6 +221,8 @@ export interface JobSourceContext {
   intake(sourceName: string): IntakeContext | undefined;
   /** The user's trusted actors and approved requests (issue #652): what an item's origin is judged by. */
   intakeTrust: IntakeTrust;
+  /** The user's Signals (issue #3164 part 3): what a signal source lists and offers. Absent: none kept here. */
+  signals?: Pick<SignalRepository, 'withPrefix' | 'byKey' | 'setTrust'>;
   /** Whether a job on this repository (`owner/repo`) may merge its own pull request: the user's yolo mode (issue #579), read at each call. */
   yoloMode(repo: string): boolean;
   /** Whether the hopper merges nothing in this repository (issue #2752): none of the job repositories, and yolo mode not named on for it. Absent: never. */

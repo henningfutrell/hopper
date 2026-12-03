@@ -13,6 +13,7 @@
 import type { DiscoverAnswer } from '../infra-plans/topology-discovery.ts';
 import type { GitLabAccount } from '../gitlab/account.ts';
 import type { Outbound } from '../outbound/index.ts';
+import type { SignalWebhooks } from '../users/signal-webhooks.ts';
 import type { DirectJobs } from '../direct-jobs/index.ts';
 import type { UserSearch } from '../search/index.ts';
 import type { RuntimeSocket } from '../sandbox/socket-http.ts';
@@ -137,6 +138,8 @@ export interface TenantParts {
   stepSchedules: StepSchedules;
   /** Direct jobs (issue #901): jobs a person submits straight to the hopper, with no GitHub issue. */
   directJobs: DirectJobs;
+  /** The signed webhooks (issue #3164 part 3): each one's signing secret, and the deliveries kept as Signals. */
+  signalWebhooks: SignalWebhooks;
   /** Search (issue #945): the user's index and the permission-checked search. */
   search: UserSearch;
   /** The boxes the user's jobs ask for (issue #991). */

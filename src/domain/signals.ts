@@ -14,9 +14,10 @@ export interface SignalLink { kind: SignalLinkKind; ref: string }
 
 /**
  * Where its work came from, as the waiting room reads it: `trusted` and `approved` as a job's origin (issue #652); `pending`:
- * its source judges origins and has not yet (a request card may open); `unjudged`: its source does not judge origins.
+ * its source judges origins and has not yet (a request card may open); `unjudged`: its source does not judge origins;
+ * `declined`: a person declined its request card (part 3, a signed webhook's Signal).
  */
-export type SignalTrust = 'trusted' | 'approved' | 'pending' | 'unjudged';
+export type SignalTrust = 'trusted' | 'approved' | 'pending' | 'unjudged' | 'declined';
 
 /** A Signal as kept. `id`: `sig_…`; `key`: its dedupe key, unique; `jobIds`: each job it made, oldest first. */
 export interface IntakeSignal {
@@ -28,8 +29,11 @@ export interface IntakeSignal {
   summary: string;
   url?: string;
   links: SignalLink[];
-  /** The normalized payload: its labels, and the account it was taken for. Never its text: the item snapshot keeps that. */
-  payload: { labels?: string[]; assignee?: string };
+  /**
+   * The normalized payload: its labels, and the account it was taken for. A source item's text stays in its item snapshot;
+   * a delivery's (part 3, `text`, and the repository it names) is kept here, as no item holds it before its job.
+   */
+  payload: { labels?: string[]; assignee?: string; text?: string; repo?: string };
   provenance: { author: string };
   trust: SignalTrust;
   priority: number;
@@ -52,6 +56,10 @@ export interface SignalRepository {
   /** Add a job to the Signal of `key`; a job it lists already, or no such Signal, changes nothing. */
   linkJob(key: string, jobId: string): void;
   byKey(key: string): IntakeSignal | undefined;
+  /** Part 3: each Signal whose key starts with `prefix` (one signal source's), oldest first, at most `limit` (default 500). */
+  withPrefix(prefix: string, limit?: number): IntakeSignal[];
+  /** Part 3: a person's decision on the Signal of `key` (its request card approved or declined); no such Signal changes nothing. */
+  setTrust(key: string, trust: SignalTrust): void;
   /** Newest first; with `link`, only the Signals that name it. */
   list(q?: { link?: SignalLink; limit?: number }): IntakeSignal[];
 }

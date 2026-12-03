@@ -9873,6 +9873,52 @@ secret sealed in the vault), each off until configured; trust gating and promoti
 `RoomScope` overrides, applied live; a person's own join from the waiting room; a joined job's item in the item saga
 (#1891, #1892); and the UI (the Signals and their groups in the waiting room).
 
+## Signals: signed webhooks (issue #3164 part 3, 2026-12-03)
+
+Before: every Signal came from a forge issue, a merge request or a direct job. No other service could hand the hopper a work
+trigger, and the AGENTS.md rule "the hopper pulls" kept it that way.
+
+**A signed webhook is a signal source.** The plugin `signed-webhook` (`src/plugins/job-source/signed-webhook/`) is a job
+source: an instance is added to the plugins config like any job source (`jobSources`, by Settings → Plugins or the plugins
+route), live (issue #356), and is off until it is added and its secret is made. Options: `enabled`, `pollSeconds` (60),
+`executor`, `model`. A new adapter of this kind is one more plugin: the waiting room and its watcher read only Signals and
+jobs, so neither changes.
+
+**Its signing secret** is a system secret of the user's vault, `signal-webhook.<source>.signing-secret` (kind
+`signal-webhook`). An admin makes it through `POST /ui/api/waiting-room/signal-webhooks` (`{ source, action: make | remove }`):
+32 random bytes, answered once; a second make rotates it. `GET /api/waiting-room/signal-webhooks` shows each instance, where
+to send, the header and the secret's metadata, never its value. It stays in the hopper (no vault backend): the hopper makes it.
+
+**A delivery** is `POST /signals/webhook/<source>`, off `/api/` and with no session: the signature is its check
+(`x-hopper-signature-256: sha256=<hex>`, the HMAC-SHA256 of the body as sent, compared in constant time). Its JSON body
+(`signalDelivery`, `src/domain/signal-webhook.ts`): `id` (the sender's idempotency key, printable ASCII), `title`, `body`
+(at most 60 000 characters), `url`, `links` (each **entity link** `{ kind, ref }`), `labels`, `repo` (`owner/name`, where a
+pull request may go) and `priority` (0 to 100, default 50). The route asks each user with a running source of that name
+and a secret in turn; the one whose secret the signature holds under keeps it (`src/users/signal-webhooks.ts`). Answers:
+202 kept; 200 the same `id` again (`replayed`: the unique key `signed-webhook:<source>:<id>` makes it a no-op on any hopper
+of the database, after a restart too); 400 no JSON or no delivery; 401 a wrong or missing signature; 404 no such source,
+or no secret; 415 not JSON. It records nothing else and carries no job.
+
+**The Signal waits for a person.** It is kept `trust: pending`, with its text and repository in its payload (no item holds
+them before its job), its links from `repo`, `url` and `links`, and `hot` or `wait` by the room's labels for its source
+(`RoomScope` overrides apply). At each sync its source lists each pending Signal in Intake as a request card
+(`source.request_opened`, once per text), with Approve and Decline through the Intake route (`POST /ui/api/sources/<source>/intake`,
+Access `item#can_accept_text`, the hash of the text shown). Approve keeps the text as the item's snapshot
+(`source.request_approved`), sets the Signal `approved`, and the sync that follows at once offers it: its one job, of
+origin `approved`, runs that text after a line that says it is data from an external trigger, and lands in the waiting room
+as any job does — its labels (`hopper:hot`, `hopper:wait`) decide there. Decline sets it `declined`
+(`source.request_declined`): no job. Auto-approval never approves a signed webhook's card: its source records no actors.
+An approved Signal is offered once; Run again gives it back.
+
+**Decisions.** A delivery never makes a job by itself: an external trigger is untrusted until a person reads it (the issue
+asks that it be gated). The adapter is a job source, not a new plugin role: the intake, request cards, Approve, the room
+and the work-item ledger then apply with no new seam. A trusted rule that approves a webhook's Signal by itself is left to a
+later part, with the trust and promotion rules.
+
+**Left for later parts.** Slack and Teams threads, alerts (CloudWatch, Dynatrace, Sentry, PagerDuty), meeting transcripts and
+MCP-backed sources; trust and promotion rules for an external Signal, with `RoomScope` overrides; a person's own join; a
+joined job's item in the item saga (#1891, #1892); and the UI (the Signals, their groups and the signed webhooks).
+
 ## Config in the database: no config files (issue #198, 2026-10-05)
 
 Owner direction: the hopper does not do files for config — no YAML and no other config file. Config lives
