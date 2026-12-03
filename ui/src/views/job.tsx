@@ -7,7 +7,7 @@
 // as a filterable table. A new event of the job reads the parts list again. A direct job's job shows its promotion to
 // GitHub under its facts (issue #946), as Direct jobs does. Its notes and Add note follow its facts (issue #997). Its
 // transcript, the agent session its checkpoint keeps, follows its terminal (issue #1169), then its token use and estimated
-// cost (issue #2302). Its kept delivery track — where its change is, or its deployment record — follows its facts (issue
+// cost (issue #2302), then its usage alerts (issue #3023 part 4). Its kept delivery track — where its change is, or its deployment record — follows its facts (issue
 // #2775). Its facts name the GitHub
 // identity that acts for it (issue #1380): the login its GitHub requests named, else its user's connected account; for a
 // GitLab job (issue #1448 part 3), the GitLab username its pushes named, else its user's GitLab account. A held
@@ -27,7 +27,7 @@ import { gateHoldText, heldAtGate } from '@/model/blast-radius';
 import { accountFor, actingIdentity, actingText, forgeOf, gitlabActingIdentity } from '@/model/acting-identity';
 import { wokenByComment } from '@/model/comment-wake';
 import { directJobOf } from '@/model/promotions';
-import { JobPolicy } from '@/views/job-policy';
+import { JobPolicy } from '@/views/job-policy'; import { JobUsageAlerts } from '@/views/usage-alerts';
 import type { ConnectedAccountStatus, DomainEvent, GitLabAccountStatus, Job, JobBom } from '@/model/wire';
 import { useHopper } from '@/store';
 import { useJobName } from '@/store/selectors';
@@ -169,6 +169,7 @@ export function JobView() {
       {read.state === 'found' && <JobTranscript job={read.job} />}
       {read.state === 'found' && <JobPolicy job={read.job} />}
       {read.state === 'found' && <JobTokens job={read.job} />}
+      {read.state === 'found' && <JobUsageAlerts jobId={read.job.id} />}
       {read.state === 'found' && <JobCompletionReview job={read.job} />}
       {read.state === 'found' && <JobGrade job={read.job} />}
       {read.state === 'found' && <JobNotes job={read.job} />}

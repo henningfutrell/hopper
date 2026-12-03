@@ -8,7 +8,8 @@ import type { PendingApprovalsView } from '../../../src/domain/types.ts';
 import type { StepSchedulesView } from '../../../src/domain/step-schedules.ts';
 import type { BugReportRecommendation } from '../../../src/domain/review-defects.ts';
 import type { JobEgressView } from '@/model/job-egress';
-import type { HeaderBadgeSettings, LandingBatchesView, OutOfBandView, PlanView, PullRequestsView, ToolAccountsReport, YoloModeView } from '@/model/wire';
+import type { HeaderBadgeSettings, LandingBatchesView, OutOfBandView, PlanView, PullRequestsView, ToolAccountsReport, UsageAlert, YoloModeView } from '@/model/wire';
+import { OPEN_ALERTS_PATH } from '@/model/usage-alerts';
 import { useHopper } from './index';
 
 const POLL_MS = 30_000;
@@ -61,3 +62,5 @@ export const useToolAccounts = (): ToolAccountsReport | undefined => usePolled('
 /** The header badges the user chose (issue #1181): saved with no event, so a save keeps its answer (`setPolled`). */
 export const HEADER_BADGES_PATH = '/api/header-badges';
 export const useHeaderBadges = (): HeaderBadgeSettings | undefined => usePolled(HEADER_BADGES_PATH);
+/** The open usage alerts (issue #3023 part 4): Needs you's Alerts row, read again after each alert's event. */
+export const useUsageAlerts = (): { alerts: UsageAlert[] } | undefined => usePolled(OPEN_ALERTS_PATH, ['usage_alert.']);
