@@ -66,7 +66,13 @@ describe('one read per sync pass (issue #822)', () => {
   it('a sync that follows three pull requests of one repository asks each thing of GitHub once', async () => {
     const gh = createFakeGitHub();
     const app = await boot(gh);
-    await followed(gh, app);
+    const issues = await followed(gh, app);
+    // A sync that a job's end started can follow some pull requests before this one and not others; the batch (issue
+    // #985) then answers those with no read of their issue. So one sync follows every one first, and a push to each
+    // makes the batch's answer something a read must confirm: the pass under test reads all three, whatever ran before.
+    await app.sync();
+    for (const issue of issues) await waitFor(async () => !!((await jobFor(app, issue.url)).sourceState?.source as { seen?: unknown } | undefined)?.seen, { what: 'pull request seen' });
+    for (const issue of issues) gh.pushToPullRequest(((await jobFor(app, issue.url)).sourceState?.source as { pullRequest: string }).pullRequest, now());
     gh.calls.length = 0;
     await app.sync();
     expect(gh.calls.filter((c) => c.method === 'getIssue')).toHaveLength(3);

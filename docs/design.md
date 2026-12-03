@@ -9803,6 +9803,50 @@ Before: the watcher's setting, trail and runs were read and set through the API 
 
 The UI polls the watcher read with the room, every 5 s. Its pure parts are `ui/src/model/room-watcher.ts`.
 
+## Signals (issue #3164, part 1, 2026-12-03)
+
+Before: intake was shaped around job sources that offer issue-like items, and each item became at most one job. Nothing kept
+the trigger itself, so two triggers about one thing (an issue and the pull request its text names, later an alert and a
+chat thread) were two jobs that nothing related, and the waiting room watcher (issue #3026) saw them only as jobs.
+
+**A Signal is the durable intake record of one work trigger** (`IntakeSignal`, `src/domain/signals.ts`; kept by
+`src/store/signals.ts`, table `signals`, tenant migration 121). It is not a **source signal** (`SourceSignal`,
+`JobSource.check`), which is a cancel, finish or assignment drift of a job taken already; the code type is `IntakeSignal`
+so the two never meet. A Signal holds:
+
+- `sourceType` (the kind of its **signal source**, its adapter: `github-account`, `gitlab-account`, …) and `source` (its name);
+- `key`, its **dedupe key**, unique: the same key again is a no-op on any host (`INSERT … ON CONFLICT (key) DO NOTHING`), so
+  a trigger offered again, after a restart or on another hopper of one database, keeps its one Signal;
+- `links`, its **entity links** (`repo`, `issue`, `pull-request`, `merge-request`, `service`, `thread`, `incident`);
+- `summary`, `url` and `payload` (its labels and the account it was taken for; never its text, which the item snapshot keeps);
+- `provenance` (its author) and `trust`: `trusted` or `approved` as its job's origin (issue #652), `pending` while a source
+  that judges origins has not yet (a request card may open), `unjudged` for a source that does not judge origins;
+- `priority`, and `hot` and `wait`: whether it carries the waiting room's hot or wait tag, by the label names that apply to it
+  (`effectiveRoom`);
+- `receivedAt` and `jobIds`, each job it made, oldest first.
+
+**Part 1: every source item is a Signal.** `SourceHost.ingest`, in the transaction that queues the item's job, records the
+item's Signal (`recordSignal`, `src/engine/signals.ts`; pure: `signalOfItem`) and lists the job on it. The key is the item's
+key, so a GitHub issue's Signal is keyed by its URL, as its jobs are. An item offered again while its job lives makes no job
+and so no new record; offered again after its job ended, its new job joins the same Signal. Nothing else changes: the item
+still becomes its job the same way, a request card still gates an untrusted issue, and the job still lands in the waiting
+room by #3025's rules. The links come from the item's URL (a GitHub issue or pull request, a GitLab issue or merge request,
+`linksOfUrl`), its repository, and the pull requests its text names (issue #655 part 19).
+
+**Signal correlation** (`signalGroupsOf`): Signals that share an entity link other than a repository are one group, a chain
+counted (a shares an issue with b, b an incident with c: one group). A repository joins nothing: it is too wide to say two
+triggers are about one thing.
+
+**Read.** `GET /api/waiting-room/signals` (`link`, `kind:ref`; `limit`, default 100): `signals`, newest first, and `groups`
+among the Signals read. A Signal is recorded only at intake, never through a route.
+
+**Left for later parts.** The waiting room and its watcher read the groups (one item or saga for related Signals, issues
+#1891, #1892) and garden Signals, with a person's confirm and undo; a direct job or query recorded as a Signal; the
+`signal-source` plugin role beside `job-source`, and its first adapters, each off until configured — signed inbound
+webhooks (their signing secret sealed in the vault), Slack and Teams threads, alerts (CloudWatch, Dynatrace, Sentry,
+PagerDuty), meeting transcripts, MCP-backed sources —; trust and promotion rules for an external Signal, with org, repository
+and source overrides (`RoomScope`); and the UI.
+
 ## Config in the database: no config files (issue #198, 2026-10-05)
 
 Owner direction: the hopper does not do files for config — no YAML and no other config file. Config lives
