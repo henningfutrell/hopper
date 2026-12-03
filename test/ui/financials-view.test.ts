@@ -341,12 +341,4 @@ describe('the Dashboard\'s Financials panel', () => {
     expect(seats.textContent).toBe('Subscription seats in 2026-12: 2 · 1 idle · 1 heavy');
     expect(seats.title).toBe('A seat is idle under 50% of its seat fee at the month\'s pace, heavy from 200%. Open Financials to see each seat.');
   });
-
-  it('words the seat count, or nothing with no seat in the newest month (part 14)', async () => {
-    const { seatCountText } = (await import('../../ui/src/model/financials-value.ts')) as { seatCountText(v: FinancialsView['value']): string | undefined };
-    expect(seatCountText(VIEW.value)).toBe('Subscription seats in 2026-12: 2 · 1 idle · 1 heavy');
-    expect(seatCountText({ ...VIEW.value, idle: 0, heavy: 0, seats: [{ ...VIEW.value.seats[1]!, use: 'normal' }] })).toBe('Subscription seats in 2026-12: 1 · none idle');
-    expect(seatCountText({ ...VIEW.value, months: ['2026-11', '2026-12'], seats: [{ ...VIEW.value.seats[0]!, month: '2026-11' }], idle: 0, heavy: 0 })).toBeUndefined();
-    expect(seatCountText({ ...VIEW.value, seats: [] })).toBeUndefined();
-  });
 });

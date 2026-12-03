@@ -22193,7 +22193,9 @@ per-user figures.
   seats, the newest month first and idle seats first, the pace value's inputs on hover, then the billed accounts; Settings
   → Financials sets the two thresholds in percent of the fee (`--idle-seat-value`, `--heavy-seat-value` in the CLI). A
   stored record with no `seats` reads the defaults, an idle value above the heavy one too; the POST refuses that (400).
-  The event schema's `seats` is optional, so a change recorded before it still validates.
+  The event schema's `seats` is optional, so a change recorded before it still validates. Part 14: the Dashboard's
+  Financials panel counts the seats with a fee of this month, and how many are idle and heavy (`seatCountText`), the
+  thresholds on hover; it shows the count also when no job used tokens this month, since an unused seat is idle.
 - **Reasoning share** (part 7, `src/domain/financials-reasoning.ts`). The token ledger holds no reasoning count, so
   `GET /api/usage/financials` answers `reasoning` from the usage events ("Usage events"): per model, the calls, the output
   tokens and the part of them that was reasoning (`SUM(LEAST(reasoning, output))`, the usage stats' own sum), of the range
