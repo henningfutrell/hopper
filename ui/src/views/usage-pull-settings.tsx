@@ -1,6 +1,6 @@
 // The usage pull settings (issue #3076 part 2), in Settings, an admin's: the range, grain and format the usage stats and
 // the usage pull read when a query names none, the page size and its cap, the most buckets, the follow interval, and the
-// usage metrics on loopback and across the LAN. Saved to the daemon (POST /ui/api/usage-pull-settings) and read at each
+// usage metrics on loopback and across the LAN, and the metrics token (part 4). Saved to the daemon (POST /ui/api/usage-pull-settings) and read at each
 // read, without a restart.
 import { DatabaseZap } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -14,6 +14,7 @@ import {
 } from '@/model/usage-pull-settings';
 import type { UsagePullSettings } from '@/model/wire';
 import { useHopper } from '@/store';
+import { UsageMetricsToken } from '@/views/usage-metrics-token';
 import { UsageSinks } from '@/views/usage-sinks';
 
 function Form({ view, onSaved }: { view: UsagePullSettings; onSaved: (v: UsagePullSettings) => void }) {
@@ -45,7 +46,7 @@ function Form({ view, onSaved }: { view: UsagePullSettings; onSaved: (v: UsagePu
       {options.map((o) => <Button key={o} size="sm" variant={o === value ? 'default' : 'outline'} aria-pressed={o === value} disabled={busy} onClick={() => pick(o)}>{name(o)}</Button>)}
     </div>
   );
-  const tick = (key: 'metricsLoopback' | 'metricsLan', label: string) => (
+  const tick = (key: 'metricsLoopback' | 'metricsLan' | 'metricsTokenOnLoopback', label: string) => (
     <label className="flex items-center gap-2">
       <input type="checkbox" disabled={busy} checked={draft[key]} onChange={(e) => setDraft({ ...draft, [key]: e.target.checked })} />
       {label}
@@ -67,9 +68,10 @@ function Form({ view, onSaved }: { view: UsagePullSettings; onSaved: (v: UsagePu
       {number('followSeconds', 'Follow interval', 'seconds between pulls of hopper usage pull --follow')}
       <p className="text-xs text-muted-foreground">
         The usage metrics are the usage stats as Prometheus text, at <code>/api/usage/metrics</code>, for a scraper. Across the LAN they still
-        need a session or an API token; an API token with the scope <code>usage:read</code> reads them and changes nothing.
+        need a session, an API token or the metrics token below; an API token with the scope <code>usage:read</code> reads them and changes nothing.
       </p>
       {tick('metricsLoopback', 'Usage metrics on loopback')}
+      {tick('metricsTokenOnLoopback', 'On loopback, only with a token or a session')}
       {tick('metricsLan', 'Usage metrics across the LAN')}
       {choice('Usage metrics sum', RANGE_CHOICES, draft.metricsRange, (r) => RANGE_WORDS[r], (metricsRange) => setDraft({ ...draft, metricsRange }))}
       {!checked.ok && <p role="alert" className="text-xs text-destructive">{checked.error}</p>}
@@ -87,6 +89,7 @@ export function UsagePullSettingsView() {
       <Panel title="Usage pull" icon={DatabaseZap} className="max-w-3xl">
         {view ? <Form key={JSON.stringify(view)} view={view} onSaved={setView} /> : <p className="text-sm text-muted-foreground">Loading…</p>}
       </Panel>
+      <UsageMetricsToken />
       <UsageSinks />
     </div>
   );

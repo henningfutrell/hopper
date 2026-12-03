@@ -13,9 +13,10 @@
 // month alert of the job's subjects is open. Part 11: a runaway rule whose action is `hold` holds the waiting jobs of the
 // runaway job's repository while its alert is open, unacknowledged and not snoozed (`alertHeldOf`, a Decision's input).
 // Part 13: an alert raised in quiet hours is sent when they end (`alertQuietEnded`, with the spike pass). Part 14: the
-// reconciliation pass is `usage-alert-reconcile.ts`, which raises and clears through `raise` and `clear` here.
+// reconciliation pass is `usage-alert-reconcile.ts`, which raises and clears through `raise` and `clear` here. Part 15:
+// the budget rules also look at each usage source's account day budget (issue #2966), from its state and the day's ledger.
 import { randomUUID } from 'node:crypto';
-import { daySpendOf, monthBudgetOn, monthSpendOf, spendOf, tokenBudgetOf } from '../domain/token-budget.ts';
+import { accountDays, dayBudgetsOn, daySpendOf, monthBudgetOn, monthSpendOf, spendOf, tokenBudgetOf } from '../domain/token-budget.ts';
 import { sumTokenUse } from '../domain/token-usage.ts';
 import { RUNAWAY_WINDOW_CALLS, runawayCrossings, runawayHolds, windowUseOf, type RunawayAlertRule, type WindowUse } from '../domain/usage-alert-runaway.ts';
 import { budgetCrossings, planAlerts, usageAlertsOf, type BudgetAlertRule, type UsageAlert, type UsageAlertClearWhy, type UsageAlertFacts, type RuleEvaluation, type UsageAlertRule } from '../domain/usage-alerts.ts';
@@ -33,7 +34,7 @@ import { bookOfStore } from './usage-pricing.ts';
 import { nowIso, type EngineContext } from './context.ts';
 
 /** What the checkpoint's alerts read; the routing policy's org layer is absent where no instance gives one. */
-type AlertContext = Pick<EngineContext, 'store' | 'clock'> & Partial<Pick<EngineContext, 'routingPolicy'>>;
+type AlertContext = Pick<EngineContext, 'store' | 'clock'> & Partial<Pick<EngineContext, 'routingPolicy' | 'usage'>>;
 
 const anyCap = (caps: object): boolean => Object.values(caps).some((v) => typeof v === 'number' && v > 0);
 
@@ -75,7 +76,7 @@ export function alertUsage(c: AlertContext, jobId: string, park: (jobId: string)
 }
 
 /** The budget alerts of a checkpoint of `jobId`. `ids`: every rule's, so an open alert of a rule taken away clears. */
-function alertBudgets(c: Pick<EngineContext, 'store' | 'clock'>, jobId: string, rules: BudgetAlertRule[], ids: string[]): void {
+function alertBudgets(c: AlertContext, jobId: string, rules: BudgetAlertRule[], ids: string[]): void {
   const { store } = c;
   store.tx(() => {
     const job = store.jobs.get(jobId);
@@ -84,10 +85,12 @@ function alertBudgets(c: Pick<EngineContext, 'store' | 'clock'>, jobId: string, 
     const user = tokenBudgetOf(store.settings.getTokenBudget()), own = capsOf(store, job);
     const repo = job.source?.repo;
     const subjects = [`job:${jobId}`, 'day', 'month', ...(repo ? [`repo:${repo}`] : [])];
-    const open = store.usageAlerts.open().filter((a) => subjects.includes(a.subject));
+    const open = store.usageAlerts.open().filter((a) => subjects.includes(a.subject) || a.budget === 'accountDayCostUsd');
     // A rule taken away: its open alerts of these subjects clear.
     for (const a of open) if (!ids.includes(a.rule)) clear(store, a, at, 'off');
-    if (!anyCap(user) && !anyCap(own) && !open.some((a) => rules.some((r) => r.id === a.rule))) return;
+    // Part 15: the usage sources with an account day budget (issue #2966); their states only, no read of usage.
+    const sources = (c.usage?.() ?? []).map((u) => ({ name: u.name, state: u.state?.() })), accountCaps = dayBudgetsOn(sources.map((s) => s.state));
+    if (!anyCap(user) && !anyCap(own) && !accountCaps && !open.some((a) => rules.some((r) => r.id === a.rule))) return;
     const month = at.slice(0, 7), byMonth = monthBudgetOn(user) || open.some((a) => a.budget?.toLowerCase().includes('month'));
     const entries = store.tokenLedger.list({ since: `${byMonth ? `${month}-01` : day}T00:00:00.000Z` });
     const jobs = store.jobs.getMany([...new Set(entries.map((e) => e.jobId))]);
@@ -96,8 +99,11 @@ function alertBudgets(c: Pick<EngineContext, 'store' | 'clock'>, jobId: string, 
     const spent = spendOf(sumTokenUse(store.tokenLedger.list({ jobId })));
     const from = job.budgetFrom;
     const spend = { tokens: spent.tokens - (from?.tokens ?? 0), costUsd: spent.costUsd - (from?.costUsd ?? 0) };
+    const accounts = accountCaps ? accountDays(sources, entries, at, bookOfStore(store)) : [];
     for (const rule of rules) {
-      const e = budgetCrossings(rule, { job: { id: jobId, repo, spend, caps: own }, day: dayUse, ...(monthUse ? { month: monthUse } : {}), caps: user });
+      const e = budgetCrossings(rule, { job: { id: jobId, repo, spend, caps: own }, day: dayUse, ...(monthUse ? { month: monthUse } : {}), caps: user, accounts });
+      // An account whose day budget is gone has no base now: its open alert clears too.
+      e.bases.push(...open.filter((a) => a.rule === rule.id && a.budget === 'accountDayCostUsd').map((a) => a.base));
       const plan = planAlerts(rule, e, open, { now: at, lastClearedAt: (k) => store.usageAlerts.lastClearedAt(k), raisedToday: store.usageAlerts.raisedSince(rule.id, `${day}T00:00:00.000Z`) });
       for (const { alert, why } of plan.clear) clear(store, alert, at, why);
       for (const f of plan.raise) raise(store, f, at);

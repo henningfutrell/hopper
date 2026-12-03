@@ -1,7 +1,7 @@
 // The token use a print-mode turn of codex, opencode, omp and cursor-agent prints (issue #3019 parts 2 and 6, design.md
 // "Usage events"): each model call, as the CLI's own JSON events give it, read into usage calls and summed into the turn's
 // token use. The shapes are the real CLIs' (codex-cli 0.160 `turn.completed`, opencode 2.1 `step_finish`, omp 18.12
-// `agent_end`, cursor-agent 2026.10 and later the result's `usage`). Counts and ids only: no text of an event is read.
+// `agent_end`, cursor-agent 2026.10 and later the result's `usage`, 2026.11.05 and later stream-json's `model_call` lines). Counts and ids only: no text of an event is read.
 import type { ModelTokenUse, SessionTokenUse } from '../domain/token-usage.ts';
 import { modelNamed, type UsageCall } from '../domain/usage-events.ts';
 
@@ -122,23 +122,40 @@ export function ompUsage(stdout: string, at: TurnAt): { session: string; use: Se
 }
 
 /**
- * `cursor-agent -p --output-format json` (part 6): one result, its `usage` the turn's tokens (cursor-agent 2026.10 and
- * later), with the cache reads and writes already out of `inputTokens`. The JSON result has no call of its own, so the turn
- * is one call, its id the result's `request_id`. It names no model: the one the job asked for, else cursor-agent's default.
+ * `cursor-agent -p --output-format stream-json` (parts 6 and 8): JSON events, one per line, the last its `result`. With
+ * CURSOR_EMIT_MODEL_CALL_USAGE=1 (cursor-agent 2026.11.05 and later) it prints one `usage` line of subtype `model_call` for
+ * each model call: one call each, its id the model call id, its time the line's, its tool calls the `tool_call` lines that
+ * name it, its turn the result's `request_id`. A CLI that prints none gives the result's `usage`, the turn's tokens, as one
+ * call. Both have the cache reads and writes already out of `inputTokens`. No line names the model by its slug (the init
+ * line has a display name): the one the job asked for, else cursor-agent's default.
  */
 export function cursorUsage(stdout: string, at: TurnAt): { session: string; use: SessionTokenUse } | undefined {
-  let r: Json;
-  try { r = obj(JSON.parse(stdout.trim())); } catch { return undefined; }
-  const session = str(r.session_id), u = obj(r.usage);
-  if (!session || !r.usage) return undefined;
-  const { model, provider } = modelNamed('cursor-agent', at.model), request = str(r.request_id), duration = r.duration_api_ms ?? r.duration_ms;
-  const call: UsageCall = {
-    id: request ?? `${session}@${at.first}`, turn: request ?? `${session}@${at.first}`, at: at.first, model, ...(provider ? { provider } : {}),
+  const lines = events(stdout);
+  const result = lines.findLast((e) => e.type === 'result') ?? {};
+  const session = str(result.session_id) ?? lines.map((e) => str(e.session_id)).find(Boolean);
+  if (!session) return undefined;
+  const { model, provider } = modelNamed('cursor-agent', at.model), request = str(result.request_id), turn = request ?? `${session}@${at.first}`;
+  const tokens = (u: Json) => ({
     input: num(u.inputTokens), output: num(u.outputTokens), cacheRead: num(u.cacheReadTokens), cacheWrite: num(u.cacheWriteTokens),
     ...(num(u.reasoningTokens) ? { reasoning: num(u.reasoningTokens) } : {}),
-    ...(typeof duration === 'number' && duration >= 0 ? { durationMs: Math.round(duration) } : {}),
-    status: r.is_error ? 'error' : 'ok',
-  };
-  const use = useOfCalls([call], at);
+  });
+  const tools = new Map<string, number>();
+  for (const e of lines) {
+    const call = str(e.model_call_id);
+    if (e.type === 'tool_call' && e.subtype === 'completed' && call) tools.set(call, (tools.get(call) ?? 0) + 1);
+  }
+  const calls: UsageCall[] = lines.filter((e) => e.type === 'usage' && e.subtype === 'model_call' && str(e.model_call_id)).map((e) => {
+    const id = str(e.model_call_id)!, used = tools.get(id) ?? 0;
+    return { id, turn, at: msTime(e.timestamp_ms) ?? at.first, model, ...(provider ? { provider } : {}), ...tokens(obj(e.usage)), ...(used ? { toolCalls: used } : {}), status: 'ok' };
+  });
+  if (calls.length === 0 && result.usage) {
+    const duration = result.duration_api_ms ?? result.duration_ms;
+    calls.push({
+      id: turn, turn, at: at.first, model, ...(provider ? { provider } : {}), ...tokens(obj(result.usage)),
+      ...(typeof duration === 'number' && duration >= 0 ? { durationMs: Math.round(duration) } : {}),
+      status: result.is_error ? 'error' : 'ok',
+    });
+  }
+  const use = useOfCalls(calls, at);
   return use ? { session, use } : undefined;
 }

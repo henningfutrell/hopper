@@ -16,8 +16,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { download, get } from '@/lib/api';
 import {
-  changeText, chartSplit, cost, decimalsOf, filterRows, financialsPath, forecastTitle, GROUP_NAMES, GROUPS, money, percent, RANGE_NAMES, RANGES, shownColumns, sortRows, TAG_KEYS, TAG_NAMES,
-  type FinancialsQuery, type SortColumn, type SortDir,
+  changeText, chartSplit, cost, currencyNote, moneyOf, filterRows, financialsPath, forecastTitle, GROUP_NAMES, GROUPS, money, percent, RANGE_NAMES, RANGES, shownColumns, sortRows, TAG_KEYS, TAG_NAMES,
+  type FinancialsQuery, type MoneyFormat, type SortColumn, type SortDir,
 } from '@/model/financials';
 import { jobHref } from '@/model/job';
 import { tokenCount, tokenDays, tokenLine } from '@/model/token-ledger';
@@ -70,7 +70,7 @@ function DaysChart({ view, by }: { view: FinancialsView; by: FinancialGroup }) {
 }
 
 /** The jobs of one row, the costliest first, each linked to its job view. */
-function Drill({ query, rowKey, decimals }: { query: FinancialsQuery; rowKey: string; decimals: number }) {
+function Drill({ query, rowKey, decimals }: { query: FinancialsQuery; rowKey: string; decimals: MoneyFormat }) {
   const path = financialsPath({ ...query, key: rowKey });
   const [read, setRead] = useState<{ path: string; jobs: NonNullable<FinancialsView['jobs']> } | null>(null);
   useEffect(() => {
@@ -105,7 +105,7 @@ function Rows({ view, query }: { view: FinancialsView; query: FinancialsQuery })
       </button>
     </th>
   );
-  const d = decimalsOf(view);
+  const d = moneyOf(view);
   const columns = shownColumns(view.settings?.columns ?? ['jobs', 'tokens', 'costUsd', 'billedUsd', 'share', 'change', 'forecast', 'cacheReadRatio']);
   const cell = (r: FinancialRow, col: (typeof columns)[number]['col']) => {
     switch (col) {
@@ -164,7 +164,7 @@ export function Financials() {
   }, [path, ready]);
   const view = read?.path === path ? read.view : null;
   const range: FinancialRangeKind = picked ?? (read?.view.range.range as FinancialRangeKind | undefined) ?? 'month';
-  const d = view ? decimalsOf(view) : 2;
+  const d = moneyOf(view ?? {});
   const save = (format: 'csv' | 'json') => { download(financialsPath({ ...query, format }), `financials-${by}.${format}`).catch((e: Error) => setError(e.message)); };
   const toolbar = (
     <div className="flex flex-wrap items-center gap-2 border-t px-4 py-2">
@@ -190,6 +190,7 @@ export function Financials() {
         <p className="text-xs text-muted-foreground">
           What your jobs&apos; agents spent, from the token ledger. The equivalent cost is at list price: an estimate, not a bill. The billed cost is the part on accounts billed by tokens. Pick a row to see its jobs.
         </p>
+        {currencyNote(d) && <p data-slot="financials-currency" className="text-xs text-muted-foreground">{currencyNote(d)}</p>}
         {error && <p className="text-xs text-bad">{error}</p>}
         {!ready ? <Empty>Pick the first and the last day.</Empty> : !view || !t ? <Empty>Loading…</Empty> : (
           <>
@@ -208,7 +209,7 @@ export function Financials() {
           </>
         )}
       </Panel>
-      {view && <FinancialsBudgets budgets={view.budgets ?? []} />}
+      {view && <FinancialsBudgets budgets={view.budgets ?? []} money={d} />}
       {view && <SubscriptionValuePanel view={view} />}
       {view && <ReasoningSharePanel view={view} />}
       <FinancialsAlerts />

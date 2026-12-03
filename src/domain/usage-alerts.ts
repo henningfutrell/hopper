@@ -13,12 +13,12 @@
 // numbers and model names only, never the text of a prompt. Part 10: the budget rule also looks at the month budgets (the
 // month's and a repository's month, issue #3022 part 3). Part 14, the reconciliation rule (`usage-alert-reconcile.ts`): the token ledger's cost of a usage-based
 // account's UTC day against the Analytics API's daily report. Pure.
-import type { DaySpend, MonthSpend, TokenBudgetSettings, TokenSpend } from './token-budget.ts';
+import type { AccountDay, DaySpend, MonthSpend, TokenBudgetSettings, TokenSpend } from './token-budget.ts';
 import { runawayRuleProblem, type RunawayAlertRule, type RunawayMetric, type UsageAlertAction } from './usage-alert-runaway.ts';
 import { spikeRuleProblem, type SpikeAlertRule } from './usage-alert-spike.ts';
 import { driftRuleProblem, type DriftAlertRule, type DriftCheck } from './usage-alert-drift.ts';
 import { promptRuleProblem, type PromptAlertRule, type PromptCheck } from './usage-alert-prompt.ts';
-import { reconcileRuleProblem, type ReconcileAlertRule } from './usage-alert-reconcile.ts';
+import { accountLabel, reconcileRuleProblem, type ReconcileAlertRule } from './usage-alert-reconcile.ts';
 import { inQuietHours, quietHoursProblem, type QuietHours } from './usage-alert-quiet.ts';
 
 export const USAGE_ALERT_KINDS = ['budget', 'runaway', 'spike', 'drift', 'prompt', 'reconcile'] as const;
@@ -91,8 +91,8 @@ export function usageAlertRulesProblem(s: UsageAlertSettings): string | undefine
   return undefined;
 }
 
-/** The budgets a budget alert rule looks at: the caps of the token budget. */
-export type BudgetName = keyof TokenBudgetSettings;
+/** The budgets a budget alert rule looks at: the caps of the token budget, and (part 15) a usage source's account day budget. */
+export type BudgetName = keyof TokenBudgetSettings | 'accountDayCostUsd';
 
 /** A share of a budget a rule's threshold reached: what an alert of it says. */
 export interface UsageAlertFacts {
@@ -158,6 +158,8 @@ export interface BudgetAlertInput {
   month?: MonthSpend;
   /** The user's caps, for the day and month budgets. */
   caps: TokenBudgetSettings;
+  /** Part 15: each usage source's account day budget (issue #2966) and its spend; absent, none is looked at. */
+  accounts?: readonly AccountDay[];
 }
 
 /** Every base the rule looked at (an open alert of one with no crossing now clears), and the crossings. */
@@ -207,6 +209,13 @@ export function budgetCrossings(rule: BudgetAlertRule, input: BudgetAlertInput):
   }
   if (month && repo !== undefined && inScope(repo)) {
     for (const b of PAIRS.repoMonth) look(b, `repo:${repo}`, month.month, month.repos[repo], input.caps[b], (s) => `The jobs of ${repo} reached ${s} its month's <which> budget in ${month.month} (UTC)`, { repo });
+  }
+  // Part 15: an account is named by a short hash, never its email; two usage sources of one account alert once, at the highest share.
+  const accounts = rule.scope.kind === 'all' ? [...(input.accounts ?? [])].sort((x, y) => y.used / y.cap - x.used / x.cap) : [];
+  for (const a of accounts) {
+    const label = accountLabel(a.account), subject = `account:${label}`;
+    if (bases.includes(`${rule.id}|accountDayCostUsd|${subject}`)) continue;
+    look('accountDayCostUsd', subject, a.day, { tokens: 0, costUsd: a.used }, a.cap, (s) => `The jobs of account ${label} reached ${s} its day budget on ${a.day} (UTC)`, {});
   }
   return { bases, crossings };
 }

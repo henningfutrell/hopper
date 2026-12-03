@@ -1,0 +1,1 @@
+- The Financials view can now show money in your own currency: an admin picks the currency and its rate to the US dollar in Settings, under Financials.

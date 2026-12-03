@@ -144,20 +144,33 @@ const DAY_MS = 86_400_000;
  * `dayCostUsd`, what its account's jobs spent on the UTC day of `at` — the ledger's rows of its identity, on any machine;
  * with no identity known, the rows of its machine —, against that cap. A source that read no account yet has none.
  */
-export function dayBudgetReadings(sources: readonly { name: string; state: UsageSourceState | undefined }[], entries: readonly TokenLedgerEntry[], at: string, pricing?: Pricing): UsageReading[] {
+export function dayBudgetReadings(sources: readonly UsageSourceOf[], entries: readonly TokenLedgerEntry[], at: string, pricing?: Pricing): UsageReading[] {
+  const resetsAt = new Date(Date.parse(`${at.slice(0, 10)}T00:00:00.000Z`) + DAY_MS).toISOString();
+  return accountDaysOf(sources, entries, at, pricing).map(({ name, state, machine, used, cap }) => ({
+    source: name, machineId: machine, ...(state.executors ? { executors: [...state.executors] } : {}),
+    used, limit: cap, unit: 'USD', window: 'day budget', resetsAt, dayBudget: true as const, at,
+  }));
+}
+
+type UsageSourceOf = { name: string; state: UsageSourceState | undefined };
+
+/** What an account spent on a UTC day against its day budget: `account` is its identity, else `machine:<id>`. */
+export interface AccountDay { account: string; day: string; used: number; cap: number }
+
+/** Each account day budget's spend (issue #3023 part 15, the usage alerts): as `dayBudgetReadings` counts it. */
+export const accountDays = (sources: readonly UsageSourceOf[], entries: readonly TokenLedgerEntry[], at: string, pricing?: Pricing): AccountDay[] =>
+  accountDaysOf(sources, entries, at, pricing).map(({ account, used, cap }) => ({ account, day: at.slice(0, 10), used, cap }));
+
+function accountDaysOf(sources: readonly UsageSourceOf[], entries: readonly TokenLedgerEntry[], at: string, pricing?: Pricing) {
   const day = at.slice(0, 10);
   const today = entries.filter((e) => (e.last ?? e.readAt).slice(0, 10) === day);
-  const resetsAt = new Date(Date.parse(`${day}T00:00:00.000Z`) + DAY_MS).toISOString();
   return sources.flatMap(({ name, state }) => {
     const cap = state?.dayCostUsd ?? 0, account = state?.account;
     const machine = account?.detail.machine;
-    if (!(cap > 0) || !account || typeof machine !== 'string') return [];
+    if (!state || !(cap > 0) || !account || typeof machine !== 'string') return [];
     const mine = today.filter((e) => (account.identity !== undefined ? e.account === account.identity : e.machineId === machine));
     const used = Math.round(sumTokenUse(mine, pricing).costUsd * 100) / 100;
-    return [{
-      source: name, machineId: machine, ...(state?.executors ? { executors: [...state.executors] } : {}),
-      used, limit: cap, unit: 'USD', window: 'day budget', resetsAt, dayBudget: true as const, at,
-    }];
+    return [{ name, state, machine, account: account.identity ?? `machine:${machine}`, used, cap }];
   });
 }
 

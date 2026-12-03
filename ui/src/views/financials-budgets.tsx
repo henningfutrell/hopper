@@ -4,11 +4,12 @@
 // source's account day budget (issue #2966) too, set on its usage source.
 import { Gauge } from 'lucide-react';
 import { Panel } from '@/components/panel';
-import { budgetText, budgetTitle } from '@/model/financials';
+import { budgetText, budgetTitle, type MoneyFormat } from '@/model/financials';
 import { jobHref } from '@/model/job';
 import type { BudgetUse } from '@/model/wire';
 
-export function FinancialsBudgets({ budgets }: { budgets: readonly BudgetUse[] }) {
+/** `money`: the view's money format (part 9: its currency too). */
+export function FinancialsBudgets({ budgets, money }: { budgets: readonly BudgetUse[]; money: MoneyFormat }) {
   if (budgets.length === 0) return null;
   const reached = budgets.filter((b) => b.reached).length;
   return (
@@ -18,8 +19,8 @@ export function FinancialsBudgets({ budgets }: { budgets: readonly BudgetUse[] }
         Settings, Token budget. An account day budget slows its account's jobs to the soft lanes; set it on its usage source in Usage.
       </p>
       {budgets.map((b) => (
-        <div key={`${b.cap} ${b.key}`} data-slot="financials-budget" data-reached={b.reached} title={budgetTitle(b)} className={b.reached ? 'text-bad' : undefined}>
-          {b.window === 'job' ? <a href={jobHref(b.key)} className="hover:underline">{budgetText(b)}</a> : budgetText(b)}
+        <div key={`${b.cap} ${b.key}`} data-slot="financials-budget" data-reached={b.reached} title={budgetTitle(b, money)} className={b.reached ? 'text-bad' : undefined}>
+          {b.window === 'job' ? <a href={jobHref(b.key)} className="hover:underline">{budgetText(b, money)}</a> : budgetText(b, money)}
         </div>
       ))}
     </Panel>

@@ -34,7 +34,7 @@ import type { MinorDecisions, TypesafeKey } from '../minor-decisions/index.ts';
 import type { Tldrs } from '../tldr/index.ts';
 import type { WebhooksEditor } from '../webhooks/edit.ts';
 import { HttpError } from './errors.ts';
-import { atApiDoor, requestSession } from './host-guard.ts';
+import { atApiDoor, requestSession } from './host-guard.ts'; import { metricsTokenDoor } from './metrics-token-door.ts';
 import { apiTokenIn } from './ui/guard.ts';
 import { accessIdOf, grantActionRefusal, grantScopeRefusal, senderRefusal } from './ui/api-tokens.ts';
 import { grantLimitRefusal } from './ui/grant-limits.ts';
@@ -161,6 +161,8 @@ const kinds = new WeakMap<FastifyRequest, SessionKind>();
 const labels = new WeakMap<FastifyRequest, string>();
 /** An API token's grant (issue #881), for what a delegate approver may approve (issue #1138). */
 const grantIds = new WeakMap<FastifyRequest, string>();
+/** The requests that read by the metrics token (issue #3076 part 4): a user and nothing more. */
+const byMetricsToken = new WeakSet<FastifyRequest>();
 /** The verified email of the request's user (issue #1380), read when an act is recorded: what attribution names. */
 const emails = new WeakMap<FastifyRequest, () => string | undefined>();
 
@@ -219,6 +221,9 @@ export function installTenancy(app: FastifyInstance, o: { tenants: Tenants; sess
       if (session.kind === 'api' && session.grantId !== undefined) grantIds.set(req, session.grantId);
       return;
     }
+    const mt = metricsTokenDoor(o.tenants, req);
+    if (mt && 'error' in mt) { console.warn(`hopper: metrics token refused for ${req.method} ${req.url.split('?')[0]}: ${mt.error}`); return reply.code(mt.status).send({ error: mt.error }); }
+    if (mt) { users.set(req, mt.userId); byMetricsToken.add(req); return; }
     if (atApiDoor(req)) {
       const at = await throughApiDoor(req);
       if ('error' in at) {
@@ -261,6 +266,9 @@ export function tenantOf(tenants: Tenants, req: FastifyRequest): TenantParts {
   if (!parts) throw new HttpError(404, `no user ${id}`);
   return parts;
 }
+
+/** Whether the request reads by the metrics token (after `installTenancy`). */
+export const viaMetricsToken = (req: FastifyRequest): boolean => byMetricsToken.has(req);
 
 /** The request's user id (after `installTenancy`), or undefined. */
 export const userIdOf = (req: FastifyRequest): string | undefined => users.get(req);

@@ -6,7 +6,7 @@ import { useCallback, useState } from 'react';
 import { Empty, Panel } from '@/components/panel';
 import { usePoll } from '@/hooks/use-poll';
 import { get } from '@/lib/api';
-import { changeText, cost, decimalsOf, financialsPath, forecastTitle, money, percent } from '@/model/financials';
+import { changeText, cost, moneyOf, financialsPath, forecastTitle, money, percent } from '@/model/financials';
 import type { FinancialsView } from '@/model/wire';
 
 /** How many repositories the panel lists. */
@@ -22,14 +22,14 @@ export function FinancialsPanel() {
       {view === null ? <Empty>Loading…</Empty> : view.total.tokens === 0 ? <Empty>No token use this month yet.</Empty> : (
         <div className="grid gap-2 text-sm">
           <div data-slot="financials-panel-total">
-            <span className="text-base font-medium">{cost(view.total, decimalsOf(view))}</span> estimated so far · {changeText(view.total.change)} against {money(view.total.previousCostUsd, decimalsOf(view))} last month
+            <span className="text-base font-medium">{cost(view.total, moneyOf(view))}</span> estimated so far · {changeText(view.total.change)} against {money(view.total.previousCostUsd, moneyOf(view))} last month
           </div>
-          <div data-slot="financials-panel-forecast" title={forecastTitle(view.total.forecast, decimalsOf(view))} className="text-xs text-muted-foreground underline decoration-dotted">
-            Forecast to the month&apos;s end: {money(view.total.forecast.forecastUsd, decimalsOf(view))}
+          <div data-slot="financials-panel-forecast" title={forecastTitle(view.total.forecast, moneyOf(view))} className="text-xs text-muted-foreground underline decoration-dotted">
+            Forecast to the month&apos;s end: {money(view.total.forecast.forecastUsd, moneyOf(view))}
           </div>
           {view.rows.slice(0, TOP).map((r) => (
             <div key={r.key} data-slot="financials-panel-row" className="flex gap-2 text-xs">
-              <span className="min-w-0 truncate font-mono">{r.key}</span><span className="ml-auto tabular-nums">{cost(r, decimalsOf(view))}</span>
+              <span className="min-w-0 truncate font-mono">{r.key}</span><span className="ml-auto tabular-nums">{cost(r, moneyOf(view))}</span>
               <span className="w-10 text-right text-muted-foreground tabular-nums">{percent(r.share)}</span>
             </div>
           ))}

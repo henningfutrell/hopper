@@ -3,7 +3,7 @@
 // forecast with its inputs, and the columns shown. Pure.
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_FINANCIALS_SETTINGS } from '../../src/domain/financials-settings.ts';
-import { forecastTitle, money, shownColumns } from '../../ui/src/model/financials.ts';
+import { cost, currencyNote, forecastTitle, money, moneyOf, shownColumns } from '../../ui/src/model/financials.ts';
 import { financialsSettingsDraft, financialsSettingsPatch, financialsSettingsSummary } from '../../ui/src/model/financials-settings.ts';
 
 const S = DEFAULT_FINANCIALS_SETTINGS;
@@ -37,6 +37,26 @@ describe('the financials settings in Settings (issue #3022 part 4)', () => {
     expect(financialsSettingsPatch(S, { ...d, reasoningRiseFactor: '3', reasoningMinPercent: '5' })).toEqual({ ok: true, patch: { reasoningShift: { riseFactor: 3, minShare: 0.05 } } });
     expect(financialsSettingsPatch(S, { ...d, reasoningRiseFactor: '0.5' })).toEqual({ ok: false, error: 'Reasoning shift: a factor from 1 to 100' });
     expect(financialsSettingsPatch(S, { ...d, reasoningMinTokens: 'many' })).toEqual({ ok: false, error: 'Reasoning shift, least tokens: a whole number from 0' });
+    // Part 9: the currency, its code in capitals.
+    expect(d).toMatchObject({ currencyCode: 'USD', currencyRate: '1' });
+    expect(financialsSettingsPatch(S, { ...d, currencyCode: ' eur ', currencyRate: '0.92' })).toEqual({ ok: true, patch: { currency: { code: 'EUR', perUsd: 0.92 } } });
+    expect(financialsSettingsPatch(S, { ...d, currencyRate: '1.5' })).toEqual({ ok: true, patch: { currency: { perUsd: 1.5 } } });
+    expect(financialsSettingsPatch(S, { ...d, currencyCode: 'euro' })).toEqual({ ok: false, error: 'Currency: a three-letter code, such as EUR' });
+    expect(financialsSettingsPatch(S, { ...d, currencyRate: '0' })).toEqual({ ok: false, error: 'Currency rate: a number above 0, at most 1000000' });
+  });
+
+  it('shows money in the currency at its rate (part 9), and says so', () => {
+    const eur = { decimals: 2, code: 'EUR', perUsd: 0.5 };
+    expect([money(10, eur), money(1234.5, { decimals: 0, code: 'JPY', perUsd: 1 }), money(1.2346, { decimals: 2, code: 'USD', perUsd: 1 })]).toEqual(['€5.00', '¥1,235', '$1.23']);
+    expect(cost({ costUsd: 10, costKnown: false }, eur)).toBe('~€5.00');
+    expect(moneyOf({ settings: { ...S, decimals: 3, currency: { code: 'EUR', perUsd: 0.5 } } })).toEqual({ decimals: 3, code: 'EUR', perUsd: 0.5 });
+    // A daemon before part 9 (or part 4) names no currency: US dollars.
+    expect(moneyOf({ settings: { decimals: 1 } })).toEqual({ decimals: 1, code: 'USD', perUsd: 1 });
+    expect(moneyOf({})).toEqual({ decimals: 2, code: 'USD', perUsd: 1 });
+    expect(currencyNote({ decimals: 2, code: 'USD', perUsd: 1 })).toBeUndefined();
+    expect(currencyNote(eur)).toBe('Money shows in EUR at 0.5 per US dollar, the rate set in Settings, Financials. The API and the exports answer US dollars.');
+    expect(financialsSettingsSummary({ ...S, currency: { code: 'EUR', perUsd: 0.92 } }))
+      .toBe('Financials opens on this month and forecasts by the run rate. Money shows in EUR at 0.92 per US dollar, with 2 decimals.');
   });
 
   it('rounds money to the decimals, words the trailing-average forecast, and keeps the columns in their order', () => {

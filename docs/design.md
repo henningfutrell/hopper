@@ -4497,7 +4497,7 @@ Only the call and the reading differ (`src/executors/print-agents.ts`), taken fr
 
 | executor | first turn | resumed | answer | its own error |
 |----------|-----------|---------|--------|---------------|
-| `cursor-agent` | `cursor-agent -p --output-format json --workspace <cwd> <args> [--model m] -- <text>` | `--resume <chat>` | one JSON result: `result`, `session_id` | `is_error` |
+| `cursor-agent` | `cursor-agent -p --output-format stream-json --workspace <cwd> <args> [--model m] -- <text>`, with `CURSOR_EMIT_MODEL_CALL_USAGE=1` (issue #3019 part 8) | `--resume <chat>` | JSON lines: the last `result` line's `result`, `session_id` | `is_error` |
 | `codex` | `codex exec --json <args> [--model m] -- <text>` | `codex exec resume --json <args> [--model m] -- <thread> <text>` | JSON lines: `thread.started` `thread_id`; the last `item.completed` `agent_message` `text` | `turn.failed` `error.message` |
 | `opencode` | `opencode run --standalone --format json <args> [--model m]`, the text on stdin | `--session <id>` | JSON lines: `sessionID`; the `text` parts of the last message | an `error` event: `error.name`, `error.data.message` |
 | `omp` | `omp -p --mode json --no-title <args> [--model m] -- <text>` | `--resume <id>` | JSON lines: `session` `id`; `agent_end`'s last assistant message, its `text` parts | `stopReason` `error`: `errorMessage` |
@@ -22166,7 +22166,7 @@ view; part 4 the financials settings; part 5 the groups by attribution and the b
   /api/usage/financials` answers `settings`, the ones it read with, and reads them at each request, so a change applies
   without a restart. The view's first read names no range, so the daemon's default applies, and it marks the range the
   daemon answered; a drill down and an export name the same query. The month budgets' forecast stays a run rate. The idle
-  seat threshold (part 6), the currency, the summary schedule and who may see per-user figures wait for the parts they belong to
+  seat threshold (part 6), the currency (part 9), the summary schedule and who may see per-user figures wait for the parts they belong to
   (subscription value, the price book, the scheduled summary, the user groups).
 - **Groups by attribution and the billed cost** (part 5). The financials read each job's attribution as the token ledger
   does ("Usage attribution": `jobAttribution` under the current settings, so a project saved later also groups earlier
@@ -22209,6 +22209,16 @@ view; part 4 the financials settings; part 5 the groups by attribution and the b
   the counts and thresholds on hover; Settings → Financials sets the thresholds (`--reasoning-rise-factor`,
   `--reasoning-min-share`, `--reasoning-min-tokens` in the CLI). The event schema's `reasoningShift` is optional, so a
   change recorded before it still validates.
+- **The currency** (part 9, the financials settings' `currency`). `code`, an ISO 4217 code in capitals that the runtime
+  knows (`Intl.supportedValuesOf('currency')`, `isCurrencyCode`), and `perUsd`, how many of it one US dollar is (above 0,
+  at most 1M); default `USD` at 1. A display knob, as `decimals` is: the view (and the Dashboard's Financials panel) shows
+  every amount times the rate, in the browser's words for the currency (`€1.13`; US dollars stay `$1.13`), and says the
+  currency and its rate above the total; the API, the CSV, the JSON export and the CLI still answer US dollars, so a sum
+  read from them never depends on a rate. The rate is the admin's: the hopper fetches none, since a fetch is an outside
+  call and a rate that moves under a month's figures makes them hard to check. A stored code that is not known, or a rate
+  not above 0, reads as US dollars (the code and its rate go together); the POST refuses either (400). Settings →
+  Financials, `--currency`, `--currency-rate`. The event schema's `currency` is optional, so a change recorded before it
+  still validates.
 
 ## Usage events (issue #3019, 2026-12-02)
 
@@ -22249,9 +22259,23 @@ what each harness already writes, never from a gateway that calls models for it.
   `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `reasoningTokens`), the shape of the CLI's own code (2026.10.16 to
   2026.11.22). The JSON result has no call of its own, so the turn is one event: its id the result's `request_id` (else
   `<session>@<turn start>`), its duration `duration_api_ms`, an error result an `error` call. It names no model: the one the
-  job asked for, else `cursor-agent:default`. Its reasoning is taken as a part of its output, as codex's is. Its
-  `stream-json` mode also prints one `usage` line per model call (`model_call_id`); the hopper reads the JSON result, which
-  its drafts and probes read too, so per-call records of cursor-agent are a later step.
+  job asked for, else `cursor-agent:default`. Its reasoning is taken as a part of its output, as codex's is. Since part 8 the
+  turn runs in `stream-json` mode, and this result is the fallback for a CLI that prints no model call.
+- **cursor-agent's model calls** (part 8, `cursorUsage`). A cursor-agent turn runs `-p --output-format stream-json`: JSON
+  events, one per line, the last its `result`, the same object the `json` mode printed, so the answer, the session and an
+  error read as before (drafts too: they share the dialect). The job's turn also sets `CURSOR_EMIT_MODEL_CALL_USAGE=1`
+  (the dialect's `env`, under the payload's variables): cursor-agent 2026.11.05 and later then print one line
+  `{ type: 'usage', subtype: 'model_call', model_call_id, usage, session_id, timestamp_ms }` as each model call ends, its
+  `usage` the result's shape (the cache out of `inputTokens`). Each such line is one event: its id the `model_call_id`, its
+  time the line's, its turn the result's `request_id` (else `<session>@<turn start>`), its tool calls the `tool_call` lines
+  of subtype `completed` that name its model call. The calls sum to the result's `usage` and to the token ledger's row, each
+  call a turn of its model. A turn that printed no result (it was stopped) keeps its calls, its session from their lines. A
+  CLI before 2026.11.05 ignores the variable and prints no such line: its result's `usage` is one event, as in part 6. No
+  line names the model by its slug — the `system` init line has a display name, such as "Claude 4.5 Sonnet", which would
+  never match the slug the job asked for —, so the model stays the one the job asked for, else `cursor-agent:default`.
+  The shape is the CLI's own code (2026.11.05, 2026.11.22); the variable is undocumented, so a release that drops it falls
+  back to the result, never to no record. The stream also echoes the turn's text and its tool calls on stdout, as codex's
+  and opencode's events do: the hopper reads only the counts and ids above from it.
 - **Adapters through the plugin contract** (part 7). A harness adapter is part of its executor plugin's definition, as
   options and detection are: `herdr-claude` declares `claude-code` from the session log, each print-mode agent plugin
   (`printAgentPlugin`) its harness from its answer (`PRINT_AGENT_HARNESS`). A custom executor plugin that runs a harness of
@@ -22343,10 +22367,19 @@ what each harness already writes, never from a gateway that calls models for it.
     answer's rollup either way, and the calls of a turn sum to its `turn.completed` use (checked with the real CLI against the
     fake model server).
   - **Metering** says `sources: ['print', 'otel']` for a codex job while the receiver is on for codex.
+- **cursor-agent's turn signals** (part 9). The `stage` strategy reads a cursor-agent turn's tool errors and passing tests
+  from the `tool_call` lines of its stream-json answer ("Routing strategies", "Turn signals"). The line holds the CLI's
+  ToolCall as proto JSON: one tool case (`shellToolCall`, `readToolCall`, ...) with its `args` and `result`. The shape comes
+  from the cursor-agent 2026.11.22 bundle (its `toolCallCompleted` handler and the `ShellResult` message). cursor-agent prints
+  no compaction line, and the hopper gives it no image, so those signals stay false.
+- **Prompt text export moves to the usage alerts** (issue #3023, its content checks). The knob that turns a harness's prompt
+  export on is the content-check switch of the alerts: its checks run in memory on the receiver and keep no text. Until that
+  part lands, every adapter turns the export off (`OTEL_LOG_USER_PROMPTS=0`, `otel.log_user_prompt=false`,
+  `otel.log_agent_responses=false`), and the receiver reads no text field.
 - **Left for the next parts.** opencode's served model (its `--format json` events name no model, checked with opencode
-  2.4.2 against the fake model server; its session export is a second process per turn); per-call records of cursor-agent;
-  a `user` filter across users for an instance admin; prompt text export, off unless an admin turns it on, only for the alert checks and never stored; the optional
-  pass-through proxy, off by default.
+  2.4.2 against the fake model server; its session export is a second process per turn); cursor-agent's served model (its
+  stream names only a display name); a `user` filter across users for an instance admin (it needs a decision first:
+  "What an admin sees" keeps each user's work apart); the optional pass-through proxy, off by default.
 
 ## Value metrics (issue #3021 part 4, 2026-12-03)
 
@@ -22817,7 +22850,9 @@ events issue) is on: there the hopper holds the request, as Switchyard's host do
   the `Strategy` line.
 - **Turn signals** (`src/executors/print-signals.ts`): read from what each CLI prints, counts only, never text. Tool errors:
   a codex command that exited non-zero, an opencode tool part with status `error` (or a bash exit code not 0), an omp
-  `toolResult` with `isError`, a tool call claude refused (`permission_denials`). Passing tests: a test command (the token
+  `toolResult` with `isError`, a tool call claude refused (`permission_denials`), a cursor-agent completed `tool_call` line
+  (stream-json, issue #3019 part 9) whose result is `error`, `failure`, `rejected`, `timeout`, `spawnError` or
+  `permissionDenied`, or a shell call's `exitCode` not 0 (its test command is `shellToolCall.args.command`). Passing tests: a test command (the token
   ledger's `TEST_RUN`) that passed, with none failed. Compaction: an opencode `compaction` part. Image input: an image in a
   turn's input (omp). A CLI that prints a signal not at all gives false or 0 for it. A resumed turn has no turn before in
   the process: no signals.
@@ -38462,7 +38497,7 @@ live reads no windows as usage unknown; analytics reads another plan as no limit
 an explicit instance wins, a taken name), `test/cli/usage-limits.test.ts`, `test/store/migration-usage-meter.test.ts`,
 `test/ui/usage-meter.test.ts`.
 
-## Usage alerts (issue #3023, parts 1 to 14, 2026-12-02)
+## Usage alerts (issue #3023, parts 1 to 15, 2026-12-02)
 
 **Problem.** The hopper has caps (the token budget, the day budgets, the account day budget) and waste signals, but it
 tells nobody before a cap fires: the budget pause or hold is the first sign. Issue #3023 asks for an alert engine: budget,
@@ -38708,12 +38743,23 @@ an hour (`RECONCILE_EVERY_MS`), since the report covers whole past days; it read
 on and none of its alerts is open, and reads the ledger only when there is a daily report. Default: `reconcile-cost`, on,
 `info`, 10 percent and $1, 7 days, `above`. Not previewed: it reads the report, not the usage events.
 
-**Left for later parts** (issue #3023): the account day budget's alerts (the Analytics API's day, #2966) and per-project monthly budgets (none exist yet: the month budgets are the user's and each repository's);
+**Part 15: the account day budget's alerts** (2026-12-03, `accountDays` in `src/domain/token-budget.ts`). The budget
+rule also looks at each usage source's account day budget ("Account day budget", issue #2966): what the account's jobs
+spent on the UTC day, counted as the day budget reading counts it (the ledger's rows of its identity, else of its
+machine), against the source's `dayCostUsd`. `budget` is `accountDayCostUsd`, `subject` `account:<hash>` — the same short
+hash of the account as the reconciliation rule's, never its email —, `period` the day, `unit` `USD`. Two usage sources of
+one account raise one alert, at the highest share. Only a rule whose scope is `all` looks at it, because an account's jobs
+are of every repository. It runs at each checkpoint with the other budgets; it reads the usage sources' states only, never
+polls them, and reads the ledger only while a source has a day budget on or an alert of the rule is open. An open alert
+clears when the share goes under every threshold, the day ends, or the source's day budget is turned off. The account day
+budget never holds or pauses work (it lowers a machine's lanes), so the alert is the only notice before that.
+
+**Left for later parts** (issue #3023): per-project monthly budgets (none exist yet: the month budgets are the user's and each repository's);
 the spike rule's tokens per minute on one job; the runaway job rule's repeated-call and
 no-push metrics (the same tool call N times, many turns with no push); the other rogue prompt
 checks (the metadata checks that need a baseline or new event fields; the content checks opt-in, off by default); the preview of a budget rule and a drift rule; rules in the policy layers of #3020.
 
-**Verification:** `test/domain/usage-alert-reconcile.test.ts` (part 14: the default, the account hash, a crossing over the share and minimum, the direction `either`, a day with no report, an unknown cost or outside the days skipped, a $0 report, the rule checks) and `test/integration/usage-alert-reconcile.test.ts` (part 14: over the real database one alert for a day the ledger is over the report, not one per pass, with no email in the alert or its event, cleared when the report agrees; the pass at most once an hour; a rule taken away clears), `test/domain/usage-alert-quiet.test.ts`, `test/integration/usage-alerts.test.ts` and `test/plugins/grokbot-usage-alerts.test.ts` (part 13: a quiet alert sent once its rule is out of its quiet hours, never twice, nor when cleared, acknowledged, snoozed, its rule off or gone, or not quiet; over the real database the pass in the quiet hours sends nothing and after them one `usage_alert.quiet_ended`, with no `quiet`; the Grok Bot routine posts it), `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alert-preview.test.ts` (part 12: a bloat alert raised at the call whose window crosses and cleared when the window no longer holds it, a growth alert after the limit of calls in a row, a job whose routing policy turns the rules off passed over, a repository rule's repository only, the calls before the range read for the first windows; over the real database the preview of both checks matches the live rules run at a checkpoint after each model call), `test/domain/usage-alert-runaway.test.ts` and `test/integration/usage-alerts.test.ts` (part 11: the hold's words, the waiting jobs of the runaway job's repository held, every one with no repository, none once acknowledged, while snoozed or when the rule no longer holds; against the real daemon a waiting job is held with the reason while the alert is open and starts to wait as usual once a person acknowledges it), `test/domain/usage-alerts.test.ts` and `test/integration/usage-alerts.test.ts` (part 10: the month's and a repository's month budget by UTC month, a repository rule's month, no month read leaves the month's bases alone; a checkpoint raises the month alert once and clears it when the cap is turned off), `test/integration/usage-alert-receiver.test.ts` (part 9: with the receiver on, a job that loops on one
+**Verification:** `test/domain/usage-alerts.test.ts`, `test/decider/account-day-budget.test.ts` and `test/integration/usage-alert-account-day.test.ts` (part 15: an account named by its hash, never its email, two sources of one account alert once at the highest share, a repository rule does not look at it, the account is its identity or else its machine; over the real database one alert at 80% over two checkpoints, 100% supersedes it at a lower cap, the cap turned off clears it), `test/domain/usage-alert-reconcile.test.ts` (part 14: the default, the account hash, a crossing over the share and minimum, the direction `either`, a day with no report, an unknown cost or outside the days skipped, a $0 report, the rule checks) and `test/integration/usage-alert-reconcile.test.ts` (part 14: over the real database one alert for a day the ledger is over the report, not one per pass, with no email in the alert or its event, cleared when the report agrees; the pass at most once an hour; a rule taken away clears), `test/domain/usage-alert-quiet.test.ts`, `test/integration/usage-alerts.test.ts` and `test/plugins/grokbot-usage-alerts.test.ts` (part 13: a quiet alert sent once its rule is out of its quiet hours, never twice, nor when cleared, acknowledged, snoozed, its rule off or gone, or not quiet; over the real database the pass in the quiet hours sends nothing and after them one `usage_alert.quiet_ended`, with no `quiet`; the Grok Bot routine posts it), `test/domain/usage-alert-preview.test.ts` and `test/integration/usage-alert-preview.test.ts` (part 12: a bloat alert raised at the call whose window crosses and cleared when the window no longer holds it, a growth alert after the limit of calls in a row, a job whose routing policy turns the rules off passed over, a repository rule's repository only, the calls before the range read for the first windows; over the real database the preview of both checks matches the live rules run at a checkpoint after each model call), `test/domain/usage-alert-runaway.test.ts` and `test/integration/usage-alerts.test.ts` (part 11: the hold's words, the waiting jobs of the runaway job's repository held, every one with no repository, none once acknowledged, while snoozed or when the rule no longer holds; against the real daemon a waiting job is held with the reason while the alert is open and starts to wait as usual once a person acknowledges it), `test/domain/usage-alerts.test.ts` and `test/integration/usage-alerts.test.ts` (part 10: the month's and a repository's month budget by UTC month, a repository rule's month, no month read leaves the month's bases alone; a checkpoint raises the month alert once and clears it when the cap is turned off), `test/integration/usage-alert-receiver.test.ts` (part 9: with the receiver on, a job that loops on one
 tool call raises its runaway alert within one minute of its calls, with no checkpoint, and only notifies; the same batch
 again raises nothing; with the rule's action park, the job parks), `test/domain/usage-alert-quiet.test.ts` (part 8: the window, past midnight, in a time zone, the rule
 checks, a raise in quiet hours marked quiet), `test/plugins/grokbot-usage-alerts.test.ts` (part 8: a raised alert posted,
@@ -38768,8 +38814,8 @@ harness's sign-in: it reads only what the hopper already keeps.
   `--follow` is refused: a script pulls again with the watermark.
 - **No text.** An event holds counts and identifiers only (`ident`), so no row, line, column or format holds the text of a
   prompt or an answer.
-- **Later parts.** Part 3: OTLP export of the stats and the events, the scheduled and webhook sinks (the scheduled export
-  the financials left), and a metrics token for a scraper across the LAN. Part 4: the usage collectors, a plugin seam for
+- **Later parts.** Part 2: the settings, the usage metrics and `usage:read`. Part 3: the usage sinks. Part 4: the metrics
+  token for a scraper across the LAN. Next: OTLP export of the stats and the events; the usage collectors, a plugin seam for
   pulling usage from other sources, and a fixture collector. The waste signals are counted once events carry them.
 
 Verification: `test/integration/usage-pull.test.ts` (the real daemon: stats by model and day for one project, with every
@@ -38840,3 +38886,37 @@ Verification: `test/integration/usage-sinks.test.ts` (the real daemon and a loop
 refusals; Send now equal to `GET /api/usage/stats` for the same query and signed with the subscription's secret; a pull sink's
 watermark read back from its events; the sends at each due time, none twice, none in quiet hours; a failed send tried again,
 then recorded), `test/domain/usage-sinks.test.ts`, `test/ui/usage-sinks-model.test.ts`.
+
+### Usage pull, part 4: the metrics token (issue #3076, 2026-12-03)
+
+Part 2 put the usage metrics across the LAN behind a session or an API token. A Prometheus scraper keeps neither: a UI session
+ends, and an API token lasts 5 to 15 minutes and needs a refresh that a scraper's static config cannot do. So a scraper on
+another machine could not read the usage metrics.
+
+- **The metrics token** (`src/domain/usage-metrics-token.ts` pure, `src/http/metrics-token-door.ts`, Settings → Usage pull).
+  One token of a user's, `hopper_mt_` and 32 random bytes (base64url). An admin mints it (`POST
+  /ui/api/usage-pull-settings/metrics-token`, `usage_pull.metrics_token_minted`, `replaced` when it replaced one); that
+  answer is the one place its value shows. A new one replaces the old at once. A revoke (`…/metrics-token/revoke`,
+  `usage_pull.metrics_token_revoked`) ends it. `GET /api/usage-pull-settings/metrics-token` shows only when it was minted
+  and by whom. It does not expire: a scraper's config holds it, as it holds any scrape credential.
+- **Only its hash is kept**: SHA-256 of the token, in the user's settings record `usageMetricsToken`, with `mintedAt` and
+  `by`; compared in constant time. A token the hopper mints is only hashed ("Secrets"), so it is no sealed secret and needs
+  no master key. 32 random bytes need no salt or slow hash: nobody can guess them.
+- **It reads one route.** The tenancy hook (`src/http/tenants.ts`) asks the door after the request's session and before the
+  API door: `Authorization: Bearer hopper_mt_…` reads as the user whose token it is, and only `GET /api/usage/metrics`. On
+  any other route, a read or a write, on loopback too, it is 401. It sets no role and no identity, so no guard takes it for
+  a person, and it never stands in for a session or an API token. The Host guard is unchanged: a LAN request with
+  `Authorization` already goes on to the tenancy hook, as the API door's does. The usage metrics still answer across the LAN
+  only while `metrics.lan` is on.
+- **On loopback too, when an admin says so**: `metrics.tokenOnLoopback` (default off) makes a loopback scrape need the
+  metrics token, an API token or a session (401 without), so another local process cannot read the usage numbers.
+  `usage_pull.settings_changed` takes the new field as optional, so a change kept before this part still reads.
+- **Why not an API token with a long life.** An API token is a session with a role, scopes and grants, and its lifetime cap
+  (5 to 15 minutes) is the API door's rule. The metrics token is smaller: no role, one route, counts and identifiers only.
+- **Why no OpenFGA check.** The token reads only the user's own usage metrics, which the user's admin turned on for the
+  LAN; it acts on nothing. Access decides the API token's uses because a grant can act.
+
+Verification: `test/integration/usage-metrics-token.test.ts` (the real daemon: mint, the event, only the hash kept; a LAN
+scrape with the token equal to one with a session; refused on every other route and on a write; replaced, kept across a
+restart, revoked; an admin's act only; loopback needs a token only with `metrics.tokenOnLoopback`),
+`test/domain/usage-metrics-token.test.ts`.

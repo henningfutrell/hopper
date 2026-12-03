@@ -4,12 +4,12 @@
 // billing, the idle and heavy thresholds in Settings → Financials.
 import { Armchair } from 'lucide-react';
 import { Empty, Panel } from '@/components/panel';
-import { decimalsOf } from '@/model/financials';
+import { moneyOf } from '@/model/financials';
 import { billedLine, seatLine, seatTitle } from '@/model/financials-value';
 import type { FinancialsView } from '@/model/wire';
 
 export function SubscriptionValuePanel({ view }: { view: FinancialsView }) {
-  const v = view.value, d = decimalsOf(view);
+  const v = view.value, d = moneyOf(view);
   if (!v) return null;
   const count = v.idle + v.heavy;
   return (

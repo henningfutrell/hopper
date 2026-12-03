@@ -9140,7 +9140,7 @@ Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised
 | `rule` | string | yes |
 | `kind` | `budget` \| `runaway` \| `spike` \| `drift` \| `prompt` \| `reconcile` | yes |
 | `severity` | `info` \| `warning` \| `critical` | yes |
-| `budget` | `jobTokens` \| `jobCostUsd` \| `dayTokens` \| `dayCostUsd` \| `repoDayTokens` \| `repoDayCostUsd` \| `monthTokens` \| `monthCostUsd` \| `repoMonthTokens` \| `repoMonthCostUsd` | no |
+| `budget` | `jobTokens` \| `jobCostUsd` \| `dayTokens` \| `dayCostUsd` \| `repoDayTokens` \| `repoDayCostUsd` \| `monthTokens` \| `monthCostUsd` \| `repoMonthTokens` \| `repoMonthCostUsd` \| `accountDayCostUsd` | no |
 | `metric` | `tokens` \| `costUsd` \| `calls` \| `retries` | no |
 | `windowMinutes` | number | no |
 | `action` | `notify` \| `park` \| `hold` | no |
@@ -9240,7 +9240,7 @@ Version 1 (`docs/schemas/usage_alert.quiet_ended.v1.json`). The quiet hours of a
 | `rule` | string | yes |
 | `kind` | `budget` \| `runaway` \| `spike` \| `drift` \| `prompt` \| `reconcile` | yes |
 | `severity` | `info` \| `warning` \| `critical` | yes |
-| `budget` | `jobTokens` \| `jobCostUsd` \| `dayTokens` \| `dayCostUsd` \| `repoDayTokens` \| `repoDayCostUsd` \| `monthTokens` \| `monthCostUsd` \| `repoMonthTokens` \| `repoMonthCostUsd` | no |
+| `budget` | `jobTokens` \| `jobCostUsd` \| `dayTokens` \| `dayCostUsd` \| `repoDayTokens` \| `repoDayCostUsd` \| `monthTokens` \| `monthCostUsd` \| `repoMonthTokens` \| `repoMonthCostUsd` \| `accountDayCostUsd` | no |
 | `metric` | `tokens` \| `costUsd` \| `calls` \| `retries` | no |
 | `windowMinutes` | number | no |
 | `action` | `notify` \| `park` \| `hold` | no |
@@ -9336,7 +9336,7 @@ Version 1 (`docs/schemas/usage_alert.rules_changed.v1.json`). An admin replaced 
 
 ## `financials.settings_changed`
 
-Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed the financials settings (issue #3022 part 4), from Settings, the API or `hopper usage financials settings set`: the default range, the forecast method, the oversized-job and cache-shift thresholds, the columns, the decimals, (part 6) the idle and heavy seat thresholds or (part 7) the reasoning shift thresholds. Applies from the next read of the financials.
+Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed the financials settings (issue #3022 part 4), from Settings, the API or `hopper usage financials settings set`: the default range, the forecast method, the oversized-job and cache-shift thresholds, the columns, the decimals, (part 6) the idle and heavy seat thresholds or (part 7) the reasoning shift thresholds or (part 9) the currency of the view and its rate. Applies from the next read of the financials.
 
 | field | type | required |
 |---|---|---|
@@ -9380,6 +9380,10 @@ Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed
       "riseFactor": 2,
       "minShare": 0.1,
       "minTokens": 100000
+    },
+    "currency": {
+      "code": "USD",
+      "perUsd": 1
     }
   },
   "to": {
@@ -9416,6 +9420,10 @@ Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed
       "riseFactor": 2,
       "minShare": 0.1,
       "minTokens": 100000
+    },
+    "currency": {
+      "code": "USD",
+      "perUsd": 1
     }
   },
   "by": "Pat"
@@ -9445,7 +9453,8 @@ Version 1 (`docs/schemas/usage_pull.settings_changed.v1.json`). An admin changed
     "metrics": {
       "loopback": true,
       "lan": false,
-      "range": "day"
+      "range": "day",
+      "tokenOnLoopback": false
     }
   },
   "to": {
@@ -9459,9 +9468,40 @@ Version 1 (`docs/schemas/usage_pull.settings_changed.v1.json`). An admin changed
     "metrics": {
       "loopback": true,
       "lan": true,
-      "range": "day"
+      "range": "day",
+      "tokenOnLoopback": false
     }
   },
+  "by": "Pat"
+}
+```
+
+## `usage_pull.metrics_token_minted`
+
+Version 1 (`docs/schemas/usage_pull.metrics_token_minted.v1.json`). An admin minted the metrics token (issue #3076 part 4), from Settings → Usage pull or the API: a read-only token a scraper sends to read the usage metrics, across the LAN too, with no session. `replaced`: it replaced the token before, which no longer reads. Never the token or its hash.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `replaced` | boolean | yes |
+
+```json
+{
+  "by": "Pat",
+  "replaced": false
+}
+```
+
+## `usage_pull.metrics_token_revoked`
+
+Version 1 (`docs/schemas/usage_pull.metrics_token_revoked.v1.json`). An admin revoked the metrics token (issue #3076 part 4): a scrape with it is refused from the next request.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+
+```json
+{
   "by": "Pat"
 }
 ```

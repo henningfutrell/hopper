@@ -2,10 +2,13 @@
 // their page size and cap, the most buckets, the follow interval, and the usage metrics on loopback and across the LAN. Read
 // at GET /api/usage-pull-settings; an admin changes any of them (POST /ui/api/usage-pull-settings,
 // `usage_pull.settings_changed`). Read at each read of the usage stats, pull and metrics, so a change applies without a restart.
+// The metrics token (part 4): an admin mints one (the answer is the one place its value shows) or revokes it; a read shows only
+// when it was minted and by whom.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { USAGE_PULL_BOUNDS, USAGE_PULL_FORMATS, usagePullSettingsOf, usagePullSettingsPatch, type UsagePullSettings } from '../../domain/usage-pull-settings.ts';
 import { USAGE_GRAINS, USAGE_RANGES } from '../../domain/usage-stats.ts';
+import { metricsTokenView, mintMetricsToken, type UsageMetricsTokenView } from '../../domain/usage-metrics-token.ts';
 import { HttpError, parseWith } from '../errors.ts';
 import type { Operation } from '../openapi-operation.ts';
 import { signedInOf, type TenantParts } from '../tenants.ts';
@@ -20,17 +23,20 @@ const int = ([lo, hi]: readonly [number, number]) => z.number().int().min(lo).ma
 export const usagePullSettingsBody = z.strictObject({
   defaultRange: z.enum(USAGE_RANGES).optional(), defaultGrain: z.enum(USAGE_GRAINS).optional(), defaultFormat: z.enum(USAGE_PULL_FORMATS).optional(),
   pageSize: int(B.pageSize).optional(), pageMax: int(B.pageMax).optional(), maxBuckets: int(B.maxBuckets).optional(), followSeconds: int(B.followSeconds).optional(),
-  metrics: z.strictObject({ loopback: z.boolean().optional(), lan: z.boolean().optional(), range: z.enum(USAGE_RANGES).optional() }).optional(),
+  metrics: z.strictObject({ loopback: z.boolean().optional(), lan: z.boolean().optional(), range: z.enum(USAGE_RANGES).optional(), tokenOnLoopback: z.boolean().optional() }).optional(),
 }).refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'name one of defaultRange, defaultGrain, defaultFormat, pageSize, pageMax, maxBuckets, followSeconds, metrics' });
 
 export const USAGE_PULL_SETTINGS_OPERATIONS: Operation[] = [
-  { method: 'get', path: '/api/usage-pull-settings', tag: 'Machines and usage', summary: 'The usage pull settings', description: 'Issue #3076 part 2: the knobs of the usage stats (`GET /api/usage/stats`), the usage pull (`GET /api/usage/pull`) and the usage metrics (`GET /api/usage/metrics`). `defaultRange`: the range a stats query that names none reads (`hour`, `day`, `week`, `month`; default `week`). `defaultGrain`: the grain a stats query that names none reads (`minute` … `month`; default `day`). `defaultFormat`: the format a read that names none answers (`json`, `ndjson`, `csv`; default `json`). `pageSize`: the page a read that names no `limit` gets (default 1000; never more than `pageMax`). `pageMax`: the most a read may ask for (default 10 000, at most 100 000). `maxBuckets`: a stats query of more buckets is refused (default 50 000). `followSeconds`: how often `hopper usage pull --follow` pulls again when it names no `--interval` (1 to 3600, default 15); the pull answers it. `metrics`: the usage metrics on loopback (`loopback`, default on) and across the LAN or the public URL, still with a session or an API token (`lan`, default off), and the range they sum (`range`, default `day`).', returns: '`UsagePullSettings`' },
+  { method: 'get', path: '/api/usage-pull-settings', tag: 'Machines and usage', summary: 'The usage pull settings', description: 'Issue #3076 part 2: the knobs of the usage stats (`GET /api/usage/stats`), the usage pull (`GET /api/usage/pull`) and the usage metrics (`GET /api/usage/metrics`). `defaultRange`: the range a stats query that names none reads (`hour`, `day`, `week`, `month`; default `week`). `defaultGrain`: the grain a stats query that names none reads (`minute` … `month`; default `day`). `defaultFormat`: the format a read that names none answers (`json`, `ndjson`, `csv`; default `json`). `pageSize`: the page a read that names no `limit` gets (default 1000; never more than `pageMax`). `pageMax`: the most a read may ask for (default 10 000, at most 100 000). `maxBuckets`: a stats query of more buckets is refused (default 50 000). `followSeconds`: how often `hopper usage pull --follow` pulls again when it names no `--interval` (1 to 3600, default 15); the pull answers it. `metrics`: the usage metrics on loopback (`loopback`, default on) and across the LAN or the public URL, still with a session, an API token or the metrics token (`lan`, default off), the range they sum (`range`, default `day`), and `tokenOnLoopback` (part 4, default off): on loopback too, only with a session, an API token or the metrics token.', returns: '`UsagePullSettings`' },
   { method: 'post', path: '/ui/api/usage-pull-settings', tag: 'Machines and usage', summary: 'Change the usage pull settings', description: 'Any of the settings; in `metrics`, any of its; one left out keeps its value (`usage_pull.settings_changed`). Applies from the next read, without a restart. 400: a bad value, a page size above the cap, or nothing named.', role: 'admin', body: usagePullSettingsBody, returns: '`UsagePullSettings`', errors: [400] },
+  { method: 'get', path: '/api/usage-pull-settings/metrics-token', tag: 'Machines and usage', summary: 'The metrics token: whether one is set', description: 'Issue #3076 part 4. `token`: when the metrics token was minted (`mintedAt`) and by whom (`by`), or null when none is set. Never the token or its hash.', returns: '`UsageMetricsTokenView`' },
+  { method: 'post', path: '/ui/api/usage-pull-settings/metrics-token', tag: 'Machines and usage', summary: 'Mint the metrics token', description: 'Issue #3076 part 4. Mints the user\'s metrics token, `hopper_mt_…`, and replaces the one before (`usage_pull.metrics_token_minted`, `replaced`). A scraper sends it as `Authorization: Bearer hopper_mt_…` to read `GET /api/usage/metrics`, on loopback and, while `metrics.lan` is on, across the LAN or the public URL; it reads nothing else and does not expire. Only its hash is kept: this answer is the one place its value shows.', role: 'admin', returns: '`{ token, mintedAt, by }`' },
+  { method: 'post', path: '/ui/api/usage-pull-settings/metrics-token/revoke', tag: 'Machines and usage', summary: 'Revoke the metrics token', description: 'Issue #3076 part 4. Removes the metrics token (`usage_pull.metrics_token_revoked`): a scrape with it is refused from the next request. 404: no metrics token is set.', role: 'admin', returns: '`{ token: null }`', errors: [404] },
 ];
 
 export const usagePullSettingsView = (t: Pick<TenantParts, 'store'>): UsagePullSettings => usagePullSettingsOf(t.store.settings.getUsagePull());
 
-export function registerUsagePullSettingsRoutes(app: FastifyInstance, o: { admin: Guard; tenant: (req: FastifyRequest) => TenantParts }): void {
+export function registerUsagePullSettingsRoutes(app: FastifyInstance, o: { admin: Guard; tenant: (req: FastifyRequest) => TenantParts; clock: { now(): Date } }): void {
   app.get('/api/usage-pull-settings', async (req) => usagePullSettingsView(o.tenant(req)));
   app.post('/ui/api/usage-pull-settings', o.admin, async (req) => {
     const s = signedInOf(req);
@@ -46,5 +52,29 @@ export function registerUsagePullSettingsRoutes(app: FastifyInstance, o: { admin
       t.store.events.append({ type: 'usage_pull.settings_changed', data: { from, to, by: personOf(s) } });
     });
     return usagePullSettingsView(t);
+  });
+  app.get('/api/usage-pull-settings/metrics-token', async (req): Promise<UsageMetricsTokenView> => metricsTokenView(o.tenant(req).store.settings.getUsageMetricsToken()));
+  app.post('/ui/api/usage-pull-settings/metrics-token', o.admin, async (req) => {
+    const s = signedInOf(req);
+    if (!s) throw new HttpError(401, 'sign in to mint the metrics token');
+    const t = o.tenant(req), by = personOf(s);
+    const { token, record } = mintMetricsToken(o.clock.now().toISOString(), by);
+    t.store.tx(() => {
+      const replaced = t.store.settings.getUsageMetricsToken() !== undefined;
+      t.store.settings.setUsageMetricsToken(record);
+      t.store.events.append({ type: 'usage_pull.metrics_token_minted', data: { by, replaced } });
+    });
+    return { token, mintedAt: record.mintedAt, by };
+  });
+  app.post('/ui/api/usage-pull-settings/metrics-token/revoke', o.admin, async (req) => {
+    const s = signedInOf(req);
+    if (!s) throw new HttpError(401, 'sign in to revoke the metrics token');
+    const t = o.tenant(req);
+    t.store.tx(() => {
+      if (t.store.settings.getUsageMetricsToken() === undefined) throw new HttpError(404, 'no metrics token is set');
+      t.store.settings.setUsageMetricsToken(undefined);
+      t.store.events.append({ type: 'usage_pull.metrics_token_revoked', data: { by: personOf(s) } });
+    });
+    return { token: null };
   });
 }

@@ -1,0 +1,1 @@
+- A monitoring tool on another computer can now read your usage numbers with a token that never expires and reads nothing else. You make it, replace it or remove it in Settings.

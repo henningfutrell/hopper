@@ -1,6 +1,7 @@
 // The financials settings in Settings (issue #3022 part 4, design.md "Financials"), an admin's: what is set, in one
 // sentence; the draft the form edits (numbers as text, shares in percent); and the change a save sends — only what differs,
-// or why the draft is refused. Part 6: the idle and heavy seat thresholds; part 7, the reasoning shift thresholds. Pure.
+// or why the draft is refused. Part 6: the idle and heavy seat thresholds; part 7, the reasoning shift thresholds; part 9,
+// the currency and its rate per US dollar. Pure.
 import type { FinancialColumn, FinancialsSettings, FinancialsSettingsPatch } from './wire.ts';
 
 type Size = FinancialsSettings['oversized']['sizes'][number];
@@ -12,7 +13,9 @@ export const COLUMN_CHOICES = ['jobs', 'tokens', 'costUsd', 'billedUsd', 'share'
 
 export function financialsSettingsSummary(s: FinancialsSettings): string {
   const how = s.forecast === 'run_rate' ? 'the run rate' : `the average of the last ${s.trailingDays} days`;
-  return `Financials opens on ${RANGE_WORDS[s.defaultRange]} and forecasts by ${how}. Money shows ${s.decimals} decimals.`;
+  const c = s.currency;
+  const shows = (c.code === 'USD' && c.perUsd === 1) ? `${s.decimals} decimals` : `in ${c.code} at ${c.perUsd} per US dollar, with ${s.decimals} decimals`;
+  return `Financials opens on ${RANGE_WORDS[s.defaultRange]} and forecasts by ${how}. Money shows ${shows}.`;
 }
 
 export interface FinancialsSettingsDraft {
@@ -22,6 +25,8 @@ export interface FinancialsSettingsDraft {
   idleSeatPercent: string; heavySeatPercent: string;
   /** Part 7: the reasoning shift thresholds, the least share in percent. */
   reasoningRiseFactor: string; reasoningMinPercent: string; reasoningMinTokens: string;
+  /** Part 9: the currency's code and how many of it one US dollar is. */
+  currencyCode: string; currencyRate: string;
 }
 
 const percentOf = (share: number): string => String(Math.round(share * 10_000) / 100);
@@ -32,6 +37,7 @@ export const financialsSettingsDraft = (s: FinancialsSettings): FinancialsSettin
   cacheDropPercent: percentOf(s.cacheShift.dropShare), cacheMinPercent: percentOf(s.cacheShift.minRatio), cacheMinTokens: String(s.cacheShift.minTokens),
   idleSeatPercent: percentOf(s.seats.idleValue), heavySeatPercent: percentOf(s.seats.heavyValue),
   reasoningRiseFactor: String(s.reasoningShift.riseFactor), reasoningMinPercent: percentOf(s.reasoningShift.minShare), reasoningMinTokens: String(s.reasoningShift.minTokens),
+  currencyCode: s.currency.code, currencyRate: String(s.currency.perUsd),
 });
 
 class Refused extends Error {}
@@ -55,7 +61,18 @@ const factor = (text: string, what: string): number => {
   if (text.trim() === '' || !Number.isFinite(n) || n < 1 || n > 100) throw new Refused(`${what}: a factor from 1 to 100`);
   return n;
 };
-const inOrder = <T extends string>(all: readonly T[], picked: readonly T[]): T[] => all.filter((x) => picked.includes(x));
+/** A currency code in capitals; the daemon also checks that it is a known ISO 4217 code. */
+const code = (text: string): string => {
+  const c = text.trim().toUpperCase();
+  if (!/^[A-Z]{3}$/.test(c)) throw new Refused('Currency: a three-letter code, such as EUR');
+  return c;
+};
+const rate = (text: string): number => {
+  const n = Number(text.trim());
+  if (text.trim() === '' || !Number.isFinite(n) || n <= 0 || n > 1e6) throw new Refused('Currency rate: a number above 0, at most 1000000');
+  return n;
+};
+const inOrder =<T extends string>(all: readonly T[], picked: readonly T[]): T[] => all.filter((x) => picked.includes(x));
 const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** The change a save sends: only what differs from the saved settings; undefined when nothing does. */
@@ -71,6 +88,7 @@ export function financialsSettingsPatch(s: FinancialsSettings, d: FinancialsSett
       idleValue: seatShare(d.idleSeatPercent, 'Idle seat'), heavyValue: seatShare(d.heavySeatPercent, 'Heavy seat'),
       riseFactor: factor(d.reasoningRiseFactor, 'Reasoning shift'), minShare: share(d.reasoningMinPercent, 'Reasoning shift, least share'),
       reasoningMinTokens: whole(d.reasoningMinTokens, 0, 1e12, 'Reasoning shift, least tokens'),
+      code: code(d.currencyCode), perUsd: rate(d.currencyRate),
     };
     if (to.idleValue > to.heavyValue) throw new Refused('Idle seat: at most the heavy seat percent');
     const p: FinancialsSettingsPatch = {};
@@ -97,6 +115,10 @@ export function financialsSettingsPatch(s: FinancialsSettings, d: FinancialsSett
     if (to.minShare !== s.reasoningShift.minShare) reasoningShift.minShare = to.minShare;
     if (to.reasoningMinTokens !== s.reasoningShift.minTokens) reasoningShift.minTokens = to.reasoningMinTokens;
     if (Object.keys(reasoningShift).length > 0) p.reasoningShift = reasoningShift;
+    const currency: NonNullable<FinancialsSettingsPatch['currency']> = {}, was = s.currency;
+    if (to.code !== was.code) currency.code = to.code;
+    if (to.perUsd !== was.perUsd) currency.perUsd = to.perUsd;
+    if (Object.keys(currency).length > 0) p.currency = currency;
     return { ok: true, patch: Object.keys(p).length > 0 ? p : undefined };
   } catch (e) {
     if (e instanceof Refused) return { ok: false, error: e.message };

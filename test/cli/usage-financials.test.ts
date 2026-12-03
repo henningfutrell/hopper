@@ -42,6 +42,8 @@ describe('hopper usage financials settings (issue #3022 part 4)', () => {
     // Part 7: the reasoning shift thresholds.
     expect(await usageCall(['financials', 'settings', 'set', '--reasoning-rise-factor', '3', '--reasoning-min-share', '0.2', '--reasoning-min-tokens', '5000']).body!(async () => ({})))
       .toEqual({ reasoningShift: { riseFactor: 3, minShare: 0.2, minTokens: 5000 } });
+    // Part 9: the currency.
+    expect(await usageCall(['financials', 'settings', 'set', '--currency', 'EUR', '--currency-rate', '0.92']).body!(async () => ({}))).toEqual({ currency: { code: 'EUR', perUsd: 0.92 } });
   });
 
   it('refuses a set with nothing to set, or a number that is not one', () => {
