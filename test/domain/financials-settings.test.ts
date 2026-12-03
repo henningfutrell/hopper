@@ -22,7 +22,7 @@ describe('the financials settings (issue #3022 part 4)', () => {
       defaultRange: 'month', forecast: 'run_rate', trailingDays: 7, oversized: { sizes: ['small'], maxTokens: 0 },
       cacheShift: { dropShare: 0.5, minRatio: 0.2, minTokens: 1_000_000 },
       columns: ['jobs', 'tokens', 'costUsd', 'billedUsd', 'share', 'change', 'forecast', 'cacheReadRatio'], decimals: 2,
-      seats: { idleValue: 0.5, heavyValue: 2 },
+      seats: { idleValue: 0.5, heavyValue: 2 }, reasoningShift: { riseFactor: 2, minShare: 0.1, minTokens: 100_000 },
     });
     expect(financialsSettingsOf(undefined)).toEqual(DEFAULT_FINANCIALS_SETTINGS);
     expect(financialsSettingsOf({ defaultRange: 'week', forecast: 'trailing_average', trailingDays: 14, decimals: 0 }))
@@ -37,6 +37,12 @@ describe('the financials settings (issue #3022 part 4)', () => {
     expect(financialsSettingsOf({ seats: { idleValue: -1 } }).seats).toEqual({ idleValue: 0.5, heavyValue: 2 });
     expect(financialsSettingsOf({ seats: { idleValue: 5, heavyValue: 3 } }).seats).toEqual({ idleValue: 0.5, heavyValue: 2 });
     expect(financialsSettingsPatch(DEFAULT_FINANCIALS_SETTINGS, { seats: { heavyValue: 4 } }).seats).toEqual({ idleValue: 0.5, heavyValue: 4 });
+  });
+
+  it('reads the reasoning shift thresholds (part 7): a value out of bounds as its default', () => {
+    expect(financialsSettingsOf({ reasoningShift: { riseFactor: 3, minShare: 0.2, minTokens: 5000 } }).reasoningShift).toEqual({ riseFactor: 3, minShare: 0.2, minTokens: 5000 });
+    expect(financialsSettingsOf({ reasoningShift: { riseFactor: 0.5, minShare: 2, minTokens: -1 } }).reasoningShift).toEqual({ riseFactor: 2, minShare: 0.1, minTokens: 100_000 });
+    expect(financialsSettingsPatch(DEFAULT_FINANCIALS_SETTINGS, { reasoningShift: { minShare: 0.3 } }).reasoningShift).toEqual({ riseFactor: 2, minShare: 0.3, minTokens: 100_000 });
   });
 
   it('applies a patch: a field left out keeps its value, also in a nested object', () => {

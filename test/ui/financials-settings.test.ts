@@ -32,6 +32,11 @@ describe('the financials settings in Settings (issue #3022 part 4)', () => {
     expect(financialsSettingsPatch(S, { ...d, idleSeatPercent: '25' })).toEqual({ ok: true, patch: { seats: { idleValue: 0.25 } } });
     expect(financialsSettingsPatch(S, { ...d, idleSeatPercent: '300' })).toEqual({ ok: false, error: 'Idle seat: at most the heavy seat percent' });
     expect(financialsSettingsPatch(S, { ...d, heavySeatPercent: '-1' })).toEqual({ ok: false, error: 'Heavy seat: a percent of the seat fee from 0 to 10000' });
+    // Part 7: the reasoning shift thresholds.
+    expect(d).toMatchObject({ reasoningRiseFactor: '2', reasoningMinPercent: '10', reasoningMinTokens: '100000' });
+    expect(financialsSettingsPatch(S, { ...d, reasoningRiseFactor: '3', reasoningMinPercent: '5' })).toEqual({ ok: true, patch: { reasoningShift: { riseFactor: 3, minShare: 0.05 } } });
+    expect(financialsSettingsPatch(S, { ...d, reasoningRiseFactor: '0.5' })).toEqual({ ok: false, error: 'Reasoning shift: a factor from 1 to 100' });
+    expect(financialsSettingsPatch(S, { ...d, reasoningMinTokens: 'many' })).toEqual({ ok: false, error: 'Reasoning shift, least tokens: a whole number from 0' });
   });
 
   it('rounds money to the decimals, words the trailing-average forecast, and keeps the columns in their order', () => {

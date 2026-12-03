@@ -39,6 +39,9 @@ describe('hopper usage financials settings (issue #3022 part 4)', () => {
     expect(await usageCall(['financials', 'settings', 'set', '--decimals', '3']).body!(async () => ({}))).toEqual({ decimals: 3 });
     // Part 6: the seat thresholds.
     expect(await usageCall(['financials', 'settings', 'set', '--idle-seat-value', '0.25', '--heavy-seat-value', '3']).body!(async () => ({}))).toEqual({ seats: { idleValue: 0.25, heavyValue: 3 } });
+    // Part 7: the reasoning shift thresholds.
+    expect(await usageCall(['financials', 'settings', 'set', '--reasoning-rise-factor', '3', '--reasoning-min-share', '0.2', '--reasoning-min-tokens', '5000']).body!(async () => ({})))
+      .toEqual({ reasoningShift: { riseFactor: 3, minShare: 0.2, minTokens: 5000 } });
   });
 
   it('refuses a set with nothing to set, or a number that is not one', () => {
