@@ -9,6 +9,10 @@
 //   HOPPER_CLIENT_NAME     the name it joins under (default its host name)
 //   HOPPER_CLIENT_DRAIN    set (a lane pod, issue #1284): told to stop, it first leaves the hopper (leave.ts) — no new job is
 //                          placed on it — and stops once no job is left on it, or the hopper retired it
+//   HOPPER_CLIENT_ACTING_PERSON     off (default), log or required: what it does with a /herdr or /turn call whose acting
+//                          person token is missing, not valid or not allowed (acting-person.ts, issue #3149); required refuses it
+//   HOPPER_CLIENT_ACTING_PERSON_ALLOW  comma-separated allow rules: email:<address>, email:*@<domain>, sub:<user id> (the user);
+//                                      actor:<person>, actor:*@<domain> (the person who attached a terminal)
 //   HOPPER_CLIENT_MAX_ISOLATION_MS  cut off from the hopper this long, it stops the jobs the hopper last named there
 //                          (issue #752, isolation.ts; default 30 min, 0: never)
 //   on Windows, the client starts its herdr session's server itself, its panes in Git Bash (herdr-session.ts, issue #2802)
@@ -31,6 +35,12 @@ import { nodeWarning } from './node-floor.ts';
 import { startClient, type Client, type ClientOptions } from './server.ts';
 import { askHopper, HELPER_FILE, startVault } from './vault.ts';
 import { createWindowsLinkCheck } from './windows-link.ts';
+import { createActingPersonGate, modeOf, parseAllowRules, readHopperKeys, type ActingPersonMode, type AllowRule } from './acting-person.ts';
+
+/** The machine's acting person settings (issue #3149): HOPPER_CLIENT_ACTING_PERSON and HOPPER_CLIENT_ACTING_PERSON_ALLOW. */
+export interface ActingPersonSettings { mode: ActingPersonMode; allow: AllowRule[] }
+export const actingPersonSettings = (env: NodeJS.ProcessEnv): ActingPersonSettings =>
+  ({ mode: modeOf(env.HOPPER_CLIENT_ACTING_PERSON), allow: parseAllowRules(env.HOPPER_CLIENT_ACTING_PERSON_ALLOW) });
 
 /** A machine's name as the hopper takes it: letters, digits, `_` and `-`. */
 export const machineName = (name: string): string => name.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^[-_]+|-+$/g, '') || 'machine';
@@ -41,17 +51,21 @@ export const machineName = (name: string): string => name.replace(/[^A-Za-z0-9_-
  * (door.ts, issue #695), the loopback URL its jobs reach the hopper at; in WSL, its test of the Windows link (windows-link.ts,
  * issue #712).
  */
-export function startLinkedClient(o: { dir: string } & Pick<ClientOptions, 'herdrBin' | 'claudeBin' | 'session' | 'ownHerdr' | 'installDir' | 'backoffMs' | 'log' | 'onLoaded' | 'runtimeSockets' | 'maxIsolationMs'>): Client & { leave(): Promise<LeaveAnswer> } {
+export function startLinkedClient(o: { dir: string; actingPerson?: ActingPersonSettings } & Pick<ClientOptions, 'herdrBin' | 'claudeBin' | 'session' | 'ownHerdr' | 'installDir' | 'backoffMs' | 'log' | 'onLoaded' | 'runtimeSockets' | 'maxIsolationMs'>): Client & { leave(): Promise<LeaveAnswer> } {
   const link = readLink(o.dir);
   const token = linkToken(readFileSync(linkKeyFile(o.dir), 'utf8'), link.hopperKey);
-  const { dir, ...rest } = o;
+  const { dir, actingPerson: who, ...rest } = o;
+  // The acting person (issue #3149): the machine's own setting, never the hopper's.
+  const gate = who && who.mode !== 'off'
+    ? { actingPerson: createActingPersonGate({ mode: who.mode, allow: who.allow, machineKey: link.key, readKeys: readHopperKeys(link.url), log: o.log ?? (() => undefined) }) } : {};
+  if (who && who.mode !== 'off') o.log?.(`hopper-client: acting person ${who.mode}${who.allow.length ? `, ${who.allow.length} allow rule(s)` : ', every person the hopper signs for'}`);
   const vault = startVault({ dir, installDir: o.installDir, ask: askHopper({ url: link.url, user: link.user, key: link.key, token: () => token }), ...(o.log ? { log: o.log } : {}) });
   vault.catch((e: unknown) => o.log?.(`hopper-client: the vault's socket could not be served: ${(e as Error).message}`));
   let open: Door | undefined;
   const door = startDoor({ url: link.url, ...(o.log ? { log: o.log } : {}) }).then((d) => { open = d; return d; });
   door.catch((e: unknown) => o.log?.(`hopper-client: the client door could not be opened: ${(e as Error).message}`));
   const client = startClient({
-    ...rest, vaultHelper: join(dir, HELPER_FILE), door: () => open?.url, token: () => token, isolationFile: join(dir, ISOLATION_FILE),
+    ...rest, ...gate, vaultHelper: join(dir, HELPER_FILE), door: () => open?.url, token: () => token, isolationFile: join(dir, ISOLATION_FILE),
     dial: dialIn({ url: link.url, user: link.user, key: link.key, token: () => token }),
     windowsLink: createWindowsLinkCheck({ url: link.url }),
   });
@@ -107,7 +121,7 @@ async function run(argv: string[]): Promise<void> {
   const herdr = ownHerdrOf({ platform: process.platform, env: process.env, dir, herdrBin: 'herdr', session });
   if (herdr.said) say(herdr.said);
   const client = startLinkedClient({
-    dir, herdrBin: 'herdr', session, ...(herdr.own ? { ownHerdr: herdr.own } : {}),
+    dir, herdrBin: 'herdr', session, ...(herdr.own ? { ownHerdr: herdr.own } : {}), actingPerson: actingPersonSettings(process.env),
     installDir: dirname(fileURLToPath(import.meta.url)), log: say, maxIsolationMs: maxIsolationOf(process.env.HOPPER_CLIENT_MAX_ISOLATION_MS),
     onLoaded: () => { void client.stop().then(() => process.exit(75)); },
   });

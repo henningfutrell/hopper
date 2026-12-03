@@ -104,6 +104,8 @@ export interface ClientOptions {
   isolationFile?: string;
   /** The Windows link (windows-link.ts, issue #712): said in `/release` with the resources, once tested. */
   windowsLink?: () => WindowsLink | undefined;
+  /** The machine's gate for a call's acting person (acting-person.ts, issue #3149): a string refuses the call (403). Absent: off. */
+  actingPerson?: (path: string, body: string) => Promise<string | undefined>;
 }
 
 export interface Client { stop(): Promise<void> }
@@ -197,6 +199,8 @@ async function serve(o: ClientOptions, nonces: ReturnType<typeof createNonceCach
   }
   nonce = v.nonce;
   watch.heard();
+  const refused = await o.actingPerson?.(path, body);
+  if (refused) return answer(403, { error: refused });
   if (path === '/release') return answer(200, { release: releases.running, loads: 'manifest', home: homedir(), ...diskOfHome(), infraCredentials: infraCredentialsAt(homedir()), resources: withWindowsLink(resources(), o.windowsLink?.()), ...(o.vaultHelper ? { vault: o.vaultHelper } : {}), ...(o.door?.() ? { door: o.door() } : {}), ...watch.probed(body) });
   if (path === '/load') return load(o, releases, stream, body, answer);
   if (path === '/reap' || path === '/survey' || path === '/credential' || path === '/work-tree' || path === '/reach' || path === '/checkpoint' || path === '/leftovers' || path === '/leftover-remove' || path === '/prune' || path === '/trim' || path === '/caches') return fixed(path, body, answer);

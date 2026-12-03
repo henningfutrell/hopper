@@ -108,7 +108,11 @@ Acknowledge before working here: you have read this file, `docs/design.md`, and
   is joined by the hopper to that host only when its user's **job egress allowlist** holds it for the job's repository — never a listed name that
   resolves to a loopback or link-local address —; a refusal is recorded once on the job (`job.egress_denied`); it changes no job, question, webhook or setting. A machine's address check (issue #698,
   `docs/design.md` "GitHub through the hopper"): `GET /job/address` answers 204 to anyone the Host guard lets in, so an ssh
-  target's probe learns which of the hopper's addresses its jobs reach; it changes and records nothing. A GitHub delivery (issue #1079,
+  target's probe learns which of the hopper's addresses its jobs reach; it changes and records nothing. The acting person keys
+  (issue #3149, `docs/design.md` "The acting person on a machine"): `GET /.well-known/jwks.json` answers anyone the Host guard
+  lets in the public halves of the **acting person key**, which signs the **acting person token** in each `/herdr` and `/turn`
+  call to a client target; it changes and records nothing. Whether a machine refuses a call without a valid token is the
+  machine's own setting, never the hopper's. A GitHub delivery (issue #1079,
   `docs/design.md` "GitHub deliveries"): `POST /github/webhook`, signed with the GitHub webhook secret (HMAC-SHA256, a system
   secret the hopper's admin makes through the UI session), only GitHub's `issues` events, makes the repository it names due
   at the sources whose job repository it is, so they list it again at a sync soon after; it changes no job, question,
