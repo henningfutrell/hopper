@@ -22283,8 +22283,8 @@ what each harness already writes, never from a gateway that calls models for it.
   of subtype `completed` that name its model call. The calls sum to the result's `usage` and to the token ledger's row, each
   call a turn of its model. A turn that printed no result (it was stopped) keeps its calls, its session from their lines. A
   CLI before 2026.11.05 ignores the variable and prints no such line: its result's `usage` is one event, as in part 6. No
-  line names the model by its slug — the `system` init line has a display name, such as "Claude 4.5 Sonnet", which would
-  never match the slug the job asked for —, so the model stays the one the job asked for, else `cursor-agent:default`.
+  line names the model by its slug: the `system` init line has a display name, such as "Claude 4.5 Sonnet". Part 10 reads
+  it as the served model (below); with no init line, the model stays the one the job asked for, else `cursor-agent:default`.
   The shape is the CLI's own code (2026.11.05, 2026.11.22); the variable is undocumented, so a release that drops it falls
   back to the result, never to no record. The stream also echoes the turn's text and its tool calls on stdout, as codex's
   and opencode's events do: the hopper reads only the counts and ids above from it.
@@ -22388,10 +22388,30 @@ what each harness already writes, never from a gateway that calls models for it.
   export on is the content-check switch of the alerts: its checks run in memory on the receiver and keep no text. Until that
   part lands, every adapter turns the export off (`OTEL_LOG_USER_PROMPTS=0`, `otel.log_user_prompt=false`,
   `otel.log_agent_responses=false`), and the receiver reads no text field.
-- **Left for the next parts.** opencode's served model (its `--format json` events name no model, checked with opencode
-  2.4.2 against the fake model server; its session export is a second process per turn); cursor-agent's served model (its
-  stream names only a display name); a `user` filter across users for an instance admin (it needs a decision first:
-  "What an admin sees" keeps each user's work apart); the optional pass-through proxy, off by default.
+- **cursor-agent's served model** (part 10, `cursorServed` in `src/executors/print-usage.ts`). The stream-json `system` init
+  line names the model that serves the turn, but only by its display name (`awaitCurrentModel()`'s `displayName` in the
+  2026.11.22 bundle; its `modelId` is not printed). The hopper turns the display name into a slug: lower case, each run of
+  other characters than letters, digits and `.` one `-` ("Claude 4.5 Sonnet" is `claude-4.5-sonnet`). When the slug holds each
+  `-` part of the model the job asked for (`sonnet-4.5`, `gpt-5`), the model asked for served, and the event keeps that name.
+  Else the event keeps the slug: the job page and `routing.differs` then show that cursor-agent ran another model, or its own
+  default when the job asked for none. A turn with no init line keeps the model asked for, else `cursor-agent:default`, as
+  before. The display name is no identifier the price book knows, so such a call stays unpriced, as `cursor-agent:default`
+  was.
+- **opencode's served model** (part 10, decided). opencode 2.4.2's `--format json` events name no model, and
+  `--print-logs` names none either. `opencode session export <session>` does: each assistant message has `model.id` and
+  `model.providerID`, and each `step_finish` names its message (checked against the fake model server). But the export is a
+  second run of the opencode CLI after each turn, with the work tree's own opencode config and plugins, so it must run in the
+  job's sandbox as the turn does: a second sandbox setup per turn. Its output also holds the whole session's text. opencode
+  runs the `--model` it is given and has no model fallback of its own, so that model is the served model; a job that asks
+  for none keeps `opencode:default`, which says that the CLI's default ran. The hopper does not run the export.
+- **No `user` filter** (part 10, decided by "What an admin sees"). The issue lists a `user` filter for the reads. A usage
+  event is a user's own work: it names the job, the repository, the session and the account. The owner's decision for
+  issue #221 locks each user's work away from every other user and from admins, and lets only counts cross. So
+  `GET /api/usage/events` reads the user of the session alone, as every other read of a user's work does, and takes no
+  `user` filter: within one user it would filter nothing, and across users it would break that line. Totals across users,
+  when they are wanted, are instance totals ("What an admin sees"), not usage events.
+- **The pass-through proxy** is not part of the first version (the issue says so). It moves to issue #3108, off by
+  default, evaluated per harness, behind the job egress allowlist. The usage event and the adapter seam stay as they are.
 
 ## Value metrics (issue #3021 part 4, 2026-12-03)
 

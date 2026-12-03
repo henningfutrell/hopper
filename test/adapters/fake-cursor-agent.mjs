@@ -42,7 +42,9 @@ else if (mode === 'exit1') {
   const session = resumed >= 0 ? argv[resumed + 1] : 'chat-1';
   const text = replies ? replies[Math.min(calls, replies.length) - 1] : (process.env.FAKE_CURSOR_REPLY ?? '');
   const line = (event) => process.stdout.write(JSON.stringify(event) + '\n');
-  line({ type: 'system', subtype: 'init', apiKeySource: 'login', cwd: process.cwd(), session_id: session, model: 'Auto', permissionMode: 'default' });
+  // The init line names the model by its display name only: the one --model asks for, as a display name, else Auto.
+  const asked = argv.indexOf('--model'), display = asked >= 0 ? argv[asked + 1].replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : 'Auto';
+  line({ type: 'system', subtype: 'init', apiKeySource: 'login', cwd: process.cwd(), session_id: session, model: display, permissionMode: 'default' });
   line({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: argv.at(-1) }] }, session_id: session });
   const modelCalls = process.env.FAKE_CURSOR_CALLS ? JSON.parse(process.env.FAKE_CURSOR_CALLS) : [];
   for (const c of modelCalls) {
