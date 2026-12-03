@@ -141,6 +141,19 @@ export function createUsageEventRepository(c: StoreContext): UsageEventRepositor
         FROM usage_events WHERE ${at} >= ? AND ${at} < ?${jobs}`, ...args);
       return { calls: Number(r?.calls ?? 0), median: Number(r?.median ?? 0) };
     },
+    seenBaseline(models, harnesses, since, until, jobIds) {
+      // The rogue prompt rule's new model or harness baseline (issue #3023 part 18): one statement, a count and the names it used.
+      if (jobIds?.length === 0) return { calls: 0, models: [], harnesses: [] };
+      const at = 'COALESCE(at, read_at)', among = (col: string, names: readonly string[]): string => (names.length ? `${col} IN (${names.map(() => '?').join(', ')})` : 'FALSE');
+      const args: Param[] = [...models, ...harnesses, since, until];
+      const jobs = jobIds ? ` AND job_id IN (${jobIds.map(() => '?').join(', ')})` : '';
+      if (jobIds) args.push(...jobIds);
+      const r = c.db.get(`SELECT COUNT(*) AS calls, COALESCE(string_agg(DISTINCT model, chr(10) ORDER BY model) FILTER (WHERE ${among('model', models)}), '') AS models,
+        COALESCE(string_agg(DISTINCT harness, chr(10) ORDER BY harness) FILTER (WHERE ${among('harness', harnesses)}), '') AS harnesses
+        FROM usage_events WHERE ${at} >= ? AND ${at} < ?${jobs}`, ...args);
+      const names = (v: unknown): string[] => (v ? String(v).split('\n') : []);
+      return { calls: Number(r?.calls ?? 0), models: names(r?.models), harnesses: names(r?.harnesses) };
+    },
     replayCalls(since, until, limit) {
       const at = 'COALESCE(at, read_at)';
       return c.db.all(`SELECT job_id, id, ${at} AS at, input + output + cache_read + cache_write AS tokens, COALESCE(cost_usd, 0) AS cost, retries,
