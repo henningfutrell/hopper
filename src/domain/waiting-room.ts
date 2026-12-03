@@ -114,6 +114,23 @@ const labelIn = (job: Pick<Job, 'source'>, names: readonly string[]): string | u
   return job.source?.labels?.find((l) => wanted.has(l.toLowerCase()));
 };
 
+/** The wait tag `job` carries, as it carries it, or undefined. */
+export const waitTagOf = (job: Pick<Job, 'source'>, s: WaitingRoomSettings): string | undefined => labelIn(job, effectiveRoom(s, job).waitLabels);
+
+/**
+ * The label change on `job`'s issue that keeps a person's hold or release in step on it (part 3, sent through the GitHub
+ * outbox): a hold adds the first wait label name, unless the job carries a wait tag; a release removes each wait tag the
+ * job carries, and the label a hold of it added, which a sync may not have read yet.
+ */
+export function roomLabelChange(job: Pick<Job, 'source' | 'roomHeld'>, s: WaitingRoomSettings, act: 'hold' | 'release'): { add: string[]; remove: string[] } {
+  const names = effectiveRoom(s, job).waitLabels;
+  if (act === 'hold') return { add: waitTagOf(job, s) || !names[0] ? [] : [names[0]], remove: [] };
+  const wanted = new Set(names.map((n) => n.toLowerCase()));
+  const carried = (job.source?.labels ?? []).filter((l) => wanted.has(l.toLowerCase()));
+  const added = job.roomHeld && names[0] && !carried.some((l) => l.toLowerCase() === names[0]!.toLowerCase()) ? [names[0]] : [];
+  return { add: [], remove: [...carried, ...added] };
+}
+
 /** Why `job` waits in the room, or undefined: it may go on. `cycles`: the waiting jobs whose dependencies make a cycle. */
 export function roomHoldOf(job: RoomJob, s: WaitingRoomSettings, cycles: ReadonlySet<string> = new Set()): RoomHold | undefined {
   if (job.roomHeld) return { kind: 'held', reason: 'waiting room: held by a person' };

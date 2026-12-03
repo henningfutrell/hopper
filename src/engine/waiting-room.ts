@@ -5,7 +5,7 @@
 // issues the room's jobs depend on, through the same reads as a wait check (`waitReads.endedWatched`), never a lane or an
 // agent session: an issue closed, or a pull request merged or closed, ends that hold.
 import type { Job, JobId, QueueGateMode } from '../domain/types.ts';
-import { DEFAULT_WAITING_ROOM, dependencyCycles, dependencyName, roomHoldOf, type RoomDependency, type RoomEntry, type RoomHold, type WaitingRoomSettings, type WaitingRoomView } from '../domain/waiting-room.ts';
+import { DEFAULT_WAITING_ROOM, dependencyCycles, dependencyName, roomHoldOf, roomLabelChange, waitTagOf, type RoomDependency, type RoomEntry, type RoomHold, type WaitingRoomSettings, type WaitingRoomView } from '../domain/waiting-room.ts';
 import { NOT_FOUND, type WatchedRef } from '../domain/watched-items.ts';
 import type { EngineContext } from './context.ts';
 import { EngineError } from './errors.ts';
@@ -56,6 +56,24 @@ export interface WaitingRoomCommands {
   orderRoom(jobIds: readonly string[], by: string): Job[];
 }
 
+const GITHUB_KINDS: ReadonlySet<string> = new Set(['github', 'github-account', 'github-app']);
+
+/**
+ * In the caller's transaction, the GitHub outbox rows (act `room`) that put the wait label on `job`'s issue at a person's
+ * hold, or take it off at a release (part 3): the hopper's database first, GitHub after. None for a job with no GitHub issue.
+ */
+function keepLabelInStep(c: EngineContext, job: Job, act: 'hold' | 'release'): void {
+  const src = job.source;
+  if (!src?.repo || !GITHUB_KINDS.has(src.kind)) return;
+  const { add, remove } = roomLabelChange(job, waitingRoomOf(c), act);
+  const base = { source: src.source, repo: src.repo, key: src.key, act: 'room' as const, tag: `${act}:${job.id}` };
+  const rows = [
+    ...(remove.length ? [{ ...base, change: { op: 'remove_labels' as const, labels: remove } }] : []),
+    ...(add.length ? [{ ...base, change: { op: 'add_labels' as const, labels: add } }] : []),
+  ];
+  if (rows.length) c.store.githubOutbox.add(rows, c.clock.now().toISOString());
+}
+
 const named = (c: EngineContext, ids: readonly string[], ok: (j: Job) => string | undefined): Job[] => ids.map((id) => {
   const job = c.store.jobs.get(id);
   if (!job) throw new EngineError('not_found', `job ${id} not found`);
@@ -97,6 +115,7 @@ export function createWaitingRoomCommands(c: EngineContext): WaitingRoomCommands
         const holds = roomHolds(c, unacceptedJobs(c));
         return jobs.map((job) => {
           const reason = holds.get(job.id)?.reason ?? job.roomReason;
+          keepLabelInStep(c, job, 'release');
           store.jobs.update(job.id, { roomHeld: undefined, roomReason: undefined, roomRank: undefined });
           acceptJob(c, job, 'user');
           store.events.append({ type: 'job.room_released', jobId: job.id, data: { by, ...(reason ? { reason } : {}) } });
@@ -113,6 +132,7 @@ export function createWaitingRoomCommands(c: EngineContext): WaitingRoomCommands
           return undefined;
         });
         return jobs.map((job) => {
+          keepLabelInStep(c, job, 'hold');
           const next = store.jobs.update(job.id, { accepted: false, roomHeld: true, roomReason: 'waiting room: held by a person', userRank: undefined });
           store.events.append({ type: 'job.room_held', jobId: job.id, data: { by } });
           return next;
@@ -134,14 +154,24 @@ export function createWaitingRoomCommands(c: EngineContext): WaitingRoomCommands
 }
 
 /**
- * A job in the room follows its item's labels, order aside, in the caller's transaction: a wait tag taken off lets it go, a
- * hot tag added sends it on. Whether they changed.
+ * A waiting job that has not started follows its item's labels, order aside, in the caller's transaction: in the room, a wait
+ * tag taken off lets it go and a hot tag added sends it on; accepted, a wait tag added puts it back in the room (part 3), as
+ * `job.room_returned`. Whether they changed.
  */
-export function followLabels(c: Pick<EngineContext, 'store'>, job: Job, labels: readonly string[]): boolean {
+export function followLabels(c: Pick<EngineContext, 'store' | 'waitingRoomDefault'>, job: Job, labels: readonly string[]): boolean {
   const sorted = (l: readonly string[] | undefined) => [...(l ?? [])].sort().join('\n');
-  const waiting = isWaiting(job) && job.accepted === false;
-  if (!waiting || !job.source || sorted(job.source.labels) === sorted(labels)) return false;
-  c.store.jobs.update(job.id, { source: { ...c.store.jobs.get(job.id)!.source!, labels: [...labels] } });
+  const inRoom = isWaiting(job) && job.accepted === false;
+  const notStarted = isWaiting(job) && job.attempts === 0 && job.pendingAnswer === undefined && job.resumeOn === undefined;
+  if ((!inRoom && !notStarted) || !job.source || sorted(job.source.labels) === sorted(labels)) return false;
+  const source = { ...c.store.jobs.get(job.id)!.source!, labels: [...labels] };
+  c.store.jobs.update(job.id, { source });
+  const room = waitingRoomOf(c);
+  const label = waitTagOf({ source }, room);
+  // Only a tag just added: a person's Release of a tagged job stands until the tag comes off and goes on again.
+  if (!inRoom && !job.spec.tend && label && !waitTagOf(job, room)) {
+    c.store.jobs.update(job.id, { accepted: false, userRank: undefined });
+    c.store.events.append({ type: 'job.room_returned', jobId: job.id, data: { label } });
+  }
   return true;
 }
 

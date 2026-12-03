@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Job } from '../../src/domain/types.ts';
 import {
-  DEFAULT_WAITING_ROOM, dependenciesIn, dependencyCycles, effectiveRoom, roomHoldOf, waitingRoomProblem, type RoomDependency, type WaitingRoomSettings,
+  DEFAULT_WAITING_ROOM, dependenciesIn, dependencyCycles, effectiveRoom, roomHoldOf, roomLabelChange, waitingRoomProblem, type RoomDependency, type WaitingRoomSettings,
 } from '../../src/domain/waiting-room.ts';
 
 const job = (o: { id?: string; labels?: string[]; repo?: string; number?: number; source?: string; dependsOn?: RoomDependency[]; roomHeld?: true; tend?: true }): Pick<Job, 'id' | 'source' | 'dependsOn' | 'roomHeld' | 'spec'> => {
@@ -104,5 +104,21 @@ describe('the settings a person sends (issue #3025)', () => {
     expect(waitingRoomProblem(DEFAULT_WAITING_ROOM)).toBeUndefined();
     expect(waitingRoomProblem({ ...DEFAULT_WAITING_ROOM, waitLabels: [' wait'] })).toBe('a label has no spaces at its ends and is not empty: " wait"');
     expect(waitingRoomProblem({ ...DEFAULT_WAITING_ROOM, overrides: [{ scope: 'repo', name: 'octo/app' }, { scope: 'repo', name: 'Octo/App' }] })).toBe('repo octo/app has two overrides');
+  });
+});
+
+describe('roomLabelChange (issue #3025, part 3)', () => {
+  const s = DEFAULT_WAITING_ROOM;
+  const job = (labels: string[], roomHeld?: true) => ({ source: { source: 'gh', kind: 'github', key: 'k', repo: 'octo/app', labels }, ...(roomHeld ? { roomHeld } : {}) }) as unknown as Parameters<typeof roomLabelChange>[0];
+  it('a hold adds the first wait label name, unless the job carries a wait tag', () => {
+    expect(roomLabelChange(job(['hopper']), s, 'hold')).toEqual({ add: ['hopper:wait'], remove: [] });
+    expect(roomLabelChange(job(['hopper', 'Wait']), s, 'hold')).toEqual({ add: [], remove: [] });
+    expect(roomLabelChange(job(['hopper']), { ...s, waitLabels: [] }, 'hold')).toEqual({ add: [], remove: [] });
+  });
+  it('a release removes each wait tag the job carries, and the one its hold added', () => {
+    expect(roomLabelChange(job(['hopper', 'wait']), s, 'release')).toEqual({ add: [], remove: ['wait'] });
+    expect(roomLabelChange(job(['hopper'], true), s, 'release')).toEqual({ add: [], remove: ['hopper:wait'] });
+    expect(roomLabelChange(job(['hopper', 'hopper:wait'], true), s, 'release')).toEqual({ add: [], remove: ['hopper:wait'] });
+    expect(roomLabelChange(job(['hopper']), s, 'release')).toEqual({ add: [], remove: [] });
   });
 });

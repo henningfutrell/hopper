@@ -10399,7 +10399,7 @@ Version 1 (`docs/schemas/job.room_released.v1.json`). A person released a job fr
 
 ## `job.room_held`
 
-Version 1 (`docs/schemas/job.room_held.v1.json`). A person held a waiting job that has not started in the waiting room (issue #3025, `POST /ui/api/waiting-room/hold`, `hopper waiting hold`): it is no longer accepted, and nothing but a person's release lets it go. `by` is who.
+Version 1 (`docs/schemas/job.room_held.v1.json`). A person held a waiting job that has not started in the waiting room (issue #3025, `POST /ui/api/waiting-room/hold`, `hopper waiting hold`): it is no longer accepted, and nothing but a person's release lets it go. `by` is who. Its issue gets the wait label through the GitHub outbox, and a release takes it off (part 3).
 
 | field | type | required |
 |---|---|---|
@@ -10408,6 +10408,20 @@ Version 1 (`docs/schemas/job.room_held.v1.json`). A person held a waiting job th
 ```json
 {
   "by": "Pat"
+}
+```
+
+## `job.room_returned`
+
+Version 1 (`docs/schemas/job.room_returned.v1.json`). A wait tag was added to the issue of an accepted job that has not started, as a sync read it (issue #3025 part 3): the job is no longer accepted and waits in the waiting room again, until the tag comes off or a person releases it. `label` is the wait tag, as the issue carries it.
+
+| field | type | required |
+|---|---|---|
+| `label` | string | yes |
+
+```json
+{
+  "label": "hopper:wait"
 }
 ```
 

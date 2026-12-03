@@ -463,6 +463,7 @@
         "push_requirements.ci_missed",
         "job.room_released",
         "job.room_held",
+        "job.room_returned",
         "job.dependency_ended",
         "waiting_room.changed",
         "waiting_room.ordered",

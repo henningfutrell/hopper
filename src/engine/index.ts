@@ -67,7 +67,7 @@ const TRIGGERS: ReadonlySet<EventType> = new Set<EventType>([
   ...REVIEW_KINDS.flatMap((k) => (['submitted', 'revision_requested', 'accepted'] as const).map((s) => `${REVIEW_SECTIONS[k].prefix}.${s}` as EventType)),
   'machine.discovered', 'blast_radius.settings_changed', 'vault.approved', 'vault.revoked', 'job.gate_passed', 'job.forked',
   'template.saved', 'template.removed', 'template.profile_approved', 'template.checked', 'template.check_requested', 'vault.secret_set', 'vault.secret_removed',
-  'lanes.applied', 'lanes.undone', 'job.room_released', 'job.room_held', 'job.dependency_ended', 'waiting_room.changed',
+  'lanes.applied', 'lanes.undone', 'job.room_released', 'job.room_held', 'job.room_returned', 'job.dependency_ended', 'waiting_room.changed',
 ]);
 
 export interface Engine extends Commands, QueueGateCommands, WaitingRoomCommands, UsageLimitCommands, Queries, AnswerHandlers, ReviewHandlers {
