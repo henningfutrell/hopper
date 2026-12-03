@@ -7,6 +7,7 @@ import type { SourceItem } from '../domain/ports.ts';
 import type { Job, JobSpec } from '../domain/types.ts';
 import { modelRoutingOf, routeAs, type ModelRoute } from '../domain/model-routing.ts';
 import { effectivePolicy, policyChoice, type PolicyDecision, type PolicyOutcome } from '../domain/routing-policy.ts';
+import type { SpendCap } from '../domain/routing-budgets.ts';
 import type { EarlierChoice } from '../domain/routing-strategies.ts';
 import { stageStep, type StageStep, type TurnSignals } from '../domain/routing-stage.ts';
 import type { EngineContext } from './context.ts';
@@ -41,6 +42,19 @@ export function strategyRoute(c: Pick<EngineContext, 'store'>, route: ModelRoute
   if (!route || !st?.side) return route;
   const after = st.escalated && !route.escalated ? earlierId : undefined;
   return routeAs(modelRoutingOf(c.store.settings.getModelRouting()), route, st.side === 'efficient' ? 'cheap' : 'strong', `Strategy ${st.name}: ${st.why}`, repo, after);
+}
+
+/**
+ * The day and month caps the routing policy holds each waiting job under now (part 5): the current policy's, not its decision's
+ * at intake, so a cap an admin raises lets the job start. Reads each record once; none while no rule is saved.
+ */
+export function spendCapsFor(c: Pick<EngineContext, 'store' | 'clock' | 'routingPolicy'>, jobs: readonly Pick<Job, 'id' | 'source'>[]): Map<string, SpendCap[]> {
+  const org = c.routingPolicy?.org(), user = c.store.settings.getRoutingPolicy(), now = c.clock.now();
+  if (!org?.rules.length && !user.rules.length) return new Map();
+  return new Map(jobs.map((j) => {
+    const repo = j.source?.repo, work = { ...(repo !== undefined ? { repo } : {}), labels: j.source?.labels ?? [] };
+    return [j.id, effectivePolicy({ ...(org ? { org } : {}), user, userId: c.routingPolicy?.userId ?? '', now, work }).guard.spend];
+  }));
 }
 
 /** The caps a job's policy decision adds: each the lower of the two, a 0 none. */

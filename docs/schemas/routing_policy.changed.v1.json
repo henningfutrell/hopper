@@ -98,9 +98,29 @@
                   "jobTokens": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 10000000000
+                    "maximum": 1000000000000
                   },
                   "jobCostUsd": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "dayTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000000000
+                  },
+                  "dayCostUsd": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "monthTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000000000
+                  },
+                  "monthCostUsd": {
                     "type": "number",
                     "minimum": 0,
                     "maximum": 1000000
@@ -280,9 +300,29 @@
                   "jobTokens": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 10000000000
+                    "maximum": 1000000000000
                   },
                   "jobCostUsd": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "dayTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000000000
+                  },
+                  "dayCostUsd": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "monthTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000000000
+                  },
+                  "monthCostUsd": {
                     "type": "number",
                     "minimum": 0,
                     "maximum": 1000000
@@ -405,9 +445,29 @@
                   "jobTokens": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 10000000000
+                    "maximum": 1000000000000
                   },
                   "jobCostUsd": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "dayTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000000000
+                  },
+                  "dayCostUsd": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "monthTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000000000
+                  },
+                  "monthCostUsd": {
                     "type": "number",
                     "minimum": 0,
                     "maximum": 1000000
@@ -587,9 +647,29 @@
                   "jobTokens": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 10000000000
+                    "maximum": 1000000000000
                   },
                   "jobCostUsd": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "dayTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000000000
+                  },
+                  "dayCostUsd": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "monthTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000000000
+                  },
+                  "monthCostUsd": {
                     "type": "number",
                     "minimum": 0,
                     "maximum": 1000000

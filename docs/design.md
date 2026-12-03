@@ -22463,6 +22463,25 @@ events issue) is on: there the hopper holds the request, as Switchyard's host do
   `--model` of that model, and its usage events name it. A lost prompt cache when the model changes is a real cost, seen in
   the usage events' cache counts.
 
+### Routing policy budgets (part 5 of the issue)
+
+- **What it is.** A guardrail also takes day and month caps: `dayTokens`, `dayCostUsd`, `monthTokens`, `monthCostUsd`
+  (`PeriodCaps`, `src/domain/routing-budgets.ts`, pure), each 0 or absent for none. Each is a **spend cap**. An org or user
+  rule's cap counts all the user's jobs (`scope: user`). A project rule's cap counts the jobs of the repositories its
+  `match.repo` glob matches (`scope: project`). The spend is the token ledger's, as the token budget's day and month
+  budgets count it (`daySpendOf`, `monthSpendOf`; UTC day, UTC calendar month; tokens are every token, cost the price
+  book's estimate).
+- **Precedence.** Every cap of every layer holds (`EffectiveGuard.spend`), so a lower layer only adds caps and narrows. An
+  admin's override widens the org rule's own caps, as it widens its other guardrails.
+- **Where it holds.** Admission, as the token budget's day and month budgets hold: in each Decision, `budgetHeldOf`
+  (`src/engine/token-budget.ts`) reads the policy that holds now for each waiting job (`spendCapsFor`,
+  `src/engine/routing-policy.ts`), and holds a job while a cap that covers it is reached (`spendCapHold`), with why. It
+  reads the current policy, not the decision kept at intake, so a cap an admin raises lets the job start. The ledger is
+  read only while a cap is on and a job waits. A running job runs on: the cap slows the spend, it does not stop it. The
+  words do not change with the spend, so a held job is held once.
+- **Recorded.** The decision keeps the caps that held at intake (`spend`), each a `why` line; the job page's `Policy caps`
+  line names them. A dry run shows them.
+
 ## Stack resources (issue #947, 2026-10-12)
 
 Owner request: the hopper showed resource use per machine (issue #560), but nothing of its own database or the other
