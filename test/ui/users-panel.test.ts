@@ -10,7 +10,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const LINK = `http://127.0.0.1:4790/#login=${'c'.repeat(64)}`;
-const TOTALS = { users: 2, jobs: { queued: 1, held: 1, claimed: 0, running: 3, waiting_answer: 2 }, questions: { open: 4 }, lanes: { busy: 3, total: 5 }, endedLastDay: { finished: 7, failed: 2, cancelled: 1, rejected: 0 }, usage: [{ unit: '%', window: 'session', used: 90, limit: 200, readings: 2 }] };
+const TOTALS = { users: 2, jobs: { queued: 1, held: 1, claimed: 0, running: 3, waiting_answer: 2 }, questions: { open: 4 }, lanes: { busy: 3, total: 5 }, endedLastDay: { finished: 7, failed: 2, cancelled: 1, rejected: 0 }, usage: [{ unit: '%', window: 'session', used: 90, limit: 200, readings: 2 }],
+  spend: { current: { month: '2026-12', tokens: 15_000, equivalentUsd: 12.345, billedUsd: 2.5, costKnown: true, jobs: 2 }, previous: { month: '2026-11', tokens: 200, equivalentUsd: 0.5, billedUsd: 0, costKnown: false, jobs: 1 } } };
 let posts: unknown[] = [];
 let users: { id: string; name: string; createdAt: string; email?: string }[] = [{ id: 'admin', name: 'admin', createdAt: '2026-10-05T10:00:00.000Z' }];
 
@@ -109,6 +110,12 @@ describe('Settings: Users', () => {
     expect(totals()).toMatch(/failed, last 24 h\s*2/);
     expect(totals()).toMatch(/usage, session\s*45%/);
     expect(totals()).toContain('2 readings');
+    // Issue #3022 part 13: the spend of all users, summed, in US dollars.
+    expect(totals()).toMatch(/spend, 2026-12\s*\$12\.35/);
+    expect(totals()).toContain('$2.50 billed');
+    expect(totals()).toContain('15,000 tokens');
+    expect(totals()).toMatch(/spend, 2026-11\s*\$0\.50/);
+    expect(totals()).toContain('not every model has a price');
   });
 
   it('an admin of their own user who is not an instance admin (issue #240) neither lists nor adds users, nor sees the totals', async () => {
