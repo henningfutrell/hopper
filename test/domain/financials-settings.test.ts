@@ -21,7 +21,7 @@ describe('the financials settings (issue #3022 part 4)', () => {
     expect(DEFAULT_FINANCIALS_SETTINGS).toEqual({
       defaultRange: 'month', forecast: 'run_rate', trailingDays: 7, oversized: { sizes: ['small'], maxTokens: 0 },
       cacheShift: { dropShare: 0.5, minRatio: 0.2, minTokens: 1_000_000 },
-      columns: ['jobs', 'tokens', 'costUsd', 'share', 'change', 'forecast', 'cacheReadRatio'], decimals: 2,
+      columns: ['jobs', 'tokens', 'costUsd', 'billedUsd', 'share', 'change', 'forecast', 'cacheReadRatio'], decimals: 2,
     });
     expect(financialsSettingsOf(undefined)).toEqual(DEFAULT_FINANCIALS_SETTINGS);
     expect(financialsSettingsOf({ defaultRange: 'week', forecast: 'trailing_average', trailingDays: 14, decimals: 0 }))

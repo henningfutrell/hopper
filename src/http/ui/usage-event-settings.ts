@@ -43,7 +43,7 @@ export function registerUsageEventSettingsRoutes(app: FastifyInstance, o: { admi
         t.store.settings.setUsageEvents(to);
         t.store.events.append({ type: 'usage_events.settings_changed', data: { from, to, by: personOf(s) } });
       }
-      return { ...to, pruned: t.store.usageEvents.prune(retentionCut(to, o.clock.now())) };
+      return { ...to, pruned: t.store.usageEvents.prune(retentionCut(to, o.clock.now()), o.clock.now().toISOString()) };
     });
   });
 }

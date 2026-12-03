@@ -7,15 +7,19 @@
 // notice, never the reason a checkpoint fails. Part 3: the spike pass (`alertSpikes`), every SPIKES_EVERY_MS on the host that
 // holds its lease, sums each spike rule's window and the same window on the days before, raises and clears; no job's.
 // Part 6: each drift rule looks at the job's model calls in its window, against the routing policy and the price book now.
-// Part 7: each rogue prompt rule looks at the token counts of the job's model calls in its window.
+// Part 7: each rogue prompt rule looks at the token counts of the job's model calls in its window, unless the job's routing
+// policy turns the rogue prompt rules off (issue #3020 part 8): then it reads no call, and an open alert clears. Part 10: the
+// budget rules also look at the month budgets; the ledger is read from the month's start only while a month cap is on or a
+// month alert of the job's subjects is open.
 import { randomUUID } from 'node:crypto';
-import { daySpendOf, spendOf, tokenBudgetOf } from '../domain/token-budget.ts';
+import { daySpendOf, monthBudgetOn, monthSpendOf, spendOf, tokenBudgetOf } from '../domain/token-budget.ts';
 import { sumTokenUse } from '../domain/token-usage.ts';
 import { RUNAWAY_WINDOW_CALLS, runawayCrossings, windowUseOf, type RunawayAlertRule, type WindowUse } from '../domain/usage-alert-runaway.ts';
 import { budgetCrossings, planAlerts, usageAlertsOf, type BudgetAlertRule, type UsageAlert, type UsageAlertClearWhy, type UsageAlertFacts, type RuleEvaluation, type UsageAlertRule } from '../domain/usage-alerts.ts';
 import { spikeCrossings, spikeWindows, type SpikeAlertRule } from '../domain/usage-alert-spike.ts';
 import { driftCrossings, windowCallsOf, type DriftAlertRule } from '../domain/usage-alert-drift.ts';
 import { promptCrossings, type PromptAlertRule } from '../domain/usage-alert-prompt.ts';
+import { usageGuardOf } from '../domain/routing-policy.ts';
 import type { UsageEvent } from '../domain/usage-events.ts';
 import { effectivePolicy, modelAllowed } from '../domain/routing-policy.ts';
 import type { UserStore } from '../domain/ports.ts';
@@ -60,7 +64,7 @@ export function alertUsage(c: AlertContext, jobId: string, park: (jobId: string)
     const why = alertRunaway(c, jobId, all.filter((r): r is RunawayAlertRule => r.kind === 'runaway'));
     if (why) parkRunaway(c, jobId, why, park);
     alertDrift(c, jobId, all.filter((r): r is DriftAlertRule => r.kind === 'drift'));
-    alertWindows(c, jobId, all.filter((r): r is PromptAlertRule => r.kind === 'prompt'), (rule, job, calls) => promptCrossings(rule, { job, calls }));
+    alertWindows(c, jobId, all.filter((r): r is PromptAlertRule => r.kind === 'prompt'), (rule, job, calls, j) => promptCrossings(rule, { job, calls: usageGuardOf(j.spec.routingPolicy).promptRules ? calls : [] }));
   } catch (e) {
     console.warn(`hopper: the usage alerts of job ${jobId} could not be checked: ${(e as Error).message}`);
   }
@@ -75,19 +79,21 @@ function alertBudgets(c: Pick<EngineContext, 'store' | 'clock'>, jobId: string, 
     const at = nowIso(c), day = at.slice(0, 10);
     const user = tokenBudgetOf(store.settings.getTokenBudget()), own = capsOf(store, job);
     const repo = job.source?.repo;
-    const subjects = [`job:${jobId}`, 'day', ...(repo ? [`repo:${repo}`] : [])];
+    const subjects = [`job:${jobId}`, 'day', 'month', ...(repo ? [`repo:${repo}`] : [])];
     const open = store.usageAlerts.open().filter((a) => subjects.includes(a.subject));
     // A rule taken away: its open alerts of these subjects clear.
     for (const a of open) if (!ids.includes(a.rule)) clear(store, a, at, 'off');
     if (!anyCap(user) && !anyCap(own) && !open.some((a) => rules.some((r) => r.id === a.rule))) return;
-    const entries = store.tokenLedger.list({ since: `${day}T00:00:00.000Z` });
+    const month = at.slice(0, 7), byMonth = monthBudgetOn(user) || open.some((a) => a.budget?.toLowerCase().includes('month'));
+    const entries = store.tokenLedger.list({ since: `${byMonth ? `${month}-01` : day}T00:00:00.000Z` });
     const jobs = store.jobs.getMany([...new Set(entries.map((e) => e.jobId))]);
-    const dayUse = daySpendOf(entries, day, (id) => jobs.get(id)?.source?.repo);
+    const repoOf = (id: string): string | undefined => jobs.get(id)?.source?.repo;
+    const dayUse = daySpendOf(entries, day, repoOf), monthUse = byMonth ? monthSpendOf(entries, month, repoOf) : undefined;
     const spent = spendOf(sumTokenUse(store.tokenLedger.list({ jobId })));
     const from = job.budgetFrom;
     const spend = { tokens: spent.tokens - (from?.tokens ?? 0), costUsd: spent.costUsd - (from?.costUsd ?? 0) };
     for (const rule of rules) {
-      const e = budgetCrossings(rule, { job: { id: jobId, repo, spend, caps: own }, day: dayUse, caps: user });
+      const e = budgetCrossings(rule, { job: { id: jobId, repo, spend, caps: own }, day: dayUse, ...(monthUse ? { month: monthUse } : {}), caps: user });
       const plan = planAlerts(rule, e, open, { now: at, lastClearedAt: (k) => store.usageAlerts.lastClearedAt(k), raisedToday: store.usageAlerts.raisedSince(rule.id, `${day}T00:00:00.000Z`) });
       for (const { alert, why } of plan.clear) clear(store, alert, at, why);
       for (const f of plan.raise) raise(store, f, at);

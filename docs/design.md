@@ -9777,6 +9777,25 @@ Why a direct query and not a plain job: it is the existing job of no issue that 
 that, so a watcher run cannot change code or GitHub whatever its answer says. Why the result's block and not a route the job
 calls: a job's proxy token reaches no `/ui/api/` route, and the hopper judges the acts anyway.
 
+## The waiting room watcher in the UI (issue #3026 part 3, 2026-12-02)
+
+Before: the watcher's setting, trail and runs were read and set through the API and `hopper waiting trail` only.
+
+- **Each row of the waiting room** (`ui/src/views/room-watcher.tsx`) shows the newest watcher act that names its job: its
+  outcome and kind in words, its reason, when, its trigger and level. **Confirm** and **Undo** show while no person answered
+  it (never for a skipped act), and post `/ui/api/waiting-room/watcher/acts/:id/confirm|undo`. **Trail** opens every act of
+  the recent trail that names the job. The daemon answers the act on the row: `GET /api/waiting-room` gives each job its
+  `lastAct`, read from the newest 300 acts, and none when the room is empty. So `hopper waiting` shows it too.
+- **The room log**, under the room, lists the watcher's acts and its runs, newest first, at most 40: each run with its
+  trigger, how many jobs the room and the work held, and its end (acts kept, lines dropped, no acts block, or failed and
+  why), a link to the run's job. `GET /api/waiting-room/watcher` answers `runs`, the newest 20 runs, read from the two run
+  events (`watcherRunsOf`, `src/domain/room-watcher-run.ts`): no new table.
+- **Settings → Waiting room** has a second panel, **Waiting room watcher** (`ui/src/views/room-watcher-settings.tsx`), an
+  admin's: the autonomy level, the sweep, the sources it gardens, its harness and model, quiet hours (UTC), and level
+  overrides for an organisation, a repository or a job source. Saved whole (`POST /ui/api/waiting-room/watcher/settings`).
+
+The UI polls the watcher read with the room, every 5 s. Its pure parts are `ui/src/model/room-watcher.ts`.
+
 ## Config in the database: no config files (issue #198, 2026-10-05)
 
 Owner direction: the hopper does not do files for config — no YAML and no other config file. Config lives
@@ -22067,8 +22086,8 @@ answer count both turns in one session).
 
 Owner request: a page that answers who and what spends money, on which models, and whether it is worth it. Part 1 is the
 read, over the token ledger as it is ("The token ledger"); part 2 is the view; part 3 the month budgets and the budget
-view; part 4 the financials settings. The user and project groups, the price book
-and the billed cost come after the attribution issue (#3021).
+view; part 4 the financials settings; part 5 the groups by attribution and the billed cost, after the attribution issue
+(#3021).
 
 - **What it reads.** The user's token ledger only (`job_token_use`): no new table, migration, setting or event. A user
   store holds one user's jobs, so a person reads only their own rows, in the API as in the CLI. Every cost is the ledger's
@@ -22139,6 +22158,17 @@ and the billed cost come after the attribution issue (#3021).
   daemon answered; a drill down and an export name the same query. The month budgets' forecast stays a run rate. The idle
   seat threshold, the currency, the summary schedule and who may see per-user figures wait for the parts they belong to
   (subscription value, the price book, the scheduled summary, the user groups).
+- **Groups by attribution and the billed cost** (part 5). The financials read each job's attribution as the token ledger
+  does ("Usage attribution": `jobAttribution` under the current settings, so a project saved later also groups earlier
+  spend), and group by `user` (the hopper user who owns the job), `project`, `tag` (the values of one tag key, `tag=`,
+  needed with it), `provider` (the model's, as its price names it), `harness` (the job's executor) and `billing_mode` (the
+  account's). Work attribution names none of is `(unattributed)`, a row of its own, so the rows of each group still sum to
+  the total. `project=` filters to one project's work, as `repo=` does, also in the unit cost. Each total, row and drilled
+  job carries the ledger's `cost` (`equivalentUsd`, `billedUsd`): the CSV has both as columns, and the view shows
+  **Equivalent cost** and **Billed cost** apart (the settings column `billedUsd`; a stored `columns` list without it keeps
+  hiding it, as the person chose). The view's days chart splits by these groups too, but a tag, which needs its key.
+  "Per user" is still the user's own store: a user reads only their own jobs, so `by=user` has one row unless jobs move
+  between users, and who may see other users' figures waits for a cross-user read.
 
 ## Usage events (issue #3019, 2026-12-02)
 
@@ -22613,7 +22643,8 @@ executor, model, effort and speed that a job starts with, within a policy, and r
 - **Guardrails** (deny or cap): `executors` (the executor instances a job may start on), `models` (globs; `*` alone also
   allows the agent's own default), `frontier` (off: a job on the frontier model runs on the efficient one), `fastMode`
   (`standard`: a fast ask is served at standard speed; `block`: refused), `maxEffort` per model glob, and the job caps
-  `jobTokens` and `jobCostUsd`. In each layer the first matching rule with guardrails narrows what the layers above left:
+  `jobTokens` and `jobCostUsd` (and, from part 8, the usage guardrails: "Usage guardrails" below). In each layer the first
+  matching rule with guardrails narrows what the layers above left:
   the executors are intersected, every layer's model list must allow the model, `frontier` off stays off, the stricter
   fast mode and the lower effort and caps win. So a lower layer can only narrow.
 - **Policy overrides**: an admin's widening of the org layer for one user or one repository, with a `reason` and an
@@ -22803,6 +22834,32 @@ events issue) is on: there the hopper holds the request, as Switchyard's host do
 - **Per-turn choices.** The range's `job.turn_routed` events of the range's jobs, counted by side and by signal. A ledger
   row is per session, not per turn, so a turn has no cost of its own here.
 - The query's `repo` and `model` filters hold for it too. Read only; counts and metadata only.
+
+### Usage guardrails (part 8 of the issue)
+
+- **Three more guardrails** (`Guardrails` in `src/domain/routing-policy.ts`), each in every layer, the job's own rule
+  through the API too:
+  - `promptRules: false` — the **rogue prompt rules** of the usage alerts (issue #3023, part 7) do not look at the job's
+    model calls. At each checkpoint the prompt rules read no call of such a job, so they raise nothing for it and an open
+    alert of it clears (`src/engine/usage-alerts.ts`).
+  - `contentChecks: false` — no content check may read the text of the job's prompts. The content checks of the usage
+    alerts are a later, opt-in part of issue #3023; each reads this guardrail of the job (`usageGuardOf`) before it reads
+    a prompt.
+  - `usageRetentionDays` (1 to 3650) — the job's usage events are kept at most that many days. The lower of it and the
+    usage event settings' retention holds (`retentionDays`, part 3 of issue #3019).
+- **Only narrow.** Off stays off from the layer that turned it off down; the lowest retention of every layer wins. An admin's
+  **policy override** widens the org layer for one user or one repository (for example `promptRules: true` while a
+  runaway is looked into), as it widens every other guardrail.
+- **The decision keeps them** (`decision.usage`: `promptRules`, `contentChecks`, `retentionDays`), with a line each in
+  `why`, only when one of them is set. With none, every usage check may run and the settings' retention holds:
+  `usageGuardOf` answers that for a job with no decision.
+- **Retention per job.** At each checkpoint a job's events older than its own retention are not kept, and each event it
+  keeps gets the time after which it goes (`prune_after`, tenant migration 118). The prune at each checkpoint, and at a
+  change of the settings, removes the events past the settings' retention and those past their `prune_after`. The column
+  is added only: the build before writes its columns by name, and never reads it. An event keeps the retention its job
+  had at intake; a later, shorter rule does not shorten it.
+- **Left for later parts**: per-turn choices for interactive pane jobs through the optional pass-through proxy, when that
+  proxy exists, and a `stage` shadow run per turn; a job rule in the dry run.
 
 ## Stack resources (issue #947, 2026-10-12)
 
@@ -38324,7 +38381,7 @@ live reads no windows as usage unknown; analytics reads another plan as no limit
 an explicit instance wins, a taken name), `test/cli/usage-limits.test.ts`, `test/store/migration-usage-meter.test.ts`,
 `test/ui/usage-meter.test.ts`.
 
-## Usage alerts (issue #3023, parts 1 to 9, 2026-12-02)
+## Usage alerts (issue #3023, parts 1 to 10, 2026-12-02)
 
 **Problem.** The hopper has caps (the token budget, the day budgets, the account day budget) and waste signals, but it
 tells nobody before a cap fires: the budget pause or hold is the first sign. Issue #3023 asks for an alert engine: budget,
@@ -38521,13 +38578,22 @@ is `park` parks the job as at a checkpoint, and every other rule only notifies. 
 send again after a lost answer) checks nothing. The budget pause is not run there: the receiver does not touch the token
 ledger it reads. The checkpoint still runs the alerts too, for a job whose harness the receiver does not read.
 
-**Left for later parts** (issue #3023): the account day budget's and the per-user and per-project monthly budgets' alerts;
+**Part 10: the month budgets' alerts** (2026-12-02, `budgetCrossings`). The budget rule also looks at the month budgets
+(issue #3022 part 3): the month's (`monthTokens`, `monthCostUsd`, subject `month`) and each repository's month
+(`repoMonthTokens`, `repoMonthCostUsd`, subject `repo:<owner/name>`), by the UTC calendar month (`period` `YYYY-MM`), as
+the month hold counts it. It notifies at the rule's shares before the month hold fires; a higher share takes the place of
+a lower one, as for a day. A repository rule looks only at its repository's month. The checkpoint reads the token ledger
+from the month's start only while a month cap is on or a month alert of the job's subjects is open; else it reads the
+day's, as before, and leaves the month's bases alone. A month cap turned off clears its open alert at the next checkpoint
+(`under`).
+
+**Left for later parts** (issue #3023): the account day budget's alerts (the Analytics API's day, #2966) and per-project monthly budgets (none exist yet: the month budgets are the user's and each repository's);
 the spike rule's tokens per minute on one job; the runaway job rule's `hold` action, and its repeated-call and
 no-push metrics (the same tool call N times, many turns with no push); the other rogue prompt
 checks (the metadata checks that need a baseline or new event fields; the content checks opt-in, off by default); the reconciliation of the cost with the Analytics API
 (the last check of model and price drift); a quiet alert sent when its quiet hours end (part 8 sends none); the preview of a budget rule, a drift rule and a rogue prompt rule; rules in the policy layers of #3020.
 
-**Verification:** `test/integration/usage-alert-receiver.test.ts` (part 9: with the receiver on, a job that loops on one
+**Verification:** `test/domain/usage-alerts.test.ts` and `test/integration/usage-alerts.test.ts` (part 10: the month's and a repository's month budget by UTC month, a repository rule's month, no month read leaves the month's bases alone; a checkpoint raises the month alert once and clears it when the cap is turned off), `test/integration/usage-alert-receiver.test.ts` (part 9: with the receiver on, a job that loops on one
 tool call raises its runaway alert within one minute of its calls, with no checkpoint, and only notifies; the same batch
 again raises nothing; with the rule's action park, the job parks), `test/domain/usage-alert-quiet.test.ts` (part 8: the window, past midnight, in a time zone, the rule
 checks, a raise in quiet hours marked quiet), `test/plugins/grokbot-usage-alerts.test.ts` (part 8: a raised alert posted,
@@ -38544,3 +38610,49 @@ alert and runs on, or parks when its rule's action is `park`; a
 running job's checkpoints raise the 50% alert once, the 100% one supersedes it before the pause; acknowledge, snooze,
 404; nothing raised with no budget on), `test/integration/token-budget.test.ts` (the budget pause as before),
 `test/cli/usage-alerts.test.ts`.
+
+## Usage pull (issue #3076, part 1, 2026-12-02)
+
+Owner request: one general way to pull usage numbers and request stats. The usage events (issue #3019) are how use gets in;
+the financials, the token ledger's rollups and the alerts are fixed reports. The usage pull is the way out: the usage stats,
+an aggregate query with request stats, and the event stream, after a watermark. It adds no direct inference and changes no
+harness's sign-in: it reads only what the hopper already keeps.
+
+- **The usage stats** (`GET /api/usage/stats`, `src/domain/usage-stats.ts` pure, `src/store/usage-stats.ts`). A range
+  (`range`: the last `hour`, `day`, `week` or `month` up to now, default `week`; or `from` and `to`), a time grain
+  (`minute`, `hour`, `day`, `week`, `month`, UTC, default `day`; a range of more than 50 000 buckets is refused), filters and
+  a group-by over the **usage dimensions** — `user`, `project`, `repository` (the job's: its attribution, issue #3021), and
+  `job`, `machine`, `harness`, `model`, `provider`, `account`, `status` (the event's own columns) —, and the metric sets:
+  tokens, requests (calls, turns, jobs), latency (mean and p50, p95, p99 over the calls with a duration), errors (error and
+  retry rates), cache (cache hit rate: cache read over all prompt tokens, input plus cache read plus cache write, as the
+  financials' cache read ratio; the cache write share), and cost (the list-price equivalent by the user's price book at the
+  day of each call, its billed part on accounts not on a subscription, the rest, and the calls with no price). Rows by
+  bucket then group, paged by a cursor (an offset into the rows; default 1000, at most 10 000). JSON, NDJSON or CSV.
+- **How it sums.** Two statements, so the database does the work, not the event loop. The first sums each bucket and group
+  and computes the percentiles (`percentile_cont`) and the distinct jobs and turns. The second sums the tokens per bucket,
+  group, model, day, speed, service tier and account, which is what a price reads: the price book is in TypeScript and a
+  price changes by day, so `usageStats` prices those sums (a call's cost is linear in its counts) and folds them into the
+  rows. A job dimension is no column: the route gives each job's attribution as one JSON value that the statement joins
+  (`jsonb_to_recordset`), and a job filter as one JSON list of job ids.
+- **The usage pull** (`GET /api/usage/pull`). The events in the order the hopper kept them, after a **watermark** (`after`):
+  `seq`, a column of `usage_events` (tenant migration 117) that numbers each event as it is kept, the rows kept before
+  numbered by the migration. Ordered by `seq`, not by the call's time: a session log read at a checkpoint keeps calls whose
+  time is before events already pulled, and a sync that resumes from a time would miss them. The watermark is in the
+  database, so it holds across a restart. Each event is priced again by the user's price book, with its job's repository,
+  user and project. `more`: the page was full. NDJSON ends with a line `{ watermark, more }`; CSV puts them in headers.
+- **The CLI** (`src/cli-operator-usage-pull.ts`). `hopper usage stats` and `hopper usage pull` take the same filters,
+  range, grain, group-by and paging, read the JSON, and print it as `json`, `ndjson`, `csv` (the daemon's own CSV and NDJSON
+  code, so the two match) or `table` (the default on a terminal, else `json`). `usage pull --follow` pulls again after the
+  watermark each `--interval` seconds (default 15; at once while a page is full) until stopped, each call in a CLI session of
+  its own (`performFollowing`, `src/cli-operator-call.ts`), as a session lasts five minutes. With a grant's refresh token
+  `--follow` is refused: a script pulls again with the watermark.
+- **No text.** An event holds counts and identifiers only (`ident`), so no row, line, column or format holds the text of a
+  prompt or an answer.
+- **Later parts.** Part 2: the knobs in Settings → Usage pull (the defaults above are constants now), the Prometheus
+  `/metrics` path for usage, OTLP export, the scheduled and webhook sinks (the scheduled export the financials left), and
+  the `usage:read` token scope. Part 3: the usage collectors, a plugin seam for pulling usage from other sources, and a
+  fixture collector. The waste signals are counted once events carry them.
+
+Verification: `test/integration/usage-pull.test.ts` (the real daemon: stats by model and day for one project, with every
+metric and the cursor; by project and month; the CLI's CSV and NDJSON equal the daemon's; a pull after the watermark, across
+a restart), `test/domain/usage-stats.test.ts`, `test/cli/usage-pull.test.ts` (the calls, the formats, `--follow`).

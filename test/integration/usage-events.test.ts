@@ -85,7 +85,7 @@ describe('the usage events', () => {
     expect(totals.size).toBe(store.tokenLedger.list({ jobId: job.id }).length);
 
     // No column of an event holds text of the log: neither the prompt nor the tool's command.
-    expect(USAGE_EVENT_COLUMNS.length).toBe(27);
+    expect(USAGE_EVENT_COLUMNS.length).toBe(28);
     expect(JSON.stringify(events)).not.toContain(SECRET_TEXT);
     expect(JSON.stringify(events)).not.toContain('echo');
   });
@@ -166,6 +166,38 @@ describe('the usage events', () => {
     expect((await a.api<Settings>('GET', '/api/usage/event-settings')).body).toEqual({ off: [], retentionDays: 30, receiver: ['claude-code'] });
     expect((await a.ui('/ui/api/usage/event-settings', { receiver: ['opencode'] }, { token })).status).toBe(400);
     expect((await a.ui<Settings>('/ui/api/usage/event-settings', { receiver: ['codex', 'claude-code'] }, { token })).body).toMatchObject({ receiver: ['claude-code', 'codex'] });
+  });
+
+  it('keeps a job\'s events no longer than its routing policy\'s retention (issue #3020 part 8)', async () => {
+    const herdr = createFakeHerdrClient({ session: 'jh-test', turns: [WORKING], repositories: [tree()], checkpoint: capture(TWO) });
+    const a = await boot(herdr);
+    const token = await a.login();
+    // The events are from 2026-10-21: a 60-day retention keeps them until 2026-12-20; the settings' 90 days are longer.
+    expect((await a.ui('/ui/api/routing-policy/org', { rules: [{ name: 'short', layer: 'org', guard: { usageRetentionDays: 60 } }] }, { token })).status).toBe(200);
+    const job = await a.pull({}, item);
+    await a.waitForStatus(job.id, 'running');
+    await waitFor(() => herdr.prompts.length > 0, { what: 'the prompt sent' });
+    expect((await a.job(job.id)).spec.routingPolicy?.usage).toEqual({ promptRules: true, contentChecks: true, retentionDays: 60 });
+    const { store } = a.user();
+    await a.user().engine.checkpoints.take(job.id);
+    expect(store.usageEvents.list({ jobId: job.id })).toHaveLength(2);
+    // The settings' cut keeps them; their own retention ends 60 days after each one.
+    expect(store.usageEvents.prune('2026-01-01T00:00:00.000Z', '2026-12-20T07:59:00.000Z')).toBe(0);
+    expect(store.usageEvents.prune('2026-01-01T00:00:00.000Z', '2026-12-20T08:01:00.000Z')).toBe(1);
+    expect(store.usageEvents.list({ jobId: job.id }).map((e) => e.id)).toEqual(['req_m2']);
+  });
+
+  it('keeps none of a job\'s events past its routing policy\'s retention', async () => {
+    const herdr = createFakeHerdrClient({ session: 'jh-test', turns: [WORKING], repositories: [tree()], checkpoint: capture(TWO) });
+    const a = await boot(herdr);
+    const token = await a.login();
+    expect((await a.ui('/ui/api/routing-policy/org', { rules: [{ name: 'short', layer: 'org', guard: { usageRetentionDays: 7 } }] }, { token })).status).toBe(200);
+    const job = await a.pull({}, item);
+    await a.waitForStatus(job.id, 'running');
+    await waitFor(() => herdr.prompts.length > 0, { what: 'the prompt sent' });
+    await a.user().engine.checkpoints.take(job.id);
+    expect(a.user().store.usageEvents.list({ jobId: job.id })).toEqual([]);
+    expect(a.user().store.tokenLedger.list({ jobId: job.id })).toHaveLength(2);
   });
 
   it('shows a job of an executor no adapter reads as unmetered, not as zero', async () => {

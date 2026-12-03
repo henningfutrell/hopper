@@ -12,11 +12,12 @@
 //     When a job tagged hopper:wait arrives
 //     Then a run starts on an event, and its promotion of the tagged job is skipped: the job stays in the room
 //     And every run's job has ended, each with a recorded end
+//     And the watcher read lists each run, newest first, with its end (part 3)
 import { afterEach, describe, expect, it } from 'vitest';
 import type { DomainEvent, Job } from '../../src/domain/types.ts';
 import { ADMIN_ID, TERMINAL_STATUSES } from '../../src/domain/types.ts';
 import type { RoomEntry } from '../../src/domain/waiting-room.ts';
-import type { WatcherAct } from '../../src/domain/room-watcher.ts';
+import type { RoomWatcherView, WatcherAct } from '../../src/domain/room-watcher.ts';
 import { lanes, startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
 import { waitFor } from '../support/wait.ts';
 
@@ -73,5 +74,10 @@ describe('the waiting room watcher\'s runs (issue #3026 part 2)', () => {
     expect(runs.length).toBeGreaterThanOrEqual(2);
     expect(runs[1]!.data.trigger).toBe('event');
     for (const r of runs) expect(TERMINAL_STATUSES).toContain((await a.job(r.jobId!)).status);
+
+    // Part 3: the watcher read carries the trail of runs, newest first, each with its end, for the room log.
+    const view = (await a.api<RoomWatcherView>('GET', '/api/waiting-room/watcher')).body;
+    expect(view.runs).toHaveLength(runs.length);
+    expect(view.runs.at(-1)).toMatchObject({ jobId: started!.jobId, trigger: 'event', event: 'job.queued', room: 1, ended: { outcome: 'recorded', acts: 1, dropped: 0 } });
   });
 });

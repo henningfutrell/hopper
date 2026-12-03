@@ -1,0 +1,1 @@
+- The hopper now also raises a usage alert when the jobs, or the jobs of a repository, reach half, most or all of the month's token or cost budget, before it holds the work.

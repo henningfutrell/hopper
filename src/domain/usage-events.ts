@@ -5,6 +5,7 @@
 // them. Pure.
 import { PRICE_MULTIPLIERS, SHIPPED_PRICING, type Pricing } from './price-book.ts';
 import type { TokenCounts } from './token-usage.ts';
+import type { UsagePriceSums, UsagePullQuery, UsageStatsQuery, UsageStatsSums } from './usage-stats.ts';
 
 /** The harnesses the hopper knows by name. A harness of an executor no adapter reads is `unmetered`. */
 export const HARNESSES = ['claude-code', 'codex', 'cursor-agent', 'opencode', 'omp'] as const;
@@ -181,8 +182,11 @@ export interface UsageEventQuery { jobId?: string; jobIds?: readonly string[]; h
 export interface ReplayCall { jobId: string; id: string; at: string; tokens: number; costUsd: number; retries: number }
 
 export interface UsageEventRepository {
-  /** The events not kept yet, by job and id: an event read again is passed over. Answers how many were new. */
-  add(events: readonly UsageEvent[]): number;
+  /**
+   * The events not kept yet, by job and id: an event read again is passed over. Answers how many were new. `retentionDays`:
+   * their job's routing policy keeps them that many days at most (issue #3020 part 8), so `prune` removes each one after it.
+   */
+  add(events: readonly UsageEvent[], retentionDays?: number): number;
   /** The jobs that have an event; with `since`, an event at or after it. */
   jobIds(since?: string): string[];
   /** The tokens and the estimated cost of the events in each window (after `from`, up to and with `to`), of these jobs or all. */
@@ -193,8 +197,15 @@ export interface UsageEventRepository {
   minuteTotals(from: string, to: string, jobIds?: readonly string[]): { minute: number; tokens: number; costUsd: number }[];
   /** The model calls at or after `since`, up to and with `until`, by job, then time, then id; at most `limit`. */
   replayCalls(since: string, until: string, limit: number): ReplayCall[];
-  /** Removes the events from before `before` (an ISO time; an event with no time of its own by its read time). Answers how many. */
-  prune(before: string): number;
+  /** The usage stats' sums per bucket and group, and with `cost` the token sums each price reads (issue #3076). */
+  stats(q: UsageStatsQuery): { sums: UsageStatsSums[]; prices: UsagePriceSums[] };
+  /** The events kept after the watermark `after`, in the order kept (issue #3076). */
+  pull(q: UsagePullQuery): (UsageEvent & { seq: number })[];
+  /**
+   * Removes the events from before `before` (an ISO time; an event with no time of its own by its read time), and those whose
+   * job's retention ended before `now`. Answers how many.
+   */
+  prune(before: string, now: string): number;
 }
 
 /** An event's paging key: its time (its read time when it has none) and its id. */

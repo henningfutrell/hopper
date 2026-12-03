@@ -21,7 +21,7 @@ import { parseArgs } from 'node:util';
 import { ESCALATION_REASONS, HANDOFF_RESOLUTIONS, type FailuresView, type Job, type ReviewItemView, type User } from './domain/types.ts';
 import type { InstanceStore } from './domain/ports.ts';
 import { OPERATOR_CLI_NAME } from './domain/failures.ts';
-import { OperatorRefusal, perform, sender, usage, type Call } from './cli-operator-call.ts';
+import { OperatorRefusal, perform, performFollowing, sender, usage, type Call } from './cli-operator-call.ts';
 import { questionCall } from './cli-operator-questions.ts';
 import { SESSION_HEADER } from './http/ui/guard.ts';
 import { CLI_REALM, createUiSessions } from './http/ui/sessions.ts';
@@ -327,19 +327,16 @@ export async function runOperatorAction(
   instance: InstanceStore, command: string, args: string[], userOf: (id: string | undefined) => User, io: OperatorIo,
 ): Promise<number> {
   const { rest, url: rawUrl, user: userId } = common(args);
-  const call = callOf(command, rest, io.stdin);
-  const url = daemonUrl(rawUrl, io.env);
-  const user = userOf(userId);
+  const call = callOf(command, rest, io.stdin), url = daemonUrl(rawUrl, io.env), user = userOf(userId);
   // A CLI session is no gateway realm's: no token of one is ever checked for it.
   const signIn = { config: () => loadSignInConfig(instance.signInConfig.read()), checkGateway: async () => ({ ok: false as const, status: 403 as const, error: 'the operator CLI checks no gateway token' }) };
   const sessions = createUiSessions({ repo: instance.uiSessions, clock: { now: () => new Date() }, signIn });
-  // `--as` (issue #2220) names who decided, in the session's name only: its role and user stay the CLI's.
-  const session = sessions.create({ role: call.role, identity: call.as === undefined ? CLI_IDENTITY : { ...CLI_IDENTITY, name: call.as }, userId: user.id, lastsMs: SESSION_MS });
-  try {
-    return await perform(call, sender(url, { [SESSION_HEADER]: session.token, origin: url.origin }), io);
-  } finally {
-    sessions.drop(session.token, 'logout');
-  }
+  // One session per call: a followed call (`usage pull --follow`) makes many, each in a session of its own that lasts minutes.
+  return performFollowing(call, async (c) => {
+    // `--as` (issue #2220) names who decided, in the session's name only: its role and user stay the CLI's.
+    const session = sessions.create({ role: c.role, identity: c.as === undefined ? CLI_IDENTITY : { ...CLI_IDENTITY, name: c.as }, userId: user.id, lastsMs: SESSION_MS });
+    try { return await perform(c, sender(url, { [SESSION_HEADER]: session.token, origin: url.origin }), io); } finally { sessions.drop(session.token, 'logout'); }
+  });
 }
 
 /** The environment variable that names a grant's refresh-token file (issue #1138): the CLI then opens no database. */
@@ -354,6 +351,7 @@ export async function runOperatorActionWithGrant(command: string, args: string[]
   const { rest, url: rawUrl, user } = common(args);
   if (user !== undefined) throw new OperatorRefusal(`--user: with ${REFRESH_TOKEN_FILE}, the grant names the user it acts for`);
   const call = callOf(command, rest, io.stdin); if (call.as !== undefined) throw new OperatorRefusal(`--as: with ${REFRESH_TOKEN_FILE}, the grant names who acts`);
+  if (call.follow) throw new OperatorRefusal(`--follow: with ${REFRESH_TOKEN_FILE}, pull again with the watermark it answers`);
   const url = daemonUrl(rawUrl, io.env);
   const file = io.env[REFRESH_TOKEN_FILE]!;
   let refresh: string;

@@ -3,7 +3,7 @@
 // once: a higher share takes the place of a lower one, a share under every threshold clears it, a key cleared a short time
 // ago is not raised again, and a rule raises at most its daily cap. Pure.
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_TOKEN_BUDGET, type DaySpend, type TokenBudgetSettings } from '../../src/domain/token-budget.ts';
+import { DEFAULT_TOKEN_BUDGET, type DaySpend, type MonthSpend, type TokenBudgetSettings } from '../../src/domain/token-budget.ts';
 import {
   budgetCrossings, DEFAULT_USAGE_ALERTS, planAlerts, usageAlertRulesProblem, usageAlertsOf, type UsageAlert, type UsageAlertRule,
 } from '../../src/domain/usage-alerts.ts';
@@ -11,6 +11,7 @@ import {
 const rule = DEFAULT_USAGE_ALERTS.rules[0] as Extract<UsageAlertRule, { kind: 'budget' }>;
 const caps = (o: Partial<TokenBudgetSettings>): TokenBudgetSettings => ({ ...DEFAULT_TOKEN_BUDGET, ...o });
 const day = (o: Partial<DaySpend> = {}): DaySpend => ({ day: '2026-12-02', total: { tokens: 0, costUsd: 0 }, repos: {}, ...o });
+const month = (o: Partial<MonthSpend> = {}): MonthSpend => ({ month: '2026-12', total: { tokens: 0, costUsd: 0 }, repos: {}, ...o });
 const job = (tokens: number, c: Partial<TokenBudgetSettings>, repo = 'owner/a') => ({ id: 'j1', repo, spend: { tokens, costUsd: 0 }, caps: caps(c) });
 
 const alertOf = (c: ReturnType<typeof budgetCrossings>['crossings'][number], o: Partial<UsageAlert> = {}): UsageAlert => ({
@@ -56,6 +57,21 @@ describe('the budget crossings', () => {
       ['budget|dayCostUsd|day|2026-12-02|50', 'The jobs reached 50% of the day\'s cost budget on 2026-12-02 (UTC): $6.00 of $10.00.'],
       ['budget|repoDayTokens|repo:owner/a|2026-12-02|100', 'The jobs of owner/a reached 100% of its day\'s token budget on 2026-12-02 (UTC): 1,000 of 1,000 tokens.'],
     ]);
+  });
+
+  it('names the month\'s and the repository\'s month budget, by UTC month (part 10)', () => {
+    const m = month({ total: { tokens: 0, costUsd: 85 }, repos: { 'owner/a': { tokens: 600, costUsd: 0 } } });
+    const r = budgetCrossings(rule, { job: job(0, {}), day: day(), month: m, caps: caps({ monthCostUsd: 100, repoMonthTokens: 1000 }) });
+    expect(r.crossings.map((c) => [c.subject, c.key, c.text])).toEqual([
+      ['month', 'budget|monthCostUsd|month|2026-12|80', 'The jobs reached 80% of the month\'s cost budget in 2026-12 (UTC): $85.00 of $100.00.'],
+      ['repo:owner/a', 'budget|repoMonthTokens|repo:owner/a|2026-12|50', 'The jobs of owner/a reached 50% of its month\'s token budget in 2026-12 (UTC): 600 of 1,000 tokens.'],
+    ]);
+    expect(r.bases).toEqual(expect.arrayContaining(['budget|monthTokens|month', 'budget|repoMonthCostUsd|repo:owner/a']));
+    // No month read: the month's bases are not looked at, so an open month alert stays as it is.
+    expect(budgetCrossings(rule, { job: job(0, {}), day: day(), caps: caps({ monthCostUsd: 100 }) }).bases.some((b) => b.includes('onth'))).toBe(false);
+    // A rule of one repository looks at its repository's month, not the month of every job.
+    const mine = { ...rule, id: 'a', scope: { kind: 'repo' as const, repo: 'owner/a' } };
+    expect(budgetCrossings(mine, { job: job(0, {}), day: day(), month: m, caps: caps({ monthCostUsd: 100, repoMonthTokens: 1000 }) }).crossings.map((c) => c.subject)).toEqual(['repo:owner/a']);
   });
 
   it('a rule of one repository looks only at that repository', () => {

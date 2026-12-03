@@ -1,9 +1,10 @@
 // The waiting room watcher's runs (issue #3026 part 2, design.md "The waiting room watcher: its runs"): what starts a run —
 // an event since the last run, or the sweep —, the brief the run's job gets — the room, the jobs at work, what to garden and
 // how to answer —, and the watcher acts read back from its result. The run is a look-only direct query; the hopper judges
-// the acts it sends as it judges any run's (`recordWatcherRun`). Pure.
+// the acts it sends as it judges any run's (`recordWatcherRun`); and the trail of runs the room log shows (part 3). Pure.
 import type { RoomEntry } from './waiting-room.ts';
-import { WATCHER_ACT_KINDS, watcherActProblem, type RoomWatcherSettings, type WatcherActInput, type WatcherActKind, type WatcherTrigger } from './room-watcher.ts';
+import type { DomainEvent } from './types.ts';
+import { WATCHER_ACT_KINDS, watcherActProblem, type RoomWatcherSettings, type WatcherActInput, type WatcherActKind, type WatcherRunView, type WatcherTrigger } from './room-watcher.ts';
 
 /** The routing label of every watcher run's job, beside the direct query's: a routing rule can send it to a seat. */
 export const WATCHER_RUN_LABEL = 'hopper:room-watcher';
@@ -138,4 +139,20 @@ export function parseWatcherActs(result: unknown): { acts: WatcherActInput[]; dr
   const good = read.filter((a): a is WatcherActInput => a !== undefined);
   const acts = good.slice(0, MAX_RUN_ACTS);
   return { acts, dropped: lines.length - acts.length, found: true };
+}
+
+export const RUN_STARTED = 'waiting_room.watcher_run_started';
+export const RUN_ENDED = 'waiting_room.watcher_run_ended';
+
+/** The runs of these events (newest first), each start with its end, newest first; an end with no start among them is left out. */
+export function watcherRunsOf(events: readonly DomainEvent[]): WatcherRunView[] {
+  const ends = new Map(events.filter((e) => e.type === RUN_ENDED && e.jobId).map((e) => [e.jobId!, e]));
+  return events.filter((e) => e.type === RUN_STARTED && e.jobId).map((s): WatcherRunView => {
+    const d = s.data, end = ends.get(s.jobId!);
+    const ed = end?.data;
+    return {
+      jobId: s.jobId!, startedAt: s.at, trigger: d.trigger as WatcherTrigger, ...(typeof d.event === 'string' ? { event: d.event } : {}), room: Number(d.room ?? 0), atWork: Number(d.atWork ?? 0),
+      ...(end && ed ? { ended: { at: end.at, outcome: ed.outcome as NonNullable<WatcherRunView['ended']>['outcome'], acts: Number(ed.acts ?? 0), dropped: Number(ed.dropped ?? 0), ...(typeof ed.error === 'string' ? { error: ed.error } : {}) } } : {}),
+    };
+  });
 }

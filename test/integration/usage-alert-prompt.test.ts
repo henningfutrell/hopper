@@ -49,11 +49,12 @@ afterEach(async () => {
 
 const alerts = async (a: TestApp): Promise<UsageAlert[]> => ((await a.api('GET', '/api/usage/alerts')).body as { alerts: UsageAlert[] }).alerts;
 
-async function run(lines: string[]): Promise<{ a: TestApp; jobId: string }> {
+async function run(lines: string[], policy?: object[]): Promise<{ a: TestApp; jobId: string }> {
   const herdr = createFakeHerdrClient({ session: 'jh-test', turns: [WORKING, WORKING], repositories: [`${homedir()}/shed`], checkpoint: capture(lines) });
   const a = await boot(herdr);
   const token = await a.login();
   expect((await a.ui('/ui/api/usage-alerts/rules', { rules: RULES }, { token })).status).toBe(200);
+  if (policy) expect((await a.ui('/ui/api/routing-policy/org', { rules: policy }, { token })).status).toBe(200);
   const job = await a.pull({}, item);
   await a.waitForStatus(job.id, 'running');
   await waitFor(() => herdr.prompts.length > 0, { what: 'the prompt sent' });
@@ -81,6 +82,12 @@ describe('the rogue prompt alerts (issue #3023, part 7)', () => {
   it('raise nothing while the prompts are lean and the context does not grow', async () => {
     const lean = [1, 2, 3, 4].map((i) => assistant(`m${i}`, i, { input_tokens: 100, cache_read_input_tokens: 20_000 - i * 1_000, output_tokens: 500 }));
     const { a } = await run(lean);
+    expect(await a.events('types=usage_alert.raised')).toEqual([]);
+  });
+
+  it('look at no job whose routing policy turns the rogue prompt rules off (issue #3020 part 8)', async () => {
+    const { a, jobId } = await run(BLOATED, [{ name: 'quiet', layer: 'org', guard: { promptRules: false } }]);
+    expect((await a.job(jobId)).spec.routingPolicy?.usage).toEqual({ promptRules: false, contentChecks: true });
     expect(await a.events('types=usage_alert.raised')).toEqual([]);
   });
 });

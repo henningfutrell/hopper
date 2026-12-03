@@ -2,7 +2,7 @@
 // only — no column holds text of a prompt or an answer. An event read again (the same job, session and id) is passed over,
 // so a session read at each checkpoint, or again on another machine, keeps each call once. The cost is NUMERIC: never rounded.
 import type { UsageEvent, UsageEventRepository } from '../domain/usage-events.ts';
-import type { StoreContext } from './context.ts';
+import type { StoreContext } from './context.ts'; import { usagePull, usageStatsSums } from './usage-stats.ts';
 import type { Param, Row } from './db.ts';
 
 export const USAGE_EVENT_TABLE = `
@@ -18,13 +18,20 @@ export const USAGE_EVENT_TABLE = `
 /** Tenant migration 114 (issue #3020 part 6): the service tier of each call, where its harness reports it. A column only: the build before writes its columns by name, and never reads it. */
 export const USAGE_EVENT_SERVICE_TIER = 'ALTER TABLE usage_events ADD COLUMN service_tier TEXT';
 
+/**
+ * Tenant migration 118 (issue #3020 part 8): the time after which an event goes, when its job's routing policy keeps its usage
+ * events fewer days than the settings do. A column only: the build before writes its columns by name, and never reads it.
+ */
+export const USAGE_EVENT_PRUNE_AFTER = 'ALTER TABLE usage_events ADD COLUMN prune_after TEXT';
+
 /** Every column, in the order `add` writes them. */
 export const USAGE_EVENT_COLUMNS = ['job_id', 'session', 'id', 'at', 'read_at', 'harness', 'source', 'provider', 'requested_model', 'model', 'effort', 'speed', 'turn', 'machine_id', 'account',
-  'input', 'output', 'cache_read', 'cache_write', 'cache_write_1h', 'reasoning', 'duration_ms', 'status', 'retries', 'tool_calls', 'cost_usd', 'service_tier'] as const;
+  'input', 'output', 'cache_read', 'cache_write', 'cache_write_1h', 'reasoning', 'duration_ms', 'status', 'retries', 'tool_calls', 'cost_usd', 'service_tier', 'prune_after'] as const;
 
-const values = (e: UsageEvent): Param[] => [e.jobId, e.session, e.id, e.at ?? null, e.readAt, e.harness, e.source, e.provider ?? null, e.requestedModel ?? null, e.model,
+const values = (e: UsageEvent, days: number | undefined): Param[] => [e.jobId, e.session, e.id, e.at ?? null, e.readAt, e.harness, e.source, e.provider ?? null, e.requestedModel ?? null, e.model,
   e.effort ?? null, e.speed ?? null, e.turn ?? null, e.machineId ?? null, e.account ?? null, e.input, e.output, e.cacheRead, e.cacheWrite, e.cacheWrite1h ?? 0, e.reasoning ?? 0,
-  e.durationMs ?? null, e.status ?? null, e.retries ?? 0, e.toolCalls ?? 0, e.costUsd ?? null, e.serviceTier ?? null];
+  e.durationMs ?? null, e.status ?? null, e.retries ?? 0, e.toolCalls ?? 0, e.costUsd ?? null, e.serviceTier ?? null,
+  days ? new Date(Date.parse(e.at ?? e.readAt) + days * 86_400_000).toISOString() : null];
 
 const opt = (k: string, v: unknown): Record<string, string> => (v !== null && v !== undefined ? { [k]: String(v) } : {});
 const pos = (k: string, v: unknown): Record<string, number> => (Number(v) ? { [k]: Number(v) } : {});
@@ -46,7 +53,7 @@ export const USAGE_EVENT_PAGE_MAX = 500;
 
 export function createUsageEventRepository(c: StoreContext): UsageEventRepository {
   return {
-    add(events) {
+    add(events, retentionDays) {
       if (events.length === 0) return 0;
       return c.tx(() => {
         // One read of the ids kept, then only the new events written: a long session's checkpoint writes only its new calls.
@@ -61,13 +68,14 @@ export function createUsageEventRepository(c: StoreContext): UsageEventRepositor
           if (was === 'otel' && e.source === 'log' && e.toolCalls) c.db.run('UPDATE usage_events SET tool_calls = ? WHERE job_id = ? AND session = ? AND id = ?', e.toolCalls, e.jobId, e.session, e.id);
           if (was !== undefined) continue;
           kept.set(key, e.source);
-          c.db.run(`INSERT INTO usage_events (${USAGE_EVENT_COLUMNS.join(', ')}) VALUES (${USAGE_EVENT_COLUMNS.map(() => '?').join(', ')}) ON CONFLICT DO NOTHING`, ...values(e));
+          c.db.run(`INSERT INTO usage_events (${USAGE_EVENT_COLUMNS.join(', ')}) VALUES (${USAGE_EVENT_COLUMNS.map(() => '?').join(', ')}) ON CONFLICT DO NOTHING`, ...values(e, retentionDays));
           added++;
         }
         return added;
       });
     },
-    prune: (before) => c.db.run('DELETE FROM usage_events WHERE COALESCE(at, read_at) < ?', before).changes,
+    stats: (q) => usageStatsSums(c.db, q), pull: (q) => usagePull(c.db, q, eventOf),
+    prune: (before, now) => c.db.run('DELETE FROM usage_events WHERE COALESCE(at, read_at) < ? OR prune_after < ?', before, now).changes,
     jobIds(since) {
       if (since === undefined) return c.db.all('SELECT DISTINCT job_id FROM usage_events').map((r) => String(r.job_id));
       return c.db.all('SELECT DISTINCT job_id FROM usage_events WHERE COALESCE(at, read_at) >= ?', since).map((r) => String(r.job_id));

@@ -9,6 +9,7 @@ import type { SourceItem } from '../domain/ports.ts';
 import { DEFAULT_WAITING_ROOM, dependenciesIn, dependencyCycles, dependencyName, levelOf, planDependenciesOf, roomHoldOf, roomLabelChange, sortRoom, waitTagOf, type RoomDependency, type RoomEntry, type RoomHold, type WaitingRoomSettings, type WaitingRoomView } from '../domain/waiting-room.ts';
 import { NOT_FOUND, type WatchedRef } from '../domain/watched-items.ts';
 import { GITLAB_SOURCE_KIND } from '../domain/gitlab-account.ts';
+import type { WatcherAct } from '../domain/room-watcher.ts';
 import type { EngineContext } from './context.ts';
 import { EngineError } from './errors.ts';
 import { acceptJob, gateOf, isWaiting, unacceptedJobs } from './queue-gate.ts';
@@ -78,6 +79,17 @@ function keepLabelInStep(c: EngineContext, job: Job, act: 'hold' | 'release'): v
   if (rows.length) c.store.githubOutbox.add(rows, c.clock.now().toISOString());
 }
 
+/** How many of the newest watcher acts the room reads for each job's latest act (issue #3026 part 3). */
+const LAST_ACTS = 300;
+
+/** The newest watcher act that names each job, its own or a reorder's; none read when the room is empty. */
+function lastActsOf(c: EngineContext, roomSize: number): Map<JobId, WatcherAct> {
+  const last = new Map<JobId, WatcherAct>();
+  if (roomSize === 0) return last;
+  for (const a of c.store.watcherActs.list({ limit: LAST_ACTS })) for (const id of [...(a.jobId ? [a.jobId] : []), ...(a.jobIds ?? [])]) if (!last.has(id)) last.set(id, a);
+  return last;
+}
+
 const levelField = (priority: number, s: WaitingRoomSettings): { level?: string } => {
   const level = levelOf(priority, s.priorityLevels);
   return level === undefined ? {} : { level };
@@ -99,13 +111,14 @@ export function createWaitingRoomCommands(c: EngineContext): WaitingRoomCommands
       const holds = roomHolds(c, unaccepted);
       const gate = gateOf(c).mode;
       const settings = waitingRoomOf(c);
+      const lastActs = lastActsOf(c, unaccepted.length);
       const jobs = sortRoom(unaccepted.map((j): RoomEntry => {
         const hold = holds.get(j.id);
         const kind = hold?.kind ?? 'review';
         return {
           jobId: j.id, ...(j.source?.title ? { title: j.source.title } : {}), ...(j.source?.url ? { url: j.source.url } : {}), ...(j.source?.repo ? { repo: j.source.repo } : {}), ...(j.source?.number !== undefined ? { number: j.source.number } : {}), ...(j.source ? { source: j.source.source } : {}),
           priority: j.priority, queuedAt: j.createdAt, kind, reason: hold?.reason ?? gateReason(gate), ready: kind !== 'blocked' && kind !== 'flagged', on: hold?.on ?? [], dependsOn: j.dependsOn ?? [], ...(j.roomRank !== undefined ? { roomRank: j.roomRank } : {}),
-          ...levelField(j.priority, settings),
+          ...levelField(j.priority, settings), ...(lastActs.has(j.id) ? { lastAct: lastActs.get(j.id)! } : {}),
         };
       }), settings.order);
       return { settings, defaults: DEFAULT_WAITING_ROOM, gate, jobs };

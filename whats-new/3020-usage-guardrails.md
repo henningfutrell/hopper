@@ -1,0 +1,1 @@
+- Routing rules can now turn off the prompt warnings for the jobs they cover, forbid any check that reads a job's prompts, and keep a job's usage records fewer days than the usage settings do.

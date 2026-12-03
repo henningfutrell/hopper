@@ -149,7 +149,7 @@ export function RoutingPolicy() {
         <div className="space-y-5 text-sm">
           <p className="text-xs text-muted-foreground">
             At intake, after model routing, the routing policy keeps each new job within its guardrails and takes its preferences. Guardrails: executors,
-            models (globs), frontier on or off, fastMode standard or block, maxEffort per model, jobTokens and jobCostUsd. Preferences: frontier and
+            models (globs), frontier on or off, fastMode standard or block, maxEffort per model, jobTokens and jobCostUsd, promptRules and contentChecks off, usageRetentionDays. Preferences: frontier and
             efficient models, a models order, effort and speed. Labels hopper:effort-&lt;effort&gt; and hopper:speed-&lt;speed&gt; are the job layer. A job no
             allowed model fits is refused with the reason. With no rule, nothing changes. The job page shows each decision.
           </p>
