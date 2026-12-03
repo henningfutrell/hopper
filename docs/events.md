@@ -4176,7 +4176,7 @@ Version 1 (`docs/schemas/auto_park.settings_changed.v1.json`). An admin changed 
 
 ## `token_budget.settings_changed`
 
-Version 1 (`docs/schemas/token_budget.settings_changed.v1.json`). An admin changed the token budget (issue #2302): the most one job may spend before it is paused, in tokens (`jobTokens`: input, output, cache read and cache write) and in estimated cost (`jobCostUsd`, US dollars); and (part 5) the most the jobs may spend in one UTC day before a waiting job is held, in all (`dayTokens`, `dayCostUsd`) and per repository (`repoDayTokens`, `repoDayCostUsd`; absent in an event from before them: off); and (issue #3022 part 3) the same for one UTC calendar month (`monthTokens`, `monthCostUsd`, `repoMonthTokens`, `repoMonthCostUsd`; absent in an event from before them: off); 0 turns a cap off. `from` and `to`.
+Version 1 (`docs/schemas/token_budget.settings_changed.v1.json`). An admin changed the token budget (issue #2302): the most one job may spend before it is paused, in tokens (`jobTokens`: input, output, cache read and cache write) and in estimated cost (`jobCostUsd`, US dollars); and (part 5) the most the jobs may spend in one UTC day before a waiting job is held, in all (`dayTokens`, `dayCostUsd`) and per repository (`repoDayTokens`, `repoDayCostUsd`; absent in an event from before them: off); and (issue #3022 part 3) the same for one UTC calendar month (`monthTokens`, `monthCostUsd`, `repoMonthTokens`, `repoMonthCostUsd`; absent in an event from before them: off); and (part 10) per project, the job's usage attribution (`projectMonthTokens`, `projectMonthCostUsd`; absent in an event from before them: off); 0 turns a cap off. `from` and `to`.
 
 | field | type | required |
 |---|---|---|
@@ -9132,7 +9132,7 @@ Version 1 (`docs/schemas/step_schedule.run_failed.v1.json`). A run of a step sch
 
 ## `usage_alert.raised`
 
-Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised an alert (issue #3023): for a budget rule (`kind` `budget`, with `budget`), a share of a budget (`threshold`, in percent) the spend reached at a checkpoint — `used` of `cap` in `unit` —, before the budget pause or hold fires; for a runaway job rule (`kind` `runaway`, with `metric`, `windowMinutes` and `action`), a job whose `windowMinutes` up to its last model call held `used` of its `metric` — tokens, `costUsd`, model `calls` or `retries` —, the rule's limit (`cap`, also `threshold`) or more; with the action `park` the job is parked as the budget pause parks it; for a spike rule (`kind` `spike`, with `metric` — tokens or `costUsd` —, `windowMinutes`, `baselineDays` and `baseline`), the jobs of its scope used `used` in the `windowMinutes` that end now, the rule's multiple (`threshold`) of `baseline` — the median of the same window on each of the `baselineDays` before — and its minimum or more (`cap`: the higher of the two); for a drift rule (`kind` `drift`, with `check`, `model` and `windowMinutes`), a job whose `windowMinutes` up to its last model call held `used` calls of `model`, a model its routing policy does not allow (`check` `policy`), with no price in the price book (`unpriced`), or other than the model the job asked for (`served`); `threshold` and `cap` are 1, one alert per model and job; for a rogue prompt rule (`kind` `prompt`, with `check` and `windowMinutes`), from token counts only, a job whose `windowMinutes` up to its last model call read `used` times as many fresh input tokens (input and cache writes) as it wrote output tokens, the rule's limit (`cap`, also `threshold`) or more, in `unit` `ratio` (`check` `bloat`, prompt bloat), or whose context grew at each of its last `used` model calls with no compaction, in `unit` `calls` (`growth`); one alert per check and job, never the text of a prompt. For a reconciliation rule (`kind` `reconcile`, part 14), the token ledger said a usage-based account cost `used` dollars on the UTC day `period`, and the Analytics API's daily report said `cap`: the ledger over the report (or, with the direction `either`, under it) by more than the rule's share (`threshold`, in percent) and its minimum; `subject` `account:<hash>`, a short hash of the account, never its email; one alert per account and day. `subject`: `job:<id>` (the event is on the job's timeline), `day` or `month` (a budget rule's, part 10: `period` its UTC day or month), `all` (a spike rule's, every job), `repo:<owner/name>` or `account:<hash>` (a reconciliation rule's); `period`: the UTC day of a day budget. Raised once per cause: not again while it is open, nor within the rule's cool-down after it cleared, nor past the rule's daily cap. Webhooks and the outbound channels (the Grok Bot routine) take it; `quiet` (part 8): raised in the rule's quiet hours, so the outbound channels do not send it, and webhooks still get it.
+Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised an alert (issue #3023): for a budget rule (`kind` `budget`, with `budget`), a share of a budget (`threshold`, in percent) the spend reached at a checkpoint — `used` of `cap` in `unit` —, before the budget pause or hold fires; for a runaway job rule (`kind` `runaway`, with `metric`, `windowMinutes` and `action`), a job whose `windowMinutes` up to its last model call held `used` of its `metric` — tokens, `costUsd`, model `calls` or `retries` —, the rule's limit (`cap`, also `threshold`) or more; with the action `park` the job is parked as the budget pause parks it; for a spike rule (`kind` `spike`, with `metric` — tokens or `costUsd` —, `windowMinutes`, `baselineDays` and `baseline`), the jobs of its scope used `used` in the `windowMinutes` that end now, the rule's multiple (`threshold`) of `baseline` — the median of the same window on each of the `baselineDays` before — and its minimum or more (`cap`: the higher of the two); for a drift rule (`kind` `drift`, with `check`, `model` and `windowMinutes`), a job whose `windowMinutes` up to its last model call held `used` calls of `model`, a model its routing policy does not allow (`check` `policy`), with no price in the price book (`unpriced`), or other than the model the job asked for (`served`); `threshold` and `cap` are 1, one alert per model and job; for a rogue prompt rule (`kind` `prompt`, with `check` and `windowMinutes`), from token counts only, a job whose `windowMinutes` up to its last model call read `used` times as many fresh input tokens (input and cache writes) as it wrote output tokens, the rule's limit (`cap`, also `threshold`) or more, in `unit` `ratio` (`check` `bloat`, prompt bloat), or whose context grew at each of its last `used` model calls with no compaction, in `unit` `calls` (`growth`); one alert per check and job, never the text of a prompt; with `check` `reasoning` (part 16), with `model`, `baselineDays` and `baseline`, the job's calls of `model` used `used` reasoning tokens, the rule's minimum (`cap`, also `threshold`) or more, in `unit` `tokens`, where that model's `baseline` calls in the `baselineDays` before the window, of the jobs of the job's repository, used none; one alert per model and job; with `check` `size` (part 17), with `baselineDays` and `baseline`, the job's largest prompt (the context of a call: input, cache reads and cache writes) in the window was `used` times `baseline` — the median context of the calls in the `baselineDays` before the window, of the jobs of the job's repository —, the rule's limit (`cap`, also `threshold`) or more, in `unit` `ratio`; one alert per job. With `check` `new` (part 18), with `model` or `harness`, `baselineDays` and `baseline`, the job's calls of a `model` or `harness` that none of the `baseline` calls in the `baselineDays` before the window, of the jobs of the job's repository, used — `baseline` the rule's limit or more — used `used` tokens, the rule's minimum (`cap`, also `threshold`) or more, in `unit` `tokens`; one alert per model or harness and job. For a reconciliation rule (`kind` `reconcile`, part 14), the token ledger said a usage-based account cost `used` dollars on the UTC day `period`, and the Analytics API's daily report said `cap`: the ledger over the report (or, with the direction `either`, under it) by more than the rule's share (`threshold`, in percent) and its minimum; `subject` `account:<hash>`, a short hash of the account, never its email; one alert per account and day. `subject`: `job:<id>` (the event is on the job's timeline), `day` or `month` (a budget rule's, part 10: `period` its UTC day or month), `all` (a spike rule's, every job), `repo:<owner/name>` or `account:<hash>` (a reconciliation rule's); `period`: the UTC day of a day budget. Raised once per cause: not again while it is open, nor within the rule's cool-down after it cleared, nor past the rule's daily cap. Webhooks and the outbound channels (the Grok Bot routine) take it; `quiet` (part 8): raised in the rule's quiet hours, so the outbound channels do not send it, and webhooks still get it.
 
 | field | type | required |
 |---|---|---|
@@ -9146,8 +9146,9 @@ Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised
 | `action` | `notify` \| `park` \| `hold` | no |
 | `baselineDays` | number | no |
 | `baseline` | number | no |
-| `check` | `policy` \| `unpriced` \| `served` \| `bloat` \| `growth` | no |
+| `check` | `policy` \| `unpriced` \| `served` \| `bloat` \| `growth` \| `reasoning` \| `size` \| `new` | no |
 | `model` | string | no |
+| `harness` | string | no |
 | `subject` | string | yes |
 | `period` | string | yes |
 | `threshold` | number | yes |
@@ -9246,8 +9247,9 @@ Version 1 (`docs/schemas/usage_alert.quiet_ended.v1.json`). The quiet hours of a
 | `action` | `notify` \| `park` \| `hold` | no |
 | `baselineDays` | number | no |
 | `baseline` | number | no |
-| `check` | `policy` \| `unpriced` \| `served` \| `bloat` \| `growth` | no |
+| `check` | `policy` \| `unpriced` \| `served` \| `bloat` \| `growth` \| `reasoning` \| `size` \| `new` | no |
 | `model` | string | no |
+| `harness` | string | no |
 | `subject` | string | yes |
 | `period` | string | yes |
 | `threshold` | number | yes |
@@ -9336,7 +9338,7 @@ Version 1 (`docs/schemas/usage_alert.rules_changed.v1.json`). An admin replaced 
 
 ## `financials.settings_changed`
 
-Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed the financials settings (issue #3022 part 4), from Settings, the API or `hopper usage financials settings set`: the default range, the forecast method, the oversized-job and cache-shift thresholds, the columns, the decimals, (part 6) the idle and heavy seat thresholds or (part 7) the reasoning shift thresholds or (part 9) the currency of the view and its rate. Applies from the next read of the financials.
+Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed the financials settings (issue #3022 part 4), from Settings, the API or `hopper usage financials settings set`: the default range, the forecast method, the oversized-job and cache-shift thresholds, the columns, the decimals, (part 6) the idle and heavy seat thresholds or (part 7) the reasoning shift thresholds or (part 9) the currency of the view and its rate or (part 11) the work units the view costs (a pull request merged, a job finished, an issue closed, maybe of some kinds of work). Applies from the next read of the financials.
 
 | field | type | required |
 |---|---|---|
@@ -9384,7 +9386,8 @@ Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed
     "currency": {
       "code": "USD",
       "perUsd": 1
-    }
+    },
+    "workUnits": []
   },
   "to": {
     "defaultRange": "month",
@@ -9424,7 +9427,8 @@ Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed
     "currency": {
       "code": "USD",
       "perUsd": 1
-    }
+    },
+    "workUnits": []
   },
   "by": "Pat"
 }

@@ -1,0 +1,1 @@
+- The hopper now also raises an alert when a job uses a model or an agent tool that no job of the same repository used on the days before. It reads only the names and the token counts, never the text of a prompt.

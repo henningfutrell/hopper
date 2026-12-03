@@ -126,15 +126,16 @@ export function ompUsage(stdout: string, at: TurnAt): { session: string; use: Se
  * CURSOR_EMIT_MODEL_CALL_USAGE=1 (cursor-agent 2026.11.05 and later) it prints one `usage` line of subtype `model_call` for
  * each model call: one call each, its id the model call id, its time the line's, its tool calls the `tool_call` lines that
  * name it, its turn the result's `request_id`. A CLI that prints none gives the result's `usage`, the turn's tokens, as one
- * call. Both have the cache reads and writes already out of `inputTokens`. No line names the model by its slug (the init
- * line has a display name): the one the job asked for, else cursor-agent's default.
+ * call. Both have the cache reads and writes already out of `inputTokens`. No line names the model by its slug: the model
+ * that served is the init line's display name (part 10, `cursorServed`), else the one the job asked for, else cursor-agent's default.
  */
 export function cursorUsage(stdout: string, at: TurnAt): { session: string; use: SessionTokenUse } | undefined {
   const lines = events(stdout);
   const result = lines.findLast((e) => e.type === 'result') ?? {};
   const session = str(result.session_id) ?? lines.map((e) => str(e.session_id)).find(Boolean);
   if (!session) return undefined;
-  const { model, provider } = modelNamed('cursor-agent', at.model), request = str(result.request_id), turn = request ?? `${session}@${at.first}`;
+  const display = str(lines.find((e) => e.type === 'system' && e.subtype === 'init')?.model);
+  const { model, provider } = cursorServed(display, at.model), request = str(result.request_id), turn = request ?? `${session}@${at.first}`;
   const tokens = (u: Json) => ({
     input: num(u.inputTokens), output: num(u.outputTokens), cacheRead: num(u.cacheReadTokens), cacheWrite: num(u.cacheWriteTokens),
     ...(num(u.reasoningTokens) ? { reasoning: num(u.reasoningTokens) } : {}),
@@ -158,4 +159,20 @@ export function cursorUsage(stdout: string, at: TurnAt): { session: string; use:
   }
   const use = useOfCalls(calls, at);
   return use ? { session, use } : undefined;
+}
+
+/** A display name as a slug: lower case, each run of other characters than letters, digits and `.` one `-`. */
+const slugOf = (name: string): string => name.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-+|-+$/g, '');
+
+/**
+ * The model that served a cursor-agent turn (issue #3019 part 10). Its init line names it only by its display name
+ * ("Claude 4.5 Sonnet"), never by the slug the job asks for (`sonnet-4.5`). When the display name holds each `-` part of
+ * the slug asked for, the model asked for served; else the display name's slug did (`claude-4.5-sonnet`): a harness default,
+ * or a model the CLI chose. No display name: the model asked for, else cursor-agent's default.
+ */
+export function cursorServed(display: string | undefined, requested: string | undefined): { model: string; provider?: string } {
+  const named = modelNamed('cursor-agent', requested), slug = display ? slugOf(display) : '';
+  if (!slug) return named;
+  const parts = new Set(slug.split('-'));
+  return requested && named.model.toLowerCase().split('-').every((p) => parts.has(p)) ? named : { model: slug };
 }

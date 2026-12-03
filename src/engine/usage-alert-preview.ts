@@ -26,7 +26,7 @@ export function previewUsageAlerts(store: UserStore, rules: readonly UsageAlertR
         if (usageGuardOf(job.spec.routingPolicy).promptRules) promptOn.add(id);
       }
     };
-    const windowed = rules.filter((r): r is RunawayAlertRule | PromptAlertRule => r.kind === 'runaway' || r.kind === 'prompt');
+    const windowed = rules.filter((r): r is RunawayAlertRule | PromptAlertRule => r.kind === 'runaway' || (r.kind === 'prompt' && r.check !== 'reasoning' && r.check !== 'size'));
     const longest = Math.max(0, ...windowed.map((r) => r.windowMinutes));
     const calls = windowed.length === 0 ? [] : store.usageEvents.replayCalls(before(range.from, longest), range.to, PREVIEW_CALLS_MAX + 1);
     const truncated = calls.length > PREVIEW_CALLS_MAX;
@@ -50,7 +50,7 @@ export function previewUsageAlerts(store: UserStore, rules: readonly UsageAlertR
     return {
       from: range.from, to: range.to, truncated,
       rules: rules.map((r) => (r.kind === 'spike' ? previewSpike(r, totalsOf(r), range) : r.kind === 'runaway' ? previewRunaway(r, calls, repoOf, range)
-        : r.kind === 'prompt' ? previewPrompt(r, calls, repoOf, (id) => promptOn.has(id), range) : notPreviewed(r))),
+        : r.kind === 'prompt' && r.check !== 'reasoning' && r.check !== 'size' ? previewPrompt(r, calls, repoOf, (id) => promptOn.has(id), range) : notPreviewed(r))),
     };
   });
 }

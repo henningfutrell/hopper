@@ -6,6 +6,7 @@
 import { PRICE_MULTIPLIERS, SHIPPED_PRICING, type Pricing } from './price-book.ts';
 import type { TokenCounts } from './token-usage.ts';
 import type { UsagePriceSums, UsagePullQuery, UsageStatsQuery, UsageStatsSums } from './usage-stats.ts';
+import type { ReasoningBaseline, SizeBaseline } from './usage-alert-prompt.ts';
 
 /**
  * The harnesses the built-in executor plugins run, in the order a person reads them. A custom executor plugin names its own
@@ -208,6 +209,21 @@ export interface UsageEventRepository {
   list(q?: UsageEventQuery): UsageEvent[];
   /** The tokens and the estimated cost by minute (`minuteOf` its time) of the events after `from`, up to and with `to`, of these jobs or all. */
   minuteTotals(from: string, to: string, jobIds?: readonly string[]): { minute: number; tokens: number; costUsd: number }[];
+  /**
+   * Each of `models`' calls at or after `since` and before `until`, of these jobs or all: how many, and how many used reasoning tokens
+   * (issue #3023 part 16, the rogue prompt rule's reasoning baseline). A model with no call is not in the answer.
+   */
+  modelBaseline(models: readonly string[], since: string, until: string, jobIds?: readonly string[]): ({ model: string } & ReasoningBaseline)[];
+  /**
+   * The calls at or after `since` and before `until`, of these jobs or all: how many, and the median of their contexts (input,
+   * cache reads and cache writes; 0 with no call). Issue #3023 part 17, the rogue prompt rule's size baseline.
+   */
+  contextBaseline(since: string, until: string, jobIds?: readonly string[]): SizeBaseline;
+  /**
+   * The calls at or after `since` and before `until`, of these jobs or all: how many, and which of `models` and of `harnesses`
+   * they used, each in name order. Issue #3023 part 18, the rogue prompt rule's new model or harness baseline.
+   */
+  seenBaseline(models: readonly string[], harnesses: readonly string[], since: string, until: string, jobIds?: readonly string[]): { calls: number; models: string[]; harnesses: string[] };
   /** The model calls at or after `since`, up to and with `until`, by job, then time, then id; at most `limit`. */
   replayCalls(since: string, until: string, limit: number): ReplayCall[];
   /** The usage stats' sums per bucket and group, and with `cost` the token sums each price reads (issue #3076). */

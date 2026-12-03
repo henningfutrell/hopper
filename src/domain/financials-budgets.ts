@@ -2,7 +2,8 @@
 // that is on, against what it counts now — a running job's spend since its run began, or since a person let it go on;
 // today's and this month's spend (UTC), in all and per repository —, with its share, whether it is reached, and for a
 // month cap a run-rate forecast to the month's end. It shows the caps as the budget pause and hold count them. Part 8:
-// each usage source's account day budget (issue #2966) against its account's spend today, as its reading counts it. Pure.
+// each usage source's account day budget (issue #2966) against its account's spend today, as its reading counts it. Part
+// 10: each project's month cap against its spend this month. Pure.
 import type { DaySpend, MonthSpend, TokenBudgetSettings, TokenSpend } from './token-budget.ts';
 
 /** A cap of the token budget, or (part 8) a usage source's account day budget (`dayCostUsd` of the source). */
@@ -13,11 +14,11 @@ export interface BudgetForecast { method: 'run_rate'; used: number; elapsedDays:
 
 /**
  * One cap against its spend. `window`: what it counts — a job's run, the UTC day (`period` `YYYY-MM-DD`) or month
- * (`YYYY-MM`). `key`: the job's id, the repository, `all`, or for an account day budget its usage source (`source`, with
+ * (`YYYY-MM`). `key`: the job's id, the repository, the project (`project`, part 10), `all`, or for an account day budget its usage source (`source`, with
  * its account's identity as `account` when it read one). `unit`: `tokens` or `USD`; `share` is used over limit.
  */
 export interface BudgetUse {
-  cap: BudgetCap; window: 'job' | 'day' | 'month'; key: string; title?: string; repo?: string; source?: string; account?: string; period?: string;
+  cap: BudgetCap; window: 'job' | 'day' | 'month'; key: string; title?: string; repo?: string; project?: string; source?: string; account?: string; period?: string;
   unit: 'tokens' | 'USD'; limit: number; used: number; share: number; reached: boolean; forecast?: BudgetForecast;
 }
 
@@ -30,11 +31,11 @@ export interface AccountDaySpend { source: string; account?: string | undefined;
 const DAY_MS = 86_400_000;
 const PAIRS = {
   job: ['jobTokens', 'jobCostUsd'], day: ['dayTokens', 'dayCostUsd'], repoDay: ['repoDayTokens', 'repoDayCostUsd'],
-  month: ['monthTokens', 'monthCostUsd'], repoMonth: ['repoMonthTokens', 'repoMonthCostUsd'],
+  month: ['monthTokens', 'monthCostUsd'], repoMonth: ['repoMonthTokens', 'repoMonthCostUsd'], projectMonth: ['projectMonthTokens', 'projectMonthCostUsd'],
 } as const satisfies Record<string, readonly [keyof TokenBudgetSettings, keyof TokenBudgetSettings]>;
 
 /** The caps of a pair that are on, each against `spend`. */
-function uses(s: TokenBudgetSettings, pair: readonly [keyof TokenBudgetSettings, keyof TokenBudgetSettings], spend: TokenSpend, base: Pick<BudgetUse, 'window' | 'key' | 'title' | 'repo' | 'period'>): BudgetUse[] {
+function uses(s: TokenBudgetSettings, pair: readonly [keyof TokenBudgetSettings, keyof TokenBudgetSettings], spend: TokenSpend, base: Pick<BudgetUse, 'window' | 'key' | 'title' | 'repo' | 'project' | 'period'>): BudgetUse[] {
   return pair.flatMap((cap, i) => {
     const limit = s[cap];
     if (!(limit > 0)) return [];
@@ -62,6 +63,7 @@ export function budgetUses(o: { budget: TokenBudgetSettings; now: Date; day: Day
     ...Object.entries(day.repos).flatMap(([repo, spend]) => uses(s, PAIRS.repoDay, spend, { window: 'day', key: repo, repo, period: day.day })),
     ...uses(s, PAIRS.month, month.total, { window: 'month', key: 'all', period: month.month }).map(withForecast),
     ...Object.entries(month.repos).flatMap(([repo, spend]) => uses(s, PAIRS.repoMonth, spend, { window: 'month', key: repo, repo, period: month.month }).map(withForecast)),
+    ...Object.entries(month.projects ?? {}).flatMap(([project, spend]) => uses(s, PAIRS.projectMonth, spend, { window: 'month', key: project, project, period: month.month }).map(withForecast)),
     ...(o.accountDays ?? []).filter((a) => a.limit > 0).map((a): BudgetUse => ({
       cap: 'accountDayCostUsd', window: 'day', key: a.source, source: a.source, ...(a.account !== undefined ? { account: a.account } : {}), period: a.day,
       unit: 'USD', limit: a.limit, used: a.used, share: a.used / a.limit, reached: a.used >= a.limit,

@@ -170,7 +170,28 @@ describe('cursor-agent usage, one event per model call', () => {
     const cut = stream.split('\n').filter((l) => !l.includes('"type":"result"')).join('\n');
     const got = cursorUsage(cut, AT);
     expect(got?.session).toBe(SESSION);
-    expect(got?.use.calls?.map((c) => [c.id, c.turn, c.model])).toEqual([['mc-1', `${SESSION}@${AT.first}`, 'cursor-agent:default'], ['mc-2', `${SESSION}@${AT.first}`, 'cursor-agent:default']]);
+    expect(got?.use.calls?.map((c) => [c.id, c.turn, c.model])).toEqual([['mc-1', `${SESSION}@${AT.first}`, 'claude-4.5-sonnet'], ['mc-2', `${SESSION}@${AT.first}`, 'claude-4.5-sonnet']]);
+  });
+
+  // Issue #3019 part 10: the init line names the model that served the turn by its display name only.
+  it('keeps the model asked for when the init line\'s display name names each of its parts', () => {
+    const thinking = stream.replace('"Claude 4.5 Sonnet"', '"Claude 4.5 Sonnet (Thinking)"');
+    expect(cursorUsage(thinking, { ...AT, model: 'sonnet-4.5-thinking' })?.use.calls?.map((c) => c.model)).toEqual(['sonnet-4.5-thinking', 'sonnet-4.5-thinking']);
+    expect(cursorUsage(stream.replace('"Claude 4.5 Sonnet"', '"GPT-5"'), { ...AT, model: 'gpt-5' })?.use.calls?.[0]?.model).toBe('gpt-5');
+  });
+
+  it('keeps the display name as a slug when it is not the model asked for, or when none was asked for', () => {
+    expect(cursorUsage(stream, { ...AT, model: 'gpt-5' })?.use.calls?.map((c) => c.model)).toEqual(['claude-4.5-sonnet', 'claude-4.5-sonnet']);
+    expect(cursorUsage(stream, { ...AT, model: 'sonnet-4.5-thinking' })?.use.calls?.[0]?.model).toBe('claude-4.5-sonnet');
+    expect(cursorUsage(stream, AT)?.use.calls?.[0]?.model).toBe('claude-4.5-sonnet');
+  });
+
+  it('names the model asked for, else cursor-agent\'s default, when no init line names one', () => {
+    const noInit = stream.split('\n').filter((l) => !l.includes('"subtype":"init"')).join('\n');
+    expect(cursorUsage(noInit, AT)?.use.calls?.[0]?.model).toBe('cursor-agent:default');
+    expect(cursorUsage(noInit, { ...AT, model: 'gpt-5' })?.use.calls?.[0]?.model).toBe('gpt-5');
+    const odd = stream.replace('"Claude 4.5 Sonnet"', '"  !!  "');
+    expect(cursorUsage(odd, AT)?.use.calls?.[0]?.model).toBe('cursor-agent:default');
   });
 
   it('reads the result\'s usage as one call when the CLI printed no model call (before 2026.11.05)', () => {

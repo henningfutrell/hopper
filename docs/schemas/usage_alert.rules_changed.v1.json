@@ -576,7 +576,10 @@
                     "type": "string",
                     "enum": [
                       "bloat",
-                      "growth"
+                      "growth",
+                      "reasoning",
+                      "size",
+                      "new"
                     ]
                   },
                   "windowMinutes": {
@@ -592,6 +595,11 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 9007199254740991
+                  },
+                  "baselineDays": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 90
                   }
                 },
                 "required": [
@@ -1315,7 +1323,10 @@
                     "type": "string",
                     "enum": [
                       "bloat",
-                      "growth"
+                      "growth",
+                      "reasoning",
+                      "size",
+                      "new"
                     ]
                   },
                   "windowMinutes": {
@@ -1331,6 +1342,11 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 9007199254740991
+                  },
+                  "baselineDays": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 90
                   }
                 },
                 "required": [

@@ -135,3 +135,27 @@ describe('previewPrompt (issue #3023, part 12)', () => {
     expect(previewPrompt(BLOAT, calls, () => undefined, on, range(60)).alerts.map((a) => [a.raisedAt, a.used])).toEqual([[iso(58), 10.5]]);
   });
 });
+
+describe('the preview of a reasoning rule (issue #3023, part 16)', () => {
+  it('is not previewed yet, with its reason', () => {
+    const r = notPreviewed({ id: 'prompt-reasoning', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'reasoning', windowMinutes: 60, baselineDays: 14, limit: 20, minimum: 50_000, cooldownMinutes: 60, dailyCap: 20 });
+    expect(r).toMatchObject({ rule: 'prompt-reasoning', previewed: false, raised: 0 });
+    expect(r.why).toMatch(/reasoning rule is not previewed/);
+  });
+});
+
+describe('the preview of a size rule (issue #3023, part 17)', () => {
+  it('is not previewed yet, with its reason', () => {
+    const r = notPreviewed({ id: 'prompt-size', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'size', windowMinutes: 60, baselineDays: 14, limit: 4, minimum: 400_000, cooldownMinutes: 60, dailyCap: 20 });
+    expect(r).toMatchObject({ rule: 'prompt-size', previewed: false, raised: 0 });
+    expect(r.why).toMatch(/size rule is not previewed/);
+  });
+});
+
+describe('the preview of a new model or harness rule (issue #3023, part 18)', () => {
+  it('is not previewed yet, with its reason', () => {
+    const r = notPreviewed({ id: 'prompt-new', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'new', windowMinutes: 60, baselineDays: 14, limit: 20, minimum: 10_000, cooldownMinutes: 60, dailyCap: 20 });
+    expect(r).toMatchObject({ rule: 'prompt-new', previewed: false, raised: 0 });
+    expect(r.why).toMatch(/new model or harness rule is not previewed/);
+  });
+});

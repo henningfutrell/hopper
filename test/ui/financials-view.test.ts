@@ -63,6 +63,10 @@ const VIEW: FinancialsView = {
     ],
     shifts: [{ model: 'gpt-5', share: 0.5, previousShare: 0.1, why: 'Reasoning was 50% of the output, against 10% in the period before. Look for a model, harness or hopper update between the two periods.' }],
   },
+  workUnits: [
+    { name: 'Reports', outcome: 'job_finished', kinds: ['research'], count: 2, costUsd: 3, costKnown: true, tokens: 6000, spread: { count: 2, meanUsd: 1.5, medianUsd: 1.5, worstDecileUsd: 2, meanTokens: 3000 } },
+    { name: 'Issues closed', outcome: 'issue_closed', kinds: [], count: 0, costUsd: 0, costKnown: true, tokens: 0 },
+  ],
 };
 const DRILL: FinancialsView = { ...VIEW, jobs: [{ jobId: 'j1', title: 'first job', repo: 'o/a', ...totals(2), tokens: 4000 }, { jobId: 'j2', ...totals(1), tokens: 2000 }] };
 const TOKENS = { by: 'day', total: totals(4), groups: [{ key: '2026-12-02', jobs: 1, ...totals(4), parts: [{ key: 'o/a', jobs: 1, ...totals(3) }, { key: 'o/b', jobs: 1, ...totals(1) }] }], top: [], waste: [], perMerged: { pullRequests: 0 } };
@@ -195,6 +199,12 @@ describe('the budget view (part 3)', () => {
     expect(budgetTitle(u)).toBe('The account day budget of the usage source claude-team: at it or over it, the jobs of its account run on the soft lanes only.');
   });
 
+  it('words a month cap per project (part 10) by its project', async () => {
+    const { budgetText } = (await import(MODEL)) as Model;
+    const u: BudgetUse = { cap: 'projectMonthTokens', window: 'month', key: 'shed', project: 'shed', period: '2026-12', unit: 'tokens', limit: 1000, used: 400, share: 0.4, reached: false };
+    expect(budgetText(u)).toBe('Project shed, this month (2026-12): 400 of 1.0k tokens (40%)');
+  });
+
   it('the view lists each budget, the reached ones marked, a job\'s linked to its job view', async () => {
     await render(VIEW_MODULE, 'Financials');
     expect(texts('financials-budget')).toEqual(['o/a, this month (2026-12): $3.00 of $2.00 (150%), reached', 'first job, this run: 400k of 1.0M tokens (40%)']);
@@ -255,6 +265,13 @@ describe('the Financials view', () => {
     expect(rows[0]!.title).toBe('4 calls: 100,000 reasoning of 200,000 output tokens. The period before: 3 calls, 20,000 of 200,000. A shift: at least 2 times the share before, at least 10%, over at least 100,000 output tokens in each period.');
     expect(rows[1]!.textContent).toBe('claude-opus-5-5: 0% of the output was reasoning, no output in the period before');
     expect(texts('financials-reasoning-shift')).toEqual(['gpt-5: Reasoning was 50% of the output, against 10% in the period before. Look for a model, harness or hopper update between the two periods.']);
+  });
+
+  it('shows each work unit an admin named, its cost per unit, with its inputs on hover (part 11)', async () => {
+    await render(VIEW_MODULE, 'Financials');
+    const units = [...document.querySelectorAll<HTMLElement>('[data-slot="financials-work-unit"]')];
+    expect(units.map((u) => u.textContent)).toEqual(['Reports: median $1.50 per unit · worst decile $2.00 · 2 done, $3.00 in all', 'Issues closed: none done in this range']);
+    expect(units[0]!.title).toMatch(/^A job finished, by jobs of the kinds research\. 2 done: mean \$1\.50/);
   });
 
   it('a group, a range or custom dates read again', async () => {

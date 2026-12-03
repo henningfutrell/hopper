@@ -50,4 +50,10 @@ describe('hopper usage tokens (issue #2302)', () => {
     expect(await set.body!(async () => undefined)).toEqual({ monthTokens: 90_000_000, monthCostUsd: 300, repoMonthTokens: 30_000_000, repoMonthCostUsd: 100 });
     expect(() => usageCall(['budget', 'set', '--month-cost', 'lots'])).toThrow(/usage: hopper usage/);
   });
+
+  it('sets the month caps per project (issue #3022 part 10)', async () => {
+    const set = usageCall(['budget', 'set', '--project-month-tokens', '20000000', '--project-month-cost', '120']);
+    expect(await set.body!(async () => undefined)).toEqual({ projectMonthTokens: 20_000_000, projectMonthCostUsd: 120 });
+    expect(() => usageCall(['budget', 'set', '--project-month-cost', 'lots'])).toThrow(/usage: hopper usage/);
+  });
 });

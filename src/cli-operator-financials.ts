@@ -6,8 +6,10 @@
 // Part 6: `--idle-seat-value` and `--heavy-seat-value`, the seat thresholds of the subscription value.
 // Part 7: `--reasoning-rise-factor`, `--reasoning-min-share` and `--reasoning-min-tokens`, the reasoning shift thresholds.
 // Part 9: `--currency` and `--currency-rate`, the currency the view shows money in and how many of it one US dollar is.
+// Part 11: `--work-units`, the units of work the view costs, as text (`name=outcome[:kind+kind]; …`, `none` for none).
 import { parseArgs } from 'node:util';
 import { usage, type Call } from './cli-operator-call.ts';
+import { parseWorkUnits } from './domain/financials-units.ts';
 
 export const FINANCIALS_USAGE = `  hopper usage financials [--range day|week|month|custom] [--from <date> --to <date>] [--by <group>] [--tag <key>]
                           [--repo <owner/repo>] [--model <model>] [--project <name>] [--key <row>] [--csv]
@@ -15,24 +17,28 @@ export const FINANCIALS_USAGE = `  hopper usage financials [--range day|week|mon
                                                      cost_center|product), model, provider, tier, kind, harness, account,
                                                      billing_mode, machine, day or job (default repo) this month (default),
                                                      against the period before, equivalent and billed cost, with the run-rate
-                                                     forecast, cost per merged pull request, model mix, oversized jobs, seat value
-                                                     and reasoning share per model;
+                                                     forecast, cost per merged pull request and per work unit, model mix,
+                                                     oversized jobs, seat value and reasoning share per model;
                                                      --key lists one row's jobs; --csv prints the rows as CSV; estimated cost
   hopper usage financials settings                   the financials settings: default range, forecast method, thresholds,
-                                                     columns, decimals, seat and reasoning shift thresholds, currency
+                                                     columns, decimals, seat and reasoning shift thresholds, currency,
+                                                     work units
   hopper usage financials settings set [--default-range day|week|month] [--forecast run_rate|trailing_average]
                           [--trailing-days <n>] [--columns <col,…>] [--decimals <n>] [--oversized-sizes small,large]
                           [--oversized-max-tokens <n>] [--cache-drop-share <0..1>] [--cache-min-ratio <0..1>]
                           [--cache-min-tokens <n>] [--idle-seat-value <n>] [--heavy-seat-value <n>]
                           [--reasoning-rise-factor <n>] [--reasoning-min-share <0..1>] [--reasoning-min-tokens <n>]
-                          [--currency <code>] [--currency-rate <n>]
+                          [--currency <code>] [--currency-rate <n>] [--work-units <name=outcome[:kind+kind]; …>|none]
                                                      change the ones named (admin); the currency and its rate per
-                                                     US dollar are the view's: the API and the CSV answer US dollars`;
+                                                     US dollar are the view's: the API and the CSV answer US dollars;
+                                                     a work unit's outcome: pull_request_merged, job_finished or
+                                                     issue_closed, its kinds of work (code, research, proposal, tend)
+                                                     one of its jobs must be of; --work-units replaces the list`;
 
 const LINE = 'usage financials [--range day|week|month|custom] [--from <date> --to <date>] [--by <group>] [--tag <key>] [--repo <owner/repo>] [--model <model>] [--project <name>] [--key <row>] [--csv]';
 
-const SETTINGS_LINE = 'usage financials settings [set [--default-range day|week|month] [--forecast run_rate|trailing_average] [--trailing-days <n>] [--columns <col,…>] [--decimals <n>] [--oversized-sizes small,large] [--oversized-max-tokens <n>] [--cache-drop-share <0..1>] [--cache-min-ratio <0..1>] [--cache-min-tokens <n>] [--idle-seat-value <n>] [--heavy-seat-value <n>] [--reasoning-rise-factor <n>] [--reasoning-min-share <0..1>] [--reasoning-min-tokens <n>] [--currency <code>] [--currency-rate <n>]]';
-const SETTING_OPTIONS = ['default-range', 'forecast', 'trailing-days', 'columns', 'decimals', 'oversized-sizes', 'oversized-max-tokens', 'cache-drop-share', 'cache-min-ratio', 'cache-min-tokens', 'idle-seat-value', 'heavy-seat-value', 'reasoning-rise-factor', 'reasoning-min-share', 'reasoning-min-tokens', 'currency', 'currency-rate'] as const;
+const SETTINGS_LINE = 'usage financials settings [set [--default-range day|week|month] [--forecast run_rate|trailing_average] [--trailing-days <n>] [--columns <col,…>] [--decimals <n>] [--oversized-sizes small,large] [--oversized-max-tokens <n>] [--cache-drop-share <0..1>] [--cache-min-ratio <0..1>] [--cache-min-tokens <n>] [--idle-seat-value <n>] [--heavy-seat-value <n>] [--reasoning-rise-factor <n>] [--reasoning-min-share <0..1>] [--reasoning-min-tokens <n>] [--currency <code>] [--currency-rate <n>] [--work-units <name=outcome[:kind+kind]; …>|none]]';
+const SETTING_OPTIONS = ['default-range', 'forecast', 'trailing-days', 'columns', 'decimals', 'oversized-sizes', 'oversized-max-tokens', 'cache-drop-share', 'cache-min-ratio', 'cache-min-tokens', 'idle-seat-value', 'heavy-seat-value', 'reasoning-rise-factor', 'reasoning-min-share', 'reasoning-min-tokens', 'currency', 'currency-rate', 'work-units'] as const;
 
 /** `usage financials settings [set …]`: the body names only the options given; the daemon checks their bounds. */
 function settingsCall(args: string[]): Call {
@@ -55,6 +61,8 @@ function settingsCall(args: string[]): Call {
     const kept = Object.fromEntries(Object.entries(o).filter(([, x]) => x !== undefined));
     return Object.keys(kept).length > 0 ? kept : undefined;
   };
+  const units = v['work-units'] === undefined ? undefined : parseWorkUnits(v['work-units']);
+  if (units && !units.ok) throw usage(`${SETTINGS_LINE}\n  --work-units: ${units.error}`);
   const body = defined({
     defaultRange: v['default-range'], forecast: v.forecast, trailingDays: num(v['trailing-days']), columns: list(v.columns), decimals: num(v.decimals),
     oversized: defined({ sizes: list(v['oversized-sizes']), maxTokens: num(v['oversized-max-tokens']) }),
@@ -62,6 +70,7 @@ function settingsCall(args: string[]): Call {
     seats: defined({ idleValue: num(v['idle-seat-value']), heavyValue: num(v['heavy-seat-value']) }),
     reasoningShift: defined({ riseFactor: num(v['reasoning-rise-factor']), minShare: num(v['reasoning-min-share']), minTokens: num(v['reasoning-min-tokens']) }),
     currency: defined({ code: v.currency, perUsd: num(v['currency-rate']) }),
+    workUnits: units?.ok ? units.units : undefined,
   });
   if (!body) throw usage(SETTINGS_LINE);
   return { role: 'admin', path: '/ui/api/financials-settings', body: async () => body };

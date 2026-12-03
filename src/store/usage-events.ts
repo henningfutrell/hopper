@@ -121,6 +121,39 @@ export function createUsageEventRepository(c: StoreContext): UsageEventRepositor
         SUM(COALESCE(cost_usd, 0)) AS cost FROM usage_events WHERE ${at} > ? AND ${at} <= ?${jobs} GROUP BY 1`, ...args)
         .map((r) => ({ minute: Number(r.minute), tokens: Number(r.tokens), costUsd: Number(r.cost) }));
     },
+    modelBaseline(models, since, until, jobIds) {
+      // The rogue prompt rule's reasoning baseline (issue #3023 part 16): one statement, a count per model.
+      if (models.length === 0 || jobIds?.length === 0) return [];
+      const at = 'COALESCE(at, read_at)', args: Param[] = [...models, since, until];
+      const jobs = jobIds ? ` AND job_id IN (${jobIds.map(() => '?').join(', ')})` : '';
+      if (jobIds) args.push(...jobIds);
+      return c.db.all(`SELECT model, COUNT(*) AS calls, COUNT(*) FILTER (WHERE reasoning > 0) AS reasoning_calls FROM usage_events
+        WHERE model IN (${models.map(() => '?').join(', ')}) AND ${at} >= ? AND ${at} < ?${jobs} GROUP BY model ORDER BY model`, ...args)
+        .map((r) => ({ model: String(r.model), calls: Number(r.calls), reasoningCalls: Number(r.reasoning_calls) }));
+    },
+    contextBaseline(since, until, jobIds) {
+      // The rogue prompt rule's size baseline (issue #3023 part 17): one statement, a count and a median.
+      if (jobIds?.length === 0) return { calls: 0, median: 0 };
+      const at = 'COALESCE(at, read_at)', args: Param[] = [since, until];
+      const jobs = jobIds ? ` AND job_id IN (${jobIds.map(() => '?').join(', ')})` : '';
+      if (jobIds) args.push(...jobIds);
+      const r = c.db.get(`SELECT COUNT(*) AS calls, COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY input + cache_read + cache_write), 0) AS median
+        FROM usage_events WHERE ${at} >= ? AND ${at} < ?${jobs}`, ...args);
+      return { calls: Number(r?.calls ?? 0), median: Number(r?.median ?? 0) };
+    },
+    seenBaseline(models, harnesses, since, until, jobIds) {
+      // The rogue prompt rule's new model or harness baseline (issue #3023 part 18): one statement, a count and the names it used.
+      if (jobIds?.length === 0) return { calls: 0, models: [], harnesses: [] };
+      const at = 'COALESCE(at, read_at)', among = (col: string, names: readonly string[]): string => (names.length ? `${col} IN (${names.map(() => '?').join(', ')})` : 'FALSE');
+      const args: Param[] = [...models, ...harnesses, since, until];
+      const jobs = jobIds ? ` AND job_id IN (${jobIds.map(() => '?').join(', ')})` : '';
+      if (jobIds) args.push(...jobIds);
+      const r = c.db.get(`SELECT COUNT(*) AS calls, COALESCE(string_agg(DISTINCT model, chr(10) ORDER BY model) FILTER (WHERE ${among('model', models)}), '') AS models,
+        COALESCE(string_agg(DISTINCT harness, chr(10) ORDER BY harness) FILTER (WHERE ${among('harness', harnesses)}), '') AS harnesses
+        FROM usage_events WHERE ${at} >= ? AND ${at} < ?${jobs}`, ...args);
+      const names = (v: unknown): string[] => (v ? String(v).split('\n') : []);
+      return { calls: Number(r?.calls ?? 0), models: names(r?.models), harnesses: names(r?.harnesses) };
+    },
     replayCalls(since, until, limit) {
       const at = 'COALESCE(at, read_at)';
       return c.db.all(`SELECT job_id, id, ${at} AS at, input + output + cache_read + cache_write AS tokens, COALESCE(cost_usd, 0) AS cost, retries,

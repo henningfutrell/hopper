@@ -76,10 +76,16 @@
         "unpriced",
         "served",
         "bloat",
-        "growth"
+        "growth",
+        "reasoning",
+        "size",
+        "new"
       ]
     },
     "model": {
+      "type": "string"
+    },
+    "harness": {
       "type": "string"
     },
     "subject": {
