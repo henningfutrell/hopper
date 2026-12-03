@@ -187,6 +187,8 @@ export interface AdvisoryChoice<T> { value: T; applied: boolean; why: string }
 export interface PolicyDecision {
   /** The model the job starts on ('' : the agent's own default). */
   model: string;
+  /** The efficient and frontier models the choice was made between (part 7: the savings price a job at its frontier model). Absent: a job from before it. */
+  models?: Record<ModelSide, string>;
   effort?: AdvisoryChoice<Effort>; speed?: AdvisoryChoice<Speed>;
   /** The guardrails' job caps; 0: none from the policy. */
   budget: { jobTokens: number; jobCostUsd: number };
@@ -272,7 +274,7 @@ export function policyChoice(p: EffectivePolicy, ask: PolicyAsk): PolicyOutcome 
   if (!kept.ok) return { ok: false, refused: kept.refused, fired: p.fired };
   why.push(...kept.why);
   const model = kept.model;
-  const decision: PolicyDecision = { model, budget: { jobTokens: g.jobTokens, jobCostUsd: g.jobCostUsd }, why, fired: p.fired, versions: p.versions };
+  const decision: PolicyDecision = { model, models, budget: { jobTokens: g.jobTokens, jobCostUsd: g.jobCostUsd }, why, fired: p.fired, versions: p.versions };
   if (prefer.strategy) {
     const s = STRATEGIES[prefer.strategy];
     decision.strategy = { name: s.name, ...(pick.side ? { side: pick.side } : {}), ...(pick.escalated ? { escalated: true } : {}), needs: [...s.needs], applied: s.needs.includes('start'), why: pick.why };

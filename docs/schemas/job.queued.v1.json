@@ -225,6 +225,22 @@
             "model": {
               "type": "string"
             },
+            "models": {
+              "type": "object",
+              "properties": {
+                "efficient": {
+                  "type": "string"
+                },
+                "frontier": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "efficient",
+                "frontier"
+              ],
+              "additionalProperties": false
+            },
             "effort": {
               "type": "object",
               "properties": {

@@ -153,6 +153,7 @@ export type { AttributedProject, UsageAttribution, UsageAttributionSettings, Usa
 export type { CacheShift, FinancialGroup, FinancialRangeKind, FinancialRow, FinancialsView, Forecast, OversizedJob, UnitCost } from '../../../src/domain/financials.ts';
 export type { AdvisoryChoice, FiredRule, Guardrails, PolicyDecision, PolicyDryRun, PolicyOverride, PolicyRule, RoutingPolicyRecord } from '../../../src/domain/routing-policy.ts';
 export type { BudgetUse } from '../../../src/domain/financials-budgets.ts';
+export type { RoutingSavings, SavedJob, ShadowComparison } from '../../../src/domain/routing-savings.ts';
 export type { AccountBilling, AccountBillingView, BillingMode, ModelPrice, UnpricedModel, UsagePricingSettings, UsagePricingView } from '../../../src/domain/price-book.ts'; export type { UsageReconciliation, ReconciliationRow } from '../../../src/domain/usage-reconciliation.ts'; export type { AccountMonthValue, ModeMonthValue, UsageValue } from '../../../src/domain/usage-value.ts';
 export type { UsageAlert, UsageAlertRule, UsageAlertSettings, UsageAlertSeverity } from '../../../src/domain/usage-alerts.ts';
 export type { UsageAlertPreview, RulePreview } from '../../../src/domain/usage-alert-preview.ts';

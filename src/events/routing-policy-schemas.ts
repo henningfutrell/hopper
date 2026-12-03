@@ -14,7 +14,7 @@ const advisory =<T extends readonly [string, ...string[]]>(values: T) => strict(
 
 /** What the routing policy decided for a job at intake: `spec.routingPolicy`. */
 export const policyDecision = strict({
-  model: z.string(), effort: advisory(EFFORTS).optional(), speed: advisory(SPEEDS).optional(),
+  model: z.string(), models: sides.optional(), effort: advisory(EFFORTS).optional(), speed: advisory(SPEEDS).optional(),
   budget: strict({ jobTokens: z.number(), jobCostUsd: z.number() }), why: z.array(z.string()), fired: z.array(fired),
   versions: strict({ org: z.number(), user: z.number() }),
   // part 5: the day and month caps that held at intake
