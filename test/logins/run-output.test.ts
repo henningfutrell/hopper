@@ -1,6 +1,7 @@
 // Issue #476: a print-mode run — an escalation level's claude, an agent CLI run by an executor — that prints a
 // device code reports a login while it waits, never a question or an answer; the run's end completes or fails it,
 // and the code never leaves the run in an error.
+import { hopperSshAuth } from '../../src/executors/ssh.ts';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -46,7 +47,7 @@ describe('an escalation level run (claude-cli) that waits on a login', () => {
   const question = { id: 'q1', jobId: 'j1', text: 'Which database?', recentOutput: '', detectedBy: 'marker', status: 'open', tier: 'opus', attempts: [], notifyCount: 0, createdAt: '', updatedAt: '' } as Question;
   const req = (logins: RunLogins): AnswerRequest => ({ question, jobPrompt: 'p', rules: '', previous: [], level: { number: 1, of: 1 }, logins });
   const ctx = {
-    clock: fixedClock, logger: { info() {}, warn() {} }, dataDir: '', userEnv: {}, secretName: (n: string) => n, scratchDir: '', instanceName: 'opus',
+    clock: fixedClock, logger: { info() {}, warn() {} }, dataDir: '', userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir: '' }), secretName: (n: string) => n, scratchDir: '', instanceName: 'opus',
     env: (): string | undefined => undefined, machine: async () => HERE, machines: async () => [HERE], escalationMachine: () => undefined, client: () => undefined,
   };
   const level = () => {

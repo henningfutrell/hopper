@@ -31,7 +31,7 @@ import { createTargetPool } from '../machines/index.ts'; import { withDiskDefaul
 import { buildQueueSorter, createLiveQueueSorter, type LiveQueueSorter } from './queue-sorter-slot.ts';
 import { buildLevel, levelStatus, type BuiltLevel } from './level-slot.ts';
 import { buildRouter, createLiveRouter, detectRouter, safeDetect, type BuiltRouter, type LiveRouter, type SlotDeps } from './router-slot.ts';
-import type { PluginDefinition } from './sdk.ts';
+import type { PluginDefinition } from './sdk.ts'; import { hopperSshAuth } from '../executors/ssh.ts';
 import type { PluginHost, PluginHostOptions } from './host-types.ts';
 
 export type { PluginHost, PluginHostOptions } from './host-types.ts';
@@ -83,7 +83,7 @@ export function createPluginHost(o: PluginHostOptions): PluginHost {
   const find = (id: string): PluginDefinition | undefined => entries.find((e) => e.definition.id === id)?.definition;
   const runnableExecutors = () => (executors.built ?? []).flatMap((b) => (b.executor ? [b.executor.name] : []));
   const deps: SlotDeps = {
-    kit, clock: o.clock, logger: o.logger, dataDir: o.dataDir, userEnv: o.userEnv ?? {}, find,
+    kit, clock: o.clock, logger: o.logger, dataDir: o.dataDir, userEnv: o.userEnv ?? {}, find, sshAuth: o.attached?.sshAuth ?? (() => hopperSshAuth({ env: kit.env, dataDir: o.dataDir })),
     jobSource: o.jobSourceContext ?? NO_SOURCE_CONTEXT, executors: o.machineContext?.executors ?? runnableExecutors,
     target: o.machineContext?.target ?? createTargetPool({ probe: async () => ({ online: false }) }),
     machine: async (id) => (await liveMachines.list()).find((m) => m.id === id),

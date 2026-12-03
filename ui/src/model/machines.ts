@@ -442,3 +442,10 @@ export function podRunnerCommands(o: { hopperUrl: string; key: string; namespace
 export const loopbackOnly = (url: string): boolean => {
   try { return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname); } catch { return false; }
 };
+
+/**
+ * The line a machine's ~/.ssh/authorized_keys trusts the acting person ssh CA with (issue #3149 part 5): a certificate
+ * authority, restricted. The machine then lets in the hopper's certificates and its log names the person who acts; with
+ * the line of the hopper's own key removed, it requires them. Null before the first certificate.
+ */
+export const actingPersonCaLine = (config: MachinesConfig): string | null => (config.ssh.actingPersonCa ? `cert-authority,restrict ${config.ssh.actingPersonCa}` : null);

@@ -42,10 +42,12 @@ export const VAULT_REFERENCE_MAX = 500;
  * private half (issue #467), and the key before a rotation until the new one connected (issue #2039); the Claude Analytics API key
  * the `claude-analytics` usage source reads daily usage with (issue #2966); the Solr credentials search sends to a managed Solr
  * when the runtime gives none (issue #2990); the acting person key, which signs each acting person token a machine checks
- * (issue #3149). The hopper keeps no GitHub App private key (issue #1377). */
+ * (issue #3149), and the acting person ssh CA, which signs each acting person ssh certificate (issue #3149 part 5). The
+ * hopper keeps no GitHub App private key (issue #1377). */
 export type SystemSecretName =
   | 'typesafe-api-key'
   | 'acting-person.key'
+  | 'acting-person.ssh-ca'
   | 'solr-credentials'
   | 'claude-analytics-key'
   | `remote-access.${'ngrok-authtoken' | 'ngrok-api-key' | 'cloudflare-api-token' | 'cloudflare-tunnel-token'}`
@@ -98,7 +100,7 @@ export type SystemSecretKind = 'typesafe' | 'artifact' | 'connected-account' | '
 export const systemSecretKind = (name: string): SystemSecretKind =>
   name.startsWith('connected-account.') ? 'connected-account' : name.startsWith('webhook.') ? 'webhook' : name.startsWith('sign-in.') ? 'sign-in'
     : name.startsWith('remote-access.') ? 'remote-access' : name === 'github-webhook-secret' ? 'github-webhook' : name === 'artifact-content-key' ? 'artifact'
-      : name.startsWith('cloud-link.') ? 'cloud-link' : name === 'claude-analytics-key' ? 'claude-analytics' : name === 'solr-credentials' ? 'solr' : name === 'acting-person.key' ? 'acting-person' : 'typesafe';
+      : name.startsWith('cloud-link.') ? 'cloud-link' : name === 'claude-analytics-key' ? 'claude-analytics' : name === 'solr-credentials' ? 'solr' : name.startsWith('acting-person.') ? 'acting-person' : 'typesafe';
 
 /**
  * Why a system secret may not be kept in a vault backend (issue #658, requirement 6), or undefined when it may. The

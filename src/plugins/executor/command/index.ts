@@ -4,7 +4,6 @@
 // Not in the built-in instances: the plugins config names it to use it.
 import { join } from 'node:path';
 import { createCommandExecutor } from '../../../executors/index.ts';
-import { hopperSshAuth } from '../../../executors/ssh.ts';
 import type { PluginDefinition } from '../../sdk.ts';
 
 export interface CommandOptions { timeoutMs: number; sshBin: string }
@@ -20,7 +19,7 @@ const command: PluginDefinition<'executor', CommandOptions> = {
   async detect() { return { status: 'available' }; },
   create: (ctx, o) => createCommandExecutor({
     name: ctx.instanceName, timeoutMs: o.timeoutMs, sshBin: o.sshBin, sshControlDir: join(ctx.dataDir, 'ssh'),
-    sshAuth: () => hopperSshAuth({ env: ctx.env, dataDir: ctx.dataDir }), userEnv: ctx.userEnv,
+    sshAuth: ctx.sshAuth, userEnv: ctx.userEnv,
     ...(ctx.boxes ? { boxes: ctx.boxes } : {}),
   }),
 };

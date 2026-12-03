@@ -19,7 +19,6 @@ import { join } from 'node:path';
 import { clientClaude, clientSignIn } from '../../../executors/client.ts';
 import { signInArgs, startSignIn } from '../../../client/sign-in.ts';
 import { commandOn } from '../../../executors/command.ts';
-import { hopperSshAuth } from '../../../executors/ssh.ts';
 import { pickMachine } from '../../../domain/machine-pick.ts';
 import { ON_MACHINE, scrubbedEnv, withoutRunMarks } from '../../claude-print.ts';
 import { userProcessEnv } from '../../../executors/env.ts';
@@ -93,7 +92,7 @@ const claudePlan: PluginDefinition<'usage-source', ClaudePlanOptions> = {
       let argv: string[];
       try {
         [file, argv] = commandOn(m, ['sh', '-c', ON_MACHINE, 'sh', o.bin, ...args], {
-          sshBin: o.sshBin, sshControlDir: join(ctx.dataDir, 'ssh'), sshAuth: () => hopperSshAuth({ env: ctx.env, dataDir: ctx.dataDir }),
+          sshBin: o.sshBin, sshControlDir: join(ctx.dataDir, 'ssh'), sshAuth: ctx.sshAuth,
         });
       } catch (e) {
         return { error: `machine ${id}: ${e instanceof Error ? e.message : String(e)}` };
@@ -136,7 +135,7 @@ const claudePlan: PluginDefinition<'usage-source', ClaudePlanOptions> = {
         throw new Error(`machine ${id} is a container target: claude does not run there`);
       } else if (m.ssh) {
         const [file, argv] = commandOn(m, ['sh', '-c', ON_MACHINE, 'sh', o.bin, ...args], {
-          sshBin: o.sshBin, sshControlDir: join(ctx.dataDir, 'ssh'), sshAuth: () => hopperSshAuth({ env: ctx.env, dataDir: ctx.dataDir }),
+          sshBin: o.sshBin, sshControlDir: join(ctx.dataDir, 'ssh'), sshAuth: ctx.sshAuth,
         });
         run = await startSignIn(file, argv, { cwd: ctx.scratchDir });
       } else {

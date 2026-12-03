@@ -1,6 +1,7 @@
 // Issue #18: the queue-sorter role — live, exactly one instance, like the router. Built-ins
 // `priority` (today's order, the default), `oldest-first`, `newest-first`. A sorter that cannot
 // run, throws or returns garbage → `priority` answers, the fallback visible in /api/plugins.
+import { hopperSshAuth } from '../../src/executors/ssh.ts';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { QueueEntry } from '../../src/domain/ports.ts';
@@ -31,7 +32,7 @@ const ENTRIES = [
   entry('old', 10, '2026-10-03T10:00:00.000Z'),
   entry('new', 90, '2026-10-03T10:05:00.000Z'),
 ];
-const ctx = { clock: fixedClock, logger: { info() {}, warn() {} }, dataDir: '/tmp', userEnv: {}, secretName: (n: string) => n, scratchDir: '/tmp', instanceName: 'q', env: () => undefined };
+const ctx = { clock: fixedClock, logger: { info() {}, warn() {} }, dataDir: '/tmp', userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir: '/tmp' }), secretName: (n: string) => n, scratchDir: '/tmp', instanceName: 'q', env: () => undefined };
 const sorter = async (def: PluginDefinition<'queue-sorter'>) => def.create(ctx, {});
 
 describe('the queue-sorter role', () => {

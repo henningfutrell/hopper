@@ -3,6 +3,7 @@
 // fake typesafe_sdk (Jev through TypeSafe). Jev answers its gates (intent, reuse_cache, stop_retry) once
 // the TypeSafe key is set; the Claude model answers the rest, and every gate while Jev is off or failing.
 // The key comes from the daemon's environment (TYPESAFE_API_KEY), asked on every call.
+import { hopperSshAuth } from '../../src/executors/ssh.ts';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -73,7 +74,7 @@ function options(raw: Record<string, unknown> = {}): Opts {
 }
 
 function router(o: Partial<Opts> = {}) {
-  const ctx = { clock: fixedClock, logger: { info() {}, warn() {} }, dataDir, userEnv: {}, secretName: (n: string) => n, scratchDir: dataDir, instanceName: 'jev', env: (n: string) => process.env[n] };
+  const ctx = { clock: fixedClock, logger: { info() {}, warn() {} }, dataDir, userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir }), secretName: (n: string) => n, scratchDir: dataDir, instanceName: 'jev', env: (n: string) => process.env[n] };
   return gateRouter.create(ctx, options({ jevPath: CHECKOUT, ...o }));
 }
 

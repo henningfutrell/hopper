@@ -17,6 +17,7 @@ import type { AttachedMachine } from '../domain/types.ts';
 import { HARDENED_SSH_OPTIONS } from './ssh-options.ts';
 import { scrubbedEnv } from './env.ts';
 import { ownKeyFile } from './ssh-key.ts';
+import type { SshCertificate } from './ssh-certificate.ts';
 
 /** ssh's exit status for its own failures (connection, authentication). */
 export const SSH_FAILED = 255;
@@ -35,6 +36,12 @@ export interface SshAuth {
   ownKey?: string;
   /** The pinned host keys, one line per ssh target (written by pinHostKeys). */
   knownHostsFile: string;
+  /**
+   * An acting person ssh certificate for the login user `principal` (issue #3149 part 5, ssh-certificate.ts), asked at
+   * each connection: offered before every other key, and the connection is shared only with calls of the same one.
+   * Absent, or it gives none: the keys above only.
+   */
+  certificate?: (principal: string) => SshCertificate | undefined;
 }
 
 /** Reaching a target over ssh. */
@@ -124,8 +131,9 @@ const CONTROL_SUFFIX = '.0123456789abcdef'.length;
  * is 40, too long for a socket under a signed-in user's data dir (issue #295). Undefined when even that
  * would not fit: then no connection is shared.
  */
-function controlPath(controlDir: string, d: { user: string; hostname: string; port: string }): string | undefined {
-  const path = `${plainPath('ssh control', controlDir)}/${createHash('sha256').update(`${d.user}@${d.hostname}:${d.port}`).digest('hex').slice(0, 16)}`;
+function controlPath(controlDir: string, d: { user: string; hostname: string; port: string }, certificate?: string): string | undefined {
+  const name = `${d.user}@${d.hostname}:${d.port}${certificate === undefined ? '' : `\0${certificate}`}`;
+  const path = `${plainPath('ssh control', controlDir)}/${createHash('sha256').update(name).digest('hex').slice(0, 16)}`;
   return Buffer.byteLength(path) + CONTROL_SUFFIX <= SOCKET_PATH_MAX ? path : undefined;
 }
 
@@ -134,18 +142,22 @@ function connection(t: SshTransport): { options: string[]; d: Destination } {
   if (!TARGET.test(t.target)) throw new Error(`bad ssh target: ${JSON.stringify(t.target)}`);
   const auth = t.auth();
   const d = resolveDestination(t.bin ?? 'ssh', t.target);
-  const keys = auth.identityFile ? [auth.identityFile]
-    : [...(auth.ownKey ? [auth.ownKey] : []), ...d.identityFiles.filter((f) => f !== auth.ownKey && existsSync(f))];
+  const cert = auth.certificate?.(d.user);
+  const keys = [...(cert ? [cert.identityFile] : []), ...(auth.identityFile ? [auth.identityFile]
+    : [...(auth.ownKey ? [auth.ownKey] : []), ...d.identityFiles.filter((f) => f !== auth.ownKey && existsSync(f))])];
   if (keys.length === 0) {
     throw new Error(`no ssh key on this machine to reach ${t.target}: create one with ssh-keygen, then add its public key to ${t.target}'s ~/.ssh/authorized_keys (ssh-copy-id ${t.target})`);
   }
-  const control = t.controlDir ? controlPath(t.controlDir, d) : undefined;
+  // A connection authenticated with one certificate is shared only with calls of the same one: a person's call never
+  // rides a connection a job or another person opened.
+  const control = t.controlDir ? controlPath(t.controlDir, d, cert?.tag) : undefined;
   const shared = control ? ['-o', 'ControlMaster=auto', '-o', `ControlPath=${control}`, '-o', 'ControlPersist=60'] : [];
   return {
     d,
     options: [
       '-F', '/dev/null', ...HARDENED_SSH_OPTIONS.flatMap((o) => ['-o', o]),
       ...keys.flatMap((k) => ['-i', plainPath('ssh key', k)]),
+      ...(cert ? ['-o', `CertificateFile=${plainPath('ssh certificate', cert.certificateFile)}`] : []),
       '-o', `UserKnownHostsFile=${plainPath('known_hosts', auth.knownHostsFile)}`, '-o', `HostKeyAlias=${t.target}`,
       ...shared,
     ],

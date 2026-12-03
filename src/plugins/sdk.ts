@@ -14,6 +14,7 @@ import type { CollectedCall, UsageCollected, UsageCollector } from '../domain/us
 import type { CommandBoxes } from '../domain/sandboxes.ts';
 import type { InfraPlanNotice } from '../domain/infra-watchers.ts';
 import type { ClientTransport } from '../executors/client.ts';
+import type { SshAuth } from '../executors/ssh.ts';
 import type { Account, Advice, DailyUsageRead, ChangeRule, AdviceAction, AttachedMachine, Detection, OptionChoice, DomainEvent, Job, MachineSnapshot, NotifierActionResult, PreSortReject, Question, QuestionAttempt, RaisedBy, Role, ToolSignIn, UsageReading } from '../domain/types.ts';
 import type { Rejection } from '../domain/rejection.ts';
 import type { IssueGraphRepository } from '../domain/issue-graph.ts';
@@ -81,6 +82,11 @@ export interface PluginContext {
    * user. A part that starts a process on this machine starts it with these over `process.env`.
    */
   userEnv: Readonly<Record<string, string>>;
+  /**
+   * How the hopper proves itself to an ssh target (design.md "Target authentication"), asked at each connection: its
+   * key, the pinned host keys, and the acting person ssh certificate of the connection (issue #3149 part 5).
+   */
+  sshAuth(): SshAuth;
 }
 
 /**

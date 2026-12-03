@@ -21,6 +21,8 @@ export interface AttachedEditOptions {
   hostKeyOffer?(ssh: string): Promise<HostKeyOffer>;
   /** The hopper's own public ssh key (issue #293), to add to a machine's authorized_keys; absent: none to show. */
   publicKey?(): string | undefined;
+  /** The acting person ssh CA's public line (issue #3149 part 5), once it is made; absent: none. */
+  actingPersonCa?(): string | undefined;
   /** Jobs that need the machine (busy lanes there, waiting panes there): a removal is refused while any do. */
   inUse?(name: string): string[];
   /** Jobs not ended that are pinned to the machine (`spec.machineId`): a rename is refused while any are (issue #205). */
@@ -72,11 +74,11 @@ export function createMachinesEditor(o: AttachedEditOptions & {
     const ssh = readSshTargets(sshConfig);
     // In the container no target is this machine: its addresses are the container's, not the computer's.
     const here = localMachine ? (await Promise.all(ssh.targets.map(async (t) => ((await thisMachine(t)) ? [t] : [])))).flat() : [];
-    const publicKey = o.publicKey?.();
+    const publicKey = o.publicKey?.(), actingPersonCa = o.actingPersonCa?.();
     return {
       version: o.version(), ...(error ? { error } : {}), ...(localMachine ? {} : { thisMachineRefused: IN_A_CONTAINER }),
       machines: c.machines.map(({ name, plugin, options }) => ({ name, connection: plugin, ...(options ? { options } : {}) })), executors: c.executors.map((x) => x.name), defaults: machineDefaults(c.machineDefaults),
-      ssh: { ...ssh, here, ...(publicKey ? { publicKey } : {}) },
+      ssh: { ...ssh, here, ...(publicKey ? { publicKey } : {}), ...(actingPersonCa ? { actingPersonCa } : {}) },
     };
   }
 

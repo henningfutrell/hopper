@@ -1,6 +1,7 @@
 // claude-plan on a client target (issue #366, design.md "Usage and accounts (issue #18)"): the hopper
 // cannot run a command there, so the client runs its own claude for the two read-only calls of a usage
 // read (`POST /claude`), signed like every call on its link. The client is real; claude is the fake.
+import { hopperSshAuth } from '../../src/executors/ssh.ts';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -46,7 +47,7 @@ describe('claude-plan on a client target (issue #366)', () => {
   async function create(client: () => TestClient | undefined, agentSignIn?: (machine: string) => Promise<SignIn>): Promise<UsageSource> {
     const ctx = {
       ...(agentSignIn ? { agentSignIn } : {}),
-      clock: { now: () => new Date('2026-10-03T17:00:00.000Z') }, logger: { info() {}, warn() {} }, dataDir: scratch, userEnv: {}, secretName: (n: string) => n, scratchDir: scratch,
+      clock: { now: () => new Date('2026-10-03T17:00:00.000Z') }, logger: { info() {}, warn() {} }, dataDir: scratch, userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir: scratch }), secretName: (n: string) => n, scratchDir: scratch,
       instanceName: 'studio-claude', env: () => undefined,
       machine: async (id: string) => (id === 'studio' ? STUDIO : undefined), machines: async () => [STUDIO],
       client: (id: string) => (id === 'studio' ? client()?.transport(TOKEN, 'studio') : undefined),
