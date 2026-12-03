@@ -2,6 +2,7 @@
 // live rule does on the same events — the spike pass run at each whole minute, the runaway rule at a checkpoint after
 // each model call, the rogue prompt rules (part 12) likewise. POST /ui/api/usage-alerts/preview checks the rules as a save does, and keeps, raises and sends nothing.
 import { afterEach, describe, expect, it } from 'vitest';
+import { DEFAULT_MODEL_ROUTING } from '../../src/domain/model-routing.ts';
 import type { UsageAlertPreview } from '../../src/domain/usage-alert-preview.ts';
 import type { UsageAlert, UsageAlertRule } from '../../src/domain/usage-alerts.ts';
 import type { UsageEvent } from '../../src/domain/usage-events.ts';
@@ -154,6 +155,34 @@ describe('the "would have fired" preview (issue #3023, part 5)', () => {
       expect(p.rules[i]).toMatchObject({ rule, kind: 'drift', previewed: true, raised: own.length });
       expect(previewed(p, i)).toEqual(own);
     }
+  });
+
+  it('matches the tier rule run at a checkpoint after each model call, with each job\'s model route (part 29)', async () => {
+    const db = tempDbPath();
+    cleanups.push(db.cleanup);
+    const a = await startTestApp({ dbPath: db.dbPath });
+    apps.push(a);
+    const tier = { id: 'tier', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'tier', windowMinutes: 10, limit: 1.5, minimum: 10, cooldownMinutes: 0, dailyCap: 20 } as UsageAlertRule;
+    const { store } = a.user();
+    store.settings.setUsageAlerts({ rules: [tier] });
+    store.settings.setModelRouting({ ...DEFAULT_MODEL_ROUTING, on: true, executors: ['scripted'], strong: { model: 'opus', jobTokens: 0, jobCostUsd: 0 } });
+    const cheap = await a.pull({ op: 'echo' }, { title: 'Fix a typo', body: 'One word is wrong.', repo: 'owner/a' });
+    expect(cheap.spec.modelRoute).toMatchObject({ choice: 'cheap', model: 'sonnet' });
+    const long = Array.from({ length: 12 }, (_, i) => `- [ ] step ${i}: change the module and its tests`).join('\n');
+    const other = await a.pull({ op: 'echo' }, { title: 'Split the store', body: long, repo: 'owner/b' });
+    expect(other.spec.modelRoute).toMatchObject({ choice: 'strong' });
+    // The cheap job runs opus twice, each time beside a sonnet call that gives the tier its price; the strong job's opus raises nothing.
+    const calls = [[cheap.id, 50, 'claude-sonnet-5-5'], [cheap.id, 49, 'claude-opus-5-5'], [other.id, 48, 'claude-opus-5-5'], [cheap.id, 30, 'claude-sonnet-5-5'], [cheap.id, 21, 'claude-sonnet-5-5'], [cheap.id, 20, 'claude-opus-5-5']] as const;
+    for (const [jobId, minutes, model] of calls) {
+      store.usageEvents.add([{ ...event(jobId, ago(minutes), 10), model }]);
+      alertUsage({ store, clock: { now: () => new Date(ago(minutes)) } }, jobId, () => false);
+    }
+
+    const live = kept(store.usageAlerts.list({ state: 'all', now: ago(0) }));
+    expect(live.length).toBe(2);
+    const p = previewUsageAlerts(store, [tier], { from: ago(60), to: ago(0) });
+    expect(p.rules[0]).toMatchObject({ rule: 'tier', kind: 'prompt', previewed: true, raised: 2 });
+    expect(previewed(p)).toEqual(live);
   });
 
   it('previews a drift rule at POST /ui/api/usage-alerts/preview with the org\'s routing policy (part 28)', async () => {
