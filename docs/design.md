@@ -40427,7 +40427,7 @@ first, then part 5's; none for a job's own call, a person with no realm or no to
 names the person; a machine that trusts only the CA lets part 5's certificate in after it), `test/ui/realm-opkssh.test.ts`
 (the switch).
 
-## Workflows: pipeline and judge-and-verify (issue #3178, parts 1–4, 2026-12-03)
+## Workflows: pipeline and judge-and-verify (issue #3178, parts 1–5, 2026-12-03)
 
 **The problem.** Work of several jobs had one shape: a job loads the work skill, files required children with fan-out
 keys, and waits on their issues (issue #1909, "Skills that require others, and the built-in orchestrate skill"). Only the
@@ -40596,11 +40596,36 @@ Decisions of part 4:
 - **Senders now: a job and a person.** A conductor (issue #3177) is a job, and sends as one. A workflow stage sends through
   its job. A stage runner that sends by itself is a later part.
 
+**A stage's end wakes its instance; ended instances are listed (part 5).**
+- **The wake.** When the job of a stage ends (done, failed, rejected or cancelled), the `direct` job source's report of its
+  end (`ended`, `src/direct-jobs/index.ts`) tells the workflows the direct job's id, which is the stage key.
+  `Workflows.stageEnded` (`src/workflows/index.ts`) finds the user's instances that wait on that key
+  (`waitingStageKeys`, `src/domain/workflows.ts`: the stages of an instance's first step not done) and asks the saga
+  coordinator to wake each one (`SagaCoordinator.wake`, `src/sagas/coordinator.ts`). The wake makes the saga due now
+  (`SagaRepository.wake`: its next try, in its column and its body, only while it is not ended, its next try is later and
+  no host holds its lease) and drives it here. While a drive here holds it, the wake waits for that drive to let go, then
+  makes it due: the step may have looked before the job ended. A saga that another host holds is left to that host. So
+  the next stage starts at once, not at the stage's next look (`STAGE_CHECK_MS`, one minute), which stays as the fallback
+  when a wake is lost (a stop, a host that held the lease, an error, which is logged).
+- **No new fence and no new queue.** The wake only moves a saga's next try earlier. The step still asks its runner with
+  the same stage key, so a wake that comes late, twice, or for a stage already done starts nothing twice: a step done is
+  never done again, and a saga that ended is not moved. Only a key of the form `wf-` reads the sagas, so the end of any
+  other direct job costs nothing.
+- **Ended instances.** `GET /api/workflows` now also answers `ended`: the user's instances that ended, newest first, at
+  most 50 (`ENDED_MOST`; `SagaRepository.ended`, by kind and user). Each has the version it pinned, its steps, its
+  verdicts and its outcome.
+
+Decisions of part 5:
+- **The wake comes from the direct job source's report**, not from a new event: the sync loop already reports each job's
+  end to its source once, on any hopper, after a restart too.
+- **The wake is a hint; the minute's look stays.** A lost wake costs a minute, as before part 5. No step relies on it.
+- **The list of ended instances is part of `GET /api/workflows`**, at most 50, not a new route: a person reads them where
+  the running ones are.
+
 **Not built (later parts of issue #3178).**
 - A stage runner of a required child issue with its stage key as the fan-out key (#1909's path, a request card a person
-  approves). An event of the end of a stage's job that wakes its instance at once.
-- Saved workflow definitions; the CLI and the UI to begin an instance and read it, and to send a session message; a list of
-  ended instances.
+  approves).
+- Saved workflow definitions; the CLI and the UI to begin an instance and read it, and to send a session message.
 - A stage runner that sends a session message by itself; a fence of a stale workflow stage beyond the saga's own lease and
   stage key.
 
@@ -40620,7 +40645,12 @@ message marked as data whose text cannot close its markers); `test/integration/s
 the fake herdr: off on a fresh hopper; a job's message appended once per key, kept across a restart and delivered once as
 the target resumes; a wake ends the target's wait only with `sessionWake` on; a send for an older generation refused, a
 queued message superseded, not carried, while a person's note is carried; with fencing on, marked as data; bad calls
-refused).
+refused). Part 5: `test/domain/workflows.test.ts` (the stage keys an instance waits on, by step and kind);
+`test/workflows/workflows.test.ts` (the real database and saga coordinator: a stage's end wakes its instance before its
+next look, the end of another user's stage or of no stage wakes nothing, an ended instance is not moved and is listed
+apart); `test/integration/workflow-jobs.test.ts` (the real daemon: with a stage looked at again only after ten minutes, a
+pipeline of two job stages still runs to done in seconds); `test/integration/workflow-routes.test.ts` (`GET
+/api/workflows` lists the ended instance with the version it pinned).
 
 ## Wake-on-change monitors (issue #3175, part 1, 2026-12-03)
 

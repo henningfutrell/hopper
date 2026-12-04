@@ -64,6 +64,8 @@ export function createDirectJobs(o: {
   store: UserStore; host: () => SourceHost; url: (id: string) => string; artifactUrl: (id: string) => string; now: () => string;
   /** How a direct job's pull request is followed (issue #1068); absent: none is. */
   pullRequests?: DirectPullRequests;
+  /** Told the id of a direct job whose job ended (issue #3178 part 5: a workflow stage's job wakes its instance). */
+  ended?: (directJobId: string) => void;
 }): DirectJobs {
   const { store } = o;
   const view = (d: DirectJob): DirectJobView => {
@@ -117,6 +119,8 @@ export function createDirectJobs(o: {
     // is kept to follow (issue #1068).
     report: async (r) => {
       queryEnded(r);
+      const id = r.kind === 'claimed' ? undefined : idOf(r.job);
+      if (id !== undefined && o.ended) { const ended = o.ended; setImmediate(() => ended(id)); }
       const state = { ...(r.job.sourceState?.source ?? {}), reported: r.kind };
       const pullRequest = r.kind === 'finished' && o.pullRequests ? ownPullRequest(r.job) : undefined;
       return pullRequest ? { ...state, pullRequest, follow: 'open' } : state;

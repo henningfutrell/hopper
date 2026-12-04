@@ -124,6 +124,19 @@ export function stepRefOf(step: string): WorkflowStepRef {
 export const stageKey = (sagaId: string, step: string, stage: string): string =>
   `wf-${createHash('sha256').update(`${sagaId}/${step}/${stage}`).digest('hex').slice(0, 32)}`;
 
+/**
+ * The stage keys a running instance waits on (part 5): the stages of its first step not done. The end of the work under
+ * one of them wakes the instance at once, instead of at the stage's next look.
+ */
+export function waitingStageKeys(s: Saga): string[] {
+  if (s.state !== 'running') return [];
+  const step = s.steps.find((t) => t.state === 'pending');
+  if (!step) return [];
+  const def = workflowDataOf(s).workflow.definition, ref = stepRefOf(step.name);
+  const stages = ref.part === 'stage' ? [ref.stage] : def.kind !== 'judge-verify' ? [] : ref.part === 'workers' ? def.workers.map((w) => w.name) : [def.judge.name];
+  return stages.map((stage) => stageKey(s.id, step.name, stage));
+}
+
 /** The judge verdict a judge stage's result holds, for round `round`; throws when it holds none. */
 export function judgeVerdictOf(result: Record<string, unknown>, round: number): JudgeVerdict {
   const v = result.verdict;

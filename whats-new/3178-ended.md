@@ -1,0 +1,1 @@
+- A workflow now starts its next step as soon as a step's job ends. You can also see the workflows that ended, with the version each one ran.
