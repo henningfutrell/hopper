@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "by": {
+      "type": "string"
+    },
+    "conductorId": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "created": {
+      "type": "boolean"
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "heartbeatMinutes": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "wakeGapMinutes": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "wakeOn": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "wakeOnEvent": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "by",
+    "conductorId",
+    "name",
+    "created",
+    "enabled",
+    "heartbeatMinutes",
+    "wakeGapMinutes",
+    "wakeOn",
+    "wakeOnEvent"
+  ],
+  "additionalProperties": false
+}

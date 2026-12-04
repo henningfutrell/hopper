@@ -495,6 +495,12 @@
         "waiting_room.watcher_act_settled",
         "waiting_room.watcher_run_started",
         "waiting_room.watcher_run_ended",
+        "conductor.saved",
+        "conductor.removed",
+        "conductor.wake_asked",
+        "conductor.heartbeat",
+        "conductor.turn_started",
+        "conductor.turn_ended",
         "jev.mode_changed",
         "router.mode_changed"
       ]
