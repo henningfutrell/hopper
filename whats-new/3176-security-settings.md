@@ -1,0 +1,1 @@
+- An admin can now turn each security control on or off, and set the allowed tool servers, their pins and their secrets, in Settings → Security controls, with no need to use the API.

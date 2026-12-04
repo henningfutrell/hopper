@@ -1,11 +1,11 @@
 // Settings (issue #151): the configuration plane, one view with a section per part — the version (issue #165) with this hopper's display name (issue #465)
 // and the version history (issue #246) first (issue #363), then the question gates (escalation levels, standing rules,
-// risk rules), the decider (issue #550; named Decider in issue #661), the token budget (issue #2302), preemption (issue #1525), the issue thread (issue #435), the TL;DR (issue #569), the job rules (issue #172), the repository memory (issue #2847), the intake's trusted actors (issue #652), yolo mode (issue #579), landing batches (issue #1073), the delivery settings (issue #2554), the host link base (issue #712), the GitHub rate limit (issue #436), the GitHub webhook (issue #1079), remote access (issue #880), the allowed hosts (issue #1024), the job egress allowlist (issue #2849), Contribution (issue #429), GitHub watches (issue #427), artifacts (issue #624), routing, plugins, webhooks, the vault (issue #558), the users (issue #158),
+// risk rules), the decider (issue #550; named Decider in issue #661), the token budget (issue #2302), preemption (issue #1525), the issue thread (issue #435), the TL;DR (issue #569), the job rules (issue #172), the repository memory (issue #2847), the intake's trusted actors (issue #652), yolo mode (issue #579), landing batches (issue #1073), the delivery settings (issue #2554), the host link base (issue #712), the GitHub rate limit (issue #436), the GitHub webhook (issue #1079), remote access (issue #880), the allowed hosts (issue #1024), the job egress allowlist (issue #2849), the security controls and the MCP registry (issue #3176), Contribution (issue #429), GitHub watches (issue #427), artifacts (issue #624), routing, plugins, webhooks, the vault (issue #558), the users (issue #158),
 // sign-in (issue #185), API tokens (issue #718), access and its permission matrix (issue #559) — each routed by hash (#settings/routing), so a link and the back button work. #settings
 // alone opens the version. A moved section's old hash (#settings/minor-decisions) is replaced by its new one. Settings holds configuration only
 // (issue #897): the question history moved to Questions (#questions/history) and Your reports to its own view (#reports); their old hashes open them.
 // The sections' links are a left sub-nav in six groups that fold (issues #2353, #2373), and a jump list on a narrow screen.
-import { Activity, DatabaseZap, Landmark, Award, BellRing, Brain, Split, CalendarClock, ArrowUpFromLine, Boxes, ChevronDown, ChevronRight, GitBranch, ClipboardCheck, Cloud, Coins, Container, Eye, FileWarning, FolderKanban, FolderOpen, Gauge, GitFork, GitPullRequestArrow, Globe, Hourglass, Info, KeyRound, Layers, Link, ListChecks, MessagesSquare, MonitorCog, Network, Radar, Route, Scale, ScrollText, Search, ShieldCheck, TextQuote, type LucideIcon, UserCheck, Waypoints, Webhook, Workflow, Zap } from 'lucide-react';
+import { Activity, DatabaseZap, Landmark, Award, BellRing, Brain, Split, CalendarClock, ArrowUpFromLine, Boxes, ChevronDown, ChevronRight, GitBranch, ClipboardCheck, Cloud, Coins, Container, Eye, FileWarning, FolderKanban, FolderOpen, Gauge, GitFork, GitPullRequestArrow, Globe, Hourglass, Info, KeyRound, Layers, Link, ListChecks, MessagesSquare, MonitorCog, Network, Radar, Route, Scale, ScrollText, Search, ShieldCheck, ShieldHalf, TextQuote, type LucideIcon, UserCheck, Waypoints, Webhook, Workflow, Zap } from 'lucide-react';
 import { useEffect } from 'react';
 import { useSection } from '@/app/nav';
 import { VersionDetails } from '@/app/update';
@@ -13,7 +13,7 @@ import { useGroupOpen } from '@/hooks/use-page-pref';
 import { cn } from '@/lib/utils';
 import { ArtifactSettings } from '@/views/artifact-settings';
 import { AllowedHosts } from '@/views/allowed-hosts';
-import { JobEgress } from '@/views/job-egress';
+import { JobEgress } from '@/views/job-egress'; import { SecurityControls } from '@/views/security-controls';
 import { TelemetrySettings } from '@/views/telemetry-settings';
 import { UsagePricingSettings, UsageProjectsSettings } from '@/views/usage-pricing-settings'; import { TokenBudget } from '@/views/token-budget'; import { FinancialsSettingsView } from '@/views/financials-settings'; import { UsagePullSettingsView } from '@/views/usage-pull-settings'; import { UsageEventSettingsView } from '@/views/usage-event-settings'; import { ModelRouting } from '@/views/model-routing'; import { RoutingPolicy } from '@/views/routing-policy'; import { UsageAlertsSettings } from '@/views/usage-alert-rules'; import { CompletionReviewSettingsView } from '@/views/completion-review'; import { GradeSettingsView } from '@/views/grade-settings';
 import { Preemption } from '@/views/preemption';
@@ -45,7 +45,7 @@ import { LandingBatches } from '@/views/landing-batches'; import { DeliverySetti
 import { IntakeActors } from '@/views/intake-actors';
 import { CloudLink } from '@/views/cloud-link'; import { WaitingRoomSettingsView } from '@/views/waiting-room-settings'; import { Conductors } from '@/views/conductors'; import { MonitorSettingsPanel } from '@/views/monitor-settings'; import { UiAuditPanel } from '@/views/ui-audit'; import { Workflows } from '@/views/workflows';
 
-const SECTIONS = ['version', 'version-history', 'questions', 'decider', 'token-budget', 'financials', 'usage-pull', 'usage-alerts', 'usage-events', 'usage-pricing', 'usage-projects', 'model-routing', 'routing-policy', 'preemption', 'completion-review', 'grades', 'conductors', 'workflows', 'monitors', 'ui-audit', 'thread-ask', 'tldr', 'job-rules', 'repo-memory', 'windows-hosts', 'podman-hosts', 'intake', 'waiting-room', 'yolo-mode', 'landing-batches', 'delivery', 'github-rate-limit', 'github-webhook', 'search', 'remote-access', 'allowed-hosts', 'job-egress', 'telemetry', 'host-link', 'cloud-link', 'head-branches', 'contribution', 'shrink-guard', 'push-requirements', 'github-watches', 'component-watchers', 'artifacts', 'routing', 'webhooks', 'clusters', 'sign-in'] as const;
+const SECTIONS = ['version', 'version-history', 'questions', 'decider', 'token-budget', 'financials', 'usage-pull', 'usage-alerts', 'usage-events', 'usage-pricing', 'usage-projects', 'model-routing', 'routing-policy', 'preemption', 'completion-review', 'grades', 'conductors', 'workflows', 'monitors', 'ui-audit', 'thread-ask', 'tldr', 'job-rules', 'repo-memory', 'windows-hosts', 'podman-hosts', 'intake', 'waiting-room', 'yolo-mode', 'landing-batches', 'delivery', 'github-rate-limit', 'github-webhook', 'search', 'remote-access', 'allowed-hosts', 'job-egress', 'security-controls', 'telemetry', 'host-link', 'cloud-link', 'head-branches', 'contribution', 'shrink-guard', 'push-requirements', 'github-watches', 'component-watchers', 'artifacts', 'routing', 'webhooks', 'clusters', 'sign-in'] as const;
 type Section = (typeof SECTIONS)[number];
 const ITEMS: Record<Section, { label: string; icon: LucideIcon; view: () => React.ReactNode }> = {
   version: { label: 'Version', icon: Info, view: Version },
@@ -70,7 +70,7 @@ const ITEMS: Record<Section, { label: string; icon: LucideIcon; view: () => Reac
   search: { label: 'Search', icon: Search, view: SolrCredentials },
   'remote-access': { label: 'Remote access', icon: Globe, view: RemoteAccess },
   'allowed-hosts': { label: 'Allowed hosts', icon: Network, view: AllowedHosts },
-  'job-egress': { label: 'Job egress', icon: Waypoints, view: JobEgress },
+  'job-egress': { label: 'Job egress', icon: Waypoints, view: JobEgress }, 'security-controls': { label: 'Security controls', icon: ShieldHalf, view: SecurityControls },
   telemetry: { label: 'Telemetry', icon: Activity, view: TelemetrySettings },
   'host-link': { label: 'Host link', icon: Link, view: HostLink },
   'cloud-link': { label: 'hopper.io', icon: Cloud, view: CloudLink },
@@ -104,7 +104,7 @@ const GROUPS = [
   { id: 'jobs', label: 'Jobs and agents', sections: ['token-budget', 'financials', 'usage-pull', 'usage-alerts', 'usage-events', 'usage-pricing', 'usage-projects', 'model-routing', 'routing-policy', 'preemption', 'completion-review', 'grades', 'conductors', 'workflows', 'monitors', 'ui-audit', 'job-rules', 'repo-memory', 'routing', 'windows-hosts', 'podman-hosts', 'clusters', 'artifacts'] },
   { id: 'intake', label: 'Intake', sections: ['intake', 'waiting-room', 'questions', 'decider', 'thread-ask', 'tldr'] },
   { id: 'github', label: 'GitHub', sections: ['yolo-mode', 'landing-batches', 'delivery', 'github-rate-limit', 'github-webhook', 'head-branches', 'contribution', 'shrink-guard', 'push-requirements', 'github-watches', 'component-watchers'] },
-  { id: 'security', label: 'Security and access', sections: ['sign-in', 'allowed-hosts', 'job-egress', 'remote-access'] },
+  { id: 'security', label: 'Security and access', sections: ['sign-in', 'allowed-hosts', 'job-egress', 'security-controls', 'remote-access'] },
   { id: 'integrations', label: 'Integrations', sections: ['webhooks', 'cloud-link', 'telemetry', 'search'] },
   { id: 'system', label: 'System', sections: ['version', 'version-history', 'host-link'] },
 ] as const satisfies readonly { id: string; label: string; sections: readonly [Section, Section, ...Section[]] }[];
