@@ -25,6 +25,8 @@
 // answered as git's own refusal, an `ng` line per ref. GitHub's error answer to a push's ref advertisement is plain text,
 // which git shows as a `remote:` line.
 // Push requirements (issue #2555): a branch a push moves to a commit with no passing evaluation, where requirements apply, is refused.
+// The prompt filters (issue #3176 part 10): with them on, a branch a push moves that adds a filtered line to a persistent
+// instruction file is refused, and the refusal carries the files and filters (`filtered`).
 // A push git sends otherwise is answered so too (issue #2481): one from a shallow clone, refused with its ref updates read past
 // its `shallow` lines; git's probe (a flush packet) before a pack over its post buffer is taken, and the chunked pack is checked.
 import { Readable } from 'node:stream';
@@ -38,6 +40,7 @@ import { CONTRIBUTION_OFF } from './policy.ts';
 import { parseProxyToken } from './token.ts';
 import type { ProxyUser } from './broker.ts';
 import type { ShrunkFile } from '../domain/shrink-guard.ts';
+import type { FilteredFile } from '../domain/instruction-files.ts';
 import type { GitPushes } from './push-saga.ts';
 import { passProxyKillPoint } from './resend.ts';
 import { githubTraffic, type GitHubTraffic } from '../github-limiter/traffic.ts';
@@ -79,6 +82,11 @@ export interface GitUser {
    * evaluation of that commit, or no requirement applies to it. Refused: why, and what to do. Absent: none.
    */
   pushRequirements?(push: { jobId: string; repo: string; branch: string; base: string; new: string; pack: Buffer }): Promise<{ ok: true } | { ok: false; reason: string }>;
+  /**
+   * The prompt filters on instruction files (issue #3176 part 10): whether the lines `new` adds, from where it leaves `base`,
+   * to `repo`'s persistent instruction files pass them, with the job's `machine`. Refused: why, and the files. Absent: none.
+   */
+  instructionFilter?(push: { repo: string; machine?: string | undefined; base: string; new: string; pack: Buffer }): Promise<{ ok: true } | { ok: false; reason: string; filtered: FilteredFile[] }>;
   /** After a push GitHub took (issue #2555 part 4: the push requirements summary on the pull request). Never throws. Absent: nothing. */
   pushed?(push: { jobId: string; repo: string; refs: readonly { ref: string; new: string }[] }): Promise<void>;
   /** Direct push (issue #1806): whether a job may push straight to `repo`'s target branch. Absent: never. */
@@ -310,6 +318,13 @@ export function createGitProxy(o: GitProxyOptions) {
             record('github_proxy.refused', { refs: refs.map((x) => x.ref), reason: judged.reason, shrunk: judged.shrunk });
             return refusedReport(plain, refs, judged.reason);
           }
+        }
+        // The prompt filters (issue #3176 part 10): each branch the push moves adds no filtered line to an instruction file.
+        for (const c of side.instructionFilter ? refs.filter((x) => !ZERO.test(x.new) && x.ref.startsWith('refs/heads/')) : []) {
+          const judged = await side.instructionFilter!({ repo: at.repo, machine, base: await baseOf(c.ref), new: c.new, pack: read.pack });
+          if (judged.ok) continue;
+          record('github_proxy.refused', { refs: refs.map((x) => x.ref), reason: judged.reason, filtered: judged.filtered });
+          return refusedReport(plain, refs, judged.reason);
         }
         // Push requirements (issue #2555): each branch the push moves needs a passing evaluation of its new head.
         for (const c of side.pushRequirements ? refs.filter((x) => !ZERO.test(x.new) && x.ref.startsWith('refs/heads/')) : []) {

@@ -11,7 +11,7 @@ import { DEFAULT_SHRINK_GUARD, shrinkReason, shrunkFiles } from '../domain/shrin
 import type { CheckFastForward, CountPushLines } from '../git-mirror/push-lines.ts';
 import type { HoldsRequirements } from '../git-mirror/push-requirements-at.ts';
 import { REQUIREMENTS_CLIENT, REQUIREMENTS_CLIENT_FILE, REQUIREMENTS_SCRIPT, REQUIREMENTS_SCRIPT_FILE, REQUIREMENTS_SCRIPT_VARIABLE } from '../github-proxy/requirements-script.ts'; import { HEAVY_CLIENT, HEAVY_CLIENT_FILE, HEAVY_SCRIPT, HEAVY_SCRIPT_FILE, HEAVY_SCRIPT_VARIABLE } from '../github-proxy/heavy-script.ts';
-import { PUSH_REQUIREMENTS_EVALUATED, pushRequirementsGate, storeSummaries } from './push-requirements.ts'; import { pushRequirementOverride } from '../domain/direct-jobs.ts';
+import { PUSH_REQUIREMENTS_EVALUATED, pushRequirementsGate, storeSummaries } from './push-requirements.ts'; import { pushRequirementOverride } from '../domain/direct-jobs.ts'; import { instructionFilterGate } from './instruction-filter.ts'; import type { ReadInstructionLines } from '../git-mirror/instruction-lines.ts';
 import { DEFAULT_CONTRIBUTION, DEFAULT_YOLO_MODE, directPushFor, pullRequestList, sourceItemOf, yoloModeFor, type ConnectedAccountKey, type Job, type MachineSnapshot, type PullRequestSeen, type SourceStatus, type User } from '../domain/types.ts';
 import { everyJobRepository } from '../domain/job-repositories.ts';
 import { ownsPullRequest } from './owns-pull-request.ts'; import type { ProxyReadFence } from '../fencing/proxy-reads.ts';
@@ -131,7 +131,7 @@ export interface UserGitHubProxyOptions {
   /** Whether a direct push is a fast-forward (issue #1806), in the same mirrors; absent: no direct push is taken. */
   fastForward?: CheckFastForward;
   /** Whether a pushed commit holds a requirements file (issue #2555), in the same mirrors; absent: a push no job evaluated goes on. */
-  holdsRequirements?: HoldsRequirements;
+  holdsRequirements?: HoldsRequirements; /** A push's lines in instruction files (issue #3176 part 10), in the same mirrors; absent: a push the prompt filters cover is refused. */ instructionLines?: ReadInstructionLines;
   /** File an issue's drafter (issue #471): the user's own AI connection; absent: none, so File an issue cannot draft. */
   issueDrafter?: IssueDrafter; /** Fences the text a job reads (issue #3176 parts 5 and 6); absent: given as read. */ fenceRead?: ProxyReadFence;
   /** The host name, masked in a job's context that File an issue attaches. */
@@ -395,7 +395,7 @@ export function createUserGitHubProxy(o: UserGitHubProxyOptions): { githubProxy:
         recorded: (jobId, requestId) => o.store.events.recent(500, [...PUSH_EVENTS], jobId).some((e) => (e.data as { requestId?: unknown }).requestId === requestId),
         ...(o.fastForward ? { fastForward: ({ repo, ...push }: Parameters<CheckFastForward>[2] & { repo: string }) => o.fastForward!(repo, mirrorRemote(repo), push) } : {}),
         // Push requirements (issue #2555): the job's evaluations, else the commit's tree in the mirror and the hopper's defaults.
-        pushed: summaries.pushed, // And, after a push, the summary in the branch's pull request (part 4).
+        pushed: summaries.pushed, instructionFilter: instructionFilterGate({ controls: () => o.store.settings.getSecurityControls(), ...(o.instructionLines ? { read: o.instructionLines } : {}), remote: mirrorRemote }), // And, after a push, the summary in the branch's pull request (part 4); the prompt filters on instruction files (issue #3176 part 10).
         pushRequirements: pushRequirementsGate({ evaluations: (jobId) => o.store.events.recent(500, [PUSH_REQUIREMENTS_EVALUATED], jobId), defaults: () => o.store.settings.getPushRequirementDefaults(), job: (jobId) => o.store.jobs.get(jobId), override: (job) => pushRequirementOverride(job, (id) => o.store.directJobs.get(id)), ...(o.holdsRequirements ? { holds: o.holdsRequirements } : {}), remote: mirrorRemote }),
       },
     },

@@ -7,10 +7,10 @@ import type { ChangedLines } from '../domain/change-kinds.ts';
 export const CHANGED_LINES = 20_000;
 
 /**
- * `git diff -U0` output as the changed lines of each file in `paths`; undefined: a file it cannot name among them, or more
- * than `CHANGED_LINES` lines.
+ * `git diff -U0` output as the changed lines of each file in `paths` — added and removed, or with `signs` `+` only the added
+ * ones (issue #3176 part 10) —; undefined: a file it cannot name among them, or more than `CHANGED_LINES` lines.
  */
-export function parseDiff(out: string, paths: string[]): ChangedLines | undefined {
+export function parseDiff(out: string, paths: string[], signs: '+-' | '+' = '+-'): ChangedLines | undefined {
   const asked = new Set(paths);
   const files: ChangedLines = {};
   let file: string | undefined;
@@ -39,6 +39,7 @@ export function parseDiff(out: string, paths: string[]): ChangedLines | undefine
     }
     if (l.startsWith('@@')) continue;
     if (l.startsWith('+') || l.startsWith('-')) {
+      if (!signs.includes(l[0]!)) continue;
       if (++count > CHANGED_LINES) return undefined;
       (files[file!] as string[]).push(l.slice(1));
     }

@@ -1,0 +1,1 @@
+- With the prompt filters on, the hopper now refuses a job's change that adds a hidden or instruction-changing line to the files an agent reads as its rules.
