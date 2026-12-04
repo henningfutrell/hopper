@@ -7,6 +7,7 @@ import type { ExecutorRegistry, UserStore } from '../../src/domain/ports.ts';
 import type { SignalDraft } from '../../src/domain/signals.ts';
 import type { Job } from '../../src/domain/types.ts';
 import { SIGNAL_MAX_EVERY_MS } from '../../src/domain/wait-checks.ts';
+import { dueSignalWaits } from '../../src/engine/signals.ts';
 import { createWaitChecks } from '../../src/engine/wait-checks.ts';
 import { openUserStore } from '../../src/store/user-store.ts';
 import { testDatabaseUrl } from '../support/database.ts';
@@ -67,5 +68,25 @@ describe('a wake-on-change monitor on the Signals about one entity link (issue #
     expect(data.note).toContain('a new Signal about incident:pd-42 came: sig_new from signed-webhook alerts');
     expect(data.note).not.toContain('Alarm fired');
     expect(data.check).toMatch(/^signal_received:incident:pd-42@[0-9a-f]{16}$/);
+  });
+
+  it('the fast path (part 6): a new Signal makes the check due now, so the next pass wakes the job, not a pass minutes later', async () => {
+    const { store, checks } = hopper();
+    const job = waitingJob(store);
+    await checks.run();
+    const mark = store.jobs.get(job.id)!.wait!.check!;
+    expect(Date.parse(mark.nextCheckAt)).toBeGreaterThan(now);
+
+    now += 1000;
+    const { signal: other } = store.signals.record(draft('signed-webhook:alerts:other', 'pd-7'), 'sig_other', new Date(now).toISOString());
+    expect(dueSignalWaits({ store, clock }, other)).toEqual([]);
+    expect(store.jobs.get(job.id)!.wait!.check!.nextCheckAt).toBe(mark.nextCheckAt);
+
+    const { signal } = store.signals.record(draft('signed-webhook:alerts:new', 'pd-42'), 'sig_new', new Date(now).toISOString());
+    expect(dueSignalWaits({ store, clock }, signal)).toEqual([job.id]);
+    expect(store.jobs.get(job.id)!.wait!.check!.nextCheckAt).toBe(new Date(now).toISOString());
+    await checks.run();
+    expect(store.jobs.get(job.id)!.status).toBe('queued');
+    expect((ended(store, job.id)[0]!.data as { check: string }).check).toMatch(/^signal_received:incident:pd-42@/);
   });
 });

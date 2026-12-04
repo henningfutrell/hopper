@@ -40623,8 +40623,17 @@ wait, as before. `WaitOn` gains `signal` (`link`), and its condition is `signal_
 - **Checked at least each 5 minutes** (`SIGNAL_MAX_EVERY_MS`), not 30: the read is one row of the hopper's own database, and an
   alarm does not wait. `check` on `job.wait_ended` is `signal_received:<kind>:<ref>@<fingerprint>`.
 
-**Not built (later parts of issue #3175).** A monitor that makes a Signal (issue #3164); a fast path that wakes a job on a
-Signal's intake, before its next check; GitLab monitors; a standing monitor that wakes a conductor, not a job; settings in the UI, the API
+**Part 6: the fast path of a wait on a Signal (2026-12-03).** A Signal is the hopper's own record, so the hopper knows when a
+new one comes, and need not wait for the next check. When it keeps a new Signal — at intake (`recordSignal`) or from a signed
+webhook's delivery (`SignalWebhooks.receive`, then `Engine.signalReceived`) —, it makes the wait check of each waiting job whose
+condition is `signal_received` on a link the Signal names due now (`dueSignalWaits`, `src/engine/signals.ts`; the test is
+`signalMakesDue`, `src/domain/signal-monitors.ts`). A Signal kept again (a replayed key) makes nothing due. The wait checks'
+next pass, at the next engine tick on any hopper of the database, then tests the check as at any other pass: the fast path only
+moves `nextCheckAt` to now, and the check alone decides to wake the job. A pass that tests the same check at the same moment
+can write its own next time over it; then the check comes at most 5 minutes later, as before. One scan of the waiting jobs per
+new Signal, never per tick.
+
+**Not built (later parts of issue #3175).** A monitor that makes a Signal (issue #3164); GitLab monitors; a standing monitor that wakes a conductor, not a job; settings in the UI, the API
 and the database — on or off, the check interval, the change predicate and the bound's action (overdue, end the wait, or stay
 parked), per org, repository and source, live (issue #356) — and the vault credentials of a source the monitor reads.
 
