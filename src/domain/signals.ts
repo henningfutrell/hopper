@@ -60,8 +60,8 @@ export interface SignalRepository {
   withPrefix(prefix: string, limit?: number): IntakeSignal[];
   /** Part 3: a person's decision on the Signal of `key` (its request card approved or declined); no such Signal changes nothing. */
   setTrust(key: string, trust: SignalTrust): void;
-  /** Newest first; with `link`, only the Signals that name it. */
-  list(q?: { link?: SignalLink; limit?: number }): IntakeSignal[];
+  /** Newest first; with `link`, only the Signals that name it; with `kind` (issue #3177 part 4), only those that name a link of that kind. */
+  list(q?: { link?: SignalLink; kind?: SignalLinkKind; limit?: number }): IntakeSignal[];
 }
 
 const linkKey = (l: SignalLink): string => `${l.kind}:${l.ref}`;

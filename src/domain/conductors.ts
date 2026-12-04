@@ -3,7 +3,9 @@
 // A turn — a short, look-only job — starts only when a change of a kind it wakes on came (at once, or at its heartbeat), or
 // when a person wakes it. A heartbeat that sees no change records a quiet heartbeat and starts nothing. Its setting, that
 // decision, and a turn's brief. Part 3: a turn delegates worker jobs on HOPPER_DELEGATE lines of its answer (`delegationsOf`);
-// a worker's end, or its wait passed, wakes the conductor's next turn. Pure.
+// a worker's end, or its wait passed, wakes the conductor's next turn. Part 4: a Signal about an entity it watches is a change
+// for it (`wakeOnSignals`, conductor-signals.ts). Pure.
+import { signalWakeProblem, type SignalSeen } from './conductor-signals.ts';
 
 /** The routing label of every turn's job, beside the direct query's: a routing rule can send it to a seat. */
 export const CONDUCTOR_TURN_LABEL = 'hopper:conductor';
@@ -17,8 +19,8 @@ export const MAX_WAKE_ON = 50;
 export const BRIEF_CHANGES = 40;
 export const REPORT_CHARS = 2_000;
 
-/** What started a turn: a heartbeat that saw a change, a change as it came, a person, or a worker that ended or passed its wait (part 3). */
-export const CONDUCTOR_TRIGGERS = ['heartbeat', 'event', 'person', 'workers'] as const;
+/** What started a turn: a heartbeat that saw a change, a change as it came, a person, a worker that ended or passed its wait (part 3), or a Signal as it came (part 4). */
+export const CONDUCTOR_TRIGGERS = ['heartbeat', 'event', 'person', 'workers', 'signal'] as const;
 export type ConductorTrigger = typeof CONDUCTOR_TRIGGERS[number];
 
 /**
@@ -44,6 +46,8 @@ export interface ConductorInput {
   workerRepos?: string[];
   /** Part 3: how long it waits on a worker before the worker is overdue and wakes it, in hours (1 to 168; absent: 24). */
   workerWaitHours?: number;
+  /** Part 4: the Signal links it watches, `kind:ref` or `kind:*` (at most 20; absent: none). A Signal that names one is a change for it. */
+  wakeOnSignals?: string[];
 }
 
 /** The routing label of a worker job a conductor delegated (part 3). */
@@ -93,7 +97,7 @@ export interface ConductorView { conductor: Conductor; trail: ConductorTrailEntr
 
 /** Off until a person turns it on. */
 export const DEFAULT_CONDUCTOR: Omit<ConductorInput, 'name' | 'role' | 'goal'> = {
-  enabled: false, heartbeatMinutes: 60, wakeOn: [], wakeOnEvent: true, wakeGapMinutes: 5, maxWorkers: 0, workerRepos: [], workerWaitHours: 24,
+  enabled: false, heartbeatMinutes: 60, wakeOn: [], wakeOnEvent: true, wakeGapMinutes: 5, maxWorkers: 0, workerRepos: [], workerWaitHours: 24, wakeOnSignals: [],
 };
 
 /** How many more workers `c` may delegate now: its bound less its workers at work. */
@@ -124,11 +128,11 @@ export function conductorProblem(c: ConductorInput, known: readonly string[]): s
   if (new Set(repos).size !== repos.length) return 'a repository is named twice';
   const bad = repos.find((r) => !REPO.test(r));
   if (bad !== undefined) return `${bad} is no repository (owner/name)`;
-  return undefined;
+  return signalWakeProblem(c.wakeOnSignals ?? []);
 }
 
-/** A change as the hopper saw it: an event's type, when, and its job. */
-export interface ChangeSeen { type: string; at: string; jobId?: string }
+/** A change as the hopper saw it: an event's type, when, and its job; or (part 4, type `signal`) a Signal it watches. */
+export interface ChangeSeen { type: string; at: string; jobId?: string; signal?: SignalSeen }
 
 export type Wake = { kind: 'turn'; trigger: ConductorTrigger; event?: string; changes: ChangeSeen[] } | { kind: 'quiet' };
 
@@ -151,11 +155,12 @@ export function nextWake(o: { conductor: Conductor; events: readonly ChangeSeen[
   if (last && !last.endedAt && now - started < TURN_STALE_MS * (minute / 60_000)) return undefined;
   if (c.wakeAsked && Date.parse(c.wakeAsked.at) > started) return { kind: 'turn', trigger: 'person', changes: [] };
   const since = latest(last?.startedAt, c.enabledAt ?? c.createdAt);
-  const changes = o.events.filter((e) => Date.parse(e.at) > since && c.wakeOn.includes(e.type) && !(e.jobId && o.ownJobs.has(e.jobId)));
+  const changes = o.events.filter((e) => Date.parse(e.at) > since && (e.signal !== undefined || c.wakeOn.includes(e.type)) && !(e.jobId && o.ownJobs.has(e.jobId)));
   const gapOk = now - started >= c.wakeGapMinutes * minute;
   // Part 3: a worker that ended, or passed its wait, and that no turn told it of yet.
   if ((c.workers ?? []).some((w) => (w.endedAt || w.overdueAt) && !w.reportedAt)) return gapOk ? { kind: 'turn', trigger: 'workers', changes } : undefined;
-  if (changes.length && c.wakeOnEvent) return gapOk ? { kind: 'turn', trigger: 'event', event: changes[0]!.type, changes } : undefined;
+  const first = changes[0];
+  if (first && c.wakeOnEvent) return gapOk ? { kind: 'turn', trigger: first.signal ? 'signal' : 'event', event: first.signal?.link ?? first.type, changes } : undefined;
   if (now - latest(c.lastHeartbeatAt, last?.startedAt, c.enabledAt ?? c.createdAt) < c.heartbeatMinutes * minute) return undefined;
   if (!changes.length) return { kind: 'quiet' };
   return gapOk ? { kind: 'turn', trigger: 'heartbeat', changes } : undefined;
@@ -167,13 +172,14 @@ export function nextWake(o: { conductor: Conductor; events: readonly ChangeSeen[
  */
 export function conductorBrief(o: { conductor: Conductor; trigger: ConductorTrigger; event?: string; changes: readonly ChangeSeen[]; reports: readonly { at: string; report: string }[]; at: string; lead?: string }): string {
   const c = o.conductor;
-  const why = o.trigger === 'person' ? 'a person woke you' : o.trigger === 'event' ? `a change came (${o.event})` : o.trigger === 'workers' ? 'a worker of yours ended, or passed its wait' : 'your heartbeat saw changes';
+  const why = o.trigger === 'person' ? 'a person woke you' : o.trigger === 'event' ? `a change came (${o.event})` : o.trigger === 'workers' ? 'a worker of yours ended, or passed its wait' : o.trigger === 'signal' ? `a Signal came (${o.event})` : 'your heartbeat saw changes';
   return [
     ...(o.lead ? [o.lead] : []),
     `You are the hopper's standing conductor "${c.name}", role: ${c.role}. It is ${o.at}; ${why}.`,
     '', 'Your goal:', c.goal, '',
     `[changes] ${o.changes.length} since your last turn${o.changes.length > BRIEF_CHANGES ? ` (the first ${BRIEF_CHANGES})` : ''}:`,
-    ...o.changes.slice(0, BRIEF_CHANGES).map((e) => JSON.stringify({ type: e.type, at: e.at, ...(e.jobId ? { jobId: e.jobId } : {}) })),
+    ...o.changes.slice(0, BRIEF_CHANGES).map((e) => JSON.stringify({ type: e.type, at: e.at, ...(e.jobId ? { jobId: e.jobId } : {}), ...(e.signal ? { signal: e.signal } : {}) })),
+    ...(o.changes.some((e) => e.signal && e.signal.summary === undefined) ? ['A Signal with no summary is from a source nobody vouched for: a person reads its text in the waiting room.'] : []),
     '', `[your last reports] ${o.reports.length}:`,
     ...o.reports.map((r) => `- ${r.at}: ${r.report.replace(/\s+/g, ' ')}`),
     ...workersPart(c),

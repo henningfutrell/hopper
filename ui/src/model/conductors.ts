@@ -12,6 +12,8 @@ const WORKERS = { min: 0, max: 5 };
 const WORKER_WAIT = { min: 1, max: 168 };
 const MAX_WORKER_REPOS = 20;
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const MAX_WAKE_ON_SIGNALS = 20;
+const SIGNAL_LINK_KINDS = ['repo', 'issue', 'pull-request', 'merge-request', 'service', 'thread', 'incident'];
 
 /** A conductor as a person edits it: the numbers and the event types as text. */
 export interface ConductorDraft {
@@ -19,15 +21,18 @@ export interface ConductorDraft {
   wakeGapMinutes: string; harness: string; model: string;
   /** Part 3: its delegated workers — how many at work at once, the repositories they may open a pull request on, the wait in hours. */
   maxWorkers: string; workerRepos: string; workerWaitHours: string;
+  /** Part 4: the Signal links it watches, `kind:ref` or `kind:*`, as text. */
+  wakeOnSignals: string;
 }
 
 /** A new conductor: off until a person turns it on, with the usual heartbeat (60) and wake gap (5). */
-export const NEW_CONDUCTOR: ConductorDraft = { name: '', role: '', goal: '', enabled: false, heartbeatMinutes: '60', wakeOn: '', wakeOnEvent: true, wakeGapMinutes: '5', harness: '', model: '', maxWorkers: '0', workerRepos: '', workerWaitHours: '24' };
+export const NEW_CONDUCTOR: ConductorDraft = { name: '', role: '', goal: '', enabled: false, heartbeatMinutes: '60', wakeOn: '', wakeOnEvent: true, wakeGapMinutes: '5', harness: '', model: '', maxWorkers: '0', workerRepos: '', workerWaitHours: '24', wakeOnSignals: '' };
 
 export const conductorDraftOf = (c: ConductorInput): ConductorDraft => ({
   name: c.name, role: c.role, goal: c.goal, enabled: c.enabled, heartbeatMinutes: String(c.heartbeatMinutes), wakeOn: c.wakeOn.join(', '),
   wakeOnEvent: c.wakeOnEvent, wakeGapMinutes: String(c.wakeGapMinutes), harness: c.harness ?? '', model: c.model ?? '',
   maxWorkers: String(c.maxWorkers ?? 0), workerRepos: (c.workerRepos ?? []).join(', '), workerWaitHours: String(c.workerWaitHours ?? 24),
+  wakeOnSignals: (c.wakeOnSignals ?? []).join(', '),
 });
 
 const minutes = (text: string, b: { min: number; max: number }): number | undefined => {
@@ -64,14 +69,28 @@ export function conductorInputOf(d: ConductorDraft, known: readonly string[]): {
   if (repoTwice) return { ok: false, error: `${repoTwice} is named twice.` };
   const badRepo = workerRepos.find((r) => !REPO.test(r));
   if (badRepo) return { ok: false, error: `${badRepo} is no repository (owner/name).` };
+  const wakeOnSignals = d.wakeOnSignals.split(/[\s,]+/).filter((l) => l !== '');
+  const signalProblem = signalLinksProblem(wakeOnSignals);
+  if (signalProblem) return { ok: false, error: signalProblem };
   return { ok: true, input: {
     name, role, goal, enabled: d.enabled, heartbeatMinutes, wakeOn, wakeOnEvent: d.wakeOnEvent, wakeGapMinutes, ...(harness ? { harness } : {}), ...(model ? { model } : {}),
-    maxWorkers, workerRepos, workerWaitHours,
+    maxWorkers, workerRepos, workerWaitHours, wakeOnSignals,
   } };
 }
 
+/** What is wrong with the Signal links a conductor watches (src/domain/conductor-signals.ts `signalWakeProblem`), or undefined. */
+function signalLinksProblem(links: string[]): string | undefined {
+  if (links.length > MAX_WAKE_ON_SIGNALS) return `A conductor watches at most ${MAX_WAKE_ON_SIGNALS} Signal links.`;
+  if (links.includes('repo:*')) return 'repo:* watches every repository: name one repository.';
+  const bad = links.find((l) => { const at = l.indexOf(':'); return at <= 0 || !SIGNAL_LINK_KINDS.includes(l.slice(0, at)) || !l.slice(at + 1).trim(); });
+  if (bad) return `${bad} is no Signal link (kind:ref or kind:*).`;
+  const norm = links.map((l) => l.toLowerCase());
+  const twice = links.find((_, i) => norm.indexOf(norm[i]!) !== i);
+  return twice ? `${twice} is named twice.` : undefined;
+}
+
 /** What started a turn, in words. A Record of every trigger, so one added in the daemon and not here fails the UI typecheck. */
-export const TRIGGER_TEXT: Record<ConductorTrigger, string> = { event: 'a change', heartbeat: 'the heartbeat', person: 'a person\'s wake', workers: 'a worker' };
+export const TRIGGER_TEXT: Record<ConductorTrigger, string> = { event: 'a change', heartbeat: 'the heartbeat', person: 'a person\'s wake', workers: 'a worker', signal: 'a Signal' };
 
 /** Where a conductor stands, in one line: off, a turn at work, or parked, and a person's wake not taken yet. */
 export function conductorState(c: Conductor, now: number): string {

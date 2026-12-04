@@ -39,9 +39,10 @@ export function createSignalRepository(c: StoreContext): SignalRepository {
       const s = byKey(key);
       if (s && s.trust !== trust) c.db.run('UPDATE signals SET body = ? WHERE key = ?', JSON.stringify({ ...s, trust }), key);
     },
-    list({ link, limit = 100 } = {}) {
-      const rows = link === undefined
+    list({ link, kind, limit = 100 } = {}) {
+      const rows = link === undefined && kind === undefined
         ? c.db.all('SELECT body FROM signals ORDER BY received_at DESC, id DESC LIMIT ?', limit)
+        : link === undefined ? c.db.all('SELECT body FROM signals WHERE strpos(links, ?) > 0 ORDER BY received_at DESC, id DESC LIMIT ?', ` ${kind}:`, limit)
         : c.db.all('SELECT body FROM signals WHERE strpos(links, ?) > 0 ORDER BY received_at DESC, id DESC LIMIT ?', ` ${linkText(link)} `, limit);
       return rows.map((r) => parse<IntakeSignal>(r.body));
     },

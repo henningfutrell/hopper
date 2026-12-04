@@ -20,7 +20,7 @@ describe('the conductor form', () => {
     const d = conductorDraftOf({ ...C, harness: 'claude', model: 'opus' });
     expect(d).toMatchObject({ heartbeatMinutes: '60', wakeOn: 'job.failed', harness: 'claude', model: 'opus' });
     const sent = conductorInputOf({ ...d, wakeOn: 'job.failed, job.finished', name: ' release readiness ' }, KNOWN);
-    expect(sent).toEqual({ ok: true, input: { name: 'release readiness', role: 'release', goal: 'Keep the release green.', enabled: true, heartbeatMinutes: 60, wakeOn: ['job.failed', 'job.finished'], wakeOnEvent: true, wakeGapMinutes: 5, harness: 'claude', model: 'opus', maxWorkers: 0, workerRepos: [], workerWaitHours: 24 } });
+    expect(sent).toEqual({ ok: true, input: { name: 'release readiness', role: 'release', goal: 'Keep the release green.', enabled: true, heartbeatMinutes: 60, wakeOn: ['job.failed', 'job.finished'], wakeOnEvent: true, wakeGapMinutes: 5, harness: 'claude', model: 'opus', maxWorkers: 0, workerRepos: [], workerWaitHours: 24, wakeOnSignals: [] } });
   });
 
   it('leaves an empty harness and model unset', () => {
@@ -46,6 +46,16 @@ describe('the conductor form', () => {
     expect(error({ workerWaitHours: '0' })).toBe('The wait on a worker is a whole number of hours from 1 to 168.');
     expect(error({ workerRepos: 'octo' })).toBe('octo is no repository (owner/name).');
     expect(error({ workerRepos: 'octo/app, octo/app' })).toBe('octo/app is named twice.');
+    // Part 4: the Signal links it watches.
+    expect(error({ wakeOnSignals: 'alarm:x' })).toBe('alarm:x is no Signal link (kind:ref or kind:*).');
+    expect(error({ wakeOnSignals: 'repo:*' })).toBe('repo:* watches every repository: name one repository.');
+    expect(error({ wakeOnSignals: 'service:api, service:API' })).toBe('service:API is named twice.');
+  });
+
+  it('sends the Signal links it watches, and reads them back (part 4)', () => {
+    const sent = conductorInputOf({ ...conductorDraftOf(C), wakeOnSignals: 'incident:*, service:api' }, KNOWN);
+    expect(sent.ok && sent.input).toMatchObject({ wakeOnSignals: ['incident:*', 'service:api'] });
+    expect(conductorDraftOf({ ...C, wakeOnSignals: ['incident:*'] })).toMatchObject({ wakeOnSignals: 'incident:*' });
   });
 
   it('sends the delegated workers, and reads them back (part 3)', () => {
@@ -81,6 +91,7 @@ describe('the trail in plain words', () => {
     expect(trailText({ type: 'conductor.turn_started', at, jobId: 'j1', data: { trigger: 'event', event: 'job.failed', changes: 2 } })).toBe('turn started on a change (job.failed), 2 changes');
     expect(trailText({ type: 'conductor.turn_started', at, jobId: 'j1', data: { trigger: 'person', changes: 1 } })).toBe('turn started on a person\'s wake, 1 change');
     expect(trailText({ type: 'conductor.turn_started', at, jobId: 'j1', data: { trigger: 'heartbeat', changes: 3 } })).toBe('turn started on the heartbeat, 3 changes');
+    expect(trailText({ type: 'conductor.turn_started', at, jobId: 'j1', data: { trigger: 'signal', event: 'incident:inc-7', changes: 1 } })).toBe('turn started on a Signal (incident:inc-7), 1 change');
     expect(trailText({ type: 'conductor.turn_ended', at, jobId: 'j1', data: { outcome: 'finished', report: 'All green.' } })).toBe('turn finished: All green.');
     expect(trailText({ type: 'conductor.turn_ended', at, jobId: 'j1', data: { outcome: 'failed', error: 'no lane' } })).toBe('turn failed: no lane');
     expect(trailText({ type: 'conductor.removed', at, data: { by: 'alice' } })).toBe('alice removed it');

@@ -11,7 +11,8 @@
         "heartbeat",
         "event",
         "person",
-        "workers"
+        "workers",
+        "signal"
       ]
     },
     "event": {

@@ -10126,6 +10126,44 @@ the daemon: a person's wake, a turn that asks for one worker, the worker a direc
 the turn's child at no higher level, its end recorded and a turn on it whose brief has its result, the record emptied),
 `test/ui/conductors-model.test.ts` (the form's new fields and their problems; the state line; the new trail entries).
 
+## Conductors: Signal wakes (issue #3177, part 4, 2026-12-03)
+
+Before: only an event of a type in `wakeOn`, a worker, the heartbeat or a person woke a conductor. An ops conductor could not
+wake on an alert a signed webhook delivered (#3164) unless it woke on every event of that kind.
+
+**A conductor names the entity links it watches.** `wakeOnSignals` (at most 20; absent: none) holds Signal links: `kind:ref`,
+one entity (`service:api`, `issue:octo/app#7`), or `kind:*`, any entity of a kind (`incident:*`). The kinds are the Signal link
+kinds (`SIGNAL_LINK_KINDS`). `repo:*` is refused: every job of a repository is a Signal, so it would wake on all work, as Signal
+correlation does not join on a repository for the same reason. A link named twice (case and white space ignored), an unknown
+kind and an empty ref are refused too (`signalWakeProblem`, `src/domain/conductor-signals.ts`, pure; the UI checks the same).
+
+**A watched Signal is a change.** Each check, the service reads the newest Signals (at most 50) for each watched link — by
+link, or for `kind:*` by kind (`SignalRepository.list({ kind })`) — and `signalChanges` keeps each one received after the
+conductor's last turn (or after it was turned on) that names a watched link and that none of its own jobs made (its turns',
+its workers': a worker's direct job is a Signal too, so a conductor never wakes on its own work). Those changes join the event
+changes, oldest first, and `nextWake` decides as for an event: as it comes when `wakeOnEvent` is on, no sooner than the wake
+gap (`trigger: signal`, `event` the link), else at the heartbeat. A conductor that wakes on no event type still wakes on a
+watched Signal. No new event is recorded for a Signal: the Signal is the hopper's own record, and the turn's start names it.
+
+**The brief names the Signal, and its text only when vouched for.** Each change line carries `signal { id, link, source,
+summary? }`. The summary (at most 300 characters) is there only when the Signal's trust is `trusted` or `approved`; any other
+Signal's text is from a source nobody vouched for, so the brief says a person reads it in the waiting room. This is the rule of
+a wake-on-change monitor's note (#3175, `signal-monitors.ts`). The turn only looks, so a Signal can start no work by itself:
+a worker the turn asks for passes the queue gate as any job does.
+
+**The setting.** `wakeOnSignals` is on the conductor's routes and in Settings → Conductors ("Wakes on Signals about");
+`conductor.saved` names it when it is not empty, and `conductor.turn_started` has the new trigger `signal`. A conductor made
+before this part watches no Signal: no migration is needed.
+
+**Not in this part** (left for the next parts of #3177): the conductor's isolated memory store on the memory plane, and wakes
+from wake-on-change monitors (#3175) on a pull request, an issue, a branch or a deployment.
+
+Verification: `test/domain/conductor-signals.test.ts` (the setting's bounds; the match by link and by kind; changes only after
+the last turn and not of its own jobs; the wake as it comes, after the wake gap, or at the heartbeat; the brief with a
+vouched summary only), `test/integration/conductor-signals.test.ts` (through the daemon: a Signal about another entity starts
+no turn; a Signal about a watched incident starts one turn whose brief names it; `repo:*` refused with 400),
+`test/ui/conductors-model.test.ts` and `test/ui/conductors-view.test.ts` (the form's new field, its problems, and the body sent).
+
 ## Signals: when the joined work ends (issue #3164 part 6, 2026-12-03)
 
 Before: a joined job (part 2, part 5) stayed held in the room until a person released or unjoined it, also after the job it
