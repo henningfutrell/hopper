@@ -1,10 +1,10 @@
 // A join in the waiting room (issue #3164, design.md "Signals: a person's join"): a job joins the work of another job, so
 // related triggers are one work item, not disconnected jobs. The watcher's join act (part 2) and a person's join (part 5)
 // both keep it as the job's `roomFlag { kind: join, into }`; the room holds the job `held` until a person releases it, a
-// person unjoins it, or the watcher's act is undone. No chains: a job joins only a job that is not itself joined, and a job
+// person unjoins it, the watcher's act is undone, or the job it joined ends (part 6: the join-end pass). No chains: a job joins only a job that is not itself joined, and a job
 // that others joined into joins nothing.
 import type { Job, JobId } from '../domain/types.ts';
-import type { EngineContext } from './context.ts';
+import { nowIso, type EngineContext } from './context.ts';
 import { EngineError } from './errors.ts';
 import { isWaiting, unacceptedJobs } from './queue-gate.ts';
 
@@ -65,4 +65,53 @@ export function createRoomJoinCommands(c: EngineContext): RoomJoinCommands {
       });
     },
   };
+}
+
+/** The ends of a job that holds joined work: `finished` takes them along, any other unjoins them. */
+const ENDS: readonly Job['status'][] = ['finished', 'failed', 'cancelled', 'rejected'];
+
+/**
+ * The join-end pass (issue #3164 part 6), at most once each `everyMs`: each job in the room joined into a job that ended,
+ * or is gone, ends its join. The job it joined finished: it is done with that work, and ends `finished`, so its source is
+ * told as for any finished job. It failed, was cancelled, was rejected or is gone: the job is unjoined, and waits in the
+ * room again as anything else holds it. Each is recorded as `job.room_join_ended`.
+ */
+export function createJoinEnds(c: EngineContext, everyMs: number): { run(): void } {
+  let lastMs = -Infinity;
+  return {
+    run() {
+      const now = c.clock.now().getTime();
+      if (now - lastMs < everyMs) return;
+      lastMs = now;
+      try {
+        const joined = unacceptedJobs(c).filter((j) => j.roomFlag?.kind === 'join' && j.roomFlag.into);
+        if (!joined.length) return;
+        const ended = c.store.tx(() => joined.filter((j) => endJoin(c, j.id)).length);
+        if (ended) c.trigger('job.room_join_ended');
+      } catch (e) {
+        console.error('hopper: the join-end pass failed, it runs again later', e);
+      }
+    },
+  };
+}
+
+/** End the join of `jobId` when the job it joined ended; true when it did. In the caller's transaction. */
+function endJoin(c: EngineContext, jobId: JobId): boolean {
+  const { store } = c;
+  const job = store.jobs.get(jobId);
+  if (!inRoom(job) || job.roomFlag?.kind !== 'join' || !job.roomFlag.into) return false;
+  const intoId = job.roomFlag.into;
+  const into = store.jobs.get(intoId);
+  if (into && !ENDS.includes(into.status)) return false;
+  const status = into?.status ?? 'gone';
+  if (status === 'finished') {
+    const result = `done with job ${intoId}, which it was joined into`;
+    store.jobs.update(job.id, { status: 'finished', result, finishedAt: nowIso(c), roomFlag: undefined, roomReason: undefined });
+    store.events.append({ type: 'job.room_join_ended', jobId: job.id, data: { into: intoId, status, outcome: 'finished' } });
+    store.events.append({ type: 'job.finished', jobId: job.id, data: { result } });
+  } else {
+    store.jobs.update(job.id, { roomFlag: undefined, roomReason: undefined });
+    store.events.append({ type: 'job.room_join_ended', jobId: job.id, data: { into: intoId, status, outcome: 'unjoined' } });
+  }
+  return true;
 }
