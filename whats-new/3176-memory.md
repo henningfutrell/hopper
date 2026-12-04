@@ -1,0 +1,1 @@
+- With the prompt filters on, the hopper no longer keeps a note a job wants to remember for later jobs when the note hides text or tries to give the agent new instructions.

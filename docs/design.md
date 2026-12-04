@@ -41701,7 +41701,7 @@ the database and applied with no restart. It is too large for one change. Part 1
 | `toolPinning` | an MCP tool whose schema or description no longer matches its pinned hash is refused | 8 ("MCP tool pinning" below) |
 | `mcpRegistry` | a job uses only an MCP server on the allow list | 7 ("MCP registry verification" below) |
 | `a2aGateway` | a peer agent's call carries and is checked by its provenance tag; an untrusted peer cannot reach a privileged job or a shared memory write | later |
-| `promptFilters` | filters on untrusted intake and on changes to persistent instruction files (`CLAUDE.md`, rules, hooks) | 9, on untrusted intake ("Prompt filters" below); 10, on a job's push to instruction files ("Prompt filters on instruction files" below); shared memory later |
+| `promptFilters` | filters on untrusted intake and on changes to persistent instruction files (`CLAUDE.md`, rules, hooks) | 9, on untrusted intake ("Prompt filters" below); 10, on a job's push to instruction files ("Prompt filters on instruction files" below); 11, on what enters shared memory ("Prompt filters on shared memory" below) |
 | `policyHook` | a Cedar or Dogwood policy decides permit or forbid at the gateways; the hopper never needs a policy engine to run | later |
 
 **Off when never set.** A control no scope names is off (`from: 'unset'`), and a control that is off changes nothing on
@@ -42092,8 +42092,8 @@ what a person who reviews the rendered file does not see.
 **What does not change.** A push to any other file, a push of a repository the control does not cover, and every other push
 check work as before.
 
-**Not done, and left for the next parts.** The filters on what enters shared memory; the filters on the comments and proxy
-reads that fencing reads.
+**Not done, and left for the next parts.** The filters on the comments and proxy reads that fencing reads. (The filters on
+what enters shared memory are part 11, below.)
 
 Verification: `test/domain/instruction-files.test.ts` (which files; ordinary lines pass; each file named with its filters),
 `test/git-mirror/instruction-lines.test.ts` (real git: only the instruction files' added lines, against where the branch
@@ -42101,3 +42101,29 @@ leaves its base; none; git cannot say), `test/github-proxy/instruction-filter.te
 the file and filter; ordinary lines go on; an unread push refused; on for another machine only; the git proxy refuses before
 GitHub and records `filtered`), `test/integration/instruction-filter.test.ts` (the daemon's git proxy: off, the push goes
 through; on, refused with the file and filter, nothing on GitHub; an ordinary line goes through).
+
+### Prompt filters on shared memory (issue #3176, part 11, 2026-12-04)
+
+**Why.** A memory entry a job learned is offered to later jobs (design.md "Repository memory"): of its repository, and, once
+a person moves it, of an org, of all work or of a private store's readers. A job that read untrusted text can carry a line of
+it into its memory lines, and that line becomes a prompt for each job after it. Staging (issue #3174 part 2) holds an entry
+until it is promoted, but a promotion by grade, review or introspection does not read the text. So with `promptFilters` on,
+each memory line a job writes passes the same filters as untrusted intake before it enters the memory plane.
+
+**Where.** `learnInto` (`src/repo-memory/index.ts`), for a job of a repository and a conductor's turn alike, before any entry
+is added or learned again. The control is read at each learn, for the job's repository, its org, all the user's work or any
+machine (as on intake: `promptFiltersOn`), so a change applies with no restart.
+
+**What it does.** A `HOPPER_MEMORY` line that a filter hits is not kept: no entry is added, and none is learned again. It is
+recorded as `repo_memory.filtered`, with the store, the line's `kind` and `area`, and the filters — never the text. The other
+lines of the same job are kept as before. A `HOPPER_MEMORY_WRONG` line only flags an entry, and its reason is offered to no
+job, so it passes. A person's own acts (add, edit) are not filtered: they are a person's text.
+
+**What does not change.** Off (the default), every line is learned as before. Staging, promotion, retraction and the memory
+offer work the same whether the control is on or off.
+
+**Not done, and left for the next parts.** The filters on the comments and proxy reads that fencing reads.
+
+Verification: `test/integration/repo-memory-filter.test.ts` (off: every line kept; on for the repository: the line a filter
+hits is not kept and is recorded with its filter, never its text, and an ordinary line is kept; on for another repository
+only: nothing filtered).
