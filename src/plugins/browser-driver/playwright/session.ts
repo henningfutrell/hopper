@@ -6,14 +6,11 @@
 import type { Page } from 'playwright-core';
 import type { BrowserDriver, UiAction, UiObservation } from '../../../domain/ui-audit-graph.ts';
 import { observeDom, type DomObservation } from '../observe-dom.ts';
+import { FILL_TEXT, sessionLog } from '../session-log.ts';
 
-/** The text a fill types: harmless, and plainly the audit's. */
-export const FILL_TEXT = 'hopper ui audit';
 /** How long the page may take to settle after an action, past its load: a click that fetches more. */
 const SETTLE_MS = 2000;
-const READ_TRIES = 3, MAX_ERRORS = 100, MAX_FAILED = 200, MAX_TEXT = 2000;
-
-const clip = (s: string): string => s.slice(0, MAX_TEXT);
+const READ_TRIES = 3;
 
 export interface SessionOptions {
   /** How long a navigation or an action may take. */
@@ -24,11 +21,9 @@ export interface SessionOptions {
 
 /** The `BrowserDriver` port on `page`. */
 export function playwrightSession(page: Page, o: SessionOptions): BrowserDriver {
-  let errors: string[] = [];
-  let failed: { url: string; status: number }[] = [];
+  const log = sessionLog();
+  const { error, fail } = log;
   let status = 0;
-  const error = (text: string): void => { if (errors.length < MAX_ERRORS) errors.push(clip(text)); };
-  const fail = (url: string, code: number): void => { if (failed.length < MAX_FAILED) failed.push({ url: clip(url), status: code }); };
 
   page.on('console', (m) => { if (m.type() === 'error') error(m.text()); });
   page.on('pageerror', (e) => error(e.message));
@@ -55,10 +50,7 @@ export function playwrightSession(page: Page, o: SessionOptions): BrowserDriver 
   };
   const observe = async (started: number, asked?: string): Promise<UiObservation> => {
     const dom = await readDom();
-    const obs: UiObservation = { url: asked ?? page.url(), status, loadMs: Date.now() - started, ...dom, consoleErrors: errors, failedRequests: failed };
-    errors = [];
-    failed = [];
-    return obs;
+    return { url: asked ?? page.url(), status, loadMs: Date.now() - started, ...dom, ...log.take() };
   };
   const settle = async (): Promise<void> => {
     await page.waitForLoadState('load', { timeout: o.timeoutMs }).catch(() => undefined);
@@ -67,8 +59,7 @@ export function playwrightSession(page: Page, o: SessionOptions): BrowserDriver 
 
   return {
     async open(url) {
-      errors = [];
-      failed = [];
+      log.take();
       status = 0;
       const started = Date.now();
       try {
