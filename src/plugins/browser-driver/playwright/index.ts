@@ -1,7 +1,7 @@
 // playwright (issue #3232 part 7, design.md "UI audit loop"): the built-in browser driver of the UI audit loop. It never
 // starts a browser: it connects, through Playwright's own client (`playwright-core`), to a Playwright browser server
 // (`playwright run-server`) at the endpoint the runner names — in a browser box, or on Kubernetes — and opens one page in a
-// new browser context per session. The page is read in the browser (`observe-dom.ts`), so the server needs nothing but
+// new browser context per session. The page is read in the browser (`../observe-dom.ts`, shared by every driver), so the server needs nothing but
 // Playwright. The client and the server must be the same Playwright version (`PLAYWRIGHT_VERSION`; the box image
 // `scripts/browser-server/Dockerfile` is built with it). The client is loaded at the first connect, so a hopper that names no
 // playwright instance never loads it.

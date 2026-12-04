@@ -130,12 +130,12 @@ export function observeDom(): DomObservation {
   for (const img of Array.from(document.querySelectorAll('img'))) {
     if (!img.hasAttribute('alt') && img.getAttribute('role') !== 'presentation' && !hidden(img)) flag(selectorOf(img), 'image-alt');
   }
-  if (!document.documentElement.getAttribute('lang')) flag('html', 'html-has-lang');
+  if (document.documentElement && !document.documentElement.getAttribute('lang')) flag('html', 'html-has-lang');
   if (!document.title.trim()) flag('html', 'document-title');
   return {
     title: clip(document.title, MAX_NAME),
     elements,
-    overflowX: document.documentElement.scrollWidth > window.innerWidth,
+    overflowX: (document.documentElement?.scrollWidth ?? 0) > window.innerWidth,
     a11y,
   };
 }

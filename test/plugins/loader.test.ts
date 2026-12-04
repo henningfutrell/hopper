@@ -19,11 +19,11 @@ const routerJs = (id: string) => `export default {
 `;
 
 describe('built-in plugins', () => {
-  it('are the routers gate-router and pass-through, the escalation levels claude-cli and anthropic-api, the executors herdr-claude, cursor-agent, codex, opencode, omp, claude, command, kubernetes and test, the job sources github-account, gitlab-account, signed-webhook and ui-audit, the machine sources local, ssh, docker, client and kubernetes-cluster, the usage sources claude-plan, claude-analytics and command-usage, the notifier grokbot-routine, the vault backends hashicorp-vault, 1password and bitwarden, the memory backend database, the browser driver playwright', () => {
+  it('are the routers gate-router and pass-through, the escalation levels claude-cli and anthropic-api, the executors herdr-claude, cursor-agent, codex, opencode, omp, claude, command, kubernetes and test, the job sources github-account, gitlab-account, signed-webhook and ui-audit, the machine sources local, ssh, docker, client and kubernetes-cluster, the usage sources claude-plan, claude-analytics and command-usage, the notifier grokbot-routine, the vault backends hashicorp-vault, 1password and bitwarden, the memory backend database, the browser drivers playwright, puppeteer and selenium', () => {
     expect(BUILTIN_PLUGINS.map((p) => [p.id, p.role]).sort()).toEqual([
       ['1password', 'vault-backend'], ['anthropic-api', 'escalation-level'], ['bitwarden', 'vault-backend'], ['claude', 'executor'], ['claude-analytics', 'usage-source'], ['claude-cli', 'escalation-level'], ['claude-plan', 'usage-source'], ['client', 'machine-source'], ['codex', 'executor'], ['command', 'executor'], ['command-usage', 'usage-source'], ['container', 'machine-source'], ['cursor-agent', 'executor'], ['database', 'memory-backend'], ['gate-router', 'router'], ['github-account', 'job-source'], ['gitlab-account', 'job-source'],
       ['grokbot-routine', 'notifier'], ['hashicorp-vault', 'vault-backend'], ['herdr-claude', 'executor'], ['http', 'memory-backend'], ['kubernetes', 'executor'], ['kubernetes-cluster', 'machine-source'], ['local', 'machine-source'], ['newest-first', 'queue-sorter'], ['oldest-first', 'queue-sorter'], ['omp', 'executor'], ['opencode', 'executor'],
-      ['pass-through', 'router'], ['playwright', 'browser-driver'], ['priority', 'queue-sorter'], ['signed-webhook', 'job-source'], ['ssh', 'machine-source'], ['test', 'executor'], ['ui-audit', 'job-source'],
+      ['pass-through', 'router'], ['playwright', 'browser-driver'], ['priority', 'queue-sorter'], ['puppeteer', 'browser-driver'], ['selenium', 'browser-driver'], ['signed-webhook', 'job-source'], ['ssh', 'machine-source'], ['test', 'executor'], ['ui-audit', 'job-source'],
     ]);
   });
 });

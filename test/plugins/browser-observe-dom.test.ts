@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-// Issue #3232 part 7: what the playwright browser driver reads of a page, in the page. Its controls with a selector that
+// Issue #3232 parts 7 and 8: what a browser driver reads of a page, in the page. Its controls with a selector that
 // finds each one again, their kind, accessible name and what they name; no hidden control; the accessibility rules its own
 // check finds broken; and an answer the hopper's bounds take.
 import { afterEach, describe, expect, it } from 'vitest';
 import { uiObservationProblem } from '../../src/domain/plugin-browser-drivers.ts';
-import { observeDom } from '../../src/plugins/browser-driver/playwright/observe-dom.ts';
+import { observeDom } from '../../src/plugins/browser-driver/observe-dom.ts';
 
 afterEach(() => {
   document.title = '';
