@@ -15,6 +15,7 @@ import { parseProxyToken, type ProxyTokenParts } from '../github-proxy/token.ts'
 import type { RuntimeSecrets } from '../secrets/runtime.ts';
 import type { ClientTarget, VaultResult, VaultService } from './service.ts';
 import type { Vault } from './vault.ts';
+import { stepAskerOf } from './step-delivery.ts';
 import type { AgentCredentialAnswer } from './agent-credential.ts';
 import { refusedRead, type DatabaseReadAnswer, type DatabaseReadFrom } from './database-reads.ts';
 import { VAULT_KEY_VARIABLE, VAULT_OP_PATH, type VaultOp } from './wire.ts';
@@ -119,7 +120,7 @@ export function remoteVault(o: {
       if (o.local.view().secrets.find((s) => s.name === ask.name)?.backend) return o.local.forStep(ask);
       const r = await call<{ value: string } | { refused: string }>('step-deliver', { ask });
       if (!('problem' in r)) return r.result;
-      o.store.events.append({ type: 'vault.step_refused', ...(ask.job !== undefined ? { jobId: ask.job } : {}), data: { name: ask.name, host: ask.host, ...(ask.job !== undefined ? { job: ask.job } : { schedule: ask.schedule }), reason: r.problem } });
+      o.store.events.append({ type: 'vault.step_refused', ...(ask.job !== undefined ? { jobId: ask.job } : {}), data: { name: ask.name, host: ask.host, ...stepAskerOf(ask), reason: r.problem } });
       return { refused: r.problem };
     },
     mint: (ask, machineKey) => o.local.mint(ask, machineKey, mintFrom),

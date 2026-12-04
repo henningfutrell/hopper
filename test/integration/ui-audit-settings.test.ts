@@ -13,16 +13,16 @@ import type { UiAuditSettings } from '../../src/domain/ui-audit-settings.ts';
 import { rootState } from '../../src/domain/ui-audit-graph.ts';
 import { ADMIN_ID } from '../../src/domain/types.ts';
 import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
-import { createFakeAuthorizationServer } from '../support/fake-authorization-server.ts';
 import { KEY } from '../support/webhooks.ts';
 
 const apps: TestApp[] = [];
 const cleanups: (() => void)[] = [];
 
-async function boot(o: { access?: boolean } = {}): Promise<TestApp> {
+/** `vault`: the master key, so the vault keeps a secret; `noAccess`: no OpenFGA, so Access cannot be asked. */
+async function boot(o: { vault?: boolean; noAccess?: boolean } = {}): Promise<TestApp> {
   const db = tempDbPath();
   cleanups.push(db.cleanup);
-  const a = await startTestApp({ dbPath: db.dbPath, ...(o.access ? { secrets: { HOPPER_MASTER_KEY: KEY }, seams: { authorizationServer: createFakeAuthorizationServer() } } : {}) });
+  const a = await startTestApp({ dbPath: db.dbPath, ...(o.vault ? { secrets: { HOPPER_MASTER_KEY: KEY } } : {}), ...(o.noAccess ? { seams: { authorizationServer: undefined } } : {}) });
   apps.push(a);
   return a;
 }
@@ -81,7 +81,7 @@ describe('the UI audit settings (issue #3232 part 2)', () => {
   });
 
   it('grant a target its login after Access; a change of where it goes takes it back; the vault gives it for the target (part 9)', async () => {
-    const a = await boot({ access: true });
+    const a = await boot({ vault: true });
     const token = await a.login();
     const grantOf = (body: unknown) => a.ui<View & { error?: string }>('/ui/api/ui-audit/login-grants', body, { token });
     expect((await grantOf({ target: 'shop', action: 'grant' })).status).toBe(404);
@@ -112,10 +112,10 @@ describe('the UI audit settings (issue #3232 part 2)', () => {
   });
 
   it('refuse a login grant when Access cannot be asked', async () => {
-    const a = await boot();
+    const a = await boot({ noAccess: true });
     const token = await a.login();
     expect((await a.ui('/ui/api/ui-audit', { targets: [TARGET] }, { token })).status).toBe(200);
-    expect([403, 503]).toContain((await a.ui('/ui/api/ui-audit/login-grants', { target: 'shop', action: 'grant' }, { token })).status);
+    expect((await a.ui('/ui/api/ui-audit/login-grants', { target: 'shop', action: 'grant' }, { token })).status).toBe(503);
     expect((await read(a)).logins[0]!.grant).toBeUndefined();
   });
 });

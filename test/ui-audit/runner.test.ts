@@ -188,7 +188,7 @@ describe('the runner of the UI audit loop', () => {
 
     const bad = harness(settingsOf([LOGIN]), { login: async () => ({ value: 'pw-1' }) });
     await bad.runner.tick();
-    expect(bad.graph.runs.get('app')?.problem).toMatch(/^its login app\/login: /);
+    expect(bad.graph.runs.get('app')?.problem).toMatch(/^its login APP_LOGIN: /);
     expect(bad.graph.runs.get('app')?.problem).not.toContain('pw-1');
   });
 });

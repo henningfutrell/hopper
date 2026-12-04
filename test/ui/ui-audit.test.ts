@@ -1,7 +1,7 @@
 // Settings → UI audit in the UI (issue #3232 part 2), pure: the targets as JSON and back, the refusal of text it cannot read,
 // and one target's coverage as one line.
 import { describe, expect, it } from 'vitest';
-import { coverageLine, formatTargets, isUiAuditView, parseTargets, runLine } from '../../ui/src/model/ui-audit.ts';
+import { coverageLine, formatTargets, isUiAuditView, loginLine, parseTargets, runLine } from '../../ui/src/model/ui-audit.ts';
 import { DEFAULT_UI_AUDIT_SETTINGS } from '../../src/domain/ui-audit-settings.ts';
 import type { UiCoverage } from '../../src/domain/ui-audit-coverage.ts';
 
@@ -38,5 +38,10 @@ describe('the UI audit panel', () => {
   it('refuses an answer without its settings', () => {
     expect(isUiAuditView({})).toBe(false);
     expect(isUiAuditView({ settings: DEFAULT_UI_AUDIT_SETTINGS, coverage: [] })).toBe(true);
+  });
+
+  it('says a target\'s login and whether a person granted it (part 9)', () => {
+    expect(loginLine({ target: 'shop', vaultItem: 'SHOP_LOGIN', route: '/login' })).toBe('Login of shop: vault secret SHOP_LOGIN at /login · not granted: no slice logs in');
+    expect(loginLine({ target: 'shop', vaultItem: 'SHOP_LOGIN', route: '/login', grant: { by: 'Pat', at: '2026-12-04T10:00:00.000Z' } })).toBe('Login of shop: vault secret SHOP_LOGIN at /login · granted by Pat');
   });
 });

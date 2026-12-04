@@ -101,6 +101,10 @@ export function playwrightSession(page: Page, o: SessionOptions): BrowserDriver 
       await settle();
       return observe(started);
     },
+    // Part 9: a login's field. The value goes to the page only: never logged, never in an observation.
+    async fillSecret(selector: string, value: string) {
+      await page.locator(selector).first().fill(value, { timeout: o.timeoutMs });
+    },
     close: () => o.close(),
   };
 }

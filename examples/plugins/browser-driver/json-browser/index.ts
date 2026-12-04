@@ -3,6 +3,7 @@
 //   POST <endpoint>/sessions                 → { id }
 //   POST <endpoint>/sessions/<id>/open { url }    → a UI observation
 //   POST <endpoint>/sessions/<id>/act  { verb, selector } → a UI observation
+//   POST <endpoint>/sessions/<id>/fill-secret { selector, value } → 204 (a target's login: the service never logs the value)
 //   DELETE <endpoint>/sessions/<id>
 // The service wraps Playwright (or Puppeteer, or Selenium) in the box; `browser` says which, as a UI audit target names it.
 //   browserDrivers: [ { name: playwright, plugin: json-browser, options: { browser: playwright } } ]
@@ -37,6 +38,7 @@ export default {
         return {
           open: async (url) => (await call(`${session}/open`, 'POST', { url })) as UiObservation,
           act: async (action) => (await call(`${session}/act`, 'POST', action)) as UiObservation,
+          fillSecret: async (selector, value) => { await call(`${session}/fill-secret`, 'POST', { selector, value }); },
           close: async () => { await call(session, 'DELETE'); },
         };
       },

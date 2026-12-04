@@ -47,9 +47,18 @@ function guarded(name: string, driver: BrowserDriver, timeoutMs: number): Browse
     if (problem) throw new Error(`browser driver ${name} answered ${problem}`);
     return o;
   };
+  const fill = driver.fillSecret?.bind(driver);
   return {
     open: (url) => observe(() => driver.open(url)),
     act: (action) => observe(() => driver.act(action)),
+    // Part 9: a login's field, filled; an error of the driver is said without its text, which may hold the value.
+    ...(fill ? { async fillSecret(selector: string, value: string) {
+      if (closed) throw new Error('the browser driver session is closed');
+      await timed(name, fill(selector, value).then(() => undefined), timeoutMs).catch((e: unknown) => {
+        if (e instanceof Error && e.message.startsWith(`browser driver ${name} did not answer`)) throw e;
+        throw new Error(`browser driver ${name} could not fill the login field ${selector}`);
+      });
+    } } : {}),
     async close() {
       if (closed) return;
       closed = true;

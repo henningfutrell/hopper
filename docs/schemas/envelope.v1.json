@@ -477,6 +477,8 @@
         "ui_audit.changed",
         "ui_audit.slice_recorded",
         "ui_audit.finding_written",
+        "ui_audit.login_granted",
+        "ui_audit.login_revoked",
         "workflow.begun",
         "workflow.aborted",
         "workflow.definition_saved",

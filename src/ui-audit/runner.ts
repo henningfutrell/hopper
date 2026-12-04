@@ -5,11 +5,15 @@
 // hopper, or one on Kubernetes it only reaches: `startServer`), opens one session on it through a browser driver plugin
 // (`connect`, the plugin host's `browserDriver`), lets the explorer walk the frontier (`exploreSlice`), closes the session,
 // stops the server, and keeps the slice (`record`: `recordSlice`). The run's end says why it ended. The loop never stops
-// because a slice found nothing new: the next slice runs after the target's cadence.
+// because a slice found nothing new: the next slice runs after the target's cadence. Part 9: a target with a login has it
+// read from the vault first (`login`, under a person's login grant), before any server starts, and the session logs in
+// (`logIn`) before the explorer walks.
 import type { BrowserDriver, UiAuditRun, UiGraphRepository } from '../domain/ui-audit-graph.ts';
 import { uiAuditDue, type UiAuditSettings, type UiAuditTarget, type UiDriverId } from '../domain/ui-audit-settings.ts';
 import type { UiVisit } from '../domain/ui-audit-slice.ts';
+import { parseLogin, type UiLogin } from '../domain/ui-audit-login.ts';
 import { exploreSlice } from './explorer.ts';
+import { logIn } from './login.ts';
 import type { SliceCounts } from './slices.ts';
 
 /** How often the runner looks for due targets. */
@@ -34,6 +38,8 @@ export interface UiAuditRunnerOptions {
   connect(browser: UiDriverId, endpoint: string, signal?: AbortSignal): Promise<BrowserDriver | undefined>;
   /** Keeps the slice: the deploy check, the visits folded, the findings kept as Signals. */
   record(t: UiAuditTarget, visits: readonly UiVisit[]): Promise<SliceCounts>;
+  /** A target's login from the vault, under a person's login grant (part 9); absent: this hopper reads no login. */
+  login?(t: UiAuditTarget): Promise<{ value: string } | { refused: string }>;
   log(line: string): void;
   now?: () => Date;
   tickMs?: number;
@@ -86,12 +92,26 @@ export function createUiAuditRunner(o: UiAuditRunnerOptions): UiAuditRunner {
     }
   };
 
+  /** The target's login, read for this slice only; undefined for a target with none. Throws with a reason that never holds it. */
+  const loginOf = async (t: UiAuditTarget): Promise<UiLogin | undefined> => {
+    if (!t.login) return undefined;
+    const why = (reason: string): Error => new Error(`its login ${t.login!.vaultItem}: ${reason}`);
+    if (!o.login) throw why('this hopper reads no login from the vault');
+    const r = await o.login(t);
+    if ('refused' in r) throw why(r.refused);
+    const l = parseLogin(r.value);
+    if ('error' in l) throw why(l.error);
+    return l;
+  };
+
   const slice = async (t: UiAuditTarget, startedAt: string): Promise<void> => {
     let server: BrowserServer | undefined, driver: BrowserDriver | undefined;
     const end = (e: Omit<UiAuditRun, 'target' | 'holder' | 'startedAt' | 'endedAt'>): void => o.graph.endRun(t.name, startedAt, { endedAt: now().toISOString(), ...e });
     try {
+      const login = await loginOf(t);
       server = await o.startServer(t, stop.signal);
       driver = await session(t, server.endpoint);
+      if (login && t.login) await logIn(driver, t, login).catch((e: unknown) => { throw new Error(`its login ${t.login!.vaultItem}: ${message(e)}`); });
       const x = await exploreSlice({ target: t, states: o.graph.states(t.name), driver, now });
       await driver.close().catch((e: unknown) => o.log(`hopper: UI audit target ${t.name}: its browser session did not close: ${message(e)}`));
       driver = undefined;

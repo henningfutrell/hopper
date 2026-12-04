@@ -60,7 +60,7 @@ export interface UserSettingsRepository {
   /** The wake-on-change monitors' settings (issue #3175 part 7): the defaults when never set. */
   getMonitorSettings(): import('./monitor-settings.ts').MonitorSettings; setMonitorSettings(settings: import('./monitor-settings.ts').MonitorSettings): void;
   /** The UI audit loop's settings (issue #3232 part 2): the loop on, no target, Playwright only, when never set. */
-  getUiAuditSettings(): import('./ui-audit-settings.ts').UiAuditSettings; setUiAuditSettings(settings: import('./ui-audit-settings.ts').UiAuditSettings): void;
+  getUiAuditSettings(): import('./ui-audit-settings.ts').UiAuditSettings; setUiAuditSettings(settings: import('./ui-audit-settings.ts').UiAuditSettings): void; getUiLoginGrants(): import('./ui-audit-login.ts').UiLoginGrant[]; setUiLoginGrants(grants: import('./ui-audit-login.ts').UiLoginGrant[]): void;
   /** Read-only triage (issue #3176 part 3): the kept triages of request cards, the newest first; none when never set. */
   getTriage(): TriageEntry[]; setTriage(entries: TriageEntry[]): void;
   /** Workflows (issue #3178 part 3): off when never set. */
