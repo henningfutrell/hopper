@@ -3,7 +3,9 @@
 // GitHub does not know — no such repository, item or run (issue #1691) — is `not_found`: it never ends, so the job is told.
 // One whose read throws otherwise is logged and left out: asked again at the next sync. The pull request a wait on its checks
 // (issue #1694 part 2) or its review (part 3) names is read by its number; so is the one a wake-on-change monitor reads (issue #3175),
-// and the issue one reads (part 2); a branch one reads, its tip and the checks of that commit (part 3).
+// and the issue one reads (part 2); a branch one reads, its tip and the checks of that commit (part 3); the deployments to an
+// environment one reads, the newest one and its newest status (part 4).
+import type { MonitoredDeployment } from '../../domain/deployment-monitors.ts';
 import type { MonitoredIssue, MonitoredBranch, MonitoredPullRequest } from '../../domain/monitors.ts';
 import type { WaitedChecks, WaitedReviews } from '../../domain/wait-checks.ts';
 import { NOT_FOUND, type WatchedEnd, type WatchedRef } from '../../domain/watched-items.ts';
@@ -107,4 +109,21 @@ export async function monitoredBranch(api: Pick<GitHubApi, 'branchFacts' | 'chec
   if (!facts) return { url, state: 'not_found' };
   const checks = (await api.checkRuns(repo, facts.tip)).map((c) => ({ name: c.name, state: c.state }));
   return { url, state: 'found', head: facts.tip, checks };
+}
+
+/**
+ * The deployments to an environment a wake-on-change monitor reads (issue #3175 part 4): the newest one, its commit and the state
+ * of its newest status; `not_found` when GitHub knows no such repository. A connection that reads no deployment throws.
+ */
+export async function monitoredDeployment(api: Pick<GitHubApi, 'latestDeployment'>, repo: string, environment: string): Promise<MonitoredDeployment> {
+  const url = `https://github.com/${repo}/deployments/${encodeURIComponent(environment)}`;
+  if (!api.latestDeployment) throw new GitHubApiError('this GitHub connection reads no deployment', true);
+  let deployment;
+  try {
+    deployment = await api.latestDeployment(repo, environment);
+  } catch (e) {
+    if (notFound(e)) return { url, state: 'not_found' };
+    throw e;
+  }
+  return { url, state: 'found', ...(deployment ? { deployment } : {}) };
 }

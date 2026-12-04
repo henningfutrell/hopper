@@ -20,7 +20,7 @@ export const directKey = (id: string): string => `${DIRECT_SOURCE}:${id}`;
  * The ends of the pull requests and items its jobs' waits name are read with it too (issue #1721): no other source lists a
  * direct job, so the sync asks the direct source.
  */
-export type DirectPullRequests = Required<Pick<FollowsPullRequests, 'follow' | 'mergesOnReady' | 'tendStarted' | 'checkLogs' | 'endedPullRequests' | 'endedWatched' | 'waitedChecks' | 'waitedReviews' | 'monitoredPullRequest' | 'monitoredIssue' | 'monitoredBranch'>>;
+export type DirectPullRequests = Required<Pick<FollowsPullRequests, 'follow' | 'mergesOnReady' | 'tendStarted' | 'checkLogs' | 'endedPullRequests' | 'endedWatched' | 'waitedChecks' | 'waitedReviews' | 'monitoredPullRequest' | 'monitoredIssue' | 'monitoredBranch' | 'monitoredDeployment'>>;
 
 /**
  * The pull requests a job opened through the hopper's GitHub proxy (issues #1068, #2510): of each `github_proxy.done` of op
