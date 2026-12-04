@@ -11,6 +11,7 @@
 //     Then the answer pins the workflow version, the instance runs to done, and GET /api/workflows/:id says so
 //     And a second begin with the same key answers the same instance, and makes no job twice
 //     And workflows.changed and workflow.begun are recorded
+//     And GET /api/workflows lists it among the ended instances (part 5)
 //   Scenario: a definition that is not one is refused with 400
 //   Scenario: a person aborts an instance; the job of its stage is cancelled
 import { afterEach, describe, expect, it } from 'vitest';
@@ -36,7 +37,7 @@ async function boot(): Promise<TestApp> {
 
 const stage = (name: string, op: Record<string, unknown>) => ({ name, runner: 'job', input: { title: name, brief: `${JSON.stringify(op)}\nDo the ${name} stage.`, executor: 'scripted' } });
 const pipeline = { kind: 'pipeline', name: 'ship', stages: [stage('build', { op: 'echo', message: 'built' }), stage('check', { op: 'echo', message: 'checked' })] };
-type List = { settings: { enabled: boolean; sessionSend: boolean; sessionWake: boolean }; instances: WorkflowInstanceView[] };
+type List = { settings: { enabled: boolean; sessionSend: boolean; sessionWake: boolean }; instances: WorkflowInstanceView[]; ended: WorkflowInstanceView[] };
 const read = async (a: TestApp, id: string): Promise<WorkflowInstanceView> => (await a.api<WorkflowInstanceView>('GET', `/api/workflows/${id}`)).body;
 const ended = (a: TestApp, id: string): Promise<WorkflowInstanceView> => waitFor(async () => {
   const v = await read(a, id);
@@ -47,7 +48,7 @@ describe('workflows through the API (issue #3178 part 3)', () => {
   it('are off on a fresh hopper: no instance, and a begin is refused', async () => {
     const a = await boot();
     const token = await a.login();
-    expect((await a.api<List>('GET', '/api/workflows')).body).toEqual({ settings: { enabled: false, sessionSend: false, sessionWake: false }, instances: [] });
+    expect((await a.api<List>('GET', '/api/workflows')).body).toEqual({ settings: { enabled: false, sessionSend: false, sessionWake: false }, instances: [], ended: [] });
     const begin = await a.ui<{ error: string }>('/ui/api/workflows', { definition: pipeline, key: 'ship-1' }, { token });
     expect(begin.status).toBe(409);
     expect(a.app.workflows.open(ADMIN_ID)).toEqual([]);
@@ -65,7 +66,10 @@ describe('workflows through the API (issue #3178 part 3)', () => {
 
     const v = await ended(a, begun.body.id);
     expect(v).toMatchObject({ state: 'done', version, steps: [{ name: 'stage:build', state: 'done' }, { name: 'stage:check', state: 'done' }] });
-    expect((await a.api<List>('GET', '/api/workflows')).body.instances).toEqual([]);
+    const list = (await a.api<List>('GET', '/api/workflows')).body;
+    expect(list.instances).toEqual([]);
+    // Part 5: an ended instance is listed apart, newest first, with the version it pinned.
+    expect(list.ended).toEqual([expect.objectContaining({ id: begun.body.id, state: 'done', version })]);
 
     // The same key again answers the same instance; no stage makes a second job.
     const again = await a.ui<WorkflowInstanceView>('/ui/api/workflows', { definition: pipeline, key: 'ship-1' }, { token });

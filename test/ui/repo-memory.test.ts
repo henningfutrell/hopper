@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { memoryActs, memoryEditPatch, memoryLayersOn, memoryOffered, memoryPromotionText, memoryRepos, memoryRetractable, memorySettingsDraft, memorySettingsOfDraft, memorySummary } from '../../ui/src/model/repo-memory.ts';
 import type { MemoryEntryView } from '../../ui/src/model/wire.ts';
 
-const DEFAULTS = { on: true, approval: true, maxBytes: 4096, expireDays: 180, promoteGrade: 80, promoteReview: true, repos: {} };
+const DEFAULTS = { on: true, approval: true, maxBytes: 4096, expireDays: 180, promoteGrade: 80, promoteReview: true, retractOnQuarantine: true, repos: {} };
 const ENTRY: MemoryEntryView = {
   id: 'e1', shortId: 'e1', repo: 'acme/app', kind: 'convention', area: 'src/store', text: 'Run npm test -- <file>.', state: 'approved', confidence: 0.5, trust: 'job',
   createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z', by: 'job j1', sourceJobId: 'j1', expired: false,
@@ -47,12 +47,13 @@ describe('repository memory model', () => {
   it('the settings a save sends, from the draft; a bad number or repository is refused', () => {
     const s = { ...DEFAULTS, repos: { 'acme/*': { approval: false } } };
     const d = memorySettingsDraft(s);
-    expect(d).toEqual({ on: true, approval: true, maxBytes: '4096', expireDays: '180', promoteGrade: '80', promoteReview: true, repos: [{ repo: 'acme/*', on: true, approval: false }] });
+    expect(d).toEqual({ on: true, approval: true, maxBytes: '4096', expireDays: '180', promoteGrade: '80', promoteReview: true, retractOnQuarantine: true, repos: [{ repo: 'acme/*', on: true, approval: false }] });
     expect(memorySettingsOfDraft({ ...d, maxBytes: ' 2048 ' })).toEqual({ ok: true, settings: { ...DEFAULTS, maxBytes: 2048, repos: { 'acme/*': { on: true, approval: false } } } });
     expect(memorySettingsOfDraft({ ...d, maxBytes: '100' })).toEqual({ ok: false, error: 'Size cap: a whole number of bytes from 256 to 16384' });
     expect(memorySettingsOfDraft({ ...d, expireDays: '1.5' })).toEqual({ ok: false, error: 'Expiry: a whole number of days from 1 to 3650' });
     expect(memorySettingsOfDraft({ ...d, promoteGrade: '101' })).toEqual({ ok: false, error: 'Promotion grade: a whole number from 0 to 100' });
     expect(memorySettingsOfDraft({ ...d, promoteGrade: ' 90 ', promoteReview: false })).toMatchObject({ ok: true, settings: { promoteGrade: 90, promoteReview: false } });
+    expect(memorySettingsOfDraft({ ...d, retractOnQuarantine: false })).toMatchObject({ ok: true, settings: { retractOnQuarantine: false } });
     expect(memorySettingsOfDraft({ ...d, repos: [{ repo: 'acme', on: true, approval: true }] }).ok).toBe(false);
     expect(memorySettingsOfDraft({ ...d, repos: [...d.repos, { repo: 'ACME/*', on: false, approval: true }] })).toEqual({ ok: false, error: 'ACME/* is named twice' });
   });
@@ -77,6 +78,7 @@ describe('repository memory model', () => {
     expect(memorySummary(DEFAULTS)).toBe('On: an entry a job learned waits for a person\'s approval; each job is offered at most 4096 bytes; an entry expires 180 days after its last change.');
     expect(memorySummary({ ...DEFAULTS, approval: false, repos: { 'a/b': { on: false } } })).toBe('On: an entry a job learned is staged until its job\'s grade reaches 80 or its completion review passes; each job is offered at most 4096 bytes; an entry expires 180 days after its last change; 1 repository has a setting of its own.');
     expect(memorySummary({ ...DEFAULTS, approval: false, promoteReview: false, repos: {} })).toMatch(/^On: an entry a job learned is staged until its job's grade reaches 80;/);
+    expect(memorySummary({ ...DEFAULTS, retractOnQuarantine: false })).toBe('On: an entry a job learned waits for a person\'s approval; each job is offered at most 4096 bytes; an entry expires 180 days after its last change; a quarantine of a job retracts none of its entries.');
     expect(memorySummary({ ...DEFAULTS, on: false })).toBe('Off: jobs learn no entry and are offered none.');
   });
 

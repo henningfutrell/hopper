@@ -9878,7 +9878,7 @@ Version 1 (`docs/schemas/repo_memory.changed.v1.json`). A person added, edited, 
 
 ## `repo_memory.retracted`
 
-Version 1 (`docs/schemas/repo_memory.retracted.v1.json`). A person retracted every memory entry job `job` learned (issue #3174), from the UI, the API or `hopper memory retract`: each of `entries`, of `repos`, approved or not, is `retracted` — no job is offered it, and a job learning it again does not bring it back. `entries` is empty when the job had none left.
+Version 1 (`docs/schemas/repo_memory.retracted.v1.json`). A person retracted every memory entry job `job` learned (issue #3174), from the UI, the API or `hopper memory retract`, or its quarantine did (part 5, while the settings' `retractOnQuarantine` is on: `by` `quarantine by <person>`, or `quarantine`, recorded only when it had an entry left): each of `entries`, of `repos`, approved or not, is `retracted` — no job is offered it, and a job learning it again does not bring it back. `entries` is empty when the job had none left.
 
 | field | type | required |
 |---|---|---|
@@ -10851,6 +10851,46 @@ Version 1 (`docs/schemas/workflow.aborted.v1.json`). A person aborted a workflow
 }
 ```
 
+## `workflow.definition_saved`
+
+Version 1 (`docs/schemas/workflow.definition_saved.v1.json`). A person saved a workflow definition (issue #3178 part 6, `POST /ui/api/workflows/definitions`): `name`, `kind` and `version`, the workflow version it is kept as, now the newest of its name. `replayed`: that version was kept already, and only became the newest again. `by` is who. Never the definition: GET /api/workflows/definitions/:name reads it.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `name` | string | yes |
+| `kind` | `pipeline` \| `judge-verify` | yes |
+| `version` | string | yes |
+| `replayed` | boolean | yes |
+
+```json
+{
+  "by": "Pat",
+  "name": "release",
+  "kind": "pipeline",
+  "version": "3f2a9c0d1e4b5a67",
+  "replayed": false
+}
+```
+
+## `workflow.definition_removed`
+
+Version 1 (`docs/schemas/workflow.definition_removed.v1.json`). A person removed a saved workflow definition (issue #3178 part 6, `POST /ui/api/workflows/definitions/:name/remove`): every version of `name`; `versions`, how many. An instance begun from it keeps the definition it pinned. `by` is who.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `name` | string | yes |
+| `versions` | integer | yes |
+
+```json
+{
+  "by": "Pat",
+  "name": "release",
+  "versions": 2
+}
+```
+
 ## `workflows.changed`
 
 Version 1 (`docs/schemas/workflows.changed.v1.json`). An admin changed the workflow setting (issue #3178, `POST /ui/api/workflows/settings`): `enabled`, whether a person may begin a workflow instance (off ends no instance that runs); `sessionSend`, whether a job or a person may send a session message (part 4); `sessionWake`, whether a send may wake a parked job or one on its own wait. `by` is who. It applies at the next begin or send, with no restart.
@@ -10890,6 +10930,29 @@ Version 1 (`docs/schemas/job.fenced.v1.json`). Tool-less fencing (issue #3176 pa
   "source": "github",
   "trust": "untrusted",
   "raw": false,
+  "flags": 1,
+  "model": "claude-haiku-4-5"
+}
+```
+
+## `source.request_triaged`
+
+Version 1 (`docs/schemas/source.request_triaged.v1.json`). Read-only triage (issue #3176 part 3, `POST /ui/api/triage`) read a request card's text — an untrusted issue's title and body, or a Signal's text — in the tool-less step: no tools, no MCP, no shell, no memory write. No job started, nothing was approved, nothing was written to GitHub. `source` and `key`, the card; `rank`, how urgent the step judged it (`critical`, `high`, `medium`, `low`); `flags`, how many things it left out of its summary; `model`, when the CLI said it. Or the step failed: `error`, why. Never the text, the summary or the reason: GET /api/triage reads them.
+
+| field | type | required |
+|---|---|---|
+| `source` | string | yes |
+| `key` | string | yes |
+| `rank` | `critical` \| `high` \| `medium` \| `low` | no |
+| `flags` | integer | no |
+| `model` | string | no |
+| `error` | string | no |
+
+```json
+{
+  "source": "github",
+  "key": "https://github.com/octo/tools/issues/7",
+  "rank": "high",
   "flags": 1,
   "model": "claude-haiku-4-5"
 }
@@ -11484,7 +11547,7 @@ Version 1 (`docs/schemas/waiting_room.watcher_run_ended.v1.json`). A run of the 
 
 ## `conductor.saved`
 
-Version 1 (`docs/schemas/conductor.saved.v1.json`). An admin made or changed a conductor (issue #3177, `POST /ui/api/conductors`, `POST /ui/api/conductors/:id`): `created` for a new one; `enabled`, whether it is on (a conductor is off until a person turns it on); `heartbeatMinutes`, how often it looks when nothing woke it; `wakeOn`, the event types that are a change for it; `wakeOnEvent`, whether a change wakes it as it comes or waits for the heartbeat; `wakeGapMinutes`, the least time between two turns a change started; `maxWorkers` and `workerRepos` (part 3), how many worker jobs it may have at work and the repositories they may open a pull request on; `wakeOnSignals` (part 4), the Signal links it watches (`kind:ref` or `kind:*`), absent when none. Its goal and role are on the conductor, not in the event.
+Version 1 (`docs/schemas/conductor.saved.v1.json`). An admin made or changed a conductor (issue #3177, `POST /ui/api/conductors`, `POST /ui/api/conductors/:id`): `created` for a new one; `enabled`, whether it is on (a conductor is off until a person turns it on); `heartbeatMinutes`, how often it looks when nothing woke it; `wakeOn`, the event types that are a change for it; `wakeOnEvent`, whether a change wakes it as it comes or waits for the heartbeat; `wakeGapMinutes`, the least time between two turns a change started; `maxWorkers` and `workerRepos` (part 3), how many worker jobs it may have at work and the repositories they may open a pull request on; `wakeOnSignals` (part 4), the Signal links it watches (`kind:ref` or `kind:*`), absent when none; `wakeOnMonitors` and `monitorEveryMinutes` (part 5), the pull requests, issues, branches and deployments it watches and how often it reads them, absent when it watches none. Its goal and role are on the conductor, not in the event.
 
 | field | type | required |
 |---|---|---|
@@ -11500,6 +11563,8 @@ Version 1 (`docs/schemas/conductor.saved.v1.json`). An admin made or changed a c
 | `maxWorkers` | integer | no |
 | `workerRepos` | string[] | no |
 | `wakeOnSignals` | string[] | no |
+| `wakeOnMonitors` | string[] | no |
+| `monitorEveryMinutes` | integer | no |
 
 ```json
 {
@@ -11568,12 +11633,12 @@ Version 1 (`docs/schemas/conductor.heartbeat.v1.json`). A conductor's heartbeat 
 
 ## `conductor.turn_started`
 
-Version 1 (`docs/schemas/conductor.turn_started.v1.json`). The hopper started a conductor's turn (issue #3177), on the turn's job: a look-only direct query labelled `hopper:conductor`, accepted at once. `trigger` `event` (a change as it came, `event` its type), `heartbeat` (the heartbeat saw changes) `person` (a person's wake), `workers` (part 3: a worker job of its ended, or passed its wait) or `signal` (part 4: a Signal about a link it watches came, `event` that link); `changes`, how many changes since its last turn its brief lists.
+Version 1 (`docs/schemas/conductor.turn_started.v1.json`). The hopper started a conductor's turn (issue #3177), on the turn's job: a look-only direct query labelled `hopper:conductor`, accepted at once. `trigger` `event` (a change as it came, `event` its type), `heartbeat` (the heartbeat saw changes) `person` (a person's wake), `workers` (part 3: a worker job of its ended, or passed its wait) `signal` (part 4: a Signal about a link it watches came, `event` that link) or `monitor` (part 5: a pull request, an issue, a branch's checks or the deployments to an environment it watches changed in a meaningful way, `event` the object, as `pr owner/name#N`); `changes`, how many changes since its last turn its brief lists.
 
 | field | type | required |
 |---|---|---|
 | `conductorId` | string | yes |
-| `trigger` | `heartbeat` \| `event` \| `person` \| `workers` \| `signal` | yes |
+| `trigger` | `heartbeat` \| `event` \| `person` \| `workers` \| `signal` \| `monitor` | yes |
 | `event` | string | no |
 | `changes` | integer | yes |
 

@@ -67,13 +67,13 @@ export interface MemoryRepoRow { repo: string; on: boolean; approval: boolean; l
 /** A layer's draft: on, and its expiry and least confidence as typed. */
 export interface MemoryLayerDraft { on: boolean; expireDays: string; minConfidence: string }
 export interface MemorySettingsDraft {
-  on: boolean; approval: boolean; maxBytes: string; expireDays: string; promoteGrade: string; promoteReview: boolean; repos: MemoryRepoRow[];
+  on: boolean; approval: boolean; maxBytes: string; expireDays: string; promoteGrade: string; promoteReview: boolean; retractOnQuarantine: boolean; repos: MemoryRepoRow[];
   /** Each layer, from the view's layers as they apply (absent: the layers are not edited); `base` is what the view said. */
   layers?: Record<MemoryLayer, MemoryLayerDraft>; base?: Record<MemoryLayer, MemoryLayerRule>;
 }
 
 export const memorySettingsDraft = (s: MemorySettings, base?: Record<MemoryLayer, MemoryLayerRule>): MemorySettingsDraft => ({
-  on: s.on, approval: s.approval, maxBytes: String(s.maxBytes), expireDays: String(s.expireDays), promoteGrade: String(s.promoteGrade), promoteReview: s.promoteReview,
+  on: s.on, approval: s.approval, maxBytes: String(s.maxBytes), expireDays: String(s.expireDays), promoteGrade: String(s.promoteGrade), promoteReview: s.promoteReview, retractOnQuarantine: s.retractOnQuarantine,
   repos: Object.entries(s.repos).map(([repo, r]) => ({ repo, on: r.on ?? s.on, approval: r.approval ?? s.approval, ...(r.layers && Object.keys(r.layers).length ? { layers: { ...r.layers } } : {}) })),
   ...(base ? { base, layers: Object.fromEntries(LAYERS.map((l) => [l, { on: base[l].on, expireDays: String(base[l].expireDays), minConfidence: String(base[l].minConfidence) }])) as Record<MemoryLayer, MemoryLayerDraft> } : {}),
 });
@@ -122,7 +122,7 @@ export function memorySettingsOfDraft(d: MemorySettingsDraft, stored?: MemorySet
   }
   const layers = layersOfDraft(d, stored);
   if (!layers.ok) return layers;
-  return { ok: true, settings: { on: d.on, approval: d.approval, maxBytes, expireDays, promoteGrade, promoteReview: d.promoteReview, repos, ...(layers.layers ? { layers: layers.layers } : {}) } };
+  return { ok: true, settings: { on: d.on, approval: d.approval, maxBytes, expireDays, promoteGrade, promoteReview: d.promoteReview, retractOnQuarantine: d.retractOnQuarantine, repos, ...(layers.layers ? { layers: layers.layers } : {}) } };
 }
 
 /** The layers on as they apply with no repository setting, by name, for the summary. */
@@ -134,5 +134,6 @@ export function memorySummary(s: MemorySettings): string {
   const rest = other ? `; ${other} ${other === 1 ? 'repository has' : 'repositories have'} a setting of its own` : '';
   if (!s.on) return `Off: jobs learn no entry and are offered none${rest}.`;
   const vetted = `an entry a job learned is staged until its job's grade reaches ${s.promoteGrade}${s.promoteReview ? ' or its completion review passes' : ''}`;
-  return `On: ${s.approval ? 'an entry a job learned waits for a person\'s approval' : vetted}; each job is offered at most ${s.maxBytes} bytes; an entry expires ${s.expireDays} days after its last change${rest}.`;
+  const quarantine = s.retractOnQuarantine ? '' : '; a quarantine of a job retracts none of its entries';
+  return `On: ${s.approval ? 'an entry a job learned waits for a person\'s approval' : vetted}; each job is offered at most ${s.maxBytes} bytes; an entry expires ${s.expireDays} days after its last change${quarantine}${rest}.`;
 }

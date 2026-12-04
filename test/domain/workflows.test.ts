@@ -1,7 +1,8 @@
 // Workflow definitions (issue #3178, design.md "Workflows: pipeline and judge-and-verify"): what a definition may hold,
 // its version, the saga steps of an instance, its stage keys and the judge's verdict.
 import { describe, expect, it } from 'vitest';
-import { checkWorkflowDefinition, judgeVerdictOf, outcomeOf, stageKey, stepRefOf, workflowSteps, workflowVersion } from '../../src/domain/workflows.ts';
+import { newSaga } from '../../src/domain/sagas.ts';
+import { checkWorkflowDefinition, judgeVerdictOf, outcomeOf, pinOf, stageKey, waitingStageKeys, WORKFLOW_SAGA, stepRefOf, workflowSteps, workflowVersion } from '../../src/domain/workflows.ts';
 
 const pipeline = { kind: 'pipeline', name: 'ship', stages: [{ name: 'build', runner: 'job' }, { name: 'deploy', runner: 'job', input: { env: 'test' } }] };
 const judge = { kind: 'judge-verify', name: 'pick', workers: [{ name: 'a', runner: 'job' }, { name: 'b', runner: 'job' }], judge: { name: 'judge', runner: 'job' }, maxRounds: 2 };
@@ -52,5 +53,20 @@ describe('workflow definitions', () => {
     expect(outcomeOf({ round: 1, verdict: 'reject' }, 3)).toBe('rejected');
     expect(outcomeOf({ round: 1, verdict: 'again' }, 3)).toBeUndefined();
     expect(outcomeOf({ round: 3, verdict: 'again' }, 3)).toBe('rounds_exhausted');
+  });
+
+  it('names the stage keys an instance waits on: the stages of its first step not done (part 5)', () => {
+    const saga = (d: unknown, done: number) => {
+      const def = checkWorkflowDefinition(d);
+      const s = newSaga({ id: 'saga-1', kind: WORKFLOW_SAGA, key: 'k', steps: workflowSteps(def), data: { workflow: pinOf(def), input: {} }, at: '2026-12-03T00:00:00.000Z' });
+      return { ...s, steps: s.steps.map((t, i) => (i < done ? { ...t, state: 'done' as const } : t)) };
+    };
+    expect(waitingStageKeys(saga(pipeline, 0))).toEqual([stageKey('saga-1', 'stage:build', 'build')]);
+    expect(waitingStageKeys(saga(pipeline, 1))).toEqual([stageKey('saga-1', 'stage:deploy', 'deploy')]);
+    expect(waitingStageKeys(saga(pipeline, 2))).toEqual([]);
+    expect(waitingStageKeys(saga(judge, 0))).toEqual([stageKey('saga-1', 'round-1:workers', 'a'), stageKey('saga-1', 'round-1:workers', 'b')]);
+    expect(waitingStageKeys(saga(judge, 1))).toEqual([stageKey('saga-1', 'round-1:judge', 'judge')]);
+    // An instance that compensates or ended waits on no stage.
+    expect(waitingStageKeys({ ...saga(pipeline, 0), state: 'compensating' })).toEqual([]);
   });
 });

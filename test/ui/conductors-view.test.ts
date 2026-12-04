@@ -117,10 +117,12 @@ describe('Settings → Conductors (issue #3177 part 2)', () => {
     await type(form.querySelector('[aria-label="Wakes on"]') as HTMLInputElement, 'job.failed, job.finished');
     await type(form.querySelector('[aria-label="Heartbeat minutes"]') as HTMLInputElement, '30');
     await type(form.querySelector('[aria-label="Wakes on Signals about"]') as HTMLInputElement, 'incident:*, service:api');
+    await type(form.querySelector('[aria-label="Watches"]') as HTMLInputElement, 'pr octo/app#12, deployment octo/app@production');
+    await type(form.querySelector('[aria-label="Reads what it watches, minutes"]') as HTMLInputElement, '10');
     await click(button(form, 'Save'));
     await vi.waitFor(() => expect(posted(daemon, '/ui/api/conductors').at(-1)?.body).toEqual({
       name: 'ops triage', role: 'ops', goal: 'Triage the failed jobs.', enabled: false, heartbeatMinutes: 30, wakeOn: ['job.failed', 'job.finished'], wakeOnEvent: true, wakeGapMinutes: 5,
-      maxWorkers: 0, workerRepos: [], workerWaitHours: 24, wakeOnSignals: ['incident:*', 'service:api'],
+      maxWorkers: 0, workerRepos: [], workerWaitHours: 24, wakeOnSignals: ['incident:*', 'service:api'], wakeOnMonitors: ['pr octo/app#12', 'deployment octo/app@production'], monitorEveryMinutes: 10,
     }));
     await vi.waitFor(() => expect(card('c2')).not.toBeNull());
   });
@@ -132,7 +134,7 @@ describe('Settings → Conductors (issue #3177 part 2)', () => {
     await click(button(card('c1')!, 'Turn on'));
     await vi.waitFor(() => expect(posted(daemon, '/ui/api/conductors/c1').at(-1)?.body).toEqual({
       name: 'release readiness', role: 'release', goal: 'Keep the release green.', enabled: true, heartbeatMinutes: 60, wakeOn: ['job.failed'], wakeOnEvent: true, wakeGapMinutes: 5,
-      maxWorkers: 0, workerRepos: [], workerWaitHours: 24, wakeOnSignals: [],
+      maxWorkers: 0, workerRepos: [], workerWaitHours: 24, wakeOnSignals: [], wakeOnMonitors: [], monitorEveryMinutes: 5,
     }));
     await vi.waitFor(() => expect(button(card('c1')!, 'Wake')).toBeDefined());
     await click(button(card('c1')!, 'Wake'));

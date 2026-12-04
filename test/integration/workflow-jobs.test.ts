@@ -16,6 +16,10 @@
 //     When the first stage's job fails
 //     Then the instance compensates with no more tries, and the next stage makes no job
 //   Scenario: an instance no person began makes no job
+//   Scenario: the end of a stage's job wakes its instance at once (part 5)
+//     Given the instance looks at a running stage again only after a minute
+//     When the job of the first stage ends
+//     Then the next stage starts at once, not a minute later
 import { afterEach, describe, expect, it } from 'vitest';
 import type { DirectJobView } from '../../src/domain/direct-jobs.ts';
 import { ADMIN_ID } from '../../src/domain/types.ts';
@@ -31,10 +35,10 @@ afterEach(async () => {
   cleanup?.();
 });
 
-async function boot(): Promise<TestApp> {
+async function boot(o: { workflowCheckMs?: number } = {}): Promise<TestApp> {
   const db = tempDbPath();
   cleanup = db.cleanup;
-  t = await startTestApp({ dbPath: db.dbPath, seams: { sagaPassMs: 100, workflowCheckMs: 50 } });
+  t = await startTestApp({ dbPath: db.dbPath, seams: { sagaPassMs: 100, workflowCheckMs: o.workflowCheckMs ?? 50 } });
   return t;
 }
 
@@ -105,5 +109,16 @@ describe('workflow stages as jobs (issue #3178 part 2)', () => {
     expect(v.state).toBe('compensated');
     expect(v.error).toContain('no person began the instance');
     expect(directJob(a, stageKey(s.id, 'stage:only', 'only'))).toBeUndefined();
+  });
+
+  it('wakes its instance at once when the job of a stage ends (part 5)', async () => {
+    // A stage still running is looked at again only after ten minutes: without the wake, the test would time out.
+    const a = await boot({ workflowCheckMs: 600_000 });
+    const definition = { kind: 'pipeline', name: 'quick', stages: [stage('one', { op: 'echo', message: 'one done' }), stage('two', { op: 'echo', message: 'two done' })] };
+    const s = a.app.workflows.begin({ definition, key: 'admin/quick-1', userId: ADMIN_ID, by: BY });
+
+    const v = await ended(a, s.id);
+    expect(v).toMatchObject({ state: 'done', steps: [{ name: 'stage:one', state: 'done' }, { name: 'stage:two', state: 'done' }] });
+    expect(directJob(a, stageKey(s.id, 'stage:two', 'two'))?.brief).toContain('one done');
   });
 });

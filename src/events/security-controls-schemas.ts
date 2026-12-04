@@ -1,9 +1,10 @@
 // The security controls' events (issue #3176, design.md "Security controls"): an admin's change of the setting, and a job's
-// tool-less fencing (part 2). Part of
+// tool-less fencing (part 2), and a request card's read-only triage (part 3). Part of
 // EVENT_SCHEMAS (schemas.ts), with its docs (docs.ts) and examples (examples.ts).
 import { z } from 'zod';
 import { SECURITY_CONTROLS } from '../domain/security-controls.ts';
 import { TRUST_LEVELS } from '../domain/trust-stamp.ts';
+import { TRIAGE_RANKS } from '../domain/triage.ts';
 
 export const SECURITY_CONTROLS_EVENT_SCHEMAS = {
   'security_controls.changed': z.strictObject({ by: z.string(), orgs: z.number().int(), repos: z.number().int(), machines: z.number().int(), on: z.array(z.enum(SECURITY_CONTROLS)) }),
@@ -11,16 +12,19 @@ export const SECURITY_CONTROLS_EVENT_SCHEMAS = {
     source: z.string().optional(), trust: z.enum([...TRUST_LEVELS, 'none']).optional(), raw: z.boolean().optional(), flags: z.number().int().optional(),
     model: z.string().optional(), error: z.string().optional(), tries: z.number().int().optional(),
   }),
+  'source.request_triaged': z.strictObject({ source: z.string(), key: z.string(), rank: z.enum(TRIAGE_RANKS).optional(), flags: z.number().int().optional(), model: z.string().optional(), error: z.string().optional() }),
 } as const;
 
 /** Its part of the event reference (docs.ts). */
 export const SECURITY_CONTROLS_EVENT_DOCS = {
   'security_controls.changed': 'An admin set the user\'s security controls (issue #3176, `POST /ui/api/security-controls`): `orgs`, `repos` and `machines`, how many of each scope set a control of their own; `on`, the controls on in any scope (`fencing`, `fencingRaw`, `toolPinning`, `mcpRegistry`, `a2aGateway`, `promptFilters`, `policyHook`). `by` is who. Never the scopes themselves: GET /api/security-controls reads them. It applies at the next use, with no restart.',
   'job.fenced': 'Tool-less fencing (issue #3176 part 2, the `fencing` security control on) read the job\'s untrusted text — its issue\'s title, body and comments, or its Signal\'s text — in a step with no tools, no MCP, no shell and no memory write, before the job started. Its summary, with its provenance, is the job\'s prompt in place of the raw text: `source`, the job source kind; `trust`, the job\'s trust level (`none` when its stamp did not verify); `raw`, the raw text is offered beside the summary (`fencingRaw`); `flags`, how many things the step left out and named; `model`, when the CLI said it. Or the step failed: `error`, why, and `tries`, how many times for this text; the job stays held, and the step is tried again after 10 minutes, 3 times at most. Never the text or the summary.',
+  'source.request_triaged': 'Read-only triage (issue #3176 part 3, `POST /ui/api/triage`) read a request card\'s text — an untrusted issue\'s title and body, or a Signal\'s text — in the tool-less step: no tools, no MCP, no shell, no memory write. No job started, nothing was approved, nothing was written to GitHub. `source` and `key`, the card; `rank`, how urgent the step judged it (`critical`, `high`, `medium`, `low`); `flags`, how many things it left out of its summary; `model`, when the CLI said it. Or the step failed: `error`, why. Never the text, the summary or the reason: GET /api/triage reads them.',
 } as const;
 
 /** Its examples (examples.ts). */
 export const SECURITY_CONTROLS_EVENT_EXAMPLES = {
   'security_controls.changed': { by: 'Pat', orgs: 1, repos: 2, machines: 0, on: ['fencing', 'toolPinning'] },
   'job.fenced': { source: 'github', trust: 'untrusted', raw: false, flags: 1, model: 'claude-haiku-4-5' },
+  'source.request_triaged': { source: 'github', key: 'https://github.com/octo/tools/issues/7', rank: 'high', flags: 1, model: 'claude-haiku-4-5' },
 } as const;

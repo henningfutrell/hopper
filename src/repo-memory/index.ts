@@ -31,14 +31,15 @@ const summaryOf = (result: unknown): string | undefined => {
  * job that handled untrusted input is marked so, for a person only. One the repository has already is learned again —
  * more confident, its age renewed — unless a person disabled or retracted it, or the job handled untrusted input. A wrong
  * line flags an approved or proposed entry of the same repository. A line of a layer that is off for the repository, or
- * a preference (a person's), is not kept (issue #3174 part 4). Nothing for a job of no repository, or of one with memory off.
+ * a preference (a person's), is not kept (issue #3174 part 4). Nothing for a job of no repository, or of one with memory off,
+ * nor, with `retractOnQuarantine` on, for a job that ends quarantined (issue #3174 part 5): it adds and flags no entry.
  */
 export function learnFromJob(store: Store, job: Pick<Job, 'id' | 'source' | 'stamp'>, result: unknown, at: string, newId: () => string): void {
   const repo = memoryRepoOf(job.source?.repo);
   const text = summaryOf(result);
   if (!repo || text === undefined) return;
   const setting = memoryFor(readMemorySettings(store), repo);
-  if (!setting.on) return;
+  if (!setting.on || (job.stamp?.level === 'quarantined' && readMemorySettings(store).retractOnQuarantine)) return;
   const layers = memoryLayersFor(readMemorySettings(store), repo);
   const lines = memoryLinesOf(maskGitHubTokens(text)).filter((l) => !('learned' in l) || memoryJobLearns(l.learned.kind, layers));
   if (lines.length === 0) return;
@@ -137,6 +138,35 @@ export function memoryView(store: Pick<UserStore, 'memoryEntries' | 'config'>, r
   return { entries, settings, layers: memoryLayersFor(settings, ''), version: store.config.version(REPO_MEMORY) };
 }
 
+/**
+ * In the caller's transaction: every entry job `jobId` learned that is not retracted yet is `retracted` (issue #3174), as
+ * `by`, recorded as one `repo_memory.retracted` — also with none left, unless `ifAny`. `actedOn` marks each as changed by
+ * a person, with the identity they signed in as. Answers the entries it retracted.
+ */
+export function retractJobMemory(store: Store, jobId: string, by: string, at: string, why?: string, actedOn = ({ actingIdentity: _a, ...e }: MemoryEntry): MemoryEntry => ({ ...e, by }), ifAny = false): MemoryEntry[] {
+  const reason = why?.trim() || undefined;
+  const retracted = store.memoryEntries.list().filter((e) => e.sourceJobId === jobId && e.state !== 'retracted').map((e) => {
+    const next: MemoryEntry = { ...actedOn(e), state: 'retracted', retraction: { jobId, by, at, ...(reason ? { reason } : {}) } };
+    store.memoryEntries.put(next);
+    return next;
+  });
+  if (retracted.length > 0 || !ifAny) store.events.append({ type: 'repo_memory.retracted', jobId, data: { job: jobId, entries: retracted.map((e) => e.id), repos: [...new Set(retracted.map((e) => e.repo))].sort(), by, ...(reason ? { reason } : {}) } });
+  return retracted;
+}
+
+/** Why a quarantine retracted its job's entries (issue #3174 part 5). */
+export const QUARANTINE_RETRACTION = 'its job was quarantined';
+
+/**
+ * Issue #3174 part 5: a quarantine (`job.quarantined`) of a job retracts every entry it learned, `by` the quarantine and
+ * who did it, while the settings' `retractOnQuarantine` is on; it records nothing for a job with no entry left. In its
+ * own transaction.
+ */
+export function retractOnQuarantine(store: Store, jobId: string, by: string, at: string): MemoryEntry[] {
+  if (!readMemorySettings(store).retractOnQuarantine) return [];
+  return store.tx(() => retractJobMemory(store, jobId, by, at, QUARANTINE_RETRACTION, undefined, true));
+}
+
 /** A person's act on the entries. */
 export type MemoryAct =
   | { action: 'add'; repo: string; kind: MemoryKind; area?: string; text: string }
@@ -171,16 +201,7 @@ export function actOnMemory(store: Store, act: MemoryAct, by: string, at: string
       const { actingIdentity: _a, ...rest } = e;
       return { ...rest, by, ...(identity ? { actingIdentity: identity } : {}) };
     };
-    if (act.action === 'retract') {
-      const reason = act.reason?.trim() || undefined;
-      const retracted = store.memoryEntries.list().filter((e) => e.sourceJobId === act.jobId && e.state !== 'retracted').map((e) => {
-        const next: MemoryEntry = { ...actedOn(e), state: 'retracted', retraction: { jobId: act.jobId, by, at, ...(reason ? { reason } : {}) } };
-        store.memoryEntries.put(next);
-        return next;
-      });
-      store.events.append({ type: 'repo_memory.retracted', jobId: act.jobId, data: { job: act.jobId, entries: retracted.map((e) => e.id), repos: [...new Set(retracted.map((e) => e.repo))].sort(), by, ...(reason ? { reason } : {}) } });
-      return { retracted };
-    }
+    if (act.action === 'retract') return { retracted: retractJobMemory(store, act.jobId, by, at, act.reason, actedOn) };
     if (act.action === 'add') {
       const area = act.area?.replace(/\/+$/, '') || undefined;
       const problem = memoryEntryProblem({ repo: act.repo, kind: act.kind, ...(area ? { area } : {}), text: act.text });

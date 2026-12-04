@@ -12,7 +12,8 @@
         "event",
         "person",
         "workers",
-        "signal"
+        "signal",
+        "monitor"
       ]
     },
     "event": {

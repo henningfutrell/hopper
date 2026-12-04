@@ -32,7 +32,7 @@ import type { Logins, SignIns } from '../logins/index.ts';
 import type { JobTerminal } from '../engine/terminal.ts';
 import type { MachineTerminal } from '../engine/machine-terminal.ts';
 import type { MinorDecisions, TypesafeKey } from '../minor-decisions/index.ts';
-import type { Tldrs } from '../tldr/index.ts';
+import type { Tldrs } from '../tldr/index.ts'; import type { Triage } from '../fencing/triage.ts';
 import type { WebhooksEditor } from '../webhooks/edit.ts';
 import { HttpError } from './errors.ts';
 import { atApiDoor, requestSession } from './host-guard.ts'; import { metricsTokenDoor } from './metrics-token-door.ts';
@@ -89,6 +89,8 @@ export interface TenantParts {
   analyticsKey: AnalyticsKey;
   /** The TL;DR of every long card (issue #569): its sweep, run at once when the setting turns on. */
   tldrs: Pick<Tldrs, 'sweep'>;
+  /** Read-only triage of request cards (issue #3176 part 3): a person's ask, and the ranked answers. */
+  triage: Pick<Triage, 'ask' | 'view'>;
   /** Every job source's status (/api/sources, SSE source.updated). */
   registry: SourceRegistry;
   plugins: PluginsView;

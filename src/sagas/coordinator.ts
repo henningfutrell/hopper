@@ -81,6 +81,11 @@ export interface SagaCoordinator {
   drive(id: string): Promise<Saga | undefined>;
   /** Asks to abort the saga: its done steps are compensated, newest first. Whether it was asked (an ended one is not). */
   abort(id: string, reason: string): boolean;
+  /**
+   * The work a waiting step of the saga looks at ended (issue #3178 part 5): its next try is now, and it is driven here
+   * after any drive here that runs. A saga another host holds is left to it. Whether it was made due.
+   */
+  wake(id: string): boolean;
   /** One pass: each saga due, driven. A pass that runs already is joined. */
   pass(): Promise<void>;
   start(): void;
@@ -208,6 +213,18 @@ export function createSagaCoordinator(o: SagaCoordinatorOptions): SagaCoordinato
       if (asked && running?.step) running.step.abort(new Error(`aborted: ${reason}`));
       else if (asked && !stopping) kick(id);
       return asked;
+    },
+    wake(id) {
+      if (stopping) return false;
+      // A drive here holds the lease, and its step may have looked before the work ended: woken once it let go.
+      const running = driving.get(id);
+      if (running) {
+        void running.done.then(() => { if (!stopping && o.repo.wake(id, now())) kick(id); }, () => undefined);
+        return true;
+      }
+      if (!o.repo.wake(id, now())) return false;
+      kick(id);
+      return true;
     },
     pass,
     start() {

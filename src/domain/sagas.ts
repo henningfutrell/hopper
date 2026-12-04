@@ -78,6 +78,13 @@ export interface SagaRepository {
   due(now: string, limit: number): Saga[];
   /** The sagas not ended, oldest first. */
   open(): Saga[];
+  /** The ended sagas of `kind` for `userId`, newest first, at most `limit` (issue #3178 part 5). */
+  ended(kind: string, userId: string, limit: number): Saga[];
+  /**
+   * Makes a saga not ended due at `at` when its next try is later (issue #3178 part 5: the work its step waits on ended),
+   * while no host holds its lease. Whether it was moved.
+   */
+  wake(id: string, at: string): boolean;
   /**
    * The keys of the sagas of `kind` not ended whose lease an owner other than `owner` holds now, on the database's clock
    * (issue #1954): the work another live host drives, which this host's sweeps leave to it.

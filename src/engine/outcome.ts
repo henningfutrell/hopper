@@ -139,8 +139,9 @@ export function recordOutcome(c: EngineContext, job: Job, laneId: LaneId, outcom
       const maskedResult = typeof outcome.result === 'string' ? maskGitHubTokens(outcome.result) : outcome.result;
       store.jobs.update(job.id, { status: 'finished', result: maskedResult, finishedAt: at, pendingAnswer: undefined, ...part, ...cleanupDue(c) });
       store.events.append({ type: 'job.finished', jobId: job.id, laneId, data: { ...(maskedResult !== undefined && maskedResult !== null ? { result: maskedResult } : {}), ...part } });
-      // The memory lines of its final message (issue #2847): what a later job of its repository is offered.
-      learnFromJob(store, job, maskedResult, at, c.idGen);
+      // The memory lines of its final message (issue #2847): what a later job of its repository is offered. Its stamp as
+      // it is now: a quarantine while it ran keeps its lines out (issue #3174 part 5).
+      learnFromJob(store, store.jobs.get(job.id) ?? job, maskedResult, at, c.idGen);
     } else if (outcome.kind === 'failed') {
       fail(c, job, laneId, outcome.error, at, outcome.tail, outcome.liveness);
     } else if (outcome.kind === 'report') {
