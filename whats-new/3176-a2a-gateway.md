@@ -1,0 +1,1 @@
+- An admin can now stop a job from messaging, parking or waking a job that the hopper trusts more, and a job that got a message from another job now learns into shared memory only for a person to approve.

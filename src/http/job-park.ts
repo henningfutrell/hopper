@@ -13,11 +13,14 @@
 // on the job and in `job.parked` / `job.unparked`. It decides nothing on the item: a decision stays a person's.
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { a2aRefusal, type A2aAct } from '../domain/a2a-gateway.ts';
 import { PARK_REASON_MAX, parkingJobName } from '../domain/park-ask.ts';
+import { effectiveSecurityControls } from '../domain/security-controls.ts';
 import { parkedItemOf, REVIEW_KINDS, REVIEW_OPEN_STATUSES, REVIEW_SECTIONS, type JobStatus, type ReviewItem } from '../domain/types.ts';
 import { EngineError } from '../engine/errors.ts';
 import { parseProxyToken } from '../github-proxy/token.ts';
 import type { TenantParts, Tenants } from './tenants.ts';
+import type { Job } from '../domain/types.ts';
 
 export const JOB_PARK_PATH = '/job/park';
 const AT_WORK: readonly JobStatus[] = ['running', 'waiting_answer', 'waiting_on'];
@@ -43,6 +46,21 @@ function callerOf(o: { tenants: Tenants }, req: FastifyRequest): Caller {
 const openItem = (t: TenantParts, id: string): ReviewItem | undefined =>
   REVIEW_KINDS.map((k) => t.store.reviews[k].get(id)).find((p) => p !== undefined && REVIEW_OPEN_STATUSES.includes(p.status));
 
+/**
+ * The A2A gateway (issue #3176 part 18): with the `a2aGateway` security control on for the target's work, why the caller may
+ * not act on `job` — its trust level is below the target's, or a stamp does not verify —, recorded as `job.a2a_refused`; else undefined.
+ */
+function gatewayRefusal(t: TenantParts, callerId: string, job: Job, act: A2aAct): string | undefined {
+  const at = { repo: job.source?.repo, machine: job.resumeOn ?? job.spec.machineId };
+  if (!effectiveSecurityControls(t.store.settings.getSecurityControls(), at).a2aGateway.on) return undefined;
+  const caller = t.store.jobs.get(callerId);
+  const from = caller ? t.store.jobs.trustLevel(caller) : undefined;
+  const to = t.store.jobs.trustLevel(job);
+  const refused = a2aRefusal(from, to);
+  if (refused) t.store.events.append({ type: 'job.a2a_refused', jobId: callerId, data: { to: job.id, act, level: from ?? 'none', targetLevel: to ?? 'none' } });
+  return refused && `the A2A gateway refuses it: ${refused}`;
+}
+
 export function jobParkRoutes(app: FastifyInstance, o: { tenants: Tenants }): void {
   app.get(JOB_PARK_PATH, async (req, reply) => {
     const c = callerOf(o, req);
@@ -66,6 +84,8 @@ export function jobParkRoutes(app: FastifyInstance, o: { tenants: Tenants }): vo
     const job = c.t.store.jobs.get(item.jobId);
     const noun = REVIEW_SECTIONS[item.kind].noun;
     if (!job || job.id === c.jobId) return say(409, `no: ${noun} ${id} is this job's own: a job does not park itself`);
+    const refused = gatewayRefusal(c.t, c.jobId, job, act);
+    if (refused) return say(409, `no: ${refused}`);
     const who = { by: parkingJobName(c.jobId), via: 'job' as const };
     const parked = parkedItemOf(job, item);
     try {

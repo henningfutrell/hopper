@@ -33,6 +33,34 @@
     },
     "wake": {
       "type": "boolean"
+    },
+    "provenance": {
+      "type": "object",
+      "properties": {
+        "fromJob": {
+          "type": "string"
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "quarantined",
+            "untrusted",
+            "screened",
+            "approved",
+            "trusted",
+            "owner",
+            "none"
+          ]
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "fromJob",
+        "level"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [

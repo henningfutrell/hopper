@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "to": {
+      "type": "string"
+    },
+    "act": {
+      "type": "string",
+      "enum": [
+        "session_send",
+        "park",
+        "pick-up"
+      ]
+    },
+    "level": {
+      "type": "string",
+      "enum": [
+        "quarantined",
+        "untrusted",
+        "screened",
+        "approved",
+        "trusted",
+        "owner",
+        "none"
+      ]
+    },
+    "targetLevel": {
+      "type": "string",
+      "enum": [
+        "quarantined",
+        "untrusted",
+        "screened",
+        "approved",
+        "trusted",
+        "owner",
+        "none"
+      ]
+    }
+  },
+  "required": [
+    "to",
+    "act",
+    "level",
+    "targetLevel"
+  ],
+  "additionalProperties": false
+}
