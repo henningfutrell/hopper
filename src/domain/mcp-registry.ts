@@ -4,10 +4,17 @@
 // config: a server the repository's `.mcp.json`, the machine's own config or the instance's arguments name is not
 // loaded. With the control off (the default), nothing here is read and the agent starts as it did before.
 
-/** One MCP server as the hopper defines it: a local command, or a remote URL. No variables and no headers: no secret. */
+/**
+ * One MCP server as the hopper defines it: a local command, or a remote URL. No variables and no headers: no secret. A
+ * local command's `pins` (part 8, design.md "MCP tool pinning"): each tool's name → the SHA-256 of its definition, read
+ * only while the `toolPinning` control is on.
+ */
 export type McpServer =
-  | { type: 'stdio'; command: string; args: string[] }
+  | { type: 'stdio'; command: string; args: string[]; pins?: Record<string, string> | undefined }
   | { type: 'http' | 'sse'; url: string };
+
+/** A tool's pin: the SHA-256 of its definition (its keys sorted, as JSON), in lowercase hex. */
+export const MCP_TOOL_PIN = /^[0-9a-f]{64}$/;
 
 /** The registry: the servers by name, and the names each scope allows. A scope that names no list leaves it to a wider one. */
 export interface McpRegistrySettings {
@@ -77,9 +84,28 @@ export function allowedMcpServers(s: McpRegistrySettings, at: McpRegistryAt): { 
   return hit ? { servers: hit[1]!.filter((n) => Object.hasOwn(s.servers, n)), from: hit[0] } : { servers: [], from: 'unset' };
 }
 
+/** A server's definition as the agent's config gives it: its pins are the hopper's, never the agent's. */
+const configOf = (server: McpServer): McpServer => server.type === 'stdio' ? { type: 'stdio', command: server.command, args: server.args } : server;
+
 /** The agent's MCP config of the allowed servers, in Claude Code's `--mcp-config` form. */
 export function mcpConfigOf(s: McpRegistrySettings, names: readonly string[]): { mcpServers: Record<string, McpServer> } {
-  return { mcpServers: Object.fromEntries(names.map((n) => [n, s.servers[n]!])) };
+  return { mcpServers: Object.fromEntries(names.map((n) => [n, configOf(s.servers[n]!)])) };
+}
+
+/** The `sh -c` line that runs the pin gateway from beside the job's MCP config: `$0` is a name, then the gateway's arguments. */
+const PIN_GATEWAY = 'exec node "$(dirname "$HOPPER_MCP_CONFIG")/mcp-pin.mjs" "$@"';
+
+/**
+ * The agent's MCP config while `toolPinning` is on (part 8): each local server behind the pin gateway, with its pins (none:
+ * every tool is refused). A remote server is left out: the gateway runs only local servers, so it cannot pin one.
+ */
+export function pinnedMcpConfigOf(s: McpRegistrySettings, names: readonly string[]): { mcpServers: Record<string, McpServer> } {
+  const out: Record<string, McpServer> = {};
+  for (const n of names) {
+    const server = s.servers[n]!;
+    if (server.type === 'stdio') out[n] = { type: 'stdio', command: 'sh', args: ['-c', PIN_GATEWAY, 'hopper-mcp-pin', n, JSON.stringify(server.pins ?? {}), server.command, ...server.args] };
+  }
+  return { mcpServers: out };
 }
 
 /** What a change records (`mcp_registry.changed`): how many servers and how many scopes of each kind name a list. */
@@ -87,11 +113,18 @@ export function mcpRegistryCounts(s: McpRegistrySettings): { servers: number; al
   return { servers: Object.keys(s.servers).length, all: s.all !== undefined, orgs: Object.keys(s.orgs).length, repos: Object.keys(s.repos).length, machines: Object.keys(s.machines).length };
 }
 
+/** Which of the two MCP controls are on for a job's work. */
+export interface McpControlsOn { mcpRegistry: boolean; toolPinning: boolean }
+
 /**
- * A job's MCP config file and the variable that names it, while the `mcpRegistry` control is on for its work (`on`): the
- * allowed servers' definitions, none when no scope allows one. Nothing while it is off: the agent starts as before.
+ * A job's MCP config file and the variable that names it. With `mcpRegistry` on: the allowed servers' definitions, none
+ * when no scope allows one. With `toolPinning` on too: each local one behind the pin gateway (`pinning` true: the caller
+ * places the gateway beside the file). With `toolPinning` on and `mcpRegistry` off: no server, as no definition is the
+ * hopper's to pin. Nothing while both are off: the agent starts as before.
  */
-export function jobMcpConfig(on: boolean, s: McpRegistrySettings, at: McpRegistryAt): { files: Record<string, string>; paths: Record<string, string> } {
-  if (!on) return { files: {}, paths: {} };
-  return { files: { [MCP_CONFIG_FILE]: JSON.stringify(mcpConfigOf(s, allowedMcpServers(s, at).servers)) }, paths: { [MCP_CONFIG_VARIABLE]: MCP_CONFIG_FILE } };
+export function jobMcpConfig(on: McpControlsOn, s: McpRegistrySettings, at: McpRegistryAt): { files: Record<string, string>; paths: Record<string, string>; pinning: boolean } {
+  if (!on.mcpRegistry && !on.toolPinning) return { files: {}, paths: {}, pinning: false };
+  const names = on.mcpRegistry ? allowedMcpServers(s, at).servers : [];
+  const config = on.toolPinning ? pinnedMcpConfigOf(s, names) : mcpConfigOf(s, names);
+  return { files: { [MCP_CONFIG_FILE]: JSON.stringify(config) }, paths: { [MCP_CONFIG_VARIABLE]: MCP_CONFIG_FILE }, pinning: on.toolPinning };
 }
