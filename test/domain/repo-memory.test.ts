@@ -16,7 +16,7 @@ describe('the settings record', () => {
   it('missing or not valid: on, approval asked, 4 KiB, 180 days, promotion at grade 80 or a passed review', () => {
     expect(memorySettingsOf(undefined)).toEqual(MEMORY_DEFAULTS);
     expect(memorySettingsOf({ on: 'yes' })).toEqual(MEMORY_DEFAULTS);
-    expect(MEMORY_DEFAULTS).toEqual({ on: true, approval: true, maxBytes: 4096, expireDays: 180, promoteGrade: 80, promoteReview: true, retractOnQuarantine: true, repos: {} });
+    expect(MEMORY_DEFAULTS).toEqual({ on: true, approval: true, maxBytes: 4096, expireDays: 180, promoteGrade: 80, promoteReview: true, promoteCorroborations: 0, retractOnQuarantine: true, retractOnCulprit: true, repos: {} });
   });
 
   it('per repository: the owner\'s setting, then the repository\'s, in any case', () => {
@@ -31,6 +31,7 @@ describe('the settings record', () => {
     [{ expireDays: 0 }, /1 to 3650/], [{ repos: { acme: {} } }, /no repository/], [{ repos: { 'a/b': { on: 'x' } } }, /only on and approval/],
     [{ repos: { 'a/b': {}, 'A/B': {} } }, /named twice/], [{ promoteGrade: 101 }, /0 to 100/], [{ promoteGrade: 1.5 }, /0 to 100/],
     [{ promoteReview: 'yes' }, /true or false/], [{ retractOnQuarantine: 1 }, /retractOnQuarantine is true or false/],
+    [{ retractOnCulprit: 'no' }, /retractOnCulprit is true or false/], [{ promoteCorroborations: 11 }, /0 to 10/], [{ promoteCorroborations: -1 }, /0 to 10/],
   ])('%j is refused', (raw, why) => expect(memorySettingsProblem(raw)).toMatch(why));
 
   it('a full record is kept', () => {
@@ -176,5 +177,15 @@ describe('the quarantine before promotion (issue #3174 part 2)', () => {
     expect(memoryPromotes(staged, memorySettingsOf({ approval: false, repos: { 'acme/app': { on: false } } }), { by: 'grade', score: 90 })).toBe(false);
     expect(memoryPromotes({ ...staged, untrustedInput: true }, off, { by: 'grade', score: 100 })).toBe(false);
     for (const state of ['approved', 'disabled', 'flagged', 'retracted'] as const) expect(memoryPromotes({ ...staged, state }, off, { by: 'grade', score: 100 })).toBe(false);
+  });
+
+  it('an introspection promotes a staged entry once later jobs learned it again, as many as promoteCorroborations (0: never)', () => {
+    const staged = entry({ state: 'proposed', trust: 'job', sourceJobId: 'j1', by: 'job j1' });
+    expect(memoryPromotes(staged, memorySettingsOf({ approval: false }), { by: 'introspection', jobs: 5 })).toBe(false);
+    const two = memorySettingsOf({ approval: false, promoteCorroborations: 2 });
+    expect(memoryPromotes(staged, two, { by: 'introspection', jobs: 1 })).toBe(false);
+    expect(memoryPromotes(staged, two, { by: 'introspection', jobs: 2 })).toBe(true);
+    expect(memoryPromotes(staged, memorySettingsOf({ promoteCorroborations: 2 }), { by: 'introspection', jobs: 3 })).toBe(false);
+    expect(memoryPromotes({ ...staged, untrustedInput: true }, two, { by: 'introspection', jobs: 3 })).toBe(false);
   });
 });
