@@ -10665,6 +10665,38 @@ posts nothing to Slack: Slack takes no answer text on an event, and a post would
 
 **Left for later parts.** Meeting transcripts and MCP-backed sources; a joined job's item in the item saga (#1891, #1892).
 
+## Signals: meeting formats, Zoom and notes (issue #3164 part 11, 2026-12-04)
+
+Before: a signed webhook took alerts and chat (parts 8–10), but no meeting. A meeting where people agreed on work left
+nothing the waiting room could see.
+
+**Two meeting formats** (`src/domain/signal-formats-meeting.ts`):
+
+| Format | Sender | Signature | Kept | Skipped |
+|--------|--------|-----------|------|---------|
+| `zoom` | A Zoom app's event subscription, its endpoint URL the webhook's path; event `meeting.summary_completed` (AI Companion) | `x-zm-signature: v0=<hex>`, the HMAC-SHA256 of `v0:<x-zm-request-timestamp>:<body>` under the app's secret token, which an admin sets (`set`); refused when the timestamp is more than five minutes from now | a meeting's summary, once per meeting uuid: overview, details, next steps | any other event, also `recording.transcript_completed` |
+| `transcript` | Any notes tool, through an automation or a script | the hopper's own: `x-hopper-signature-256`, a secret the hopper makes (`make`) | notes or a transcript, once per `id` | — |
+
+Zoom's URL check (`endpoint.url_validation`) is answered with `{ plainToken, encryptedToken }`, the HMAC-SHA256 of the
+plain token under the secret token: a format's `read` now also gets the signing secret. A kept Zoom delivery is answered
+200, as Zoom asks (a 202 reads to it as a failure). A transcript's own Zoom event is skipped: it carries no text, only a
+download link that needs a Zoom token the hopper does not hold.
+
+The `transcript` JSON: `id` and `title`; at least one of `summary`, `notes`, `actionItems` (strings) and `transcript` (one
+text, or segments of which only `text` is kept); `meeting` (its own id), `url`, `labels`, `repo` and `priority` as for the
+hopper's format. Its text is the summary, the notes, the action items and the transcript, cut at the Signal's limit.
+
+**Entity links.** The meeting is a `thread` link (`thread:zoom:<meeting uuid>`, `thread:meeting:<meeting>`): a meeting is a
+conversation, so no new link kind. The uuid names one meeting, not a recurring series, so each standup is a group of its
+own and the watcher does not join a week of them. The http URLs of the text (a pull request, an issue, a merge request) are
+links too (at most 10), so a meeting about a pull request groups with that pull request's Signals. Labels: `zoom` and
+`meeting`, or `meeting` and the delivery's own.
+
+**Decisions.** No person's name, id or address is kept: not the Zoom host's, not a speaker's. A meeting Signal is untrusted
+as any delivery: it waits for a person or a Signal rule. Zoom's timestamp window is five minutes, as Slack's.
+
+**Left for later parts.** MCP-backed sources; a joined job's item in the item saga (#1891, #1892).
+
 ## UI audit loop (issue #3232, parts 1–9, 2026-12-04)
 
 Before: the hopper had no model of an app's UI and nothing that walked one. Wake-on-change monitors (issue #3175) fingerprint

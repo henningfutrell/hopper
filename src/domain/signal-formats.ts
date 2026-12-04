@@ -5,17 +5,19 @@
 // the incident) and labels — or skipped (a resolve, a ping: nothing to work on). `cloudwatch` and `dynatrace` (part 9)
 // cannot sign a body: each sends the secret the hopper made as is, in `x-hopper-token` (an EventBridge API destination's
 // API key; a Dynatrace webhook's custom header). `slack` and `teams` (part 10, `signal-formats-chat.ts`): a chat thread
-// where the app is named, signed by the provider. A new format is one more entry here and in `SIGNAL_FORMATS`; the route,
+// where the app is named, signed by the provider. `zoom` and `transcript` (part 11, `signal-formats-meeting.ts`): a
+// meeting's summary, notes or transcript, a Signal of its meeting. A new format is one more entry here and in `SIGNAL_FORMATS`; the route,
 // the Signals, the waiting room and its watcher do not change. Pure.
 import { delivery, headerOf, hmacHex, httpUrl, idOf, obj, same, str, type FormatRead, type Headers } from './signal-format-parts.ts';
 import { slack, teams } from './signal-formats-chat.ts';
+import { transcript, zoom } from './signal-formats-meeting.ts';
 import { signalDelivery, signalSignatureHolds, SIGNAL_SIGNATURE_HEADER } from './signal-webhook.ts';
 import type { SignalLink } from './signals.ts';
 
 export type { FormatRead } from './signal-format-parts.ts';
 
-export type SignalFormatId = 'hopper' | 'sentry' | 'pagerduty' | 'cloudwatch' | 'dynatrace' | 'slack' | 'teams';
-export const SIGNAL_FORMATS: readonly SignalFormatId[] = ['hopper', 'sentry', 'pagerduty', 'cloudwatch', 'dynatrace', 'slack', 'teams'];
+export type SignalFormatId = 'hopper' | 'sentry' | 'pagerduty' | 'cloudwatch' | 'dynatrace' | 'slack' | 'teams' | 'zoom' | 'transcript';
+export const SIGNAL_FORMATS: readonly SignalFormatId[] = ['hopper', 'sentry', 'pagerduty', 'cloudwatch', 'dynatrace', 'slack', 'teams', 'zoom', 'transcript'];
 
 export interface SignalFormat {
   id: SignalFormatId;
@@ -25,7 +27,8 @@ export interface SignalFormat {
   secretFrom: 'hopper' | 'provider';
   /** Whether the signature holds. `at`: the delivery's headers and the time now (part 10: Slack signs a timestamp, which must be fresh). */
   signed(secret: string, body: Buffer, signature: string | undefined, at?: { headers: Headers; now: Date }): boolean;
-  read(json: unknown, headers: Headers): FormatRead;
+  /** `secret` (part 11): the signing secret, for a URL check answered with its HMAC (Zoom's). */
+  read(json: unknown, headers: Headers, secret?: string): FormatRead;
   /** Part 10: the answer to a kept delivery when the provider shows it (Teams shows it in the channel), answered 200. */
   acknowledge?(kept: { replayed: boolean }): Record<string, unknown>;
 }
@@ -161,6 +164,6 @@ const dynatrace: SignalFormat = {
   },
 };
 
-const BY_ID: Record<SignalFormatId, SignalFormat> = { hopper, sentry, pagerduty, cloudwatch, dynatrace, slack, teams };
+const BY_ID: Record<SignalFormatId, SignalFormat> = { hopper, sentry, pagerduty, cloudwatch, dynatrace, slack, teams, zoom, transcript };
 
 export const signalFormat = (id: SignalFormatId): SignalFormat => BY_ID[id];

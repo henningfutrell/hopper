@@ -2,7 +2,7 @@
 // names the app is a Signal of its thread. The thread is its link, so later messages of the same thread group with it, and
 // the http URLs its text holds (a pull request, an issue) are links too, so a chat thread about a pull request groups with
 // that pull request's Signals. The sender's id and name are not kept: the Signal names the channel and the thread only. Pure.
-import { cut, delivery, hmacHex, headerOf, idOf, linksOfText, obj, same, str, type FormatRead } from './signal-format-parts.ts';
+import { cut, delivery, hmacHex, headerOf, idOf, linksOfText, obj, same, str, urlsOf, type FormatRead } from './signal-format-parts.ts';
 import type { SignalFormat } from './signal-formats.ts';
 
 /** Slack refuses a request older than this; so does the hopper (a replay of a signed request). */
@@ -44,7 +44,7 @@ function teamsText(raw: string): Text {
     })
     .replace(/<br\s*\/?>|<\/p>|<\/div>/gi, '\n').replace(/<[^>]+>/g, '')));
   const body = render(true);
-  for (const m of body.matchAll(/https?:\/\/[^\s<>"()]+/g)) if (!urls.includes(m[0])) urls.push(m[0]);
+  for (const u of urlsOf(body)) if (!urls.includes(u)) urls.push(u);
   return { title: render(false), body, urls };
 }
 
