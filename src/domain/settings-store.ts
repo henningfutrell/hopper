@@ -9,7 +9,7 @@ import type { IntakeMigration } from './intake.ts';
 import type { TaggedRecord } from './tagged.ts';
 import type { GitLabAccountRecord } from './gitlab-account.ts'; import type { NewRepositoryRecord } from './new-repositories.ts';
 import type { ReadPolicy } from './read-policy.ts'; import type { DeliverySettings } from './delivery-settings.ts';
-import type { SandboxApprovals } from './sandbox-approvals.ts'; import type { JobEgressSettings } from './job-egress.ts'; import type { SecurityControlsSettings } from './security-controls.ts'; import type { TriageEntry } from './triage.ts'; import type { WorkflowSettings } from './workflows.ts';
+import type { SandboxApprovals } from './sandbox-approvals.ts'; import type { JobEgressSettings } from './job-egress.ts'; import type { SecurityControlsSettings } from './security-controls.ts'; import type { McpRegistrySettings } from './mcp-registry.ts'; import type { TriageEntry } from './triage.ts'; import type { WorkflowSettings } from './workflows.ts';
 import type { RememberedWrite } from './remembered-writes.ts';
 import type { RemoteAccessSettings } from './remote-access.ts';
 import type { MachineDrains } from './machines.ts';
@@ -56,7 +56,7 @@ export interface UserSettingsRepository {
   /** The hosts this user's jobs may connect out to (issue #2849); the hopper's defaults only when never set. */
   getJobEgress(): JobEgressSettings; setJobEgress(egress: JobEgressSettings): void;
   /** The security controls (issue #3176): every control off when never set. */
-  getSecurityControls(): SecurityControlsSettings; setSecurityControls(controls: SecurityControlsSettings): void;
+  getSecurityControls(): SecurityControlsSettings; setSecurityControls(controls: SecurityControlsSettings): void; getMcpRegistry(): McpRegistrySettings; setMcpRegistry(registry: McpRegistrySettings): void;
   /** The wake-on-change monitors' settings (issue #3175 part 7): the defaults when never set. */
   getMonitorSettings(): import('./monitor-settings.ts').MonitorSettings; setMonitorSettings(settings: import('./monitor-settings.ts').MonitorSettings): void;
   /** Read-only triage (issue #3176 part 3): the kept triages of request cards, the newest first; none when never set. */

@@ -26,7 +26,7 @@ import { jobScratchOf, worktreesOf } from '../../domain/job-layout.ts';
 import { awaitOnScreen, shows } from './pane-wait.ts';
 import { seedClaudeConfig, settleStartup } from './startup.ts';
 import { shellQuote } from '../ssh.ts'; import { traceJobStep } from '../../telemetry/job-steps.ts';
-import { ENV_SCOPE_VARIABLE, withEnvKeep } from '../../sandbox/env-scope.ts'; import { EGRESS_ROUTE_VARIABLE } from '../../sandbox/egress-script.ts'; import { receiverOf, withUsageReceiver } from './usage-receiver.ts';
+import { ENV_SCOPE_VARIABLE, withEnvKeep } from '../../sandbox/env-scope.ts'; import { EGRESS_ROUTE_VARIABLE } from '../../sandbox/egress-script.ts'; import { receiverOf, withUsageReceiver } from './usage-receiver.ts'; import { mcpConfigPathOf, withMcpRegistry } from '../mcp-config.ts';
 
 export const WORKSPACE_LABEL = 'hopper';
 const START_TIMEOUT_MS = 60000;
@@ -402,8 +402,9 @@ async function startAgent(d: StartDeps, s: PaneState, args: string[]): Promise<A
  * `agentSession`. A parked job's worktree is still there: the worktree command finds it and enters it. `restore`: the
  * command that rebuilds the job's work from its checkpoint in a new worktree (issue #921), run before Claude resumes.
  * `receiver`: the usage receiver's URL (issue #3019 part 4), which Claude exports its OpenTelemetry log events to, and whether with its prompts' text (issue #3023 part 24).
+ * `mcpConfig`: the job's MCP config file while the MCP registry is on for it (issue #3176 part 7): Claude's only MCP config.
  */
-export async function startClaude(d: StartDeps, ctx: ExecutionContext, s: PaneState, p: ClaudeJobPayload, resume?: string, restore?: string, receiver?: { url: string; prompts: boolean }): Promise<ExecutionOutcome | StartTimedOut | null> {
+export async function startClaude(d: StartDeps, ctx: ExecutionContext, s: PaneState, p: ClaudeJobPayload, resume?: string, restore?: string, receiver?: { url: string; prompts: boolean }, mcpConfig?: string): Promise<ExecutionOutcome | StartTimedOut | null> {
   const unmade = await makeScratch(d, ctx, s, p.makeWorkTree === true);
   if (unmade || ctx.signal.aborted) return unmade;
   const unscoped = await enterScope(d, ctx, s);
@@ -430,7 +431,7 @@ export async function startClaude(d: StartDeps, ctx: ExecutionContext, s: PaneSt
   if (d.unattended) await seedClaudeConfig(d, ctx, s);
   if (ctx.signal.aborted) return null;
   const session = resume ?? (d.newSession ?? randomUUID)();
-  const args = [...(receiver ? withUsageReceiver(d.claudeArgs, receiver.url, receiver.prompts) : d.claudeArgs), ...(p.model ? ['--model', p.model] : []), ...(resume ? ['--resume', resume] : ['--session-id', session])];
+  const base = receiver ? withUsageReceiver(d.claudeArgs, receiver.url, receiver.prompts) : d.claudeArgs; const args = [...(mcpConfig ? withMcpRegistry(base, mcpConfig) : base), ...(p.model ? ['--model', p.model] : []), ...(resume ? ['--resume', resume] : ['--session-id', session])];
   const until = d.clock.now().getTime() + START_TIMEOUT_MS;
   let started = await startAgent(d, s, args);
   // A pane spawned a moment ago is not at its shell prompt yet; herdr refuses `agent start` until it is.
@@ -486,7 +487,7 @@ export async function startInPane(d: StartDeps, ctx: ExecutionContext, p: Claude
     const refused = h.opened(s);
     if (refused) return refused;
     if (ctx.signal.aborted) return { interrupt: abortReason(ctx.signal) };
-    const failed = await startClaude(d, ctx, s, p, h.resume, h.restore, receiverOf(env));
+    const failed = await startClaude(d, ctx, s, p, h.resume, h.restore, receiverOf(env), mcpConfigPathOf(env));
     if (!failed) return ctx.signal.aborted ? { interrupt: abortReason(ctx.signal) } : s;
     await h.close(s);
     if (!('startTimedOut' in failed)) return failed;
