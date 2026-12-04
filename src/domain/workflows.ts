@@ -228,7 +228,8 @@ export type StageProgress = { state: 'running'; checkInMs?: number } | { state: 
 
 /** What a stage runner is asked about one stage of one instance. */
 export interface StageRun {
-  instance: { id: string; key: string; userId?: string; by?: ActingPerson };
+  /** `createdAt`: when the instance began (a runner's records of a stage are no older). */
+  instance: { id: string; key: string; userId?: string; by?: ActingPerson; createdAt?: string };
   workflow: { name: string; version: string };
   stage: WorkflowStage;
   /** The stage key: the runner starts the stage's work once per key, and answers for it after. */

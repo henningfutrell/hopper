@@ -10935,6 +10935,72 @@ Version 1 (`docs/schemas/workflows.changed.v1.json`). An admin changed the workf
 }
 ```
 
+## `workflow.child_sending`
+
+Version 1 (`docs/schemas/workflow.child_sending.v1.json`). A workflow stage of the `child-issue` runner (issue #3217 part 2) is about to file its required child issue on `repo`, with the connection of the person who began the instance: `id`, the instance's saga; `key`, the stage key, the child's fan-out key and post key. Recorded once, before the call: a try again that finds this and no `workflow.child_filed` looks for the child on GitHub by its post key first, and files nothing twice.
+
+| field | type | required |
+|---|---|---|
+| `id` | string | yes |
+| `key` | string | yes |
+| `repo` | string | yes |
+
+```json
+{
+  "id": "5d0c1a7e-0000-4000-8000-000000000001",
+  "key": "wf-0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+  "repo": "owner/app"
+}
+```
+
+## `workflow.child_filed`
+
+Version 1 (`docs/schemas/workflow.child_filed.v1.json`). The `child-issue` runner filed a stage's required child issue (issue #3217 part 2): `repo`, `number` and `url`, the child, with the job sources' label and the account as assignee, so Intake lists it as a request card a person approves (a workflow filed it: never of a trusted origin). `id` and `key` as `workflow.child_sending`. `found`: a send that got no answer had filed it, found on GitHub by its post key. `unassigned`: the assignees GitHub did not set. The stage ends when the child's job ends.
+
+| field | type | required |
+|---|---|---|
+| `id` | string | yes |
+| `key` | string | yes |
+| `repo` | string | yes |
+| `number` | integer | yes |
+| `url` | string | yes |
+| `found` | boolean | no |
+| `unassigned` | string[] | no |
+
+```json
+{
+  "id": "5d0c1a7e-0000-4000-8000-000000000001",
+  "key": "wf-0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+  "repo": "owner/app",
+  "number": 42,
+  "url": "https://github.com/owner/app/issues/42"
+}
+```
+
+## `workflow.child_released`
+
+Version 1 (`docs/schemas/workflow.child_released.v1.json`). A workflow instance compensated, and the `child-issue` runner released a stage's child issue (issue #3217 part 2): it took the job sources' label off it, so no job starts of it, after it cancelled its job that had not ended (`jobId`). A child whose job finished keeps its label and is not released. `id`, `key`, `repo`, `number` and `url` as `workflow.child_filed`.
+
+| field | type | required |
+|---|---|---|
+| `id` | string | yes |
+| `key` | string | yes |
+| `repo` | string | yes |
+| `number` | integer | yes |
+| `url` | string | yes |
+| `jobId` | string | no |
+
+```json
+{
+  "id": "5d0c1a7e-0000-4000-8000-000000000001",
+  "key": "wf-0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+  "repo": "owner/app",
+  "number": 42,
+  "url": "https://github.com/owner/app/issues/42",
+  "jobId": "7f3e2d1c-0000-4000-8000-000000000002"
+}
+```
+
 ## `job.fenced`
 
 Version 1 (`docs/schemas/job.fenced.v1.json`). Tool-less fencing (issue #3176 part 2, the `fencing` security control on) read the job's untrusted text — its issue's title, body and comments, or its Signal's text — in a step with no tools, no MCP, no shell and no memory write, before the job started. Its summary, with its provenance, is the job's prompt in place of the raw text: `source`, the job source kind; `trust`, the job's trust level (`none` when its stamp did not verify); `raw`, the raw text is offered beside the summary (`fencingRaw`); `flags`, how many things the step left out and named; `model`, when the CLI said it. Or the step failed: `error`, why, and `tries`, how many times for this text; the job stays held, and the step is tried again after 10 minutes, 3 times at most. With `comment` (part 4), the step read the comment at that link, which ended the job's own wait (issue #2159), not the job's prompt: `trust` is the commenter's (`owner` for the user's own account, else `trusted`), and the job is told the summary; a step that failed (`error`) is not tried again, and the job is told only that a trusted account commented, and where. With `op` `issue.comments` too (part 5), the step read a comment the job read through the GitHub proxy (`hopper-gh issue comments`), written by an account other than the one that acts for the job: `trust` is `none`, the job got the summary in place of the comment's body, and a step that failed withheld the body; a comment read again with the same body takes no new step. Never the text or the summary.

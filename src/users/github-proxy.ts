@@ -20,7 +20,7 @@ import { GITLAB_GIT_PATH } from '../gitlab/git-broker.ts';
 import { createReportGitHub, createReportSender, type ReportGitHub, type ReportSender } from '../bug-reports/index.ts';
 import { createRepoChecks, createRepoChecksGitHub, type RepoChecksService } from '../repo-checks/index.ts';
 import { createApprovalsGitHub, createPendingApprovals, type PendingApprovals } from '../pending-approvals/index.ts';
-import { createActorsGitHub, type ActorsGitHub } from '../intake-actors/index.ts';
+import { createActorsGitHub, type ActorsGitHub } from '../intake-actors/index.ts'; import { createChildIssueGitHub, type ChildIssueGitHub } from '../github-proxy/child-issues.ts';
 import { createPromotionGitHub } from '../promotions/github.ts';
 import { userPromotions, type Promotions } from '../promotions/service.ts';
 import { createIssueDrafts, type IssueDrafter, type IssueDrafts } from '../issue-drafts/index.ts';
@@ -67,7 +67,7 @@ export interface UserGitHubProxy {
   /** Pending approvals (issue #2088): each connected account's waiting deployment approvals, read with its own connection; its schedule reads with the user's runtime. */
   pendingApprovals: PendingApprovals;
   /** The trusted actor picker (issue #930): this user's own GitHub connection and its login, or why there is none. */
-  actors(): { api: ActorsGitHub; login: string } | { problem: string };
+  actors(): { api: ActorsGitHub; login: string } | { problem: string }; childIssues(repo: string): { api: ChildIssueGitHub; login: string; isJobRepository: boolean } | { problem: string }; // a workflow stage's child issue (issue #3217 part 2): the account of `repo`, whether it is a job repository
   /** Promote to GitHub (issue #946): this user's direct jobs posted with this user's own GitHub connection, never a job's. */
   promotions: Promotions;
   /**
@@ -347,10 +347,9 @@ export function createUserGitHubProxy(o: UserGitHubProxyOptions): { githubProxy:
         })),
         now: () => o.clock.now().getTime(), log: (l) => o.logger.warn(l),
       }),
-      actors: () => {
-        const login = o.accounts.account('github');
-        return login === undefined ? { problem: o.accounts.ended('github') ?? notMine } : { api: createActorsGitHub(mine()), login };
-      },
+      actors: () => { const login = o.accounts.account('github'); return login === undefined ? { problem: o.accounts.ended('github') ?? notMine } : { api: createActorsGitHub(mine()), login }; },
+      // A workflow stage's child issue (issue #3217 part 2): the account of the repository, on its job repositories only.
+      childIssues: (repo) => { const key = keyOf(repo), login = o.accounts.account(key); return login === undefined ? { problem: notMineAt(key, notMine) } : { api: createChildIssueGitHub({ apiUrl: o.accounts.endpoints(key).apiUrl, token: () => o.accounts.token(key), renew: (refused: string) => o.accounts.renew(key, refused) }), login, isJobRepository: jobRepositories().some((r) => r.toLowerCase() === repo.toLowerCase()) }; },
       promotions: userPromotions({
         store: o.store, clock: o.clock, artifactUrl: o.artifactUrl, publicUrl: o.publicUrl,
         github: () => { const login = o.accounts.account('github'); return login === undefined ? { problem: o.accounts.ended('github') ?? notMine } : { api: createPromotionGitHub(mine()), login }; },

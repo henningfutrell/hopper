@@ -50,7 +50,7 @@ function briefOf(r: StageRun, brief: string): string {
 }
 
 /** The verdict a judge's job gave: a `verdict` field of its result, else the last verdict line in its text. */
-function verdictOf(result: unknown): { verdict: string; note?: string } | undefined {
+export function verdictOf(result: unknown): { verdict: string; note?: string } | undefined {
   if (typeof result !== 'object' || result === null) return undefined;
   const fields = result as Record<string, unknown>;
   if (typeof fields.verdict === 'string') return { verdict: fields.verdict, ...(typeof fields.note === 'string' ? { note: fields.note } : {}) };
