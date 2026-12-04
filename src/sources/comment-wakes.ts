@@ -2,12 +2,14 @@
 // GitHub watch of a job on its own wait (its issue, its own pull request) records `github_watch.changed` with the comments
 // it saw added, by id, author and time, never their text. On that event the job's pass reads the item's comments through
 // its source's thread, and the first one since the wait began by a trusted account, not one a job posted, ends the wait
-// (`SourceHost.wakeOnComment`): the job is told the comment as untrusted text. A comment by anyone else wakes nothing.
+// (`SourceHost.wakeOnComment`): the job is told the comment as untrusted text — or, with fencing on (issue #3176 part 4),
+// the tool-less step's summary of it (`note`). A comment by anyone else wakes nothing.
 // A throw is kept as the job's retry; the comment is not read again, and the job's wait checks still run.
 import { commentWakeNote, wakingComment } from '../domain/comment-wake.ts';
 import type { WatchChanges } from '../domain/github-watch.ts';
 import type { JobSource, SourceHost, UserStore } from '../domain/ports.ts';
-import type { DomainEvent } from '../domain/types.ts';
+import type { ThreadComment } from '../domain/thread-ask.ts';
+import type { DomainEvent, Job, JobWait } from '../domain/types.ts';
 
 export interface CommentWakesContext {
   store: Pick<UserStore, 'jobs' | 'events'>;
@@ -18,6 +20,8 @@ export interface CommentWakesContext {
   failed(jobId: string, e: unknown): void;
   /** The job's source while the sync loop runs it, else undefined. */
   sourceOf(jobId: string): JobSource | undefined;
+  /** What the job is told (issue #3176 part 4: the fenced comment while fencing is on). Absent: the comment as untrusted text. */
+  note?: (job: Job, wait: JobWait, comment: ThreadComment) => Promise<string>;
 }
 
 /** The links of the comments jobs posted through the GitHub proxy since `since`: a job's own comment wakes no job. */
@@ -36,7 +40,9 @@ export function createCommentWakes(c: CommentWakesContext) {
     if (!job || !wait || !added.length || typeof repo !== 'string' || typeof number !== 'number' || !source.thread) return;
     if (!added.some((x) => Date.parse(x.at) >= Date.parse(wait.since))) return;
     const comment = wakingComment(await source.thread.comments(repo, number), added, wait.since, job.source?.assignee, postedSince(store, wait.since));
-    if (comment) c.host.wakeOnComment(jobId, wait.since, { url: comment.url, author: comment.author }, commentWakeNote(wait, comment));
+    if (!comment) return;
+    const told = c.note ? await c.note(job, wait, comment) : commentWakeNote(wait, comment);
+    c.host.wakeOnComment(jobId, wait.since, { url: comment.url, author: comment.author }, told);
   }
 
   return {

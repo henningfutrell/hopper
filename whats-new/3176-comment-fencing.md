@@ -1,0 +1,1 @@
+- With fencing on, a comment that ends a job's wait is now read first by a step with no tools, and the job gets a short summary of the comment instead of its raw text.
