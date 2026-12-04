@@ -10,17 +10,20 @@
 // its MCP config (HOPPER_MCP_CONFIG), a Node module with no dependency, as `hopper-heavy`'s client. Part 14: each tool it
 // left out or refused it tells the hopper once, with the job's proxy token (`POST /job/mcp-pin`, src/http/job-mcp-pin.ts).
 // Part 15: a remote server with secrets is reached at the hopper's relay (`--relay URL`, src/http/job-mcp.ts), each request
-// with the job's proxy token from HOPPER_TOKEN_FILE; the hopper adds the secrets, so the job never holds one.
+// with the job's proxy token from HOPPER_TOKEN_FILE; the hopper adds the secrets, so the job never holds one. Part 16: a
+// remote server over MCP's legacy SSE transport (`--sse URL`): one GET stream from the URL, whose first `endpoint` event
+// names where each message is POSTed (the same origin only), and whose `message` events are the server's answers.
 //   node mcp-pin.mjs SERVER PINS COMMAND [ARGS...]   the gateway for a local server: PINS is its pins, `{ "<tool>": "<hash>" }`
 //   node mcp-pin.mjs SERVER PINS --url URL           the gateway for a remote server (Streamable HTTP)
 //   node mcp-pin.mjs SERVER PINS --relay URL         the same, through the hopper's relay, with the job's token
-//   node mcp-pin.mjs --list COMMAND [ARGS...] | --list --url URL   prints the server's tools and their hashes, as pins
+//   node mcp-pin.mjs SERVER PINS --sse URL           the gateway for a remote server (legacy SSE)
+//   node mcp-pin.mjs --list COMMAND [ARGS...] | --list --url URL | --list --sse URL   prints the server's tools and their hashes, as pins
 
 /** The client under the job's credentials dir, beside `hopper/mcp.json`. */
 export const MCP_PIN_CLIENT_FILE = 'hopper/mcp-pin.mjs';
 
 /** The client. No backtick and no dollar-brace in it: it is kept in a template string. */
-export const MCP_PIN_CLIENT = String.raw`// hopper-mcp-pin (issue #3176 parts 8, 13, 14 and 15): an MCP server's tools held to their pinned hashes.
+export const MCP_PIN_CLIENT = String.raw`// hopper-mcp-pin (issue #3176 parts 8, 13, 14, 15 and 16): an MCP server's tools held to their pinned hashes.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -68,21 +71,22 @@ function stdioServer(command, args) {
   };
 }
 
-// The data of each event of a server-sent event stream.
+// Each event of a server-sent event stream: its name (message when it names none) and its data.
 async function* events(body) {
   const decoder = new TextDecoder();
-  let buf = '', data = [];
+  let buf = '', data = [], event = 'message';
   for await (const chunk of body) {
     buf += decoder.decode(chunk, { stream: true });
     let i;
     while ((i = buf.indexOf('\n')) >= 0) {
       const line = buf.slice(0, i).replace(/\r$/, '');
       buf = buf.slice(i + 1);
-      if (line === '') { if (data.length) yield data.join('\n'); data = []; }
+      if (line === '') { if (data.length) yield { event, data: data.join('\n') }; data = []; event = 'message'; }
       else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
+      else if (line.startsWith('event:')) event = line.slice(6).trim() || 'message';
     }
   }
-  if (data.length) yield data.join('\n');
+  if (data.length) yield { event, data: data.join('\n') };
 }
 
 // A remote server: MCP's Streamable HTTP. Each message one POST; the answer JSON, an event stream, or 202 with none.
@@ -109,7 +113,7 @@ function httpServer(url, relay) {
     session = res.headers.get('mcp-session-id') ?? session;
     const type = res.headers.get('content-type') ?? '';
     if (!res.ok) { await res.body?.cancel(); failed(m, 'the remote server answered HTTP ' + res.status); return; }
-    if (type.includes('text/event-stream') && res.body) { for await (const data of events(res.body)) answer(data); }
+    if (type.includes('text/event-stream') && res.body) { for await (const e of events(res.body)) answer(e.data); }
     else if (type.includes('application/json')) answer(await res.text());
     else await res.body?.cancel();
   }
@@ -131,7 +135,54 @@ function httpServer(url, relay) {
   };
 }
 
-const serverOf = (args) => (args[0] === '--url' || args[0] === '--relay') && args.length === 2 ? httpServer(args[1], args[0] === '--relay') : stdioServer(args[0], args.slice(1));
+// A remote server over MCP's legacy SSE transport (part 16). One GET stream from the URL: its first endpoint event names
+// where each message goes, as one POST; the server's answers are the stream's message events. The endpoint must be of the
+// URL's own origin: a server cannot send the job's messages to another host. No redirect is followed. When the stream
+// cannot open or ends, the gateway stops: the agent sees its server end.
+function sseServer(url) {
+  const origin = new URL(url).origin, stream = new AbortController(), queued = [], pending = new Set();
+  let endpoint, stopped = false, take = () => {}, exit = (code) => process.exit(code);
+  const requests = (m) => [m].flat().filter((r) => r && r.method !== undefined && r.id !== undefined);
+  const failed = (m, why) => { for (const r of requests(m)) take({ jsonrpc: '2.0', id: r.id, error: { code: -32603, message: 'hopper: ' + why } }); };
+  const gone = (why) => { if (stopped) return; stopped = true; say(why); stream.abort(); exit(1); };
+  const answer = (text) => { let m; try { m = JSON.parse(text); } catch { say('dropped an answer that is not JSON'); return; } take(m); };
+  async function post(m) {
+    const res = await fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(m), redirect: 'error' });
+    await res.body?.cancel();
+    if (!res.ok) failed(m, 'the remote server answered HTTP ' + res.status);
+  }
+  const send = (m) => {
+    if (!endpoint) { queued.push(m); return; }
+    const p = post(m).catch((e) => failed(m, 'the remote server did not answer: ' + (e.cause?.message ?? e.message))).finally(() => pending.delete(p));
+    pending.add(p);
+  };
+  (async () => {
+    const res = await fetch(url, { headers: { accept: 'text/event-stream' }, redirect: 'error', signal: stream.signal });
+    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('text/event-stream') || !res.body) { await res.body?.cancel(); gone('the remote server did not open an event stream: HTTP ' + res.status); return; }
+    for await (const e of events(res.body)) {
+      if (e.event === 'endpoint' && !endpoint) {
+        let to;
+        try { to = new URL(e.data.trim(), url); } catch { gone('the remote server named an endpoint that is no URL'); return; }
+        if (to.origin !== origin) { gone('the remote server named an endpoint of another origin: ' + to.origin); return; }
+        endpoint = to.href;
+        for (const m of queued.splice(0)) send(m);
+      } else if (e.event === 'message') answer(e.data);
+    }
+    gone('the remote server ended its event stream');
+  })().catch((e) => gone('the remote server cannot be reached: ' + (e.cause?.message ?? e.message)));
+  const close = async () => { stopped = true; await Promise.allSettled([...pending]); stream.abort(); };
+  return {
+    send,
+    onMessage: (t) => { take = t; },
+    end: () => { void close().then(() => exit(0)); },
+    stop: close,
+    onExit: (done) => { exit = done; },
+    kill: () => { void close().then(() => exit(1)); },
+  };
+}
+
+const remote = { '--url': (u) => httpServer(u, false), '--relay': (u) => httpServer(u, true), '--sse': (u) => sseServer(u) };
+const serverOf = (args) => Object.hasOwn(remote, args[0]) && args.length === 2 ? remote[args[0]](args[1]) : stdioServer(args[0], args.slice(1));
 
 async function list(server) {
   const waiting = new Map();
@@ -196,5 +247,5 @@ else if (argv.length >= 3) {
   try { pins = JSON.parse(argv[1]); } catch { say('the pins are not JSON'); process.exit(2); }
   if (!pins || typeof pins !== 'object' || Array.isArray(pins)) { say('the pins are not an object'); process.exit(2); }
   gate(argv[0], pins, serverOf(argv.slice(2)));
-} else { say('usage: node mcp-pin.mjs SERVER PINS (COMMAND [ARGS...] | --url URL | --relay URL) | --list (COMMAND [ARGS...] | --url URL)'); process.exit(2); }
+} else { say('usage: node mcp-pin.mjs SERVER PINS (COMMAND [ARGS...] | --url URL | --relay URL | --sse URL) | --list (COMMAND [ARGS...] | --url URL | --sse URL)'); process.exit(2); }
 `;

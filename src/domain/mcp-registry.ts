@@ -10,12 +10,13 @@ import type { SystemSecretName } from './vault.ts';
  * server's `headers` (part 15, design.md "MCP server secrets") are only names, each value a system secret the hopper keeps
  * and adds at its relay, never in the agent's config. The
  * `pins` of a local command (part 8, design.md "MCP tool pinning") or a Streamable HTTP server (part 13): each tool's name
- * → the SHA-256 of its definition, read only while the `toolPinning` control is on. A legacy SSE server takes none.
+ * → the SHA-256 of its definition, read only while the `toolPinning` control is on. A legacy SSE server takes them too
+ * (part 16, design.md "MCP tool pinning of SSE servers"), but no headers.
  */
 export type McpServer =
   | { type: 'stdio'; command: string; args: string[]; pins?: Record<string, string> | undefined }
   | { type: 'http'; url: string; pins?: Record<string, string> | undefined; headers?: string[] | undefined }
-  | { type: 'sse'; url: string };
+  | { type: 'sse'; url: string; pins?: Record<string, string> | undefined };
 
 /** A tool's pin: the SHA-256 of its definition (its keys sorted, as JSON), in lowercase hex. */
 export const MCP_TOOL_PIN = /^[0-9a-f]{64}$/;
@@ -154,19 +155,19 @@ const PIN_GATEWAY = 'exec node "$(dirname "$HOPPER_MCP_CONFIG")/mcp-pin.mjs" "$@
 
 /**
  * The agent's MCP config while `toolPinning` is on (part 8): each local server behind the pin gateway, with its pins (none:
- * every tool is refused), and each Streamable HTTP server behind it too (part 13), reached by the gateway at its URL. A
- * legacy SSE server is left out: the gateway does not speak that transport, so it cannot pin one.
+ * every tool is refused), each Streamable HTTP server behind it too (part 13), reached by the gateway at its URL, and each
+ * legacy SSE server (part 16), reached by the gateway over that transport.
  */
 export function pinnedMcpConfigOf(s: McpRegistrySettings, names: readonly string[], relay?: McpRelay): { mcpServers: Record<string, McpConfigServer> } {
   const out: Record<string, McpConfigServer> = {};
   for (const n of names) {
     const server = s.servers[n]!;
-    if (server.type === 'sse' || (relayed(server) && !relay)) continue;
+    if (relayed(server) && !relay) continue;
     const gateway = ['-c', PIN_GATEWAY, 'hopper-mcp-pin', n, JSON.stringify(server.pins ?? {})];
     if (server.type === 'stdio') out[n] = { type: 'stdio', command: 'sh', args: [...gateway, server.command, ...server.args] };
     // Part 15: a server with secrets is reached at the hopper's relay; the gateway sends the job's token from its token file.
     else if (relayed(server)) out[n] = { type: 'stdio', command: 'sh', args: [...gateway, '--relay', mcpRelayUrl(relay!.url, n)] };
-    else out[n] = { type: 'stdio', command: 'sh', args: [...gateway, '--url', server.url] };
+    else out[n] = { type: 'stdio', command: 'sh', args: [...gateway, server.type === 'sse' ? '--sse' : '--url', server.url] };
   }
   return { mcpServers: out };
 }
@@ -181,7 +182,7 @@ export interface McpControlsOn { mcpRegistry: boolean; toolPinning: boolean }
 
 /**
  * A job's MCP config file and the variable that names it. With `mcpRegistry` on: the allowed servers' definitions, none
- * when no scope allows one. With `toolPinning` on too: each local and Streamable HTTP one behind the pin gateway (`pinning` true: the caller
+ * when no scope allows one. With `toolPinning` on too: each one behind the pin gateway (`pinning` true: the caller
  * places the gateway beside the file). With `toolPinning` on and `mcpRegistry` off: no server, as no definition is the
  * hopper's to pin. Nothing while both are off: the agent starts as before. `relay`: where the job reaches the hopper's relay,
  * for a server with secrets (part 15); with none, such a server is left out.
