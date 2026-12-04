@@ -38,6 +38,30 @@ export type WorkflowKind = WorkflowDefinition['kind'];
 /** What a workflow instance pins in its saga's data: the definition and version it began with. */
 export interface WorkflowPin { name: string; version: string; definition: WorkflowDefinition }
 
+/**
+ * A **saved workflow definition** (part 6): one workflow version of a named definition, kept in the user's store, so a
+ * person begins an instance by its name. Each change of the definition is a new version, kept beside the ones before;
+ * the newest is the one a begin by name gets. `versions`, in a list of names only: how many versions of it are kept.
+ */
+export interface SavedWorkflowDefinition { name: string; kind: WorkflowKind; version: string; definition: WorkflowDefinition; savedAt: string; by: string; versions?: number }
+
+/** The most names of saved definitions a user keeps, and the most versions of one name (the oldest goes). */
+export const SAVED_MOST_NAMES = 100, SAVED_MOST_VERSIONS = 20;
+
+/** The saved workflow definitions of one user (a port; src/store/workflow-definitions.ts). */
+export interface WorkflowDefinitionRepository {
+  /** Keeps `d` as a version of its name, newest now; a version already kept is only made newest again (`replayed`). */
+  save(d: WorkflowDefinition, by: string): { saved: SavedWorkflowDefinition; replayed: boolean };
+  /** The newest version of each name, by name, with how many versions each keeps. */
+  list(): SavedWorkflowDefinition[];
+  /** Every version of `name`, newest first; empty when none. */
+  versions(name: string): SavedWorkflowDefinition[];
+  /** Version `version` of `name`, or its newest when no version is named. */
+  get(name: string, version?: string): SavedWorkflowDefinition | undefined;
+  /** Removes every version of `name`; how many it removed. */
+  remove(name: string): number;
+}
+
 /** What a judge stage's result must hold: `accept`, `reject`, or `again` (another round), and an optional note. */
 export interface JudgeVerdict { round: number; verdict: 'accept' | 'reject' | 'again'; note?: string }
 

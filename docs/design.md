@@ -40507,7 +40507,7 @@ first, then part 5's; none for a job's own call, a person with no realm or no to
 names the person; a machine that trusts only the CA lets part 5's certificate in after it), `test/ui/realm-opkssh.test.ts`
 (the switch).
 
-## Workflows: pipeline and judge-and-verify (issue #3178, parts 1–5, 2026-12-03)
+## Workflows: pipeline and judge-and-verify (issue #3178, parts 1–6, 2026-12-03)
 
 **The problem.** Work of several jobs had one shape: a job loads the work skill, files required children with fan-out
 keys, and waits on their issues (issue #1909, "Skills that require others, and the built-in orchestrate skill"). Only the
@@ -40702,10 +40702,38 @@ Decisions of part 5:
 - **The list of ended instances is part of `GET /api/workflows`**, at most 50, not a new route: a person reads them where
   the running ones are.
 
+**Saved workflow definitions (part 6).** A person keeps a definition by its name, and begins an instance by that name,
+so the definition is not sent with each begin (`WorkflowDefinitionRepository`, `src/domain/workflows.ts`;
+`src/store/workflow-definitions.ts`, the user's table `workflow_definitions`, tenant migration 123).
+- **Each change is a new version, kept.** A save keeps the definition as a **saved workflow definition** under its name and
+  its **workflow version**, and makes it the newest of that name. A changed definition is a new row beside the ones
+  before; the same definition again (in any key order) is a replay (`replayed: true`): no new row, and that version
+  becomes the newest again. At most 20 versions of a name are kept (`SAVED_MOST_VERSIONS`, the oldest goes) and at most
+  100 names (`SAVED_MOST_NAMES`, 409).
+- **The routes.** `GET /api/workflows/definitions`: the newest version of each name, with how many versions it keeps.
+  `GET /api/workflows/definitions/:name`: every kept version, newest first (404 when none). `POST
+  /ui/api/workflows/definitions` (operator): `definition`, checked as a begin checks it (400). `POST
+  /ui/api/workflows/definitions/:name/remove` (operator): removes every version (404 when none).
+- **Begin by name.** `POST /ui/api/workflows` takes `workflow: { name, version }` in place of `definition`: the newest
+  version of the name, or the version named; 404 when none is saved; 400 for both or neither. The instance pins the
+  definition whole, as before, so a later save or a removal never moves an instance, and a person reads on the instance
+  which version it began with.
+- **Recorded.** `workflow.definition_saved` (`name`, `kind`, `version`, `replayed`; never the definition) and
+  `workflow.definition_removed` (`name`, `versions`).
+
+Decisions of part 6:
+- **A table of the user's, not a config record.** Definitions are the user's persisted state, as a conductor is: one row per
+  version, with an order of saves (`seq`), so the newest is the one saved last, also within one millisecond.
+- **Saving is not gated by the workflow setting**, and is not a box action: it starts nothing. Only the begin is gated and
+  is a box action, as before.
+- **The least role to save or remove is operator**, the role that begins an instance: a definition only says what a begin
+  starts.
+- **The begin's definition stays.** A begin may still send the definition whole, with nothing saved.
+
 **Not built (later parts of issue #3178).**
 - A stage runner of a required child issue with its stage key as the fan-out key (#1909's path, a request card a person
   approves).
-- Saved workflow definitions; the CLI and the UI to begin an instance and read it, and to send a session message.
+- The CLI and the UI to save a definition, to begin an instance and read it, and to send a session message.
 - A stage runner that sends a session message by itself; a fence of a stale workflow stage beyond the saga's own lease and
   stage key.
 
@@ -40730,7 +40758,12 @@ refused). Part 5: `test/domain/workflows.test.ts` (the stage keys an instance wa
 next look, the end of another user's stage or of no stage wakes nothing, an ended instance is not moved and is listed
 apart); `test/integration/workflow-jobs.test.ts` (the real daemon: with a stage looked at again only after ten minutes, a
 pipeline of two job stages still runs to done in seconds); `test/integration/workflow-routes.test.ts` (`GET
-/api/workflows` lists the ended instance with the version it pinned).
+/api/workflows` lists the ended instance with the version it pinned). Part 6:
+`test/integration/workflow-definitions.test.ts` (the real daemon and HTTP server: a definition saved, then a changed copy,
+listed once at its newest version and read with both versions, newest first; the same definition again a replay with no new
+version; a begin by name pins the newest version, a begin that names a version pins that one; a begin of a name not saved
+refused with 404, of both a definition and a name or of neither with 400; a removal removes every version, and an instance
+begun from it keeps its version).
 
 ## Wake-on-change monitors (issue #3175, part 1, 2026-12-03)
 

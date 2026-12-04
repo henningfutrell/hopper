@@ -48,6 +48,7 @@ import { WATCHER_ACT_TABLE } from './watcher-acts.ts';
 import { TOKEN_LEDGER_PRICED_PARTS_COLUMN } from './token-ledger.ts';
 import { SIGNAL_TABLE } from './signals.ts';
 import { CONDUCTOR_TABLE } from './conductors.ts';
+import { WORKFLOW_DEFINITION_TABLE } from './workflow-definitions.ts';
 
 export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 48: Job checkpoints (issue #921): each job's latest patch and agent session. A table only: the build before runs on it.
@@ -287,4 +288,7 @@ export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 122: The conductors (issue #3177): one row per standing conductor. A table only: the build before runs on it, and never
   // reads it.
   CONDUCTOR_TABLE,
+  // 123: The saved workflow definitions (issue #3178 part 6): one row per version of a named definition. A table only: the
+  // build before runs on it, and never reads it.
+  WORKFLOW_DEFINITION_TABLE,
 ];

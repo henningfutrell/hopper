@@ -10851,6 +10851,46 @@ Version 1 (`docs/schemas/workflow.aborted.v1.json`). A person aborted a workflow
 }
 ```
 
+## `workflow.definition_saved`
+
+Version 1 (`docs/schemas/workflow.definition_saved.v1.json`). A person saved a workflow definition (issue #3178 part 6, `POST /ui/api/workflows/definitions`): `name`, `kind` and `version`, the workflow version it is kept as, now the newest of its name. `replayed`: that version was kept already, and only became the newest again. `by` is who. Never the definition: GET /api/workflows/definitions/:name reads it.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `name` | string | yes |
+| `kind` | `pipeline` \| `judge-verify` | yes |
+| `version` | string | yes |
+| `replayed` | boolean | yes |
+
+```json
+{
+  "by": "Pat",
+  "name": "release",
+  "kind": "pipeline",
+  "version": "3f2a9c0d1e4b5a67",
+  "replayed": false
+}
+```
+
+## `workflow.definition_removed`
+
+Version 1 (`docs/schemas/workflow.definition_removed.v1.json`). A person removed a saved workflow definition (issue #3178 part 6, `POST /ui/api/workflows/definitions/:name/remove`): every version of `name`; `versions`, how many. An instance begun from it keeps the definition it pinned. `by` is who.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `name` | string | yes |
+| `versions` | integer | yes |
+
+```json
+{
+  "by": "Pat",
+  "name": "release",
+  "versions": 2
+}
+```
+
 ## `workflows.changed`
 
 Version 1 (`docs/schemas/workflows.changed.v1.json`). An admin changed the workflow setting (issue #3178, `POST /ui/api/workflows/settings`): `enabled`, whether a person may begin a workflow instance (off ends no instance that runs); `sessionSend`, whether a job or a person may send a session message (part 4); `sessionWake`, whether a send may wake a parked job or one on its own wait. `by` is who. It applies at the next begin or send, with no restart.

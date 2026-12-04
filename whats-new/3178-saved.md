@@ -1,0 +1,1 @@
+- You can save a workflow by its name and start it by that name. Each change of a saved workflow is kept as a new version.
