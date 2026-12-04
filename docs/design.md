@@ -41701,7 +41701,7 @@ the database and applied with no restart. It is too large for one change. Part 1
 | `toolPinning` | an MCP tool whose schema or description no longer matches its pinned hash is refused | 8 ("MCP tool pinning" below) |
 | `mcpRegistry` | a job uses only an MCP server on the allow list | 7 ("MCP registry verification" below) |
 | `a2aGateway` | a peer agent's call carries and is checked by its provenance tag; an untrusted peer cannot reach a privileged job or a shared memory write | later |
-| `promptFilters` | filters on untrusted intake and on changes to persistent instruction files (`CLAUDE.md`, rules, hooks) | 9, on untrusted intake ("Prompt filters" below); instruction files later |
+| `promptFilters` | filters on untrusted intake and on changes to persistent instruction files (`CLAUDE.md`, rules, hooks) | 9, on untrusted intake ("Prompt filters" below); 10, on a job's push to instruction files ("Prompt filters on instruction files" below); shared memory later |
 | `policyHook` | a Cedar or Dogwood policy decides permit or forbid at the gateways; the hopper never needs a policy engine to run | later |
 
 **Off when never set.** A control no scope names is off (`from: 'unset'`), and a control that is off changes nothing on
@@ -42052,8 +42052,8 @@ filtered.
 **Persisted state.** `filtered` and `filtersOnly` are new optional fields of a job's `fence`; a fence kept before has neither.
 No migration.
 
-**Not done, and left for the next parts.** The filters on changes to persistent instruction files (`CLAUDE.md`, `AGENTS.md`,
-`.claude/`, rules, hooks) a job pushes, and on what enters shared memory. The filters on the comments and proxy reads that
+**Not done, and left for the next parts.** The filters on changes to persistent instruction files a job pushes (done in part
+10, below), and on what enters shared memory. The filters on the comments and proxy reads that
 fencing reads. Pinning a remote MCP server, a record of a refused tool, the A2A gateway, the policy hook, and Settings →
 Security controls in the UI.
 
@@ -42062,3 +42062,42 @@ first line and markers stay; on for the repository, its org, all work or any mac
 for the filters alone; a fence the filters made lets the job start; made again when fencing or the filters are turned on),
 `test/integration/prompt-filters.test.ts` (off, the raw text; on alone, the filtered text with no model step and the filters
 recorded; on with fencing, the step reads the filtered text).
+
+### Prompt filters on instruction files (issue #3176, part 10, 2026-12-04)
+
+**Why.** An agent reads its persistent instruction files at the start of every session: `CLAUDE.md`, `AGENTS.md`, its rules,
+skills, commands, hooks and MCP config. A line a job pushes into one is a prompt for every later job of the repository, a
+person's or not. So with `promptFilters` on, the lines a job's push adds to these files pass the same filters as untrusted
+intake, and a line a filter takes out refuses the push. Off (the default), nothing is read and a push goes on as before.
+
+**Which files** (`src/domain/instruction-files.ts`, `isInstructionFile`): by name, wherever they are — `CLAUDE.md`,
+`CLAUDE.local.md`, `AGENTS.md` and `AGENTS.<name>.md`, `GEMINI.md`, `.cursorrules`, `.windsurfrules`, `.clinerules`,
+`.mcp.json`, `copilot-instructions.md` —; and every file under `.claude/`, `.agents/`, `.codex/`, `.gemini/`, `.clinerules/`,
+`.cursor/rules/`, `.windsurf/rules/` and `.github/instructions/`. Other files are not judged.
+
+**Where.** The git proxy (`src/github-proxy/git-broker.ts`) asks, for each branch a push moves, after the shrink guard and
+before push requirements (`instructionFilter`, `src/users/instruction-filter.ts`). The control is read at each push, for the
+pushed repository and the job's machine, so a change applies with no restart. The user's mirror reads the push as the shrink
+guard does (`src/git-mirror/instruction-lines.ts`): the push's pack in a quarantine, then `git diff -U0` from where the pushed
+commit leaves its base branch (its pull request's base, else the landing branch, else the default branch) — the branch's
+whole change, not only this push's — and the added lines of each instruction file it changes. Nothing a job pushes enters
+the mirror.
+
+**The refusal.** The job's git shows git's own refusal, which names each file and its filters and says to take the lines out
+and push again. `github_proxy.refused` carries `filtered`: each file's `path` and its `filters`, never the text. A push the
+mirror cannot read is refused too while the control covers it: an unread push is no checked push. The filters are the same as
+on intake ("Prompt filters" above), so a hidden comment (`<!-- … -->`) in an instruction file is refused too: the agent reads
+what a person who reviews the rendered file does not see.
+
+**What does not change.** A push to any other file, a push of a repository the control does not cover, and every other push
+check work as before.
+
+**Not done, and left for the next parts.** The filters on what enters shared memory; the filters on the comments and proxy
+reads that fencing reads.
+
+Verification: `test/domain/instruction-files.test.ts` (which files; ordinary lines pass; each file named with its filters),
+`test/git-mirror/instruction-lines.test.ts` (real git: only the instruction files' added lines, against where the branch
+leaves its base; none; git cannot say), `test/github-proxy/instruction-filter.test.ts` (off: nothing read; on: refused with
+the file and filter; ordinary lines go on; an unread push refused; on for another machine only; the git proxy refuses before
+GitHub and records `filtered`), `test/integration/instruction-filter.test.ts` (the daemon's git proxy: off, the push goes
+through; on, refused with the file and filter, nothing on GitHub; an ordinary line goes through).
