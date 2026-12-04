@@ -70,5 +70,7 @@ describe('a conductor\'s isolated memory (issue #3177 part 6)', () => {
       expect.objectContaining({ data: { repo: conductorMemoryKey(release.id), entries: [kept[0]!.id], left: 0 } }),
     ]);
     expect(briefOf(turnsOf(ops.id)[1]!.jobId)).not.toContain(NOTE);
+    // The memory lines are for the store, not for the trail.
+    expect(endedOf(release.id)[0]!.data.report).toBe('Saw the release.');
   });
 });

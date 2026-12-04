@@ -12,6 +12,7 @@
 // that none of its own jobs made, are changes for it (`signalChanges`). Part 5: at most every `monitorEveryMinutes`, before it
 // looks, the service reads each object the conductor watches (`wakeOnMonitors`) with the user's own GitHub connection, outside
 // the transaction, and keeps on the record each object's mark and each meaningful change (`monitorRead`) until a turn takes it.
+// Part 6: a turn's brief tells it the entries of its conductor's own memory store, and a finished turn learns into it (memory.ts).
 import { randomUUID } from 'node:crypto';
 import type { DirectJobs } from '../direct-jobs/index.ts';
 import { soleLease, type SweepLease } from '../domain/leases.ts';
@@ -22,6 +23,7 @@ import { MAX_PENDING_MONITOR_CHANGES, monitorKey, monitorRead, monitorsDue, pars
 import type { MonitorMark, MonitorReads } from '../domain/monitors.ts';
 import type { EventType } from '../domain/event-types.ts';
 import { resultText } from '../domain/room-watcher-run.ts';
+import { learnConductorMemory, offerConductorMemory } from './memory.ts';
 import type { UserStore } from '../domain/store.ts';
 import { TERMINAL_STATUSES, type Job } from '../domain/types.ts';
 
@@ -64,8 +66,11 @@ export function createConductorRuns(o: ConductorRunsOptions): ConductorRuns {
     const turn = c.lastTurn!;
     const finished = job?.status === 'finished';
     const asked = finished ? delegationsOf(resultText(job.result), c) : { asks: [], refused: [], report: '' };
-    const report = asked.report.slice(0, REPORT_CHARS);
+    // Its memory lines are for its store (part 6), not for its trail.
+    const report = asked.report.split('\n').filter((l) => !/^\s*HOPPER_MEMORY/.test(l)).join('\n').trim().slice(0, REPORT_CHARS);
     const workers = finished ? asked.asks.flatMap((a) => delegate(c, job, a) ?? []) : [];
+    // Part 6: what it learned goes to its own memory store only.
+    if (finished) learnConductorMemory(store, c, job, resultText(job.result), o.clock.now().toISOString(), randomUUID);
     const next: Conductor = { ...c, lastTurn: { ...turn, endedAt: o.clock.now().toISOString() }, ...(workers.length ? { workers: [...(c.workers ?? []), ...workers] } : {}) };
     store.conductors.keep(next);
     store.events.append({ type: 'conductor.turn_ended', jobId: turn.jobId, data: {
@@ -119,13 +124,15 @@ export function createConductorRuns(o: ConductorRunsOptions): ConductorRuns {
   /** Start a turn of `c`: its look-only job, accepted at once, and the start on the trail, in one transaction. */
   function begin(c: Conductor, turn: { trigger: ConductorTrigger; event?: string; changes: ChangeSeen[] }, reports: { at: string; report: string }[]): void {
     const now = o.clock.now().toISOString();
-    const question = conductorBrief({ conductor: c, ...turn, reports, at: now, ...(o.lead ? { lead: o.lead(c) } : {}) });
+    const memory = offerConductorMemory(store, c, o.clock.now());
+    const question = conductorBrief({ conductor: c, ...turn, reports, at: now, ...(o.lead ? { lead: o.lead(c) } : {}), ...(memory ? { memory: memory.text } : {}) });
     const asked = o.directJobs().ask({
       requestId: `conductor-${c.id}-${randomUUID()}`, question, labels: [CONDUCTOR_TURN_LABEL], priority: CONDUCTOR_TURN_PRIORITY,
       ...(c.harness ? { executor: c.harness } : {}), ...(c.model ? { routingPolicy: { prefer: { frontier: c.model, efficient: c.model } } } : {}),
     }, { person: byWho(c), via: 'api' });
     const job = 'conflict' in asked ? undefined : asked.job;
     if (!job) return;
+    memory?.record(job.id);
     if (job.accepted === false) {
       store.jobs.update(job.id, { accepted: true });
       store.events.append({ type: 'job.accepted', jobId: job.id, data: { by: 'conductor' } });

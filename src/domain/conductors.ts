@@ -5,7 +5,8 @@
 // decision, and a turn's brief. Part 3: a turn delegates worker jobs on HOPPER_DELEGATE lines of its answer (`delegationsOf`);
 // a worker's end, or its wait passed, wakes the conductor's next turn. Part 4: a Signal about an entity it watches is a change
 // for it (`wakeOnSignals`, conductor-signals.ts). Part 5: a meaningful change of a pull request, an issue, a branch's checks or
-// the deployments to an environment it watches is a change for it (`wakeOnMonitors`, conductor-monitors.ts). Pure.
+// the deployments to an environment it watches is a change for it (`wakeOnMonitors`, conductor-monitors.ts). Part 6: the brief
+// tells a turn the entries of its own memory store (`memory`, conductor-memory.ts). Pure.
 import { monitorWakeProblem, type MonitorSeen } from './conductor-monitors.ts';
 import { signalWakeProblem, type SignalSeen } from './conductor-signals.ts';
 import type { MonitorMark } from './monitors.ts';
@@ -55,6 +56,8 @@ export interface ConductorInput {
   wakeOnMonitors?: string[];
   /** Part 5: how often it reads them, in minutes (1 to 1440; absent: 5). */
   monitorEveryMinutes?: number;
+  /** Part 6: it keeps its own memory store, isolated (conductor-memory.ts); false: its turns learn and are told nothing (absent: on). */
+  memory?: boolean;
 }
 
 /** The routing label of a worker job a conductor delegated (part 3). */
@@ -109,7 +112,7 @@ export interface ConductorView { conductor: Conductor; trail: ConductorTrailEntr
 
 /** Off until a person turns it on. */
 export const DEFAULT_CONDUCTOR: Omit<ConductorInput, 'name' | 'role' | 'goal'> = {
-  enabled: false, heartbeatMinutes: 60, wakeOn: [], wakeOnEvent: true, wakeGapMinutes: 5, maxWorkers: 0, workerRepos: [], workerWaitHours: 24, wakeOnSignals: [], wakeOnMonitors: [], monitorEveryMinutes: 5,
+  enabled: false, heartbeatMinutes: 60, wakeOn: [], wakeOnEvent: true, wakeGapMinutes: 5, maxWorkers: 0, workerRepos: [], workerWaitHours: 24, wakeOnSignals: [], wakeOnMonitors: [], monitorEveryMinutes: 5, memory: true,
 };
 
 /** How many more workers `c` may delegate now: its bound less its workers at work. */
@@ -182,7 +185,7 @@ export function nextWake(o: { conductor: Conductor; events: readonly ChangeSeen[
  * The brief a turn's job gets: who it is, its goal, why it woke, the changes since its last turn, its last reports, and what
  * to answer. `lead`: a line before it all (a test's scripted op).
  */
-export function conductorBrief(o: { conductor: Conductor; trigger: ConductorTrigger; event?: string; changes: readonly ChangeSeen[]; reports: readonly { at: string; report: string }[]; at: string; lead?: string }): string {
+export function conductorBrief(o: { conductor: Conductor; trigger: ConductorTrigger; event?: string; changes: readonly ChangeSeen[]; reports: readonly { at: string; report: string }[]; at: string; lead?: string; memory?: string }): string {
   const c = o.conductor;
   const why = o.trigger === 'person' ? 'a person woke you' : o.trigger === 'event' ? `a change came (${o.event})` : o.trigger === 'workers' ? 'a worker of yours ended, or passed its wait' : o.trigger === 'signal' ? `a Signal came (${o.event})` : o.trigger === 'monitor' ? `something you watch changed (${o.event})` : 'your heartbeat saw changes';
   return [
@@ -195,6 +198,7 @@ export function conductorBrief(o: { conductor: Conductor; trigger: ConductorTrig
     '', `[your last reports] ${o.reports.length}:`,
     ...o.reports.map((r) => `- ${r.at}: ${r.report.replace(/\s+/g, ' ')}`),
     ...workersPart(c),
+    ...(o.memory ? ['', o.memory] : []),
     '',
     'This turn only looks: read what you need, change nothing. Then answer with a short report for your trail: what you saw',
     'against your goal, what you decided, and what a person should do now, if anything. When nothing needs doing, say so in one line.',

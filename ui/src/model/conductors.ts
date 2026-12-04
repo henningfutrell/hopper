@@ -28,16 +28,19 @@ export interface ConductorDraft {
   wakeOnSignals: string;
   /** Part 5: the objects it watches, `pr owner/name#N` and the like, as text, and how often it reads them, in minutes. */
   wakeOnMonitors: string; monitorEveryMinutes: string;
+  /** Part 6: it keeps its own memory store. */
+  memory: boolean;
 }
 
 /** A new conductor: off until a person turns it on, with the usual heartbeat (60) and wake gap (5). */
-export const NEW_CONDUCTOR: ConductorDraft = { name: '', role: '', goal: '', enabled: false, heartbeatMinutes: '60', wakeOn: '', wakeOnEvent: true, wakeGapMinutes: '5', harness: '', model: '', maxWorkers: '0', workerRepos: '', workerWaitHours: '24', wakeOnSignals: '', wakeOnMonitors: '', monitorEveryMinutes: '5' };
+export const NEW_CONDUCTOR: ConductorDraft = { name: '', role: '', goal: '', enabled: false, heartbeatMinutes: '60', wakeOn: '', wakeOnEvent: true, wakeGapMinutes: '5', harness: '', model: '', maxWorkers: '0', workerRepos: '', workerWaitHours: '24', wakeOnSignals: '', wakeOnMonitors: '', monitorEveryMinutes: '5', memory: true };
 
 export const conductorDraftOf = (c: ConductorInput): ConductorDraft => ({
   name: c.name, role: c.role, goal: c.goal, enabled: c.enabled, heartbeatMinutes: String(c.heartbeatMinutes), wakeOn: c.wakeOn.join(', '),
   wakeOnEvent: c.wakeOnEvent, wakeGapMinutes: String(c.wakeGapMinutes), harness: c.harness ?? '', model: c.model ?? '',
   maxWorkers: String(c.maxWorkers ?? 0), workerRepos: (c.workerRepos ?? []).join(', '), workerWaitHours: String(c.workerWaitHours ?? 24),
   wakeOnSignals: (c.wakeOnSignals ?? []).join(', '), wakeOnMonitors: (c.wakeOnMonitors ?? []).join(', '), monitorEveryMinutes: String(c.monitorEveryMinutes ?? 5),
+  memory: c.memory !== false,
 });
 
 const minutes = (text: string, b: { min: number; max: number }): number | undefined => {
@@ -85,7 +88,7 @@ export function conductorInputOf(d: ConductorDraft, known: readonly string[]): {
   if (monitorEveryMinutes === undefined) return { ok: false, error: `It reads what it watches every ${MONITOR_EVERY.min} to ${MONITOR_EVERY.max} minutes, a whole number.` };
   return { ok: true, input: {
     name, role, goal, enabled: d.enabled, heartbeatMinutes, wakeOn, wakeOnEvent: d.wakeOnEvent, wakeGapMinutes, ...(harness ? { harness } : {}), ...(model ? { model } : {}),
-    maxWorkers, workerRepos, workerWaitHours, wakeOnSignals, wakeOnMonitors, monitorEveryMinutes,
+    maxWorkers, workerRepos, workerWaitHours, wakeOnSignals, wakeOnMonitors, monitorEveryMinutes, memory: d.memory,
   } };
 }
 
