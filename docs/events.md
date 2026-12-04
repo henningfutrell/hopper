@@ -10683,6 +10683,31 @@ Version 1 (`docs/schemas/job_egress.changed.v1.json`). An admin set the user's j
 }
 ```
 
+## `security_controls.changed`
+
+Version 1 (`docs/schemas/security_controls.changed.v1.json`). An admin set the user's security controls (issue #3176, `POST /ui/api/security-controls`): `orgs`, `repos` and `machines`, how many of each scope set a control of their own; `on`, the controls on in any scope (`fencing`, `fencingRaw`, `toolPinning`, `mcpRegistry`, `a2aGateway`, `promptFilters`, `policyHook`). `by` is who. Never the scopes themselves: GET /api/security-controls reads them. It applies at the next use, with no restart.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `orgs` | integer | yes |
+| `repos` | integer | yes |
+| `machines` | integer | yes |
+| `on` | `fencing` \| `fencingRaw` \| `toolPinning` \| `mcpRegistry` \| `a2aGateway` \| `promptFilters` \| `policyHook`[] | yes |
+
+```json
+{
+  "by": "Pat",
+  "orgs": 1,
+  "repos": 2,
+  "machines": 0,
+  "on": [
+    "fencing",
+    "toolPinning"
+  ]
+}
+```
+
 ## `push_requirements.evaluated`
 
 Version 1 (`docs/schemas/push_requirements.evaluated.v1.json`). A running job evaluated the push requirements of a commit in its work tree (issue #2555), with `sh "$HOPPER_REQUIREMENTS" check`: `repo`, `branch`, its `base` and the commit, `head`. `requirements`: each requirement that applied (`passed` or `failed`, each check with its command `run`, its `exit`, its `thresholds` and the values it `measured`, and a failed one's `problem`) and each one it skipped, with the `reason`; `level`: where it came from (`default`, `repo`, `path`, `job`). `passed`: every requirement that applied passed. The git proxy takes a push of that commit only after a passing one, where requirements apply. Never a check's output.

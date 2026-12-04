@@ -466,6 +466,7 @@
         "job.egress_denied",
         "job_egress.ask_answered",
         "job_egress.changed",
+        "security_controls.changed",
         "push_requirements.evaluated",
         "delivery_settings.changed",
         "push_requirements.defaults_changed",

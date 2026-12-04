@@ -35,7 +35,7 @@ describe('the security controls (issue #3176 part 1)', () => {
     expect(v.controls).toEqual({ all: {}, orgs: {}, repos: {}, machines: {} });
     for (const c of Object.values(v.effective)) expect(c).toEqual({ on: false, from: 'unset' });
     const job = await a.pull({ op: 'echo' }, { title: 'Fix a typo', repo: 'octo/tools' });
-    expect(job.spec.payload).toMatchObject({ op: 'echo' });
+    expect(job.spec.payload.prompt).toBe(JSON.stringify({ op: 'echo' }));
   });
 
   it('are set for an org, a repository and a machine, and apply at the next read', async () => {

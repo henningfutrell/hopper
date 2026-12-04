@@ -40169,3 +40169,59 @@ an instance keeps its version and a second begin answers it; judge-and-verify fa
 round with new stage keys, and starts nothing after it accepted; reject and rounds exhausted; an abort cancels each stage
 that started, newest first; a step that waits counts no failed try). `test/integration/orchestrate-fan-out.test.ts` still
 passes unchanged.
+
+## Security controls (issue #3176, part 1, 2026-12-03)
+
+**The problem.** The hopper stamps trust at intake ("Trust stamps", issue #655), makes an untrusted origin a request card
+(issue #652) and raises a rogue prompt alert after the fact (issue #3023). It does not fence untrusted text before a
+privileged job reads it, and it does not pin or verify the tools a job reaches through MCP or another agent. The issue asks
+for both, as inline checks: tool-less fencing of untrusted text with a read-only triage mode, MCP tool pinning, MCP
+registry verification, an A2A provenance gateway, prompt and context filters, and an optional Cedar or Dogwood policy hook.
+Every one is configurable and can be turned off, off for a solo hopper, opted into per org, repository or machine, kept in
+the database and applied with no restart. It is too large for one change. Part 1 builds the setting every control reads.
+
+**The controls** (`src/domain/security-controls.ts`, pure, `SECURITY_CONTROLS`), each a boolean:
+
+| Control | What it gates when on | Part |
+|---------|-----------------------|------|
+| `fencing` | a tool-less step summarizes untrusted issue text, a pull request comment or a Signal before a privileged job reads it; the job gets the summary, tagged with its provenance | later |
+| `fencingRaw` | the job is also offered the raw text beside the summary; only while `fencing` is on | later |
+| `toolPinning` | an MCP tool whose schema or description no longer matches its pinned hash is refused | later |
+| `mcpRegistry` | a job uses only an MCP server on the allow list | later |
+| `a2aGateway` | a peer agent's call carries and is checked by its provenance tag; an untrusted peer cannot reach a privileged job or a shared memory write | later |
+| `promptFilters` | filters on untrusted intake and on changes to persistent instruction files (`CLAUDE.md`, rules, hooks) | later |
+| `policyHook` | a Cedar or Dogwood policy decides permit or forbid at the gateways; the hopper never needs a policy engine to run | later |
+
+**Off when never set.** A control no scope names is off (`from: 'unset'`), and a control that is off changes nothing on
+the path it would gate: that path runs as it did before the issue. Trust stamps, request cards and the rogue prompt alerts
+keep working whatever the controls say: the controls add checks, and take none away.
+
+**The scopes.** The user's setting, kept in the database (the settings key `securityControls`,
+`src/store/security-controls-settings.ts`), never in a file: `all` (all the user's work), `orgs` (the owner part of
+`owner/name`), `repos` (`owner/name`) and `machines` (a machine id). Each scope sets some controls on (`true`) or off
+(`false`), and leaves the others to a wider scope. For work of a repository on a machine, each control takes the most
+specific scope that names it: the machine, then the repository, then its org, then all (`effectiveSecurityControls`).
+Orgs and repositories are kept in lowercase; a scope that sets no control is dropped. The setting is read at each use, so
+a change applies with no restart (issue #356).
+
+The most specific scope wins in both ways, so a repository can turn off a control its org turned on. That is a choice of
+the user's own admin, the only role that changes the setting; a rule that one way always wins would need an exception
+for the first repository that needs it the other way.
+
+**The routes** (`src/http/ui/security-controls.ts`). `GET /api/security-controls?repo=&machine=` answers
+`{ controls, effective }`: the setting, and each control as it applies to that work, with the scope it came from.
+`POST /ui/api/security-controls`, least role admin, takes the whole setting, refuses (400) a control the hopper does not
+know or a scope name it cannot read, and records `security_controls.changed` with who, how many scopes of each kind and
+the controls on in any scope — never the scopes themselves. Its scope area is `security-controls`, in the Vault and
+credentials section beside the job egress allowlist.
+
+**Not done, and left for the next parts.** Each control's check itself, in this order: tool-less fencing of untrusted
+text and its read-only triage mode (a print-mode agent turn with no tools, no MCP, no shell and no shared memory write, on
+a machine, as the hopper calls no model itself); MCP tool pinning and registry verification; the A2A gateway; the prompt
+and context filters; the policy hook; and Settings → Security controls in the UI. A later analytical plane (anomaly
+scores, post-job review) lands its signals beside these checks, and can park, kill or alert through issue #3023's alerts.
+
+Verification: `test/domain/security-controls.test.ts` (all off when never set; the most specific scope wins; `fencingRaw`
+only with `fencing`; names in lowercase, an empty scope dropped, the counts), `test/integration/security-controls.test.ts`
+(a fresh hopper answers every control off and runs a job as before; set for an org, a repository and a machine, the next
+read applies them, recorded once; an unknown control or a bad repository refused, the setting unchanged).
