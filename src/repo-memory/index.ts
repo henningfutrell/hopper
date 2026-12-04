@@ -1,12 +1,13 @@
 // Repository memory (issue #2847, design.md "Repository memory"): one user's memory entries learned from a finished job's
 // memory lines, offered to each job of the same repository as it starts and recorded on the job (`job.memory_offered`),
-// and a person's acts on them — add, edit, approve, disable, enable, remove — and on the settings record `repo-memory`.
-// No I/O but the user's store.
+// and a person's acts on them — add, edit, approve, disable, enable, remove, and retract every entry of one job (issue
+// #3174) — and on the settings record `repo-memory`. Each entry keeps its trust tier and the sign-in identity of the person
+// who acted on it last. No I/O but the user's store.
 import { maskGitHubTokens } from '../secrets/mask.ts';
 import {
   MEMORY_REPO_MAX, REPO_MEMORY, memoryEntryProblem, memoryExpired, memoryFor, memoryLinesOf, memoryOffer, memoryRepoOf,
   memoryShortId, memorySettingsOf, memorySettingsProblem, memoryText, sameMemory,
-  type MemoryEntry, type MemoryKind, type MemorySettings, type RepoMemoryView,
+  type MemoryEntry, type MemoryIdentity, type MemoryKind, type MemorySettings, type MemoryTrust, type RepoMemoryView,
 } from '../domain/repo-memory.ts';
 import type { UserStore } from '../domain/store.ts';
 import type { Job } from '../domain/types.ts';
@@ -25,7 +26,7 @@ const summaryOf = (result: unknown): string | undefined => {
 /**
  * What finished job `job` learned: the memory lines of its final message (`result`, or its `summary`). A new entry waits
  * for a person's approval when the repository's setting asks it, else it is approved; one the repository has already
- * is learned again — more confident, its age renewed — unless a person disabled it. A wrong line flags an approved or
+ * is learned again — more confident, its age renewed — unless a person disabled or retracted it. A wrong line flags an approved or
  * proposed entry of the same repository. Nothing for a job of no repository, or of one with memory off.
  */
 export function learnFromJob(store: Store, job: Pick<Job, 'id' | 'source'>, result: unknown, at: string, newId: () => string): void {
@@ -51,7 +52,7 @@ export function learnFromJob(store: Store, job: Pick<Job, 'id' | 'source'>, resu
       const candidate = { repo, ...line.learned };
       const same = kept.find((k) => sameMemory(k, candidate));
       if (same) {
-        if (same.state === 'disabled' || same.state === 'flagged') continue;
+        if (same.state === 'disabled' || same.state === 'flagged' || same.state === 'retracted') continue;
         const confidence = same.confidence >= 0.9 ? same.confidence : Math.min(0.9, Math.round((same.confidence + 0.1) * 10) / 10);
         const again: MemoryEntry = { ...same, confidence, updatedAt: at };
         store.memoryEntries.put(again);
@@ -62,7 +63,7 @@ export function learnFromJob(store: Store, job: Pick<Job, 'id' | 'source'>, resu
       if (kept.length >= MEMORY_REPO_MAX) continue;
       const e: MemoryEntry = {
         id: newId(), ...candidate, state: setting.approval ? 'proposed' : 'approved', confidence: 0.5, sourceJobId: job.id,
-        createdAt: at, updatedAt: at, by: `job ${job.id}`,
+        trust: 'job', createdAt: at, updatedAt: at, by: `job ${job.id}`,
       };
       store.memoryEntries.put(e);
       kept.push(e);
@@ -94,10 +95,13 @@ export function offerMemory(store: Store, job: Pick<Job, 'id' | 'source'>, now: 
   return memoryText(job.source!.repo!, offer, setting.approval);
 }
 
-/** GET /api/repo-memory: the entries of `repo` (else of every repository), newest change first, and the settings. */
-export function memoryView(store: Pick<UserStore, 'memoryEntries' | 'config'>, repo: string | undefined, now: Date): RepoMemoryView {
+/**
+ * GET /api/repo-memory: the entries of `repo` (else of every repository), only those job `job` learned when it is named
+ * (issue #3174), newest change first, and the settings.
+ */
+export function memoryView(store: Pick<UserStore, 'memoryEntries' | 'config'>, repo: string | undefined, now: Date, job?: string): RepoMemoryView {
   const settings = readMemorySettings(store);
-  const entries = store.memoryEntries.list(repo?.toLowerCase())
+  const entries = store.memoryEntries.list(repo?.toLowerCase()).filter((e) => job === undefined || e.sourceJobId === job)
     .map((e) => ({ ...e, shortId: memoryShortId(e.id), expired: memoryExpired(e, settings, now) }));
   return { entries, settings, version: store.config.version(REPO_MEMORY) };
 }
@@ -106,24 +110,46 @@ export function memoryView(store: Pick<UserStore, 'memoryEntries' | 'config'>, r
 export type MemoryAct =
   | { action: 'add'; repo: string; kind: MemoryKind; area?: string; text: string }
   | { action: 'edit'; id: string; kind?: MemoryKind; area?: string | null; text?: string }
-  | { action: 'approve' | 'disable' | 'enable' | 'remove'; id: string };
+  | { action: 'approve' | 'disable' | 'enable' | 'remove'; id: string }
+  | { action: 'retract'; jobId: string; reason?: string };
 
-export type MemoryActResult = { entry: MemoryEntry } | { removed: true } | { status: 400 | 404 | 409; no: string };
+export type MemoryActResult = { entry: MemoryEntry } | { removed: true } | { retracted: MemoryEntry[] } | { status: 400 | 404 | 409; no: string };
 
 /** An entry found by its id or its short id. */
 const entryOf = (store: Store, id: string): MemoryEntry | undefined =>
   store.memoryEntries.get(id) ?? (/^[0-9a-f]{8}$/.test(id) ? store.memoryEntries.list().filter((e) => memoryShortId(e.id) === id) : []).at(0);
 
+/** A job's entry a person approved or edited is reviewed; a person's stays a person's. */
+const reviewed = (e: MemoryEntry): MemoryTrust => (e.trust === 'person' ? 'person' : 'reviewed');
+
 /**
- * Do `act` as `by`, recorded as `repo_memory.changed`. A person's entry is approved at once, with confidence 1. An edit,
- * an approval or an enable renews its age; an approval or an edit clears a flag. The next job of the repository gets it.
+ * Do `act` as `by`, signed in as `identity`, recorded as `repo_memory.changed`. A person's entry is approved at once, with
+ * confidence 1. An edit, an approval or an enable renews its age; an approval or an edit clears a flag and makes a job's
+ * entry reviewed. A retraction (issue #3174) takes every entry job `jobId` learned out of use, approved or not, recorded
+ * as one `repo_memory.retracted`; a retracted entry is not approved, enabled, disabled or edited again. The next job of
+ * the repository gets it.
  */
-export function actOnMemory(store: Store, act: MemoryAct, by: string, at: string, newId: () => string): MemoryActResult {
+export function actOnMemory(store: Store, act: MemoryAct, by: string, at: string, newId: () => string, identity?: MemoryIdentity): MemoryActResult {
   return store.tx((): MemoryActResult => {
     const changed = (e: MemoryEntry, change: string): MemoryActResult => {
       store.events.append({ type: 'repo_memory.changed', data: { entry: e.id, repo: e.repo, change, by } });
       return change === 'removed' ? { removed: true } : { entry: e };
     };
+    /** `e` as `by` changed it last: the identity it signed in as, or none. */
+    const actedOn = (e: MemoryEntry): MemoryEntry => {
+      const { actingIdentity: _a, ...rest } = e;
+      return { ...rest, by, ...(identity ? { actingIdentity: identity } : {}) };
+    };
+    if (act.action === 'retract') {
+      const reason = act.reason?.trim() || undefined;
+      const retracted = store.memoryEntries.list().filter((e) => e.sourceJobId === act.jobId && e.state !== 'retracted').map((e) => {
+        const next: MemoryEntry = { ...actedOn(e), state: 'retracted', retraction: { jobId: act.jobId, by, at, ...(reason ? { reason } : {}) } };
+        store.memoryEntries.put(next);
+        return next;
+      });
+      store.events.append({ type: 'repo_memory.retracted', jobId: act.jobId, data: { job: act.jobId, entries: retracted.map((e) => e.id), repos: [...new Set(retracted.map((e) => e.repo))].sort(), by, ...(reason ? { reason } : {}) } });
+      return { retracted };
+    }
     if (act.action === 'add') {
       const area = act.area?.replace(/\/+$/, '') || undefined;
       const problem = memoryEntryProblem({ repo: act.repo, kind: act.kind, ...(area ? { area } : {}), text: act.text });
@@ -133,7 +159,7 @@ export function actOnMemory(store: Store, act: MemoryAct, by: string, at: string
       const candidate = { repo, kind: act.kind, ...(area ? { area } : {}), text: act.text.trim() };
       if (kept.some((k) => sameMemory(k, candidate))) return { status: 409, no: `${repo} has this entry already` };
       if (kept.length >= MEMORY_REPO_MAX) return { status: 409, no: `${repo} keeps at most ${MEMORY_REPO_MAX} entries: remove one first` };
-      const e: MemoryEntry = { id: newId(), ...candidate, state: 'approved', confidence: 1, createdAt: at, updatedAt: at, by };
+      const e: MemoryEntry = actedOn({ id: newId(), ...candidate, state: 'approved', confidence: 1, trust: 'person', createdAt: at, updatedAt: at, by });
       store.memoryEntries.put(e);
       return changed(e, 'added');
     }
@@ -143,25 +169,26 @@ export function actOnMemory(store: Store, act: MemoryAct, by: string, at: string
       store.memoryEntries.remove(e.id);
       return changed(e, 'removed');
     }
+    if (e.state === 'retracted') return { status: 409, no: `memory entry ${memoryShortId(e.id)} is retracted: add it anew` };
     if (act.action === 'edit') {
       const area = act.area === null ? undefined : act.area === undefined ? e.area : act.area.replace(/\/+$/, '') || undefined;
       const next = { kind: act.kind ?? e.kind, ...(area ? { area } : {}), text: act.text?.trim() ?? e.text };
       const problem = memoryEntryProblem(next);
       if (problem) return { status: 400, no: problem };
       const { area: _area, flag: _flag, ...rest } = e;
-      const edited: MemoryEntry = { ...rest, ...next, state: e.state === 'flagged' ? 'approved' : e.state, updatedAt: at, by };
+      const edited: MemoryEntry = actedOn({ ...rest, ...next, state: e.state === 'flagged' ? 'approved' : e.state, trust: reviewed(e), updatedAt: at, by });
       store.memoryEntries.put(edited);
       return changed(edited, 'edited');
     }
     if (act.action === 'disable') {
       if (e.state === 'disabled') return { status: 409, no: `memory entry ${memoryShortId(e.id)} is disabled already` };
-      const next: MemoryEntry = { ...e, state: 'disabled', by };
+      const next: MemoryEntry = actedOn({ ...e, state: 'disabled' });
       store.memoryEntries.put(next);
       return changed(next, 'disabled');
     }
     if (act.action === 'enable' && e.state !== 'disabled') return { status: 409, no: `memory entry ${memoryShortId(e.id)} is not disabled` };
     const { flag: _flag, ...rest } = e;
-    const next: MemoryEntry = { ...rest, state: 'approved', updatedAt: at, by };
+    const next: MemoryEntry = actedOn({ ...rest, state: 'approved', updatedAt: at, ...(act.action === 'approve' ? { trust: reviewed(e) } : {}) });
     store.memoryEntries.put(next);
     return changed(next, act.action === 'enable' ? 'enabled' : 'approved');
   });

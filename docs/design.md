@@ -14959,6 +14959,43 @@ person approved is offered to the next job of the same repository and not of ano
 removal reach the next job; the settings), `test/cli-operator-memory.test.ts`; the UI: `test/ui/repo-memory.test.ts` (the model) and `test/ui/repo-memory-view.test.ts`
 (the view in the whole app: each act posts and the entries are read again; the filter; the settings; a reader).
 
+### Provenance and rollback (issue #3174 part 1, 2026-12-03)
+
+Owner requirement: shared memory that one job cannot poison. Issue #3174 asks for a pluggable, layered memory plane; part 1
+gives each entry its provenance and a rollback by job, which the later parts (quarantine, backends, layers, isolated
+stores) build on.
+
+- **Trust tier.** Each memory entry keeps `trust`: `person` (a person added it), `reviewed` (a job learned it and a
+  person approved or edited it), or `job` (a job's raw output that no person approved: with approval off, an approved
+  entry can still be `job`). A person's approval or edit of a job's entry makes it `reviewed`; a person's entry stays
+  `person`. An entry kept before the tier is read with the tier `memoryTrustOf` gives it — no job: `person`; approved and
+  changed last by a person: `reviewed`; else `job` — so no migration: the store reads it so (`src/store/repo-memories.ts`),
+  and the build before reads the new fields as none.
+- **Acting identity.** Each person's act on an entry (add, edit, approve, disable, enable, retract) keeps
+  `actingIdentity`: the realm and the realm's stable id of the person the UI session or API token signed in (an OIDC
+  realm's `sub`; issue #3149's realm is the org), beside `by`, the name it is recorded by. No sign-in (`none`) keeps none.
+  A job's learning keeps the identity a person gave last. The entry's repository, its job (`sourceJobId`), its confidence
+  and its times stay as they were.
+- **Retract by job.** `POST /ui/api/repo-memory` `{ action: 'retract', jobId, reason? }` (admin, as every act;
+  `hopper memory retract --job <id> [--reason <text>]`) takes every entry that job learned (`sourceJobId`) out of use,
+  approved or not: each becomes `retracted`, with `retraction` (the job, who, when, why). No job is offered a retracted
+  entry; a later job that learns the same text does not bring it back (as a disabled one); it is not approved, enabled,
+  disabled or edited again (409), only removed — a person adds it anew. One `repo_memory.retracted` records the act (the
+  job, the entries, their repositories, who, why), also when the job had none left, so the audit trail shows every
+  retraction. `GET /api/repo-memory?job=<id>` (`hopper memory list --job <id>`) traces what a job learned before it is
+  retracted. The UI shows each entry's trust tier and a retraction's reason, and **Retract job** on an entry a job learned,
+  after a confirm.
+- **Not in this part.** A job's re-learn of an entry another job or a person made only raised its confidence, so a
+  retraction leaves it; a flag the retracted job wrote stays for a person. The quarantine before promotion (a job-scoped
+  staging tier that review, grading or a person promotes), the memory backend port and a second backend, the memory
+  layers, the isolated stores (global, org, repo, job, conductor, private), an automatic retraction and the acting identity
+  of a job's own entry are later parts of issue #3174.
+
+**Verification.** `test/integration/repo-memory-provenance.test.ts` (the tiers and the acting identity through the API; a
+retraction takes a job's approved entries out of the next job's offer, a job learning one again does not bring it back,
+and it is recorded), `test/domain/repo-memory.test.ts` (an entry kept before the tier), `test/cli-operator-memory.test.ts`,
+`test/ui/repo-memory.test.ts`, `test/ui/repo-memory-view.test.ts` (Retract job).
+
 ## Decide and proceed (issue #1059, 2026-10-13)
 
 Owner requirement: a job for well-scoped work does not stop to write a proposal or ask a question when a recommended path
