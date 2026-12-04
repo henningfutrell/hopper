@@ -36,7 +36,7 @@ async function boot(): Promise<TestApp> {
 
 const stage = (name: string, op: Record<string, unknown>) => ({ name, runner: 'job', input: { title: name, brief: `${JSON.stringify(op)}\nDo the ${name} stage.`, executor: 'scripted' } });
 const pipeline = { kind: 'pipeline', name: 'ship', stages: [stage('build', { op: 'echo', message: 'built' }), stage('check', { op: 'echo', message: 'checked' })] };
-type List = { settings: { enabled: boolean }; instances: WorkflowInstanceView[] };
+type List = { settings: { enabled: boolean; sessionSend: boolean; sessionWake: boolean }; instances: WorkflowInstanceView[] };
 const read = async (a: TestApp, id: string): Promise<WorkflowInstanceView> => (await a.api<WorkflowInstanceView>('GET', `/api/workflows/${id}`)).body;
 const ended = (a: TestApp, id: string): Promise<WorkflowInstanceView> => waitFor(async () => {
   const v = await read(a, id);
@@ -47,7 +47,7 @@ describe('workflows through the API (issue #3178 part 3)', () => {
   it('are off on a fresh hopper: no instance, and a begin is refused', async () => {
     const a = await boot();
     const token = await a.login();
-    expect((await a.api<List>('GET', '/api/workflows')).body).toEqual({ settings: { enabled: false }, instances: [] });
+    expect((await a.api<List>('GET', '/api/workflows')).body).toEqual({ settings: { enabled: false, sessionSend: false, sessionWake: false }, instances: [] });
     const begin = await a.ui<{ error: string }>('/ui/api/workflows', { definition: pipeline, key: 'ship-1' }, { token });
     expect(begin.status).toBe(409);
     expect(a.app.workflows.open(ADMIN_ID)).toEqual([]);
@@ -56,7 +56,7 @@ describe('workflows through the API (issue #3178 part 3)', () => {
   it('begins a pipeline once an admin turned workflows on; it pins its version and runs to done', async () => {
     const a = await boot();
     const token = await a.login();
-    expect((await a.ui('/ui/api/workflows/settings', { enabled: true }, { token })).body).toEqual({ enabled: true });
+    expect((await a.ui('/ui/api/workflows/settings', { enabled: true }, { token })).body).toEqual({ enabled: true, sessionSend: false, sessionWake: false });
 
     const version = workflowVersion(checkWorkflowDefinition(pipeline));
     const begun = await a.ui<WorkflowInstanceView>('/ui/api/workflows', { definition: pipeline, key: 'ship-1', input: { ref: 'main' } }, { token });
