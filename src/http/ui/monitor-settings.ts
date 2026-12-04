@@ -6,6 +6,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { MONITOR_BOUND_ACTIONS, MONITOR_KINDS, effectiveMonitors, monitorSettingsCounts, normalMonitorSettings } from '../../domain/monitor-settings.ts';
 import type { MonitorSource } from '../../domain/monitors.ts';
+import { CHANGE_KINDS, MONITOR_CHANGES } from '../../domain/monitor-changes.ts';
 import type { Operation } from '../openapi-operation.ts';
 import { HttpError, parseWith } from '../errors.ts';
 import { signedInOf, type TenantParts } from '../tenants.ts';
@@ -17,8 +18,10 @@ const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const ORG = /^[A-Za-z0-9_.-]+$/;
 const SOURCE = /^[A-Za-z0-9_.:@-]{1,128}$/;
 const kinds = z.strictObject(Object.fromEntries(MONITOR_KINDS.map((k) => [k, z.boolean().optional()])) as Record<MonitorSource, z.ZodOptional<z.ZodBoolean>>);
+const changes = z.strictObject(Object.fromEntries(CHANGE_KINDS.map((k) => [k, z.array(z.enum(MONITOR_CHANGES[k])).max(MONITOR_CHANGES[k].length * 2).optional()])));
 const monitorSet = z.strictObject({
   kinds: kinds.optional(),
+  changes: changes.optional(),
   everyMinutes: z.number().int().min(1).max(1440).optional(),
   deadlineHours: z.number().int().min(1).max(168).optional(),
   atBound: z.enum(MONITOR_BOUND_ACTIONS).optional(),
@@ -32,7 +35,9 @@ export const monitorSettingsBody = z.strictObject({
 });
 const atQuery = z.strictObject({ repo: z.string().regex(REPO, 'a repository is owner/name').optional(), source: z.string().regex(SOURCE, 'a job source is its name').optional() });
 
-const VIEW = '`settings`: the setting — `all` (all the user\'s work), `orgs` (the owner part of `owner/name` → its set), `repos` (`owner/name` → its set) and `sources` (a job source\'s name → its set); each set names only what it changes, the rest left to a wider scope: `kinds` (`pull_request`, `issue`, `branch`, `deployment`, `signal`: `true` on, `false` off — off, a job\'s `on:` line for it is the wait it was before the monitor), `everyMinutes` (the longest time between two checks, 1–1440), `deadlineHours` (the deadline after the wait began, 1–168) and `atBound` (at the deadline: `overdue`, a person is told once and the job stays parked; `end`, the wait ends and the job is woken; `park`, the job stays parked with no notice). `effective`: each value as it applies to the query\'s `repo` and `source`, with `from` (`repo`, `org`, `source`, `all`, or `default`). When never set: every kind on, `maxEveryMs` the kind\'s own (30 minutes, 5 for a Signal), a deadline of 24 hours, `overdue`.';
+const keys = (k: keyof typeof MONITOR_CHANGES): string => MONITOR_CHANGES[k].map((c) => `\`${c}\``).join(', ');
+const CHANGES = `Part 8, a set's \`changes\`: each kind's changes that wake a job — \`pull_request\`: ${keys('pull_request')}; \`issue\`: ${keys('issue')}; \`branch\`: ${keys('branch')}; \`deployment\`: ${keys('deployment')}. Kept in that order, once each. An empty list: only its end (merged, closed or gone), which always wakes. A change not named moves the monitor's mark and wakes no job. \`effective.changes\`: each kind's \`wakeOn\`, with \`from\`.`;
+const VIEW = '`settings`: the setting — `all` (all the user\'s work), `orgs` (the owner part of `owner/name` → its set), `repos` (`owner/name` → its set) and `sources` (a job source\'s name → its set); each set names only what it changes, the rest left to a wider scope: `kinds` (`pull_request`, `issue`, `branch`, `deployment`, `signal`: `true` on, `false` off — off, a job\'s `on:` line for it is the wait it was before the monitor), `everyMinutes` (the longest time between two checks, 1–1440), `deadlineHours` (the deadline after the wait began, 1–168) and `atBound` (at the deadline: `overdue`, a person is told once and the job stays parked; `end`, the wait ends and the job is woken; `park`, the job stays parked with no notice). `effective`: each value as it applies to the query\'s `repo` and `source`, with `from` (`repo`, `org`, `source`, `all`, or `default`). When never set: every kind on, `maxEveryMs` the kind\'s own (30 minutes, 5 for a Signal), a deadline of 24 hours, `overdue`, every change of each kind. ' + CHANGES;
 
 export const MONITOR_SETTINGS_OPERATIONS: Operation[] = [
   { method: 'get', path: '/api/monitor-settings', tag: 'Jobs', summary: 'The wake-on-change monitors\' settings', description: `Issue #3175 part 7: the monitors' settings and, for a wait of the query's \`repo\` (\`owner/name\`) in a job of its \`source\` (a job source's name), both optional, the ones that apply. For each value the most specific scope that sets it wins: the repository, then its org, then the job source, then all. ${VIEW}`, returns: '`{ settings, effective }`', errors: [400] },

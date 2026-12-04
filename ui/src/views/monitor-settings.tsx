@@ -1,6 +1,7 @@
 // Settings → Monitors (issue #3175 part 7), an admin's: the wake-on-change monitors' settings — each kind on or off, the longest
 // time between checks, the deadline and what the hopper does at it — for all the user's work, and a line for each job source,
-// org or repository of its own. Saved to the daemon and read at the next check, with no restart.
+// org or repository of its own. Saved to the daemon and read at the next check, with no restart. Part 8: each kind's changes
+// that wake a job.
 import { Eye, Info } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -10,10 +11,11 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { get, post, RoleRefused, SessionRejected } from '@/lib/api';
-import { formatScopes, isMonitorSettingsView, MONITOR_BOUND_TEXT, MONITOR_KIND_LABEL, MONITORS_NOTE, monitorsSummary, parseScopes, type MonitorSettingsView } from '@/model/monitor-settings';
+import { formatScopes, isMonitorSettingsView, MONITOR_BOUND_TEXT, MONITOR_CHANGE_TEXT, MONITOR_KIND_LABEL, MONITORS_NOTE, monitorsSummary, parseScopes, type MonitorSettingsView } from '@/model/monitor-settings';
 import { useHopper } from '@/store';
 import type { MonitorBoundAction, MonitorSet, MonitorSettings } from '../../../src/domain/monitor-settings.ts';
 import type { MonitorSource } from '../../../src/domain/monitors.ts';
+import { CHANGE_KINDS, MONITOR_CHANGES, type ChangeKind } from '../../../src/domain/monitor-changes.ts';
 
 const numberOr = (text: string): number | undefined => (text.trim() === '' ? undefined : Number(text));
 
@@ -43,6 +45,14 @@ export function MonitorSettingsPanel() {
     void save({ ...view.settings, all: next });
   };
   const setKind = (k: MonitorSource, on: boolean) => setAll({ kinds: { ...all.kinds, [k]: on } });
+  /** A change of kind `k` ticked or not: every change ticked again is the default, so the kind's entry goes. */
+  const setChange = (k: ChangeKind, key: string, wakes: boolean) => {
+    const now = view.effective.changes[k].wakeOn;
+    const next = (MONITOR_CHANGES[k] as readonly string[]).filter((c) => (c === key ? wakes : now.includes(c)));
+    const changes = { ...all.changes, [k]: next };
+    if (next.length === MONITOR_CHANGES[k].length) delete changes[k];
+    setAll({ changes: Object.keys(changes).length > 0 ? changes : undefined });
+  };
   const parsed = parseScopes(lines);
   return (
     <Panel title="Monitors" icon={Eye} className="max-w-3xl">
@@ -56,6 +66,22 @@ export function MonitorSettingsPanel() {
               <Switch checked={view.effective.kinds[k].on} disabled={busy} aria-label={MONITOR_KIND_LABEL[k]} onCheckedChange={(on) => setKind(k, on)} />
               {MONITOR_KIND_LABEL[k]}
             </label>
+          ))}
+        </fieldset>
+        <fieldset data-slot="monitor-changes" className="space-y-1">
+          <legend className="font-medium">The changes that wake a job</legend>
+          <span className="block text-xs text-muted-foreground">A change not ticked moves the monitor's mark and wakes no job. The end of what it watches (merged, closed, gone) always wakes it. A Signal has one change only, a new Signal.</span>
+          {CHANGE_KINDS.map((k) => (
+            <div key={k} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+              <span className="w-32 shrink-0">{MONITOR_KIND_LABEL[k].split(' (')[0]}</span>
+              {MONITOR_CHANGES[k].map((c) => (
+                <label key={c} className="flex items-center gap-1">
+                  <input type="checkbox" checked={view.effective.changes[k].wakeOn.includes(c)} disabled={busy} aria-label={`${MONITOR_KIND_LABEL[k].split(' (')[0]}: ${MONITOR_CHANGE_TEXT[k][c]}`}
+                    onChange={(e) => setChange(k, c, e.target.checked)} />
+                  {MONITOR_CHANGE_TEXT[k][c]}
+                </label>
+              ))}
+            </div>
           ))}
         </fieldset>
         <div className="flex flex-wrap gap-3 text-xs">
@@ -77,7 +103,7 @@ export function MonitorSettingsPanel() {
         </div>
         <label className="block space-y-1">
           <span className="font-medium">Job sources, orgs and repositories of their own</span>
-          <span className="block text-xs text-muted-foreground">A line each, for example <code>repo octo/tools off:deployment every:10 deadline:6 bound:end</code>. The repository wins over its org, the org over the job source, and the job source over all your work.</span>
+          <span className="block text-xs text-muted-foreground">A line each, for example <code>repo octo/tools off:deployment every:10 deadline:6 bound:end wake:pull_request=review,checks_failed</code>. The repository wins over its org, the org over the job source, and the job source over all your work.</span>
           <Textarea aria-label="Scopes of their own" rows={5} value={lines} disabled={busy} onChange={(e) => setLines(e.target.value)} className="font-mono text-xs" />
         </label>
         {'error' in parsed && <p role="alert" className="text-xs text-destructive">{parsed.error}</p>}

@@ -41,7 +41,7 @@ describe('the monitor settings (issue #3175 part 7)', () => {
   it('keeps orgs and repositories in lowercase, drops a scope that sets nothing, and counts the kinds off', () => {
     const s = normalMonitorSettings({ all: {}, orgs: { Octo: { kinds: { signal: false } } }, repos: { 'Octo/Tools': {} }, sources: { github: { everyMinutes: 5 } } });
     expect(s).toEqual({ all: {}, orgs: { octo: { kinds: { signal: false } } }, repos: {}, sources: { github: { everyMinutes: 5 } } });
-    expect(monitorSettingsCounts(s)).toEqual({ orgs: 1, repos: 0, sources: 1, off: ['signal'] });
+    expect(monitorSettingsCounts(s)).toEqual({ orgs: 1, repos: 0, sources: 1, off: ['signal'], narrowed: [] });
   });
 
   it('a kind that is off makes the wait the one it was before the monitor', () => {

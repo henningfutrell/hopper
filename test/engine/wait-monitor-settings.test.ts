@@ -86,6 +86,25 @@ describe('the monitor settings in the wait checks (issue #3175 part 7)', () => {
     expect(a.reads.pr).toBeGreaterThanOrEqual(85);
   });
 
+  it('wakes the job only for the changes the setting names (part 8), and applies a new setting at the next pass', async () => {
+    let pr = quiet;
+    const a = hopper(() => pr);
+    set(a.store, { repos: { 'octo/tools': { changes: { pull_request: ['review'] } } } });
+    const job = waitingJob(a.store);
+    await a.checks.run();
+    pr = { ...quiet, checks: 'passing' };
+    now += 30 * 60_000;
+    await a.checks.run();
+    expect(a.store.jobs.get(job.id)!.status).toBe('waiting_on');
+    expect(a.store.jobs.get(job.id)!.wait!.check!.result).toContain('not set to wake on: checks_passed');
+    set(a.store, { repos: { 'octo/tools': { changes: { pull_request: ['review', 'checks_failed'] } } } });
+    pr = { ...quiet, checks: 'failing' };
+    now += 30 * 60_000;
+    await a.checks.run();
+    expect(a.store.jobs.get(job.id)!.status).toBe('queued');
+    expect((events(a.store, 'job.wait_ended', job.id)[0]!.data as { note: string }).note).toContain(`${URL} changed: its checks failed`);
+  });
+
   it('when never set, the deadline passes overdue once, as before', async () => {
     const a = hopper(() => quiet);
     const job = waitingJob(a.store);

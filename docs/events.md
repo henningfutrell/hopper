@@ -10819,7 +10819,7 @@ Version 1 (`docs/schemas/security_controls.changed.v1.json`). An admin set the u
 
 ## `monitor_settings.changed`
 
-Version 1 (`docs/schemas/monitor_settings.changed.v1.json`). An admin set the wake-on-change monitors' settings (issue #3175 part 7, `POST /ui/api/monitor-settings`): `orgs`, `repos` and `sources`, how many of each scope set something of their own; `off`, the monitor kinds off in any scope (`pull_request`, `issue`, `branch`, `deployment`, `signal`). `by` is who. Never the scopes themselves: GET /api/monitor-settings answers them.
+Version 1 (`docs/schemas/monitor_settings.changed.v1.json`). An admin set the wake-on-change monitors' settings (issue #3175 part 7, `POST /ui/api/monitor-settings`): `orgs`, `repos` and `sources`, how many of each scope set something of their own; `off`, the monitor kinds off in any scope (`pull_request`, `issue`, `branch`, `deployment`, `signal`); `narrowed` (part 8), the kinds that wake a job on some of their changes only in any scope (`pull_request`, `issue`, `branch`, `deployment`). `by` is who. Never the scopes themselves: GET /api/monitor-settings answers them.
 
 | field | type | required |
 |---|---|---|
@@ -10828,6 +10828,7 @@ Version 1 (`docs/schemas/monitor_settings.changed.v1.json`). An admin set the wa
 | `repos` | integer | yes |
 | `sources` | integer | yes |
 | `off` | `pull_request` \| `issue` \| `branch` \| `deployment` \| `signal`[] | yes |
+| `narrowed` | `pull_request` \| `issue` \| `branch` \| `deployment`[] | no |
 
 ```json
 {
@@ -10837,6 +10838,9 @@ Version 1 (`docs/schemas/monitor_settings.changed.v1.json`). An admin set the wa
   "sources": 0,
   "off": [
     "deployment"
+  ],
+  "narrowed": [
+    "pull_request"
   ]
 }
 ```

@@ -13,6 +13,20 @@ describe('the Monitors panel', () => {
     expect(parseScopes('\n# a note\n')).toEqual({ orgs: {}, repos: {}, sources: {} });
   });
 
+  it('writes the changes that wake a kind as wake:<kind>=<changes>, and reads them back (part 8)', () => {
+    const s = { all: {}, orgs: {}, repos: { 'octo/tools': { changes: { pull_request: ['review', 'checks_failed'], issue: [] } } }, sources: {} };
+    const text = formatScopes(s);
+    expect(text).toBe('repo octo/tools wake:pull_request=review,checks_failed wake:issue=');
+    expect(parseScopes(text)).toEqual({ orgs: {}, repos: s.repos, sources: {} });
+    expect(parseScopes('repo octo/tools wake:pull_request=tweet')).toMatchObject({ error: expect.stringContaining('"tweet" is no change of pull_request') });
+    expect(parseScopes('repo octo/tools wake:signal=received')).toMatchObject({ error: expect.stringContaining('"wake:signal=received" is not') });
+  });
+
+  it('says which kinds wake on some of their changes only (part 8)', () => {
+    expect(monitorsSummary(effectiveMonitors({ ...NO_MONITOR_SETTINGS, all: { changes: { issue: ['comment'] } } }, {})))
+      .toBe('Every kind on; checked each kind\'s own interval (at most 30 minutes, 5 for a Signal); deadline 24 hours, then overdue. Wakes on some changes only: issue (comment).');
+  });
+
   it('names the first line it cannot read, and why', () => {
     expect(parseScopes('team octo off:branch')).toEqual({ error: 'Line 1: start with org, repo or source, then its name' });
     expect(parseScopes('org octo\nrepo tools every:5')).toEqual({ error: 'Line 2: a repository is owner/name' });

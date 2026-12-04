@@ -58,6 +58,20 @@ describe('the monitor settings (issue #3175 part 7)', () => {
     expect(changes.map((e) => e.data)).toEqual([expect.objectContaining({ orgs: 1, repos: 1, sources: 1, off: ['deployment'] })]);
   });
 
+  it('set the changes that wake each kind for a scope, and refuse a change it does not know (part 8)', async () => {
+    const a = await boot();
+    const token = await a.login();
+    const set = await a.ui<View>('/ui/api/monitor-settings', { all: { changes: { pull_request: ['ready', 'review'] } }, repos: { 'octo/tools': { changes: { issue: [] } } } }, { token });
+    expect(set.status).toBe(200);
+    expect(set.body.settings.all).toEqual({ changes: { pull_request: ['review', 'ready'] } });
+    const there = (await read(a, '?repo=octo/tools')).effective;
+    expect(there.changes.pull_request).toEqual({ wakeOn: ['review', 'ready'], from: 'all' });
+    expect(there.changes.issue).toEqual({ wakeOn: [], from: 'repo' });
+    expect((await a.events('types=monitor_settings.changed')).map((e) => e.data)).toEqual([expect.objectContaining({ narrowed: ['pull_request', 'issue'] })]);
+    expect((await a.ui('/ui/api/monitor-settings', { all: { changes: { pull_request: ['tweet'] } } }, { token })).status).toBe(400);
+    expect((await a.ui('/ui/api/monitor-settings', { all: { changes: { signal: ['received'] } } }, { token })).status).toBe(400);
+  });
+
   it('refuses a kind it does not know, a value out of range, and a repository that is not owner/name', async () => {
     const a = await boot();
     const token = await a.login();

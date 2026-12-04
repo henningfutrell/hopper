@@ -41175,14 +41175,71 @@ and agents: the setting for all the work as a form, and a text line for each sco
 - **The change predicate is not a setting yet.** Each kind's predicate names its changes in words; a setting of them needs each
   change named as a key first. It is a later part.
 
-**Not built (later parts of issue #3175).** A monitor that makes a Signal (issue #3164); GitLab monitors; a standing monitor that
-wakes a conductor, not a job; the change predicate as a setting; and the vault credentials of a source the monitor reads.
+**Not built (later parts of issue #3175).** A monitor that makes a Signal (issue #3164); GitLab monitors; and the vault
+credentials of a source the monitor reads. A standing monitor that wakes a conductor is issue #3177 part 5 ("Conductors:
+monitor wakes"). The change predicate is a setting since part 8 (below).
 
 **Persisted state.** `wait.check.monitor` is an optional field in the job's JSON, and `about: 'change'` a new value in
 `wait.on` (part 2: `about: 'change'` on an `item`; part 3: the new kind `branch`; part 4: the new kind `deployment`; part 5: the new kind `signal`): the build before keeps them. It cannot test a `pr_changed`, an `issue_changed`, a `branch_changed`, a `deployment_changed` or a `signal_received` check: it logs that the check failed at each pass,
 and the wait ends when the pull request or the issue ends, a person ends it, or a newer build checks it. Part 7: the settings
 key `monitorSettings` is new; absent, the defaults apply, and the build before does not read it. A check's `deadline` is
 rewritten to the one the setting gives, a value the build before reads as ever. No migration.
+
+**Part 8: the change predicate as a setting (2026-12-03).** Each monitor kind names its meaningful changes as keys
+(`MONITOR_CHANGES`, `src/domain/monitor-changes.ts`, pure), in this order:
+
+| Kind | Changes |
+|---|---|
+| `pull_request` | `review` (a new review), `checks_passed`, `checks_failed`, `commits` (new commits), `conflicts` (merge conflicts came), `draft` (made a draft), `ready` (marked ready for review) |
+| `issue` | `comment` (new comments), `labels`, `assigned` (a new assignee), `edited` (its title or body) |
+| `branch` | `checks_passed`, `checks_failed` (the checks of its tip, or of a new tip, ended) |
+| `deployment` | `started` (a new deployment), `in_progress`, `succeeded`, `failed` (a failure or an error), `inactive`, `other` (a status GitHub adds later) |
+
+Each `*Changes` function returns its changes with their keys (`MonitorChange`: `keys` and what the job is told). A new
+deployment that already moved on has two keys (`started` and its status's), so a setting that names either wakes the job.
+A Signal has one change only, a new Signal, so it has no keys: turn the kind off to stop it.
+
+**The setting.** A scope's `changes` names, for each kind, the keys that wake a job (`changes: { pull_request: ['review',
+'checks_failed'] }`). For each kind the most specific scope that names it wins, as for the other values; **when never set,
+every change wakes**, as parts 1 to 7 built it. The keys are kept in the kind's order, once each; an unknown key is refused
+(400) at the route and dropped by `normalMonitorSettings`. `effectiveMonitors` answers each kind's `wakeOn` with its `from`.
+
+**The check.** The sweeper gives each monitor's check the kind's `wakeOn` as the setting gives it at that pass
+(`testCondition`, `src/engine/wait-checks.ts`), so a change of the setting applies at the next check with no restart. A
+check's outcome (`changeOutcome`) wakes the job only for a change one of whose keys is named, and tells it only those. A
+change not named **moves the mark** and wakes no job: the check's result says which changes it did not wake on
+(`not set to wake on: checks_passed`), so the same state never wakes the job later, also after the setting changes. **The end
+of what the monitor watches** (a pull request merged or closed, an issue closed, a branch or a repository gone) has no key and
+always wakes the job: nothing is left to wait for, and with no change named the wait would last until its deadline. An empty
+list names no change: only that end wakes the job.
+
+**The record.** `monitor_settings.changed` gets `narrowed` (optional): the kinds that wake on some of their changes only, in
+any scope. Never the keys of a scope.
+
+**The UI.** Settings → Monitors: "The changes that wake a job", a checkbox for each change of each kind, for all the work;
+ticked again to all, the kind's entry goes. A scope line takes `wake:<kind>=<changes>`, for example
+`repo octo/tools wake:pull_request=review,checks_failed`; `wake:issue=` names no change. The summary line names the kinds that
+wake on some changes only.
+
+**Decisions (part 8):**
+- **The end of the object always wakes.** It is not a key. A wait on a closed pull request has nothing left to wait for;
+  letting a setting hold it until the deadline costs a person's time and saves nothing.
+- **A change not named moves the mark.** The other way (keep the old mark) would wake the job later for a state that came
+  long before, as soon as a named change came beside it, and tell it of changes it was set not to hear.
+- **The conductors' monitor wakes (issue #3177 part 5) keep every change.** A conductor names the objects it watches in its
+  own setting; the monitor settings are for a waiting job's wait. One more field on the conductor is a later change if wanted.
+- **No key for a Signal.** It has one change. The kind's on/off is its predicate.
+
+**Persisted state (part 8).** A scope's `changes` is a new optional field in the settings key `monitorSettings`; absent,
+every change wakes. The build before ignores it. A mark's `observed` is unchanged. No migration.
+
+Verification: `test/domain/monitor-changes.test.ts` (each kind's keys; a change not named moves the mark and wakes no job,
+then a named one wakes it once; only the named changes told; the first check's review or comment; the end always wakes; no
+setting, every change; the setting's layers, its normal form and `narrowed`), `test/engine/wait-monitor-settings.test.ts`
+(against the real database: a change not named keeps the job parked, a new setting applies at the next pass and a named
+change wakes it), `test/integration/monitor-settings.test.ts` (through the daemon: set, read back with `from`, `narrowed`
+recorded, an unknown change or a Signal key refused), `test/ui/monitor-settings.test.ts` (the `wake:` words, their refusal,
+the summary).
 
 ## Security controls (issue #3176, part 1, 2026-12-03)
 

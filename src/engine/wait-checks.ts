@@ -20,6 +20,7 @@ import { deploymentMonitorOutcome, type MonitoredDeployment } from '../domain/de
 import { signalMonitorOutcome } from '../domain/signal-monitors.ts';
 import { TERMINAL_STATUSES, type Job } from '../domain/types.ts';
 import { afterCheck, checkEndedNote, checksOutcome, commandOutcome, conditionKey, conditionOf, newCheck, recheckOutcome, refLabel, reviewOutcome, type CheckOutcome, type WaitCheck, type WaitCondition, type WaitedChecks, type WaitedReviews } from '../domain/wait-checks.ts';
+import type { ChangeKind } from '../domain/monitor-changes.ts';
 import { afterMonitorCheck, boundEnds, boundedCheck, effectiveMonitors, monitorKindOf, monitorsAt, type EffectiveMonitors, type MonitorSettings } from '../domain/monitor-settings.ts';
 import { waitOnLabel } from '../domain/wait-on.ts';
 import { endedBeforeWait, endedNote, NOT_FOUND, watchKey, type WatchedEnd, type WatchedRef } from '../domain/watched-items.ts';
@@ -115,6 +116,8 @@ export function createWaitChecks(c: WaitCheckDeps, o: { owner?: string } = {}): 
 
   async function testCondition(job: Job, check: WaitCheck): Promise<CheckOutcome> {
     const cond = check.condition;
+    /** The changes of the kind that wake the job, as the settings give them now (part 8). */
+    const wakeOn = (kind: ChangeKind): string[] => monitors(cond, job).changes[kind].wakeOn;
     switch (cond.kind) {
       case 'items_ended': {
         const ended = await c.waitReads?.endedWatched(job, cond.refs).catch(() => undefined);
@@ -156,19 +159,19 @@ export function createWaitChecks(c: WaitCheckDeps, o: { owner?: string } = {}): 
       }
       case 'pr_changed': {
         const pr = await readPull(cond, () => c.waitReads?.monitoredPullRequest?.(job, cond.repo, cond.number));
-        return 'result' in pr ? pr : pullRequestMonitorOutcome(pr, check.monitor, Date.parse(job.wait!.since), nowMs());
+        return 'result' in pr ? pr : pullRequestMonitorOutcome(pr, check.monitor, Date.parse(job.wait!.since), nowMs(), wakeOn('pull_request'));
       }
       case 'issue_changed': {
         const issue = await readPull(cond, () => c.waitReads?.monitoredIssue?.(job, cond.repo, cond.number), 'issue');
-        return 'result' in issue ? issue : issueMonitorOutcome(issue, check.monitor, Date.parse(job.wait!.since), nowMs());
+        return 'result' in issue ? issue : issueMonitorOutcome(issue, check.monitor, Date.parse(job.wait!.since), nowMs(), wakeOn('issue'));
       }
       case 'branch_changed': {
         const pipe = await readPull(cond, () => c.waitReads?.monitoredBranch?.(job, cond.repo, cond.branch), 'branch');
-        return 'result' in pipe ? pipe : branchMonitorOutcome(pipe, check.monitor, nowMs());
+        return 'result' in pipe ? pipe : branchMonitorOutcome(pipe, check.monitor, nowMs(), wakeOn('branch'));
       }
       case 'deployment_changed': {
         const read = await readPull(cond, () => c.waitReads?.monitoredDeployment?.(job, cond.repo, cond.environment), 'deployment');
-        return 'result' in read ? read : deploymentMonitorOutcome(read, check.monitor, nowMs());
+        return 'result' in read ? read : deploymentMonitorOutcome(read, check.monitor, nowMs(), wakeOn('deployment'));
       }
       case 'signal_received':
         return signalMonitorOutcome(store.signals.list({ link: cond.link, limit: 1 })[0], cond.link, check.monitor, Date.parse(job.wait!.since), nowMs());
