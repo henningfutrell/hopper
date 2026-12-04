@@ -14,7 +14,9 @@ import { memoryJobLearns, memoryKindsText, memoryLayerExpired, memoryLayersFor }
 import {
   memoryPlace, memoryScopeOf, memorySettingsRepo, memoryStoreKeyOf, memoryStoreOf, memoryStoresFor, memoryWriteStore, type MemoryReader,
 } from '../domain/memory-stores.ts';
+import { peerInput } from '../domain/a2a-gateway.ts';
 import { filterText, promptFiltersOn } from '../domain/prompt-filters.ts';
+import { securityControlOnForWork } from '../domain/security-controls.ts';
 import type { UserStore } from '../domain/store.ts';
 import type { Job } from '../domain/types.ts';
 
@@ -59,7 +61,7 @@ const summaryOf = (result: unknown): string | undefined => {
  * nor, with `retractOnQuarantine` on, for a job that ends quarantined (issue #3174 part 5): it adds and flags no entry.
  * With the `promptFilters` security control on (issue #3176 part 11), a line the prompt filters hit is not kept either.
  */
-export function learnFromJob(store: LearnStore, job: Pick<Job, 'id' | 'source' | 'stamp'>, result: unknown, at: string, newId: () => string): void {
+export function learnFromJob(store: LearnStore, job: Pick<Job, 'id' | 'source' | 'stamp' | 'notes'>, result: unknown, at: string, newId: () => string): void {
   const reader = readerOf(job);
   const text = summaryOf(result);
   if (reader && text !== undefined) learnInto(store, memoryWriteStore(reader), job, text, at, newId);
@@ -69,7 +71,7 @@ export function learnFromJob(store: LearnStore, job: Pick<Job, 'id' | 'source' |
  * What job `job` learned from `text` into the store `own`, the only store it writes (issue #3174 part 6): its repository's,
  * or its conductor's own (issue #3177 part 6, src/conductors/memory.ts), as `learnFromJob` says.
  */
-export function learnInto(store: LearnStore, own: string, job: Pick<Job, 'id' | 'source' | 'stamp'>, text: string, at: string, newId: () => string): void {
+export function learnInto(store: LearnStore, own: string, job: Pick<Job, 'id' | 'source' | 'stamp' | 'notes'>, text: string, at: string, newId: () => string): void {
   const repo = memorySettingsRepo(own);
   const setting = memoryFor(readMemorySettings(store), repo);
   if (!setting.on || (job.stamp?.level === 'quarantined' && readMemorySettings(store).retractOnQuarantine)) return;
@@ -77,7 +79,7 @@ export function learnInto(store: LearnStore, own: string, job: Pick<Job, 'id' | 
   const read = memoryLinesOf(maskGitHubTokens(text)).filter((l) => !('learned' in l) || memoryJobLearns(l.learned.kind, layers));
   const lines = promptFiltersOn(store.settings.getSecurityControls(), job.source?.repo) ? filterMemoryLines(store, own, job.id, read) : read;
   if (lines.length === 0) return;
-  const untrusted = memoryUntrustedJob(job);
+  const untrusted = memoryUntrustedJob(job) || (peerInput(job) && securityControlOnForWork(store.settings.getSecurityControls(), 'a2aGateway', { repo: job.source?.repo }));
   const identity = jobIdentityOf(store, job);
   store.tx(() => {
     const kept = store.memoryEntries.list(own);

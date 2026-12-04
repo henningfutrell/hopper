@@ -102,11 +102,11 @@ Acknowledge before working here: you have read this file, `docs/design.md`, and
   webhook or setting. A running job's
   park (issue #2167, `docs/design.md` "Parking a proposal or a research report"): `GET`/`POST /job/park`, with the job's proxy token, only
   while it is at work, lists its user's open proposals and research reports, and parks one whose job waits on it or picks up one a job
-  parked — never a running job, never itself, never an item a person parked —, kept as `job <its id>`, `via` `job`; it decides no item and
+  parked — never a running job, never itself, never an item a person parked, and, while the `a2aGateway` security control is on, never one of a job of a higher trust level —, kept as `job <its id>`, `via` `job`; it decides no item and
   changes no other job, question, webhook or setting. A running job's session message (issue #3178 part 4, `docs/design.md`
   "Workflows: pipeline and judge-and-verify", session_send): `POST /job/session-send`, with the job's proxy token, only while it is at
   work and its user's `sessionSend` is on, queues a message once per key as a note on another job of its user — never itself, never a
-  job a newer job of its item moved on from —, kept as `job <its id>`, marked as data while the fencing control is on for the target;
+  job a newer job of its item moved on from —, kept as `job <its id>`, marked as data while the fencing control is on for the target, and, while the `a2aGateway` security control is on for the target (issue #3176 part 18, `docs/design.md` "The A2A provenance gateway"), refused when its trust level is below the target's (`job.a2a_refused`), else kept with its provenance tag;
   it wakes a parked job or ends a job's own wait only when it asks and its user's `sessionWake` is on; it changes no other job,
   question, webhook or setting. A running job's egress (issue #2849,
   `docs/design.md` "A job's egress allowlist"): `GET /job/egress?to=<host>:<port>`, an HTTP/1.1 upgrade with the job's proxy token, only while it is at work,
