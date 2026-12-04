@@ -6,6 +6,7 @@
 // an instance that runs. Each **workflow stage** has a **stage key** that is the same on every try, host and restart: its
 // stage runner starts the stage's work once per key. Pure: the `workflow` saga kind (src/workflows/) runs it.
 import { createHash } from 'node:crypto';
+import type { ActingPerson } from './failures.ts';
 import type { Saga, SagaStepState, SagaState } from './sagas.ts';
 
 /** The saga kind of a workflow instance. */
@@ -139,6 +140,8 @@ export interface WorkflowData {
   workflow: WorkflowPin;
   /** The begin's input: what its first stage gets. */
   input: Record<string, unknown>;
+  /** The person who began it, and the way (part 2): a stage that makes a job submits it as theirs. Absent: none named. */
+  by?: ActingPerson;
   results?: StageResults;
   verdicts?: JudgeVerdict[];
   outcome?: WorkflowOutcome;
@@ -172,12 +175,15 @@ export function workflowView(s: Saga): WorkflowInstanceView {
   };
 }
 
-/** Where a stage's work stands, as its stage runner says: still running (look again after `checkInMs`), or ended with a result. */
-export type StageProgress = { state: 'running'; checkInMs?: number } | { state: 'ended'; result: Record<string, unknown> };
+/**
+ * Where a stage's work stands, as its stage runner says: still running (look again after `checkInMs`), ended with a
+ * result, or failed for good (part 2: the job of a stage that failed), which no try again changes, so the instance compensates.
+ */
+export type StageProgress = { state: 'running'; checkInMs?: number } | { state: 'ended'; result: Record<string, unknown> } | { state: 'failed'; error: string };
 
 /** What a stage runner is asked about one stage of one instance. */
 export interface StageRun {
-  instance: { id: string; key: string; userId?: string };
+  instance: { id: string; key: string; userId?: string; by?: ActingPerson };
   workflow: { name: string; version: string };
   stage: WorkflowStage;
   /** The stage key: the runner starts the stage's work once per key, and answers for it after. */

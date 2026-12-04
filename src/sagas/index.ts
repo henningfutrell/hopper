@@ -13,6 +13,6 @@ export { createSagaCoordinator, type SagaCoordinator, type SagaDefinition } from
 /** This process's name as a lease owner: its instance, host, pid and a nonce, so no other start takes it for its own. */
 export const sagaOwner = (instanceId: string): string => `${instanceId}/${hostname()}/${process.pid}/${randomUUID().slice(0, 8)}`;
 
-export function createSagas(o: { repo: SagaRepository; definitions: readonly SagaDefinition[]; owner: string; clock: { now(): Date }; logger: { info(line: string): void; warn(line: string): void } }): SagaCoordinator {
-  return createSagaCoordinator({ repo: o.repo, definitions: o.definitions, owner: o.owner, clock: o.clock, idGen: randomUUID, logger: o.logger });
+export function createSagas(o: { repo: SagaRepository; definitions: readonly SagaDefinition[]; owner: string; clock: { now(): Date }; logger: { info(line: string): void; warn(line: string): void }; passMs?: number }): SagaCoordinator {
+  return createSagaCoordinator({ repo: o.repo, definitions: o.definitions, owner: o.owner, clock: o.clock, idGen: randomUUID, logger: o.logger, ...(o.passMs !== undefined ? { passMs: o.passMs } : {}) });
 }
