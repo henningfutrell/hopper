@@ -13,6 +13,10 @@ import type { ActorRef, IntakeRequest, ItemHistory } from './intake-origin.ts';
 import type { AutoApproval, IntakeAutoApproval } from './intake-auto-approve.ts';
 import type { DeclineChoice, IntakeDeclineDefaults } from './intake-decline.ts';
 import type { ActingPerson } from './failures.ts';
+import type { MemoryIdentity } from './repo-memory.ts';
+
+/** A person who approves a request card, and the sign-in identity they signed in with (a realm's, issue #3174 part 8). */
+export type ApprovingPerson = ActingPerson & { identity?: MemoryIdentity };
 import type { JobStatus } from './types.ts';
 import type { TaggedRecord, TaggedStarted } from './tagged.ts';
 import type { WorkItem } from './work-items.ts';
@@ -97,8 +101,11 @@ export interface IntakeAction {
   keys: string[];
   /** `approve`, `decline`: the request's hash as the person read it. */
   hash?: string;
-  /** `approve`, `decline`, `wont_do`: the person who did it, as the event names them. */
-  acting?: ActingPerson;
+  /**
+   * `approve`, `decline`, `wont_do`: the person who did it, as the event names them; for `approve`, also the sign-in identity
+   * they approved with (issue #3174 part 8): the memory entries of its job keep it.
+   */
+  acting?: ApprovingPerson;
   /** `decline` (issue #1710): close the issue or leave it open; absent: the user's default for the card. */
   choice?: DeclineChoice;
   /** `tagged_start` (issue #2342): the job started on the one item named. */
@@ -256,7 +263,7 @@ export interface IntakeTrust {
   /** The title and body a person approved for the item (an approved request card or accepted new text), or undefined. */
   approvedText(key: string): { title: string; body: string } | undefined;
   /** Record a person's approval of a source's request card: the item's snapshot is its text, and `source.request_approved`. */
-  approve(source: string, key: string, text: ItemText, request: IntakeRequest, acting: ActingPerson | undefined): void;
+  approve(source: string, key: string, text: ItemText, request: IntakeRequest, acting: ApprovingPerson | undefined): void;
   /** The user's auto-approval setting (issue #1268); absent: off. */
   autoApproval?(): IntakeAutoApproval;
   /**

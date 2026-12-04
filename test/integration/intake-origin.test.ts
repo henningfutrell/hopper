@@ -54,6 +54,8 @@ describe('trusted origin and request cards (issue #652)', () => {
     expect(job).toMatchObject({ source: { origin: 'approved', author: 'stranger' }, spec: { payload: { body: body('Fix the typo.') } } });
     expect((await a.events('types=source.request_approved')).map((e) => e.data)).toEqual([expect.objectContaining({
       source: 'github', key: issue.url, hash: card!.request!.hash, author: 'stranger', via: 'ui',
+      // The sign-in identity of the person who approved it (issue #3174 part 8): its job's memory entries keep it.
+      identity: { realm: expect.any(String), subject: expect.any(String) },
     })]);
   });
 

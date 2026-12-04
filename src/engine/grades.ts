@@ -6,7 +6,8 @@
 // a pass a stop cut short is done again from the same cursor, on any host. The pass grades with the user's grade
 // settings; when their grading part changed since the last pass, every kept grade of the last REGRADE_DAYS is due too.
 // Then the item grades (part 5, `item-grades.ts`), in the same transaction, and the promotion of the staged memory entries of
-// each finished job whose grade changed (issue #3174 part 2).
+// each finished job whose grade changed (issue #3174 part 2), and the retraction of the entries of each job a landing batch found
+// the culprit of (part 8).
 import { gradingPartOf } from '../domain/grade-routing.ts';
 import {
   autoGradeOf, fixIssuesOf, GRADE_EVENTS, gradedEnd, gradeFactsOf, gradeKeysOf, revertsOf, type GradeRow, type GradeSettings,
@@ -15,7 +16,7 @@ import type { Job } from '../domain/types.ts';
 import type { UserStore } from '../domain/store.ts';
 import { jobTokenView } from '../domain/token-usage.ts'; import { bookOfStore } from './usage-pricing.ts';
 import { itemGradesDue } from './item-grades.ts';
-import { promoteVetted } from '../repo-memory/index.ts';
+import { promoteVetted, retractCulprits } from '../repo-memory/index.ts';
 
 export const GRADES_EVERY_MS = 60_000;
 /** Events read per query after the cursor. */
@@ -118,6 +119,8 @@ export function keepGrades(store: UserStore, now: Date): number {
     if (items.length > 0) store.grades.saveItems(items);
     // A finished job's grade vets its staged memory entries (issue #3174 part 2).
     promoteVetted(store, changed.filter((r) => r.facts?.status !== 'failed').map((r) => ({ jobId: r.jobId, by: 'grade' as const, score: r.auto.score })), now.toISOString());
+    // A landing batch's culprit — its merged pull request reverted, or a fix issue filed for it — retracts its job's entries (part 8).
+    retractCulprits(store, changed.filter((r) => r.facts?.pullRequest?.reverted || (r.facts?.fixIssues ?? 0) > 0).map((r) => r.jobId), now.toISOString());
     if (regrade) store.settings.setGradedWith(part);
   });
   return changed.length;

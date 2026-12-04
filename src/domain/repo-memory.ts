@@ -57,16 +57,25 @@ export interface MemoryEntry {
   trust: MemoryTrust;
   /** The sign-in identity of the person who acted on it last (issue #3174); absent: no person has, or none was signed in. */
   actingIdentity?: MemoryIdentity;
+  /**
+   * A job's entry: the sign-in identity of the person whose approval of its request card started its job (issue #3174 part 8,
+   * `source.request_approved`); absent: a trusted origin started it, or the person was signed in through no realm.
+   */
+  jobIdentity?: MemoryIdentity;
   /** Who retracted it, with every entry of its job, and why (issue #3174). */
   retraction?: { jobId: string; by: string; at: string; reason?: string };
   /** Its job handled untrusted input (issue #3174 part 2, `memoryUntrustedJob`): only a person promotes it. */
   untrustedInput?: true;
-  /** What promoted it from the staging tier with no person (issue #3174 part 2): its job's grade, or its completion review. */
+  /** What promoted it from the staging tier with no person (issue #3174 part 2): its job's grade, its completion review, or the introspection (part 8). */
   promotion?: MemoryVetting & { at: string };
 }
 
-/** A signal that vets a job's staged entries (issue #3174 part 2): its automatic grade (0 to 100), or its passed completion review. */
-export type MemoryVetting = { by: 'grade'; score: number } | { by: 'completion review' };
+/**
+ * A signal that vets a job's staged entries (issue #3174 part 2): its automatic grade (0 to 100), its passed completion review,
+ * or the introspection (part 8): the memory's look back at a staged entry as a job learns it, which counts the later jobs of
+ * the same store that learned it again on their own (`jobs`).
+ */
+export type MemoryVetting = { by: 'grade'; score: number } | { by: 'completion review' } | { by: 'introspection'; jobs: number };
 
 /**
  * Whether a job handled untrusted input (issue #3174 part 2): its work came from a request card or a Signal a person
@@ -127,8 +136,12 @@ export interface MemorySettings extends MemoryRepoSetting {
   promoteGrade: number;
   /** With approval off: a passed completion review of its job (it finished, and names no defect) promotes a staged entry. */
   promoteReview: boolean;
+  /** With approval off (issue #3174 part 8): this many later jobs that learned a staged entry again promote it; 0: none does. */
+  promoteCorroborations: number;
   /** A quarantine of a job retracts every entry it learned, and a job that ends quarantined keeps no memory line (issue #3174 part 5). */
   retractOnQuarantine: boolean;
+  /** A landing batch's culprit — its job's merged pull request reverted, or a fix issue filed for it — retracts every entry its job learned (issue #3174 part 8). */
+  retractOnCulprit: boolean;
   /** The most bytes of entries one job is told. */
   maxBytes: number;
   /** Days after its last change that an entry expires: no job is offered it until a person approves it again. */
@@ -141,7 +154,7 @@ export interface MemorySettings extends MemoryRepoSetting {
   stores?: Record<string, MemoryStoreSetting>;
 }
 
-export const MEMORY_DEFAULTS: MemorySettings = { on: true, approval: true, maxBytes: 4096, expireDays: 180, promoteGrade: 80, promoteReview: true, retractOnQuarantine: true, repos: {} };
+export const MEMORY_DEFAULTS: MemorySettings = { on: true, approval: true, maxBytes: 4096, expireDays: 180, promoteGrade: 80, promoteReview: true, promoteCorroborations: 0, retractOnQuarantine: true, retractOnCulprit: true, repos: {} };
 
 /** The longest entry text, and area. */
 export const MEMORY_TEXT_MAX = 1000;
@@ -161,11 +174,12 @@ const isInt = (v: unknown, min: number, max: number): boolean => typeof v === 'n
 /** Why `raw` cannot be the settings record, or undefined. */
 export function memorySettingsProblem(raw: unknown): string | undefined {
   if (!isMap(raw)) return 'the repository memory settings are a map';
-  const known = new Set(['on', 'approval', 'maxBytes', 'expireDays', 'promoteGrade', 'promoteReview', 'retractOnQuarantine', 'repos', 'layers', 'stores']);
+  const known = new Set(['on', 'approval', 'maxBytes', 'expireDays', 'promoteGrade', 'promoteReview', 'promoteCorroborations', 'retractOnQuarantine', 'retractOnCulprit', 'repos', 'layers', 'stores']);
   const other = Object.keys(raw).find((k) => !known.has(k));
   if (other) return `${other} is no repository memory setting: ${[...known].join(', ')}`;
   if (raw.promoteGrade !== undefined && !isInt(raw.promoteGrade, 0, 100)) return 'promoteGrade is a whole number from 0 to 100';
-  for (const k of ['on', 'approval', 'promoteReview', 'retractOnQuarantine'] as const) if (raw[k] !== undefined && typeof raw[k] !== 'boolean') return `${k} is true or false`;
+  if (raw.promoteCorroborations !== undefined && !isInt(raw.promoteCorroborations, 0, 10)) return 'promoteCorroborations is a whole number from 0 to 10';
+  for (const k of ['on', 'approval', 'promoteReview', 'retractOnQuarantine', 'retractOnCulprit'] as const) if (raw[k] !== undefined && typeof raw[k] !== 'boolean') return `${k} is true or false`;
   if (raw.maxBytes !== undefined && !isInt(raw.maxBytes, 256, 16384)) return 'maxBytes is a whole number from 256 to 16384';
   if (raw.expireDays !== undefined && !isInt(raw.expireDays, 1, 3650)) return 'expireDays is a whole number from 1 to 3650';
   if (raw.layers !== undefined) { const layers = memoryLayersProblem(raw.layers); if (layers) return layers; }
@@ -203,11 +217,13 @@ export function memoryFor(s: MemorySettings, repo: string): MemoryRepoSetting {
 
 /**
  * Whether `vetting` of its job promotes staged entry `e` (issue #3174 part 2): only with its repository's memory on and its
- * approval step off, never one of untrusted input; a grade at `promoteGrade` or above, a passed review with `promoteReview`.
+ * approval step off, never one of untrusted input; a grade at `promoteGrade` or above, a passed review with `promoteReview`,
+ * an introspection that counted `promoteCorroborations` later jobs or more (part 8; 0: never).
  */
 export function memoryPromotes(e: Pick<MemoryEntry, 'repo' | 'state' | 'untrustedInput'>, s: MemorySettings, vetting: MemoryVetting): boolean {
   const setting = memoryFor(s, e.repo ?? '');
   if (e.state !== 'proposed' || e.untrustedInput || !setting.on || setting.approval) return false;
+  if (vetting.by === 'introspection') return s.promoteCorroborations > 0 && vetting.jobs >= s.promoteCorroborations;
   return vetting.by === 'grade' ? vetting.score >= s.promoteGrade : s.promoteReview;
 }
 

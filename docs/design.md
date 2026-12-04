@@ -15431,7 +15431,8 @@ to its next jobs.
   `maxBytes` (256 to 16384, default 4096), `expireDays` (1 to 3650, default 180), and `repos` — `owner/name` or `owner/*`
   to its own `on` and `approval`, the owner's first, then the repository's; `promoteGrade` (0 to 100, default 80) and
   `promoteReview` (default true) say what promotes a staged entry with approval off (issue #3174 part 2);
-  `retractOnQuarantine` (default true) retracts a quarantined job's entries (part 5). Nothing a job
+  `retractOnQuarantine` (default true) retracts a quarantined job's entries (part 5); `promoteCorroborations` (0 to 10,
+  default 0) and `retractOnCulprit` (default true) are part 8 ("The job's acting identity, culprits and introspection"). Nothing a job
   wrote is offered before it is promoted: the text of an entry is told to every job of its repository, as the repository
   job rules are. No migration: a missing record is the defaults.
 - **A person's acts.** `GET /api/repo-memory?repo=` (the entries, newest change first, each with `shortId` and
@@ -15734,6 +15735,47 @@ jobs; a private store only to the readers the settings name, and a conductor's s
 its own store and the global store, never another conductor's, and its lines staged in its own store; a job's line staged
 in its repository's store and moved by a person to an org store), `test/domain/memory-stores.test.ts`,
 `test/cli-operator-memory.test.ts`, `test/ui/repo-memory.test.ts`, `test/ui/repo-memory-view.test.ts`.
+
+### The job's acting identity, culprits and introspection (issue #3174 part 8, 2026-12-04)
+
+The last part of issue #3174 closes what parts 1, 2 and 5 left: the acting identity of a job's own entry, a second flag that
+retracts, and a third signal that promotes.
+
+- **The job's acting identity** (`jobIdentity` on a memory entry). A job keeps no sign-in identity of its own: it runs for
+  its hopper user. The one person a job's work comes from is the person who approved its request card (issue #652). The
+  approval route keeps the realm and the realm's stable id they signed in with on `source.request_approved` (`identity`,
+  none for no sign-in), and each entry a job of that item learns (`origin` `approved`) keeps the newest such identity as
+  `jobIdentity` (`jobIdentityOf`, `src/repo-memory/index.ts`). A job of a trusted origin was started by no person's act, so
+  its entries keep none. `actingIdentity` stays the identity of the person who acted on the entry last; `jobIdentity` does
+  not change when a person acts. An approval made before this part named no identity: its job's entries keep none. A
+  Signal rule's or auto-approval's card names no person, so none.
+- **A culprit retracts** (`retractOnCulprit`, default true: the safe side, as `retractOnQuarantine`). A landing batch's
+  culprit is a job's merged pull request that it reverted (`landing_batch.revert_opened`, `reverted`) or filed a fix issue
+  for (`landing_batch.culprit`, `fix_filed`), within the grade settings' `revertWindowDays` of its merge — the facts the
+  job's grade already reads ("Grades"). The grade pass, in its own transaction, after the promotion, retracts every entry of
+  each job whose new grade holds such a fact, approved, promoted or staged (`retractCulprits`): `by` `landing batch
+  culprit`, reason `its pull request was a landing batch's culprit`, one `repo_memory.retracted` per job with an entry
+  left. A grade done again retracts nothing more. Settings → Repository memory: **A landing batch's culprit retracts its
+  job's entries**.
+- **The introspection** (`promoteCorroborations`, 0 to 10, default 0: off). As a job learns a staged entry again, the
+  memory looks back at it: it counts the later jobs of the same store that learned it again on their own
+  (`repo_memory.learned` with `again`, none the job that learned it first). A job of untrusted input learns no entry again
+  (part 2), so it counts for none. At `promoteCorroborations` or more, with the repository's approval off and the entry not
+  of untrusted input (`memoryPromotes`), the entry is promoted in the learn's transaction: `approved`, `reviewed`, `by`
+  `introspection`, `promotion` `{ by: 'introspection', jobs }`, one `repo_memory.promoted` (`job` the job that learned it
+  first, `jobs`). Settings → Repository memory: **Corroborations**. The default keeps it off: approval stays the default
+  for promotion, and a grade or a passed review stays the signal an admin turns on first.
+- **No migration.** The new settings fields are read with their defaults; a build before reads a record with them as not
+  valid, so as the defaults (memory on, approval on). `jobIdentity` is a new optional field of the entry, kept whole by
+  every backend.
+- **In the UI.** An entry of an approved job names who approved it ("Its job was approved by <subject> (<realm>)"); an
+  entry the introspection promoted says how many later jobs learned it again.
+
+**Verification.** `test/integration/repo-memory-signals.test.ts` (an approved card's job keeps the approver's identity, a
+trusted one keeps none; a reverted culprit and a fix issue retract the job's entries, promoted too, and the setting off
+retracts none; two later jobs promote a staged entry, an untrusted job counts for none, and the default promotes nothing),
+`test/integration/intake-origin.test.ts` (the approval names the identity), `test/domain/repo-memory.test.ts`,
+`test/ui/repo-memory.test.ts`, `test/ui/repo-memory-view.test.ts`.
 
 ## Decide and proceed (issue #1059, 2026-10-13)
 

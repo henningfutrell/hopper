@@ -11,7 +11,7 @@ const JOB = 'de987f4a-0000-4000-8000-000000000001';
 const at = '2026-10-20T12:00:00.000Z';
 const PROPOSED = { id: 'aaaa1111-0000-4000-8000-000000000001', shortId: 'aaaa1111', repo: 'acme/app', kind: 'convention', area: 'src/store', text: 'Run npm test -- <file>.', state: 'proposed', confidence: 0.5, trust: 'job', untrustedInput: true, sourceJobId: JOB, createdAt: at, updatedAt: at, by: `job ${JOB}`, expired: false };
 const APPROVED = { id: 'bbbb2222-0000-4000-8000-000000000002', shortId: 'bbbb2222', repo: 'acme/lib', kind: 'fix', text: 'The build needs Node 24.', state: 'approved', confidence: 1, trust: 'person', createdAt: at, updatedAt: at, by: 'alice', expired: false };
-const SETTINGS = { on: true, approval: true, maxBytes: 4096, expireDays: 180, promoteGrade: 80, promoteReview: true, retractOnQuarantine: true, repos: {} };
+const SETTINGS = { on: true, approval: true, maxBytes: 4096, expireDays: 180, promoteGrade: 80, promoteReview: true, promoteCorroborations: 0, retractOnQuarantine: true, retractOnCulprit: true, repos: {} };
 const rule = (on: boolean, expireDays = 180, minConfidence = 0) => ({ on, expireDays, minConfidence });
 const LAYERS = { preferences: rule(false), projects: rule(true), daily: rule(false, 7), facts: rule(false, 180, 0.7), episodes: rule(false), lessons: rule(true) };
 
@@ -184,6 +184,16 @@ describe('Settings: repository memory (issue #2847)', () => {
     await act(async () => { s.querySelector<HTMLElement>('[aria-label="A quarantine retracts its job\'s entries"]')!.click(); });
     await act(async () => { button(s, 'Save settings')!.click(); });
     await vi.waitFor(() => expect(daemon.calls.find((c) => c.path === '/ui/api/repo-memory/settings')?.body).toEqual({ settings: { ...SETTINGS, retractOnQuarantine: false }, version: 'v1' }));
+  });
+
+  it('turns off the retraction of a culprit and sets the corroborations, and saves them (issue #3174 part 8)', async () => {
+    const daemon = await boot();
+    const s = document.querySelector<HTMLElement>('[data-slot="repo-memory-settings"]')!;
+    await act(async () => { s.querySelector<HTMLElement>('[aria-label="A landing batch\'s culprit retracts its job\'s entries"]')!.click(); });
+    const input = s.querySelector<HTMLInputElement>('[aria-label="Corroborations"]')!;
+    await act(async () => { setValue(input, '3'); });
+    await act(async () => { button(s, 'Save settings')!.click(); });
+    await vi.waitFor(() => expect(daemon.calls.find((c) => c.path === '/ui/api/repo-memory/settings')?.body).toEqual({ settings: { ...SETTINGS, retractOnCulprit: false, promoteCorroborations: 3 }, version: 'v1' }));
   });
 
   it('a reader sees the entries and no act', async () => {
