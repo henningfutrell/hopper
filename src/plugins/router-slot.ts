@@ -44,6 +44,8 @@ export interface SlotDeps {
   boxes?: ExecutorContext['boxes'];
   /** The user's database store of the memory entries (RoleContext['memory-backend'], issue #3174 part 3). Absent: none. */
   memoryDatabase?: MemoryBackendContext['memoryDatabase'];
+  /** The memory backend key (RoleContext['memory-backend'], issue #3174 part 7). Absent: none. */
+  memoryKey?: MemoryBackendContext['memoryKey'];
   find(id: string): PluginDefinition | undefined;
 }
 
@@ -83,7 +85,7 @@ function contextFor(deps: SlotDeps, id: string, instanceName: string) {
     clock: deps.clock, logger: deps.logger, dataDir: deps.dataDir, scratchDir, instanceName, env: deps.kit.env, secretName: deps.kit.secretName, userEnv: deps.userEnv, sshAuth: deps.sshAuth,
     ...deps.jobSource, executors: deps.executors, target: deps.target, machine: deps.machine, machines: deps.machines, escalationMachine: deps.escalationMachine, client: deps.client,
     ...(deps.pods ? { pods: deps.pods } : {}), ...(deps.boxes ? { boxes: deps.boxes } : {}), ...(deps.agentSignIn ? { agentSignIn: deps.agentSignIn } : {}),
-    ...(deps.analytics ? { analytics: deps.analytics } : {}), ...(deps.memoryDatabase ? { memoryDatabase: deps.memoryDatabase } : {}),
+    ...(deps.analytics ? { analytics: deps.analytics } : {}), ...(deps.memoryDatabase ? { memoryDatabase: deps.memoryDatabase } : {}), ...(deps.memoryKey ? { memoryKey: deps.memoryKey } : {}),
   };
 }
 

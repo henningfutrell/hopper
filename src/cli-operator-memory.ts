@@ -1,10 +1,11 @@
 // Repository memory from the command line (issue #2847, design.md "Repository memory"): `hopper memory list` lists the
 // memory entries (GET /api/repo-memory), `add` adds one, `edit` changes one, and `approve`, `disable`, `enable` and
 // `remove` act on one, and `retract` takes every entry one job learned out of use (issue #3174) — each POST
-// /ui/api/repo-memory, as on the API. The settings are the config record `repo-memory`.
+// /ui/api/repo-memory, as on the API. The settings are the config record `repo-memory`. `backend-key` shows, sets (from
+// stdin) or removes the memory backend key (issue #3174 part 7, /ui/api/memory-backend-key).
 import { parseArgs } from 'node:util';
 import type { RepoMemoryView } from './domain/repo-memory.ts';
-import { usage, type Call } from './cli-operator-call.ts';
+import { OperatorRefusal, usage, type Call } from './cli-operator-call.ts';
 
 export const MEMORY_USAGE = `  hopper memory list [--repo <owner/name>|--store <store>] [--job <id>]
                                                      the memory entries, of one repository or memory store or of all, or of one job, newest change first
@@ -14,13 +15,30 @@ export const MEMORY_USAGE = `  hopper memory list [--repo <owner/name>|--store <
   hopper memory edit <id> [--kind <kind>] [--area <path>|--no-area] [--text <text>] [--store <store>]
                                                      change an entry, or move it to another store: its age is renewed and a flag cleared
   hopper memory approve|disable|enable|remove <id>   approve a proposed, flagged or expired entry; take it out of use or back; remove it
-  hopper memory retract --job <id> [--reason <text>] retract every entry the job learned, approved or not: no job is offered it again`;
+  hopper memory retract --job <id> [--reason <text>] retract every entry the job learned, approved or not: no job is offered it again
+  hopper memory backend-key [set|remove]             the memory backend key a remote memory store takes: set or not, its last 4 characters;
+                                                     set from stdin (never as an argument), checked once against the store; remove it`;
 
 const LINE = 'memory list [--repo <owner/name>|--store <store>] [--job <id>] | memory retract --job <id> [--reason <text>] | memory add --repo <owner/name>|--store <store> --kind <kind> [--area <path>] --text <text> | memory edit <id> [--kind <kind>] [--area <path>|--no-area] [--text <text>] [--store <store>] | memory approve|disable|enable|remove <id>';
 
 const ACTS = ['approve', 'disable', 'enable', 'remove'] as const;
 
-export function memoryCall(args: string[]): Call {
+const KEY_SET = 'memory backend-key set (the key on stdin, never as an argument)';
+
+/** `hopper memory backend-key [set|remove]` (issue #3174 part 7): the memory backend key, from stdin only. */
+function backendKeyCall(args: string[], stdin: () => string): Call {
+  const { positionals } = parseArgs({ args, allowPositionals: true, options: {} });
+  const [verb, ...extra] = positionals;
+  if (verb === undefined) return { role: 'viewer', path: '/api/memory-backend-key' };
+  if (verb === 'remove' && extra.length === 0) return { role: 'admin', path: '/ui/api/memory-backend-key', body: async () => ({ action: 'remove' }) };
+  if (verb !== 'set' || extra.length > 0) throw usage(verb === 'set' ? KEY_SET : `memory backend-key | hopper ${KEY_SET} | hopper memory backend-key remove`);
+  const value = stdin().trim();
+  if (!value) throw new OperatorRefusal('no key on stdin: pipe it in, e.g. hopper memory backend-key set < key-file');
+  return { role: 'admin', path: '/ui/api/memory-backend-key', body: async () => ({ action: 'set', value }) };
+}
+
+export function memoryCall(args: string[], stdin: () => string = () => ''): Call {
+  if (args[0] === 'backend-key') return backendKeyCall(args.slice(1), stdin);
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     repo: { type: 'string' }, store: { type: 'string' }, kind: { type: 'string' }, area: { type: 'string' }, 'no-area': { type: 'boolean' }, text: { type: 'string' },
     job: { type: 'string' }, reason: { type: 'string' },

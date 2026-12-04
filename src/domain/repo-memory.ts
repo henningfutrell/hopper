@@ -96,9 +96,22 @@ export interface MemoryEntryRepository {
 /**
  * A memory backend (issue #3174 part 3, design.md "The memory backend"): where the memory entries are kept, the one
  * instance of the `memory-backend` plugin role. Its calls are synchronous, as the database store's are: learning and
- * promotion keep their entries inside the pass's transaction. A backend kept elsewhere holds its own copy to answer from.
+ * promotion keep their entries inside the pass's transaction. A backend kept elsewhere holds its own copy to answer from,
+ * and stops its syncs at `close` (part 7), when it is swapped out or the hopper stops.
  */
-export type MemoryBackend = MemoryEntryRepository;
+export type MemoryBackend = MemoryEntryRepository & { close?(): void };
+
+/**
+ * The memory backend key (issue #3174 part 7, glossary "Memory backend key"), as Repository memory shows it: set or not, its
+ * last 4 characters, who set it and when. Never the key. `problem`: why no key can be kept or opened now.
+ */
+export interface MemoryBackendKeyView {
+  set: boolean;
+  last4?: string;
+  setAt?: string;
+  setBy?: string;
+  problem?: string;
+}
 
 /** How memory works for one repository. */
 export interface MemoryRepoSetting {

@@ -46,7 +46,7 @@ import type { UiSessions } from './ui/sessions.ts';
 import type { SecretProblem } from './webhooks.ts';
 import type { UserMachineLink } from '../users/runtime.ts';
 import type { UserGitHubProxy } from '../users/github-proxy.ts';
-import type { AnalyticsKey } from '../users/analytics-key.ts';
+import type { AnalyticsKey } from '../users/analytics-key.ts'; import type { MemoryBackendKey } from '../repo-memory/backend-key.ts';
 import type { WindowsSteps } from '../windows-steps/index.ts';
 import type { NeedSteps } from '../sandbox/need-steps.ts';
 import type { Bastions } from '../sandbox/bastions.ts';
@@ -87,6 +87,8 @@ export interface TenantParts {
   typesafeKey: TypesafeKey;
   /** The Claude Analytics API key (issue #2966): its view, set and remove; never the key. */
   analyticsKey: AnalyticsKey;
+  /** The memory backend key (issue #3174 part 7): its view, set and remove; never the key. */
+  memoryBackendKey: MemoryBackendKey;
   /** The TL;DR of every long card (issue #569): its sweep, run at once when the setting turns on. */
   tldrs: Pick<Tldrs, 'sweep'>;
   /** Read-only triage of request cards (issue #3176 part 3): a person's ask, and the ranked answers. */

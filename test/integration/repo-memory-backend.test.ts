@@ -85,7 +85,7 @@ describe('repository memory: the memory backend (issue #3174 part 3)', () => {
     const { a, token } = await start();
     const r = await report(a);
     expect(r.memoryBackend).toEqual({ instance: { name: 'database', plugin: 'database' }, detection: { status: 'available' }, active: 'database', fallback: false });
-    expect(r.plugins.filter((p) => p.role === 'memory-backend').map((p) => [p.id, p.builtin])).toEqual([['database', true], ['always-down', false], ['kept-in-process', false]]);
+    expect(r.plugins.filter((p) => p.role === 'memory-backend').map((p) => [p.id, p.builtin])).toEqual([['database', true], ['http', true], ['always-down', false], ['kept-in-process', false]]);
     expect(r.instances).toContainEqual({ role: 'memory-backend', instance: { name: 'database', plugin: 'database' } });
     expect(a.user().store.config.read('plugins')).not.toHaveProperty('memoryBackend');
 

@@ -45,6 +45,8 @@ export interface PluginHostOptions {
    * stands in for a backend that cannot run. Default: none, and the memory backend keeps nothing.
    */
   memoryDatabase?: MemoryBackend;
+  /** The memory backend key, opened now (issue #3174 part 7): what a backend kept outside the hopper sends. Default: none. */
+  memoryKey?: () => string | undefined;
   dataDir: string;
   /** PluginContext.userEnv: what the user's processes add to the daemon's environment; default none. */
   userEnv?: Readonly<Record<string, string>>;
