@@ -1,5 +1,5 @@
 // The security controls' events (issue #3176, design.md "Security controls"): an admin's change of the setting and of the MCP registry (part 7), and a job's
-// tool-less fencing (part 2) and of a comment that ends a job's own wait (part 4), and a request card's read-only triage (part 3), and a tool the pin gateway held to its pin (part 14), and an admin's pins on first use (part 17), and a peer job's act the A2A gateway refused (part 18). Part of
+// tool-less fencing (part 2) and of a comment that ends a job's own wait (part 4), and a request card's read-only triage (part 3), and a tool the pin gateway held to its pin (part 14), and an admin's pins on first use (part 17), and a peer job's act the A2A gateway refused (part 18), and a job's act the policy hook forbade (part 19). Part of
 // EVENT_SCHEMAS (schemas.ts), with its docs (docs.ts) and examples (examples.ts).
 import { z } from 'zod';
 import { SECURITY_CONTROLS } from '../domain/security-controls.ts';
@@ -8,6 +8,7 @@ import { TRIAGE_RANKS } from '../domain/triage.ts';
 import { FENCED_READS, type FencedRead } from '../domain/fencing.ts';
 import { PROMPT_FILTERS } from '../domain/prompt-filters.ts';
 import { A2A_ACTS } from '../domain/a2a-gateway.ts';
+import { POLICY_POINTS } from '../domain/plugin-policies.ts';
 
 /** A job's trust level as the A2A gateway read it: `none`, its stamp does not verify. */
 export const a2aLevel = z.enum([...TRUST_LEVELS, 'none']);
@@ -23,6 +24,7 @@ export const SECURITY_CONTROLS_EVENT_SCHEMAS = {
   'mcp_registry.pins_accepted': z.strictObject({ by: z.string(), server: z.string(), tools: z.array(z.string()) }),
   'job.mcp_tool_refused': z.strictObject({ server: z.string(), kind: z.enum(['left_out', 'refused']), tool: z.string().optional(), hash: z.string().optional(), repo: z.string().optional() }),
   'job.a2a_refused': z.strictObject({ to: z.string(), act: z.enum(A2A_ACTS), level: a2aLevel, targetLevel: a2aLevel }),
+  'job.policy_forbidden': z.strictObject({ point: z.enum(POLICY_POINTS), action: z.string(), resource: z.string(), policy: z.string().optional(), reason: z.string() }),
   'source.request_triaged': z.strictObject({ source: z.string(), key: z.string(), rank: z.enum(TRIAGE_RANKS).optional(), flags: z.number().int().optional(), model: z.string().optional(), error: z.string().optional() }),
 } as const;
 
@@ -34,6 +36,7 @@ export const SECURITY_CONTROLS_EVENT_DOCS = {
   'mcp_registry.pins_accepted': 'An admin accepted pins on first use (issue #3176 part 17, `POST /ui/api/mcp-registry/pins`): the hashes jobs\' pin gateways saw for tools of the MCP registry\'s server `server` that had no pin are now those tools\' pins. `tools`, the tools pinned. `by` is who. Never the hashes: GET /api/mcp-registry reads them. It applies at the next start of a job, while the `toolPinning` security control is on for it.',
   'job.mcp_tool_refused': 'The pin gateway (issue #3176 part 14, the `toolPinning` security control on) held one of a running job\'s MCP tools to its pin and told the hopper (`POST /job/mcp-pin`): `server`, the MCP registry\'s server; `tool`, the tool\'s name, absent when it is no plain MCP tool name; `kind`: `left_out`, the gateway left the tool out of the server\'s list of tools, as its hash (`hash`, SHA-256 of its definition) is not its pin or it has no pin — an admin who trusts the new definition saves that hash as its pin (Settings → Security controls, `POST /ui/api/mcp-registry`), or, for a tool with no pin, accepts it as a pin on first use (part 17, `POST /ui/api/mcp-registry/pins`) —; `refused`, the agent called a tool the gateway did not list with its pin, and the call never reached the server. `repo`, the job\'s repository. Recorded once per job, server, tool, kind and hash while the hopper runs, and at most 50 times for one job. Shows on the job\'s timeline.',
   'job.a2a_refused': 'The A2A provenance gateway (issue #3176 part 18, the `a2aGateway` security control on for the target\'s work) refused this running job\'s act on another job of its user: `act`, `session_send` (`POST /job/session-send`), `park` or `pick-up` (`POST /job/park`); `to`, the target job. `level`, this job\'s trust level, and `targetLevel`, the target\'s, as their stamps verified (`none`: a stamp that does not verify): a peer reaches no job of a higher trust level, and a quarantined job or one whose stamp does not verify reaches none. The job got 409, and nothing reached the target. Shows on the job\'s timeline.',
+  'job.policy_forbidden': 'The policy hook (issue #3176 part 19, the `policyHook` security control on) forbade this running job\'s act after the hopper\'s own checks let it: `point`, the decision point — `a2a`, an act on another job of its user (`action` `session_send`, `park` or `pick-up`; `resource`, the target job), or `mcp-relay`, a call to an MCP server through the hopper\'s relay (`action` `mcp.call`; `resource`, the server\'s name in the MCP registry). `policy`, the policy plugin instance that forbade it, or that could not decide (it cannot run, threw, did not answer in 5 s, or answered out of bounds); absent, no policy plugin decides that point. `reason`, why. The job got the refusal, and nothing reached the target or the server. Recorded once per job, point, action, resource and message while the hopper runs, and at most 50 times for one job. Shows on the job\'s timeline.',
   'source.request_triaged': 'Read-only triage (issue #3176 part 3, `POST /ui/api/triage`) read a request card\'s text — an untrusted issue\'s title and body, or a Signal\'s text — in the tool-less step: no tools, no MCP, no shell, no memory write. No job started, nothing was approved, nothing was written to GitHub. `source` and `key`, the card; `rank`, how urgent the step judged it (`critical`, `high`, `medium`, `low`); `flags`, how many things it left out of its summary; `model`, when the CLI said it. Or the step failed: `error`, why. Never the text, the summary or the reason: GET /api/triage reads them.',
 } as const;
 
@@ -45,5 +48,6 @@ export const SECURITY_CONTROLS_EVENT_EXAMPLES = {
   'mcp_registry.pins_accepted': { by: 'Pat', server: 'files', tools: ['read_file', 'list_dir'] },
   'job.mcp_tool_refused': { server: 'files', kind: 'left_out', tool: 'read_file', hash: 'a3f1c9d2e4b5a6978877665544332211a3f1c9d2e4b5a6978877665544332211', repo: 'octo/tools' },
   'job.a2a_refused': { to: 'job-2', act: 'session_send', level: 'screened', targetLevel: 'trusted' },
+  'job.policy_forbidden': { point: 'a2a', action: 'session_send', resource: 'job-2', policy: 'rules', reason: 'policy rules forbids it: rule 1' },
   'source.request_triaged': { source: 'github', key: 'https://github.com/octo/tools/issues/7', rank: 'high', flags: 1, model: 'claude-haiku-4-5' },
 } as const;

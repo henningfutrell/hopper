@@ -1,0 +1,1 @@
+- An admin can now add a policy plugin, such as one that runs Cedar rules, that allows or blocks a job's messages to other jobs and its calls to MCP servers. It is off until an admin turns it on.

@@ -8,12 +8,15 @@
 // Only while the job is at work: 401 the token is no job's, or its job is not at work; 400 a bad call; 404 no such job;
 // 409 session_send is off, a message to itself, a superseded send or an ended target. The sender is kept as
 // `job <its id>`, `via` `api`, with `fromJob`. The message changes no job, question, webhook or setting: it is a note on
-// the target, and a wake is the user's setting (`sessionWake`) and the send's ask.
+// the target, and a wake is the user's setting (`sessionWake`) and the send's ask. While the `policyHook` security control
+// is on for the target's work (issue #3176 part 19), the policy plugins decide the send first (409 on a forbid).
 import type { FastifyInstance } from 'fastify';
 import { parkingJobName } from '../domain/park-ask.ts';
+import { effectiveSecurityControls } from '../domain/security-controls.ts';
 import type { JobStatus } from '../domain/types.ts';
 import { EngineError } from '../engine/errors.ts';
 import { parseProxyToken } from '../github-proxy/token.ts';
+import { jobEntity, policyRefusal } from './job-policy.ts';
 import { sessionSendBody } from './ui/workflows.ts';
 import type { Tenants } from './tenants.ts';
 
@@ -32,6 +35,11 @@ export function jobSessionSendRoutes(app: FastifyInstance, o: { tenants: Tenants
     if (!AT_WORK.includes(job.status)) return no(401, `job ${job.id} is ${job.status}, not at work: only a job at work sends a session message.`);
     const b = sessionSendBody.safeParse(req.body ?? {});
     if (!b.success) return no(400, b.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '));
+    const target = b.data.to === job.id ? undefined : t.store.jobs.get(b.data.to);
+    if (target && effectiveSecurityControls(t.store.settings.getSecurityControls(), { repo: target.source?.repo, machine: target.resumeOn ?? target.spec.machineId }).policyHook.on) {
+      const refused = await policyRefusal(t, job.id, { point: 'a2a', principal: jobEntity(t, job), action: 'session_send', resource: jobEntity(t, target), context: { wake: b.data.wake === true } });
+      if (refused) return no(409, refused);
+    }
     try {
       return t.engine.sessionSend(b.data, { by: parkingJobName(job.id), via: 'api', fromJob: job.id });
     } catch (e) {

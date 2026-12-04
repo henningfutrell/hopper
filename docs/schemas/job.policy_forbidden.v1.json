@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "point": {
+      "type": "string",
+      "enum": [
+        "a2a",
+        "mcp-relay"
+      ]
+    },
+    "action": {
+      "type": "string"
+    },
+    "resource": {
+      "type": "string"
+    },
+    "policy": {
+      "type": "string"
+    },
+    "reason": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "point",
+    "action",
+    "resource",
+    "reason"
+  ],
+  "additionalProperties": false
+}

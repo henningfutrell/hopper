@@ -15,7 +15,7 @@ Short guide for authors. The contract is `docs/design.md` "Plugin contract"; the
   or select it (a one-instance role), then set its options in the instance form. Every option is
   edited there, command-bearing ones too. An instance is `{ "name": <instance>, "plugin": <id>,
   "options": { … } }` in the role's section (`router`, `queueSorter`, `escalationLevels`,
-  `executors`, `jobSources`, `machines`, `usageSources`, `notifiers`, `vaultBackends`, `memoryBackend`, `monitors`, `browserDrivers`, `gateways`). Every change applies when it is
+  `executors`, `jobSources`, `machines`, `usageSources`, `notifiers`, `vaultBackends`, `memoryBackend`, `monitors`, `browserDrivers`, `gateways`, `policies`). Every change applies when it is
   saved, without a restart; the escalation levels are a list in order, lowest first.
 
 ## From the plugin store
@@ -105,6 +105,13 @@ the directory into the plugin dir and change it.
   digits and `-`). The hopper replaces each with a marker that names your instance and the label; you cannot rewrite text.
   `boundaries` says which boundaries you judge (absent: `intake`). A throw, an answer out of bounds, or no answer in 30 s
   holds the job: the gateway fails closed. Run a guard model in a box or on Kubernetes, never in the plugin's process.
+- A **policy** (issue #3176 part 19, design.md "The policy hook", `examples/plugins/policy/policy-rules/`) permits or forbids
+  a job's act at a decision point, while the `policyHook` security control is on: `a2a` (a job's session message, park or
+  pick-up of another job) and `mcp-relay` (a job's call to an MCP server through the relay). `decide(request)` gets Cedar's
+  shape — `principal`, `action`, `resource`, `context` — and answers `{ decision: 'permit' | 'forbid', reason? }` (reason at
+  most 200 characters). `points` says which points you decide (absent: all). The hopper's own checks run first; you can only
+  forbid more. A throw, an answer out of bounds, or no answer in 5 s forbids the act. Run a Cedar or Dogwood engine in the
+  plugin, or call one in a box.
 
 ## Secrets
 

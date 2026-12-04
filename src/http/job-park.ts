@@ -10,7 +10,8 @@
 // Only while the job is at work: 401 the token is no job's, or its job is not at work; 400 a bad call; 404 no such open
 // item. A job parks only an item whose job waits on it, never a running job and never itself, and picks up only an item a
 // job parked: a person's park stays until a person picks it up (409). Who did it is kept as `job <its id>`, `via` `job`,
-// on the job and in `job.parked` / `job.unparked`. It decides nothing on the item: a decision stays a person's.
+// on the job and in `job.parked` / `job.unparked`. It decides nothing on the item: a decision stays a person's. While the
+// `policyHook` security control is on for the target's work (issue #3176 part 19), the policy plugins decide the act too.
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { a2aRefusal, type A2aAct } from '../domain/a2a-gateway.ts';
@@ -19,6 +20,7 @@ import { effectiveSecurityControls } from '../domain/security-controls.ts';
 import { parkedItemOf, REVIEW_KINDS, REVIEW_OPEN_STATUSES, REVIEW_SECTIONS, type JobStatus, type ReviewItem } from '../domain/types.ts';
 import { EngineError } from '../engine/errors.ts';
 import { parseProxyToken } from '../github-proxy/token.ts';
+import { jobEntity, policyRefusal } from './job-policy.ts';
 import type { TenantParts, Tenants } from './tenants.ts';
 import type { Job } from '../domain/types.ts';
 
@@ -61,6 +63,13 @@ function gatewayRefusal(t: TenantParts, callerId: string, job: Job, act: A2aAct)
   return refused && `the A2A gateway refuses it: ${refused}`;
 }
 
+/** The policy hook (issue #3176 part 19): with the `policyHook` security control on for the target's work, why the policies forbid the act; else undefined. */
+async function policyOf(t: TenantParts, callerId: string, job: Job, act: A2aAct): Promise<string | undefined> {
+  const caller = t.store.jobs.get(callerId);
+  if (!caller || !effectiveSecurityControls(t.store.settings.getSecurityControls(), { repo: job.source?.repo, machine: job.resumeOn ?? job.spec.machineId }).policyHook.on) return undefined;
+  return policyRefusal(t, callerId, { point: 'a2a', principal: jobEntity(t, caller), action: act, resource: jobEntity(t, job), context: {} });
+}
+
 export function jobParkRoutes(app: FastifyInstance, o: { tenants: Tenants }): void {
   app.get(JOB_PARK_PATH, async (req, reply) => {
     const c = callerOf(o, req);
@@ -84,7 +93,7 @@ export function jobParkRoutes(app: FastifyInstance, o: { tenants: Tenants }): vo
     const job = c.t.store.jobs.get(item.jobId);
     const noun = REVIEW_SECTIONS[item.kind].noun;
     if (!job || job.id === c.jobId) return say(409, `no: ${noun} ${id} is this job's own: a job does not park itself`);
-    const refused = gatewayRefusal(c.t, c.jobId, job, act);
+    const refused = gatewayRefusal(c.t, c.jobId, job, act) ?? await policyOf(c.t, c.jobId, job, act);
     if (refused) return say(409, `no: ${refused}`);
     const who = { by: parkingJobName(c.jobId), via: 'job' as const };
     const parked = parkedItemOf(job, item);

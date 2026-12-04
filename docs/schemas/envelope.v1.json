@@ -491,6 +491,7 @@
         "source.request_triaged",
         "job.mcp_tool_refused",
         "job.a2a_refused",
+        "job.policy_forbidden",
         "mcp_registry.pins_accepted",
         "push_requirements.evaluated",
         "delivery_settings.changed",
