@@ -6,9 +6,13 @@
 // mid-check holds its lease until it ends (`LEASE_MS`); then any hopper on the same database takes the check. Part 2: a
 // time the job named ends the wait at it, whatever its condition says; a wait on a pull request's checks reads them. Part 3:
 // a wait on a pull request's review reads its reviews. Issue #2335: a recheck wakes the job at its time to look again.
+// Issue #3175: a wake-on-change monitor reads its pull request, keeps the fingerprint of what it read with the check, and
+// ends the wait only on a meaningful change; `job.wait_ended`'s `check` names the fingerprint it woke the job for. Part 2:
+// a monitor on an issue reads the issue the same way.
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import type { Clock, ExecutorRegistry, UserStore } from '../domain/ports.ts';
+import { issueMonitorOutcome, pullRequestMonitorOutcome, type MonitoredIssue, type MonitoredPullRequest } from '../domain/monitors.ts';
 import { TERMINAL_STATUSES, type Job } from '../domain/types.ts';
 import { afterCheck, checkEndedNote, checksOutcome, commandOutcome, conditionKey, newCheck, recheckOutcome, refLabel, reviewOutcome, type CheckOutcome, type WaitCheck, type WaitedChecks, type WaitedReviews } from '../domain/wait-checks.ts';
 import { waitOnLabel } from '../domain/wait-on.ts';
@@ -23,6 +27,10 @@ export interface WaitReads {
   endedWatched(job: Job, refs: WatchedRef[]): Promise<WatchedEnd[] | undefined>;
   pullRequestChecks?(job: Job, repo: string, number: number): Promise<WaitedChecks | undefined>;
   pullRequestReviews?(job: Job, repo: string, number: number): Promise<WaitedReviews | undefined>;
+  /** A pull request a wake-on-change monitor reads (issue #3175): its state, draft, merge conflicts, checks, last push and reviews. */
+  monitoredPullRequest?(job: Job, repo: string, number: number): Promise<MonitoredPullRequest | undefined>;
+  /** An issue a wake-on-change monitor reads (issue #3175 part 2): its state, labels, assignees, comments, title and body. */
+  monitoredIssue?(job: Job, repo: string, number: number): Promise<MonitoredIssue | undefined>;
 }
 
 export interface WaitCheckDeps {
@@ -71,11 +79,11 @@ export function createWaitChecks(c: WaitCheckDeps, o: { owner?: string } = {}): 
     return { met: true, note: `the time you named passed (${iso(nowMs())}); ${outcome.result}` };
   }
 
-  /** A pull request a check reads (issue #2210): what `read` answers, else why not — the job's source reads none, or the read's error. Tried again at the next check. */
-  async function readPull<T>(at: { repo: string; number: number }, read: () => Promise<T | undefined> | undefined): Promise<T | { met: false; result: string; broken: true }> {
+  /** A pull request (or an issue) a check reads (issue #2210): what `read` answers, else why not — the job's source reads none, or the read's error. Tried again at the next check. */
+  async function readPull<T>(at: { repo: string; number: number }, read: () => Promise<T | undefined> | undefined, noun = 'pull request'): Promise<T | { met: false; result: string; broken: true }> {
     const what = `${at.repo}#${at.number}`;
     try {
-      return (await read()) ?? { met: false, result: `the job's source reads no pull request, so the hopper cannot read ${what}`, broken: true };
+      return (await read()) ?? { met: false, result: `the job's source reads no ${noun}, so the hopper cannot read ${what}`, broken: true };
     } catch (e) {
       return { met: false, result: `the hopper cannot read ${what} now: ${(e as Error).message}`, broken: true };
     }
@@ -122,6 +130,14 @@ export function createWaitChecks(c: WaitCheckDeps, o: { owner?: string } = {}): 
         const pr = await readPull(cond, () => c.waitReads?.pullRequestReviews?.(job, cond.repo, cond.number));
         return 'result' in pr ? pr : reviewOutcome(pr, Date.parse(job.wait!.since));
       }
+      case 'pr_changed': {
+        const pr = await readPull(cond, () => c.waitReads?.monitoredPullRequest?.(job, cond.repo, cond.number));
+        return 'result' in pr ? pr : pullRequestMonitorOutcome(pr, check.monitor, Date.parse(job.wait!.since), nowMs());
+      }
+      case 'issue_changed': {
+        const issue = await readPull(cond, () => c.waitReads?.monitoredIssue?.(job, cond.repo, cond.number), 'issue');
+        return 'result' in issue ? issue : issueMonitorOutcome(issue, check.monitor, Date.parse(job.wait!.since), nowMs());
+      }
       case 'time_passed':
         return nowMs() >= Date.parse(cond.at) ? { met: true, note: `the time you named passed (${iso(nowMs())})` } : { met: false, result: `it waits until ${cond.at}` };
       case 'recheck':
@@ -137,13 +153,13 @@ export function createWaitChecks(c: WaitCheckDeps, o: { owner?: string } = {}): 
       const now = store.jobs.get(job.id);
       if (now?.status !== 'waiting_on' || now.wait?.since !== job.wait?.since || !store.waitCheckLeases.holds(job.id, owner)) return false;
       if (outcome.met && !check.repeat) {
-        const key = conditionKey(check.condition);
+        const key = `${conditionKey(check.condition)}${outcome.mark ? `@${outcome.mark.fingerprint}` : ''}`;
         recordEndWait(c, job.id, outcome.note, 'hopper', (w) => outcome.told ?? checkEndedNote(w, outcome.note), { check: key });
         return true;
       }
       const result = outcome.met ? `${outcome.note} before this wait began; the hopper woke the job for it once` : outcome.result;
       const next = afterCheck(check, result, nowMs(), outcome.met, !outcome.met && outcome.broken === true);
-      store.jobs.update(job.id, { wait: { ...now.wait!, check: next.check } });
+      store.jobs.update(job.id, { wait: { ...now.wait!, check: outcome.mark ? { ...next.check, monitor: outcome.mark } : next.check } });
       if (next.overdue) store.events.append({ type: 'job.wait_overdue', jobId: job.id, data: { deadline: check.deadline, result } });
       return false;
     });

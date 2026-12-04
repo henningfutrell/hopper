@@ -1,0 +1,1 @@
+- A job can now wait for any real change to an issue: a new comment, a label, an assignee, an edit, or its close. The hopper wakes it only then, not each time a check-in time passes.

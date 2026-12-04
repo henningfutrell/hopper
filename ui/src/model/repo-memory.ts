@@ -1,18 +1,26 @@
 // Repository memory in the UI (issue #2847), pure: the repositories the entries are of, which acts an entry offers, what an
-// entry's state says, the change an edit sends — only what differs —, and the settings a save sends, refused when a number
-// or a repository name is not one the daemon takes.
-import type { MemoryEntryView, MemoryKind, MemorySettings, MemoryState } from './wire.ts';
+// entry's state and trust tier say (issue #3174), whether its job's entries can be retracted, the change an edit sends —
+// only what differs —, and the settings a save sends, refused when a number or a repository name is not one the daemon takes.
+import type { MemoryEntryView, MemoryKind, MemorySettings, MemoryState, MemoryTrust } from './wire.ts';
 
 export const KIND_NAMES: Record<MemoryKind, string> = { convention: 'Convention', fix: 'Past fix' };
-export const STATE_NAMES: Record<MemoryState, string> = { proposed: 'Waits for approval', approved: 'Approved', disabled: 'Disabled', flagged: 'Flagged as wrong' };
+export const STATE_NAMES: Record<MemoryState, string> = { proposed: 'Waits for approval', approved: 'Approved', disabled: 'Disabled', flagged: 'Flagged as wrong', retracted: 'Retracted' };
+export const TRUST_NAMES: Record<MemoryTrust, string> = { person: 'Written by a person', reviewed: 'Reviewed by a person', job: 'Job output, not reviewed' };
+
+/** Whether a person can retract every entry of the job that learned `e`: one a job learned and not retracted yet. */
+export const memoryRetractable = (e: Pick<MemoryEntryView, 'state' | 'sourceJobId'>): boolean => e.sourceJobId !== undefined && e.state !== 'retracted';
 
 /** The repositories of the entries, in order. */
 export const memoryRepos = (entries: readonly MemoryEntryView[]): string[] => [...new Set(entries.map((e) => e.repo))].sort();
 
 export type MemoryAct = 'approve' | 'disable' | 'enable';
 
-/** The acts an entry offers besides edit and remove: approve one no job is offered for its state or age, disable one in use. */
+/**
+ * The acts an entry offers besides edit and remove: approve one no job is offered for its state or age, disable one in use;
+ * none for a retracted one.
+ */
 export function memoryActs(e: Pick<MemoryEntryView, 'state' | 'expired'>): MemoryAct[] {
+  if (e.state === 'retracted') return [];
   if (e.state === 'disabled') return ['enable'];
   const acts: MemoryAct[] = [];
   if (e.state === 'proposed' || e.state === 'flagged' || e.expired) acts.push('approve');

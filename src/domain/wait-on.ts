@@ -13,8 +13,8 @@ import type { Job } from './types.ts';
 import { endedNote } from './watched-items.ts';
 import type { WorkItem } from './work-items.ts';
 
-/** What about a pull request a job waits on. */
-export type PullRequestWait = 'checks' | 'merge' | 'review';
+/** What about a pull request a job waits on. `change` (issue #3175): any meaningful change, by a wake-on-change monitor. */
+export type PullRequestWait = 'checks' | 'merge' | 'review' | 'change';
 
 /**
  * Why a person must act on an outside event (issue #1510): the repository is not one the hopper works on, or the step is
@@ -26,7 +26,8 @@ export type OutsideWhy = 'not_managed' | 'gated';
 export type WaitOn =
   | { kind: 'pull_request'; repo?: string; number: number; about: PullRequestWait }
   | { kind: 'job'; jobId: string }
-  | { kind: 'item'; repo?: string; number: number }
+  // `about: 'change'` (issue #3175 part 2): any meaningful change of the issue, by a wake-on-change monitor.
+  | { kind: 'item'; repo?: string; number: number; about?: 'change' }
   | { kind: 'question'; questionId: string }
   | { kind: 'approval'; of: 'sandbox' | 'template' }
   | { kind: 'grant' }
@@ -68,9 +69,12 @@ function numberedIn(text: string, m: RegExpExecArray): { repo?: string; number: 
   return { ...(repo ? { repo } : {}), number: Number(m[2]) };
 }
 
-function pullRequestIn(text: string): WaitOn | undefined {
+/** `change` only on an `on:` line (issue #3175): words like "the changes asked" in a `for:` line name no monitor. */
+const CHANGE_ON = /\b(?:any\s+)?change\s*$/i;
+
+function pullRequestIn(text: string, on = false): WaitOn | undefined {
   const m = PR_AT.exec(text);
-  return m ? { kind: 'pull_request', ...numberedIn(text, m), about: aboutOf(text) } : undefined;
+  return m ? { kind: 'pull_request', ...numberedIn(text, m), about: on && CHANGE_ON.test(text) ? 'change' : aboutOf(text) } : undefined;
 }
 
 function approvalIn(text: string): WaitOn | undefined {
@@ -116,9 +120,9 @@ function onLine(on: string): WaitOn | undefined {
   if (approval) return approval;
   if (/^(?:issue|item)\b/i.test(s)) {
     const m = ITEM_AT.exec(s);
-    if (m) return { kind: 'item', ...numberedIn(s, m) };
+    if (m) return { kind: 'item', ...numberedIn(s, m), ...(CHANGE_ON.test(s) ? { about: 'change' as const } : {}) };
   }
-  return pullRequestIn(s);
+  return pullRequestIn(s, true);
 }
 
 /** What the wait waits on: its `on:` line, else what its `for:` and `until:` say, else an outside event. Never none. */
@@ -131,14 +135,14 @@ export function waitOnOf(w: WaitAsked): WaitOn {
 
 const OUTSIDE_WHY_WORDS: Record<OutsideWhy, string> = { not_managed: 'not managed', gated: 'gated' };
 
-const PR_ABOUT: Record<PullRequestWait, string> = { merge: 'to merge', checks: 'checks to end', review: 'review' };
+const PR_ABOUT: Record<PullRequestWait, string> = { merge: 'to merge', checks: 'checks to end', review: 'review', change: 'to change' };
 
 /** The dependency in a few words, as the UI shows it. */
 export function waitOnLabel(on: WaitOn): string {
   switch (on.kind) {
     case 'pull_request': return `${on.repo ? `${on.repo}#` : 'PR #'}${on.number} ${PR_ABOUT[on.about]}`;
     case 'job': return `job ${on.jobId}`;
-    case 'item': return `${on.repo ? `${on.repo}#` : 'issue #'}${on.number}`;
+    case 'item': return `${on.repo ? `${on.repo}#` : 'issue #'}${on.number}${on.about === 'change' ? ' to change' : ''}`;
     case 'question': return `a person's answer to question ${on.questionId}`;
     case 'approval': return `${on.of} approval`;
     case 'grant': return 'a vault grant';

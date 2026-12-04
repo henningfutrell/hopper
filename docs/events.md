@@ -9831,6 +9831,32 @@ Version 1 (`docs/schemas/repo_memory.changed.v1.json`). A person added, edited, 
 }
 ```
 
+## `repo_memory.retracted`
+
+Version 1 (`docs/schemas/repo_memory.retracted.v1.json`). A person retracted every memory entry job `job` learned (issue #3174), from the UI, the API or `hopper memory retract`: each of `entries`, of `repos`, approved or not, is `retracted` — no job is offered it, and a job learning it again does not bring it back. `entries` is empty when the job had none left.
+
+| field | type | required |
+|---|---|---|
+| `job` | string | yes |
+| `entries` | string[] | yes |
+| `repos` | string[] | yes |
+| `by` | string | yes |
+| `reason` | string | no |
+
+```json
+{
+  "job": "job-1",
+  "entries": [
+    "5b0e2c7a-0000-4000-8000-000000002847"
+  ],
+  "repos": [
+    "acme/app"
+  ],
+  "by": "Pat",
+  "reason": "It read an untrusted issue."
+}
+```
+
 ## `job.memory_offered`
 
 Version 1 (`docs/schemas/job.memory_offered.v1.json`). The memory entries of its repository this job was told as it started (issue #2847), by id, the most confident first; `left`: the approved ones that did not fit in the settings' `maxBytes`. Recorded again at a later start only when they changed.

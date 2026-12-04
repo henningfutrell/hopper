@@ -11,11 +11,17 @@ describe('what a wait waits on (issue #1245)', () => {
     ['pr 12 merge', { kind: 'pull_request', number: 12, about: 'merge' }],
     ['PR #12 checks', { kind: 'pull_request', number: 12, about: 'checks' }],
     ['pull request 7 review', { kind: 'pull_request', number: 7, about: 'review' }],
+    // Issue #3175: a wake-on-change monitor on the pull request.
+    ['pr 12 change', { kind: 'pull_request', number: 12, about: 'change' }],
+    ['o/r#9 any change', { kind: 'pull_request', repo: 'o/r', number: 9, about: 'change' }],
     ['o/r#9 merge', { kind: 'pull_request', repo: 'o/r', number: 9, about: 'merge' }],
     // Issue #1731: a pull request in another repository than the job's own.
     ['pr Some-Org/infra.code#79 checks', { kind: 'pull_request', repo: 'Some-Org/infra.code', number: 79, about: 'checks' }],
     ['job 1a2b3c', { kind: 'job', jobId: '1a2b3c' }],
     ['issue #45', { kind: 'item', number: 45 }],
+    // Issue #3175 part 2: a wake-on-change monitor on the issue.
+    ['issue 45 change', { kind: 'item', number: 45, about: 'change' }],
+    ['issue o/r#45 any change', { kind: 'item', repo: 'o/r', number: 45, about: 'change' }],
     ['question q-7', { kind: 'question', questionId: 'q-7' }],
     ['sandbox approval', { kind: 'approval', of: 'sandbox' }],
     ['template approval', { kind: 'approval', of: 'template' }],
@@ -32,6 +38,7 @@ describe('what a wait waits on (issue #1245)', () => {
   it('with no on: line, it is read from what the job wrote', () => {
     expect(waitOnOf({ for: 'PR #31 to merge' })).toEqual({ kind: 'pull_request', number: 31, about: 'merge' });
     expect(waitOnOf({ for: 'the checks of pull request 31' })).toEqual({ kind: 'pull_request', number: 31, about: 'checks' });
+    expect(waitOnOf({ for: 'a fix for the changes asked on PR 31' })).toEqual({ kind: 'pull_request', number: 31, about: 'merge' });
     expect(waitOnOf({ for: 'the tests', until: 'background command b7x2 ends' })).toEqual({ kind: 'own_command' });
     expect(waitOnOf({ for: 'the sandbox template to be approved' })).toEqual({ kind: 'approval', of: 'template' });
     expect(waitOnOf({ for: 'a vault grant for the token' })).toEqual({ kind: 'grant' });
@@ -71,6 +78,8 @@ describe('what a wait waits on (issue #1245)', () => {
   it('is said in a few words', () => {
     expect(waitOnLabel({ kind: 'pull_request', number: 12, about: 'merge' })).toBe('PR #12 to merge');
     expect(waitOnLabel({ kind: 'pull_request', repo: 'o/r', number: 12, about: 'checks' })).toBe('o/r#12 checks to end');
+    expect(waitOnLabel({ kind: 'pull_request', number: 12, about: 'change' })).toBe('PR #12 to change');
+    expect(waitOnLabel({ kind: 'item', number: 12, about: 'change' })).toBe('issue #12 to change');
   });
 
   it('an outside wait says why a person acts (issue #1510): the repository is not managed, or the step is gated; else it is flagged', () => {

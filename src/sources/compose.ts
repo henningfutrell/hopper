@@ -7,7 +7,7 @@ import { SourceError, type Clock, type ConnectedAccountTokens, type JobSource } 
 import { CONNECTED_VIA, DEFAULT_CHANGE_RULE, furtherAccount, mergesOnReady, providerOfKey, type ChangeRule, type ConnectedAccountKey } from '../domain/types.ts';
 import type { DirectPullRequests } from '../domain/direct-jobs.ts';
 import { endedPullRequests, tendStartedOn } from './github/follow.ts';
-import { endedWatched, waitedChecks, waitedReviews } from './github/watched.ts';
+import { endedWatched, monitoredIssue, monitoredPullRequest, waitedChecks, waitedReviews } from './github/watched.ts';
 import { followDirectPullRequest } from './github/direct-follow.ts';
 import { notConnected } from '../connected-accounts/service.ts';
 import { createAccountGitHubApi } from './github/account/api.ts';
@@ -227,6 +227,14 @@ export function createAccountSource(o: GitHubSourceDeps & { key: ConnectedAccoun
       const s = current();
       return s?.waitedReviews ? s.waitedReviews(repo, number) : Promise.reject(new SourceError(why(), false));
     },
+    monitoredPullRequest(repo, number) {
+      const s = current();
+      return s?.monitoredPullRequest ? s.monitoredPullRequest(repo, number) : Promise.reject(new SourceError(why(), false));
+    },
+    monitoredIssue(repo, number) {
+      const s = current();
+      return s?.monitoredIssue ? s.monitoredIssue(repo, number) : Promise.reject(new SourceError(why(), false));
+    },
     censusPullRequests(facts) {
       const s = current();
       return s?.censusPullRequests ? s.censusPullRequests(facts) : Promise.reject(new SourceError(why(), false));
@@ -306,5 +314,7 @@ export function createDirectPullRequests(o: {
     // A direct job's wait on a pull request's checks or review (issue #2210); unconnected, the read fails and says why.
     waitedChecks: async (repo, number) => { if (!connected()) throw new SourceError(notConnected(provider), false); return waitedChecks(api, repo, number); },
     waitedReviews: async (repo, number) => { if (!connected()) throw new SourceError(notConnected(provider), false); return waitedReviews(api, repo, number); },
+    monitoredPullRequest: async (repo, number) => { if (!connected()) throw new SourceError(notConnected(provider), false); return monitoredPullRequest(api, repo, number); },
+    monitoredIssue: async (repo, number) => { if (!connected()) throw new SourceError(notConnected(provider), false); return monitoredIssue(api, repo, number); },
   };
 }
