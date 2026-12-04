@@ -211,6 +211,45 @@
           "properties": {
             "kind": {
               "type": "string",
+              "const": "signal"
+            },
+            "link": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "repo",
+                    "issue",
+                    "pull-request",
+                    "merge-request",
+                    "service",
+                    "thread",
+                    "incident"
+                  ]
+                },
+                "ref": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "ref"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "kind",
+            "link"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
               "const": "outside"
             },
             "what": {

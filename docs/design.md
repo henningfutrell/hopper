@@ -40442,13 +40442,31 @@ read). Then (`deploymentMonitorOutcome`, `src/domain/deployment-monitors.ts`):
   word, and only that word: `on: deploy …` stays an outside wait.
 - A deploy that reports itself as a check or a commit status is read by part 3 (`on: branch <name>`) already.
 
-**Not built (later parts of issue #3175).** Monitors on an alarm; a monitor that
-waits on or makes a Signal (issue #3164); a standing monitor that wakes a conductor, not a job; settings in the UI, the API
+**Part 5: a new Signal about one thing (2026-12-03).** A job names `on: signal <kind>:<ref>` (`change` after it or not), the
+**entity link** of a **Signal** (issue #3164): for example `signal incident:pd-42` for an alarm, `signal service:payments`, or
+`signal issue:owner/name#7`. The kind is one of the entity link kinds (`SIGNAL_LINK_KINDS`); another word reads as an outside
+wait, as before. `WaitOn` gains `signal` (`link`), and its condition is `signal_received` (`isMonitor`, keyed
+`signal_received:<kind>:<ref>`). The check reads no source: it reads the newest Signal that names the link from the hopper's own
+`signals` table (`SignalRepository.list({ link, limit: 1 })`). Then (`signalMonitorOutcome`, `src/domain/signal-monitors.ts`):
+- **What it observes** (`SignalObserved`): the newest Signal's id (empty while there is none).
+- **The change predicate**: a newest Signal received after the wait began. A Signal from before the wait only moves the mark.
+  Unlike an outside object, the Signal is the hopper's own record and says when it came, so the first check wakes the job too
+  when one came after the wait began.
+- **Alarms.** A **signal source** that delivers an alert (a **signed webhook**, and the alert formats of issue #3164) makes a
+  Signal for each delivery, fired or cleared, with the incident or service as its entity link. So a job that waits on an alarm
+  names that link. Each delivery wakes it once.
+- **What the job is told**: the Signal's id, its signal source and when it came. Its summary only when its trust is `trusted` or
+  `approved`: the text of any other Signal is from a source nobody vouched for, and a person reads it in the waiting room.
+- **Checked at least each 5 minutes** (`SIGNAL_MAX_EVERY_MS`), not 30: the read is one row of the hopper's own database, and an
+  alarm does not wait. `check` on `job.wait_ended` is `signal_received:<kind>:<ref>@<fingerprint>`.
+
+**Not built (later parts of issue #3175).** A monitor that makes a Signal (issue #3164); a fast path that wakes a job on a
+Signal's intake, before its next check; GitLab monitors; a standing monitor that wakes a conductor, not a job; settings in the UI, the API
 and the database — on or off, the check interval, the change predicate and the bound's action (overdue, end the wait, or stay
 parked), per org, repository and source, live (issue #356) — and the vault credentials of a source the monitor reads.
 
 **Persisted state.** `wait.check.monitor` is an optional field in the job's JSON, and `about: 'change'` a new value in
-`wait.on` (part 2: `about: 'change'` on an `item`; part 3: the new kind `branch`; part 4: the new kind `deployment`): the build before keeps them. It cannot test a `pr_changed`, an `issue_changed`, a `branch_changed` or a `deployment_changed` check: it logs that the check failed at each pass,
+`wait.on` (part 2: `about: 'change'` on an `item`; part 3: the new kind `branch`; part 4: the new kind `deployment`; part 5: the new kind `signal`): the build before keeps them. It cannot test a `pr_changed`, an `issue_changed`, a `branch_changed`, a `deployment_changed` or a `signal_received` check: it logs that the check failed at each pass,
 and the wait ends when the pull request or the issue ends, a person ends it, or a newer build checks it. No migration.
 
 ## Security controls (issue #3176, part 1, 2026-12-03)

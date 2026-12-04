@@ -9,12 +9,14 @@
 // Issue #3175: a wake-on-change monitor reads its pull request, keeps the fingerprint of what it read with the check, and
 // ends the wait only on a meaningful change; `job.wait_ended`'s `check` names the fingerprint it woke the job for. Part 2:
 // a monitor on an issue reads the issue the same way. Part 3: a monitor on a branch reads its tip and the checks of it. Part 4: a
-// monitor on the deployments to an environment reads the newest one and its newest status.
+// monitor on the deployments to an environment reads the newest one and its newest status. Part 5: a monitor on the Signals about
+// one entity link reads the newest one from the hopper's own database, with no source.
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import type { Clock, ExecutorRegistry, UserStore } from '../domain/ports.ts';
 import { issueMonitorOutcome, branchMonitorOutcome, pullRequestMonitorOutcome, type MonitoredIssue, type MonitoredBranch, type MonitoredPullRequest } from '../domain/monitors.ts';
 import { deploymentMonitorOutcome, type MonitoredDeployment } from '../domain/deployment-monitors.ts';
+import { signalMonitorOutcome } from '../domain/signal-monitors.ts';
 import { TERMINAL_STATUSES, type Job } from '../domain/types.ts';
 import { afterCheck, checkEndedNote, checksOutcome, commandOutcome, conditionKey, newCheck, recheckOutcome, refLabel, reviewOutcome, type CheckOutcome, type WaitCheck, type WaitedChecks, type WaitedReviews } from '../domain/wait-checks.ts';
 import { waitOnLabel } from '../domain/wait-on.ts';
@@ -152,6 +154,8 @@ export function createWaitChecks(c: WaitCheckDeps, o: { owner?: string } = {}): 
         const read = await readPull(cond, () => c.waitReads?.monitoredDeployment?.(job, cond.repo, cond.environment), 'deployment');
         return 'result' in read ? read : deploymentMonitorOutcome(read, check.monitor, nowMs());
       }
+      case 'signal_received':
+        return signalMonitorOutcome(store.signals.list({ link: cond.link, limit: 1 })[0], cond.link, check.monitor, Date.parse(job.wait!.since), nowMs());
       case 'time_passed':
         return nowMs() >= Date.parse(cond.at) ? { met: true, note: `the time you named passed (${iso(nowMs())})` } : { met: false, result: `it waits until ${cond.at}` };
       case 'recheck':

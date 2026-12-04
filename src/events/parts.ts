@@ -7,6 +7,7 @@ import { JOB_ORIGINS, ORIGIN_ROLES } from '../domain/intake-origin.ts';
 import { REPO_VISIBILITIES } from '../domain/linked-pulls.ts';
 import { MODEL_CHOICES, WORK_KINDS, WORK_RISKS, WORK_SIZES } from '../domain/model-routing.ts';
 import { POINTED_JOB_STATUSES, POINTER_KINDS } from '../domain/pointed-jobs.ts';
+import { SIGNAL_LINK_KINDS, type SignalLinkKind } from '../domain/signals.ts';
 import { TELEMETRY_SIGNALS } from '../domain/telemetry-settings.ts';
 import { CONFIDENCES, RISK_CATEGORIES, RISK_LEVELS } from '../domain/types.ts';
 // Infra plans (issue #870): their own file, spread with the other features' events.
@@ -110,6 +111,8 @@ export const waitOn = z.discriminatedUnion('kind', [
   strict({ kind: z.literal('branch'), repo: z.string().optional(), branch: z.string() }),
   // Additive (issue #3175 part 4): the deployments to an environment, by a wake-on-change monitor.
   strict({ kind: z.literal('deployment'), repo: z.string().optional(), environment: z.string() }),
+  // Additive (issue #3175 part 5): a new Signal about one entity link, by a wake-on-change monitor.
+  strict({ kind: z.literal('signal'), link: strict({ kind: z.enum(SIGNAL_LINK_KINDS as [SignalLinkKind, ...SignalLinkKind[]]), ref: z.string() }) }),
   // Additive (issue #1510): why a person acts; absent, the job did not say.
   strict({ kind: z.literal('outside'), what: z.string(), why: z.enum(['not_managed', 'gated']).optional() }),
 ]);
