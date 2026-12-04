@@ -17,6 +17,7 @@ import { draftOf, settingsOf, type RoomDraft } from '@/model/waiting-room';
 import { useHopper } from '@/store';
 import { useCanAdmin } from '@/store/selectors';
 import { RoomWatcherSettingsView } from '@/views/room-watcher-settings';
+import { SignalSettingsView } from '@/views/signal-settings';
 import type { RoomScope, WaitingRoomSettings, WaitingRoomView } from '../../../src/domain/waiting-room.ts';
 
 const SCOPE_TEXT: Record<RoomScope, string> = { org: 'organisation', repo: 'repository', source: 'job source' };
@@ -111,6 +112,7 @@ export function WaitingRoomSettingsView() {
         {settings ? <Form key={JSON.stringify(settings)} view={settings} onSaved={setSettings} /> : <p className="text-sm text-muted-foreground">Loading…</p>}
       </Panel>
       <RoomWatcherSettingsView />
+      <SignalSettingsView />
     </div>
   );
 }

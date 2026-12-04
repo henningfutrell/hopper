@@ -10019,6 +10019,32 @@ dependency pass, which needs the forge reads), at the same rate, so it adds no s
 MCP-backed sources; a joined job's item in the item saga (#1891, #1892); and the UI for the Signals, their groups, the signed
 webhooks and the Signal rules.
 
+## Signals: the UI (issue #3164 part 7, 2026-12-03)
+
+Before: the Signals, their groups, the signed webhooks and the Signal rules had API routes (parts 1, 3, 4) and no UI.
+
+- **Jobs → Waiting room, under the room: the Signals panel** (`ui/src/views/signals.tsx`). Each Signal, newest first (at
+  most 100): its summary (a link to its URL), its trust (`trusted`, `approved by a person`, `waits for a person`, `origin
+  not judged`, `declined`), its hot and wait tags, its signal source (`sourceType · source`), priority, author, age, its
+  entity links and the jobs it made. A link reads only the Signals that name it (`GET /api/waiting-room/signals?link=`);
+  Show all reads them all again.
+- **The groups of related Signals** (Signal correlation), above the list: each shared link, its Signals and how many of
+  their jobs wait in the room. **Join in the room**, an operator's, joins the group's jobs in the room into one, as a
+  person's join (part 5, `POST /ui/api/waiting-room/join`, reason `related: <link>`): into the job others of the group are
+  joined into already, else the first in the room order; a job joined already joins nothing again. It shows only when two
+  or more of the group's jobs wait in the room, not joined (`groupRows`, `ui/src/model/signals.ts`).
+- **Settings → Waiting room: the Signals panel** (`ui/src/views/signal-settings.tsx`), an admin's. Each signed webhook:
+  its URL, the signature header, and its signing secret's metadata; Make secret (shown once), Rotate secret, and Remove
+  secret after a confirm. The Signal rules: each rule's name, scope and target, labels, link kinds, least priority,
+  approve and hot; saved whole. The form checks what the daemon checks (`rulesOf`) before it sends; the daemon checks again.
+
+**Decisions.** The Signals are a panel of the waiting room, not a tab of their own: a person reads them beside the jobs
+they made, and the join acts on the room. The group's join uses the person's join route, so it is recorded and undone as
+that one (`job.room_joined`, Unjoin). No new route or event.
+
+**Left for later parts.** Slack and Teams threads, alerts (CloudWatch, Dynatrace, Sentry, PagerDuty), meeting transcripts and
+MCP-backed sources; a joined job's item in the item saga (#1891, #1892).
+
 ## Config in the database: no config files (issue #198, 2026-10-05)
 
 Owner direction: the hopper does not do files for config — no YAML and no other config file. Config lives
