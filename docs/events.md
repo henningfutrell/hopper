@@ -11079,6 +11079,24 @@ Version 1 (`docs/schemas/job.room_unjoined.v1.json`). A person ended the join of
 }
 ```
 
+## `job.room_join_ended`
+
+Version 1 (`docs/schemas/job.room_join_ended.v1.json`). The job `into`, which a job in the waiting room was joined into, ended (issue #3164 part 6, the join-end pass, at most once a minute): `status` is how it ended (`gone`: it no longer exists). `outcome` `finished` — it finished, so the joined job is done with that work and ends finished too (`job.finished`, its source told as for any finished job) — or `unjoined` — it failed, was cancelled, was rejected or is gone, so the joined job waits in the room again as anything else holds it.
+
+| field | type | required |
+|---|---|---|
+| `into` | string | yes |
+| `status` | `finished` \| `failed` \| `cancelled` \| `rejected` \| `gone` | yes |
+| `outcome` | `finished` \| `unjoined` | yes |
+
+```json
+{
+  "into": "7d3c1e52-0000-4000-8000-000000000001",
+  "status": "finished",
+  "outcome": "finished"
+}
+```
+
 ## `job.room_returned`
 
 Version 1 (`docs/schemas/job.room_returned.v1.json`). A wait tag was added to the issue of an accepted job that has not started, as a sync read it (issue #3025 part 3): the job is no longer accepted and waits in the waiting room again, until the tag comes off or a person releases it. `label` is the wait tag, as the issue carries it.

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "into": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "finished",
+        "failed",
+        "cancelled",
+        "rejected",
+        "gone"
+      ]
+    },
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "finished",
+        "unjoined"
+      ]
+    }
+  },
+  "required": [
+    "into",
+    "status",
+    "outcome"
+  ],
+  "additionalProperties": false
+}

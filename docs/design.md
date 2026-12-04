@@ -9991,6 +9991,34 @@ own file (`room-joins.ts`): the waiting room's commands are near the module budg
 MCP-backed sources; a joined job's item in the item saga (#1891, #1892), and what a joined job does when the job it joined
 ends; and the UI for the Signals, their groups, the signed webhooks and the Signal rules.
 
+## Signals: when the joined work ends (issue #3164 part 6, 2026-12-03)
+
+Before: a joined job (part 2, part 5) stayed held in the room until a person released or unjoined it, also after the job it
+joined had ended. Related triggers were one work item while the work ran, and two again after it.
+
+**The join-end pass** (`createJoinEnds`, `src/engine/room-joins.ts`) runs with the dependency pass, under its pass lease, at
+most once a minute. It reads the jobs in the room joined into another job; for each whose `into` ended or is gone:
+
+- `into` **finished**: the joined job is done with that work. It ends `finished`, its result `done with job <into>, which it
+  was joined into`, and `job.finished` is recorded, so its source is told as for any finished job (on GitHub, the end label
+  of a finished job, with the pull request of `into` when that closes or names its issue too, else `no_pr`).
+- `into` **failed, was cancelled, was rejected or is gone**: the joined job is unjoined. It waits in the room again as anything
+  else holds it, so a person, or the watcher, decides it again.
+
+Both are recorded as `job.room_join_ended { into, status, outcome }` (`status`: how `into` ended, `gone`; `outcome`:
+`finished` or `unjoined`). The pass reads no forge and starts no agent. A job joined into a job still in the room or at
+work, or released onto the queue, keeps its join.
+
+**Decisions.** A joined job ends `finished`, not `cancelled`: its trigger was handled by the work it joined, and a cancel
+reads as work not done (on GitHub, the cancel's labels; a manual source offers a cancelled item again). A person who sees
+that the join was wrong runs the job again, as for any finished job. Only `finished` takes joined jobs along; any other end
+gives each its own chance, because the work it was joined into did not happen. The pass is its own (not part of the
+dependency pass, which needs the forge reads), at the same rate, so it adds no statement per engine tick.
+
+**Left for later parts.** Slack and Teams threads, alerts (CloudWatch, Dynatrace, Sentry, PagerDuty), meeting transcripts and
+MCP-backed sources; a joined job's item in the item saga (#1891, #1892); and the UI for the Signals, their groups, the signed
+webhooks and the Signal rules.
+
 ## Config in the database: no config files (issue #198, 2026-10-05)
 
 Owner direction: the hopper does not do files for config — no YAML and no other config file. Config lives
