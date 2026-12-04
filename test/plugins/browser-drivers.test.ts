@@ -101,7 +101,7 @@ describe('a session through a browser driver', () => {
   it('ends a call that hangs at its timeout, and a connect that hangs too', async () => {
     const d = await connectThrough(built({ act: () => new Promise(() => {}) }), 'playwright', 'ws://box:1', 20);
     await expect(d!.act({ verb: 'click', selector: '#more' })).rejects.toThrow('browser driver d did not answer in 0 s');
-    const slow: Built<BrowserDriverPlugin>[] = [{ ...built({})[0]!, instance: { name: 'd', browser: 'playwright', connect: () => new Promise(() => {}) } }];
+    const slow: Built<BrowserDriverPlugin>[] = [{ spec: { name: 'd', plugin: 'p' }, detection: { status: 'available' }, plugin: 'p', instance: { name: 'd', browser: 'playwright', connect: () => new Promise(() => {}) } }];
     await expect(connectThrough(slow, 'playwright', 'ws://box:1', 20)).rejects.toThrow('browser driver d did not answer in 0 s');
   });
 

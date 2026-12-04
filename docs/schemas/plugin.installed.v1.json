@@ -18,7 +18,8 @@
         "notifier",
         "vault-backend",
         "memory-backend",
-        "monitor"
+        "monitor",
+        "browser-driver"
       ]
     },
     "commit": {

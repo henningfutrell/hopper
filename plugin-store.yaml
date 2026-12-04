@@ -48,3 +48,7 @@ plugins:
     role: monitor
     describe: Watches the status code and body of a page under a base URL
     path: examples/plugins/monitor/http-status
+  - id: json-browser
+    role: browser-driver
+    describe: Drives a browser service in a box over a small JSON protocol
+    path: examples/plugins/browser-driver/json-browser

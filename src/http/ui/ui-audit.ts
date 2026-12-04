@@ -7,7 +7,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { uiCoverageOf } from '../../domain/ui-audit-coverage.ts';
+import { uiCoverageOf } from '../../domain/ui-audit-coverage.ts'; import { UI_OBSERVATION } from '../../domain/plugin-browser-drivers.ts';
 import { uiFindingSignalOf } from '../../domain/ui-audit-findings.ts';
 import { foldSlice, findingCountsOf } from '../../domain/ui-audit-slice.ts';
 import { signalRuleFor } from '../../domain/signal-rules.ts';
@@ -26,20 +26,11 @@ export const uiAuditBody = z.strictObject({
 });
 
 const text = (max: number) => z.string().max(max);
-const element = z.strictObject({
-  selector: text(500), kind: z.enum(['link', 'button', 'input', 'select', 'form', 'other']), name: text(300), role: text(100).optional(),
-  href: text(2000).optional(), type: text(50).optional(), formAction: text(2000).optional(), method: text(20).optional(), enabled: z.boolean(),
-});
 const action = z.strictObject({ verb: z.enum(['follow', 'click', 'fill', 'select', 'submit']), selector: text(500) });
 export const uiSliceBody = z.strictObject({
   target: z.string().min(1).max(40),
   visits: z.array(z.strictObject({
-    observation: z.strictObject({
-      url: z.string().url().max(2000), status: z.number().int().min(0).max(999), title: text(300), loadMs: z.number().min(0).max(3_600_000),
-      elements: z.array(element).max(1000), consoleErrors: z.array(text(2000)).max(100),
-      failedRequests: z.array(z.strictObject({ url: text(2000), status: z.number().int().min(0).max(999) })).max(200),
-      overflowX: z.boolean(), a11y: z.array(z.strictObject({ selector: text(500), rule: text(100) })).max(200),
-    }),
+    observation: UI_OBSERVATION,
     allowedActions: z.number().int().min(0).max(10_000), from: text(2000).optional(), action: action.optional(),
   })).min(1).max(500),
 });

@@ -11,6 +11,8 @@ import type {
 import type { VaultBackend } from '../domain/vault.ts';
 import type { MemoryBackend } from '../domain/repo-memory.ts';
 import type { Monitor, MonitorField, MonitorObservation } from '../domain/plugin-monitors.ts';
+import type { BrowserDriverPlugin } from '../domain/plugin-browser-drivers.ts';
+import type { BrowserDriver, UiAction, UiElement, UiObservation } from '../domain/ui-audit-graph.ts';
 import type { HarnessAdapter } from '../domain/usage-events.ts';
 import type { CollectedCall, UsageCollected, UsageCollector } from '../domain/usage-collectors.ts';
 import type { CommandBoxes } from '../domain/sandboxes.ts';
@@ -28,7 +30,7 @@ import type { GitLabAccount } from '../gitlab/account.ts';
 export type {
   CollectedCall, UsageCollected, UsageCollector, HarnessAdapter, Advice, AdviceAction, AnswerRequest, AttachedMachine, Clock, ConnectedAccountTokens, Detection, DomainEvent, EscalationLevel, ExecutionContext, LevelReply,
   ExecutionOutcome, Executor, InfraPlanNotice, Job, JobSource, MachineSnapshot, MachineSource, Notifier, NotifierActionResult, NotifierEvents, PreSortReject, Question, QuestionAttempt, QueueEntry, RaisedBy,
-  QueueSorter, ReviewReply, ReviewRequest, Role, Router, SourceItem, SourceReport, SourceSignal, ToolSignIn, UsageReading, UsageSource, VaultBackend, MemoryBackend, Monitor, MonitorField, MonitorObservation,
+  QueueSorter, ReviewReply, ReviewRequest, Role, Router, SourceItem, SourceReport, SourceSignal, ToolSignIn, UsageReading, UsageSource, VaultBackend, MemoryBackend, Monitor, MonitorField, MonitorObservation, BrowserDriverPlugin, BrowserDriver, UiAction, UiElement, UiObservation,
 };
 
 /** What `detect` may use. Cheap; never a paid model call; never runs a GUI binary. */
@@ -116,6 +118,7 @@ export interface RoleInstance {
   'vault-backend': VaultBackend;
   'memory-backend': MemoryBackend;
   monitor: Monitor;
+  'browser-driver': BrowserDriverPlugin;
 }
 
 /**
@@ -134,6 +137,7 @@ export interface RoleContext {
   'vault-backend': object;
   'memory-backend': MemoryBackendContext;
   monitor: object;
+  'browser-driver': object;
 }
 
 /**
