@@ -1,6 +1,6 @@
 // One conductor's form (issue #3177 part 2, design.md "Conductors: the UI"), an admin's: its name, role and goal, whether it is
 // on, its heartbeat, the event types that wake it and whether a change wakes it at once, the wake gap, and the harness and
-// model of its turns, and its delegated workers (part 3): how many at work at once, their repositories, the wait; the Signal links it watches (part 4); the pull requests, issues, branches and deployments it watches, and how often it reads them (part 5). It sends the whole setting; the daemon checks it again.
+// model of its turns, and its delegated workers (part 3): how many at work at once, their repositories, the wait; the Signal links it watches (part 4); the pull requests, issues, branches and deployments it watches, and how often it reads them (part 5); whether it keeps its own memory store (part 6). It sends the whole setting; the daemon checks it again.
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -54,11 +54,13 @@ export function ConductorForm({ start, busy, onSave, onCancel }: { start: Conduc
       <Text label="Workers at work" value={draft.maxWorkers} onChange={(v) => set({ maxWorkers: v })} off={busy} width="w-24" />
       <Text label="Worker repositories" value={draft.workerRepos} onChange={(v) => set({ workerRepos: v })} off={busy} placeholder="octo/app" width="w-96" />
       <Text label="Wait on a worker, hours" value={draft.workerWaitHours} onChange={(v) => set({ workerWaitHours: v })} off={busy} width="w-24" />
+      <Toggle label="Own memory" checked={draft.memory} onChange={(on) => set({ memory: on })} off={busy} />
       <p className="text-xs text-muted-foreground">
         Put commas between event types (the Events page names them). A conductor event wakes no conductor. A Signal about a link it names (kind:ref, or kind:* for any of a kind) is a change too, and so is a meaningful change of what it watches (pr, issue, branch checks or deployment, as owner/name#N or owner/name@name; the first read only looks). With "a change wakes it at once" off, a
         change waits for the heartbeat. A heartbeat with no change starts no turn. The wake gap is the least time between two turns a change started.
         With workers at work above 0, a turn may ask for worker jobs: each is an ordinary job that a person or the queue gate accepts, and it opens a
-        pull request only on a worker repository. A worker's end, or its wait passed, wakes the conductor.
+        pull request only on a worker repository. A worker's end, or its wait passed, wakes the conductor. With its own memory on, its turns keep
+        what they learn in a memory store of its own (Repository memory, conductor:its id): only its own turns are told it, after the usual approval.
       </p>
       {!checked.ok && <p role="alert" className="text-xs text-destructive">{checked.error}</p>}
       <div className="flex gap-2">

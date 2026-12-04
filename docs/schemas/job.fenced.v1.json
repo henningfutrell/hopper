@@ -35,6 +35,13 @@
       "type": "integer",
       "minimum": -9007199254740991,
       "maximum": 9007199254740991
+    },
+    "comment": {
+      "type": "string"
+    },
+    "op": {
+      "type": "string",
+      "const": "issue.comments"
     }
   },
   "additionalProperties": false

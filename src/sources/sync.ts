@@ -38,7 +38,7 @@ import { needsWork, pauseTold } from './sync-setup.ts';
 import { createRerun } from './rerun.ts';
 import { createWriteBacks } from './write-back.ts';
 import { createAfterDone } from './after-done.ts';
-import { createThreadAsks } from './thread-asks.ts'; import { createCommentWakes } from './comment-wakes.ts';
+import { createThreadAsks } from './thread-asks.ts'; import { createCommentWakes, type CommentWakesContext } from './comment-wakes.ts';
 import { followRound, PR_ENDED, type FollowEvery } from './follow-rounds.ts'; import { waitedPullRequestEnds } from './waited-pull-requests.ts'; import { watchedEnds } from './watched-ends.ts';
 import { signalsApplier, type SyncFlags } from './sync-signals.ts';
 import { finishedIfClosedAsComplete } from './closed-as-complete.ts'; import { createFixingReports } from './fixing-reports.ts';
@@ -59,7 +59,8 @@ export interface SourceSyncOptions {
   followEvery?: () => FollowEvery;
   /** Poll backoff (issue #1264): whether the source's timed syncs come further apart while they find nothing changed (absent: never); the call log: each pass's calls, and each status shows the last hour and day from it. */
   backoff?: (sourceName: string) => boolean; calls?: SourceCallLog;
-  outboxBatchMs?: number; // the outbox's batch window after an intake action (issue #1238); default OUTBOX_BATCH_MS
+  // The outbox's batch window after an intake action (issue #1238), default OUTBOX_BATCH_MS; what a job is told when a comment ends its own wait: fenced while fencing is on (issue #3176 part 4).
+  outboxBatchMs?: number; commentNote?: CommentWakesContext['note'];
 }
 
 /** How long after a GitHub delivery its sources sync (issue #1079): GitHub sends opened, labeled and assigned at once. */
@@ -349,7 +350,7 @@ export function createSourceSync(o: SourceSyncOptions): SourceSync {
   const sourceOfJob = (jobId: string) => (running ? slots.get(store.jobs.get(jobId)?.source?.source ?? '')?.source : undefined);
   const sendNow = (source: JobSource) => { const slot = slots.get(source.name); if (slot && running) outbox.now(slot); }, retry = (jobId: string, e: unknown) => { slots.get(store.jobs.get(jobId)?.source?.source ?? '')?.retrying.set(jobId, message(e)); };
   const writeBacks = createWriteBacks({ store, enqueue, finalReported: (j) => !isTerminal(j) || flagsOf(j).finalReported === true, sourceOf: sourceOfJob, kept: (s) => { const slot = slots.get(s.name); if (slot && running) outbox.soon(slot); } });
-  const threadAsks = createThreadAsks({ store, host, enqueue, sourceOf: sourceOfJob, now: () => clock.now().toISOString(), failed: retry }), commentWakes = createCommentWakes({ store, host, enqueue, sourceOf: sourceOfJob, failed: retry });
+  const threadAsks = createThreadAsks({ store, host, enqueue, sourceOf: sourceOfJob, now: () => clock.now().toISOString(), failed: retry }), commentWakes = createCommentWakes({ store, host, enqueue, sourceOf: sourceOfJob, failed: retry, ...(o.commentNote ? { note: o.commentNote } : {}) });
 
   const waitedEnds = waitedPullRequestEnds(store), watchedItemEnds = watchedEnds(store);
   const afterDone = createAfterDone({

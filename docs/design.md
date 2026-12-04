@@ -53,9 +53,9 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/minor-decisions/` | decider calls through Jev first (issue #550, "Decider calls"): Jev at its seam (`jev.ts`, `jev_pick.py`: one TypeSafe Choice, or several in one call, through `typesafe_sdk`), the service — each point's settings, the pick and whether it is applied, the comparison with what was decided after it, the override, the view (`service.ts`) —, the risk call on a level's answer (`risk.ts`, issue #679), a call's ceiling (`deadline.ts`), what makes a decision consequential and which of it are the guards (`guard.ts`, over the question risk rules), the view from the events (`view.ts`), the user's TypeSafe API key — checked, kept in the vault's system scope, imported once from the variable (`typesafe-key.ts`, issue #657); all but `jev.ts`, `service.ts`, `risk.ts` and `typesafe-key.ts` pure. Its ports (`JevChooser`, `JevFirst`, `QuestionRisk`) are in `src/domain/minor-decisions.ts`; the question pipeline (the risk call, `QuestionRisk`) and the failure assessor (`src/failures/jev.ts`) ask it | engine, http, store, plugins, executors, decider |
 | `src/completion-reviews/` | the model review of a completion review (issue #2846 part 3, "Completion reviews"): the sweep that asks the model the settings name for each kept review with none, under the daily cost cap, and keeps its answer with the review; its model, Claude through the `claude` CLI (`model.ts`, composed by the user runtime alone) | engine, http, executors, decider; plugins but `claude-print.ts` |
 | `src/room-watcher/` | the waiting room watcher's runs (issue #3026 part 2, "The waiting room watcher: its runs"): the service that ends the last run — the acts of its answer judged and kept through the engine's `recordWatcherRun` — and starts the next on an event or the sweep, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); what starts a run, its brief and the acts read back are `src/domain/room-watcher-run.ts` | http, executors, decider, plugins, sources |
-| `src/conductors/` | the conductors' turns (issue #3177, "Conductors"): the service that ends a conductor's last turn — its report kept in the trail, the workers it asked for delegated (part 3) —, settles its workers' ends, records a quiet heartbeat, and starts a turn on a person's wake, a worker or a change, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); the setting, the wake decision and the brief are `src/domain/conductors.ts` | http, executors, decider, plugins, sources, engine |
+| `src/conductors/` | the conductors' turns (issue #3177, "Conductors"): the service that ends a conductor's last turn — its report kept in the trail, the workers it asked for delegated (part 3) —, settles its workers' ends, records a quiet heartbeat, and starts a turn on a person's wake, a worker or a change, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); a conductor's own memory store, learned into at a turn's end and offered to its turns only (part 6, `memory.ts`, through `src/repo-memory/`); the setting, the wake decision and the brief are `src/domain/conductors.ts` | http, executors, decider, plugins, sources, engine |
 | `src/tldr/` | the TL;DR (issue #569, "TL;DR"): its rules — the text a card's TL;DR is written from, which cards get one, the prompt, the answer made plain text, the agent's summary as the fallback, which stored one a card shows (`text.ts`, pure but for the hash) —, the sweep that writes them (`service.ts`), its model: Claude Haiku through the `claude` CLI and the sweep with it (`haiku.ts`, composed by the user runtime alone) | engine, http, executors, decider; plugins but in `haiku.ts` |
-| `src/fencing/` | tool-less fencing (issue #3176 part 2, "Tool-less fencing"): the untrusted part of a job's prompt, the step's prompt and the fenced prompt (`text.ts`, pure), the sweep that runs the step for each job fencing holds and keeps its fence on the job (`service.ts`), its model: the `claude` CLI in print mode with no tools, no MCP and no settings (`model.ts`, composed by the user runtime alone); read-only triage (part 3, "Read-only triage"): the step's prompt and answer for a request card (`triage-text.ts`, pure) and the queue that runs it for the cards a person asks for (`triage.ts`); which cards, what is kept and the ranked view are `src/domain/triage.ts`; when it holds a job and which prompt the agent is given are `src/domain/fencing.ts` | engine, http, executors, decider; plugins but `claude-print.ts` |
+| `src/fencing/` | tool-less fencing (issue #3176 part 2, "Tool-less fencing"): the untrusted part of a job's prompt, the step's prompt and the fenced prompt (`text.ts`, pure), the sweep that runs the step for each job fencing holds and keeps its fence on the job (`service.ts`), its model: the `claude` CLI in print mode with no tools, no MCP and no settings (`model.ts`, composed by the user runtime alone); the note a job is told when a comment ends its own wait, fenced while fencing is on (part 4, `comment.ts`); the comments a job reads through the GitHub proxy, fenced while fencing is on (part 5, `proxy-comments.ts`, given to the proxy by the user runtime); read-only triage (part 3, "Read-only triage"): the step's prompt and answer for a request card (`triage-text.ts`, pure) and the queue that runs it for the cards a person asks for (`triage.ts`); which cards, what is kept and the ranked view are `src/domain/triage.ts`; when it holds a job and which prompt the agent is given are `src/domain/fencing.ts` | engine, http, executors, decider; plugins but `claude-print.ts` |
 | `src/reliability/` | lane reliability (issue #535, "High priority everywhere"): runs read from the event log and each lane's figures over a window (`measure.ts`), the lane fault (`fault.ts`, over the failure assessor's known causes), choosing the priority lanes with hysteresis (`rank.ts`); all pure | everything but `domain/` and `failures/causes.ts` |
 | `src/blast-radius/` | blast radius (issue #542, "Blast radius and actor machines"): a discovery's output read into its facts (`read.ts`), each machine's reach and level rated by the rules, what a discovery changed, and why the gate keeps a machine (`rate.ts`); a template's rating from its operation profiles and vault secrets (`template.ts`, issue #584, "A template's blast radius"); all pure | everything but `domain/` and `client/discover.ts` |
 | `src/authz/` | access (issue #559, "Access: OpenFGA decides each mint"): the decision before every mint, the push of the model and approvals to OpenFGA, the view (`service.ts`); the access model and what an edit must keep (`model.ts`, @openfga/syntax-transformer); the objects and tuples, the relationship path (`objects.ts`, pure); requesters — whether one may ask, the permission matrix's rows (`requesters.ts`, pure, issue #581); a job's trust and a profile's minimum trust (`trust.ts`, `trust-model.ts`, issue #655); what an edit refuses (`edits.ts`); OpenFGA at the `AuthorizationServer` port (`openfga.ts`, @openfga/sdk). Its rows through the `AccessRepository` port; a job's status and who is live through the composition root | engine, http, store, plugins, executors, decider |
@@ -94,7 +94,7 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/vault/` | the vault (issue #558, "The vault"): its secrets and templates (`service.ts`), its key provider chosen — the master key or a KMS (`keys.ts`, `kms.ts`, issue #586) —, where it runs: in the hopper or in a container of its own (`index.ts`, `vault.ts`, `remote.ts`, `server.ts`, `main.ts`, `wire.ts`); whose ask a box's ask is (`box.ts`); the values of the secrets it delivered to a job, a checkpoint scrubbed of them (`delivered.ts`, issue #1957); minting through Access and the minting adapters, STS and the Kubernetes API (`mint.ts`, `minter.ts`, issue #580), EKS sign-in (`eks.ts`, issue #854), the mint test (`mint-test.ts`), the action grants and the asks of jobs for an AWS action (`action-grants.ts`, issue #2206, pure in `src/domain/action-grants.ts`); the system scope, the hopper's own secrets: its one way in (`system.ts`, issues #657, #658), a job's ask for one refused (`system-read.ts`) and its view and audit trail (`system-view.ts`). Its rows through the `VaultRepository` port; the attached machines and the job's token through the composition root | engine, http, plugins, decider, executors |
 | `src/sandbox/` | the sandbox module (issues #603, #708, #1349, "Sandboxes are burned after each step"): the one owner of the life of the sandboxes the hopper starts — the sandbox requests jobs make (`requests.ts`, issue #991), the need steps and box steps, each in a need box of its own (`need-steps.ts`, `need-box.ts`, issues #1007, #1349), a job's bastion, the one need box that outlives a step, and the relay's pipe into it and `hopper-relay` (`bastion.ts`, `bastions.ts`, `box-pipe.ts`, `relay-script.ts`, issue #2146), each kept in the database and run by its `need-step` saga (`need-step-saga.ts`, issue #1568), the sweep that burns a need box that outlives its step and the sandbox runs ledger it writes (`service.ts`, issue #1349), the burn pass that burns each box an older build launched, with its sandbox record (`burn-launched.ts`, issue #1349), the read-only check (`check.ts`), the image a box runs (`box-image.ts`), the default limits (`params.ts`); the removal of the leftover box builds beside the hopper (`leftover-builds.ts`, issue #1120); the sandbox flags, built once for every way a box is made (`flags.ts`); the `ContainerRuntime` port's adapters — rootless Podman's libpod API (`podman.ts`) and the Docker Engine API (`docker.ts`), each over its socket (`socket-http.ts`), with the archive call both share (`copy-in.ts`, issue #1004) and the image calls (`images.ts`, issue #1120), and a client target's own runtime through its client (`remote.ts`), and a Podman host's over ssh `podman system dial-stdio` (`podman-host.ts`, its record `podman-hosts.ts`, its status from libpod `/info` `podman-host-status.ts`, issue #2272) — and the one place a box is placed and its runtime selected (`runtime.ts`), with the settings that select it (`settings.ts`, part of the daemon's settings in `src/config.ts`). The records through the `SandboxRepository` port, the sandbox runs through `SandboxRunRepository` (`src/domain/sandbox-runs.ts`), the sandbox steps through `NeedStepRepository` (`src/domain/need-steps.ts`); the machines and the users through the composition root | engine, http, store, plugins, decider, executors, vault |
 | `src/sagas/` | sagas (issue #1524, "Sagas: work that survives a stop"): the coordinator (`coordinator.ts`) that drives each saga a step at a time under its lease, records each step before the next, takes the sagas due at start and every 5 s, and compensates on an abort or a step past its tries; the **kill points** a test of the crash harness ends the process at, off in a deploy (`kill-points.ts`, issue #1954, "The crash harness"); the kinds this build drives and the lease owner of this process (`index.ts`); the **sweep leases** of this process, renewed every 10 s with its host lease and released at its stop (`leases.ts`, issue #1627, "Sweep leases: one host per sweep"). The saga, its states and its pure transitions are `src/domain/sagas.ts`; its rows through `SagaRepository` (`src/store/sagas.ts`) | engine, http, store, plugins, decider, executors, sandbox, sources |
-| `src/workflows/` | workflows (issue #3178, "Workflows: pipeline and judge-and-verify"): the `workflow` saga kind (`saga.ts`), whose steps come from the **workflow definition** an instance pinned, each step asking the **stage runners** of its stages by their **stage keys** and waiting with `SagaStepWaiting` while a stage runs; an instance begun, read back with its pinned **workflow version**, listed and aborted (`index.ts`, `createWorkflows`; its routes are `src/http/ui/workflows.ts`). The definitions, versions, steps, stage keys, verdicts and the stage runner port are `src/domain/workflows.ts`; the saga, its lease and its compensation are `src/sagas/` | engine, http, store, plugins, decider, executors, sandbox, sources |
+| `src/workflows/` | workflows (issue #3178, "Workflows: pipeline and judge-and-verify"): the `workflow` saga kind (`saga.ts`), whose steps come from the **workflow definition** an instance pinned, each step asking the **stage runners** of its stages by their **stage keys** (`job-runner.ts`, `session-runner.ts`) and waiting with `SagaStepWaiting` while a stage runs; an instance begun, read back with its pinned **workflow version**, listed and aborted (`index.ts`, `createWorkflows`; its routes are `src/http/ui/workflows.ts`). The definitions, versions, steps, stage keys, verdicts and the stage runner port are `src/domain/workflows.ts`; the saga, its lease and its compensation are `src/sagas/` | engine, http, store, plugins, decider, executors, sandbox, sources |
 | `src/kubernetes/` | job pods (issue #1283, "Job pods on Kubernetes"): the Kubernetes API as job pods use it — pods in one namespace, the service account's token and CA (`api.ts`) —, a job pod's manifest (`pod-spec.ts`, pure), and a job pod's life: started with a one-time join line, waited on until it joined, deleted with its machine (`job-pods.ts`) | engine, store, plugins, executors, http, decider |
 | `src/stack-resources/` | stack resources (issue #947, "Stack resources"): the container meter (`containers.ts`: every container of the hopper's compose project and each of its sandbox boxes, read through the runtime socket's Docker-compatible API), the remote box meter (`remote.ts`: the boxes on each client target, the container meter through that machine's remote runtime, and on each Podman host in use over its ssh stream, issue #2272), the OpenFGA meter (`openfga.ts`: OpenFGA's checks from its own metrics endpoint), the Solr meter (`solr.ts`: the search index's queries and index from Solr's own metrics API), the one read that joins it with the store's Postgres reading (`index.ts`, `meterFor`), and the stack recorder (`history.ts`, "Stack resources over time", over the `StackHistoryRepository` port) | engine, http, store, plugins |
 | `src/search/` | search (issue #945, "Search"): the Solr adapter at the `SearchIndex` seam (`solr.ts`: the hopper's schema, put into the core at each start; update, select with highlights and facets, suggest, count, over Solr's JSON API), a job, an artifact, an infra plan, an issue or a pull request as a **search document**, masked (`document.ts`, pure), and each user's search (`index.ts`: the pending index updates written from job events and issue graph reads, the backfill, the search and suggest with each hit decided by Access); the types and the port are `src/domain/search.ts` | engine, http, plugins, decider, sources |
@@ -10203,7 +10203,7 @@ wake gap: no tight wake loop. The turn only looks; a worker it asks for passes t
 ("Watches", "Reads what it watches, minutes"); `conductor.saved` names them when it watches any, and `conductor.turn_started`
 has the new trigger `monitor`. A conductor made before this part watches nothing: no migration is needed.
 
-**Not in this part** (left for the next part of #3177): the conductor's isolated memory store on the memory plane (#3174).
+**Not in this part:** the conductor's isolated memory store on the memory plane (#3174), part 6 below.
 
 Verification: `test/domain/conductor-monitors.test.ts` (the setting's bounds; the read interval; the first read observes; the
 same state changes nothing; a meaningful change once; an object gone once; a read not whole is a problem; the wake as it comes,
@@ -10211,6 +10211,43 @@ after the wake gap, or at the heartbeat; the brief), `test/integration/conductor
 with no change start no turn, a branch that cannot be read is kept as a problem, checks that pass start one turn whose brief
 names the change, and the same state read again starts none), `test/ui/conductors-model.test.ts` and
 `test/ui/conductors-view.test.ts` (the form's new fields, their problems, the state line, and the body sent).
+
+## Conductors: isolated memory (issue #3177, part 6, 2026-12-03)
+
+Before: a conductor's turn knew only its goal, the changes since its last turn and its last five reports. What an earlier
+turn found (where the release checklist lives, which check is flaky) was lost after five turns, and the repository memory
+(issue #2847) could not hold it: its entries are offered to every job of a repository, and a conductor has no repository.
+
+**Each conductor keeps its own memory store.** The store is on the memory plane (issue #3174): the user's memory entries,
+kept by the memory backend, under the key `conductor:<its id>` in the entry's `repo` field (`conductorMemoryKey`,
+`src/domain/conductor-memory.ts`, pure). A colon is in no repository's name, so no job's repository (`memoryRepoOf`) and no
+person's added entry (`memoryEntryProblem`) can name the store. The repository memory's rules apply to it unchanged: a turn's
+entry is staged (`proposed`) until a person approves it, or, with the approval step off, its turn's grade or passed
+completion review promotes it; a quarantine of the turn's job retracts it; a person edits, disables, enables, removes or
+retracts it in Settings → Repository memory, where the store's entries show under their key.
+
+**A turn learns into its own store only.** When a turn ends finished, the service reads the `HOPPER_MEMORY` lines of its
+answer into the conductor's store (`learnConductorMemory`, `src/conductors/memory.ts`, through `learnInto` of
+`src/repo-memory/`), in the transaction that records the end. Its `HOPPER_MEMORY_WRONG` lines flag only its own store's
+entries. The memory lines are taken out of the report its trail keeps. A turn has no repository, so the ordinary learning of
+a finished job (`learnFromJob`) keeps nothing of it.
+
+**Only its own turns are told the store.** A turn's brief has a part `[hopper conductor memory]`: the entries offered
+(`memoryOffer`: approved, by their layer, within `maxBytes`), that no other job, no other conductor and none of its workers is
+told them, and how to keep one (`conductorMemoryText`). The offer is recorded on the turn's job as `job.memory_offered`,
+`repo` the store's key. A worker is an ordinary job: it is told its repository's memory only, and what it learns goes to its
+repository's store, staged as any job's entry.
+
+**The setting.** `memory` (absent: on) on the conductor's routes and in Settings → Conductors ("Own memory"): off, its turns
+are told no store and learn nothing. With the user's repository memory off (`on: false`), no conductor keeps or is told
+memory. `conductor.saved` has `memory: false` when it is off. A conductor made before this part keeps memory: no migration
+is needed. A conductor removed leaves its entries; no turn is told them, and a person removes them in Repository memory.
+
+Verification: `test/domain/conductor-memory.test.ts` (the key no repository names; on and off; the text) and
+`test/integration/conductor-memory.test.ts` (through the daemon: a turn's memory line is staged in its conductor's store and
+in no repository's; a conductor with memory off keeps none; after a person's approval the next turn is told the entry, recorded
+as offered, and the other conductor's turn is not; the report has no memory line), `test/ui/conductors-model.test.ts` and
+`test/ui/conductors-view.test.ts` (the form's new switch and the body sent).
 
 ## Signals: when the joined work ends (issue #3164 part 6, 2026-12-03)
 
@@ -40585,7 +40622,7 @@ first, then part 5's; none for a job's own call, a person with no realm or no to
 names the person; a machine that trusts only the CA lets part 5's certificate in after it), `test/ui/realm-opkssh.test.ts`
 (the switch).
 
-## Workflows: pipeline and judge-and-verify (issue #3178, parts 1–6, 2026-12-03)
+## Workflows: pipeline and judge-and-verify (issue #3178, parts 1–7, 2026-12-03)
 
 **The problem.** Work of several jobs had one shape: a job loads the work skill, files required children with fan-out
 keys, and waits on their issues (issue #1909, "Skills that require others, and the built-in orchestrate skill"). Only the
@@ -40808,12 +40845,68 @@ Decisions of part 6:
   starts.
 - **The begin's definition stays.** A begin may still send the definition whole, with nothing saved.
 
-**Not built (later parts of issue #3178).**
+**Settings → Workflows (part 7).** The UI of the routes above (`#settings/workflows`, in the group Jobs and agents;
+`ui/src/views/workflows.tsx`, its forms `ui/src/views/workflow-forms.tsx`, its words `ui/src/model/workflows.ts`). It only
+shows what the daemon answers and sends what a person typed; the daemon checks each call again.
+- **The setting.** Workflows, session messages and wakes by a message, each on or off. An admin turns each one on or off
+  (`POST /ui/api/workflows/settings`, one field at a time); another person reads where each stands.
+- **Saved definitions.** Each name with its newest version and its count of versions. Save a definition opens a JSON field
+  that says at once when the text is no JSON object. Versions lists every kept version. Begin takes a key, a version (else
+  the newest) and the input (a JSON object), and begins the instance by the name (`workflow: { name, version }`). Remove
+  asks first.
+- **Instances.** Those that run, then those that ended (newest first), each with its name, kind, the version it pinned, its
+  key, its state and outcome, its steps (`build`, `round 2 judge`) and its judge's verdicts with their notes. Abort, on one
+  that runs, asks first, then moves it to the ended ones as the daemon answers it.
+- **Send a session message.** The job, the message key, the text and Wake the job (only while wakes by a message are on).
+  The answer says when the key was used before and why a job was not woken.
+- An operator saves, begins, aborts and sends; only an admin changes the setting, as the routes say.
+
+**The fence of a stale stage.** No fence beyond the saga's own is needed. The saga's write is fenced by its lease: the
+store writes a saga only `WHERE lease_owner` is the host that writes (`src/store/sagas.ts`), so a host whose lease ended,
+and another host took, writes no step. The work a stale step started is keyed by its stage key, so the new holder asks for
+the same work and starts nothing twice. A delayed session message is fenced by its generation (part 4).
+
+Decisions of part 7:
+- **One section in Settings**, beside Conductors, not a page of its own: the setting, the definitions, the instances and the
+  send are one person's view of one feature.
+- **The definition is typed as JSON.** A form for each stage kind would hide the stage runners' `input`, which is open.
+- **This part closes issue #3178.** What the issue asks is built: the versioned pipeline and judge-and-verify, their pin
+  and its version on the job, `session_send` with its generation fence, the knobs in the UI, the API and the database.
+  The rest is a follow-up issue: a stage runner of a required child issue with its stage key as the fan-out key (#1909's
+  path, a request card a person approves), the CLI, and a stage runner that sends a session message by itself.
+
+**The CLI, and a stage that sends a session message (issue #3217 part 1).**
+- **`hopper workflow`** (`src/cli-operator-workflow.ts`) does each act Settings → Workflows does, through the same routes,
+  as the other operator actions do (one CLI session per call): `save <file>` (a JSON definition), `list`, `versions
+  <name>`, `remove <name>`; `begin <name> [--version <v>] --key <k>`, or `begin --file <f> --key <k>` with no saved
+  definition, each with `--input <json>` or `--input-file <f>`; `instances`, `show <id>`, `abort <id> [--reason]`;
+  `settings` reads the workflow setting, and with `--enabled`, `--session-send` or `--session-wake` (`on`/`off`) changes
+  only the fields it names (admin); `send <job> --key <k> (--text | --text-file) [--generation <n>] [--wake]` sends a
+  session message as the person. A bad line is the usage, before any call.
+- **The `session-send` stage runner** (`sessionStageRunner`, `src/workflows/session-runner.ts`; each user's runtime gives
+  it beside the `job` runner). A stage whose work is one session message: its input gives `to` (the job) and `text`
+  (at most 4,000 characters), and `wake` and `generation` as a send takes them; the begin's input may give them too. The
+  hopper sends it itself, through session_send, as the person who began the instance (`by`, `via`): the message's key is
+  the **stage key**, so the same sender and key to the same job append nothing again. A try again, a restart or another
+  host that asks the stage again sends nothing twice, and the stage ends with what the send said (`to`, `messageId`,
+  `generation`, `replayed`, `woken`, `notWoken`), which the next stage reads as `previous`.
+- **A refused send fails the stage for good** (session_send off, no such job, an ended or superseded target, a send to
+  itself): a try again gets the same answer, so the instance compensates at once, as for a stage's failed job. An
+  instance no person began sends nothing. A message once sent is not taken back: the runner has no `cancel`.
+
+Decisions of part 1:
+- **The CLI is one command, `workflow`**, its session message `workflow send`: the workflow setting gates the send, and
+  the UI shows the send on the same page.
+- **`begin --file`** begins an instance of a definition with no saved copy, as the route allows, so a person can try a
+  definition before saving it.
+- **The stage's sender is the person who began the instance**, never a job or the hopper by name: the instance holds no
+  authority of its own (part 2), and the message is not marked as data (a person's message is not).
+- **A refusal is final.** session_send's refusals do not change on a try again; only a fault that is not a refusal (the
+  database) is tried again on the saga's backoff.
+
+**Not built (later parts of issue #3217).**
 - A stage runner of a required child issue with its stage key as the fan-out key (#1909's path, a request card a person
-  approves).
-- The CLI and the UI to save a definition, to begin an instance and read it, and to send a session message.
-- A stage runner that sends a session message by itself; a fence of a stale workflow stage beyond the saga's own lease and
-  stage key.
+  approves); the stage ends when the child's job ends, and compensation closes or labels the child.
 
 **Verification:** `test/domain/workflows.test.ts` (what a definition may hold, its version whatever the key order and new
 when it changes, the steps, the stage keys, the verdicts and outcomes); `test/workflows/workflows.test.ts` (the real
@@ -40841,7 +40934,10 @@ pipeline of two job stages still runs to done in seconds); `test/integration/wor
 listed once at its newest version and read with both versions, newest first; the same definition again a replay with no new
 version; a begin by name pins the newest version, a begin that names a version pins that one; a begin of a name not saved
 refused with 404, of both a definition and a name or of neither with 400; a removal removes every version, and an instance
-begun from it keeps its version).
+begun from it keeps its version). Part 7: `test/ui/workflows-model.test.ts` (a JSON object read, or why not; a step, a
+state and a verdict in words); `test/ui/workflows-view.test.ts` (the whole UI against a fake daemon: each instance with its
+version, steps and verdicts; an admin turns each setting on; a definition saved, its versions read, and an instance begun
+by its name; an abort and a removal, each asked first; a session message sent; an operator changes no setting).
 
 ## Wake-on-change monitors (issue #3175, part 1, 2026-12-03)
 
@@ -41093,16 +41189,46 @@ job that another scope fences. A job fenced before fencing was turned off keeps 
 auto-approval and the rogue prompt alerts work as before, on or off. The summary is no trust decision: it does not raise
 or lower a stamp.
 
-**Not done.** Fencing of a comment
-that wakes a running job (a comment that ends a job's own wait, issue #2159) and of pull request comments a job reads through the GitHub proxy;
-the other controls; Settings → Security controls in the UI.
+**A comment that ends a job's own wait** (part 4, `src/fencing/comment.ts`). A trusted account's comment on the job's
+issue or its own pull request ends its own wait (issue #2159, "A comment ends the job's own wait"), and the job is told
+the comment. With `fencing` on for the job's repository (as above, any machine counts), the same tool-less step reads the
+comment first, and the job is told its summary: the line that names the wait and the comment's link, then the fenced block —
+provenance `source` (the job source kind), `trust` (the commenter's: `owner` for the user's own account, else `trusted`)
+and `id` (the comment's link) —, the raw comment after it only with `fencingRaw`, then the line that says to wait again or
+go on. The step runs on the job's report chain, before the wait ends; it is recorded as `job.fenced` with `comment` (the
+link). **It fails closed**: a step that fails is not tried again — the wait still ends, and the job is told only that a
+trusted account commented, and where, with no text (`COMMENT_WITHHELD`). Off, the job is told the comment as before.
+
+**The comments a job reads through the GitHub proxy** (part 5, `src/fencing/proxy-comments.ts`). A job reads an issue's or
+a pull request's comments with `hopper-gh issue comments` (`issue.comments`, "GitHub through the hopper"). With `fencing`
+on for the job's repository or for the repository it reads (as above, any machine counts), the same tool-less step reads
+each comment that an account other than the one that acts for the job wrote, and the answer gives the job the fenced block
+in place of that comment's body — provenance `source` `github comment`, `trust` `none` (the proxy does not judge the
+commenter) and `id` (the comment's link) —, the raw body after it only with `fencingRaw`; the comment is marked `fenced:
+true`. The acting account is the user's own, so its comments, the job's own among them, are given as they are, and so is
+an empty comment. At most four steps run at once for one read. A summary is kept in memory (the newest 500) for the
+comment's link and the hash of its body: the same comment read again, from GitHub or from the repo-query cache, takes no
+new step, and an edited one is read again. The repo-query cache keeps GitHub's answer; the fence is put on at each answer,
+with the setting as it is then. Each step is recorded as `job.fenced` with `comment` and `op` `issue.comments`. **It fails
+closed**: the body of a comment whose step failed is `PROXY_COMMENT_WITHHELD`, marked `fenced: withheld`; nothing is kept,
+so the next read tries again. Off, the answer is GitHub's as before and no step runs. A read can take as long as its
+slowest step (two minutes at most): the price of fencing, paid only once per comment.
+
+**Not done.** Fencing of the other text a job reads through the GitHub proxy (an issue's or a pull request's body, its
+reviews); the other controls; Settings → Security controls in the UI.
 
 Verification: `test/domain/fencing.test.ts` (off when never set; on by repository, org, all or machine; `fencingRaw` only
 with `fencing`; the hold, the step's due time, the retries and the stop after three; a new prompt fenced again; the prompt
 `resolvePayload` gives), `test/fencing/text.test.ts` (an issue's and a Signal's untrusted part; the step's prompt and its
 markers; the fenced prompt with and without the raw block; markers taken out of the summary),
 `test/integration/fencing.test.ts` (off, the job starts on its raw text and no step runs; on, held until the summary, then
-started with the fenced prompt and recorded; a failed step holds the job, and fencing turned off lets it start as before).
+started with the fenced prompt and recorded; a failed step holds the job, and fencing turned off lets it start as before); part 4: `test/fencing/comment.test.ts` (off, the comment as before and no step; on, the
+summary with its provenance and no raw text; a maintainer's trust; the raw comment with `fencingRaw`; a failed step
+withholds the text) and `test/integration/comment-wake.test.ts` (on, the waking comment's summary is typed in, not its text); part 5: `test/fencing/proxy-comments.test.ts` (off, the answer as read
+and no step; on, each other account's comment fenced with its provenance, the acting account's given as it is; the raw
+body with `fencingRaw`; on for the repository read; a summary kept for the same body, an edited body read again; a failed
+step withholds the body and is tried at the next read) and `test/github-proxy/fence-comments.test.ts` (the broker fences a
+read from GitHub and from its cache, and no other operation).
 
 ### Read-only triage (issue #3176, part 3, 2026-12-03)
 

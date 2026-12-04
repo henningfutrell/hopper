@@ -1,0 +1,1 @@
+- A standing conductor now keeps its own memory: what its looks learn is kept for its later looks only, never for other jobs or other conductors, after the same approval as other memory.

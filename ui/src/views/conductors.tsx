@@ -82,6 +82,7 @@ function Card({ c, now, busy, onSave, onWake, onRemove }: {
         {wakes.length ? (c.wakeOnEvent ? `, at once, ${c.wakeGapMinutes} min apart at least` : ', at the heartbeat') : ''}
         {c.harness ? ` · ${c.harness}` : ''}{c.model ? ` · ${c.model}` : ''}
         {c.maxWorkers ? ` · up to ${c.maxWorkers} worker${c.maxWorkers === 1 ? '' : 's'}${c.workerRepos?.length ? ` on ${c.workerRepos.join(', ')}` : ''}` : ''}
+        {c.memory === false ? ' · no memory' : ` · own memory (conductor:${c.id} in Repository memory)`}
       </p>
       {editing && <ConductorForm start={conductorDraftOf(c)} busy={busy} onCancel={() => setEditing(false)} onSave={(input) => { void onSave(input).then((ok) => { if (ok) setEditing(false); }); }} />}
       {trailOpen && <Trail key={`${c.updatedAt}:${c.lastTurn?.startedAt ?? ''}:${c.wakeAsked?.at ?? ''}`} id={c.id} now={now} />}
