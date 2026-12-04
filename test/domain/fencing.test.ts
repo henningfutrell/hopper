@@ -1,7 +1,7 @@
 // Tool-less fencing (issue #3176 part 2): when it holds a job, when its step is due, and which prompt the job's agent is
 // given. Off when the `fencing` control is off: then nothing here holds a job or changes a prompt. Pure.
 import { describe, expect, it } from 'vitest';
-import { agentPromptOf, currentFence, FENCE_FAILED, FENCE_PENDING, FENCE_RETRY_MS, FENCE_RETRYING, fenceDue, fenceHold, fenceKeyOf, fencingOn, fencingRawOn, type Fence } from '../../src/domain/fencing.ts';
+import { agentPromptOf, currentFence, FENCE_FAILED, FENCE_PENDING, FENCE_RETRY_MS, FENCE_RETRYING, fenceDue, FILTER_PENDING, fenceHold, fenceKeyOf, fencingOn, fencingRawOn, type Fence } from '../../src/domain/fencing.ts';
 import { NO_SECURITY_CONTROLS, type SecurityControlsSettings } from '../../src/domain/security-controls.ts';
 import type { Job, JobSourceRef } from '../../src/domain/types.ts';
 import { resolvePayload } from '../../src/executors/herdr/payload.ts';
@@ -72,6 +72,40 @@ describe('the hold and the step', () => {
 
   it('lets the job go when fencing is turned off, failed or not', () => {
     expect(fenceHold(NO_SECURITY_CONTROLS, sourced({ fence: fence({ error: 'timeout', tries: 3 }) }))).toBeUndefined();
+  });
+});
+
+describe('with the prompt filters (part 9)', () => {
+  const filters = (over: Record<string, boolean> = {}): SecurityControlsSettings => ({ ...NO_SECURITY_CONTROLS, repos: { 'octo/tools': { promptFilters: true, ...over } } });
+  const provenance = { source: 'github', trust: 'untrusted' as const, id: 'k' };
+
+  it('holds a job for the filters alone, and the pass is due', () => {
+    expect(fenceHold(filters(), sourced())).toBe(FILTER_PENDING);
+    expect(fenceDue(filters(), sourced(), now)).toBe(true);
+    expect(fenceHold(filters({ fencing: true }), sourced())).toBe(FENCE_PENDING);
+  });
+
+  it('lets the job start on a fence the filters made', () => {
+    const job = sourced({ fence: fence({ provenance, filtered: ['hidden-comment'], filtersOnly: true, prompt: 'filtered' }) });
+    expect(fenceHold(filters(), job)).toBeUndefined();
+    expect(fenceDue(filters(), job, now)).toBe(false);
+    expect(agentPromptOf(job, PROMPT)).toBe('filtered');
+  });
+
+  it('runs again when fencing is turned on after the filters alone, or the filters after fencing alone', () => {
+    const filtered = sourced({ fence: fence({ provenance, filtered: [], filtersOnly: true }) });
+    expect(fenceHold(filters({ fencing: true }), filtered)).toBe(FENCE_PENDING);
+    expect(fenceDue(filters({ fencing: true }), filtered, now)).toBe(true);
+    const summarized = sourced({ fence: fence({ provenance, prompt: 'fenced' }) });
+    expect(fenceHold(on(), summarized)).toBeUndefined();
+    expect(fenceHold(filters({ fencing: true }), summarized)).toBe(FENCE_PENDING);
+    expect(fenceHold(filters({ fencing: true }), sourced({ fence: fence({ provenance, prompt: 'fenced', filtered: [] }) }))).toBeUndefined();
+  });
+
+  it('runs the filters again when fencing failed and was turned off', () => {
+    const failed = sourced({ fence: fence({ error: 'timeout', tries: 3 }) });
+    expect(fenceHold(filters(), failed)).toBe(FILTER_PENDING);
+    expect(fenceDue(filters(), failed, now)).toBe(true);
   });
 });
 
