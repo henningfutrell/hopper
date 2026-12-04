@@ -97,7 +97,7 @@ export const holdPlan = strict({ jobId: z.string(), reason: z.string() });
 export const waitPlan = strict({ jobId: z.string(), reason: z.string() });
 /** What a job's own wait waits on (issue #1245, `WaitOn`). */
 export const waitOn = z.discriminatedUnion('kind', [
-  strict({ kind: z.literal('pull_request'), repo: z.string().optional(), number: z.number().int(), about: z.enum(['checks', 'merge', 'review']) }),
+  strict({ kind: z.literal('pull_request'), repo: z.string().optional(), number: z.number().int(), about: z.enum(['checks', 'merge', 'review', 'change']) }),
   strict({ kind: z.literal('job'), jobId: z.string() }),
   strict({ kind: z.literal('item'), repo: z.string().optional(), number: z.number().int() }),
   strict({ kind: z.literal('question'), questionId: z.string() }),

@@ -8,7 +8,10 @@
 // tested on its reviews (`reviewOutcome`). Issue #2335: a wait on an outside event the hopper watches nothing of — once a
 // background poll in the job's pane — gets a recheck when the job named a check-in: at it, the hopper wakes the job to look
 // again (`recheckOutcome`), so its agent can end while it waits. Issue #2338: with no check-in, nothing wakes it but a
-// person (end-wait) or a time it named. Issue #2459: the recheck is at the check-in however long it is, not at 30 minutes. Pure.
+// person (end-wait) or a time it named. Issue #2459: the recheck is at the check-in however long it is, not at 30 minutes.
+// Issue #3175: a wait on a pull request's change (`on: pr <N> change`) is a wake-on-change monitor (`pr_changed`,
+// monitors.ts): each check keeps the fingerprint of what it read (`monitor`), and only a meaningful change wakes the job. Pure.
+import type { MonitorMark } from './monitors.ts';
 import type { ChecksState } from './pull-requests.ts';
 import type { Job, JobWait } from './types.ts';
 import { waitOnLabel } from './wait-on.ts';
@@ -25,6 +28,8 @@ export type WaitCondition =
   | { kind: 'time_passed'; at: string }
   // Part 3: a pull request got a review after the wait began, or it ended.
   | { kind: 'pr_review_ended'; repo: string; number: number }
+  // Issue #3175: a wake-on-change monitor on a pull request; met on a meaningful change of its fingerprint.
+  | { kind: 'pr_changed'; repo: string; number: number }
   // Issue #2335: an outside event the hopper watches nothing of; at `at`, the job is woken to look again.
   | { kind: 'recheck'; at: string }
   | { kind: 'none' };
@@ -50,13 +55,18 @@ export interface WaitCheck {
   repeat?: true;
   /** The time the job named on its `check:` line (part 2): at it, the wait ends, whatever its condition says. */
   wakeAt?: string;
+  /** A wake-on-change monitor's mark (issue #3175): the fingerprint of what its last check read. */
+  monitor?: MonitorMark;
 }
 
 /** What a job named on its `check:` line: its next check-in (`in 20m`, `every 5m`), or a time to wake it at (`after 2h`, `at <ISO time>`). */
 export type CheckAsk = { inMs: number } | { at: string };
 
-/** What a check found: met, with what the job is told; or not met, with why, and `broken` when it could not test its condition. */
-export type CheckOutcome = { met: true; note: string; told?: string } | { met: false; result: string; broken?: true };
+/**
+ * What a check found: met, with what the job is told; or not met, with why, and `broken` when it could not test its condition.
+ * `mark` (issue #3175): a monitor's new mark, kept with the check, or named with the wait it ended.
+ */
+export type CheckOutcome = { met: true; note: string; told?: string; mark?: MonitorMark } | { met: false; result: string; broken?: true; mark?: MonitorMark };
 
 export const FIRST_CHECK_MS = 60_000;
 export const MAX_EVERY_MS = 30 * 60_000;
@@ -128,6 +138,7 @@ function baseCondition(job: Pick<Job, 'id' | 'status' | 'wait' | 'source'>): Wai
     if (!repo) return { kind: 'none' };
     if (on.about === 'checks') return { kind: 'pr_checks_ended', repo, number: on.number };
     if (on.about === 'review') return { kind: 'pr_review_ended', repo, number: on.number };
+    if (on.about === 'change') return { kind: 'pr_changed', repo, number: on.number };
     return { kind: 'items_ended', refs: [{ kind: 'issue', repo, number: on.number }] };
   }
   const refs = watchedOf(job);
@@ -141,7 +152,8 @@ export function conditionKey(c: WaitCondition): string {
     case 'job_ended': return `job_ended:${c.jobId}`;
     case 'question_settled': return `question_settled:${c.questionId}`;
     case 'pr_checks_ended':
-    case 'pr_review_ended': return `${c.kind}:${c.repo.toLowerCase()}#${c.number}`;
+    case 'pr_review_ended':
+    case 'pr_changed': return `${c.kind}:${c.repo.toLowerCase()}#${c.number}`;
     case 'time_passed':
     case 'recheck': return `${c.kind}:${c.at}`;
     default: return c.kind;
@@ -165,8 +177,8 @@ export function newCheck(job: Pick<Job, 'id' | 'status' | 'wait' | 'source'>, no
   const wake = ask && 'at' in ask ? Date.parse(ask.at) : undefined;
   // Issue #2459: a recheck is at the check-in the job named, however long; its deadline comes after it.
   const due = condition.kind === 'recheck' ? Date.parse(condition.at) : wake;
-  // A time the hopper only waits for is checked at that time, not before.
-  const next = w.stuckAt ? nowMs : condition.kind === 'time_passed' ? wake! : condition.kind === 'recheck' ? Date.parse(condition.at) : Math.min(since + everyMs, wake ?? Infinity);
+  // A time the hopper only waits for is checked at that time, not before; a monitor at once, to take its mark (issue #3175).
+  const next = w.stuckAt ? nowMs : condition.kind === 'pr_changed' ? Math.min(nowMs, since) : condition.kind === 'time_passed' ? wake! : condition.kind === 'recheck' ? Date.parse(condition.at) : Math.min(since + everyMs, wake ?? Infinity);
   const deadline = Math.max(since + (condition.kind === 'command_exited' ? COMMAND_DEADLINE_MS : DEADLINE_MS), (due ?? 0) + OVERDUE_EVERY_MS);
   const repeat = condition.kind === 'items_ended' && wokenFor === conditionKey(condition);
   return {
