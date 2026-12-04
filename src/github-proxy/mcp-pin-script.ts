@@ -1,19 +1,22 @@
-// MCP tool pinning at the job (issue #3176 part 8, design.md "MCP tool pinning"). With the `toolPinning` security control
-// on for a job, each stdio server of its MCP config runs behind `hopper-mcp-pin`: a gateway between the agent and the
-// server, on the job's machine. It passes MCP's stdio messages (one JSON-RPC message a line) both ways, and holds the
-// server's tools to their pins. In each `tools/list` answer, a tool whose hash is not its pin (or that has no pin) is left
-// out; a `tools/call` of a tool the gateway did not see listed with its pin is refused with an error, and never reaches the
-// server. A tool's hash: SHA-256, in hex, of the tool's definition as the server lists it (its name, description, input
-// schema and every other field), as JSON with its keys sorted. Kept in the job's credentials dir beside its MCP config
-// (HOPPER_MCP_CONFIG), a Node module with no dependency, as `hopper-heavy`'s client.
-//   node mcp-pin.mjs SERVER PINS COMMAND [ARGS...]   the gateway: PINS is the server's pins, `{ "<tool>": "<hash>" }`, as JSON
-//   node mcp-pin.mjs --list COMMAND [ARGS...]        prints the server's tools and their hashes, as pins, for an admin
+// MCP tool pinning at the job (issue #3176 parts 8 and 13, design.md "MCP tool pinning"). With the `toolPinning` security
+// control on for a job, each pinnable server of its MCP config runs behind `hopper-mcp-pin`: a gateway between the agent
+// and the server, on the job's machine. To the agent it is a stdio MCP server (one JSON-RPC message a line). To a local
+// server it passes the same stdio messages; to a remote one (part 13) it speaks MCP's Streamable HTTP: each message a POST
+// to the server's URL, its answer JSON or an event stream, the server's session id sent back, no redirect followed. It
+// holds the server's tools to their pins. In each `tools/list` answer, a tool whose hash is not its pin (or that has no pin)
+// is left out; a `tools/call` of a tool the gateway did not see listed with its pin is refused with an error, and never
+// reaches the server. A tool's hash: SHA-256, in hex, of the tool's definition as the server lists it (its name,
+// description, input schema and every other field), as JSON with its keys sorted. Kept in the job's credentials dir beside
+// its MCP config (HOPPER_MCP_CONFIG), a Node module with no dependency, as `hopper-heavy`'s client.
+//   node mcp-pin.mjs SERVER PINS COMMAND [ARGS...]   the gateway for a local server: PINS is its pins, `{ "<tool>": "<hash>" }`
+//   node mcp-pin.mjs SERVER PINS --url URL           the gateway for a remote server (Streamable HTTP)
+//   node mcp-pin.mjs --list COMMAND [ARGS...] | --list --url URL   prints the server's tools and their hashes, as pins
 
 /** The client under the job's credentials dir, beside `hopper/mcp.json`. */
 export const MCP_PIN_CLIENT_FILE = 'hopper/mcp-pin.mjs';
 
 /** The client. No backtick and no dollar-brace in it: it is kept in a template string. */
-export const MCP_PIN_CLIENT = String.raw`// hopper-mcp-pin (issue #3176 part 8): an MCP server's tools held to their pinned hashes.
+export const MCP_PIN_CLIENT = String.raw`// hopper-mcp-pin (issue #3176 parts 8 and 13): an MCP server's tools held to their pinned hashes.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createInterface } from 'node:readline';
@@ -22,23 +25,96 @@ const say = (line) => process.stderr.write('hopper-mcp-pin: ' + line + '\n');
 const sorted = (v) => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v;
 const hashOf = (tool) => createHash('sha256').update(JSON.stringify(sorted(tool))).digest('hex');
 const argv = process.argv.slice(2);
+const lines = (input, take) => createInterface({ input }).on('line', (line) => {
+  if (!line.trim()) return;
+  let m;
+  try { m = JSON.parse(line); } catch { say('dropped a line that is not JSON'); return; }
+  take(m);
+});
 
-function serve(command, args) {
+// A local server: its stdio.
+function stdioServer(command, args) {
   const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'inherit'] });
   child.on('error', (e) => { say('the server did not start: ' + e.message); process.exit(1); });
-  return child;
+  return {
+    send: (m) => child.stdin.write(JSON.stringify(m) + '\n'),
+    onMessage: (take) => lines(child.stdout, take),
+    end: () => child.stdin.end(),
+    stop: () => child.kill(),
+    onExit: (done) => child.on('exit', (code, signal) => done(code ?? (signal ? 1 : 0))),
+    kill: (s) => child.kill(s),
+  };
 }
 
-async function list(command, args) {
-  const child = serve(command, args);
-  const out = createInterface({ input: child.stdout });
+// The data of each event of a server-sent event stream.
+async function* events(body) {
+  const decoder = new TextDecoder();
+  let buf = '', data = [];
+  for await (const chunk of body) {
+    buf += decoder.decode(chunk, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).replace(/\r$/, '');
+      buf = buf.slice(i + 1);
+      if (line === '') { if (data.length) yield data.join('\n'); data = []; }
+      else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
+    }
+  }
+  if (data.length) yield data.join('\n');
+}
+
+// A remote server: MCP's Streamable HTTP. Each message one POST; the answer JSON, an event stream, or 202 with none.
+function httpServer(url) {
+  let session, version, take = () => {}, exit = () => {};
+  const inits = new Set(), pending = new Set();
+  const requests = (m) => [m].flat().filter((r) => r && r.method !== undefined && r.id !== undefined);
+  const failed = (m, why) => { for (const r of requests(m)) take({ jsonrpc: '2.0', id: r.id, error: { code: -32603, message: 'hopper: ' + why } }); };
+  const headers = () => ({ 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(session ? { 'mcp-session-id': session } : {}), ...(version ? { 'mcp-protocol-version': version } : {}) });
+  const answer = (text) => {
+    let m;
+    try { m = JSON.parse(text); } catch { say('dropped an answer that is not JSON'); return; }
+    for (const one of [m].flat()) if (one && one.id !== undefined && inits.has(JSON.stringify(one.id))) { inits.delete(JSON.stringify(one.id)); version = one.result?.protocolVersion ?? version; }
+    take(m);
+  };
+  async function post(m) {
+    for (const r of requests(m)) if (r.method === 'initialize') inits.add(JSON.stringify(r.id));
+    const res = await fetch(url, { method: 'POST', headers: headers(), body: JSON.stringify(m), redirect: 'error' });
+    session = res.headers.get('mcp-session-id') ?? session;
+    const type = res.headers.get('content-type') ?? '';
+    if (!res.ok) { await res.body?.cancel(); failed(m, 'the remote server answered HTTP ' + res.status); return; }
+    if (type.includes('text/event-stream') && res.body) { for await (const data of events(res.body)) answer(data); }
+    else if (type.includes('application/json')) answer(await res.text());
+    else await res.body?.cancel();
+  }
+  const close = async (code) => {
+    await Promise.allSettled([...pending]);
+    if (session) await fetch(url, { method: 'DELETE', headers: headers(), redirect: 'error' }).catch(() => undefined);
+    exit(code);
+  };
+  return {
+    send: (m) => {
+      const p = post(m).catch((e) => failed(m, 'the remote server did not answer: ' + (e.cause?.message ?? e.message))).finally(() => pending.delete(p));
+      pending.add(p);
+    },
+    onMessage: (t) => { take = t; },
+    end: () => { void close(0); },
+    stop: () => close(0),
+    onExit: (done) => { exit = done; },
+    kill: () => { void close(1); },
+  };
+}
+
+const serverOf = (args) => args[0] === '--url' && args.length === 2 ? httpServer(args[1]) : stdioServer(args[0], args.slice(1));
+
+async function list(server) {
   const waiting = new Map();
-  out.on('line', (line) => { let m; try { m = JSON.parse(line); } catch { return; } const w = waiting.get(m.id); if (w) { waiting.delete(m.id); w(m); } });
+  server.onMessage((m) => { const w = waiting.get(m.id); if (w) { waiting.delete(m.id); w(m); } });
   let next = 0;
-  const ask = (method, params) => new Promise((resolve) => { const id = ++next; waiting.set(id, resolve); child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'); });
-  const timer = setTimeout(() => { say('the server did not answer in 30 s'); child.kill(); process.exit(1); }, 30000);
-  await ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'hopper-mcp-pin', version: '1' } });
-  child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
+  const ask = (method, params) => new Promise((resolve) => { const id = ++next; waiting.set(id, resolve); server.send({ jsonrpc: '2.0', id, method, params }); });
+  const timer = setTimeout(() => { say('the server did not answer in 30 s'); process.exit(1); }, 30000);
+  const init = await ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'hopper-mcp-pin', version: '1' } });
+  if (init.error) { say('initialize failed: ' + JSON.stringify(init.error)); process.exit(1); }
+  server.send({ jsonrpc: '2.0', method: 'notifications/initialized' });
   const pins = {};
   let cursor;
   do {
@@ -49,21 +125,21 @@ async function list(command, args) {
   } while (cursor);
   clearTimeout(timer);
   process.stdout.write(JSON.stringify(sorted(pins), null, 2) + '\n');
-  child.kill();
+  await server.stop();
 }
 
-function gate(server, pins, command, args) {
-  const child = serve(command, args);
+function gate(name, pins, server) {
   const listing = new Set();
   const verified = new Set();
   const key = (id) => JSON.stringify(id);
-  const send = (stream, m) => { if (m !== undefined) stream.write(JSON.stringify(m) + '\n'); };
+  const send = (out, m) => { if (m !== undefined) out(m); };
+  const toAgent = (m) => process.stdout.write(JSON.stringify(m) + '\n');
   const each = (m, one) => Array.isArray(m) ? (() => { const r = m.map(one).filter((x) => x !== undefined); return r.length ? r : undefined; })() : one(m);
   const fromAgent = (m) => {
     if (m && m.method === 'tools/list' && m.id !== undefined) listing.add(key(m.id));
     if (m && m.method === 'tools/call' && m.id !== undefined && !verified.has(m.params?.name)) {
-      say('refused a call of tool ' + JSON.stringify(m.params?.name) + ' of server ' + server + ': not listed with its pin');
-      send(process.stdout, { jsonrpc: '2.0', id: m.id, error: { code: -32602, message: 'hopper: tool ' + String(m.params?.name) + ' of server ' + server + ' is not pinned, or no longer matches its pin: refused' } });
+      say('refused a call of tool ' + JSON.stringify(m.params?.name) + ' of server ' + name + ': not listed with its pin');
+      toAgent({ jsonrpc: '2.0', id: m.id, error: { code: -32602, message: 'hopper: tool ' + String(m.params?.name) + ' of server ' + name + ' is not pinned, or no longer matches its pin: refused' } });
       return undefined;
     }
     return m;
@@ -75,28 +151,22 @@ function gate(server, pins, command, args) {
     const tools = m.result.tools.filter((tool) => {
       const hash = hashOf(tool), ok = typeof tool?.name === 'string' && Object.hasOwn(pins, tool.name) && pins[tool.name] === hash;
       if (ok) verified.add(tool.name);
-      else { verified.delete(tool?.name); say('left out tool ' + JSON.stringify(tool?.name) + ' of server ' + server + ': hash ' + hash + (Object.hasOwn(pins, tool?.name) ? ' is not its pin' : ', no pin')); }
+      else { verified.delete(tool?.name); say('left out tool ' + JSON.stringify(tool?.name) + ' of server ' + name + ': hash ' + hash + (Object.hasOwn(pins, tool?.name) ? ' is not its pin' : ', no pin')); }
       return ok;
     });
     return { ...m, result: { ...m.result, tools } };
   };
-  const pipe = (input, output, step) => createInterface({ input }).on('line', (line) => {
-    if (!line.trim()) return;
-    let m;
-    try { m = JSON.parse(line); } catch { say('dropped a line that is not JSON'); return; }
-    send(output, each(m, step));
-  });
-  pipe(process.stdin, child.stdin, (m) => fromAgent(m)).on('close', () => child.stdin.end());
-  pipe(child.stdout, process.stdout, fromServer);
-  child.on('exit', (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
-  for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => child.kill(s));
+  server.onMessage((m) => send(toAgent, each(m, fromServer)));
+  server.onExit((code) => process.exit(code));
+  lines(process.stdin, (m) => send(server.send, each(m, fromAgent))).on('close', () => server.end());
+  for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => server.kill(s));
 }
 
-if (argv[0] === '--list' && argv.length > 1) await list(argv[1], argv.slice(2));
+if (argv[0] === '--list' && argv.length > 1) await list(serverOf(argv.slice(1)));
 else if (argv.length >= 3) {
   let pins;
   try { pins = JSON.parse(argv[1]); } catch { say('the pins are not JSON'); process.exit(2); }
   if (!pins || typeof pins !== 'object' || Array.isArray(pins)) { say('the pins are not an object'); process.exit(2); }
-  gate(argv[0], pins, argv[2], argv.slice(3));
-} else { say('usage: node mcp-pin.mjs SERVER PINS COMMAND [ARGS...] | --list COMMAND [ARGS...]'); process.exit(2); }
+  gate(argv[0], pins, serverOf(argv.slice(2)));
+} else { say('usage: node mcp-pin.mjs SERVER PINS (COMMAND [ARGS...] | --url URL) | --list (COMMAND [ARGS...] | --url URL)'); process.exit(2); }
 `;
