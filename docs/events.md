@@ -9768,7 +9768,7 @@ Version 1 (`docs/schemas/usage_collector.failed.v1.json`). A collect of a usage 
 
 ## `repo_memory.learned`
 
-Version 1 (`docs/schemas/repo_memory.learned.v1.json`). A finished job wrote a memory line (issue #2847): `HOPPER_MEMORY <kind>[ <area>]: <text>` in its final message. A new entry is `proposed` while the repository's setting asks a person to approve it, else `approved`; `again`: the repository had the same entry, and it is now more `confident` and its age renewed.
+Version 1 (`docs/schemas/repo_memory.learned.v1.json`). A finished job wrote a memory line (issue #2847): `HOPPER_MEMORY <kind>[ <area>]: <text>` in its final message. A new entry is `proposed`: staged, offered to no job, until a person or a vetting of its job promotes it (issue #3174 part 2); `approved` only for an entry learned again; `again`: the repository had the same entry, and it is now more `confident` and its age renewed.
 
 | field | type | required |
 |---|---|---|
@@ -9854,6 +9854,32 @@ Version 1 (`docs/schemas/repo_memory.retracted.v1.json`). A person retracted eve
   ],
   "by": "Pat",
   "reason": "It read an untrusted issue."
+}
+```
+
+## `repo_memory.promoted`
+
+Version 1 (`docs/schemas/repo_memory.promoted.v1.json`). A vetting of job `job` promoted its staged memory entries (issue #3174 part 2): with the repository's approval step off, its automatic grade (`by: grade`, `score` at the settings' `promoteGrade` or above) or its passed completion review (`by: completion review`: it finished, and names no defect). Each of `entries`, of `repos`, is now `approved` and `reviewed`, and offered to the next job of its repository. An entry of a job that handled untrusted input is never promoted so: a person approves it.
+
+| field | type | required |
+|---|---|---|
+| `job` | string | yes |
+| `entries` | string[] | yes |
+| `repos` | string[] | yes |
+| `by` | `grade` \| `completion review` | yes |
+| `score` | number | no |
+
+```json
+{
+  "job": "job-1",
+  "entries": [
+    "5b0e2c7a-0000-4000-8000-000000002847"
+  ],
+  "repos": [
+    "acme/app"
+  ],
+  "by": "grade",
+  "score": 86
 }
 ```
 

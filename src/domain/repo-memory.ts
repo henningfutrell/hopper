@@ -3,6 +3,7 @@
 // repository. Pure: the settings record read, a job's memory lines read from its final message, which entries a job is
 // offered and the text it is told. The store keeps the entries (src/store/repo-memories.ts); src/repo-memory/ learns,
 // offers and edits them.
+import { atLeast, type TrustLevel } from './trust-stamp.ts';
 
 /** The config record that holds the settings. */
 export const REPO_MEMORY = 'repo-memory';
@@ -12,7 +13,7 @@ export const MEMORY_KINDS = ['convention', 'fix'] as const;
 export type MemoryKind = typeof MEMORY_KINDS[number];
 
 /**
- * Where an entry stands. `proposed`: a job learned it and a person has not approved it. `approved`: offered to jobs.
+ * Where an entry stands. `proposed`: a job learned it and it is staged (issue #3174): offered to no job until it is promoted. `approved`: offered to jobs.
  * `disabled`: a person took it out of use. `flagged`: a later job said it is wrong; a person approves it again or edits it.
  * `retracted` (issue #3174): a person retracted every entry its job learned; it stays only for the audit trail.
  */
@@ -56,7 +57,22 @@ export interface MemoryEntry {
   actingIdentity?: MemoryIdentity;
   /** Who retracted it, with every entry of its job, and why (issue #3174). */
   retraction?: { jobId: string; by: string; at: string; reason?: string };
+  /** Its job handled untrusted input (issue #3174 part 2, `memoryUntrustedJob`): only a person promotes it. */
+  untrustedInput?: true;
+  /** What promoted it from the staging tier with no person (issue #3174 part 2): its job's grade, or its completion review. */
+  promotion?: MemoryVetting & { at: string };
 }
+
+/** A signal that vets a job's staged entries (issue #3174 part 2): its automatic grade (0 to 100), or its passed completion review. */
+export type MemoryVetting = { by: 'grade'; score: number } | { by: 'completion review' };
+
+/**
+ * Whether a job handled untrusted input (issue #3174 part 2): its work came from a request card or a Signal a person
+ * approved (`origin: approved`), it has no source, or its trust stamp is below `approved` (an edit, a deny or a quarantine
+ * lowered it). Its entries wait for a person, and it makes no entry in use more confident.
+ */
+export const memoryUntrustedJob = (job: { source?: { origin?: string }; stamp?: { level: TrustLevel } }): boolean =>
+  !job.source || job.source.origin === 'approved' || (job.stamp !== undefined && !atLeast(job.stamp.level, 'approved'));
 
 /**
  * The trust tier of an entry, also of one kept before the tier (issue #3174): one with no job is a person's; one a person
@@ -85,6 +101,10 @@ export interface MemoryRepoSetting {
 
 /** The settings record `repo-memory`, every field optional; read with defaults by `memorySettingsOf`. */
 export interface MemorySettings extends MemoryRepoSetting {
+  /** With approval off (issue #3174 part 2): the least automatic grade of its job that promotes a staged entry. */
+  promoteGrade: number;
+  /** With approval off: a passed completion review of its job (it finished, and names no defect) promotes a staged entry. */
+  promoteReview: boolean;
   /** The most bytes of entries one job is told. */
   maxBytes: number;
   /** Days after its last change that an entry expires: no job is offered it until a person approves it again. */
@@ -93,7 +113,7 @@ export interface MemorySettings extends MemoryRepoSetting {
   repos: Record<string, Partial<MemoryRepoSetting>>;
 }
 
-export const MEMORY_DEFAULTS: MemorySettings = { on: true, approval: true, maxBytes: 4096, expireDays: 180, repos: {} };
+export const MEMORY_DEFAULTS: MemorySettings = { on: true, approval: true, maxBytes: 4096, expireDays: 180, promoteGrade: 80, promoteReview: true, repos: {} };
 
 /** The longest entry text, and area. */
 export const MEMORY_TEXT_MAX = 1000;
@@ -113,10 +133,11 @@ const isInt = (v: unknown, min: number, max: number): boolean => typeof v === 'n
 /** Why `raw` cannot be the settings record, or undefined. */
 export function memorySettingsProblem(raw: unknown): string | undefined {
   if (!isMap(raw)) return 'the repository memory settings are a map';
-  const known = new Set(['on', 'approval', 'maxBytes', 'expireDays', 'repos']);
+  const known = new Set(['on', 'approval', 'maxBytes', 'expireDays', 'promoteGrade', 'promoteReview', 'repos']);
   const other = Object.keys(raw).find((k) => !known.has(k));
-  if (other) return `${other} is no repository memory setting: on, approval, maxBytes, expireDays, repos`;
-  for (const k of ['on', 'approval'] as const) if (raw[k] !== undefined && typeof raw[k] !== 'boolean') return `${k} is true or false`;
+  if (other) return `${other} is no repository memory setting: ${[...known].join(', ')}`;
+  if (raw.promoteGrade !== undefined && !isInt(raw.promoteGrade, 0, 100)) return 'promoteGrade is a whole number from 0 to 100';
+  for (const k of ['on', 'approval', 'promoteReview'] as const) if (raw[k] !== undefined && typeof raw[k] !== 'boolean') return `${k} is true or false`;
   if (raw.maxBytes !== undefined && !isInt(raw.maxBytes, 256, 16384)) return 'maxBytes is a whole number from 256 to 16384';
   if (raw.expireDays !== undefined && !isInt(raw.expireDays, 1, 3650)) return 'expireDays is a whole number from 1 to 3650';
   if (raw.repos === undefined) return undefined;
@@ -147,6 +168,16 @@ export function memoryFor(s: MemorySettings, repo: string): MemoryRepoSetting {
   const owner = `${wanted.split('/')[0]}/*`;
   const named = (key: string) => Object.entries(s.repos).find(([n]) => n.toLowerCase() === key)?.[1] ?? {};
   return { on: s.on, approval: s.approval, ...named(owner), ...named(wanted) };
+}
+
+/**
+ * Whether `vetting` of its job promotes staged entry `e` (issue #3174 part 2): only with its repository's memory on and its
+ * approval step off, never one of untrusted input; a grade at `promoteGrade` or above, a passed review with `promoteReview`.
+ */
+export function memoryPromotes(e: Pick<MemoryEntry, 'repo' | 'state' | 'untrustedInput'>, s: MemorySettings, vetting: MemoryVetting): boolean {
+  const setting = memoryFor(s, e.repo);
+  if (e.state !== 'proposed' || e.untrustedInput || !setting.on || setting.approval) return false;
+  return vetting.by === 'grade' ? vetting.score >= s.promoteGrade : s.promoteReview;
 }
 
 /** `repo` as entries keep it, or undefined when it is no `owner/name`. */

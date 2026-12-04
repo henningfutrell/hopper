@@ -2,12 +2,13 @@
 // memory lines, offered to each job of the same repository as it starts and recorded on the job (`job.memory_offered`),
 // and a person's acts on them — add, edit, approve, disable, enable, remove, and retract every entry of one job (issue
 // #3174) — and on the settings record `repo-memory`. Each entry keeps its trust tier and the sign-in identity of the person
-// who acted on it last. No I/O but the user's store.
+// who acted on it last. A job's entry is staged until it is promoted (issue #3174 part 2): by a person, or, with the
+// approval step off, by its job's grade or passed completion review (`promoteVetted`). No I/O but the user's store.
 import { maskGitHubTokens } from '../secrets/mask.ts';
 import {
-  MEMORY_REPO_MAX, REPO_MEMORY, memoryEntryProblem, memoryExpired, memoryFor, memoryLinesOf, memoryOffer, memoryRepoOf,
-  memoryShortId, memorySettingsOf, memorySettingsProblem, memoryText, sameMemory,
-  type MemoryEntry, type MemoryIdentity, type MemoryKind, type MemorySettings, type MemoryTrust, type RepoMemoryView,
+  MEMORY_REPO_MAX, REPO_MEMORY, memoryEntryProblem, memoryExpired, memoryFor, memoryLinesOf, memoryOffer, memoryPromotes, memoryRepoOf,
+  memoryShortId, memorySettingsOf, memorySettingsProblem, memoryText, memoryUntrustedJob, sameMemory,
+  type MemoryEntry, type MemoryIdentity, type MemoryKind, type MemorySettings, type MemoryTrust, type MemoryVetting, type RepoMemoryView,
 } from '../domain/repo-memory.ts';
 import type { UserStore } from '../domain/store.ts';
 import type { Job } from '../domain/types.ts';
@@ -24,12 +25,14 @@ const summaryOf = (result: unknown): string | undefined => {
 };
 
 /**
- * What finished job `job` learned: the memory lines of its final message (`result`, or its `summary`). A new entry waits
- * for a person's approval when the repository's setting asks it, else it is approved; one the repository has already
- * is learned again — more confident, its age renewed — unless a person disabled or retracted it. A wrong line flags an approved or
- * proposed entry of the same repository. Nothing for a job of no repository, or of one with memory off.
+ * What finished job `job` learned: the memory lines of its final message (`result`, or its `summary`). A new entry is
+ * staged (`proposed`, issue #3174 part 2) until a person, or a vetting of its job (`promoteVetted`), promotes it; one of a
+ * job that handled untrusted input is marked so, for a person only. One the repository has already is learned again —
+ * more confident, its age renewed — unless a person disabled or retracted it, or the job handled untrusted input. A wrong
+ * line flags an approved or proposed entry of the same repository. Nothing for a job of no repository, or of one with
+ * memory off.
  */
-export function learnFromJob(store: Store, job: Pick<Job, 'id' | 'source'>, result: unknown, at: string, newId: () => string): void {
+export function learnFromJob(store: Store, job: Pick<Job, 'id' | 'source' | 'stamp'>, result: unknown, at: string, newId: () => string): void {
   const repo = memoryRepoOf(job.source?.repo);
   const text = summaryOf(result);
   if (!repo || text === undefined) return;
@@ -37,6 +40,7 @@ export function learnFromJob(store: Store, job: Pick<Job, 'id' | 'source'>, resu
   if (!setting.on) return;
   const lines = memoryLinesOf(maskGitHubTokens(text));
   if (lines.length === 0) return;
+  const untrusted = memoryUntrustedJob(job);
   store.tx(() => {
     const kept = store.memoryEntries.list(repo);
     for (const line of lines) {
@@ -52,7 +56,7 @@ export function learnFromJob(store: Store, job: Pick<Job, 'id' | 'source'>, resu
       const candidate = { repo, ...line.learned };
       const same = kept.find((k) => sameMemory(k, candidate));
       if (same) {
-        if (same.state === 'disabled' || same.state === 'flagged' || same.state === 'retracted') continue;
+        if (untrusted || same.state === 'disabled' || same.state === 'flagged' || same.state === 'retracted') continue;
         const confidence = same.confidence >= 0.9 ? same.confidence : Math.min(0.9, Math.round((same.confidence + 0.1) * 10) / 10);
         const again: MemoryEntry = { ...same, confidence, updatedAt: at };
         store.memoryEntries.put(again);
@@ -62,14 +66,39 @@ export function learnFromJob(store: Store, job: Pick<Job, 'id' | 'source'>, resu
       }
       if (kept.length >= MEMORY_REPO_MAX) continue;
       const e: MemoryEntry = {
-        id: newId(), ...candidate, state: setting.approval ? 'proposed' : 'approved', confidence: 0.5, sourceJobId: job.id,
-        trust: 'job', createdAt: at, updatedAt: at, by: `job ${job.id}`,
+        id: newId(), ...candidate, state: 'proposed', confidence: 0.5, sourceJobId: job.id,
+        trust: 'job', ...(untrusted ? { untrustedInput: true as const } : {}), createdAt: at, updatedAt: at, by: `job ${job.id}`,
       };
       store.memoryEntries.put(e);
       kept.push(e);
       store.events.append({ type: 'repo_memory.learned', jobId: job.id, data: learnedData(e, false) });
     }
   });
+}
+
+/**
+ * Promote the staged entries of each vetted job (issue #3174 part 2) that `memoryPromotes` allows: approved, `reviewed`,
+ * with the `promotion` that did it, recorded as one `repo_memory.promoted` per job. The grade pass and the completion
+ * review pass call it, in their own transaction. Answers the entries it promoted.
+ */
+export function promoteVetted(store: Store, vetted: readonly ({ jobId: string } & MemoryVetting)[], at: string): MemoryEntry[] {
+  if (vetted.length === 0) return [];
+  const byJob = new Map(vetted.map((v) => [v.jobId, v]));
+  const staged = store.memoryEntries.list().filter((e) => e.state === 'proposed' && e.sourceJobId !== undefined && byJob.has(e.sourceJobId));
+  if (staged.length === 0) return [];
+  const settings = readMemorySettings(store);
+  const out: MemoryEntry[] = [];
+  for (const [jobId, { jobId: _j, ...vetting }] of byJob) {
+    const promoted = staged.filter((e) => e.sourceJobId === jobId && memoryPromotes(e, settings, vetting)).map((e) => {
+      const next: MemoryEntry = { ...e, state: 'approved', trust: 'reviewed', updatedAt: at, by: vetting.by, promotion: { ...vetting, at } };
+      store.memoryEntries.put(next);
+      return next;
+    });
+    if (promoted.length === 0) continue;
+    store.events.append({ type: 'repo_memory.promoted', jobId, data: { job: jobId, entries: promoted.map((e) => e.id), repos: [...new Set(promoted.map((e) => e.repo))].sort(), ...vetting } });
+    out.push(...promoted);
+  }
+  return out;
 }
 
 const learnedData = (e: MemoryEntry, again: boolean) =>

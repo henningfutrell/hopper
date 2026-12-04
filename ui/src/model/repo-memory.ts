@@ -1,14 +1,21 @@
 // Repository memory in the UI (issue #2847), pure: the repositories the entries are of, which acts an entry offers, what an
-// entry's state and trust tier say (issue #3174), whether its job's entries can be retracted, the change an edit sends —
+// entry's state and trust tier say (issue #3174), why a staged entry waits and what promoted one (part 2), whether its job's entries can be retracted, the change an edit sends —
 // only what differs —, and the settings a save sends, refused when a number or a repository name is not one the daemon takes.
 import type { MemoryEntryView, MemoryKind, MemorySettings, MemoryState, MemoryTrust } from './wire.ts';
 
 export const KIND_NAMES: Record<MemoryKind, string> = { convention: 'Convention', fix: 'Past fix' };
-export const STATE_NAMES: Record<MemoryState, string> = { proposed: 'Waits for approval', approved: 'Approved', disabled: 'Disabled', flagged: 'Flagged as wrong', retracted: 'Retracted' };
-export const TRUST_NAMES: Record<MemoryTrust, string> = { person: 'Written by a person', reviewed: 'Reviewed by a person', job: 'Job output, not reviewed' };
+export const STATE_NAMES: Record<MemoryState, string> = { proposed: 'Staged', approved: 'Approved', disabled: 'Disabled', flagged: 'Flagged as wrong', retracted: 'Retracted' };
+export const TRUST_NAMES: Record<MemoryTrust, string> = { person: 'Written by a person', reviewed: 'Reviewed', job: 'Job output, not reviewed' };
 
 /** Whether a person can retract every entry of the job that learned `e`: one a job learned and not retracted yet. */
 export const memoryRetractable = (e: Pick<MemoryEntryView, 'state' | 'sourceJobId'>): boolean => e.sourceJobId !== undefined && e.state !== 'retracted';
+
+/** Why a staged entry waits for a person, or what promoted it with no person (issue #3174 part 2); undefined: neither. */
+export function memoryPromotionText(e: Pick<MemoryEntryView, 'state' | 'untrustedInput' | 'promotion'>): string | undefined {
+  if (e.promotion) return e.promotion.by === 'grade' ? `Promoted by its job's grade, ${e.promotion.score}.` : 'Promoted by its job\'s completion review.';
+  if (e.state === 'proposed' && e.untrustedInput) return 'Its job handled untrusted input: only a person approves it.';
+  return undefined;
+}
 
 /** The repositories of the entries, in order. */
 export const memoryRepos = (entries: readonly MemoryEntryView[]): string[] => [...new Set(entries.map((e) => e.repo))].sort();
@@ -52,10 +59,10 @@ const REPO_OR_OWNER = /^[A-Za-z0-9_.-]+\/(?:[A-Za-z0-9_.-]+|\*)$/;
 export const isMemoryRepo = (repo: string): boolean => REPO.test(repo.trim());
 
 export interface MemoryRepoRow { repo: string; on: boolean; approval: boolean }
-export interface MemorySettingsDraft { on: boolean; approval: boolean; maxBytes: string; expireDays: string; repos: MemoryRepoRow[] }
+export interface MemorySettingsDraft { on: boolean; approval: boolean; maxBytes: string; expireDays: string; promoteGrade: string; promoteReview: boolean; repos: MemoryRepoRow[] }
 
 export const memorySettingsDraft = (s: MemorySettings): MemorySettingsDraft => ({
-  on: s.on, approval: s.approval, maxBytes: String(s.maxBytes), expireDays: String(s.expireDays),
+  on: s.on, approval: s.approval, maxBytes: String(s.maxBytes), expireDays: String(s.expireDays), promoteGrade: String(s.promoteGrade), promoteReview: s.promoteReview,
   repos: Object.entries(s.repos).map(([repo, r]) => ({ repo, on: r.on ?? s.on, approval: r.approval ?? s.approval })),
 });
 
@@ -70,6 +77,8 @@ export function memorySettingsOfDraft(d: MemorySettingsDraft): { ok: true; setti
   if (maxBytes === undefined) return { ok: false, error: 'Size cap: a whole number of bytes from 256 to 16384' };
   const expireDays = whole(d.expireDays, 1, 3650);
   if (expireDays === undefined) return { ok: false, error: 'Expiry: a whole number of days from 1 to 3650' };
+  const promoteGrade = whole(d.promoteGrade, 0, 100);
+  if (promoteGrade === undefined) return { ok: false, error: 'Promotion grade: a whole number from 0 to 100' };
   const repos: MemorySettings['repos'] = {};
   for (const r of d.repos) {
     const name = r.repo.trim();
@@ -77,7 +86,7 @@ export function memorySettingsOfDraft(d: MemorySettingsDraft): { ok: true; setti
     if (Object.keys(repos).some((k) => k.toLowerCase() === name.toLowerCase())) return { ok: false, error: `${name} is named twice` };
     repos[name] = { on: r.on, approval: r.approval };
   }
-  return { ok: true, settings: { on: d.on, approval: d.approval, maxBytes, expireDays, repos } };
+  return { ok: true, settings: { on: d.on, approval: d.approval, maxBytes, expireDays, promoteGrade, promoteReview: d.promoteReview, repos } };
 }
 
 /** What is on now, in one sentence. */
@@ -85,5 +94,6 @@ export function memorySummary(s: MemorySettings): string {
   const other = Object.keys(s.repos).length;
   const rest = other ? `; ${other} ${other === 1 ? 'repository has' : 'repositories have'} a setting of its own` : '';
   if (!s.on) return `Off: jobs learn no entry and are offered none${rest}.`;
-  return `On: ${s.approval ? 'an entry a job learned waits for a person\'s approval' : 'an entry a job learned is offered at once'}; each job is offered at most ${s.maxBytes} bytes; an entry expires ${s.expireDays} days after its last change${rest}.`;
+  const vetted = `an entry a job learned is staged until its job's grade reaches ${s.promoteGrade}${s.promoteReview ? ' or its completion review passes' : ''}`;
+  return `On: ${s.approval ? 'an entry a job learned waits for a person\'s approval' : vetted}; each job is offered at most ${s.maxBytes} bytes; an entry expires ${s.expireDays} days after its last change${rest}.`;
 }

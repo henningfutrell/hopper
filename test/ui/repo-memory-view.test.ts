@@ -9,9 +9,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const JOB = 'de987f4a-0000-4000-8000-000000000001';
 const at = '2026-10-20T12:00:00.000Z';
-const PROPOSED = { id: 'aaaa1111-0000-4000-8000-000000000001', shortId: 'aaaa1111', repo: 'acme/app', kind: 'convention', area: 'src/store', text: 'Run npm test -- <file>.', state: 'proposed', confidence: 0.5, trust: 'job', sourceJobId: JOB, createdAt: at, updatedAt: at, by: `job ${JOB}`, expired: false };
+const PROPOSED = { id: 'aaaa1111-0000-4000-8000-000000000001', shortId: 'aaaa1111', repo: 'acme/app', kind: 'convention', area: 'src/store', text: 'Run npm test -- <file>.', state: 'proposed', confidence: 0.5, trust: 'job', untrustedInput: true, sourceJobId: JOB, createdAt: at, updatedAt: at, by: `job ${JOB}`, expired: false };
 const APPROVED = { id: 'bbbb2222-0000-4000-8000-000000000002', shortId: 'bbbb2222', repo: 'acme/lib', kind: 'fix', text: 'The build needs Node 24.', state: 'approved', confidence: 1, trust: 'person', createdAt: at, updatedAt: at, by: 'alice', expired: false };
-const SETTINGS = { on: true, approval: true, maxBytes: 4096, expireDays: 180, repos: {} };
+const SETTINGS = { on: true, approval: true, maxBytes: 4096, expireDays: 180, promoteGrade: 80, promoteReview: true, repos: {} };
 
 interface Call { path: string; method: string; body?: Record<string, unknown> }
 
@@ -85,7 +85,8 @@ describe('Settings: repository memory (issue #2847)', () => {
     await boot();
     const p = entry('aaaa1111')!;
     expect(p.textContent).toContain('Run npm test -- <file>.');
-    expect(p.textContent).toContain('Waits for approval');
+    expect(p.textContent).toContain('Staged');
+    expect(p.querySelector('[data-slot="memory-promotion"]')!.textContent).toBe('Its job handled untrusted input: only a person approves it.');
     expect(p.textContent).toContain('src/store');
     expect(p.querySelector(`a[href="#job/${JOB}"]`)).not.toBeNull();
     const a = entry('bbbb2222')!;
@@ -147,8 +148,9 @@ describe('Settings: repository memory (issue #2847)', () => {
     const daemon = await boot();
     const s = document.querySelector<HTMLElement>('[data-slot="repo-memory-settings"]')!;
     await act(async () => { setValue(s.querySelector<HTMLInputElement>('input[aria-label="Expiry"]')!, '90'); });
+    await act(async () => { setValue(s.querySelector<HTMLInputElement>('input[aria-label="Promotion grade"]')!, '90'); });
     await act(async () => { button(s, 'Save settings')!.click(); });
-    await vi.waitFor(() => expect(daemon.calls.find((c) => c.path === '/ui/api/repo-memory/settings')?.body).toEqual({ settings: { ...SETTINGS, expireDays: 90 }, version: 'v1' }));
+    await vi.waitFor(() => expect(daemon.calls.find((c) => c.path === '/ui/api/repo-memory/settings')?.body).toEqual({ settings: { ...SETTINGS, expireDays: 90, promoteGrade: 90 }, version: 'v1' }));
   });
 
   it('a reader sees the entries and no act', async () => {
