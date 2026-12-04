@@ -1,0 +1,72 @@
+// Issue #3177 part 2: the conductors in the UI, pure — the form as a person edits it and the setting it sends, where a
+// conductor stands in one line, and each entry of its trail in plain words.
+import { describe, expect, it } from 'vitest';
+import { conductorDraftOf, conductorInputOf, conductorState, NEW_CONDUCTOR, trailText } from '../../ui/src/model/conductors.ts';
+import type { Conductor } from '../../src/domain/conductors.ts';
+
+const KNOWN = ['job.finished', 'job.failed', 'conductor.heartbeat'];
+const NOW = Date.parse('2026-12-03T12:00:00.000Z');
+const C: Conductor = {
+  id: 'c1', name: 'release readiness', role: 'release', goal: 'Keep the release green.', enabled: true, heartbeatMinutes: 60,
+  wakeOn: ['job.failed'], wakeOnEvent: true, wakeGapMinutes: 5, createdBy: 'alice', createdAt: '2026-12-03T10:00:00.000Z', updatedAt: '2026-12-03T10:00:00.000Z',
+};
+
+describe('the conductor form', () => {
+  it('starts a new conductor off, with the usual heartbeat and wake gap', () => {
+    expect(NEW_CONDUCTOR).toMatchObject({ name: '', enabled: false, heartbeatMinutes: '60', wakeGapMinutes: '5', wakeOnEvent: true, wakeOn: '' });
+  });
+
+  it('sends the setting a draft holds, and a conductor read back gives the same draft', () => {
+    const d = conductorDraftOf({ ...C, harness: 'claude', model: 'opus' });
+    expect(d).toMatchObject({ heartbeatMinutes: '60', wakeOn: 'job.failed', harness: 'claude', model: 'opus' });
+    const sent = conductorInputOf({ ...d, wakeOn: 'job.failed, job.finished', name: ' release readiness ' }, KNOWN);
+    expect(sent).toEqual({ ok: true, input: { name: 'release readiness', role: 'release', goal: 'Keep the release green.', enabled: true, heartbeatMinutes: 60, wakeOn: ['job.failed', 'job.finished'], wakeOnEvent: true, wakeGapMinutes: 5, harness: 'claude', model: 'opus' } });
+  });
+
+  it('leaves an empty harness and model unset', () => {
+    const sent = conductorInputOf(conductorDraftOf(C), KNOWN);
+    expect(sent.ok && 'harness' in sent.input).toBe(false);
+    expect(sent.ok && 'model' in sent.input).toBe(false);
+  });
+
+  it('says what is wrong before it sends', () => {
+    const d = conductorDraftOf(C);
+    const error = (patch: Partial<typeof d>) => { const r = conductorInputOf({ ...d, ...patch }, KNOWN); return r.ok ? undefined : r.error; };
+    expect(error({ name: ' ' })).toBe('A conductor needs a name.');
+    expect(error({ role: '' })).toBe('A conductor needs a role.');
+    expect(error({ goal: '  ' })).toBe('A conductor needs a goal.');
+    expect(error({ heartbeatMinutes: '4' })).toBe('The heartbeat is a whole number of minutes from 5 to 10080.');
+    expect(error({ heartbeatMinutes: '1.5' })).toBe('The heartbeat is a whole number of minutes from 5 to 10080.');
+    expect(error({ wakeGapMinutes: '0' })).toBe('The wake gap is a whole number of minutes from 1 to 1440.');
+    expect(error({ wakeOn: 'job.failed, job.failed' })).toBe('job.failed is named twice.');
+    expect(error({ wakeOn: 'job.nothing' })).toBe('job.nothing is no event type.');
+    expect(error({ wakeOn: 'conductor.heartbeat' })).toBe('A conductor event wakes no conductor.');
+  });
+});
+
+describe('where a conductor stands', () => {
+  it('is off, parked, at work, or woken', () => {
+    expect(conductorState({ ...C, enabled: false }, NOW)).toBe('off');
+    expect(conductorState(C, NOW)).toBe('parked · no turn yet');
+    const ended = { ...C, lastTurn: { jobId: 'j1', trigger: 'event' as const, startedAt: '2026-12-03T11:00:00.000Z', endedAt: '2026-12-03T11:02:00.000Z' }, lastHeartbeatAt: '2026-12-03T11:50:00.000Z' };
+    expect(conductorState(ended, NOW)).toBe('parked · last turn 1h ago, on a change · last quiet heartbeat 10m ago');
+    expect(conductorState({ ...ended, lastTurn: { ...ended.lastTurn, endedAt: undefined } }, NOW)).toBe('a turn is at work, on a change, since 1h ago');
+    expect(conductorState({ ...C, wakeAsked: { by: 'bob', at: '2026-12-03T11:59:00.000Z' } }, NOW)).toBe('parked · no turn yet · bob woke it: a turn starts at the next check');
+  });
+});
+
+describe('the trail in plain words', () => {
+  it('says each kind of entry', () => {
+    const at = '2026-12-03T11:00:00.000Z';
+    expect(trailText({ type: 'conductor.saved', at, data: { by: 'alice', created: true, enabled: false } })).toBe('alice made it, off');
+    expect(trailText({ type: 'conductor.saved', at, data: { by: 'alice', created: false, enabled: true } })).toBe('alice changed it, on');
+    expect(trailText({ type: 'conductor.wake_asked', at, data: { by: 'bob' } })).toBe('bob woke it');
+    expect(trailText({ type: 'conductor.heartbeat', at, data: {} })).toBe('quiet heartbeat: no change, no turn');
+    expect(trailText({ type: 'conductor.turn_started', at, jobId: 'j1', data: { trigger: 'event', event: 'job.failed', changes: 2 } })).toBe('turn started on a change (job.failed), 2 changes');
+    expect(trailText({ type: 'conductor.turn_started', at, jobId: 'j1', data: { trigger: 'person', changes: 1 } })).toBe('turn started on a person\'s wake, 1 change');
+    expect(trailText({ type: 'conductor.turn_started', at, jobId: 'j1', data: { trigger: 'heartbeat', changes: 3 } })).toBe('turn started on the heartbeat, 3 changes');
+    expect(trailText({ type: 'conductor.turn_ended', at, jobId: 'j1', data: { outcome: 'finished', report: 'All green.' } })).toBe('turn finished: All green.');
+    expect(trailText({ type: 'conductor.turn_ended', at, jobId: 'j1', data: { outcome: 'failed', error: 'no lane' } })).toBe('turn failed: no lane');
+    expect(trailText({ type: 'conductor.removed', at, data: { by: 'alice' } })).toBe('alice removed it');
+  });
+});
