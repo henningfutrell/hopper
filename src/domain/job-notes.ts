@@ -2,6 +2,7 @@
 // while it works or waits. Kept on the job, in the store, until its session gets it — at the next turn boundary while it
 // runs, with its task when it starts, with the answer when it resumes — or a new job of its item carries it. Pure.
 // A session message (issue #3178 part 4, session-send.ts) is a note with a `key`: never carried, but superseded.
+import { provenanceText, type A2aProvenance } from './a2a-gateway.ts';
 import type { ActionVia } from './failures.ts';
 import { asData } from './session-send.ts';
 import type { JobId, JobStatus } from './types.ts';
@@ -37,6 +38,8 @@ export interface JobNote {
   key?: string; fromJob?: JobId; generation?: number;
   /** A job's message sent while the fencing control was on for this job: delivered marked as data. */
   untrusted?: true;
+  /** A job's message sent while the A2A gateway was on for this job (issue #3176 part 18): its sender's provenance tag. */
+  provenance?: A2aProvenance;
   /** Superseded: the new job of its item that moved on without it. */
   supersededBy?: JobId;
 }
@@ -57,7 +60,7 @@ export function noteRefusal(status: JobStatus, newestOfItem: boolean): string | 
 export const queuedNotes = (notes: readonly JobNote[] | undefined): JobNote[] => (notes ?? []).filter((n) => n.state === 'queued');
 
 /** What the job's session is told: the queued notes, oldest first, between two fixed lines. Names no person. */
-export function notesText(notes: readonly Pick<JobNote, 'text' | 'fromJob' | 'untrusted'>[]): string {
+export function notesText(notes: readonly Pick<JobNote, 'text' | 'fromJob' | 'untrusted' | 'provenance'>[]): string {
   const one = notes.length === 1;
   if (notes.some((n) => n.fromJob !== undefined)) return messagesText(notes, one);
   const head = `[hopper] A person sent you ${one ? 'a note' : `${notes.length} notes`} for this job. Read ${one ? 'it' : 'them'}, and use ${one ? 'it' : 'them'} in your work.`;
@@ -66,10 +69,10 @@ export function notesText(notes: readonly Pick<JobNote, 'text' | 'fromJob' | 'un
 }
 
 /** With a session message among them: each note or message labelled with who sent it; one marked as data between markers. */
-function messagesText(notes: readonly Pick<JobNote, 'text' | 'fromJob' | 'untrusted'>[], one: boolean): string {
+function messagesText(notes: readonly Pick<JobNote, 'text' | 'fromJob' | 'untrusted' | 'provenance'>[], one: boolean): string {
   const head = `[hopper] You have ${one ? 'a message' : `${notes.length} messages`} for this job: a note a person sent, or a message another job sent with session_send. Read ${one ? 'it' : 'them'}, and use ${one ? 'it' : 'them'} in your work.`;
   const body = notes.map((n, i) => {
-    const from = n.fromJob === undefined ? `Note ${i + 1}, from a person` : `Message ${i + 1}, from job ${n.fromJob} (session_send)${n.untrusted ? ', marked as data' : ''}`;
+    const from = n.fromJob === undefined ? `Note ${i + 1}, from a person` : `Message ${i + 1}, from job ${n.fromJob} (session_send${n.provenance ? `; ${provenanceText(n.provenance)}` : ''})${n.untrusted ? ', marked as data' : ''}`;
     return `${from}:\n${n.untrusted ? asData(n.text) : n.text.trim()}`;
   }).join('\n\n');
   return `${head}\n\n${body}\n\n[hopper] End of the ${one ? 'message' : 'messages'}. Go on with the job.`;

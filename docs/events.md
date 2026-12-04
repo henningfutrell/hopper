@@ -1564,7 +1564,7 @@ Version 1 (`docs/schemas/job.note_carried.v1.json`). A new job of the job's item
 
 ## `job.session_message_added`
 
-Version 1 (`docs/schemas/job.session_message_added.v1.json`). A running job or a person sent the job a session message (issue #3178 part 4, session_send: `POST /job/session-send` with the sending job's proxy token, or `POST /ui/api/session-send`): `noteId`, its idempotency `key`, who (`person`: `job <id>` for a job), how (`via`), the sending job (`fromJob`), the session `generation` the send named, `untrusted` when the fencing control was on and it is delivered marked as data, and whether the send asked to `wake` the job. Queued on the job as a note (`notes`), delivered as notes are (`job.note_delivered`). The same key from the same sender again records nothing. Never its text: GET /api/jobs/:id/notes reads it.
+Version 1 (`docs/schemas/job.session_message_added.v1.json`). A running job or a person sent the job a session message (issue #3178 part 4, session_send: `POST /job/session-send` with the sending job's proxy token, or `POST /ui/api/session-send`): `noteId`, its idempotency `key`, who (`person`: `job <id>` for a job), how (`via`), the sending job (`fromJob`), the session `generation` the send named, `untrusted` when the fencing control was on and it is delivered marked as data, `provenance` when the A2A gateway was on (issue #3176 part 18: the sending job, its trust level and its repository, shown to the job with the message), and whether the send asked to `wake` the job. Queued on the job as a note (`notes`), delivered as notes are (`job.note_delivered`). The same key from the same sender again records nothing. Never its text: GET /api/jobs/:id/notes reads it.
 
 | field | type | required |
 |---|---|---|
@@ -1576,6 +1576,7 @@ Version 1 (`docs/schemas/job.session_message_added.v1.json`). A running job or a
 | `generation` | integer | no |
 | `untrusted` | boolean | no |
 | `wake` | boolean | yes |
+| `provenance` | object | no |
 
 ```json
 {
@@ -11224,6 +11225,26 @@ Version 1 (`docs/schemas/job.mcp_tool_refused.v1.json`). The pin gateway (issue 
   "tool": "read_file",
   "hash": "a3f1c9d2e4b5a6978877665544332211a3f1c9d2e4b5a6978877665544332211",
   "repo": "octo/tools"
+}
+```
+
+## `job.a2a_refused`
+
+Version 1 (`docs/schemas/job.a2a_refused.v1.json`). The A2A provenance gateway (issue #3176 part 18, the `a2aGateway` security control on for the target's work) refused this running job's act on another job of its user: `act`, `session_send` (`POST /job/session-send`), `park` or `pick-up` (`POST /job/park`); `to`, the target job. `level`, this job's trust level, and `targetLevel`, the target's, as their stamps verified (`none`: a stamp that does not verify): a peer reaches no job of a higher trust level, and a quarantined job or one whose stamp does not verify reaches none. The job got 409, and nothing reached the target. Shows on the job's timeline.
+
+| field | type | required |
+|---|---|---|
+| `to` | string | yes |
+| `act` | `session_send` \| `park` \| `pick-up` | yes |
+| `level` | `quarantined` \| `untrusted` \| `screened` \| `approved` \| `trusted` \| `owner` \| `none` | yes |
+| `targetLevel` | `quarantined` \| `untrusted` \| `screened` \| `approved` \| `trusted` \| `owner` \| `none` | yes |
+
+```json
+{
+  "to": "job-2",
+  "act": "session_send",
+  "level": "screened",
+  "targetLevel": "trusted"
 }
 ```
 

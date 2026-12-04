@@ -42007,7 +42007,7 @@ the database and applied with no restart. It is too large for one change. Part 1
 | `fencingRaw` | the job is also offered the raw text beside the summary; only while `fencing` is on | 2 |
 | `toolPinning` | an MCP tool whose schema or description no longer matches its pinned hash is refused | 8, 13, 14 ("MCP tool pinning" below) |
 | `mcpRegistry` | a job uses only an MCP server on the allow list | 7 ("MCP registry verification" below); a server's secrets, 15 ("MCP server secrets" below) |
-| `a2aGateway` | a peer agent's call carries and is checked by its provenance tag; an untrusted peer cannot reach a privileged job or a shared memory write | later |
+| `a2aGateway` | a peer agent's call carries and is checked by its provenance tag; an untrusted peer cannot reach a privileged job or a shared memory write | 18 ("The A2A provenance gateway" below) |
 | `promptFilters` | filters on untrusted intake and on changes to persistent instruction files (`CLAUDE.md`, rules, hooks) | 9, on untrusted intake ("Prompt filters" below); 10, on a job's push to instruction files ("Prompt filters on instruction files" below); 11, on what enters shared memory ("Prompt filters on shared memory" below); 12, on the comments and proxy reads fencing reads ("Prompt filters on fenced reads" below) |
 | `policyHook` | a Cedar or Dogwood policy decides permit or forbid at the gateways; the hopper never needs a policy engine to run | later |
 
@@ -42679,3 +42679,45 @@ Verification: `test/domain/mcp-pin-candidates.test.ts` (candidates by server and
 registry dropped, a conflict not accepted, the other pins kept), `test/integration/mcp-pin-candidates.test.ts` (through the
 daemon: no candidate on a fresh hopper; records of a tool with no pin listed; a conflict refused; no session refused; an
 admin's accept saves the pin, drops the candidate and records `mcp_registry.pins_accepted`).
+
+### The A2A provenance gateway (issue #3176, part 18, 2026-12-04)
+
+**What a peer agent is here.** The hopper's agents are its jobs. A job reaches another job of its user in two ways only:
+a session message (`POST /job/session-send`, issue #3178 part 4) and a park or a pick-up of another job's proposal or
+research report (`POST /job/park`, issue #2167). Those are the peer-agent (A2A) calls. A job that reached a higher job could
+use it to do what its own trust level does not allow: a job of an untrusted issue could tell a job of the owner's issue
+what to push.
+
+**The rule** (`src/domain/a2a-gateway.ts`, pure, `a2aRefusal`). With the `a2aGateway` security control on for the target's
+work (its repository on its machine), the hopper reads both jobs' trust stamps (`trustLevel`, the stamp that verifies) and
+refuses the act when the sender's level is below the target's, when the sender is quarantined, or when either stamp does not
+verify. A peer reaches a job of its own level or a lower one. The trust levels are the ones intake stamps ("Trust stamps",
+issue #655); the gateway adds no new level and changes no stamp.
+
+**The provenance tag** (`A2aProvenance`): the sending job, its verified level (`none` when its stamp does not verify) and its
+repository. A session message that the gateway lets through keeps it on the note (`provenance`) and in
+`job.session_message_added`, and the target's session reads it with the message (`provenance: job <id>, trust level
+<level>, repository <owner/name>`). With the fencing control on too, the message is still marked as data.
+
+**A refusal** answers `409` (session_send: `{ error }`; park: `no: …`), puts nothing on the target, wakes nothing and parks
+or picks up nothing, and is recorded on the sending job as `job.a2a_refused` (`to`, `act`, `level`, `targetLevel`). A replay
+of a key the target took before the gateway was on answers the message it took, as before.
+
+**Shared memory.** A peer cannot write shared memory directly: only a job's own memory lines do. With the gateway on for the
+job's repository, a job that got a session message from another job (a delivered note with `fromJob`) learns as a job of
+untrusted input (`untrustedInput`, issue #3174 part 2): its entries are staged for a person to promote, and it renews no
+entry. The prompt filters on memory (part 11) still apply on their own.
+
+**Off (the default).** No level is read, no tag is kept and nothing is refused: session_send, the park and memory behave as
+before. A person's session message (UI session or API token) is no peer call and never passes the gateway. Trust stamps,
+request cards and the rogue prompt alerts work as before either way. Persisted state: `JobNote.provenance` is a new optional
+field of the job's notes; older notes have none and read as before. No migration.
+
+**Not done, and left for the next parts.** The policy hook (Cedar or Dogwood), and Settings → Security controls in the UI
+(with the MCP registry, its pins, the pin candidates, the server secrets) and the triage view on the request cards.
+
+Verification: `test/domain/a2a-gateway.test.ts` (the rule: the same or a lower level passes; a lower sender, a quarantined
+sender and a stamp that does not verify are refused; the tag; a peer's input), `test/integration/a2a-gateway.test.ts`
+(through the daemon: off, a lower job's message goes through with no tag; on, it is refused, recorded and not queued, and once
+its trust is approved again the message goes through with its tag and the target reads the tag; on, a lower job's park is
+refused and recorded; a job that got a peer's message learns its memory line as of untrusted input only while the gateway is on).
