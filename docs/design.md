@@ -10055,6 +10055,36 @@ daemon: a conductor that is off does nothing; turned on, quiet heartbeats start 
 turn, accepted at once, whose end keeps its report; the trail newest first; a person's wake; a removed conductor starts no
 turn; a setting out of range and a wake of a conductor that is off are refused).
 
+## Conductors: the UI (issue #3177, part 2, 2026-12-03)
+
+Before: a conductor (part 1, "Conductors") was made, turned on, woken and read only through the API.
+
+**Settings → Conductors** (`#settings/conductors`, in the group Jobs and agents; `ui/src/views/conductors.tsx`, the form
+`conductor-form.tsx`, the words and the form's check `ui/src/model/conductors.ts`, pure) lists each conductor: its name, role
+and goal, its wake setting, and where it stands in one line (`conductorState`: off; parked, with its last turn and its last
+quiet heartbeat; a turn at work; a person's wake not taken yet). It reads `GET /api/conductors` when shown.
+
+- **An admin** makes one (New conductor: name, role, goal, on, heartbeat minutes, the event types it wakes on, whether a change
+  wakes it at once, the wake gap, harness and model; a new one is off, heartbeat 60, wake gap 5), changes one (Edit), turns one
+  on or off (Turn on, Turn off: the whole setting with `enabled` changed, `POST /ui/api/conductors/:id`), and removes one after
+  a confirmation. The form checks the setting as the daemon does (the bounds, a known event type named once, never a
+  `conductor.` event) and says what is wrong before it sends; the daemon checks it again.
+- **An operator** wakes one that is on (Wake, `POST /ui/api/conductors/:id/wake`); its line then says a turn starts at the next
+  check. Without the admin role there is no New conductor, Edit, Turn on or Remove.
+- **Trail** reads `GET /api/conductors/:id?limit=50` and lists its events newest first in plain words (`trailText`): who made,
+  changed, woke or removed it; a quiet heartbeat; a turn's start (what started it, the event, how many changes) and its end (its
+  report, or why it failed), each turn's with a link to its job.
+
+The page acts only through the routes of part 1: it adds no route and no rule.
+
+**Not in this part** (left for the next parts of #3177): delegated workers, the conductor's isolated memory store, and wakes
+from Signals and monitors.
+
+Verification: `test/ui/conductors-model.test.ts` (the form's draft and the setting it sends; each problem it names; where a
+conductor stands; each trail entry in words), `test/ui/conductors-view.test.ts` (the whole app in happy-dom against a fake
+daemon: the list; an admin makes one, off, with the setting sent whole; turns one on, a person wakes it, Trail lists its events
+with a turn's job; removes one after a confirmation; an operator gets no make, change or remove).
+
 ## Signals: when the joined work ends (issue #3164 part 6, 2026-12-03)
 
 Before: a joined job (part 2, part 5) stayed held in the room until a person released or unjoined it, also after the job it
