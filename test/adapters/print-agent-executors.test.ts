@@ -134,6 +134,15 @@ describe('the claude executor\'s token use', () => {
     expect((await ex.run(ctxFor({ prompt: 'Paint it', cwd: work }).ctx)).kind).toBe('finished');
     expect(calls().at(-1)!.argv).not.toContain('--max-budget-usd');
   });
+
+  // Issue #3176 part 7: with the MCP registry on for the job, the turn's only MCP config is the job's; off, no such argument.
+  it('holds the turn to the job\'s MCP config while the MCP registry is on', async () => {
+    reply('Painted.\nHOPPER_DONE');
+    expect((await ex.run(ctxFor({ prompt: 'Paint it', cwd: work }, { credentials: { HOPPER_MCP_CONFIG: join(dir, 'mcp.json') } }).ctx)).kind).toBe('finished');
+    expect(calls().at(-1)!.argv).toEqual(expect.arrayContaining(['--strict-mcp-config', '--mcp-config', join(dir, 'mcp.json')]));
+    expect((await ex.run(ctxFor({ prompt: 'Paint it', cwd: work }).ctx)).kind).toBe('finished');
+    expect(calls().at(-1)!.argv).not.toContain('--strict-mcp-config');
+  });
 });
 
 // Issue #3019 part 5: with the usage receiver on for codex, a codex turn exports its OpenTelemetry log events to the hopper,
