@@ -1,0 +1,1 @@
+- An admin can now list the tool servers jobs may use and turn on a check for a repository, an org or a machine: jobs there then use only those servers, and none that a repository or a machine adds by itself.

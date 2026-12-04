@@ -4,6 +4,7 @@
 // each use, so a change applies with no restart. Every control is off when never set. Least role to change: admin.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { MCP_SERVER_NAME, allowedMcpServers, mcpRegistryCounts, normalMcpRegistry, unknownMcpServers } from '../../domain/mcp-registry.ts';
 import { SECURITY_CONTROLS, effectiveSecurityControls, normalSecurityControls, securityControlsCounts, type SecurityControl } from '../../domain/security-controls.ts';
 import type { Operation } from '../openapi-operation.ts';
 import { HttpError, parseWith } from '../errors.ts';
@@ -27,9 +28,28 @@ const atQuery = z.strictObject({ repo: z.string().regex(REPO, 'a repository is o
 
 const VIEW = '`controls`: the setting — `all` (all the user\'s work), `orgs` (the owner part of `owner/name` → its controls), `repos` (`owner/name` → its controls) and `machines` (a machine id → its controls); each a set of controls, `true` on and `false` off, a control not named left to a wider scope: `fencing` (a tool-less step summarizes untrusted text before a privileged job reads it), `fencingRaw` (the job is also offered the raw text, only with `fencing`), `toolPinning` (an MCP tool whose schema or description no longer matches its pinned hash is refused), `mcpRegistry` (only an allowed, verified MCP server may be used), `a2aGateway` (peer-agent calls carry and check provenance tags), `promptFilters` (filters on untrusted intake and on changes to persistent instruction files) and `policyHook` (a Cedar or Dogwood policy decides permit or forbid at these gateways). `effective`: each control as it applies to the query\'s `repo` and `machine` — `on` and `from` (`machine`, `repo`, `org`, `all`, or `unset`: off, as no scope names it). Every control is off when never set.';
 
+// The MCP registry (part 7, design.md "MCP registry verification"): the servers, defined by the hopper, and the names each scope allows.
+const serverName = z.string().regex(MCP_SERVER_NAME, 'a server name is 1 to 64 letters, digits, _ or -');
+const serverList = z.array(serverName).max(100);
+const mcpServer = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('stdio'), command: z.string().min(1).max(500), args: z.array(z.string().max(2000)).max(50).default([]) }),
+  z.strictObject({ type: z.enum(['http', 'sse']), url: z.url({ protocol: /^https?$/ }).max(2000) }),
+]);
+const lists = (key: RegExp, what: string) => z.record(z.string().regex(key, what), serverList).refine((r) => Object.keys(r).length <= 500, 'at most 500 of each scope').default({});
+export const mcpRegistryBody = z.strictObject({
+  servers: z.record(serverName, mcpServer).refine((r) => Object.keys(r).length <= 100, 'at most 100 servers').default({}),
+  all: serverList.optional(),
+  orgs: lists(ORG, 'an org is the owner part of owner/name'),
+  repos: lists(REPO, 'a repository is owner/name'),
+  machines: lists(MACHINE, 'a machine is its machine id'),
+});
+const REGISTRY = '`registry`: `servers` (a name → its definition: `{ type: "stdio", command, args }`, a command the job\'s machine runs, or `{ type: "http" | "sse", url }`, a remote server; no variables and no headers, so no secret), and the names each scope allows — `all` (all the user\'s work; absent: no list), `orgs`, `repos` and `machines`, as for the security controls. `allowed`: the servers the query\'s `repo` and `machine` may use — the list of the most specific scope that names one: the machine, then the repository, then its org, then all — and `from` (`unset`: no scope names a list, so no server). Read only while the `mcpRegistry` security control is on for the work: then the job\'s agent starts with these servers\' definitions as its only MCP config, and no server of the repository, the machine or the instance\'s arguments.';
+
 export const SECURITY_CONTROLS_OPERATIONS: Operation[] = [
   { method: 'get', path: '/api/security-controls', tag: 'Vault', summary: 'The security controls', description: `Issue #3176: the security controls and, for the work the query names (\`repo\` \`owner/name\`, \`machine\` a machine id, both optional), the ones that apply. For each control the most specific scope that names it wins: the machine, then the repository, then its org, then all. ${VIEW}`, returns: '`{ controls, effective }`', errors: [400] },
   { method: 'post', path: '/ui/api/security-controls', tag: 'Vault', summary: 'Set the security controls', description: `Issue #3176: the whole setting; orgs and repositories kept in lowercase, a scope that names no control dropped. 400 for a control the hopper does not know or a scope name it cannot read. Recorded as \`security_controls.changed\`. It applies at the next use, with no restart. ${VIEW}`, role: 'admin', body: securityControlsBody, returns: '`{ controls, effective }`, `effective` for all the user\'s work', errors: [400] },
+  { method: 'get', path: '/api/mcp-registry', tag: 'Vault', summary: 'The MCP registry', description: `Issue #3176 part 7: the MCP servers the user's admin allows, and, for the work the query names (\`repo\` \`owner/name\`, \`machine\` a machine id, both optional), the ones it may use. ${REGISTRY}`, returns: '`{ registry, allowed: { servers, from } }`', errors: [400] },
+  { method: 'post', path: '/ui/api/mcp-registry', tag: 'Vault', summary: 'Set the MCP registry', description: `Issue #3176 part 7: the whole registry; orgs and repositories kept in lowercase, each list sorted. 400 for a server definition the hopper cannot read, a list that names a server the registry does not define, or a scope name it cannot read. Recorded as \`mcp_registry.changed\`. It applies at the next start of a job, with no restart. ${REGISTRY}`, role: 'admin', body: mcpRegistryBody, returns: '`{ registry, allowed }`, `allowed` for all the user\'s work', errors: [400] },
 ];
 
 export function registerSecurityControlsRoutes(app: FastifyInstance, o: { admin: Guard; tenant: (req: FastifyRequest) => TenantParts }): void {
@@ -48,5 +68,23 @@ export function registerSecurityControlsRoutes(app: FastifyInstance, o: { admin:
       t.store.events.append({ type: 'security_controls.changed', data: { by: personOf(s), ...securityControlsCounts(controls) } });
     });
     return { controls, effective: effectiveSecurityControls(controls, {}) };
+  });
+  app.get('/api/mcp-registry', async (req) => {
+    const at = parseWith(atQuery, req.query ?? {});
+    const registry = o.tenant(req).store.settings.getMcpRegistry();
+    return { registry, allowed: allowedMcpServers(registry, at) };
+  });
+  app.post('/ui/api/mcp-registry', o.admin, async (req) => {
+    const s = signedInOf(req);
+    if (!s) throw new HttpError(401, 'sign in to change the MCP registry');
+    const t = o.tenant(req);
+    const registry = normalMcpRegistry(parseWith(mcpRegistryBody, req.body));
+    const unknown = unknownMcpServers(registry);
+    if (unknown.length > 0) throw new HttpError(400, `a list names a server the registry does not define: ${unknown.join(', ')}`);
+    t.store.tx(() => {
+      t.store.settings.setMcpRegistry(registry);
+      t.store.events.append({ type: 'mcp_registry.changed', data: { by: personOf(s), ...mcpRegistryCounts(registry) } });
+    });
+    return { registry, allowed: allowedMcpServers(registry, {}) };
   });
 }

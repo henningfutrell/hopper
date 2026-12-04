@@ -7,7 +7,7 @@
 // never runs the agent twice. As a herdr-claude job (issue #410): its own scratch dir, each turn in the
 // job's systemd user scope where the machine has one (the turn before stopped first), and the reap when
 // the job ends, through the machine's connection. How each CLI is called and read is print-agents.ts's.
-import { printReceiver } from './print-receiver.ts';
+import { printReceiver } from './print-receiver.ts'; import { mcpConfigPathOf, mcpRegistryRefusal, withMcpRegistry } from './mcp-config.ts';
 import { printModelProxy } from './print-model-proxy.ts';
 import { limitFailure, limitPromptIn } from '../domain/limit-prompts.ts';
 import { mkdirSync } from 'node:fs';
@@ -180,7 +180,10 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
     const model = (chatId ? ctx.turnModel?.(signals) : undefined) ?? p.model;
     // The usage receiver (issue #3019 part 5): with it on for the agent's harness, the turn exports its model calls to the hopper.
     const receiver = printReceiver(o.agent, credentials ?? {});
-    const argv = dialect.argv({ bin: o.bin, args: [...o.args, ...(receiver?.args ?? [])], cwd, ...(model ? { model } : {}), ...(chatId ? { session: chatId } : {}), text,
+    // The MCP registry (issue #3176 part 7): while it is on for the job, Claude's only MCP config is the job's; any other agent does not start.
+    const mcpConfig = mcpConfigPathOf(credentials ?? {}), args = [...o.args, ...(receiver?.args ?? [])];
+    if (mcpConfig && o.agent !== 'claude') return { kind: 'failed', error: mcpRegistryRefusal(o.agent) };
+    const argv = dialect.argv({ bin: o.bin, args: mcpConfig ? withMcpRegistry(args, mcpConfig) : args, cwd, ...(model ? { model } : {}), ...(chatId ? { session: chatId } : {}), text,
       ...(left !== undefined ? { maxBudgetUsd: Math.ceil(left * 10_000) / 10_000 } : {}) }).map(shellQuote);
     const textFile = `${scratch}/turn-text`;
     const writeText = dialect.textOnStdin ? `printf %s ${shellQuote(text)} >${shellQuote(textFile)} && ` : '';

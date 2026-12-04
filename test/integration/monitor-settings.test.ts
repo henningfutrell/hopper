@@ -72,6 +72,17 @@ describe('the monitor settings (issue #3175 part 7)', () => {
     expect((await a.ui('/ui/api/monitor-settings', { all: { changes: { signal: ['received'] } } }, { token })).status).toBe(400);
   });
 
+  it('set whether a change that wakes a job is kept as a Signal, off when never set (part 9)', async () => {
+    const a = await boot();
+    const token = await a.login();
+    expect((await read(a)).effective.signals).toEqual({ on: false, from: 'default' });
+    const set = await a.ui<View>('/ui/api/monitor-settings', { all: { signals: true }, repos: { 'octo/tools': { signals: false } } }, { token });
+    expect(set.status).toBe(200);
+    expect(set.body.effective.signals).toEqual({ on: true, from: 'all' });
+    expect((await read(a, '?repo=octo/tools')).effective.signals).toEqual({ on: false, from: 'repo' });
+    expect((await a.ui('/ui/api/monitor-settings', { all: { signals: 'yes' } }, { token })).status).toBe(400);
+  });
+
   it('refuses a kind it does not know, a value out of range, and a repository that is not owner/name', async () => {
     const a = await boot();
     const token = await a.login();

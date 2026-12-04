@@ -4,7 +4,8 @@
 // plugin of a list role has a switch that enables or disables it (issue #142). The escalation levels are
 // the exception (issue #444): shown read-only with a link to Question gates, their one editor, and no switch. A notifier shows its
 // actions (issue #378): Send test event, Send open questions. Its own view (issue #2373; it was Settings → Plugins): each block is
-// a card that folds to its title and a one-line summary, kept per browser, and Fold all folds or opens them at once.
+// a card that folds to its title and a one-line summary, kept per browser, and Fold all folds or opens them at once. The custom
+// plugins list the version each runs and its contract or compatibility mode (issue #3231).
 import { Inbox, Package, Puzzle, RefreshCw, Send } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -14,7 +15,7 @@ import { AddInstance, InstanceForm, PluginSelector, pluginEditsUnsaved, sendPlug
 import { SendAction } from '@/components/send-action';
 import { StatusBadge } from '@/components/status';
 import { PluginStore } from '@/views/plugin-store';
-import { instanceState, isListRole, isSelectable, ROLE_TITLES, shippedPlugins, toggleEdit } from '@/model/plugins';
+import { customPlugins, instanceState, isListRole, isSelectable, ROLE_TITLES, shippedPlugins, toggleEdit } from '@/model/plugins';
 import type { PluginsReport, Role } from '@/model/wire';
 import { refreshPlugins, useHopper } from '@/store';
 import { useCanAdmin } from '@/store/selectors';
@@ -123,6 +124,31 @@ function ShippedPlugins({ report }: { report: PluginsReport }) {
   );
 }
 
+/** The custom plugins (issue #3231): each one's role, the version its instances run, and its contract or compatibility mode. */
+function CustomPlugins({ report }: { report: PluginsReport }) {
+  const custom = customPlugins(report);
+  const compat = custom.filter((p) => p.tone === 'warn').length;
+  return (
+    <Panel title="Custom plugins" icon={Puzzle} count={custom.length || ''} bodyClassName="divide-y" fold={foldOf('custom')}
+      summary={custom.length ? [`${custom.length} loaded`, compat > 0 && `${compat} in compatibility mode`].filter(Boolean).join(', ') : 'none'}>
+      {custom.length
+        ? custom.map((p) => (
+          <div key={p.id} data-plugin={p.id} className="space-y-0.5 py-2 text-xs first:pt-0 last:pb-0">
+            <div className="flex flex-wrap items-baseline gap-x-2">
+              <span className="font-mono text-sm">{p.id}</span>
+              <span className="text-muted-foreground">{ROLE_TITLES[p.role]}</span>
+              <span className="font-mono">{p.version}</span>
+              <StatusBadge status={p.mode} tone={p.tone} />
+            </div>
+            {p.reason && <div className="text-warn">{p.reason}</div>}
+            {p.path && <div className="break-all font-mono text-muted-foreground">{p.path}</div>}
+          </div>
+        ))
+        : <Empty>none: add one to the plugin dir, or install one from the plugin store</Empty>}
+    </Panel>
+  );
+}
+
 export function Plugins() {
   const authed = useCanAdmin();
   const report = useHopper((s) => s.plugins);
@@ -138,7 +164,7 @@ export function Plugins() {
   const rescan = async () => { setBusy(true); await sendPluginsEdit({ action: 'rescan' }, 'Plugins rescanned'); setBusy(false); };
   const c = report.config;
   const problems = [...c.warnings, ...report.warnings].length + report.errors.length + (c.error ? 1 : 0);
-  const folds = ['config', 'shipped', 'store', ...report.roles.map((r) => `role.${r}`)].map(foldOf);
+  const folds = ['config', 'shipped', 'custom', 'store', ...report.roles.map((r) => `role.${r}`)].map(foldOf);
   return (
     <div data-slot="plugins" className="space-y-3">
       <div className="flex justify-end"><FoldAll keys={folds} /></div>
@@ -154,6 +180,7 @@ export function Plugins() {
         {report.errors.map((e) => <div key={e.path} className="text-bad">refused plugin {e.path}: {e.error}</div>)}
       </Panel>
       <ShippedPlugins report={report} />
+      <CustomPlugins report={report} />
       <PluginStore fold={foldOf('store')} />
       <div className="grid gap-3 xl:grid-cols-2">{report.roles.map((r) => <RoleBlock key={r} role={r} report={report} />)}</div>
     </div>

@@ -12,12 +12,15 @@
 // monitor on the deployments to an environment reads the newest one and its newest status. Part 5: a monitor on the Signals about
 // one entity link reads the newest one from the hopper's own database, with no source. Part 7: the monitor settings
 // (monitor-settings.ts), read once a pass, turn a kind off and set a monitor's interval, deadline and action at the deadline.
+// Part 9: with the setting `signals` on, a change that wakes a job is kept as a Signal (monitor-signals.ts), in the same tx, and
+// each wait on a link it names is due at once (`dueSignalWaits`).
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import type { Clock, ExecutorRegistry, UserStore } from '../domain/ports.ts';
 import { issueMonitorOutcome, branchMonitorOutcome, pullRequestMonitorOutcome, type MonitoredIssue, type MonitoredBranch, type MonitoredPullRequest } from '../domain/monitors.ts';
 import { deploymentMonitorOutcome, type MonitoredDeployment } from '../domain/deployment-monitors.ts';
 import { signalMonitorOutcome } from '../domain/signal-monitors.ts';
+import { monitorSignalOf, type MonitorWake } from '../domain/monitor-signals.ts';
 import { TERMINAL_STATUSES, type Job } from '../domain/types.ts';
 import { afterCheck, checkEndedNote, checksOutcome, commandOutcome, conditionKey, conditionOf, newCheck, recheckOutcome, refLabel, reviewOutcome, type CheckOutcome, type WaitCheck, type WaitCondition, type WaitedChecks, type WaitedReviews } from '../domain/wait-checks.ts';
 import type { ChangeKind } from '../domain/monitor-changes.ts';
@@ -25,6 +28,7 @@ import { afterMonitorCheck, boundEnds, boundedCheck, effectiveMonitors, monitorK
 import { waitOnLabel } from '../domain/wait-on.ts';
 import { endedBeforeWait, endedNote, NOT_FOUND, watchKey, type WatchedEnd, type WatchedRef } from '../domain/watched-items.ts';
 import { recordEndWait } from './wait.ts';
+import { dueSignalWaits } from './signals.ts';
 
 /** How long a hopper holds a wait check it tests. */
 export const LEASE_MS = 2 * 60_000;
@@ -52,6 +56,8 @@ export interface WaitCheckDeps {
   trigger(reason: string): void;
   ownCommandGraceMs: number;
   waitReads?: WaitReads;
+  /** Makes a Signal's id (`sig_…`, part 9); absent, a random UUID. */
+  idGen?: () => string;
 }
 
 export interface WaitChecks {
@@ -192,6 +198,7 @@ export function createWaitChecks(c: WaitCheckDeps, o: { owner?: string } = {}): 
       if (outcome.met && !check.repeat) {
         const key = `${conditionKey(check.condition)}${outcome.mark ? `@${outcome.mark.fingerprint}` : ''}`;
         recordEndWait(c, job.id, outcome.note, 'hopper', (w) => outcome.told ?? checkEndedNote(w, outcome.note), { check: key });
+        if (outcome.keys && outcome.mark) keepSignal(now, check.condition, { note: outcome.note, keys: outcome.keys, fingerprint: outcome.mark.fingerprint });
         return true;
       }
       const result = outcome.met ? `${outcome.note} before this wait began; the hopper woke the job for it once` : outcome.result;
@@ -201,6 +208,14 @@ export function createWaitChecks(c: WaitCheckDeps, o: { owner?: string } = {}): 
       if (next.overdue) store.events.append({ type: 'job.wait_overdue', jobId: job.id, data: { deadline: check.deadline, result } });
       return false;
     });
+  }
+
+  /** Part 9: the Signal of a change that woke `job`, when its settings say so; kept once per state, then the waits on it due. */
+  function keepSignal(job: Job, cond: WaitCondition, wake: MonitorWake): void {
+    const draft = monitors(cond, job).signals.on ? monitorSignalOf(cond, wake, job.priority) : undefined;
+    if (!draft) return;
+    const { signal, replayed } = store.signals.record(draft, `sig_${c.idGen?.() ?? randomUUID()}`, iso(nowMs()));
+    if (!replayed) dueSignalWaits(c, signal);
   }
 
   async function checkOne(job: Job): Promise<boolean> {

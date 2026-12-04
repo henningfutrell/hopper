@@ -1,10 +1,13 @@
 // The security controls (issue #3176, design.md "Security controls"), apart from settings.ts for its size: a user's
-// key-value setting, every control off when never set.
+// key-value setting, every control off when never set. The MCP registry (part 7) too: no server when never set.
+import { NO_MCP_REGISTRY, type McpRegistrySettings } from '../domain/mcp-registry.ts';
 import { NO_SECURITY_CONTROLS, type SecurityControlsSettings } from '../domain/security-controls.ts';
 
 export function securityControlsSettings(read: (key: string) => string | undefined, write: (key: string, value: string) => void): {
   getSecurityControls(): SecurityControlsSettings;
   setSecurityControls(controls: SecurityControlsSettings): void;
+  getMcpRegistry(): McpRegistrySettings;
+  setMcpRegistry(registry: McpRegistrySettings): void;
 } {
   return {
     getSecurityControls() {
@@ -12,5 +15,10 @@ export function securityControlsSettings(read: (key: string) => string | undefin
       return text === undefined ? NO_SECURITY_CONTROLS : { ...NO_SECURITY_CONTROLS, ...(JSON.parse(text) as Partial<SecurityControlsSettings>) };
     },
     setSecurityControls: ({ all, orgs, repos, machines }) => write('securityControls', JSON.stringify({ all, orgs, repos, machines })),
+    getMcpRegistry() {
+      const text = read('mcpRegistry');
+      return text === undefined ? NO_MCP_REGISTRY : { ...NO_MCP_REGISTRY, ...(JSON.parse(text) as Partial<McpRegistrySettings>) };
+    },
+    setMcpRegistry: ({ servers, all, orgs, repos, machines }) => write('mcpRegistry', JSON.stringify({ servers, ...(all ? { all } : {}), orgs, repos, machines })),
   };
 }

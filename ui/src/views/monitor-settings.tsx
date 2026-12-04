@@ -1,7 +1,7 @@
 // Settings → Monitors (issue #3175 part 7), an admin's: the wake-on-change monitors' settings — each kind on or off, the longest
 // time between checks, the deadline and what the hopper does at it — for all the user's work, and a line for each job source,
 // org or repository of its own. Saved to the daemon and read at the next check, with no restart. Part 8: each kind's changes
-// that wake a job.
+// that wake a job. Part 9: whether a change that wakes a job is kept as a Signal.
 import { Eye, Info } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { get, post, RoleRefused, SessionRejected } from '@/lib/api';
-import { formatScopes, isMonitorSettingsView, MONITOR_BOUND_TEXT, MONITOR_CHANGE_TEXT, MONITOR_KIND_LABEL, MONITORS_NOTE, monitorsSummary, parseScopes, type MonitorSettingsView } from '@/model/monitor-settings';
+import { formatScopes, isMonitorSettingsView, MONITOR_BOUND_TEXT, MONITOR_CHANGE_TEXT, MONITOR_KIND_LABEL, MONITOR_SIGNALS_TEXT, MONITORS_NOTE, monitorsSummary, parseScopes, type MonitorSettingsView } from '@/model/monitor-settings';
 import { useHopper } from '@/store';
 import type { MonitorBoundAction, MonitorSet, MonitorSettings } from '../../../src/domain/monitor-settings.ts';
 import type { MonitorSource } from '../../../src/domain/monitors.ts';
@@ -84,6 +84,10 @@ export function MonitorSettingsPanel() {
             </div>
           ))}
         </fieldset>
+        <label data-slot="monitor-signals" className="flex items-center gap-2 text-xs">
+          <Switch checked={view.effective.signals.on} disabled={busy} aria-label="Keep each change that wakes a job as a Signal" onCheckedChange={(on) => setAll({ signals: on })} />
+          {MONITOR_SIGNALS_TEXT} A job that waits on that Signal wakes too. Off: no Signal.
+        </label>
         <div className="flex flex-wrap gap-3 text-xs">
           <label className="flex items-center gap-2">Longest time between checks (minutes)
             <Input aria-label="Longest time between checks" type="number" min={1} max={1440} className="w-24" defaultValue={all.everyMinutes ?? ''} disabled={busy}
@@ -103,7 +107,7 @@ export function MonitorSettingsPanel() {
         </div>
         <label className="block space-y-1">
           <span className="font-medium">Job sources, orgs and repositories of their own</span>
-          <span className="block text-xs text-muted-foreground">A line each, for example <code>repo octo/tools off:deployment every:10 deadline:6 bound:end wake:pull_request=review,checks_failed</code>. The repository wins over its org, the org over the job source, and the job source over all your work.</span>
+          <span className="block text-xs text-muted-foreground">A line each, for example <code>repo octo/tools off:deployment every:10 deadline:6 bound:end wake:pull_request=review,checks_failed signals:on</code>. The repository wins over its org, the org over the job source, and the job source over all your work.</span>
           <Textarea aria-label="Scopes of their own" rows={5} value={lines} disabled={busy} onChange={(e) => setLines(e.target.value)} className="font-mono text-xs" />
         </label>
         {'error' in parsed && <p role="alert" className="text-xs text-destructive">{parsed.error}</p>}

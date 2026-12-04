@@ -7,6 +7,33 @@ export type { MachineNote } from './machine-pick.ts';
 export type Role = 'router' | 'queue-sorter' | 'escalation-level' | 'executor' | 'job-source' | 'machine-source' | 'usage-source' | 'notifier' | 'vault-backend' | 'memory-backend';
 export const ROLES: readonly Role[] = ['router', 'queue-sorter', 'escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend', 'memory-backend'];
 
+/**
+ * The plugin contract version (issue #3231, design.md "One plugin model"): the version of `PluginDefinition` and of every
+ * role's port this hopper runs. A change that a plugin written for the last version cannot run under adds one; the oldest
+ * version this hopper still runs, in compatibility mode, is `OLDEST_PLUGIN_CONTRACT`.
+ */
+export const PLUGIN_CONTRACT = 1;
+export const OLDEST_PLUGIN_CONTRACT = 1;
+
+/** How this hopper runs a plugin's contract: as it is, or in compatibility mode (`reason` says why). */
+export type PluginCompatibility = { status: 'current' } | { status: 'compatibility'; reason: string };
+
+/** Why a plugin's declared `contract` cannot run here, or undefined when it can (absent: it can, in compatibility mode). */
+export function contractProblem(contract: unknown): string | undefined {
+  if (contract === undefined) return undefined;
+  if (typeof contract !== 'number' || !Number.isInteger(contract)) return `contract must be a whole number (got ${JSON.stringify(contract)})`;
+  if (contract > PLUGIN_CONTRACT) return `refused: contract ${contract} is newer than this hopper's (${PLUGIN_CONTRACT}): update the hopper`;
+  if (contract < OLDEST_PLUGIN_CONTRACT) return `refused: contract ${contract} is older than the oldest this hopper runs (${OLDEST_PLUGIN_CONTRACT}): update the plugin`;
+  return undefined;
+}
+
+/** How a plugin that loaded runs: its declared contract, which `contractProblem` let through. */
+export function compatibilityOf(contract: number | undefined): PluginCompatibility {
+  if (contract === undefined) return { status: 'compatibility', reason: `declares no contract version: run as contract ${OLDEST_PLUGIN_CONTRACT}` };
+  if (contract < PLUGIN_CONTRACT) return { status: 'compatibility', reason: `written for contract ${contract}; this hopper runs ${PLUGIN_CONTRACT}` };
+  return { status: 'current' };
+}
+
 /** A Claude model alias (`opus`, `sonnet[1m]`) or model id (`claude-opus-4-5`). */
 const MODEL_NAME = /^(claude-)?(haiku|sonnet|opus|fable|opusplan)(-[0-9][0-9a-z.-]*)?(\[1m\])?$/i;
 
@@ -195,6 +222,12 @@ export interface PluginsReport {
   vaultBackends: { instances: InstanceStatus[] };
   plugins: {
     id: string; role: Role; describe: string; builtin: boolean; path?: string;
+    /** The plugin's own version, as it declares it (issue #3231): the code its instances run. Absent: none declared; a built-in runs this hopper's. */
+    version?: string;
+    /** The plugin contract version it declares (a built-in: this hopper's); absent: none. */
+    contract?: number;
+    /** Whether it runs as it is or in compatibility mode. A plugin this hopper cannot run is refused (`errors`), never listed. */
+    compatibility: PluginCompatibility;
     /** An executor's harness adapter (issue #3019 part 7): the harness it runs and where its model calls are read. Absent: unmetered. */
     harness?: import('./usage-events.ts').HarnessAdapter;
     detection: Detection;

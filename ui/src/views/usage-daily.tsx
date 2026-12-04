@@ -4,21 +4,15 @@
 // key not configured" state with its steps; the trend of the kept days (part 4, GET /api/usage/daily?days=30), stacked by
 // account; the reconciliation of the ledger with the report (issue #3021 part 3). Under it, the Claude Analytics API key: its status for everyone
 // (GET /api/claude-analytics-key), and for an admin a write-only form that sets or removes it (POST /ui/api/claude-analytics-key).
-import { KeyRound } from 'lucide-react';
 import { useCallback, useState } from 'react';
-import { toast } from 'sonner';
 import { TokenDaysChart } from '@/charts/token-days';
 import { Empty } from '@/components/panel';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { usePoll } from '@/hooks/use-poll';
-import { get, post } from '@/lib/api';
-import { saveError } from '@/model/access-status';
+import { get } from '@/lib/api';
 import { dailyTrend, dayFacts } from '@/model/daily-usage';
 import { tokenCount } from '@/model/token-ledger';
-import { keyStatus } from '@/model/minor-decisions';
-import type { AnalyticsKeyView, DailyUsageTrend, UsageSourceReport } from '@/model/wire';
-import { useCanAdmin } from '@/store/selectors';
+import type { DailyUsageTrend, UsageSourceReport } from '@/model/wire';
+import { SystemKeyField } from '@/views/system-key-field';
 import { ReconciliationTable } from '@/views/usage-reconciliation'; import { ValueTable } from '@/views/usage-value';
 
 /** A source that reads daily usage: the claude-analytics source, read or not configured yet. */
@@ -98,42 +92,5 @@ function DailyTrendChart() {
 
 /** The Claude Analytics API key: write-only. The value typed is sent once and cleared; it is never shown again. */
 function AnalyticsKeyField() {
-  const canAdmin = useCanAdmin();
-  const [k, setK] = useState<AnalyticsKeyView | undefined>();
-  const [value, setValue] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string | undefined>();
-  const load = useCallback(async () => { const v = await get<AnalyticsKeyView>('/api/claude-analytics-key'); if (v) setK(v); }, []);
-  usePoll(load, 60_000);
-  if (!k) return null;
-  const send = async (body: Record<string, unknown>, done: string) => {
-    setBusy(true);
-    setFailed(undefined);
-    try {
-      setK(await post<AnalyticsKeyView>('/ui/api/claude-analytics-key', body));
-      toast.success(done);
-      setValue('');
-    } catch (e) {
-      const why = saveError((e as Error).message);
-      setFailed(why);
-      toast.error(why);
-    }
-    setBusy(false);
-  };
-  return (
-    <div className="space-y-2 border-t pt-2" data-slot="usage-analytics-key">
-      <div className="flex items-center gap-2 text-sm font-medium"><KeyRound className="size-4" />Claude Analytics API key</div>
-      <p className="text-sm" data-slot="usage-analytics-key-status">{keyStatus(k)}</p>
-      {k.problem && <p className="text-xs text-destructive">{k.problem}</p>}
-      {canAdmin && (
-        <div className="flex flex-wrap items-center gap-2">
-          <Input type="password" autoComplete="off" spellCheck={false} className="h-8 w-80" aria-label="Claude Analytics API key"
-            placeholder={k.set ? 'a new key, to replace it' : 'paste the key'} value={value} disabled={busy} onChange={(e) => setValue(e.target.value)} />
-          <Button size="sm" disabled={busy || !value.trim()} onClick={() => void send({ action: 'set', value }, 'Claude Analytics API key checked and saved')}>{k.set ? 'Replace' : 'Save'}</Button>
-          {k.set && <Button size="sm" variant="outline" disabled={busy} onClick={() => void send({ action: 'remove' }, 'Claude Analytics API key removed')}>Remove</Button>}
-        </div>
-      )}
-      {failed && <p className="text-xs text-destructive" data-slot="usage-analytics-key-failed">{failed}</p>}
-    </div>
-  );
+  return <SystemKeyField title="Claude Analytics API key" view="/api/claude-analytics-key" change="/ui/api/claude-analytics-key" slot="usage-analytics-key" />;
 }

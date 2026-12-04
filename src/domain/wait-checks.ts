@@ -79,7 +79,7 @@ export type CheckAsk = { inMs: number } | { at: string };
  * What a check found: met, with what the job is told; or not met, with why, and `broken` when it could not test its condition.
  * `mark` (issue #3175): a monitor's new mark, kept with the check, or named with the wait it ended.
  */
-export type CheckOutcome = { met: true; note: string; told?: string; mark?: MonitorMark } | { met: false; result: string; broken?: true; mark?: MonitorMark };
+export type CheckOutcome = { met: true; note: string; told?: string; mark?: MonitorMark; keys?: string[] } | { met: false; result: string; broken?: true; mark?: MonitorMark };
 
 export const FIRST_CHECK_MS = 60_000;
 export const MAX_EVERY_MS = 30 * 60_000;

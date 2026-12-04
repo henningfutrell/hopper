@@ -1,7 +1,8 @@
 // Repository memory (issue #2847, design.md "Repository memory"), in Settings: the memory entries jobs learned of each
 // repository — a person views, edits, approves, disables, enables and removes them, retracts every entry of one job (issue
 // #3174), and adds their own to any memory store — and the settings, with each memory layer's own (issue #3174 part 4) and
-// the private stores' readers (issue #3174 part 6). The add form and the private stores are ./repo-memory-parts.tsx.
+// the private stores' readers (issue #3174 part 6), and the memory backend key (issue #3174 part 7, ./system-key-field.tsx).
+// The add form and the private stores are ./repo-memory-parts.tsx.
 // Each act posts to POST /ui/api/repo-memory; the next job of the repository gets the change. An admin's; a reader sees them.
 import { Brain, Pencil, Plus, Trash2, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -19,6 +20,7 @@ import {
 import type { MemoryEntryView, MemoryLayer, MemoryState, MemoryTrust, RepoMemoryView } from '@/model/wire';
 import { useCanAdmin } from '@/store/selectors';
 import { AddEntry, FIELD, KindSelect, PrivateStores, send, StoreInput } from './repo-memory-parts';
+import { SystemKeyField } from './system-key-field';
 const STATE_TONES: Record<MemoryState, Tone> = { proposed: 'question', approved: 'ok', disabled: 'muted', flagged: 'warn', retracted: 'muted' };
 const TRUST_TONES: Record<MemoryTrust, Tone> = { person: 'ok', reviewed: 'ok', job: 'warn' };
 const ACT_NAMES: Record<MemoryAct, string> = { approve: 'Approve', disable: 'Disable', enable: 'Enable' };
@@ -231,6 +233,8 @@ export function RepoMemory() {
               message to propose an entry, or to flag one as wrong. An edit, a removal or a disable takes effect for the next job.
             </p>
             <Settings key={view.version} view={view} onSaved={load} />
+            {/* Sent only by a memory backend kept outside the hopper (Plugins → Memory backend: http). */}
+            <SystemKeyField title="Memory backend key" view="/api/memory-backend-key" change="/ui/api/memory-backend-key" slot="repo-memory-backend-key" />
             <section className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-sm font-medium">Entries</h3>

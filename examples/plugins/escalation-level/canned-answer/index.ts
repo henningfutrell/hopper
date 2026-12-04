@@ -10,6 +10,8 @@ export default {
   id: 'canned-answer',
   role: 'escalation-level',
   describe: 'Answers every question with one fixed text; escalates a question that names a listed word',
+  version: '1.0.0', // the plugin's own version, shown in the UI
+  contract: 1, // the plugin contract it is written for (design.md "One plugin model")
   options: (z) => z.object({
     answer: z.string().min(1).default('Use your best judgement and continue.'),
     words: z.array(z.string()).default(['delete', 'deploy', 'password']),

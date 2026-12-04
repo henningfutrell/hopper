@@ -2,7 +2,7 @@
 // the whole options object one Save sends — drafts over what is configured, command-bearing options
 // like any other (issue #198: a command-bearing option is edited from the UI).
 import { describe, expect, it } from 'vitest';
-import { appliedMessage, collectOptions, fieldKind, instanceState, isListRole, newInstance, shippedPlugins, toggleEdit, type OptionsSchema } from '../../ui/src/model/plugins.ts';
+import { appliedMessage, collectOptions, customPlugins, fieldKind, instanceState, isListRole, newInstance, shippedPlugins, toggleEdit, type OptionsSchema } from '../../ui/src/model/plugins.ts';
 import type { PluginsReport, Role } from '../../src/domain/types.ts';
 
 const SCHEMA: OptionsSchema = {
@@ -209,4 +209,22 @@ describe('escalation levels: one editor', () => {
     expect(shippedPlugins(report).map((p) => p.id)).toEqual(['test']);
   });
 
+});
+
+// Issue #3231: each custom plugin, with its own version and how this hopper runs its contract.
+describe('customPlugins', () => {
+  const report = {
+    plugins: [
+      { id: 'pass-through', role: 'router', describe: 'pass', builtin: true, contract: 1, compatibility: { status: 'current' } },
+      { id: 'mine', role: 'executor', describe: 'mine', builtin: false, path: '/p/mine/index.ts', version: '1.2.0', contract: 1, compatibility: { status: 'current' } },
+      { id: 'old', role: 'notifier', describe: 'old', builtin: false, path: '/p/old/index.js', compatibility: { status: 'compatibility', reason: 'declares no contract version: run as contract 1' } },
+    ],
+  } as unknown as PluginsReport;
+
+  it('lists the custom plugins only: the version each runs, and whether it runs as it is or in compatibility mode', () => {
+    expect(customPlugins(report)).toEqual([
+      { id: 'mine', role: 'executor', path: '/p/mine/index.ts', version: '1.2.0', mode: 'contract 1', tone: 'ok' },
+      { id: 'old', role: 'notifier', path: '/p/old/index.js', version: 'no version', mode: 'compatibility mode', tone: 'warn', reason: 'declares no contract version: run as contract 1' },
+    ]);
+  });
 });

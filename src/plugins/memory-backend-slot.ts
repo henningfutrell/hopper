@@ -33,6 +33,8 @@ export interface LiveMemoryBackend {
   /** Build the instance `spec` names, unless it is the one now; swapped in between calls. */
   follow(spec: InstanceSpec, deps: SlotDeps): Promise<void>;
   status(): MemoryBackendStatus;
+  /** Stops the current instance's syncs (the hopper stops). */
+  close(): void;
 }
 
 /** The memory backend of a host given no database store (a test of the host alone): it keeps nothing. */
@@ -73,9 +75,13 @@ export function createLiveMemoryBackend(given: MemoryBackend | undefined, logger
     async follow(spec, deps) {
       if (JSON.stringify(spec) === JSON.stringify(current.spec)) return;
       const built = await buildMemoryBackend(spec, deps);
+      if (current.backend !== database) current.backend?.close?.();
       current = built;
       callFallback = undefined;
       logger.info(`hopper: memory backend ${spec.name} (${built.plugin}${built.fallback ? ', fallback' : ''})`);
+    },
+    close() {
+      if (current.backend !== database) current.backend?.close?.();
     },
     status() {
       const { spec, plugin, detection, fallback } = current;

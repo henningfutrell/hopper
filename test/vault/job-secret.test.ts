@@ -6,12 +6,14 @@ import { describe, expect, it } from 'vitest';
 import { createUserGitHubProxy } from '../../src/users/github-proxy.ts';
 import type { Job, MachineSnapshot } from '../../src/domain/types.ts';
 import { mintLinkKey } from '../../src/client/link.ts';
+import { NO_SECURITY_CONTROLS } from '../../src/domain/security-controls.ts';
+import { NO_MCP_REGISTRY } from '../../src/domain/mcp-registry.ts';
 
 // No skill of the user's own, no work skill chosen yet: the job gets the built-in one (issue #1911). The job egress
-// route is off (issue #2849).
+// route is off (issue #2849). Every security control is off (issue #3176).
 const noSkills = {
   events: { recent: () => [], append: () => undefined }, skillLibrary: { getWorkSkills: () => undefined, versions: () => [] },
-  settings: { getJobEgress: () => ({ route: false }), getUsageEvents: () => undefined, getUsageAlerts: () => undefined },
+  settings: { getJobEgress: () => ({ route: false }), getUsageEvents: () => undefined, getUsageAlerts: () => undefined, getSecurityControls: () => NO_SECURITY_CONTROLS, getMcpRegistry: () => NO_MCP_REGISTRY },
 };
 const proxy = createUserGitHubProxy({
   user: { id: 'u1', name: 'u1' } as never, store: noSkills as never, linkPrivateKey: mintLinkKey().privateKey, accounts: { endpoints: () => ({ url: 'https://github.com', apiUrl: 'https://api.github.com' }) } as never,

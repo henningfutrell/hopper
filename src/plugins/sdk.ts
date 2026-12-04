@@ -139,6 +139,11 @@ export interface RoleContext {
  */
 export interface MemoryBackendContext {
   memoryDatabase: MemoryBackend;
+  /**
+   * The memory backend key (issue #3174 part 7), opened now from the user's system secret `memory-backend-key`, for a backend
+   * kept outside the hopper; undefined when none is set. Throws when it cannot be opened. Absent: none.
+   */
+  memoryKey?(): string | undefined;
 }
 
 /** A machine by its id, as the machine sources list it now (absent: not configured, or its source cannot run); and all of them. */
@@ -282,6 +287,17 @@ export interface PluginDefinition<R extends Role = Role, O = any> {
   role: R;
   /** One line for /api/plugins and the UI. */
   describe: string;
+  /**
+   * The plugin's own version (issue #3231): 1-64 characters, no spaces, such as `1.4.0`. Shown in /api/plugins and the
+   * UI as the code its instances run. Absent: none declared.
+   */
+  version?: string;
+  /**
+   * The plugin contract version it is written for (design.md "One plugin model"): `1` now. One newer than this hopper's,
+   * or older than the oldest it runs, is refused at load and at a store install. Absent: it runs in compatibility mode,
+   * as the oldest contract, and the UI says so.
+   */
+  contract?: number;
   /**
    * Options schema built from the core's zod. Absent → no options. Validated before detect and
    * create. Mark every option naming a program, its arguments, a working directory, an

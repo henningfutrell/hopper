@@ -10,6 +10,8 @@ export default {
   id: 'in-memory',
   role: 'memory-backend',
   describe: 'Keeps the memory entries in the daemon\'s memory, until a restart',
+  version: '1.0.0', // the plugin's own version, shown in the UI
+  contract: 1, // the plugin contract it is written for (design.md "One plugin model")
   options: (z) => z.object({ limit: z.number().int().positive().default(1000) }),
   async detect() { return { status: 'available' }; },
   create(_ctx, options) {

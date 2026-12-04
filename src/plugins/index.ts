@@ -18,7 +18,7 @@ import { createMachinesEditor } from './attached-slot.ts';
 import { createRoutingConfig } from './routing-config.ts';
 import { BUILTIN_PLUGINS } from './builtin.ts';
 import { createDetectionKit } from './detect.ts';
-import { loadCustomPlugins, type LoadedPlugin, type LoadResult } from './loader.ts';
+import { loadCustomPlugins, versionOf, type LoadedPlugin, type LoadResult } from './loader.ts';
 import { machineOptions, optionsJsonSchema, parseOptions, withMachineChoices } from './options.ts';
 import { applyEdit, configuredInstances, describeEdit, type Configured } from './edit.ts'; import { duplicateJobSources } from './duplicates.ts';
 import { PLUGINS, loadPluginsConfig } from './plugins-config.ts';
@@ -88,7 +88,7 @@ export function createPluginHost(o: PluginHostOptions): PluginHost {
     target: o.machineContext?.target ?? createTargetPool({ probe: async () => ({ online: false }) }),
     machine: async (id) => (await liveMachines.list()).find((m) => m.id === id),
     machines: () => liveMachines.list(), escalationMachine: () => configured?.escalationMachine,
-    client: o.executorContext?.client ?? (() => undefined), ...(o.executorContext?.pods ? { pods: o.executorContext.pods } : {}), ...(o.executorContext?.boxes ? { boxes: o.executorContext.boxes } : {}), ...(o.usageSourceContext?.agentSignIn ? { agentSignIn: o.usageSourceContext.agentSignIn } : {}), ...(o.usageSourceContext?.analytics ? { analytics: o.usageSourceContext.analytics } : {}), ...(o.memoryDatabase ? { memoryDatabase: o.memoryDatabase } : {}),
+    client: o.executorContext?.client ?? (() => undefined), ...(o.executorContext?.pods ? { pods: o.executorContext.pods } : {}), ...(o.executorContext?.boxes ? { boxes: o.executorContext.boxes } : {}), ...(o.usageSourceContext?.agentSignIn ? { agentSignIn: o.usageSourceContext.agentSignIn } : {}), ...(o.usageSourceContext?.analytics ? { analytics: o.usageSourceContext.analytics } : {}), ...(o.memoryDatabase ? { memoryDatabase: o.memoryDatabase } : {}), ...(o.memoryKey ? { memoryKey: o.memoryKey } : {}),
   };
 
   /** The plugins config's version, and whether the implicit source runs: either changed, the host configures again. */
@@ -257,7 +257,7 @@ export function createPluginHost(o: PluginHostOptions): PluginHost {
     stop() {
       if (timer) clearInterval(timer);
       timer = undefined;
-      for (const b of usageSources.built ?? []) b.instance?.stop?.();
+      for (const b of usageSources.built ?? []) b.instance?.stop?.(); memory.close();
     },
     get router() { return need().router; },
     routerStatus: () => need().status(),
@@ -332,7 +332,7 @@ export function createPluginHost(o: PluginHostOptions): PluginHost {
         notifiers: { instances: (notifiers.built ?? []).map(notifierStatus) },
         vaultBackends: { instances: (vaultBackends.built ?? []).map(instanceStatus) },
         plugins: entries.map((e) => ({
-          id: e.definition.id, role: e.definition.role, describe: e.definition.describe, builtin: e.builtin, ...(e.definition.harness ? { harness: e.definition.harness } : {}),
+          id: e.definition.id, role: e.definition.role, describe: e.definition.describe, builtin: e.builtin, ...(e.definition.harness ? { harness: e.definition.harness } : {}), ...versionOf(e),
           ...(e.path ? { path: e.path } : {}), detection: e.detection, options: optionsJsonSchema(e.definition),
           ...withMachineChoices(e.definition, e.choices, configured?.machines ?? []),
         })),
