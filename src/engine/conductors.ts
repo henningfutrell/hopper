@@ -52,11 +52,11 @@ export function createConductorCommands(c: EngineContext): ConductorCommands {
         if (other && other.id !== id) throw new EngineError('conflict', `a conductor named ${input.name} exists already`);
         const now = nowIso(c);
         // A setting replaces the setting whole; where the conductor stands stays. Turned on now: a change before now wakes nothing.
-        const { harness: _h, model: _m, maxWorkers: _x, workerRepos: _r, workerWaitHours: _w, ...kept } = was ?? { createdBy: by, createdAt: now };
+        const { harness: _h, model: _m, maxWorkers: _x, workerRepos: _r, workerWaitHours: _w, wakeOnSignals: _s, ...kept } = was ?? { createdBy: by, createdAt: now };
         const next: Conductor = { ...kept, ...input, id: was?.id ?? c.idGen(), updatedAt: now, ...(input.enabled && !was?.enabled ? { enabledAt: now } : {}) } as Conductor;
         store.conductors.keep(next);
         store.events.append({ type: 'conductor.saved', data: { by, conductorId: next.id, name: next.name, created: !was, enabled: next.enabled, heartbeatMinutes: next.heartbeatMinutes, wakeGapMinutes: next.wakeGapMinutes, wakeOn: next.wakeOn, wakeOnEvent: next.wakeOnEvent,
-          ...(next.maxWorkers !== undefined ? { maxWorkers: next.maxWorkers } : {}), ...(next.workerRepos ? { workerRepos: next.workerRepos } : {}) } });
+          ...(next.maxWorkers !== undefined ? { maxWorkers: next.maxWorkers } : {}), ...(next.workerRepos ? { workerRepos: next.workerRepos } : {}), ...(next.wakeOnSignals?.length ? { wakeOnSignals: next.wakeOnSignals } : {}) } });
         return next;
       });
     },

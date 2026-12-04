@@ -7,12 +7,15 @@
 // Part 3, delegated workers: a turn that ends finished may ask for worker jobs on HOPPER_DELEGATE lines (`delegationsOf`). Each
 // is an ordinary direct job, through the queue gate as any job (the conductor never accepts it), stamped as made by the turn's
 // job (`stampAsChild`). The conductor keeps its workers on its record; each check settles a worker whose job ended, or marks one
-// overdue past its wait, and either wakes its next turn (`trigger: workers`), whose brief has their results.
+// overdue past its wait, and either wakes its next turn (`trigger: workers`), whose brief has their results. Part 4: each check
+// also reads the Signals about the links it watches (`wakeOnSignals`), newest first, and those received since its last turn,
+// that none of its own jobs made, are changes for it (`signalChanges`).
 import { randomUUID } from 'node:crypto';
 import type { DirectJobs } from '../direct-jobs/index.ts';
 import { soleLease, type SweepLease } from '../domain/leases.ts';
 import type { Clock } from '../domain/ports.ts';
 import { CONDUCTOR_TURN_LABEL, CONDUCTOR_WORKER_LABEL, conductorBrief, delegationsOf, nextWake, REPORT_CHARS, WORKER_RESULT_CHARS, type ChangeSeen, type Conductor, type ConductorTrigger, type ConductorWorker, type WorkerAsk } from '../domain/conductors.ts';
+import { signalChanges, signalReads } from '../domain/conductor-signals.ts';
 import type { EventType } from '../domain/event-types.ts';
 import { resultText } from '../domain/room-watcher-run.ts';
 import type { UserStore } from '../domain/store.ts';
@@ -25,6 +28,8 @@ export const CONDUCTOR_TURN_PRIORITY = 80;
 /** How many earlier turns' jobs are known as a conductor's own, and how many of its reports a brief lists. */
 const OWN_TURNS = 50;
 const BRIEF_REPORTS = 5;
+/** How many of the newest Signals a check reads for each watched link. */
+const SIGNAL_READ = 50;
 const HOUR_MINUTES = 60;
 
 export interface ConductorRunsOptions {
@@ -141,7 +146,10 @@ export function createConductorRuns(o: ConductorRunsOptions): ConductorRuns {
       const ownJobs = new Set([...trail.flatMap((e) => e.jobId ?? []), ...(c.workers ?? []).map((w) => w.jobId)]);
       const since = [c.lastTurn?.startedAt, c.enabledAt ?? c.createdAt].filter((s): s is string => !!s).sort().at(-1)!;
       const events = c.wakeOn.length ? store.events.between(c.wakeOn as EventType[], since).map((e) => ({ type: e.type, at: e.at, ...(e.jobId ? { jobId: e.jobId } : {}) })) : [];
-      const wake = nextWake({ conductor: c, events, ownJobs, now: o.clock.now(), ...(o.minuteMs !== undefined ? { minuteMs: o.minuteMs } : {}) });
+      const watch = c.wakeOnSignals ?? [];
+      const signals = [...new Map(signalReads(watch).flatMap((q) => store.signals.list({ ...q, limit: SIGNAL_READ })).map((s) => [s.id, s])).values()];
+      const changes = [...events, ...signalChanges({ signals, watch, since, ownJobs })].sort((x, y) => x.at.localeCompare(y.at));
+      const wake = nextWake({ conductor: c, events: changes, ownJobs, now: o.clock.now(), ...(o.minuteMs !== undefined ? { minuteMs: o.minuteMs } : {}) });
       if (!wake) return;
       if (wake.kind === 'quiet') {
         store.conductors.keep({ ...c, lastHeartbeatAt: o.clock.now().toISOString() });

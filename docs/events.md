@@ -11484,7 +11484,7 @@ Version 1 (`docs/schemas/waiting_room.watcher_run_ended.v1.json`). A run of the 
 
 ## `conductor.saved`
 
-Version 1 (`docs/schemas/conductor.saved.v1.json`). An admin made or changed a conductor (issue #3177, `POST /ui/api/conductors`, `POST /ui/api/conductors/:id`): `created` for a new one; `enabled`, whether it is on (a conductor is off until a person turns it on); `heartbeatMinutes`, how often it looks when nothing woke it; `wakeOn`, the event types that are a change for it; `wakeOnEvent`, whether a change wakes it as it comes or waits for the heartbeat; `wakeGapMinutes`, the least time between two turns a change started; `maxWorkers` and `workerRepos` (part 3), how many worker jobs it may have at work and the repositories they may open a pull request on. Its goal and role are on the conductor, not in the event.
+Version 1 (`docs/schemas/conductor.saved.v1.json`). An admin made or changed a conductor (issue #3177, `POST /ui/api/conductors`, `POST /ui/api/conductors/:id`): `created` for a new one; `enabled`, whether it is on (a conductor is off until a person turns it on); `heartbeatMinutes`, how often it looks when nothing woke it; `wakeOn`, the event types that are a change for it; `wakeOnEvent`, whether a change wakes it as it comes or waits for the heartbeat; `wakeGapMinutes`, the least time between two turns a change started; `maxWorkers` and `workerRepos` (part 3), how many worker jobs it may have at work and the repositories they may open a pull request on; `wakeOnSignals` (part 4), the Signal links it watches (`kind:ref` or `kind:*`), absent when none. Its goal and role are on the conductor, not in the event.
 
 | field | type | required |
 |---|---|---|
@@ -11499,6 +11499,7 @@ Version 1 (`docs/schemas/conductor.saved.v1.json`). An admin made or changed a c
 | `wakeOnEvent` | boolean | yes |
 | `maxWorkers` | integer | no |
 | `workerRepos` | string[] | no |
+| `wakeOnSignals` | string[] | no |
 
 ```json
 {
@@ -11567,12 +11568,12 @@ Version 1 (`docs/schemas/conductor.heartbeat.v1.json`). A conductor's heartbeat 
 
 ## `conductor.turn_started`
 
-Version 1 (`docs/schemas/conductor.turn_started.v1.json`). The hopper started a conductor's turn (issue #3177), on the turn's job: a look-only direct query labelled `hopper:conductor`, accepted at once. `trigger` `event` (a change as it came, `event` its type), `heartbeat` (the heartbeat saw changes) `person` (a person's wake) or `workers` (part 3: a worker job of its ended, or passed its wait); `changes`, how many changes since its last turn its brief lists.
+Version 1 (`docs/schemas/conductor.turn_started.v1.json`). The hopper started a conductor's turn (issue #3177), on the turn's job: a look-only direct query labelled `hopper:conductor`, accepted at once. `trigger` `event` (a change as it came, `event` its type), `heartbeat` (the heartbeat saw changes) `person` (a person's wake), `workers` (part 3: a worker job of its ended, or passed its wait) or `signal` (part 4: a Signal about a link it watches came, `event` that link); `changes`, how many changes since its last turn its brief lists.
 
 | field | type | required |
 |---|---|---|
 | `conductorId` | string | yes |
-| `trigger` | `heartbeat` \| `event` \| `person` \| `workers` | yes |
+| `trigger` | `heartbeat` \| `event` \| `person` \| `workers` \| `signal` | yes |
 | `event` | string | no |
 | `changes` | integer | yes |
 
