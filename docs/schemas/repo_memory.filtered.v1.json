@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "repo": {
+      "type": "string"
+    },
+    "store": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "convention",
+        "fix",
+        "preference",
+        "daily",
+        "fact",
+        "episode"
+      ]
+    },
+    "area": {
+      "type": "string"
+    },
+    "filters": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "hidden-characters",
+          "hidden-comment",
+          "instruction-override",
+          "role-marker",
+          "secret-request",
+          "encoded-payload"
+        ]
+      }
+    }
+  },
+  "required": [
+    "kind",
+    "filters"
+  ],
+  "additionalProperties": false
+}

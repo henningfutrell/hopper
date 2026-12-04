@@ -9864,6 +9864,28 @@ Version 1 (`docs/schemas/repo_memory.flagged.v1.json`). A finished job wrote `HO
 }
 ```
 
+## `repo_memory.filtered`
+
+Version 1 (`docs/schemas/repo_memory.filtered.v1.json`). A finished job wrote a memory line that the prompt filters hit (issue #3176 part 11, the `promptFilters` security control on for its repository, its org, all the user's work or any machine): the line is not kept, and no entry is added or learned again. `filters`: the filters that hit it — `hidden-characters`, `hidden-comment`, `instruction-override`, `role-marker`, `secret-request`, `encoded-payload`; `kind` and `area` are the line's. Never the text.
+
+| field | type | required |
+|---|---|---|
+| `repo` | string | no |
+| `store` | string | no |
+| `kind` | `convention` \| `fix` \| `preference` \| `daily` \| `fact` \| `episode` | yes |
+| `area` | string | no |
+| `filters` | `hidden-characters` \| `hidden-comment` \| `instruction-override` \| `role-marker` \| `secret-request` \| `encoded-payload`[] | yes |
+
+```json
+{
+  "repo": "acme/app",
+  "kind": "convention",
+  "filters": [
+    "instruction-override"
+  ]
+}
+```
+
 ## `repo_memory.changed`
 
 Version 1 (`docs/schemas/repo_memory.changed.v1.json`). A person added, edited, approved, disabled, enabled or removed a memory entry (issue #2847), from the UI, the API or `hopper memory`. The next job of the repository gets the change.

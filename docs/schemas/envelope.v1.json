@@ -436,6 +436,7 @@
         "usage_collector.failed",
         "repo_memory.learned",
         "repo_memory.flagged",
+        "repo_memory.filtered",
         "repo_memory.changed",
         "repo_memory.retracted",
         "repo_memory.promoted",
