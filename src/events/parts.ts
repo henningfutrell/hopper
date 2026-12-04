@@ -113,6 +113,8 @@ export const waitOn = z.discriminatedUnion('kind', [
   strict({ kind: z.literal('deployment'), repo: z.string().optional(), environment: z.string() }),
   // Additive (issue #3175 part 5): a new Signal about one entity link, by a wake-on-change monitor.
   strict({ kind: z.literal('signal'), link: strict({ kind: z.enum(SIGNAL_LINK_KINDS as [SignalLinkKind, ...SignalLinkKind[]]), ref: z.string() }) }),
+  // Additive (issue #3231 part 2): a target a monitor plugin reads, by its instance name.
+  strict({ kind: z.literal('monitor'), monitor: z.string(), target: z.string() }),
   // Additive (issue #1510): why a person acts; absent, the job did not say.
   strict({ kind: z.literal('outside'), what: z.string(), why: z.enum(['not_managed', 'gated']).optional() }),
 ]);

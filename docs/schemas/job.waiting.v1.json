@@ -250,6 +250,27 @@
           "properties": {
             "kind": {
               "type": "string",
+              "const": "monitor"
+            },
+            "monitor": {
+              "type": "string"
+            },
+            "target": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "monitor",
+            "target"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
               "const": "outside"
             },
             "what": {

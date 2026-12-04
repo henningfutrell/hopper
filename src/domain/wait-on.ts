@@ -35,6 +35,8 @@ export type WaitOn =
   | { kind: 'deployment'; repo?: string; environment: string }
   // Issue #3175 part 5: a new Signal (issue #3164) about one entity link, by a wake-on-change monitor.
   | { kind: 'signal'; link: SignalLink }
+  // Issue #3231 part 2: a target a monitor plugin reads (the `monitor` role), by its instance name.
+  | { kind: 'monitor'; monitor: string; target: string }
   | { kind: 'question'; questionId: string }
   | { kind: 'approval'; of: 'sandbox' | 'template' }
   | { kind: 'grant' }
@@ -118,6 +120,9 @@ const DEPLOYMENT_ON = /^deployment\s+(?:([\w.-]+\/[\w.-]+)@)?([\w./-]+?)(?:\s+(?
 /** A new Signal about one entity link (issue #3175 part 5): `signal <kind>:<ref>`, `change` after it or not. */
 const SIGNAL_ON = /^signal\s+(\S+?)(?:\s+(?:any\s+)?change)?\s*$/i;
 
+/** A target a monitor plugin reads (issue #3231 part 2): `monitor <instance> <target>`, the target the rest of the line. */
+const MONITOR_ON = /^monitor\s+([\w.-]+)\s+(\S.{0,499})$/i;
+
 /** An `on:` line, as the job rules say to write it; undefined when it reads as none of them. */
 function onLine(on: string): WaitOn | undefined {
   const s = on.trim();
@@ -139,6 +144,8 @@ function onLine(on: string): WaitOn | undefined {
   const signal = SIGNAL_ON.exec(s);
   const link = signal ? parseSignalLink(signal[1]!) : undefined;
   if (link) return { kind: 'signal', link };
+  const monitor = MONITOR_ON.exec(s);
+  if (monitor) return { kind: 'monitor', monitor: monitor[1]!, target: monitor[2]!.trim() };
   const approval = approvalIn(s);
   if (approval) return approval;
   if (/^(?:issue|item)\b/i.test(s)) {
@@ -169,6 +176,7 @@ export function waitOnLabel(on: WaitOn): string {
     case 'branch': return `the checks of ${on.repo ? `${on.repo}@` : 'branch '}${on.branch} to change`;
     case 'deployment': return `the deployments ${on.repo ? `of ${on.repo} to` : 'to environment'} ${on.environment} to change`;
     case 'signal': return `a new Signal about ${on.link.kind}:${on.link.ref}`;
+    case 'monitor': return `${on.target} to change (monitor ${on.monitor})`;
     case 'question': return `a person's answer to question ${on.questionId}`;
     case 'approval': return `${on.of} approval`;
     case 'grant': return 'a vault grant';

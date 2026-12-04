@@ -43,6 +43,8 @@ export type WaitCondition =
   | { kind: 'deployment_changed'; repo: string; environment: string }
   // Issue #3175 part 5: a wake-on-change monitor on the Signals (issue #3164) that name one entity link.
   | { kind: 'signal_received'; link: SignalLink }
+  // Issue #3231 part 2: a wake-on-change monitor kept by a monitor plugin (plugin-monitors.ts), on one target.
+  | { kind: 'plugin_changed'; monitor: string; target: string }
   // Issue #2335: an outside event the hopper watches nothing of; at `at`, the job is woken to look again.
   | { kind: 'recheck'; at: string }
   | { kind: 'none' };
@@ -172,6 +174,7 @@ function baseCondition(job: Pick<Job, 'id' | 'status' | 'wait' | 'source'>, moni
     return repo ? { kind: 'deployment_changed', repo, environment: on.environment } : { kind: 'none' };
   }
   if (on?.kind === 'signal') return { kind: 'signal_received', link: on.link };
+  if (on?.kind === 'monitor') return { kind: 'plugin_changed', monitor: on.monitor, target: on.target };
   const refs = watchedOf(job);
   return refs.length > 0 ? { kind: 'items_ended', refs } : { kind: 'none' };
 }
@@ -189,6 +192,7 @@ export function conditionKey(c: WaitCondition): string {
     case 'branch_changed': return `${c.kind}:${c.repo.toLowerCase()}@${c.branch}`;
     case 'deployment_changed': return `${c.kind}:${c.repo.toLowerCase()}@${c.environment}`;
     case 'signal_received': return `${c.kind}:${c.link.kind}:${c.link.ref}`;
+    case 'plugin_changed': return `${c.kind}:${c.monitor}:${c.target}`;
     case 'time_passed':
     case 'recheck': return `${c.kind}:${c.at}`;
     default: return c.kind;
@@ -196,7 +200,7 @@ export function conditionKey(c: WaitCondition): string {
 }
 
 /** A wake-on-change monitor's condition (issue #3175): its first check is at once, to take its mark. */
-export const isMonitor = (c: WaitCondition): boolean => c.kind === 'pr_changed' || c.kind === 'issue_changed' || c.kind === 'branch_changed' || c.kind === 'deployment_changed' || c.kind === 'signal_received';
+export const isMonitor = (c: WaitCondition): boolean => c.kind === 'pr_changed' || c.kind === 'issue_changed' || c.kind === 'branch_changed' || c.kind === 'deployment_changed' || c.kind === 'signal_received' || c.kind === 'plugin_changed';
 
 /** An item as a person reads it. */
 export const refLabel = (r: WatchedRef): string => (r.kind === 'issue' ? `${r.repo}#${r.number}` : `${r.repo} run ${r.runId}`);
