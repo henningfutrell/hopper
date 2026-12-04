@@ -41007,13 +41007,52 @@ moves `nextCheckAt` to now, and the check alone decides to wake the job. A pass 
 can write its own next time over it; then the check comes at most 5 minutes later, as before. One scan of the waiting jobs per
 new Signal, never per tick.
 
-**Not built (later parts of issue #3175).** A monitor that makes a Signal (issue #3164); GitLab monitors; a standing monitor that wakes a conductor, not a job; settings in the UI, the API
-and the database — on or off, the check interval, the change predicate and the bound's action (overdue, end the wait, or stay
-parked), per org, repository and source, live (issue #356) — and the vault credentials of a source the monitor reads.
+**Part 7: the monitor settings (2026-12-03).** The user's setting, kept in the database (the settings key `monitorSettings`,
+`src/store/monitor-settings-store.ts`), never in a file (`src/domain/monitor-settings.ts`, pure). Each scope sets some of:
+- `kinds`: each monitor kind (`pull_request`, `issue`, `branch`, `deployment`, `signal`) on or off. **Off**, a job's `on:` line
+  for it is the wait it was before the monitor (`conditionOf(job, monitorOff)`): a pull request's or an issue's end (a watched
+  item); a branch, a deployment or a Signal, a recheck at the job's check-in, else only a person or a time it named ends it.
+- `everyMinutes` (1–1440): the longest time between two checks, in place of the kind's own (30 minutes, 5 for a Signal).
+- `deadlineHours` (1–168): the deadline after the wait began, in place of a day.
+- `atBound`: what the hopper does at the deadline — `overdue` (a person is told once, `job.wait_overdue`, and the job stays
+  parked, checked each hour: as before), `end` (the wait ends, and the job is woken to decide; the note says the deadline
+  passed) or `park` (no notice; the job stays parked, checked as before, so only a change or a person ends the wait).
+
+**The scopes:** `all` (all the user's work), `sources` (a job source's name, `JobSourceRef.source`), `orgs` (the owner part of
+`owner/name`) and `repos` (`owner/name`). For each value the most specific scope that sets it wins: the repository (the one the
+`on:` line names, else the job's), then its org, then the job's source, then all (`effectiveMonitors`). Orgs and repositories are
+kept in lowercase; a scope that sets nothing is dropped. **When never set**, every kind is on and the bound is a day, then
+overdue: a hopper with no setting runs its monitors as parts 1 to 6 built them.
+
+**Applied live (issue #356).** The wait sweeper reads the setting once a pass, and only when a waiting job's wait is a monitor's.
+At each pass it gives a monitor's check the deadline the setting gives now (`boundedCheck`), and the interval and the action at
+each check (`afterMonitorCheck`, `boundEnds`). When a kind was turned on or off since a check was made, the check is made again
+(`ensureCheck` compares the condition's key), so a wait moves to the monitor or back at the next pass.
+
+**The routes** (`src/http/ui/monitor-settings.ts`). `GET /api/monitor-settings?repo=&source=` answers `{ settings, effective }`:
+the setting, and each value as it applies to that wait, with the scope it came from. `POST /ui/api/monitor-settings`, least
+role admin, takes the whole setting, refuses (400) a field the hopper does not know, a value out of its range or a scope name it
+cannot read, and records `monitor_settings.changed` with who, how many scopes of each kind and the kinds off in any scope —
+never the scopes themselves. Its scope area is `monitor-settings`, in the Jobs section. **The UI:** Settings → Monitors, in Jobs
+and agents: the setting for all the work as a form, and a text line for each scope of its own
+(`repo octo/tools off:deployment every:10 deadline:6 bound:end`).
+
+**Decisions (part 7):**
+- **Every kind on when never set**, unlike the security controls (off when never set). Parts 1 to 6 shipped the monitors on:
+  only a job's own `on:` line starts one, and off-by-default would change every running wait.
+- **The repository before its org, the org before the job source.** A job source spans many orgs (a GitHub connection reads
+  them all), so it is the wider scope.
+- **The change predicate is not a setting yet.** Each kind's predicate names its changes in words; a setting of them needs each
+  change named as a key first. It is a later part.
+
+**Not built (later parts of issue #3175).** A monitor that makes a Signal (issue #3164); GitLab monitors; a standing monitor that
+wakes a conductor, not a job; the change predicate as a setting; and the vault credentials of a source the monitor reads.
 
 **Persisted state.** `wait.check.monitor` is an optional field in the job's JSON, and `about: 'change'` a new value in
 `wait.on` (part 2: `about: 'change'` on an `item`; part 3: the new kind `branch`; part 4: the new kind `deployment`; part 5: the new kind `signal`): the build before keeps them. It cannot test a `pr_changed`, an `issue_changed`, a `branch_changed`, a `deployment_changed` or a `signal_received` check: it logs that the check failed at each pass,
-and the wait ends when the pull request or the issue ends, a person ends it, or a newer build checks it. No migration.
+and the wait ends when the pull request or the issue ends, a person ends it, or a newer build checks it. Part 7: the settings
+key `monitorSettings` is new; absent, the defaults apply, and the build before does not read it. A check's `deadline` is
+rewritten to the one the setting gives, a value the build before reads as ever. No migration.
 
 ## Security controls (issue #3176, part 1, 2026-12-03)
 

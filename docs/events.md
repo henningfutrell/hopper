@@ -10805,6 +10805,30 @@ Version 1 (`docs/schemas/security_controls.changed.v1.json`). An admin set the u
 }
 ```
 
+## `monitor_settings.changed`
+
+Version 1 (`docs/schemas/monitor_settings.changed.v1.json`). An admin set the wake-on-change monitors' settings (issue #3175 part 7, `POST /ui/api/monitor-settings`): `orgs`, `repos` and `sources`, how many of each scope set something of their own; `off`, the monitor kinds off in any scope (`pull_request`, `issue`, `branch`, `deployment`, `signal`). `by` is who. Never the scopes themselves: GET /api/monitor-settings answers them.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `orgs` | integer | yes |
+| `repos` | integer | yes |
+| `sources` | integer | yes |
+| `off` | `pull_request` \| `issue` \| `branch` \| `deployment` \| `signal`[] | yes |
+
+```json
+{
+  "by": "Pat",
+  "orgs": 1,
+  "repos": 2,
+  "sources": 0,
+  "off": [
+    "deployment"
+  ]
+}
+```
+
 ## `workflow.begun`
 
 Version 1 (`docs/schemas/workflow.begun.v1.json`). A person began a workflow instance (issue #3178, `POST /ui/api/workflows`): `id`, its saga; `key`, the user's id, `/`, the begin's key; `name`, `kind` (`pipeline` or `judge-verify`) and `version`, the workflow version it pinned. `by` is who. A second begin with the same key answers the first instance and records this again, with the version that instance pinned. Never the definition or the input: GET /api/workflows/:id reads the instance.

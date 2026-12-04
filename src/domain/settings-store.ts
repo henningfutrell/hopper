@@ -57,6 +57,8 @@ export interface UserSettingsRepository {
   getJobEgress(): JobEgressSettings; setJobEgress(egress: JobEgressSettings): void;
   /** The security controls (issue #3176): every control off when never set. */
   getSecurityControls(): SecurityControlsSettings; setSecurityControls(controls: SecurityControlsSettings): void;
+  /** The wake-on-change monitors' settings (issue #3175 part 7): the defaults when never set. */
+  getMonitorSettings(): import('./monitor-settings.ts').MonitorSettings; setMonitorSettings(settings: import('./monitor-settings.ts').MonitorSettings): void;
   /** Read-only triage (issue #3176 part 3): the kept triages of request cards, the newest first; none when never set. */
   getTriage(): TriageEntry[]; setTriage(entries: TriageEntry[]): void;
   /** Workflows (issue #3178 part 3): off when never set. */
