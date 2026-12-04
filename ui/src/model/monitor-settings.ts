@@ -1,7 +1,8 @@
 // The wake-on-change monitors' settings as the UI shows them (issue #3175 part 7), in Settings → Monitors: the setting for all
 // the user's work as a form, and each scope of its own — a job source, an org or a repository — as a text line:
 // `repo octo/tools off:deployment every:10 deadline:6 bound:end`. Part 8: each kind's changes that wake a job, as
-// `wake:pull_request=review,checks_failed` (`wake:issue=`: only its end). Pure.
+// `wake:pull_request=review,checks_failed` (`wake:issue=`: only its end). Part 9: `signals:on` or `signals:off`, whether a
+// change that wakes a job is kept as a Signal. Pure.
 import type { EffectiveMonitors, MonitorBoundAction, MonitorSet, MonitorSettings } from '../../../src/domain/monitor-settings.ts';
 import type { MonitorSource } from '../../../src/domain/monitors.ts';
 import { CHANGE_KINDS, MONITOR_CHANGES, type ChangeKind } from '../../../src/domain/monitor-changes.ts';
@@ -32,6 +33,9 @@ export const MONITOR_BOUND_TEXT: Record<MonitorBoundAction, string> = {
   park: 'Stay parked: no notice; only a change or a person ends the wait',
 };
 
+/** Part 9: what the setting `signals` does, for a person. */
+export const MONITOR_SIGNALS_TEXT = 'Each change that wakes a job is kept as a Signal.';
+
 export const MONITORS_NOTE = 'A wake-on-change monitor keeps a waiting job parked until what it watches changes in a way that matters. It is not the turn watcher of a running job, and not the component watchers. A kind that is off makes its wait the one it was before: a pull request\'s or an issue\'s end, else a look again at the job\'s check-in. A change applies at the next check, with no restart.';
 
 const SCOPE_WORDS = { org: 'orgs', repo: 'repos', source: 'sources' } as const;
@@ -46,6 +50,7 @@ export function setWords(set: MonitorSet): string {
   if (set.deadlineHours !== undefined) words.push(`deadline:${set.deadlineHours}`);
   if (set.atBound) words.push(`bound:${set.atBound}`);
   for (const k of CHANGE_KINDS) if (set.changes?.[k]) words.push(`wake:${k}=${set.changes[k].join(',')}`);
+  if (set.signals !== undefined) words.push(`signals:${set.signals ? 'on' : 'off'}`);
   return words.join(' ');
 }
 
@@ -88,7 +93,8 @@ export function parseScopes(text: string): Pick<MonitorSettings, 'orgs' | 'repos
       else if (key === 'every' && wholeIn(value, 1, 1440) !== undefined) set.everyMinutes = wholeIn(value, 1, 1440)!;
       else if (key === 'deadline' && wholeIn(value, 1, 168) !== undefined) set.deadlineHours = wholeIn(value, 1, 168)!;
       else if (key === 'bound' && (BOUNDS as string[]).includes(value)) set.atBound = value as MonitorBoundAction;
-      else return bad(`"${w}" is not on:<kind>, off:<kind>, every:<1-1440>, deadline:<1-168>, bound:<overdue|end|park> or wake:<kind>=<changes>`);
+      else if (key === 'signals' && (value === 'on' || value === 'off')) set.signals = value === 'on';
+      else return bad(`"${w}" is not on:<kind>, off:<kind>, every:<1-1440>, deadline:<1-168>, bound:<overdue|end|park>, wake:<kind>=<changes> or signals:<on|off>`);
     }
     out[SCOPE_WORDS[word as ScopeWord]][name] = set;
   }
@@ -101,5 +107,6 @@ export function monitorsSummary(e: EffectiveMonitors): string {
   const every = e.maxEveryMs.ms === undefined ? 'each kind\'s own interval (at most 30 minutes, 5 for a Signal)' : `at most ${Math.round(e.maxEveryMs.ms / 60_000)} minutes apart`;
   const some = CHANGE_KINDS.filter((k) => e.changes[k].wakeOn.length < MONITOR_CHANGES[k].length).map((k) => `${k} (${e.changes[k].wakeOn.join(', ') || 'its end only'})`);
   const head = `${off.length === 0 ? 'Every kind on' : `Off: ${off.join(', ')}`}; checked ${every}; deadline ${Math.round(e.deadlineMs.ms / 3600_000)} hours, then ${e.atBound.action === 'overdue' ? 'overdue' : e.atBound.action === 'end' ? 'the wait ends' : 'stay parked'}.`;
-  return some.length === 0 ? head : `${head} Wakes on some changes only: ${some.join('; ')}.`;
+  const body = some.length === 0 ? head : `${head} Wakes on some changes only: ${some.join('; ')}.`;
+  return e.signals.on ? `${body} ${MONITOR_SIGNALS_TEXT}` : body;
 }
