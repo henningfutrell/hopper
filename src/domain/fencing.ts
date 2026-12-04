@@ -3,8 +3,11 @@
 // no memory write — first reads that text and writes a neutral summary, and the job's agent is given the summary with its
 // provenance in place of the raw block; with `fencingRaw` on, the raw block too. The fence is kept on the job with the
 // hash of the prompt it fenced, so a new text (a run again, an approved edit) is fenced again. Off, nothing here holds a
-// job or changes a prompt. Pure but for the hash.
+// job or changes a prompt. The prompt filters (part 9, src/domain/prompt-filters.ts) use the same hold and the same fence:
+// with them on, the untrusted text is filtered first, and with fencing off the filtered text is the job's prompt. Pure but
+// for the hash.
 import { createHash } from 'node:crypto';
+import { promptFiltersOn, type PromptFilter } from './prompt-filters.ts';
 import { effectiveSecurityControls, type SecurityControlsSettings } from './security-controls.ts';
 import type { TrustLevel } from './trust-stamp.ts';
 import type { Job } from './types.ts';
@@ -27,6 +30,13 @@ export interface Fence {
   raw?: boolean;
   /** How many things the step left out of the summary and named instead. */
   flags?: number;
+  /**
+   * The prompt filters (part 9, src/domain/prompt-filters.ts) ran on the untrusted text: those that took something out of
+   * it (none: an empty list). Absent: they did not run.
+   */
+  filtered?: PromptFilter[];
+  /** Only the prompt filters ran, not the tool-less step: `prompt` is the filtered text, with no summary. */
+  filtersOnly?: true;
   /** The step failed: why, and how many times in a row for this prompt. */
   error?: string;
   tries?: number;
@@ -51,6 +61,7 @@ export const MAX_FENCE_TRIES = 3;
 export const FENCE_PENDING = 'tool-less fencing summarizes its untrusted text: held — it starts once the summary is made; a person can cancel it';
 export const FENCE_RETRYING = 'tool-less fencing failed, and is tried again soon: held';
 export const FENCE_FAILED = 'tool-less fencing failed: held — turn fencing off for its repository, or cancel it';
+export const FILTER_PENDING = 'the prompt filters read its untrusted text: held — it starts once they did';
 
 /** The hash a fence names its prompt by. */
 export const fenceKeyOf = (prompt: string): string => createHash('sha256').update(prompt).digest('hex').slice(0, 32);
@@ -77,15 +88,32 @@ export function currentFence(job: Pick<Job, 'spec' | 'fence'>): Fence | undefine
 
 type Fenceable = Pick<Job, 'spec' | 'source' | 'fence' | 'pendingAnswer' | 'originPending' | 'textChange'>;
 
-/** A waiting job fencing gates: from a job source, with a prompt, not resuming a session that read its text already. */
+/**
+ * A waiting job fencing or the prompt filters (part 9) gate: from a job source, with a prompt, not resuming a session that
+ * read its text already. The filters' result is kept as the job's fence too: one pass makes both, the filters first.
+ */
 const gated = (s: SecurityControlsSettings, job: Fenceable): boolean =>
-  job.source !== undefined && job.pendingAnswer === undefined && promptOf(job) !== undefined && fencingOn(s, job.source.repo);
+  job.source !== undefined && job.pendingAnswer === undefined && promptOf(job) !== undefined && (fencingOn(s, job.source.repo) || promptFiltersOn(s, job.source.repo));
 
-/** Why fencing holds a waiting job; undefined: it does not. */
+/**
+ * The job's fence of its prompt as it is now, when it covers the controls on now: one the filters alone made does not cover
+ * fencing, and one the step made with untrusted text but without the filters does not cover them. A fence with no
+ * untrusted text covers both.
+ */
+function coveringFence(s: SecurityControlsSettings, job: Fenceable): Fence | undefined {
+  const f = currentFence(job);
+  const repo = job.source?.repo;
+  if (!f || f.error !== undefined) return f?.error !== undefined && !fencingOn(s, repo) ? undefined : f;
+  if (f.filtersOnly && fencingOn(s, repo)) return undefined;
+  if (f.provenance && f.filtered === undefined && promptFiltersOn(s, repo)) return undefined;
+  return f;
+}
+
+/** Why fencing or the prompt filters hold a waiting job; undefined: they do not. */
 export function fenceHold(s: SecurityControlsSettings, job: Fenceable): string | undefined {
   if (!gated(s, job)) return undefined;
-  const f = currentFence(job);
-  if (!f) return FENCE_PENDING;
+  const f = coveringFence(s, job);
+  if (!f) return fencingOn(s, job.source?.repo) ? FENCE_PENDING : FILTER_PENDING;
   if (f.error === undefined) return undefined;
   return (f.tries ?? 1) < MAX_FENCE_TRIES ? `${FENCE_RETRYING}: ${f.error}` : `${FENCE_FAILED}: ${f.error}`;
 }
@@ -96,7 +124,7 @@ export function fenceHold(s: SecurityControlsSettings, job: Fenceable): string |
  */
 export function fenceDue(s: SecurityControlsSettings, job: Fenceable, now: Date): boolean {
   if (job.originPending || job.textChange || !gated(s, job)) return false;
-  const f = currentFence(job);
+  const f = coveringFence(s, job);
   if (!f) return true;
   if (f.error === undefined) return false;
   return (f.tries ?? 1) < MAX_FENCE_TRIES && now.getTime() - Date.parse(f.at) >= FENCE_RETRY_MS;

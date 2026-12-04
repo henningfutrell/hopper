@@ -5,6 +5,7 @@
 // the rest of the prompt (the hopper's own context block) as it was.
 import { z } from 'zod';
 import type { FenceProvenance } from '../domain/fencing.ts';
+import { filterUntrustedBlock, promptFilterLine, type PromptFilter } from '../domain/prompt-filters.ts';
 import { WEBHOOK_LINE } from '../domain/signal-webhook.ts';
 import { UNTRUSTED_END, UNTRUSTED_LINE, UNTRUSTED_START } from '../sources/github/context.ts';
 
@@ -95,3 +96,13 @@ export function fencedPrompt(o: { summary: string; flags: readonly string[]; pro
     o.part.rest,
   ].join('\n');
 }
+
+/** An untrusted part through the prompt filters (part 9): its block filtered but for its own first line and markers; the rest as it was. */
+export function filterUntrustedPart(part: UntrustedPart): { part: UntrustedPart; hits: PromptFilter[] } {
+  const f = filterUntrustedBlock(part.untrusted, [UNTRUSTED_START, UNTRUSTED_END]);
+  return { part: { untrusted: f.text, rest: part.rest }, hits: f.hits };
+}
+
+/** The prompt with its untrusted block filtered, and a line before it that says what the filters took out, when they took out something. */
+export const filteredPrompt = (part: UntrustedPart, hits: readonly PromptFilter[]): string =>
+  [...(hits.length ? [promptFilterLine(hits)] : []), part.untrusted, '', part.rest].join('\n');

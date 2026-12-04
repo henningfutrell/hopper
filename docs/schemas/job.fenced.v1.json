@@ -50,6 +50,20 @@
     },
     "link": {
       "type": "string"
+    },
+    "filtered": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "hidden-characters",
+          "hidden-comment",
+          "instruction-override",
+          "role-marker",
+          "secret-request",
+          "encoded-payload"
+        ]
+      }
     }
   },
   "additionalProperties": false
