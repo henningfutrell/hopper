@@ -1,0 +1,1 @@
+- A remote tool server that needs a key or a token can now be allowed for jobs. An admin sets the key once, and the hopper adds it to each call, so a job never sees it.

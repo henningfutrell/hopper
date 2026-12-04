@@ -3,15 +3,18 @@
 // `mcpRegistry` security control on for a job, its agent starts with the allowed servers' definitions as its only MCP
 // config: a server the repository's `.mcp.json`, the machine's own config or the instance's arguments name is not
 // loaded. With the control off (the default), nothing here is read and the agent starts as it did before.
+import type { SystemSecretName } from './vault.ts';
 
 /**
- * One MCP server as the hopper defines it: a local command, or a remote URL. No variables and no headers: no secret. The
+ * One MCP server as the hopper defines it: a local command, or a remote URL. No variables, and no secret: a Streamable HTTP
+ * server's `headers` (part 15, design.md "MCP server secrets") are only names, each value a system secret the hopper keeps
+ * and adds at its relay, never in the agent's config. The
  * `pins` of a local command (part 8, design.md "MCP tool pinning") or a Streamable HTTP server (part 13): each tool's name
  * → the SHA-256 of its definition, read only while the `toolPinning` control is on. A legacy SSE server takes none.
  */
 export type McpServer =
   | { type: 'stdio'; command: string; args: string[]; pins?: Record<string, string> | undefined }
-  | { type: 'http'; url: string; pins?: Record<string, string> | undefined }
+  | { type: 'http'; url: string; pins?: Record<string, string> | undefined; headers?: string[] | undefined }
   | { type: 'sse'; url: string };
 
 /** A tool's pin: the SHA-256 of its definition (its keys sorted, as JSON), in lowercase hex. */
@@ -40,6 +43,39 @@ export const MCP_SERVER_NAME = /^[A-Za-z0-9_-]{1,64}$/;
 export const MCP_CONFIG_FILE = 'hopper/mcp.json';
 export const MCP_CONFIG_VARIABLE = 'HOPPER_MCP_CONFIG';
 
+/** A server as the agent's config gives it: never its pins or a secret; a relayed one with the job's token only. */
+export type McpConfigServer =
+  | { type: 'stdio'; command: string; args: string[] }
+  | { type: 'http' | 'sse'; url: string; headers?: Record<string, string> };
+
+/** The hopper's relay of a server that needs secrets (part 15): its path, and the header that carries the job's proxy token. */
+export const JOB_MCP_PATH = '/job/mcp';
+export const MCP_RELAY_TOKEN_HEADER = 'x-hopper-job-token';
+/** Where a job reaches the relay: the hopper's URL for its machine, and the job's proxy token. */
+export interface McpRelay { url: string; token: string }
+export const mcpRelayUrl = (hopper: string, server: string): string => `${hopper.replace(/\/+$/, '')}${JOB_MCP_PATH}/${server}`;
+
+/** A header a server's secret goes in: a plain name, with no dot (its secret's name is `mcp-header.<server>.<header>`). */
+export const MCP_HEADER_NAME = /^[A-Za-z0-9-]{1,64}$/;
+/** Headers the relay sets itself, or that belong to one connection: never a secret's. */
+const RESERVED_HEADERS = new Set(['host', 'content-length', 'content-type', 'accept', 'accept-encoding', 'content-encoding', 'connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'te', 'trailer', 'expect', 'cookie', 'mcp-session-id', 'mcp-protocol-version', 'last-event-id', MCP_RELAY_TOKEN_HEADER]);
+
+/** Why a server's header names cannot be kept, or undefined when they can. */
+export function mcpHeaderProblem(headers: readonly string[]): string | undefined {
+  for (const h of headers) {
+    if (!MCP_HEADER_NAME.test(h)) return `a header is 1 to 64 letters, digits or -, not ${JSON.stringify(h)}`;
+    const lower = h.toLowerCase();
+    if (RESERVED_HEADERS.has(lower) || lower.startsWith('proxy-')) return `the relay sets ${lower} itself: it cannot be a secret`;
+  }
+  return undefined;
+}
+
+/** The system secret that holds a server's header value. */
+export const mcpHeaderSecret = (server: string, header: string): SystemSecretName => `mcp-header.${server}.${header.toLowerCase()}`;
+
+/** Whether a server reaches the agent through the hopper's relay: a Streamable HTTP one with secrets. */
+const relayed = (server: McpServer): boolean => server.type === 'http' && (server.headers?.length ?? 0) > 0;
+
 /** Where the registry is read: the work's repository (`owner/name`) and the machine it runs on. */
 export interface McpRegistryAt { repo?: string | undefined; machine?: string | undefined }
 
@@ -56,8 +92,11 @@ function normalScopes(scopes: Record<string, string[]>, lower: boolean): Record<
 
 /** The registry as it is kept: orgs and repositories in lowercase, each list sorted with no name twice. */
 export function normalMcpRegistry(s: McpRegistrySettings): McpRegistrySettings {
+  const servers = Object.fromEntries(Object.entries(s.servers).map(([n, v]) => [n, v.type === 'http' && v.headers !== undefined
+    ? (v.headers.length > 0 ? { ...v, headers: sortedUnique(v.headers.map((h) => h.toLowerCase())) } : { type: v.type, url: v.url, ...(v.pins ? { pins: v.pins } : {}) })
+    : v]));
   return {
-    servers: s.servers, ...(s.all ? { all: sortedUnique(s.all) } : {}),
+    servers, ...(s.all ? { all: sortedUnique(s.all) } : {}),
     orgs: normalScopes(s.orgs, true), repos: normalScopes(s.repos, true), machines: normalScopes(s.machines, false),
   };
 }
@@ -85,13 +124,29 @@ export function allowedMcpServers(s: McpRegistrySettings, at: McpRegistryAt): { 
   return hit ? { servers: hit[1]!.filter((n) => Object.hasOwn(s.servers, n)), from: hit[0] } : { servers: [], from: 'unset' };
 }
 
-/** A server's definition as the agent's config gives it: its pins are the hopper's, never the agent's. */
-const configOf = (server: McpServer): McpServer =>
-  server.type === 'stdio' ? { type: 'stdio', command: server.command, args: server.args } : { type: server.type, url: server.url };
+/**
+ * Whether work of `at.repo` on `at.machine` may use server `name` (the relay's check, part 15). With no machine known (a
+ * job with no lane), its repository's list, or any machine's.
+ */
+export function mayUseMcpServer(s: McpRegistrySettings, name: string, at: McpRegistryAt): boolean {
+  if (!Object.hasOwn(s.servers, name)) return false;
+  if (at.machine !== undefined) return allowedMcpServers(s, at).servers.includes(name);
+  return allowedMcpServers(s, at).servers.includes(name) || Object.keys(s.machines).some((m) => allowedMcpServers(s, { ...at, machine: m }).servers.includes(name));
+}
+
+/**
+ * A server's definition as the agent's config gives it: its pins are the hopper's, never the agent's. A relayed one is the
+ * hopper's relay with the job's token; with no relay it is left out (undefined): the hopper cannot add its secrets.
+ */
+function configOf(name: string, server: McpServer, relay: McpRelay | undefined): McpConfigServer | undefined {
+  if (server.type === 'stdio') return { type: 'stdio', command: server.command, args: server.args };
+  if (!relayed(server)) return { type: server.type, url: server.url };
+  return relay ? { type: 'http', url: mcpRelayUrl(relay.url, name), headers: { [MCP_RELAY_TOKEN_HEADER]: relay.token } } : undefined;
+}
 
 /** The agent's MCP config of the allowed servers, in Claude Code's `--mcp-config` form. */
-export function mcpConfigOf(s: McpRegistrySettings, names: readonly string[]): { mcpServers: Record<string, McpServer> } {
-  return { mcpServers: Object.fromEntries(names.map((n) => [n, configOf(s.servers[n]!)])) };
+export function mcpConfigOf(s: McpRegistrySettings, names: readonly string[], relay?: McpRelay): { mcpServers: Record<string, McpConfigServer> } {
+  return { mcpServers: Object.fromEntries(names.flatMap((n) => { const c = configOf(n, s.servers[n]!, relay); return c ? [[n, c]] : []; })) };
 }
 
 /** The `sh -c` line that runs the pin gateway from beside the job's MCP config: `$0` is a name, then the gateway's arguments. */
@@ -102,13 +157,15 @@ const PIN_GATEWAY = 'exec node "$(dirname "$HOPPER_MCP_CONFIG")/mcp-pin.mjs" "$@
  * every tool is refused), and each Streamable HTTP server behind it too (part 13), reached by the gateway at its URL. A
  * legacy SSE server is left out: the gateway does not speak that transport, so it cannot pin one.
  */
-export function pinnedMcpConfigOf(s: McpRegistrySettings, names: readonly string[]): { mcpServers: Record<string, McpServer> } {
-  const out: Record<string, McpServer> = {};
+export function pinnedMcpConfigOf(s: McpRegistrySettings, names: readonly string[], relay?: McpRelay): { mcpServers: Record<string, McpConfigServer> } {
+  const out: Record<string, McpConfigServer> = {};
   for (const n of names) {
     const server = s.servers[n]!;
-    if (server.type === 'sse') continue;
+    if (server.type === 'sse' || (relayed(server) && !relay)) continue;
     const gateway = ['-c', PIN_GATEWAY, 'hopper-mcp-pin', n, JSON.stringify(server.pins ?? {})];
     if (server.type === 'stdio') out[n] = { type: 'stdio', command: 'sh', args: [...gateway, server.command, ...server.args] };
+    // Part 15: a server with secrets is reached at the hopper's relay; the gateway sends the job's token from its token file.
+    else if (relayed(server)) out[n] = { type: 'stdio', command: 'sh', args: [...gateway, '--relay', mcpRelayUrl(relay!.url, n)] };
     else out[n] = { type: 'stdio', command: 'sh', args: [...gateway, '--url', server.url] };
   }
   return { mcpServers: out };
@@ -126,11 +183,12 @@ export interface McpControlsOn { mcpRegistry: boolean; toolPinning: boolean }
  * A job's MCP config file and the variable that names it. With `mcpRegistry` on: the allowed servers' definitions, none
  * when no scope allows one. With `toolPinning` on too: each local and Streamable HTTP one behind the pin gateway (`pinning` true: the caller
  * places the gateway beside the file). With `toolPinning` on and `mcpRegistry` off: no server, as no definition is the
- * hopper's to pin. Nothing while both are off: the agent starts as before.
+ * hopper's to pin. Nothing while both are off: the agent starts as before. `relay`: where the job reaches the hopper's relay,
+ * for a server with secrets (part 15); with none, such a server is left out.
  */
-export function jobMcpConfig(on: McpControlsOn, s: McpRegistrySettings, at: McpRegistryAt): { files: Record<string, string>; paths: Record<string, string>; pinning: boolean } {
+export function jobMcpConfig(on: McpControlsOn, s: McpRegistrySettings, at: McpRegistryAt, relay?: McpRelay): { files: Record<string, string>; paths: Record<string, string>; pinning: boolean } {
   if (!on.mcpRegistry && !on.toolPinning) return { files: {}, paths: {}, pinning: false };
   const names = on.mcpRegistry ? allowedMcpServers(s, at).servers : [];
-  const config = on.toolPinning ? pinnedMcpConfigOf(s, names) : mcpConfigOf(s, names);
+  const config = on.toolPinning ? pinnedMcpConfigOf(s, names, relay) : mcpConfigOf(s, names, relay);
   return { files: { [MCP_CONFIG_FILE]: JSON.stringify(config) }, paths: { [MCP_CONFIG_VARIABLE]: MCP_CONFIG_FILE }, pinning: on.toolPinning };
 }

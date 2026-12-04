@@ -27,6 +27,7 @@ export function systemSecretTitle(s: Pick<SystemSecretView, 'name' | 'kind'>): s
   if (s.kind === 'idp-refresh') return `Sign-in realm ${s.name.split('.')[1] ?? ''}: a person's refresh token, for who acts on a machine`;
   if (s.kind === 'opkssh') return `Sign-in realm ${s.name.split('.')[1] ?? ''}: a person's PK token and key, for OpenPubkey ssh`;
   if (s.kind === 'signal-webhook') return `Signed webhook ${s.name.split('.')[1] ?? ''}: signing secret`;
+  if (s.kind === 'mcp-header') return `MCP server ${s.name.split('.')[1] ?? ''}: header ${s.name.split('.')[2] ?? ''}`;
   const [, realm, setting] = s.name.split('.');
   return `Sign-in realm ${realm ?? ''}: ${setting === 'bindPassword' ? 'bind password' : 'client secret'}`;
 }
@@ -47,6 +48,7 @@ export function systemSecretWhere(s: Pick<SystemSecretView, 'kind'>): string {
   if (s.kind === 'idp-refresh') return 'Kept by the hopper at each sign-in, renewed by the identity provider';
   if (s.kind === 'opkssh') return 'Kept by the hopper at each sign-in';
   if (s.kind === 'signal-webhook') return 'Made by the hopper for a signed webhook source (POST /ui/api/signal-webhooks)';
+  if (s.kind === 'mcp-header') return 'Set by an admin for the MCP registry (POST /ui/api/mcp-registry/secrets)';
   return 'Settings → Sign-in';
 }
 

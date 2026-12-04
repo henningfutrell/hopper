@@ -16,7 +16,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { MCP_SERVER_NAME, MCP_TOOL_PIN } from '../domain/mcp-registry.ts';
-import { effectiveSecurityControls } from '../domain/security-controls.ts';
+import { securityControlOnForWork } from '../domain/security-controls.ts';
 import type { JobStatus } from '../domain/types.ts';
 import { parseProxyToken } from '../github-proxy/token.ts';
 import type { Tenants } from './tenants.ts';
@@ -51,9 +51,7 @@ export function jobMcpPinRoutes(app: FastifyInstance, o: { tenants: Tenants }): 
     if (!b.success) return say(400, `no: ${b.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ')}`);
     const { server, kind, tool, hash } = b.data;
     const repo = job.source?.repo, controls = t.store.settings.getSecurityControls();
-    const machine = job.laneId?.split('/lane-')[0];
-    const pinning = effectiveSecurityControls(controls, { repo, machine }).toolPinning.on
-      || (machine === undefined && Object.keys(controls.machines).some((m) => effectiveSecurityControls(controls, { repo, machine: m }).toolPinning.on));
+    const pinning = securityControlOnForWork(controls, 'toolPinning', { repo, machine: job.laneId?.split('/lane-')[0] });
     if (!pinning) return say(409, `no: tool pinning is off for job ${job.id}: there is nothing to record.`);
     if (!Object.hasOwn(t.store.settings.getMcpRegistry().servers, server)) return say(409, `no: ${server} is not a server of the MCP registry.`);
     const jobKey = `${parts!.userId}/${job.id}`;
