@@ -1,0 +1,1 @@
+- With fencing on, comments a job reads on an issue or pull request are now read first by a step with no tools, and the job gets a short summary of each comment from other people instead of its raw text.

@@ -10913,7 +10913,7 @@ Version 1 (`docs/schemas/workflows.changed.v1.json`). An admin changed the workf
 
 ## `job.fenced`
 
-Version 1 (`docs/schemas/job.fenced.v1.json`). Tool-less fencing (issue #3176 part 2, the `fencing` security control on) read the job's untrusted text — its issue's title, body and comments, or its Signal's text — in a step with no tools, no MCP, no shell and no memory write, before the job started. Its summary, with its provenance, is the job's prompt in place of the raw text: `source`, the job source kind; `trust`, the job's trust level (`none` when its stamp did not verify); `raw`, the raw text is offered beside the summary (`fencingRaw`); `flags`, how many things the step left out and named; `model`, when the CLI said it. Or the step failed: `error`, why, and `tries`, how many times for this text; the job stays held, and the step is tried again after 10 minutes, 3 times at most. With `comment` (part 4), the step read the comment at that link, which ended the job's own wait (issue #2159), not the job's prompt: `trust` is the commenter's (`owner` for the user's own account, else `trusted`), and the job is told the summary; a step that failed (`error`) is not tried again, and the job is told only that a trusted account commented, and where. Never the text or the summary.
+Version 1 (`docs/schemas/job.fenced.v1.json`). Tool-less fencing (issue #3176 part 2, the `fencing` security control on) read the job's untrusted text — its issue's title, body and comments, or its Signal's text — in a step with no tools, no MCP, no shell and no memory write, before the job started. Its summary, with its provenance, is the job's prompt in place of the raw text: `source`, the job source kind; `trust`, the job's trust level (`none` when its stamp did not verify); `raw`, the raw text is offered beside the summary (`fencingRaw`); `flags`, how many things the step left out and named; `model`, when the CLI said it. Or the step failed: `error`, why, and `tries`, how many times for this text; the job stays held, and the step is tried again after 10 minutes, 3 times at most. With `comment` (part 4), the step read the comment at that link, which ended the job's own wait (issue #2159), not the job's prompt: `trust` is the commenter's (`owner` for the user's own account, else `trusted`), and the job is told the summary; a step that failed (`error`) is not tried again, and the job is told only that a trusted account commented, and where. With `op` `issue.comments` too (part 5), the step read a comment the job read through the GitHub proxy (`hopper-gh issue comments`), written by an account other than the one that acts for the job: `trust` is `none`, the job got the summary in place of the comment's body, and a step that failed withheld the body; a comment read again with the same body takes no new step. Never the text or the summary.
 
 | field | type | required |
 |---|---|---|
@@ -10925,6 +10925,7 @@ Version 1 (`docs/schemas/job.fenced.v1.json`). Tool-less fencing (issue #3176 pa
 | `error` | string | no |
 | `tries` | integer | no |
 | `comment` | string | no |
+| `op` | string | no |
 
 ```json
 {
