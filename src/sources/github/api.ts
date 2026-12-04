@@ -202,6 +202,9 @@ export interface PullRequestState {
  * its commit statuses together; `checks` absent: it has none. `unreadable`: the permissions the credential lacks for them,
  * `checks` (Checks: read), `statuses` (Commit statuses: read): with either one missing, its checks are not known.
  */
+/** The newest deployment to an environment (issue #3175 part 4): its id, its commit, and the state of its newest status; absent: none yet. */
+export interface LatestDeployment { id: number; sha: string; status?: string }
+
 export type HeadChecks = { checks?: ChecksState } | { unreadable: ('checks' | 'statuses')[] };
 
 /** The answer of a batched pull request read, each by `pullKey`; one GitHub did not answer for is in `errors`, never a throw. */
@@ -353,6 +356,8 @@ export interface GitHubApi {
    * REST; an error throws. Absent: not read.
    */
   checkRuns?(repo: string, ref: string): Promise<CheckFact[]>;
+  /** The newest deployment to `environment` of `repo` (issue #3175 part 4), over REST; undefined: none. An error throws. Absent: not read. */
+  latestDeployment?(repo: string, environment: string): Promise<LatestDeployment | undefined>;
   /** Make open pull request `number` of `repo` a draft (issue #724: a person sent it back for rework). A draft stays one. GitHub's refusal throws. */
   toDraft(repo: string, number: number): Promise<void>;
 

@@ -40364,13 +40364,34 @@ and its commit statuses), never their output. Then (`branchMonitorOutcome`, `src
 - **Not a "pipeline".** In this glossary a **pipeline** is a workflow definition (issue #3178). The issue's "pipeline or
   checks" monitor is named for what it reads: a branch's checks.
 
-**Not built (later parts of issue #3175).** Monitors on a deploy (GitHub's deployments) and an alarm; a monitor that
+**Part 4: the deployments to an environment (2026-12-03).** A job names `on: deployment <environment>` (or `deployment
+<owner>/<repo>@<environment>`; `change` after it or not), for example a release that must reach `production`. `WaitOn` gains
+`deployment` (`repo`, `environment`), and its condition is `deployment_changed` (`isMonitor`, keyed
+`deployment_changed:<repo>@<environment>`). The job's source reads the environment (`JobSource.monitoredDeployment`; GitHub:
+`monitoredDeployment`, `src/sources/github/watched.ts`): the newest deployment to it and the state of that deployment's newest
+status (`GitHubApi.latestDeployment`, `src/sources/github/http/rest-deployments.ts`: two REST reads of one row each, Deployments:
+read). Then (`deploymentMonitorOutcome`, `src/domain/deployment-monitors.ts`):
+- **What it observes** (`DeploymentObserved`): the newest deployment's id (0: none yet), its commit, and the state of its newest
+  status as GitHub tells it (`none` while it has none).
+- **The change predicate** (`deploymentChanges`): a new deployment started, or the newest one moved on to a state that does not
+  wait — in progress, succeeded, failed (`failure` or `error`), inactive. A deployment that waits (`queued`, `pending`, no status
+  yet) only moves the mark. The job is told the short commit and what the deployment did.
+- **The first check only takes its mark**, as on a branch: a deployment that ended before the wait cannot be told from one that
+  ended after it. A repository GitHub does not know ends the wait; an environment with no deployment is a state like any other,
+  so its first deployment wakes the job. A read that fails (a connection without Deployments: read, for example) makes the wait
+  broken. `check` on `job.wait_ended` is `deployment_changed:<repo>@<environment>@<fingerprint>`.
+- **Why `deployment`, not `deploy`.** In this glossary a job's deploy is the hopper's own record of where its work ended up
+  (**Deployment record**, the **Deploy span**). The monitor reads GitHub's deployments, so the `on:` line names them by GitHub's
+  word, and only that word: `on: deploy …` stays an outside wait.
+- A deploy that reports itself as a check or a commit status is read by part 3 (`on: branch <name>`) already.
+
+**Not built (later parts of issue #3175).** Monitors on an alarm; a monitor that
 waits on or makes a Signal (issue #3164); a standing monitor that wakes a conductor, not a job; settings in the UI, the API
 and the database — on or off, the check interval, the change predicate and the bound's action (overdue, end the wait, or stay
 parked), per org, repository and source, live (issue #356) — and the vault credentials of a source the monitor reads.
 
 **Persisted state.** `wait.check.monitor` is an optional field in the job's JSON, and `about: 'change'` a new value in
-`wait.on` (part 2: `about: 'change'` on an `item`; part 3: the new kind `branch`): the build before keeps them. It cannot test a `pr_changed`, an `issue_changed` or a `branch_changed` check: it logs that the check failed at each pass,
+`wait.on` (part 2: `about: 'change'` on an `item`; part 3: the new kind `branch`; part 4: the new kind `deployment`): the build before keeps them. It cannot test a `pr_changed`, an `issue_changed`, a `branch_changed` or a `deployment_changed` check: it logs that the check failed at each pass,
 and the wait ends when the pull request or the issue ends, a person ends it, or a newer build checks it. No migration.
 
 ## Security controls (issue #3176, part 1, 2026-12-03)

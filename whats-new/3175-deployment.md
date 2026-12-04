@@ -1,0 +1,1 @@
+- A job can now wait for the deployments to an environment, such as production: the hopper wakes it only when a new deployment starts or the newest one moves on, not while it waits in the queue.
