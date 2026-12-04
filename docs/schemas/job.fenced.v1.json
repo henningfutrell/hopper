@@ -38,6 +38,10 @@
     },
     "comment": {
       "type": "string"
+    },
+    "op": {
+      "type": "string",
+      "const": "issue.comments"
     }
   },
   "additionalProperties": false

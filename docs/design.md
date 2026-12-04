@@ -55,7 +55,7 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/room-watcher/` | the waiting room watcher's runs (issue #3026 part 2, "The waiting room watcher: its runs"): the service that ends the last run — the acts of its answer judged and kept through the engine's `recordWatcherRun` — and starts the next on an event or the sweep, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); what starts a run, its brief and the acts read back are `src/domain/room-watcher-run.ts` | http, executors, decider, plugins, sources |
 | `src/conductors/` | the conductors' turns (issue #3177, "Conductors"): the service that ends a conductor's last turn — its report kept in the trail, the workers it asked for delegated (part 3) —, settles its workers' ends, records a quiet heartbeat, and starts a turn on a person's wake, a worker or a change, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); a conductor's own memory store, learned into at a turn's end and offered to its turns only (part 6, `memory.ts`, through `src/repo-memory/`); the setting, the wake decision and the brief are `src/domain/conductors.ts` | http, executors, decider, plugins, sources, engine |
 | `src/tldr/` | the TL;DR (issue #569, "TL;DR"): its rules — the text a card's TL;DR is written from, which cards get one, the prompt, the answer made plain text, the agent's summary as the fallback, which stored one a card shows (`text.ts`, pure but for the hash) —, the sweep that writes them (`service.ts`), its model: Claude Haiku through the `claude` CLI and the sweep with it (`haiku.ts`, composed by the user runtime alone) | engine, http, executors, decider; plugins but in `haiku.ts` |
-| `src/fencing/` | tool-less fencing (issue #3176 part 2, "Tool-less fencing"): the untrusted part of a job's prompt, the step's prompt and the fenced prompt (`text.ts`, pure), the sweep that runs the step for each job fencing holds and keeps its fence on the job (`service.ts`), its model: the `claude` CLI in print mode with no tools, no MCP and no settings (`model.ts`, composed by the user runtime alone); the note a job is told when a comment ends its own wait, fenced while fencing is on (part 4, `comment.ts`); read-only triage (part 3, "Read-only triage"): the step's prompt and answer for a request card (`triage-text.ts`, pure) and the queue that runs it for the cards a person asks for (`triage.ts`); which cards, what is kept and the ranked view are `src/domain/triage.ts`; when it holds a job and which prompt the agent is given are `src/domain/fencing.ts` | engine, http, executors, decider; plugins but `claude-print.ts` |
+| `src/fencing/` | tool-less fencing (issue #3176 part 2, "Tool-less fencing"): the untrusted part of a job's prompt, the step's prompt and the fenced prompt (`text.ts`, pure), the sweep that runs the step for each job fencing holds and keeps its fence on the job (`service.ts`), its model: the `claude` CLI in print mode with no tools, no MCP and no settings (`model.ts`, composed by the user runtime alone); the note a job is told when a comment ends its own wait, fenced while fencing is on (part 4, `comment.ts`); the comments a job reads through the GitHub proxy, fenced while fencing is on (part 5, `proxy-comments.ts`, given to the proxy by the user runtime); read-only triage (part 3, "Read-only triage"): the step's prompt and answer for a request card (`triage-text.ts`, pure) and the queue that runs it for the cards a person asks for (`triage.ts`); which cards, what is kept and the ranked view are `src/domain/triage.ts`; when it holds a job and which prompt the agent is given are `src/domain/fencing.ts` | engine, http, executors, decider; plugins but `claude-print.ts` |
 | `src/reliability/` | lane reliability (issue #535, "High priority everywhere"): runs read from the event log and each lane's figures over a window (`measure.ts`), the lane fault (`fault.ts`, over the failure assessor's known causes), choosing the priority lanes with hysteresis (`rank.ts`); all pure | everything but `domain/` and `failures/causes.ts` |
 | `src/blast-radius/` | blast radius (issue #542, "Blast radius and actor machines"): a discovery's output read into its facts (`read.ts`), each machine's reach and level rated by the rules, what a discovery changed, and why the gate keeps a machine (`rate.ts`); a template's rating from its operation profiles and vault secrets (`template.ts`, issue #584, "A template's blast radius"); all pure | everything but `domain/` and `client/discover.ts` |
 | `src/authz/` | access (issue #559, "Access: OpenFGA decides each mint"): the decision before every mint, the push of the model and approvals to OpenFGA, the view (`service.ts`); the access model and what an edit must keep (`model.ts`, @openfga/syntax-transformer); the objects and tuples, the relationship path (`objects.ts`, pure); requesters — whether one may ask, the permission matrix's rows (`requesters.ts`, pure, issue #581); a job's trust and a profile's minimum trust (`trust.ts`, `trust-model.ts`, issue #655); what an edit refuses (`edits.ts`); OpenFGA at the `AuthorizationServer` port (`openfga.ts`, @openfga/sdk). Its rows through the `AccessRepository` port; a job's status and who is live through the composition root | engine, http, store, plugins, executors, decider |
@@ -41199,8 +41199,23 @@ go on. The step runs on the job's report chain, before the wait ends; it is reco
 link). **It fails closed**: a step that fails is not tried again — the wait still ends, and the job is told only that a
 trusted account commented, and where, with no text (`COMMENT_WITHHELD`). Off, the job is told the comment as before.
 
-**Not done.** Fencing of pull request comments a job reads through the GitHub proxy; the other controls; Settings →
-Security controls in the UI.
+**The comments a job reads through the GitHub proxy** (part 5, `src/fencing/proxy-comments.ts`). A job reads an issue's or
+a pull request's comments with `hopper-gh issue comments` (`issue.comments`, "GitHub through the hopper"). With `fencing`
+on for the job's repository or for the repository it reads (as above, any machine counts), the same tool-less step reads
+each comment that an account other than the one that acts for the job wrote, and the answer gives the job the fenced block
+in place of that comment's body — provenance `source` `github comment`, `trust` `none` (the proxy does not judge the
+commenter) and `id` (the comment's link) —, the raw body after it only with `fencingRaw`; the comment is marked `fenced:
+true`. The acting account is the user's own, so its comments, the job's own among them, are given as they are, and so is
+an empty comment. At most four steps run at once for one read. A summary is kept in memory (the newest 500) for the
+comment's link and the hash of its body: the same comment read again, from GitHub or from the repo-query cache, takes no
+new step, and an edited one is read again. The repo-query cache keeps GitHub's answer; the fence is put on at each answer,
+with the setting as it is then. Each step is recorded as `job.fenced` with `comment` and `op` `issue.comments`. **It fails
+closed**: the body of a comment whose step failed is `PROXY_COMMENT_WITHHELD`, marked `fenced: withheld`; nothing is kept,
+so the next read tries again. Off, the answer is GitHub's as before and no step runs. A read can take as long as its
+slowest step (two minutes at most): the price of fencing, paid only once per comment.
+
+**Not done.** Fencing of the other text a job reads through the GitHub proxy (an issue's or a pull request's body, its
+reviews); the other controls; Settings → Security controls in the UI.
 
 Verification: `test/domain/fencing.test.ts` (off when never set; on by repository, org, all or machine; `fencingRaw` only
 with `fencing`; the hold, the step's due time, the retries and the stop after three; a new prompt fenced again; the prompt
@@ -41209,7 +41224,11 @@ markers; the fenced prompt with and without the raw block; markers taken out of 
 `test/integration/fencing.test.ts` (off, the job starts on its raw text and no step runs; on, held until the summary, then
 started with the fenced prompt and recorded; a failed step holds the job, and fencing turned off lets it start as before); part 4: `test/fencing/comment.test.ts` (off, the comment as before and no step; on, the
 summary with its provenance and no raw text; a maintainer's trust; the raw comment with `fencingRaw`; a failed step
-withholds the text) and `test/integration/comment-wake.test.ts` (on, the waking comment's summary is typed in, not its text).
+withholds the text) and `test/integration/comment-wake.test.ts` (on, the waking comment's summary is typed in, not its text); part 5: `test/fencing/proxy-comments.test.ts` (off, the answer as read
+and no step; on, each other account's comment fenced with its provenance, the acting account's given as it is; the raw
+body with `fencingRaw`; on for the repository read; a summary kept for the same body, an edited body read again; a failed
+step withholds the body and is tried at the next read) and `test/github-proxy/fence-comments.test.ts` (the broker fences a
+read from GitHub and from its cache, and no other operation).
 
 ### Read-only triage (issue #3176, part 3, 2026-12-03)
 
