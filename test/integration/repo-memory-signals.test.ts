@@ -9,6 +9,7 @@ import type { Executor } from '../../src/domain/ports.ts';
 import type { MemoryEntry, RepoMemoryView } from '../../src/domain/repo-memory.ts';
 import { keepGrades } from '../../src/engine/grades.ts';
 import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
+import { waitFor } from '../support/wait.ts';
 
 let t: TestApp | undefined;
 let cleanup: (() => void) | undefined;
@@ -32,6 +33,9 @@ async function start(settings?: Record<string, unknown>) {
   cleanup = db.cleanup;
   t = await startTestApp({ dbPath: db.dbPath, seams: { executors: [memo] } });
   const token = await t.login();
+  // The engine's first grade pass runs at its first tick: wait for it, so it promotes no entry of the jobs below.
+  const app = t;
+  await waitFor(async () => app.user().store.grades.cursor() !== undefined, { what: 'the first grade pass' });
   if (settings) {
     const saved = await t.ui('/ui/api/repo-memory/settings', { settings, version: (await view(t)).version }, { token });
     expect(saved.status).toBe(200);

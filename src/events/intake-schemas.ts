@@ -21,7 +21,7 @@ export const INTAKE_EVENT_SCHEMAS = {
   'source.issues_assigned': strict({ source: z.string(), keys: z.array(z.string()), assignee: z.string() }),
   'source.request_approved': strict({
     source: z.string(), key: z.string(), hash: z.string().regex(/^[0-9a-f]{64}$/), author: z.string(),
-    person: z.string().optional(), via: z.enum(ACTION_VIAS).optional(),
+    person: z.string().optional(), via: z.enum(ACTION_VIAS).optional(), identity: strict({ realm: z.string(), subject: z.string() }).optional(),
     actors: z.array(strict({ role: z.enum(ORIGIN_ROLES), login: z.string().optional(), app: z.string().optional(), trusted: z.boolean() })),
   }),
   'source.request_auto_approved': strict({

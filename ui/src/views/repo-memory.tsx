@@ -14,7 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { get } from '@/lib/api';
 import {
-  KIND_NAMES, LAYER_KINDS, LAYER_NAMES, LAYERS, memoryActs, memoryLayersOn, memoryEditPatch, memoryOffered, memoryPromotionText, memoryRetractable, memorySettingsDraft, memorySettingsOfDraft,
+  KIND_NAMES, LAYER_KINDS, LAYER_NAMES, LAYERS, memoryActs, memoryLayersOn, memoryEditPatch, memoryOffered, memoryPromotionText, memoryJobIdentityText, memoryRetractable, memorySettingsDraft, memorySettingsOfDraft,
   memoryStoreOf, memoryStores, memorySummary, STATE_NAMES, TRUST_NAMES, type MemoryAct, type MemoryEntryDraft, type MemorySettingsDraft,
 } from '@/model/repo-memory';
 import type { MemoryEntryView, MemoryLayer, MemoryState, MemoryTrust, RepoMemoryView } from '@/model/wire';
@@ -90,6 +90,7 @@ function Entry({ e, admin, onChanged }: { e: MemoryEntryView; admin: boolean; on
         <p data-slot="memory-text" className={memoryOffered(e) ? '' : 'text-muted-foreground'}>{e.text}</p>
       )}
       {memoryPromotionText(e) && <p data-slot="memory-promotion" className="text-xs text-muted-foreground">{memoryPromotionText(e)}</p>}
+      {memoryJobIdentityText(e) && <p data-slot="memory-job-identity" className="text-xs text-muted-foreground">{memoryJobIdentityText(e)}</p>}
       {e.retraction && <p className="text-xs text-muted-foreground">Retracted by {e.retraction.by} with every entry of its job{e.retraction.reason ? `: ${e.retraction.reason}` : ''}</p>}
       {e.flag && <p className="text-xs text-warn">Job <a href={`#job/${e.flag.jobId}`} className="font-mono underline">{e.flag.jobId.slice(0, 8)}</a> said it is wrong: {e.flag.reason}</p>}
       {admin && !editing && (
@@ -162,8 +163,17 @@ function Settings({ view, onSaved }: { view: RepoMemoryView; onSaved: () => void
         <Switch checked={draft.promoteReview} disabled={busy || !admin} aria-label="A passed completion review promotes" onCheckedChange={(promoteReview) => setDraft({ ...draft, promoteReview })} />
       </label>
       <label className="flex flex-wrap items-center gap-2">
+        <span className="min-w-56">Corroborations</span>
+        <Input className="h-8 w-24" inputMode="numeric" aria-label="Corroborations" disabled={busy || !admin} value={draft.promoteCorroborations} onChange={(e) => setDraft({ ...draft, promoteCorroborations: e.target.value })} />
+        <span className="text-xs text-muted-foreground">with approval off: this many later jobs that learn a staged entry again promote it; 0: none</span>
+      </label>
+      <label className="flex flex-wrap items-center gap-2">
         <span className="min-w-56">A quarantine retracts its job's entries</span>
         <Switch checked={draft.retractOnQuarantine} disabled={busy || !admin} aria-label="A quarantine retracts its job's entries" onCheckedChange={(retractOnQuarantine) => setDraft({ ...draft, retractOnQuarantine })} />
+      </label>
+      <label className="flex flex-wrap items-center gap-2">
+        <span className="min-w-56">A landing batch's culprit retracts its job's entries</span>
+        <Switch checked={draft.retractOnCulprit} disabled={busy || !admin} aria-label="A landing batch's culprit retracts its job's entries" onCheckedChange={(retractOnCulprit) => setDraft({ ...draft, retractOnCulprit })} />
       </label>
       {draft.layers && (
         <div data-slot="repo-memory-layers" className="space-y-1">

@@ -73,6 +73,7 @@ export function learnInto(store: Store, own: string, job: Pick<Job, 'id' | 'sour
   const lines = memoryLinesOf(maskGitHubTokens(text)).filter((l) => !('learned' in l) || memoryJobLearns(l.learned.kind, layers));
   if (lines.length === 0) return;
   const untrusted = memoryUntrustedJob(job);
+  const identity = jobIdentityOf(store, job);
   store.tx(() => {
     const kept = store.memoryEntries.list(own);
     for (const line of lines) {
@@ -94,18 +95,50 @@ export function learnInto(store: Store, own: string, job: Pick<Job, 'id' | 'sour
         store.memoryEntries.put(again);
         Object.assign(same, again);
         store.events.append({ type: 'repo_memory.learned', jobId: job.id, data: learnedData(again, true) });
+        if (same.state === 'proposed') Object.assign(same, introspect(store, same, at) ?? {});
         continue;
       }
       if (kept.length >= MEMORY_REPO_MAX) continue;
       const e: MemoryEntry = {
-        id: newId(), ...candidate, state: 'proposed', confidence: 0.5, sourceJobId: job.id,
-        trust: 'job', ...(untrusted ? { untrustedInput: true as const } : {}), createdAt: at, updatedAt: at, by: `job ${job.id}`,
+        id: newId(), ...candidate, state: 'proposed', confidence: 0.5, sourceJobId: job.id, trust: 'job',
+        ...(untrusted ? { untrustedInput: true as const } : {}), ...(identity ? { jobIdentity: identity } : {}), createdAt: at, updatedAt: at, by: `job ${job.id}`,
       };
       store.memoryEntries.put(e);
       kept.push(e);
       store.events.append({ type: 'repo_memory.learned', jobId: job.id, data: learnedData(e, false) });
     }
   });
+}
+
+/**
+ * The sign-in identity of the person whose approval of its request card started job `job` (issue #3174 part 8): the newest
+ * `source.request_approved` of its item that names one. Undefined for a job of a trusted origin.
+ */
+function jobIdentityOf(store: Pick<Store, 'events'>, job: Pick<Job, 'source'>): MemoryIdentity | undefined {
+  const key = job.source?.key;
+  if (!key || job.source?.origin !== 'approved') return undefined;
+  const approval = store.events.between(['source.request_approved'], EPOCH).findLast((e) => e.data.key === key && e.data.identity !== undefined);
+  return approval?.data.identity as MemoryIdentity | undefined;
+}
+const EPOCH = '1970-01-01T00:00:00.000Z';
+
+/**
+ * The introspection (issue #3174 part 8): as a job learns staged entry `e` again, count the later jobs that learned it again
+ * on their own (`repo_memory.learned` with `again`, none the job that learned it first); at the settings'
+ * `promoteCorroborations` or more, and as `memoryPromotes` allows, `e` is promoted, `by` `introspection`, recorded as one
+ * `repo_memory.promoted`. In the caller's transaction; answers the entry promoted, or undefined.
+ */
+function introspect(store: Store, e: MemoryEntry, at: string): MemoryEntry | undefined {
+  const settings = readMemorySettings(store);
+  if (settings.promoteCorroborations === 0) return undefined;
+  const jobs = new Set(store.events.between(['repo_memory.learned'], e.createdAt)
+    .filter((x) => x.data.entry === e.id && x.data.again === true && x.jobId !== undefined && x.jobId !== e.sourceJobId).map((x) => x.jobId)).size;
+  const vetting = { by: 'introspection' as const, jobs };
+  if (!memoryPromotes(e, settings, vetting)) return undefined;
+  const next: MemoryEntry = { ...e, state: 'approved', trust: 'reviewed', updatedAt: at, by: 'introspection', promotion: { ...vetting, at } };
+  store.memoryEntries.put(next);
+  store.events.append({ type: 'repo_memory.promoted', jobId: e.sourceJobId, data: { job: e.sourceJobId, entries: [e.id], ...wheresOf([next]), ...vetting } });
+  return next;
 }
 
 /**
@@ -210,6 +243,20 @@ export const QUARANTINE_RETRACTION = 'its job was quarantined';
 export function retractOnQuarantine(store: Store, jobId: string, by: string, at: string): MemoryEntry[] {
   if (!readMemorySettings(store).retractOnQuarantine) return [];
   return store.tx(() => retractJobMemory(store, jobId, by, at, QUARANTINE_RETRACTION, undefined, true));
+}
+
+/** Who retracts a culprit's entries, and why (issue #3174 part 8). */
+export const CULPRIT_RETRACTER = 'landing batch culprit';
+export const CULPRIT_RETRACTION = 'its pull request was a landing batch\'s culprit';
+
+/**
+ * Issue #3174 part 8: each of `jobIds` — a job whose merged pull request a landing batch found the culprit of, so reverted it
+ * or filed a fix issue for it — has every entry it learned retracted, promoted or not, while the settings'
+ * `retractOnCulprit` is on; recorded only for a job with an entry left. In the caller's transaction (the grade pass's).
+ */
+export function retractCulprits(store: Store, jobIds: readonly string[], at: string): MemoryEntry[] {
+  if (jobIds.length === 0 || !readMemorySettings(store).retractOnCulprit) return [];
+  return jobIds.flatMap((jobId) => retractJobMemory(store, jobId, CULPRIT_RETRACTER, at, CULPRIT_RETRACTION, undefined, true));
 }
 
 /** A person's act on the entries. */

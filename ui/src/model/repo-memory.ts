@@ -18,10 +18,15 @@ export const memoryRetractable = (e: Pick<MemoryEntryView, 'state' | 'sourceJobI
 
 /** Why a staged entry waits for a person, or what promoted it with no person (issue #3174 part 2); undefined: neither. */
 export function memoryPromotionText(e: Pick<MemoryEntryView, 'state' | 'untrustedInput' | 'promotion'>): string | undefined {
-  if (e.promotion) return e.promotion.by === 'grade' ? `Promoted by its job's grade, ${e.promotion.score}.` : 'Promoted by its job\'s completion review.';
+  const p = e.promotion;
+  if (p) return p.by === 'grade' ? `Promoted by its job's grade, ${p.score}.` : p.by === 'introspection' ? `Promoted by the introspection: ${p.jobs} later ${p.jobs === 1 ? 'job' : 'jobs'} learned it again.` : 'Promoted by its job\'s completion review.';
   if (e.state === 'proposed' && e.untrustedInput) return 'Its job handled untrusted input: only a person approves it.';
   return undefined;
 }
+
+/** Who approved the request card that started a job's entry's job (issue #3174 part 8): the subject and realm they signed in with. */
+export const memoryJobIdentityText = (e: Pick<MemoryEntryView, 'jobIdentity'>): string | undefined =>
+  (e.jobIdentity ? `Its job was approved by ${e.jobIdentity.subject} (${e.jobIdentity.realm}).` : undefined);
 
 /** The memory store an entry is in (issue #3174 part 6): its repository's (`owner/name`), else its `store`. */
 export const memoryStoreOf = (e: Pick<MemoryEntryView, 'repo' | 'store'>): string => e.store ?? e.repo ?? '';
@@ -85,6 +90,8 @@ export interface MemoryRepoRow { repo: string; on: boolean; approval: boolean; l
 export interface MemoryLayerDraft { on: boolean; expireDays: string; minConfidence: string }
 export interface MemorySettingsDraft {
   on: boolean; approval: boolean; maxBytes: string; expireDays: string; promoteGrade: string; promoteReview: boolean; retractOnQuarantine: boolean; repos: MemoryRepoRow[];
+  /** Issue #3174 part 8: the later jobs that promote a staged entry, as typed, and whether a culprit retracts its job's entries. */
+  promoteCorroborations: string; retractOnCulprit: boolean;
   /** Each private store and its readers (issue #3174 part 6). */
   stores: MemoryStoreRow[];
   /** Each layer, from the view's layers as they apply (absent: the layers are not edited); `base` is what the view said. */
@@ -92,7 +99,7 @@ export interface MemorySettingsDraft {
 }
 
 export const memorySettingsDraft = (s: MemorySettings, base?: Record<MemoryLayer, MemoryLayerRule>): MemorySettingsDraft => ({
-  on: s.on, approval: s.approval, maxBytes: String(s.maxBytes), expireDays: String(s.expireDays), promoteGrade: String(s.promoteGrade), promoteReview: s.promoteReview, retractOnQuarantine: s.retractOnQuarantine,
+  on: s.on, approval: s.approval, maxBytes: String(s.maxBytes), expireDays: String(s.expireDays), promoteGrade: String(s.promoteGrade), promoteReview: s.promoteReview, promoteCorroborations: String(s.promoteCorroborations), retractOnQuarantine: s.retractOnQuarantine, retractOnCulprit: s.retractOnCulprit,
   repos: Object.entries(s.repos).map(([repo, r]) => ({ repo, on: r.on ?? s.on, approval: r.approval ?? s.approval, ...(r.layers && Object.keys(r.layers).length ? { layers: { ...r.layers } } : {}) })),
   stores: Object.entries(s.stores ?? {}).map(([store, r]) => ({ store, readers: r.readers.join(', ') })),
   ...(base ? { base, layers: Object.fromEntries(LAYERS.map((l) => [l, { on: base[l].on, expireDays: String(base[l].expireDays), minConfidence: String(base[l].minConfidence) }])) as Record<MemoryLayer, MemoryLayerDraft> } : {}),
@@ -133,6 +140,8 @@ export function memorySettingsOfDraft(d: MemorySettingsDraft, stored?: MemorySet
   if (expireDays === undefined) return { ok: false, error: 'Expiry: a whole number of days from 1 to 3650' };
   const promoteGrade = whole(d.promoteGrade, 0, 100);
   if (promoteGrade === undefined) return { ok: false, error: 'Promotion grade: a whole number from 0 to 100' };
+  const promoteCorroborations = whole(d.promoteCorroborations, 0, 10);
+  if (promoteCorroborations === undefined) return { ok: false, error: 'Corroborations: a whole number from 0 to 10' };
   const repos: MemorySettings['repos'] = {};
   for (const r of d.repos) {
     const name = r.repo.trim();
@@ -152,7 +161,7 @@ export function memorySettingsOfDraft(d: MemorySettingsDraft, stored?: MemorySet
   }
   const layers = layersOfDraft(d, stored);
   if (!layers.ok) return layers;
-  return { ok: true, settings: { on: d.on, approval: d.approval, maxBytes, expireDays, promoteGrade, promoteReview: d.promoteReview, retractOnQuarantine: d.retractOnQuarantine, repos, ...(layers.layers ? { layers: layers.layers } : {}), ...(d.stores.length ? { stores } : {}) } };
+  return { ok: true, settings: { on: d.on, approval: d.approval, maxBytes, expireDays, promoteGrade, promoteReview: d.promoteReview, promoteCorroborations, retractOnQuarantine: d.retractOnQuarantine, retractOnCulprit: d.retractOnCulprit, repos, ...(layers.layers ? { layers: layers.layers } : {}), ...(d.stores.length ? { stores } : {}) } };
 }
 
 /** The layers on as they apply with no repository setting, by name, for the summary. */
@@ -163,8 +172,9 @@ export function memorySummary(s: MemorySettings): string {
   const other = Object.keys(s.repos).length;
   const rest = other ? `; ${other} ${other === 1 ? 'repository has' : 'repositories have'} a setting of its own` : '';
   if (!s.on) return `Off: jobs learn no entry and are offered none${rest}.`;
-  const vetted = `an entry a job learned is staged until its job's grade reaches ${s.promoteGrade}${s.promoteReview ? ' or its completion review passes' : ''}`;
-  const quarantine = s.retractOnQuarantine ? '' : '; a quarantine of a job retracts none of its entries';
+  const later = s.promoteCorroborations > 0 ? ` or ${s.promoteCorroborations} later ${s.promoteCorroborations === 1 ? 'job learns' : 'jobs learn'} it again` : '';
+  const vetted = `an entry a job learned is staged until its job's grade reaches ${s.promoteGrade}${s.promoteReview ? ' or its completion review passes' : ''}${later}`;
+  const quarantine = (s.retractOnQuarantine ? '' : '; a quarantine of a job retracts none of its entries') + (s.retractOnCulprit ? '' : '; a landing batch\'s culprit retracts none of its job\'s entries');
   const stores = Object.keys(s.stores ?? {}).length;
   const own = stores ? `; ${stores} private ${stores === 1 ? 'store has' : 'stores have'} readers` : '';
   return `On: ${s.approval ? 'an entry a job learned waits for a person\'s approval' : vetted}; each job is offered at most ${s.maxBytes} bytes; an entry expires ${s.expireDays} days after its last change${quarantine}${rest}${own}.`;

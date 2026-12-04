@@ -27,7 +27,9 @@ export function registerSourceIntakeRoutes(app: FastifyInstance, o: {
       const d = await o.access.decideTextAcceptance(s.userId, { ownerId: s.userId, key: body.keys[0]! });
       if (!d.allowed && d.unavailable) throw new HttpError(503, `${ACCESS_UNAVAILABLE}: ${d.reason}`);
       if (!d.allowed) throw new HttpError(403, `${verb} the request is refused: ${d.reason}`);
-      action = { ...body, acting: actingOf(s) };
+      // An approval keeps the sign-in identity of the person (issue #3174 part 8): the memory entries of its job name it.
+      const identity = body.kind === 'approve' && s.identity.realm !== 'none' ? { identity: { realm: s.identity.realm, subject: s.identity.subject } } : {};
+      action = { ...body, acting: { ...actingOf(s), ...identity } };
     } else if (body.kind === 'wont_do') {
       // Won't do (issue #1891) names who pressed it in its event, when a person is signed in.
       const s = signedInOf(req);

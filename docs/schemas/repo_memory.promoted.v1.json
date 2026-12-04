@@ -27,13 +27,19 @@
       "type": "string",
       "enum": [
         "grade",
-        "completion review"
+        "completion review",
+        "introspection"
       ]
     },
     "score": {
       "type": "number",
       "minimum": 0,
       "maximum": 100
+    },
+    "jobs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
     }
   },
   "required": [

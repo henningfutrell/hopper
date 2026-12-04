@@ -70,7 +70,7 @@ export const EVENT_EXAMPLES: Record<EventType, Record<string, unknown>> = {
   'source.claim_released': { source: 'github-account', key: 'https://github.com/octocat/hello/issues/7', by: 'hopper', reason: 'claimed by this user of this hopper, with no job here' },
   'source.intake_migrated': { source: 'github-account', changes: [{ key: 'https://github.com/octocat/hello/issues/7', change: 'not assigned to you: assign it to you to take it' }] },
   'source.request_approved': {
-    source: 'github-account', key: 'https://github.com/octocat/hello/issues/8', hash: 'a'.repeat(64), author: 'stranger', person: 'octocat', via: 'ui',
+    source: 'github-account', key: 'https://github.com/octocat/hello/issues/8', hash: 'a'.repeat(64), author: 'stranger', person: 'octocat', via: 'ui', identity: { realm: 'corp', subject: 'octocat-1' },
     actors: [{ role: 'author', login: 'stranger', trusted: false }, { role: 'labelled', login: 'octocat', trusted: true }, { role: 'assigned', login: 'octocat', trusted: true }],
   },
   'source.request_auto_approved': { source: 'github-account', key: 'https://github.com/octocat/hello/issues/8', hash: 'a'.repeat(64), author: 'stranger', rule: 'high-label', actor: 'octocat', actors: [{ role: 'author', login: 'stranger', trusted: false }, { role: 'labelled', login: 'octocat', trusted: true }] },
