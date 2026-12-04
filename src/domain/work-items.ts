@@ -35,6 +35,10 @@ export type WorkItemState = typeof WORK_ITEM_STATES[number];
 export const HANDOFF_WAIT = 'a hand-off'; export const DECISION_WAITS: readonly string[] = ['a question', 'a proposal', 'a research report'];
 /** What an item whose job the hopper parked to move it off its machine waits on (issue #1892): the move's pick up. */
 export const MOVE_WAIT = 'a move to another machine';
+/** What an item waits on while its job is joined into job `into` in the waiting room (issue #3164 part 13). */
+export const joinWait = (into: string): string => `the work of job ${into}, which it was joined into`;
+/** What a joined item waits on while the item it follows (`follows`) is at no pull request (issue #3164 part 13). */
+export const FOLLOW_WAIT = 'the work item it was joined into';
 
 /** The states in which a job or a person still acts on the item: what GitHub says of it waits until they end. */
 const ACTIVE: ReadonlySet<WorkItemState> = new Set(['waiting_for_approval', 'queued', 'working', 'needs_you', 'waiting_outside']);
@@ -130,6 +134,12 @@ export interface WorkItem {
   landing?: ItemLanding;
   /** While it waits for approval: the source whose request card it is (part 4), so only that source withdraws it. */
   requestSource?: string;
+  /**
+   * The item it follows (issue #3164 part 13): its job was joined into a job of that item, and the join ended finished. It
+   * takes that item's state and pull request (`followItem`); the item reconciler and the label mirror leave it alone. A new
+   * job of it ends the follow.
+   */
+  follows?: string;
   /** One more at each change. */
   version: number;
 }
@@ -148,7 +158,7 @@ export const LEDGER_EVENT_TYPES: ReadonlySet<EventType> = new Set<EventType>([
   'handoff.opened', 'handoff.closed', 'job.finished', 'job.failed', 'job.cancelled', 'job.rejected', 'job.dismissed',
   'job.pull_request_followed', 'job.pull_request_merged', 'job.pull_request_closed', 'job.pull_request_abandoned', 'job.pull_request_classified',
   'job.work_kept', 'job.work_removed', 'job.pull_request_seen', 'work_item.issue_closed', 'work_item.issue_reopened', 'work_item.reconciled', 'work_item.dropped', 'work_item.person_asked',
-  'work_item.label_edited', ...LANDING_LEDGER_EVENTS,
+  'work_item.label_edited', 'job.room_joined', 'job.room_unjoined', 'job.room_join_ended', ...LANDING_LEDGER_EVENTS,
 ]);
 
 /** The source key an event without a job names (a request card's, or an issue GitHub closed or reopened), else undefined. */
@@ -180,7 +190,7 @@ export function stateOf(i: Pick<WorkItem, 'eventState' | 'pullRequest' | 'pullRe
   return i.eventState;
 }
 
-const settled = (prev: WorkItem | undefined, next: Omit<WorkItem, 'state' | 'stateSince' | 'version'>, at: string): WorkItem => {
+export const settled = (prev: WorkItem | undefined, next: Omit<WorkItem, 'state' | 'stateSince' | 'version'>, at: string): WorkItem => {
   const state = stateOf(next);
   return { ...next, state, stateSince: prev && prev.state === state ? prev.stateSince : at, version: (prev?.version ?? 0) + 1 };
 };
@@ -247,7 +257,7 @@ export function applyEvent(item: WorkItem | undefined, event: Pick<DomainEvent, 
 
   // A new job of the item takes it over: what an earlier job and GitHub said of it is history.
   if (event.type === 'job.queued') {
-    return move('queued', { jobId: job.id, pullRequest: undefined, pullRequestState: undefined, wholeMerged: undefined, pullRequestWait: undefined, changeKind: undefined, issueState: undefined, issueReason: undefined, waitingOn: undefined, failedJobId: undefined, landing: undefined, requestSource: undefined, blockedCause: undefined });
+    return move('queued', { jobId: job.id, pullRequest: undefined, pullRequestState: undefined, wholeMerged: undefined, pullRequestWait: undefined, changeKind: undefined, issueState: undefined, issueReason: undefined, waitingOn: undefined, failedJobId: undefined, landing: undefined, requestSource: undefined, blockedCause: undefined, follows: undefined });
   }
   // Any job's kept work and pull request: a tend hands a pull request to a newer job, and an older job's merge still counts.
   if (event.type === 'job.work_kept') return item?.keptWork.includes(job.id) ? undefined : mark({ keptWork: [...base.keptWork, job.id] });
@@ -294,7 +304,14 @@ export function applyEvent(item: WorkItem | undefined, event: Pick<DomainEvent, 
   if (!current) return undefined;
   /** What an open pull request waits on: what the follow saw of it, until it says. */
   const prWait = (url: string | undefined): string => (url !== undefined && url === base.pullRequest && base.pullRequestWait ? PULL_REQUEST_WAIT_WORDS[base.pullRequestWait] : 'its pull request: checks and the merge');
+  // A join in the waiting room (issue #3164 part 13): its item waits on that work; a join that ended finished follows its item.
+  const joinedWait = base.eventState === 'queued' && base.waitingOn?.startsWith('the work of job ') === true;
   switch (event.type) {
+    case 'job.room_joined': return base.eventState === 'queued' && typeof d.into === 'string' ? mark({ waitingOn: joinWait(d.into) }) : undefined;
+    case 'job.room_unjoined': return joinedWait ? mark({ waitingOn: undefined }) : undefined;
+    case 'job.room_join_ended':
+      if (d.outcome === 'finished' && typeof d.intoKey === 'string' && d.intoKey !== key) return mark({ follows: d.intoKey });
+      return joinedWait ? mark({ waitingOn: undefined }) : undefined;
     case 'job.claimed': case 'job.started': case 'job.continued': case 'job.wait_ended': case 'job.reattached':
       return move('working', { waitingOn: undefined, failedJobId: undefined });
     case 'job.requeued':
@@ -327,6 +344,7 @@ export function applyEvent(item: WorkItem | undefined, event: Pick<DomainEvent, 
       if (d.end === 'resumed') return base.eventState === 'needs_you' ? move('working', { waitingOn: undefined, failedJobId: undefined }) : undefined;
       return base.eventState === 'needs_you' && ['cleared', 'superseded', 'item_closed', 'job_gone'].includes(String(d.end)) ? move('failed', { waitingOn: undefined }) : undefined;
     case 'job.finished': {
+      if (base.follows !== undefined) return move('waiting_outside', { waitingOn: FOLLOW_WAIT, failedJobId: undefined });
       if (typeof d.partlyDone === 'string') return move('pr_open', { pullRequest: d.partlyDone, pullRequestState: 'open', waitingOn: 'the merge of its part', failedJobId: undefined });
       const shipped = DONE_RESULTS.some((r) => resultText(d).startsWith(r)) || job.kind === 'direct';
       if (shipped) return move('done', { waitingOn: undefined, failedJobId: undefined, ...(base.eventState === 'done' && base.doneByHand ? { doneByHand: true as const } : {}) });
@@ -453,47 +471,9 @@ export function countStates(items: Iterable<Pick<WorkItem, 'state'>>): Record<Wo
   return out;
 }
 
-/** The waits of an open pull request that keep its item in flight (issue #1113): its checks run, a job fixes them, or the merge. */
-export const IN_FLIGHT_WAITS: readonly PullRequestWait[] = ['checks_running', 'fixing_checks', 'merge'];
-/** The states an item in flight can be in: what the ledger reads to count them. */
-export const IN_FLIGHT_STATES: readonly WorkItemState[] = ['working', 'pr_open'];
-
-/**
- * The parts of in flight (issue #1164): `running`, a job at work on it; `ownCommand`, its job waits on its own background
- * command (it holds its lane: running work); `pullRequests`, its pull request is open with its checks running, its checks
- * being fixed, or waiting on the merge.
- */
-export const IN_FLIGHT_PARTS = ['running', 'ownCommand', 'pullRequests'] as const;
-export type InFlightPart = typeof IN_FLIGHT_PARTS[number];
-
-/** How many items are in flight, and in each part: the one count the header's badge and the dashboard read (`GET /api/queue`). */
-export type InFlight = { total: number } & Record<InFlightPart, number>;
-
-/**
- * Which part of in flight the item is in (issue #1113, #1164), else undefined. A job's own command wait is the only own
- * wait in `working`; any other is `waiting_outside` and holds no lane. A draft or merge conflicts wait on a fix, not on
- * the run; a pull request whose wait the follow never read is not counted, so an item the follow lost never stays in flight.
- * The one rule the header's badge, the dashboard and the Jobs view's filter read.
- */
-export function inFlightPartOf(i: Pick<WorkItem, 'state' | 'pullRequestWait' | 'waitingOn'>): InFlightPart | undefined {
-  if (i.state === 'working') return i.waitingOn === undefined ? 'running' : 'ownCommand';
-  return i.state === 'pr_open' && i.pullRequestWait !== undefined && IN_FLIGHT_WAITS.includes(i.pullRequestWait) ? 'pullRequests' : undefined;
-}
-
-/** Whether the item is in flight (`inFlightPartOf`). */
-export const isInFlight = (i: Pick<WorkItem, 'state' | 'pullRequestWait' | 'waitingOn'>): boolean => inFlightPartOf(i) !== undefined;
-
-/** How many items are in flight, and in each part. */
-export function inFlightOf(items: Iterable<Pick<WorkItem, 'state' | 'pullRequestWait' | 'waitingOn'>>): InFlight {
-  const out: InFlight = { total: 0, running: 0, ownCommand: 0, pullRequests: 0 };
-  for (const i of items) {
-    const part = inFlightPartOf(i);
-    if (part === undefined) continue;
-    out[part]++;
-    out.total++;
-  }
-  return out;
-}
+/** In flight (issues #1113, #1164): its own file, `work-items-in-flight.ts`. */
+export { IN_FLIGHT_WAITS, IN_FLIGHT_STATES, IN_FLIGHT_PARTS, inFlightPartOf, isInFlight, inFlightOf, type InFlightPart, type InFlight } from './work-items-in-flight.ts';
+import type { InFlight } from './work-items-in-flight.ts';
 
 /** The ledger: each item's row, and the counts every view reads. */
 export interface WorkItemLedger {

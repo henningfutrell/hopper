@@ -250,6 +250,13 @@ export interface JobSourceContext {
   intakeTrust: IntakeTrust;
   /** The user's Signals (issue #3164 part 3): what a signal source lists and offers. Absent: none kept here. */
   signals?: Pick<SignalRepository, 'withPrefix' | 'byKey' | 'setTrust'>;
+  /**
+   * Keeps an item of a signal source that reads a service (issue #3164 part 12, an MCP tool's) as a pending Signal of `kind`,
+   * once per its id. Absent: none kept here.
+   */
+  keepSignal?(source: string, kind: string, delivery: import('../domain/signal-webhook.ts').SignalDelivery): { signal: import('../domain/signals.ts').IntakeSignal; replayed: boolean };
+  /** Calls a tool of a Streamable HTTP server of the user's MCP registry (issue #3164 part 12). Absent: none. */
+  mcpTools?: import('../domain/signal-mcp.ts').McpToolCaller;
   /** The user's Signal rules (issue #3164 part 4), read at each call. Absent: none. */
   signalRules?: () => readonly import('../domain/signal-rules.ts').SignalRule[];
   /** Whether a job on this repository (`owner/repo`) may merge its own pull request: the user's yolo mode (issue #579), read at each call. */

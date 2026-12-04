@@ -7,7 +7,7 @@ import { z } from 'zod';
 import type { FenceProvenance } from '../domain/fencing.ts';
 import { filterUntrustedBlock, promptFilterLine, type PromptFilter } from '../domain/prompt-filters.ts';
 import { gatewayLine } from '../domain/plugin-gateways.ts';
-import { WEBHOOK_LINE } from '../domain/signal-webhook.ts';
+import { SIGNAL_LINES } from '../domain/signal-webhook.ts';
 import { UNTRUSTED_END, UNTRUSTED_LINE, UNTRUSTED_START } from '../sources/github/context.ts';
 
 /** A prompt split at its untrusted text: the untrusted block, and the rest that follows it. */
@@ -24,7 +24,7 @@ export function untrustedPartOf(prompt: string): UntrustedPart | undefined {
     const close = end + 1 + UNTRUSTED_END.length;
     return { untrusted: prompt.slice(0, close), rest: prompt.slice(close).replace(/^\n+/, '') };
   }
-  if (prompt.startsWith(`${WEBHOOK_LINE}\n`)) {
+  if (SIGNAL_LINES.some((line) => prompt.startsWith(`${line}\n`))) {
     const end = prompt.indexOf(SIGNAL_CONTEXT);
     if (end < 0) return undefined;
     return { untrusted: prompt.slice(0, end), rest: prompt.slice(end + 2) };

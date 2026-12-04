@@ -1,7 +1,8 @@
 // The MCP registry's server secrets (issue #3176 part 15, design.md "MCP server secrets"): the value of each header a
 // Streamable HTTP server of the registry names, a system secret of the user's vault (`mcp-header.<server>.<header>`).
 // An admin sets or removes one (`POST /ui/api/mcp-registry/secrets`); the hopper opens it only in its own process, at the
-// relay (`/job/mcp/<server>`, src/http/job-mcp.ts), to add it to a job's call: never a job, a machine or a box.
+// relay (`/job/mcp/<server>`, src/http/job-mcp.ts), to add it to a job's call, and for an MCP-backed signal source's own call
+// (issue #3164 part 12, src/users/mcp-tool-call.ts): never a job, a machine or a box.
 import { mcpHeaderSecret, type McpRegistrySettings } from '../domain/mcp-registry.ts';
 import type { SystemSecretName } from '../domain/vault.ts';
 import type { SystemSecrets } from '../vault/system.ts';

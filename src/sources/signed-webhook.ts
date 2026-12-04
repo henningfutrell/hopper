@@ -18,6 +18,8 @@ const READ = 2000;
 
 export interface SignedWebhookSourceOptions {
   name: string;
+  /** Part 12: the kind of its Signals and its own (`mcp-signals`); absent, a signed webhook's. */
+  kind?: string;
   /** Part 8: the format of its deliveries; absent, the hopper's own. */
   format?: SignalFormatId;
   executor: string;
@@ -31,7 +33,7 @@ export interface SignedWebhookSourceOptions {
 }
 
 export function createSignedWebhookSource(o: SignedWebhookSourceOptions): JobSource {
-  const prefix = signalWebhookKey(o.name, '');
+  const kind = o.kind ?? SIGNED_WEBHOOK, prefix = signalWebhookKey(o.name, '', kind);
   let outcomes: IntakeOutcome[] = [];
   const textOf = (s: IntakeSignal) => o.trust.approvedText(s.key) ?? { title: s.summary, body: s.payload.text ?? '' };
   const itemOf = (s: IntakeSignal): SourceItem => webhookItem(s, textOf(s), { executor: o.executor, ...(o.model ? { model: o.model } : {}) });
@@ -39,7 +41,7 @@ export function createSignedWebhookSource(o: SignedWebhookSourceOptions): JobSou
 
   return {
     name: o.name,
-    kind: SIGNED_WEBHOOK,
+    kind,
     describe: () => ({ path: `/signals/webhook/${o.name}`, format: o.format ?? 'hopper' }),
     async discover() {
       let signals = o.signals.withPrefix(prefix, READ);
@@ -65,7 +67,7 @@ export function createSignedWebhookSource(o: SignedWebhookSourceOptions): JobSou
       const done: string[] = [], failed: Record<string, string> = {};
       for (const key of action.keys) {
         const s = own(key);
-        if (action.kind !== 'approve' && action.kind !== 'decline') { failed[key] = `a signed webhook's card takes Approve and Decline only, not ${action.kind}`; continue; }
+        if (action.kind !== 'approve' && action.kind !== 'decline') { failed[key] = `a Signal's card takes Approve and Decline only, not ${action.kind}`; continue; }
         if (!s) { failed[key] = `no Signal of ${o.name} has this key`; continue; }
         if (s.trust !== 'pending') { failed[key] = `its card is no longer waiting: ${s.trust}`; continue; }
         const request = webhookRequest(s);

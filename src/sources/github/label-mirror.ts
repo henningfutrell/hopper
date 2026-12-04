@@ -150,7 +150,7 @@ export function createLabelMirror(o: {
       for (const key of [...logged.keys()]) if (!listedKeys.has(key)) logged.delete(key);
       for (const issue of listed) {
         const item = o.item(issue.url);
-        if (!item || Date.parse(item.eventAt) > settledBefore || o.outbox.held(issue.url) || o.busy?.(issue.url) || item.runAgainAsked !== undefined || edited.has(issue.url)) continue;
+        if (!item || item.follows !== undefined || Date.parse(item.eventAt) > settledBefore || o.outbox.held(issue.url) || o.busy?.(issue.url) || item.runAgainAsked !== undefined || edited.has(issue.url)) continue;
         const d = labelDrift(item, issue.labels, facts(issue.url, item));
         if (!d) { logged.delete(issue.url); continue; }
         const words = driftWords(item, d);
