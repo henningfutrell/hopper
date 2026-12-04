@@ -515,7 +515,7 @@ export interface Decision {
 // ---- Events ------------------------------------------------------------------------
 export * from './event-types.ts';
 export * from './checkpoints.ts';
-export * from './job-notes.ts';
+export * from './job-notes.ts'; export * from './session-send.ts';
 
 export interface DomainEvent<T = Record<string, unknown>> {
   /** Monotonic, assigned by the store on append. */

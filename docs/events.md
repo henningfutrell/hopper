@@ -1562,6 +1562,51 @@ Version 1 (`docs/schemas/job.note_carried.v1.json`). A new job of the job's item
 }
 ```
 
+## `job.session_message_added`
+
+Version 1 (`docs/schemas/job.session_message_added.v1.json`). A running job or a person sent the job a session message (issue #3178 part 4, session_send: `POST /job/session-send` with the sending job's proxy token, or `POST /ui/api/session-send`): `noteId`, its idempotency `key`, who (`person`: `job <id>` for a job), how (`via`), the sending job (`fromJob`), the session `generation` the send named, `untrusted` when the fencing control was on and it is delivered marked as data, and whether the send asked to `wake` the job. Queued on the job as a note (`notes`), delivered as notes are (`job.note_delivered`). The same key from the same sender again records nothing. Never its text: GET /api/jobs/:id/notes reads it.
+
+| field | type | required |
+|---|---|---|
+| `noteId` | string | yes |
+| `key` | string | yes |
+| `person` | string | yes |
+| `via` | `ui` \| `cli` \| `api` | yes |
+| `fromJob` | string | no |
+| `generation` | integer | no |
+| `untrusted` | boolean | no |
+| `wake` | boolean | yes |
+
+```json
+{
+  "noteId": "note-2",
+  "key": "build-passed-1",
+  "person": "job job-3",
+  "via": "api",
+  "fromJob": "job-3",
+  "generation": 1,
+  "wake": true
+}
+```
+
+## `job.session_message_superseded`
+
+Version 1 (`docs/schemas/job.session_message_superseded.v1.json`). A new job of the job's item moved on before the job got its session messages (`noteIds`, issue #3178 part 4): they are `superseded` on this job, and `nextJobId` never gets them, as a note would be carried.
+
+| field | type | required |
+|---|---|---|
+| `noteIds` | string[] | yes |
+| `nextJobId` | string | yes |
+
+```json
+{
+  "noteIds": [
+    "note-2"
+  ],
+  "nextJobId": "job-2"
+}
+```
+
 ## `job.quarantined`
 
 Version 1 (`docs/schemas/job.quarantined.v1.json`). A person, or an agent over the API, quarantined the job (issue #655, `POST /ui/api/jobs/:id/quarantine`): its trust stamp is signed `quarantined`, so the decider holds it, and its proxy token opens no door of the hopper (the GitHub proxy, git, the vault, skills, steps, artifacts, its stream) — a running job keeps its pane, but reaches nothing through the hopper. `was`: its trust level before, the level a lift gives back; absent when its stamp did not verify. `reason` `deny:sandbox`: a person's second deny at gate 2 in the job quarantined it (part 5: a declined sandbox request), or a deny of a job at `untrusted`; `deny:jev`: Jev's deny was the second (part 13). Who (`person`) and how (`via`), or `by` `jev` for Jev's deny.
@@ -10808,17 +10853,21 @@ Version 1 (`docs/schemas/workflow.aborted.v1.json`). A person aborted a workflow
 
 ## `workflows.changed`
 
-Version 1 (`docs/schemas/workflows.changed.v1.json`). An admin turned workflows on or off (issue #3178, `POST /ui/api/workflows/settings`): `enabled`, whether a person may begin a workflow instance. Off ends no instance that runs. `by` is who. It applies at the next begin, with no restart.
+Version 1 (`docs/schemas/workflows.changed.v1.json`). An admin changed the workflow setting (issue #3178, `POST /ui/api/workflows/settings`): `enabled`, whether a person may begin a workflow instance (off ends no instance that runs); `sessionSend`, whether a job or a person may send a session message (part 4); `sessionWake`, whether a send may wake a parked job or one on its own wait. `by` is who. It applies at the next begin or send, with no restart.
 
 | field | type | required |
 |---|---|---|
 | `by` | string | yes |
 | `enabled` | boolean | yes |
+| `sessionSend` | boolean | yes |
+| `sessionWake` | boolean | yes |
 
 ```json
 {
   "by": "Pat",
-  "enabled": true
+  "enabled": true,
+  "sessionSend": true,
+  "sessionWake": false
 }
 ```
 
