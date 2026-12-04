@@ -46,6 +46,7 @@ const cardOf = async (a: TestApp, url: string): Promise<IntakeOutcome | undefine
   ((await a.api('GET', '/api/sources')).body.sources.find((s: { name: string }) => s.name === 'github').detail.intake as IntakeOutcome[]).find((x) => x.key === url);
 const view = async (a: TestApp) => (await a.api<{ entries: TriageEntry[]; queued: number }>('GET', '/api/triage')).body;
 const triagedEvents = async (a: TestApp) => (await a.events('types=source.request_triaged&limit=1000')).map((e) => e.data);
+type Asked = { queued: string[]; skipped: Record<string, string> };
 const jobs = async (a: TestApp) => (await a.api<{ jobs: Job[] }>('GET', '/api/jobs?limit=1000')).body.jobs;
 
 describe('read-only triage (issue #3176 part 3)', () => {
@@ -93,13 +94,13 @@ describe('read-only triage (issue #3176 part 3)', () => {
     const mine = gh.createIssue({ repo: REPO, title: 'Mine', author: 'owner', body: body('My own work.'), labels: ['hopper'] });
     await a.sync();
 
-    const asked = await a.ui('/ui/api/triage', { source: 'github' }, { token });
+    const asked = await a.ui<Asked>('/ui/api/triage', { source: 'github' }, { token });
     expect(asked.status).toBe(202);
     expect(new Set(asked.body.queued)).toEqual(new Set([typo.url, lost.url, odd.url]));
     await waitFor(async () => ((await view(a)).entries.length === 3 ? true : undefined), { what: 'three triages kept' });
     expect((await view(a)).entries.map((e) => [e.key, e.rank ?? e.error])).toEqual([[lost.url, 'critical'], [typo.url, 'low'], [odd.url, 'claude not found']]);
 
-    const again = await a.ui('/ui/api/triage', { source: 'github', keys: [typo.url, odd.url, mine.url] }, { token });
+    const again = await a.ui<Asked>('/ui/api/triage', { source: 'github', keys: [typo.url, odd.url, mine.url] }, { token });
     expect(again.status).toBe(202);
     expect(again.body.queued).toEqual([odd.url]);
     expect(Object.keys(again.body.skipped).sort()).toEqual([mine.url, typo.url].sort());
