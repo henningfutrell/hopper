@@ -3,14 +3,15 @@
 // makes what it observed (`PullRequestObserved`) and its fingerprint (a hash of it, made by the hopper, never by a model), and
 // compares it with the **mark** the check kept: the same fingerprint, the job stays parked and no agent turn starts; a
 // different one moves the mark, and wakes the job only when the change is **meaningful** (`meaningfulChanges`). So the same
-// state never wakes it twice. Part 1: a pull request (`on: pr <N> change`). Not the herdr turn watcher
+// state never wakes it twice. Part 1: a pull request (`on: pr <N> change`). Part 2: an issue, a ticket (`on: issue <N> change`):
+// its state, labels, assignees, comments and a hash of its title and body, never their text. Not the herdr turn watcher
 // (executors/herdr/monitor.ts) and not the component watchers of issue #1077 (ledger drift). Pure.
 import { createHash } from 'node:crypto';
 import type { ChecksState } from './pull-requests.ts';
 import type { WaitedReview } from './wait-checks.ts';
 
-/** What a monitor watches. Part 1: a pull request. */
-export type MonitorSource = 'pull_request';
+/** What a monitor watches. Part 1: a pull request; part 2: an issue. */
+export type MonitorSource = 'pull_request' | 'issue';
 
 /** A pull request a monitor reads, as the job's source reads it; `not_found`: the number names none. `checks` absent: it has none. */
 export interface MonitoredPullRequest {
@@ -40,14 +41,17 @@ export interface PullRequestObserved {
 /** What a monitor's check keeps: the fingerprint of the state it last observed, that state, and when. */
 export interface MonitorMark {
   fingerprint: string;
-  observed: PullRequestObserved;
+  observed: PullRequestObserved | IssueObserved;
   observedAt: string;
 }
 
+const isPullRequestObserved = (o: PullRequestObserved | IssueObserved | undefined): o is PullRequestObserved => o !== undefined && 'draft' in o;
+const isIssueObserved = (o: PullRequestObserved | IssueObserved | undefined): o is IssueObserved => o !== undefined && 'text' in o;
+const hash = (fields: unknown[]): string => createHash('sha256').update(JSON.stringify(fields)).digest('hex').slice(0, 16);
+
 /** The fingerprint of `o`: a hash of its fields in a fixed order. The same state, the same fingerprint. */
 export function fingerprintOf(o: PullRequestObserved): string {
-  const fields = [o.state, o.draft, o.conflicting, o.checks, o.head ?? '', o.reviews, o.review ?? ''];
-  return createHash('sha256').update(JSON.stringify(fields)).digest('hex').slice(0, 16);
+  return hash([o.state, o.draft, o.conflicting, o.checks, o.head ?? '', o.reviews, o.review ?? '']);
 }
 
 const byTime = (x: WaitedReview, y: WaitedReview): number => Date.parse(x.submittedAt ?? '') - Date.parse(y.submittedAt ?? '');
@@ -100,7 +104,85 @@ export function pullRequestMonitorOutcome(pr: MonitoredPullRequest, mark: Monito
   const next: MonitorMark = { fingerprint, observed: now, observedAt: new Date(nowMs).toISOString() };
   if (mark?.fingerprint === fingerprint) return { met: false, result: `${pr.url} did not change (fingerprint ${fingerprint})` };
   const newReview = (pr.reviews ?? []).some((r) => r.submittedAt !== undefined && Date.parse(r.submittedAt) >= sinceMs);
-  const changes = meaningfulChanges(mark?.observed, now, newReview);
+  const was = isPullRequestObserved(mark?.observed) ? mark.observed : undefined;
+  const changes = meaningfulChanges(was, now, newReview);
   if (changes.length > 0) return { met: true, note: `${pr.url} changed: ${changes.join('; ')}`, mark: next };
   return { met: false, result: mark ? `${pr.url} changed, but in no way that wakes the job (fingerprint ${fingerprint})` : `${pr.url} observed (fingerprint ${fingerprint})`, mark: next };
+}
+
+/** An issue a monitor reads, as the job's source reads it; `not_found`: the number names none. `comments` absent: not read. */
+export interface MonitoredIssue {
+  url: string;
+  state: 'open' | 'closed' | 'not_found';
+  /** Why it was closed (`completed`, `not_planned`, `duplicate`). */
+  stateReason?: string;
+  title?: string;
+  body?: string;
+  labels?: string[];
+  assignees?: string[];
+  /** Its comments, by their ids (increasing) and when each was made; absent: the source cannot read them. */
+  comments?: { id: number; createdAt: string }[];
+}
+
+/** What a check observed of an issue. `text`: a hash of its title and body, so the mark keeps none of its text. */
+export interface IssueObserved {
+  state: 'open' | 'closed';
+  reason?: string;
+  labels: string[];
+  assignees: string[];
+  comments: number;
+  /** The id of its newest comment. */
+  lastComment?: number;
+  text: string;
+}
+
+const sorted = (xs: string[] | undefined): string[] => [...(xs ?? [])].sort();
+
+/** What `issue` shows, as a monitor observes it; undefined while it is open and its comments cannot be read. */
+export function observeIssue(issue: MonitoredIssue): IssueObserved | undefined {
+  if (issue.state === 'not_found' || (issue.state === 'open' && !issue.comments)) return undefined;
+  const comments = issue.comments ?? [];
+  const last = comments.reduce<number | undefined>((m, c) => (m === undefined || c.id > m ? c.id : m), undefined);
+  return {
+    state: issue.state, ...(issue.stateReason ? { reason: issue.stateReason } : {}), labels: sorted(issue.labels), assignees: sorted(issue.assignees),
+    comments: comments.length, ...(last !== undefined ? { lastComment: last } : {}), text: hash([issue.title ?? '', issue.body ?? '']),
+  };
+}
+
+/** The fingerprint of an issue's `o`: a hash of its fields in a fixed order. */
+export function issueFingerprintOf(o: IssueObserved): string {
+  return hash([o.state, o.reason ?? '', o.labels, o.assignees, o.comments, o.lastComment ?? 0, o.text]);
+}
+
+const newComments = (n: number): string => `it got ${n} new comment${n === 1 ? '' : 's'}`;
+
+/**
+ * The meaningful changes of an issue from `was` to `now`; none: a change the job need not hear of (a comment deleted, an
+ * assignee removed). `newSince`: comments made after the wait began, counted at the first check with no mark before it.
+ */
+export function issueChanges(was: IssueObserved | undefined, now: IssueObserved, newSince = 0): string[] {
+  if (now.state === 'closed') return [`it was closed${now.reason ? ` (${now.reason})` : ''}`];
+  if (!was) return newSince > 0 ? [newComments(newSince)] : [];
+  const out: string[] = [];
+  if (now.lastComment !== undefined && now.lastComment !== was.lastComment && now.comments >= was.comments) out.push(newComments(Math.max(1, now.comments - was.comments)));
+  const added = now.labels.filter((l) => !was.labels.includes(l)).map((l) => `+${l}`);
+  const removed = was.labels.filter((l) => !now.labels.includes(l)).map((l) => `-${l}`);
+  if (added.length + removed.length > 0) out.push(`its labels changed: ${[...added, ...removed].join(' ')}`);
+  if (now.assignees.some((a) => !was.assignees.includes(a))) out.push('it was assigned');
+  if (now.text !== was.text) out.push('its title or body was edited');
+  return out;
+}
+
+/** A check of a monitor on an issue: as `pullRequestMonitorOutcome`, of an issue. */
+export function issueMonitorOutcome(issue: MonitoredIssue, mark: MonitorMark | undefined, sinceMs: number, nowMs: number): MonitorOutcome {
+  if (issue.state === 'not_found') return { met: true, note: `${issue.url} is no issue. Name the right one if you still wait on it` };
+  const now = observeIssue(issue);
+  if (!now) return { met: false, result: `the hopper cannot read the comments of ${issue.url}`, broken: true };
+  const fingerprint = issueFingerprintOf(now);
+  const next: MonitorMark = { fingerprint, observed: now, observedAt: new Date(nowMs).toISOString() };
+  if (mark?.fingerprint === fingerprint) return { met: false, result: `${issue.url} did not change (fingerprint ${fingerprint})` };
+  const since = (issue.comments ?? []).filter((c) => Date.parse(c.createdAt) >= sinceMs).length;
+  const changes = issueChanges(isIssueObserved(mark?.observed) ? mark.observed : undefined, now, since);
+  if (changes.length > 0) return { met: true, note: `${issue.url} changed: ${changes.join('; ')}`, mark: next };
+  return { met: false, result: mark ? `${issue.url} changed, but in no way that wakes the job (fingerprint ${fingerprint})` : `${issue.url} observed (fingerprint ${fingerprint})`, mark: next };
 }

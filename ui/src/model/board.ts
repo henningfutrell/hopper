@@ -46,7 +46,7 @@ export function waitCheckText(check: WaitCheck, nowMs: number): { what: string; 
     : c.kind === 'command_exited' ? 'the hopper checks whether its own command ended'
     : c.kind === 'pr_checks_ended' ? `the hopper checks whether the checks of ${c.repo}#${c.number} ended`
     : c.kind === 'pr_review_ended' ? `the hopper checks whether ${c.repo}#${c.number} got a review`
-    : c.kind === 'pr_changed' ? `the hopper checks whether ${c.repo}#${c.number} changed, by its fingerprint`
+    : c.kind === 'pr_changed' || c.kind === 'issue_changed' ? `the hopper checks whether ${c.repo}#${c.number} changed, by its fingerprint`
     : c.kind === 'time_passed' ? `the hopper wakes it at ${utc(c.at)}`
     : c.kind === 'recheck' ? `the hopper cannot see it: it wakes the job at ${utc(c.at)} to look again`
     : 'the hopper has no check for it: only its deadline counts';
