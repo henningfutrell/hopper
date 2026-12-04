@@ -15296,13 +15296,54 @@ one instance of the plugin role `memory-backend` ("Roles, plugins, instances"), 
   in the vault, never in a file; that path comes with the first such backend.
 - **Selected in the UI.** Plugins → **Memory backend**: the plugin picker and the instance's options, as for the queue
   sorter. `POST /ui/api/plugins` `select` takes the role `memory-backend`.
-- **Not in this part.** A backend kept outside the hopper, the memory layers, the isolated stores, the job's acting identity
-  and an automatic retraction, and an introspection pass are later parts of issue #3174.
+- **Not in this part.** A backend kept outside the hopper, the isolated stores, the job's acting identity and an automatic
+  retraction, and an introspection pass are later parts of issue #3174. The memory layers are "Memory layers" below.
 
 **Verification.** `test/integration/repo-memory-backend.test.ts` (no backend named: the database keeps a convention and it is
 offered in its repository only; a second backend selected in the UI keeps every entry from then on, a job's staged entry and
 its approval included, and the database keeps its own; a backend that throws is stood in for by the database, and Plugins
 says why), `test/plugins/host.test.ts`, `test/integration/plugins.test.ts`.
+
+### Memory layers (issue #3174 part 4, 2026-12-03)
+
+Owner requirement: distinct layers of memory — preferences, projects, decaying daily history, confidence-gated semantic
+facts, episodic memories and lessons —, with the `convention` and `fix` entries of #2847 kept as a compatible layer, and a
+job offered only the layers its policy allows, still under the size cap.
+
+- **Kinds and layers** (`src/domain/memory-layers.ts`). Each entry's kind names its **memory layer**; no new field is kept,
+  so no migration, and an entry kept before is in its layer at once:
+
+  | Layer | Kinds | Default | What it keeps |
+  |---|---|---|---|
+  | `preferences` | `preference` | off | how the user wants the work done; a person's only — a job's `preference` line is not kept |
+  | `projects` | `convention` | **on** | the repository's conventions (#2847) |
+  | `daily` | `daily` | off, expires after 7 days | the state of the work day by day; decays fast |
+  | `facts` | `fact` | off, least confidence 0.7 | facts of the repository or its domain; a job's entry (0.5) is offered only after later jobs learned it again |
+  | `episodes` | `episode` | off | what one job did and how it ended |
+  | `lessons` | `fix` | **on** | past fixes (#2847) |
+
+- **Settings.** The `repo-memory` record's `layers`: per layer `on`, `expireDays` (absent: the record's `expireDays`) and
+  `minConfidence` (0 to 1). `repos` — `owner/name` and `owner/*`, as `memoryFor` — takes `layers` too: a layer to true or
+  false for those repositories alone. `memoryLayersFor` reads them. GET `/api/repo-memory` answers `layers`, each layer as
+  it applies with no repository setting. A build before this part reads a record with `layers` as not valid, so as the
+  defaults: memory on, approval on — the safe side.
+- **Learning.** A job writes `HOPPER_MEMORY <kind>[ <area>]: <text>` for any kind but `preference`. A line of a layer that
+  is off for its repository is not kept. Staging, promotion and retraction (parts 1 and 2) apply to every layer alike.
+- **The offer.** An approved entry is offered only while its layer is on for its repository, it is younger than the layer's
+  expiry, and its confidence is at least the layer's `minConfidence` (`memoryLayerOffers`); then the most confident first,
+  under `maxBytes`, as before. A job is told the kinds of line it may write besides `convention` and `fix` only when their
+  layers are on (`memoryKindsText`), so the text of a hopper with no layer setting is as before. An entry's `expired` in the
+  view uses its layer's expiry.
+- **In the UI.** Settings → Repository memory: the kind picker has every kind; **Layers** has a row per layer (on, expiry,
+  least confidence); a repository setting has a picker per layer (as above, on, off). A save keeps what was stored and adds
+  only the fields a person changed.
+- **Not in this part.** A backend kept outside the hopper, the isolated stores, the job's acting identity and an automatic
+  retraction, and an introspection pass are later parts of issue #3174.
+
+**Verification.** `test/integration/repo-memory-layers.test.ts` (no setting: a convention is still offered in its repository
+only, and a `fact` line is not kept; with layers on: a job's fact is staged and, approved at 0.5, not offered; a person's fact
+and preference are; a job's preference is not kept; an owner's setting turns a layer off for its repositories alone),
+`test/domain/memory-layers.test.ts`, `test/ui/repo-memory.test.ts`.
 
 ## Decide and proceed (issue #1059, 2026-10-13)
 

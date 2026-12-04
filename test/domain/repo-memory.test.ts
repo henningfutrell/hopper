@@ -42,7 +42,7 @@ describe('an entry\'s fields', () => {
   it('one line of text, a known kind, a path for an area, an owner/name repository', () => {
     expect(memoryEntryProblem({ repo: 'acme/app', kind: 'fix', area: 'src/store', text: 'x' })).toBeUndefined();
     expect(memoryEntryProblem({ repo: 'acme' })).toMatch(/owner\/name/);
-    expect(memoryEntryProblem({ kind: 'idea' })).toMatch(/convention or fix/);
+    expect(memoryEntryProblem({ kind: 'idea' })).toMatch(/convention, fix/);
     expect(memoryEntryProblem({ area: 'a b' })).toMatch(/path/);
     expect(memoryEntryProblem({ text: ' ' })).toMatch(/empty/);
     expect(memoryEntryProblem({ text: 'a\nb' })).toMatch(/one line/);

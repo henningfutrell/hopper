@@ -3,14 +3,13 @@
 // repository. Pure: the settings record read, a job's memory lines read from its final message, which entries a job is
 // offered and the text it is told. The store keeps the entries (src/store/repo-memories.ts); src/repo-memory/ learns,
 // offers and edits them.
+import { MEMORY_KINDS, memoryLayerOffers, memoryLayersFor, memoryLayersProblem, memoryRepoLayersProblem, type MemoryKind, type MemoryLayer, type MemoryLayerRule, type MemoryLayerSetting } from './memory-layers.ts';
 import { atLeast, type TrustLevel } from './trust-stamp.ts';
+
+export { MEMORY_KINDS, type MemoryKind } from './memory-layers.ts';
 
 /** The config record that holds the settings. */
 export const REPO_MEMORY = 'repo-memory';
-
-/** What an entry is: a convention of the repository (commands, layout, style, a trap), or a past fix. */
-export const MEMORY_KINDS = ['convention', 'fix'] as const;
-export type MemoryKind = typeof MEMORY_KINDS[number];
 
 /**
  * Where an entry stands. `proposed`: a job learned it and it is staged (issue #3174): offered to no job until it is promoted. `approved`: offered to jobs.
@@ -116,8 +115,10 @@ export interface MemorySettings extends MemoryRepoSetting {
   maxBytes: number;
   /** Days after its last change that an entry expires: no job is offered it until a person approves it again. */
   expireDays: number;
-  /** Per repository (`owner/name`) or owner (`owner/*`): what differs from the fields above. */
-  repos: Record<string, Partial<MemoryRepoSetting>>;
+  /** Per repository (`owner/name`) or owner (`owner/*`): what differs from the fields above, and its own layers on or off (issue #3174 part 4). */
+  repos: Record<string, Partial<MemoryRepoSetting> & { layers?: Partial<Record<MemoryLayer, boolean>> }>;
+  /** Each memory layer's setting (issue #3174 part 4, src/domain/memory-layers.ts); absent: its defaults. */
+  layers?: Partial<Record<MemoryLayer, MemoryLayerSetting>>;
 }
 
 export const MEMORY_DEFAULTS: MemorySettings = { on: true, approval: true, maxBytes: 4096, expireDays: 180, promoteGrade: 80, promoteReview: true, repos: {} };
@@ -140,13 +141,14 @@ const isInt = (v: unknown, min: number, max: number): boolean => typeof v === 'n
 /** Why `raw` cannot be the settings record, or undefined. */
 export function memorySettingsProblem(raw: unknown): string | undefined {
   if (!isMap(raw)) return 'the repository memory settings are a map';
-  const known = new Set(['on', 'approval', 'maxBytes', 'expireDays', 'promoteGrade', 'promoteReview', 'repos']);
+  const known = new Set(['on', 'approval', 'maxBytes', 'expireDays', 'promoteGrade', 'promoteReview', 'repos', 'layers']);
   const other = Object.keys(raw).find((k) => !known.has(k));
   if (other) return `${other} is no repository memory setting: ${[...known].join(', ')}`;
   if (raw.promoteGrade !== undefined && !isInt(raw.promoteGrade, 0, 100)) return 'promoteGrade is a whole number from 0 to 100';
   for (const k of ['on', 'approval', 'promoteReview'] as const) if (raw[k] !== undefined && typeof raw[k] !== 'boolean') return `${k} is true or false`;
   if (raw.maxBytes !== undefined && !isInt(raw.maxBytes, 256, 16384)) return 'maxBytes is a whole number from 256 to 16384';
   if (raw.expireDays !== undefined && !isInt(raw.expireDays, 1, 3650)) return 'expireDays is a whole number from 1 to 3650';
+  if (raw.layers !== undefined) { const layers = memoryLayersProblem(raw.layers); if (layers) return layers; }
   if (raw.repos === undefined) return undefined;
   if (!isMap(raw.repos)) return 'repos is a map of repository to its setting';
   if (Object.keys(raw.repos).length > 100) return 'at most 100 repositories have a setting';
@@ -156,8 +158,9 @@ export function memorySettingsProblem(raw: unknown): string | undefined {
     if (seen.has(name.toLowerCase())) return `${name} is named twice`;
     seen.add(name.toLowerCase());
     if (!isMap(s)) return `the setting of ${name} is a map`;
-    const bad = Object.entries(s).find(([k, v]) => (k !== 'on' && k !== 'approval') || typeof v !== 'boolean');
-    if (bad) return `the setting of ${name} holds only on and approval, each true or false`;
+    const bad = Object.entries(s).find(([k, v]) => k !== 'layers' && ((k !== 'on' && k !== 'approval') || typeof v !== 'boolean'));
+    if (bad) return `the setting of ${name} holds only on and approval, each true or false, and layers`;
+    if (s.layers !== undefined) { const layers = memoryRepoLayersProblem(name, s.layers); if (layers) return layers; }
   }
   return undefined;
 }
@@ -173,7 +176,7 @@ export function memorySettingsOf(raw: unknown): MemorySettings {
 export function memoryFor(s: MemorySettings, repo: string): MemoryRepoSetting {
   const wanted = repo.toLowerCase();
   const owner = `${wanted.split('/')[0]}/*`;
-  const named = (key: string) => Object.entries(s.repos).find(([n]) => n.toLowerCase() === key)?.[1] ?? {};
+  const named = (key: string) => { const { on, approval } = Object.entries(s.repos).find(([n]) => n.toLowerCase() === key)?.[1] ?? {}; return { ...(on === undefined ? {} : { on }), ...(approval === undefined ? {} : { approval }) }; };
   return { on: s.on, approval: s.approval, ...named(owner), ...named(wanted) };
 }
 
@@ -193,7 +196,7 @@ export const memoryRepoOf = (repo: string | undefined): string | undefined => (r
 /** Why an entry's fields cannot be kept, or undefined. */
 export function memoryEntryProblem(e: { repo?: string; kind?: string; area?: string; text?: string }): string | undefined {
   if (e.repo !== undefined && !REPO.test(e.repo)) return `${e.repo} is no repository: write owner/name`;
-  if (e.kind !== undefined && !(MEMORY_KINDS as readonly string[]).includes(e.kind)) return `${e.kind} is no kind of entry: convention or fix`;
+  if (e.kind !== undefined && !(MEMORY_KINDS as readonly string[]).includes(e.kind)) return `${e.kind} is no kind of entry: ${MEMORY_KINDS.join(', ')}`;
   if (e.area !== undefined && (e.area.length > MEMORY_AREA_MAX || !AREA.test(e.area))) return `the area is a path of at most ${MEMORY_AREA_MAX} characters`;
   if (e.text !== undefined) {
     const text = e.text.trim();
@@ -216,7 +219,7 @@ export type MemoryLine =
   | { learned: { kind: MemoryKind; area?: string; text: string } }
   | { wrong: { id: string; reason: string } };
 
-const LEARNED = /^HOPPER_MEMORY (convention|fix)(?: ([^\s:]+))?:\s*(.+)$/;
+const LEARNED = new RegExp(`^HOPPER_MEMORY (${MEMORY_KINDS.join('|')})(?: ([^\\s:]+))?:\\s*(.+)$`);
 const WRONG = /^HOPPER_MEMORY_WRONG ([0-9a-f]{8}):\s*(.+)$/;
 const bare = (line: string): string => line.trim().replace(/^[-*>\s`]+/, '').replace(/[`*\s]+$/, '');
 
@@ -260,11 +263,14 @@ const norm = (s: string): string => s.toLowerCase().replace(/\s+/g, ' ').trim();
 const lineOf = (e: MemoryEntry): string => `- ${memoryShortId(e.id)} (${e.kind}${e.area ? `, ${e.area}` : ''}) ${e.text}`;
 
 /**
- * The entries a job of `repo` is offered: approved and not expired, the most confident first, then the newest change;
- * as many as fit in `maxBytes`. `left`: the approved ones that did not fit.
+ * The entries a job of `repo` is offered: approved, and offered by their layer (issue #3174 part 4: on for the repository,
+ * not expired for it, confident enough), the most confident first, then the newest change; as many as fit in `maxBytes`.
+ * `left`: the ones that did not fit.
  */
 export function memoryOffer(entries: MemoryEntry[], s: MemorySettings, now: Date): { entries: MemoryEntry[]; left: number } {
-  const usable = entries.filter((e) => e.state === 'approved' && !memoryExpired(e, s, now))
+  const layers = new Map<string, ReturnType<typeof memoryLayersFor>>();
+  const layersOf = (repo: string) => layers.get(repo) ?? layers.set(repo, memoryLayersFor(s, repo)).get(repo)!;
+  const usable = entries.filter((e) => e.state === 'approved' && memoryLayerOffers(e, layersOf(e.repo), now))
     .sort((a, b) => b.confidence - a.confidence || b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
   const chosen: MemoryEntry[] = [];
   let bytes = 0;
@@ -292,9 +298,10 @@ export function memoryText(repo: string, offer: { entries: MemoryEntry[]; left: 
 /** An entry as the UI and the API show it: `expired` when no job is offered it for its age. */
 export type MemoryEntryView = MemoryEntry & { shortId: string; expired: boolean };
 
-/** GET /api/repo-memory: the entries, the settings with their defaults, and the settings record's `version`. */
+/** GET /api/repo-memory: the entries, the settings with their defaults, each layer as it applies with no repository setting, and the settings record's `version`. */
 export interface RepoMemoryView {
   entries: MemoryEntryView[];
   settings: MemorySettings;
+  layers: Record<MemoryLayer, MemoryLayerRule>;
   version: string;
 }

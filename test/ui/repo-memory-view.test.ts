@@ -12,6 +12,8 @@ const at = '2026-10-20T12:00:00.000Z';
 const PROPOSED = { id: 'aaaa1111-0000-4000-8000-000000000001', shortId: 'aaaa1111', repo: 'acme/app', kind: 'convention', area: 'src/store', text: 'Run npm test -- <file>.', state: 'proposed', confidence: 0.5, trust: 'job', untrustedInput: true, sourceJobId: JOB, createdAt: at, updatedAt: at, by: `job ${JOB}`, expired: false };
 const APPROVED = { id: 'bbbb2222-0000-4000-8000-000000000002', shortId: 'bbbb2222', repo: 'acme/lib', kind: 'fix', text: 'The build needs Node 24.', state: 'approved', confidence: 1, trust: 'person', createdAt: at, updatedAt: at, by: 'alice', expired: false };
 const SETTINGS = { on: true, approval: true, maxBytes: 4096, expireDays: 180, promoteGrade: 80, promoteReview: true, repos: {} };
+const rule = (on: boolean, expireDays = 180, minConfidence = 0) => ({ on, expireDays, minConfidence });
+const LAYERS = { preferences: rule(false), projects: rule(true), daily: rule(false, 7), facts: rule(false, 180, 0.7), episodes: rule(false), lessons: rule(true) };
 
 interface Call { path: string; method: string; body?: Record<string, unknown> }
 
@@ -24,7 +26,7 @@ function fakeDaemon(role: string) {
     '/api/machines': { machines: [] }, '/api/decisions': { decisions: [] }, '/api/events': { events: [] },
     '/api/webhooks': { subscriptions: [] }, '/api/webhooks/deliveries': { deliveries: [] }, '/api/questions': { questions: [] },
     '/api/sources': { sources: [] }, '/api/usage': { readings: [], sources: [], limits: { soft: 0.7, hard: 0.95 }, machines: [] }, '/api/accounts': { accounts: [] },
-    '/api/repo-memory': { entries: [PROPOSED, APPROVED], settings: SETTINGS, version: 'v1' },
+    '/api/repo-memory': { entries: [PROPOSED, APPROVED], settings: SETTINGS, layers: LAYERS, version: 'v1' },
   };
   const fetch = vi.fn(async (input: string, init: RequestInit = {}) => {
     const path = String(input).split('?')[0]!;
@@ -151,6 +153,15 @@ describe('Settings: repository memory (issue #2847)', () => {
     await act(async () => { setValue(s.querySelector<HTMLInputElement>('input[aria-label="Promotion grade"]')!, '90'); });
     await act(async () => { button(s, 'Save settings')!.click(); });
     await vi.waitFor(() => expect(daemon.calls.find((c) => c.path === '/ui/api/repo-memory/settings')?.body).toEqual({ settings: { ...SETTINGS, expireDays: 90, promoteGrade: 90 }, version: 'v1' }));
+  });
+
+  it('turns a memory layer on and saves only that change (issue #3174 part 4)', async () => {
+    const daemon = await boot();
+    const s = document.querySelector<HTMLElement>('[data-slot="repo-memory-settings"]')!;
+    expect(s.querySelector('[data-slot="repo-memory-layers-on"]')!.textContent).toBe('Layers on: Projects, Lessons.');
+    await act(async () => { s.querySelector<HTMLElement>('[aria-label="Facts on"]')!.click(); });
+    await act(async () => { button(s, 'Save settings')!.click(); });
+    await vi.waitFor(() => expect(daemon.calls.find((c) => c.path === '/ui/api/repo-memory/settings')?.body).toEqual({ settings: { ...SETTINGS, layers: { facts: { on: true } } }, version: 'v1' }));
   });
 
   it('a reader sees the entries and no act', async () => {

@@ -8,9 +8,9 @@ import { usage, type Call } from './cli-operator-call.ts';
 
 export const MEMORY_USAGE = `  hopper memory list [--repo <owner/name>] [--job <id>]
                                                      the memory entries jobs learned, of one repository or of all, or of one job, newest change first
-  hopper memory add --repo <owner/name> --kind convention|fix [--area <path>] --text <text>
+  hopper memory add --repo <owner/name> --kind convention|fix|preference|daily|fact|episode [--area <path>] --text <text>
                                                      add an entry: approved at once, and offered to the next job of the repository
-  hopper memory edit <id> [--kind convention|fix] [--area <path>|--no-area] [--text <text>]
+  hopper memory edit <id> [--kind <kind>] [--area <path>|--no-area] [--text <text>]
                                                      change an entry: its age is renewed and a flag cleared
   hopper memory approve|disable|enable|remove <id>   approve a proposed, flagged or expired entry; take it out of use or back; remove it
   hopper memory retract --job <id> [--reason <text>] retract every entry the job learned, approved or not: no job is offered it again`;

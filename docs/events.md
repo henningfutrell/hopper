@@ -9819,7 +9819,7 @@ Version 1 (`docs/schemas/repo_memory.learned.v1.json`). A finished job wrote a m
 |---|---|---|
 | `entry` | string | yes |
 | `repo` | string | yes |
-| `kind` | `convention` \| `fix` | yes |
+| `kind` | `convention` \| `fix` \| `preference` \| `daily` \| `fact` \| `episode` | yes |
 | `area` | string | no |
 | `text` | string | yes |
 | `state` | `proposed` \| `approved` | yes |

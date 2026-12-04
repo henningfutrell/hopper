@@ -12,7 +12,11 @@
       "type": "string",
       "enum": [
         "convention",
-        "fix"
+        "fix",
+        "preference",
+        "daily",
+        "fact",
+        "episode"
       ]
     },
     "area": {
