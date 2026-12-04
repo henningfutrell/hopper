@@ -4,6 +4,7 @@
 // (a day, then overdue once): a hopper with no setting runs its monitors as parts 1 to 6 built them. A kind that is off makes
 // its `on:` line the wait it was before the monitor (a pull request's or an issue's end, else a recheck at the job's check-in).
 // Part 8: each kind's changes that wake a job (`changes`, keys of monitor-changes.ts); when never set, every change wakes.
+// Part 9: `signals`, whether a change that wakes a job is also kept as a Signal (monitor-signals.ts); off when never set.
 import type { MonitorSource } from './monitors.ts';
 import { CHANGE_KINDS, MONITOR_CHANGES, type ChangeKind } from './monitor-changes.ts';
 import { afterCheck, DEADLINE_MS, OVERDUE_EVERY_MS, type WaitCheck, type WaitCondition } from './wait-checks.ts';
@@ -32,6 +33,8 @@ export interface MonitorSet {
   atBound?: MonitorBoundAction;
   /** Part 8: each kind's changes that wake a job, by key (`MONITOR_CHANGES`); empty: only its end. */
   changes?: Partial<Record<ChangeKind, string[]>>;
+  /** Part 9: a change that wakes a job is also kept as a Signal about what the monitor watches. */
+  signals?: boolean;
 }
 
 /** The user's monitor settings: kept in the database (a settings key), set through the UI session or the API. */
@@ -60,6 +63,8 @@ export interface EffectiveMonitors {
   atBound: { action: MonitorBoundAction; from: MonitorFrom };
   /** Part 8: each kind's changes that wake a job. */
   changes: Record<ChangeKind, { wakeOn: string[]; from: MonitorFrom }>;
+  /** Part 9: whether a change that wakes a job is kept as a Signal. */
+  signals: { on: boolean; from: MonitorFrom };
 }
 
 /** Where a setting is read: the wait's repository (`owner/name`) and the job's source, when known. */
@@ -79,6 +84,7 @@ function onlySet(set: MonitorSet): MonitorSet {
     ...(typeof set.deadlineHours === 'number' ? { deadlineHours: set.deadlineHours } : {}),
     ...(set.atBound && (MONITOR_BOUND_ACTIONS as readonly string[]).includes(set.atBound) ? { atBound: set.atBound } : {}),
     ...(Object.keys(changes).length > 0 ? { changes } : {}),
+    ...(typeof set.signals === 'boolean' ? { signals: set.signals } : {}),
   };
 }
 
@@ -127,8 +133,9 @@ export function effectiveMonitors(s: MonitorSettings, at: MonitorsAt): Effective
     changes[k] = hit ? { wakeOn: hit.value, from: hit.from } : { wakeOn: [...MONITOR_CHANGES[k]], from: 'default' };
   }
   const every = first((set) => set.everyMinutes), deadline = first((set) => set.deadlineHours), bound = first((set) => set.atBound);
+  const signals = first((set) => set.signals);
   return {
-    kinds, changes,
+    kinds, changes, signals: signals ? { on: signals.value, from: signals.from } : { on: false, from: 'default' },
     maxEveryMs: every ? { ms: every.value * 60_000, from: every.from } : { from: 'default' },
     deadlineMs: deadline ? { ms: deadline.value * 3600_000, from: deadline.from } : { ms: DEADLINE_MS, from: 'default' },
     atBound: bound ? { action: bound.value, from: bound.from } : { action: 'overdue', from: 'default' },

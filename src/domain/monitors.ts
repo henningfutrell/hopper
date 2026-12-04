@@ -110,9 +110,12 @@ export interface MonitorReads {
   monitoredDeployment?(repo: string, environment: string): Promise<MonitoredDeployment>;
 }
 
-/** What a monitor's check found: met, with the change; else not met, with the mark to keep (absent: keep the one it has). */
+/**
+ * What a monitor's check found: met, with the change and (part 9) the keys of the changes that woke the job; else not met, with
+ * the mark to keep (absent: keep the one it has).
+ */
 export type MonitorOutcome =
-  | { met: true; note: string; mark?: MonitorMark }
+  | { met: true; note: string; mark?: MonitorMark; keys?: string[] }
   | { met: false; result: string; mark?: MonitorMark; broken?: true };
 
 /**

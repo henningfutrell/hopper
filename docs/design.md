@@ -41218,8 +41218,8 @@ and agents: the setting for all the work as a form, and a text line for each sco
 - **The change predicate is not a setting yet.** Each kind's predicate names its changes in words; a setting of them needs each
   change named as a key first. It is a later part.
 
-**Not built (later parts of issue #3175).** A monitor that makes a Signal (issue #3164); GitLab monitors; and the vault
-credentials of a source the monitor reads. A standing monitor that wakes a conductor is issue #3177 part 5 ("Conductors:
+**Not built (later parts of issue #3175).** GitLab monitors; and the vault credentials of a source the monitor reads. A
+monitor that makes a Signal (issue #3164) is part 9 (below). A standing monitor that wakes a conductor is issue #3177 part 5 ("Conductors:
 monitor wakes"). The change predicate is a setting since part 8 (below).
 
 **Persisted state.** `wait.check.monitor` is an optional field in the job's JSON, and `about: 'change'` a new value in
@@ -41283,6 +41283,52 @@ setting, every change; the setting's layers, its normal form and `narrowed`), `t
 change wakes it), `test/integration/monitor-settings.test.ts` (through the daemon: set, read back with `from`, `narrowed`
 recorded, an unknown change or a Signal key refused), `test/ui/monitor-settings.test.ts` (the `wake:` words, their refusal,
 the summary).
+
+**Part 9: a monitor that makes a Signal (2026-12-03).** The issue asks that a monitor can wait on a Signal (part 5) **or
+produce one**. With the monitor setting `signals` on, a change that wakes a job is also kept as a **Signal** (issue #3164)
+about what the monitor watches (`monitorSignalOf`, `src/domain/monitor-signals.ts`, pure):
+- **When.** Only when a check of a pull request, an issue, a branch's checks or the deployments to an environment wakes the
+  job for a change (the outcome carries the change's keys, `keys`), the end of the object included. Not when the monitor's
+  deadline or a time the job named ends the wait: nothing changed. Not for a change the setting does not wake on (part 8).
+  Never for a wait on a Signal (`signal_received`): a Signal that makes a Signal is a loop.
+- **The Signal.** Source type `monitor`, source the monitor kind (`pull_request`, `issue`, `branch`, `deployment`), summary
+  the note the job is told (`<url> changed: its checks failed`), payload the repository. Links: the repository, and the pull
+  request or the issue (`pull-request:owner/name#N`, `issue:owner/name#N`); a branch or an environment has no link kind of its
+  own, so it names the repository only. Priority: the woken job's.
+- **Once per state.** Its dedupe key is `monitor:<the condition's key>@<the new fingerprint>`
+  (`monitor:pr_changed:octo/tools#8@3f2a…`). Two jobs that wait on the same pull request and wake for the same state keep one
+  Signal; the same state never makes a second.
+- **What it wakes.** It is kept in the transaction that ends the wait (`keepSignal`, `src/engine/wait-checks.ts`); a new one
+  makes the check of each wait on a link it names due at once (`dueSignalWaits`, part 6), so a job that waits on
+  `on: signal pull-request:octo/tools#8` wakes at the next pass. It makes **no job**: no job source lists a `monitor` Signal,
+  so it is no request card, and no Signal rule approves it. The waiting room and Signal correlation see it as any Signal.
+- **Trust `unjudged`.** The summary is the hopper's text, but it names labels, check names and statuses that other people
+  wrote. So a job that waits on the Signal is told its id, source and time, not its summary (part 5's rule).
+
+**The setting.** `signals` (a boolean) in a scope of `monitorSettings`, the most specific scope wins as for the other values;
+**off when never set**: a hopper with no setting keeps no new rows. `effectiveMonitors` answers `signals: { on, from }`. The
+route takes `signals` and refuses a value that is not a boolean (400). Settings → Monitors: a switch "Each change that wakes a
+job is kept as a Signal", for all the work; a scope line takes `signals:on` or `signals:off`; the summary line says so when on.
+The sweeper reads the setting at each pass, so a change applies at the next check with no restart.
+
+**Decisions (part 9):**
+- **Off by default**, unlike the monitor kinds. A Signal is a new record a person sees in the waiting room; a hopper that never
+  asked for them keeps none.
+- **No job from a monitor's Signal.** The issue asks for a Signal a monitor can produce, not for a new intake path. A job made
+  from it would be a job made by a watch of the hopper's own, outside the trusted origin rule (issue #652).
+- **Not the conductors' monitor wakes** (issue #3177 part 5): those wake a conductor turn, which reads the change itself.
+- **`monitor_settings.changed` is unchanged.** Its counts name the kinds off and narrowed; whether Signals are kept is not
+  a count, and the setting's audit is its value on the Monitors panel.
+- **The change keys are not the Signal's labels.** Labels are a source item's, and Signal rules read them.
+
+**Persisted state (part 9).** A scope's `signals` is a new optional field in the settings key `monitorSettings`; absent, off.
+The build before ignores it. A `monitor` Signal is a row of `signals` as any other; the build before lists it. No migration.
+
+Verification: `test/domain/monitor-signals.test.ts` (the keys of a waking change; the Signal of each kind, its links and key;
+none for a wait on a Signal; the setting's default, layers and normal form), `test/engine/wait-monitor-signal.test.ts`
+(against the real database: a change keeps one Signal, a job that waits on its link wakes at the next pass, the same state
+keeps no second; off, none), `test/integration/monitor-settings.test.ts` (through the daemon: set, read back with `from`, a
+value not a boolean refused), `test/ui/monitor-settings.test.ts` (the `signals:` words and the summary).
 
 ## Security controls (issue #3176, part 1, 2026-12-03)
 
