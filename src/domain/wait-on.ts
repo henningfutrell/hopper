@@ -26,7 +26,8 @@ export type OutsideWhy = 'not_managed' | 'gated';
 export type WaitOn =
   | { kind: 'pull_request'; repo?: string; number: number; about: PullRequestWait }
   | { kind: 'job'; jobId: string }
-  | { kind: 'item'; repo?: string; number: number }
+  // `about: 'change'` (issue #3175 part 2): any meaningful change of the issue, by a wake-on-change monitor.
+  | { kind: 'item'; repo?: string; number: number; about?: 'change' }
   | { kind: 'question'; questionId: string }
   | { kind: 'approval'; of: 'sandbox' | 'template' }
   | { kind: 'grant' }
@@ -119,7 +120,7 @@ function onLine(on: string): WaitOn | undefined {
   if (approval) return approval;
   if (/^(?:issue|item)\b/i.test(s)) {
     const m = ITEM_AT.exec(s);
-    if (m) return { kind: 'item', ...numberedIn(s, m) };
+    if (m) return { kind: 'item', ...numberedIn(s, m), ...(CHANGE_ON.test(s) ? { about: 'change' as const } : {}) };
   }
   return pullRequestIn(s, true);
 }
@@ -141,7 +142,7 @@ export function waitOnLabel(on: WaitOn): string {
   switch (on.kind) {
     case 'pull_request': return `${on.repo ? `${on.repo}#` : 'PR #'}${on.number} ${PR_ABOUT[on.about]}`;
     case 'job': return `job ${on.jobId}`;
-    case 'item': return `${on.repo ? `${on.repo}#` : 'issue #'}${on.number}`;
+    case 'item': return `${on.repo ? `${on.repo}#` : 'issue #'}${on.number}${on.about === 'change' ? ' to change' : ''}`;
     case 'question': return `a person's answer to question ${on.questionId}`;
     case 'approval': return `${on.of} approval`;
     case 'grant': return 'a vault grant';

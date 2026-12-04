@@ -40259,11 +40259,27 @@ watchers (issue #1077) compare the hopper's ledger with GitHub to file drift iss
   began still counts, so nothing between the wake and the next wait is lost that the job did not already read.
 - **The change predicate is fixed in this part.** Its settings are a later part.
 
-**Not built (later parts of issue #3175).** Monitors on a pipeline, a ticket or issue, a deploy and an alarm; a monitor that
+**Part 2: an issue (2026-12-03).** A job names `on: issue <number> change` (or `issue <owner>/<name>#<number> change`).
+`WaitOn`'s `item` gains `about: 'change'`, and its condition is `issue_changed` (`isMonitor`: checked at once, as
+`pr_changed`). The job's source reads the issue (`JobSource.monitoredIssue`; GitHub: `monitoredIssue`,
+`src/sources/github/watched.ts`, the issue by its number and, while it is open, its comments by id and time only). Then
+(`issueMonitorOutcome`, `src/domain/monitors.ts`):
+- **What it observes** (`IssueObserved`): its state and why it was closed, its labels and its assignees (sorted), the count of
+  its comments and the id of the newest, and `text`, a hash of its title and body. The mark keeps no title, body or comment
+  text.
+- **The change predicate** (`issueChanges`): closed; new comments; a label added or removed; a new assignee; its title or body
+  edited. A comment deleted or an assignee removed only moves the mark.
+- The first check with no mark is met only when the issue is closed or got a comment after the wait began. An issue GitHub
+  does not know ends the wait, and the job names the right one. Its comments not readable, or a source that reads no issue:
+  broken. `check` on `job.wait_ended` is `issue_changed:<repo>#<number>@<fingerprint>`.
+- The issue's close also ends the wait as a watched item does (issue #1508): the close is a meaningful change, so both say
+  the same.
+
+**Not built (later parts of issue #3175).** Monitors on a pipeline, a deploy and an alarm; a monitor that
 waits on or makes a Signal (issue #3164); a standing monitor that wakes a conductor, not a job; settings in the UI, the API
 and the database — on or off, the check interval, the change predicate and the bound's action (overdue, end the wait, or stay
 parked), per org, repository and source, live (issue #356) — and the vault credentials of a source the monitor reads.
 
 **Persisted state.** `wait.check.monitor` is an optional field in the job's JSON, and `about: 'change'` a new value in
-`wait.on`: the build before keeps both. It cannot test a `pr_changed` check: it logs that the check failed at each pass,
-and the wait ends when the pull request ends, a person ends it, or a newer build checks it. No migration.
+`wait.on` (part 2: `about: 'change'` on an `item`): the build before keeps both. It cannot test a `pr_changed` or an `issue_changed` check: it logs that the check failed at each pass,
+and the wait ends when the pull request or the issue ends, a person ends it, or a newer build checks it. No migration.

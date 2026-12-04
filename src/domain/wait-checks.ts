@@ -10,7 +10,8 @@
 // again (`recheckOutcome`), so its agent can end while it waits. Issue #2338: with no check-in, nothing wakes it but a
 // person (end-wait) or a time it named. Issue #2459: the recheck is at the check-in however long it is, not at 30 minutes.
 // Issue #3175: a wait on a pull request's change (`on: pr <N> change`) is a wake-on-change monitor (`pr_changed`,
-// monitors.ts): each check keeps the fingerprint of what it read (`monitor`), and only a meaningful change wakes the job. Pure.
+// monitors.ts): each check keeps the fingerprint of what it read (`monitor`), and only a meaningful change wakes the job. Part 2:
+// so is a wait on an issue's change (`on: issue <N> change`, `issue_changed`). Pure.
 import type { MonitorMark } from './monitors.ts';
 import type { ChecksState } from './pull-requests.ts';
 import type { Job, JobWait } from './types.ts';
@@ -30,6 +31,8 @@ export type WaitCondition =
   | { kind: 'pr_review_ended'; repo: string; number: number }
   // Issue #3175: a wake-on-change monitor on a pull request; met on a meaningful change of its fingerprint.
   | { kind: 'pr_changed'; repo: string; number: number }
+  // Issue #3175 part 2: a wake-on-change monitor on an issue.
+  | { kind: 'issue_changed'; repo: string; number: number }
   // Issue #2335: an outside event the hopper watches nothing of; at `at`, the job is woken to look again.
   | { kind: 'recheck'; at: string }
   | { kind: 'none' };
@@ -141,6 +144,10 @@ function baseCondition(job: Pick<Job, 'id' | 'status' | 'wait' | 'source'>): Wai
     if (on.about === 'change') return { kind: 'pr_changed', repo, number: on.number };
     return { kind: 'items_ended', refs: [{ kind: 'issue', repo, number: on.number }] };
   }
+  if (on?.kind === 'item' && on.about === 'change') {
+    const repo = on.repo ?? job.source?.repo;
+    return repo ? { kind: 'issue_changed', repo, number: on.number } : { kind: 'none' };
+  }
   const refs = watchedOf(job);
   return refs.length > 0 ? { kind: 'items_ended', refs } : { kind: 'none' };
 }
@@ -153,12 +160,16 @@ export function conditionKey(c: WaitCondition): string {
     case 'question_settled': return `question_settled:${c.questionId}`;
     case 'pr_checks_ended':
     case 'pr_review_ended':
-    case 'pr_changed': return `${c.kind}:${c.repo.toLowerCase()}#${c.number}`;
+    case 'pr_changed':
+    case 'issue_changed': return `${c.kind}:${c.repo.toLowerCase()}#${c.number}`;
     case 'time_passed':
     case 'recheck': return `${c.kind}:${c.at}`;
     default: return c.kind;
   }
 }
+
+/** A wake-on-change monitor's condition (issue #3175): its first check is at once, to take its mark. */
+export const isMonitor = (c: WaitCondition): boolean => c.kind === 'pr_changed' || c.kind === 'issue_changed';
 
 /** An item as a person reads it. */
 export const refLabel = (r: WatchedRef): string => (r.kind === 'issue' ? `${r.repo}#${r.number}` : `${r.repo} run ${r.runId}`);
@@ -178,7 +189,7 @@ export function newCheck(job: Pick<Job, 'id' | 'status' | 'wait' | 'source'>, no
   // Issue #2459: a recheck is at the check-in the job named, however long; its deadline comes after it.
   const due = condition.kind === 'recheck' ? Date.parse(condition.at) : wake;
   // A time the hopper only waits for is checked at that time, not before; a monitor at once, to take its mark (issue #3175).
-  const next = w.stuckAt ? nowMs : condition.kind === 'pr_changed' ? Math.min(nowMs, since) : condition.kind === 'time_passed' ? wake! : condition.kind === 'recheck' ? Date.parse(condition.at) : Math.min(since + everyMs, wake ?? Infinity);
+  const next = w.stuckAt ? nowMs : isMonitor(condition) ? Math.min(nowMs, since) : condition.kind === 'time_passed' ? wake! : condition.kind === 'recheck' ? Date.parse(condition.at) : Math.min(since + everyMs, wake ?? Infinity);
   const deadline = Math.max(since + (condition.kind === 'command_exited' ? COMMAND_DEADLINE_MS : DEADLINE_MS), (due ?? 0) + OVERDUE_EVERY_MS);
   const repeat = condition.kind === 'items_ended' && wokenFor === conditionKey(condition);
   return {
