@@ -27,6 +27,16 @@ describe('the Monitors panel', () => {
       .toBe('Every kind on; checked each kind\'s own interval (at most 30 minutes, 5 for a Signal); deadline 24 hours, then overdue. Wakes on some changes only: issue (comment).');
   });
 
+  it('writes the Signal of a change as signals:on or signals:off, and says so in the summary (part 9)', () => {
+    const s = { all: {}, orgs: { octo: { signals: true } }, repos: { 'octo/tools': { signals: false } }, sources: {} };
+    const text = formatScopes(s);
+    expect(text).toBe('org octo signals:on\nrepo octo/tools signals:off');
+    expect(parseScopes(text)).toEqual({ orgs: s.orgs, repos: s.repos, sources: {} });
+    expect(parseScopes('repo octo/tools signals:maybe')).toMatchObject({ error: expect.stringContaining('signals:<on|off>') });
+    expect(monitorsSummary(effectiveMonitors({ ...NO_MONITOR_SETTINGS, all: { signals: true } }, {})))
+      .toBe('Every kind on; checked each kind\'s own interval (at most 30 minutes, 5 for a Signal); deadline 24 hours, then overdue. Each change that wakes a job is kept as a Signal.');
+  });
+
   it('names the first line it cannot read, and why', () => {
     expect(parseScopes('team octo off:branch')).toEqual({ error: 'Line 1: start with org, repo or source, then its name' });
     expect(parseScopes('org octo\nrepo tools every:5')).toEqual({ error: 'Line 2: a repository is owner/name' });
