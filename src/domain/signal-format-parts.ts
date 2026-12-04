@@ -36,13 +36,21 @@ export function linksOfText(urls: readonly string[]): SignalLink[] {
   return urls.slice(0, 10).flatMap((u) => linksOfUrl(u));
 }
 
-export function delivery(d: { id: string; title: string; lines: (string | undefined)[]; url?: string; links: (SignalLink | undefined)[]; labels: (string | undefined)[] }): FormatRead {
+/** Part 11: the http URLs a plain text holds, in order, each once. */
+export const urlsOf = (text: string): string[] => [...new Set([...text.matchAll(/https?:\/\/[^\s<>"()]+/g)].map((m) => m[0].replace(/[.,;:!?]+$/, '')))];
+
+export function delivery(d: {
+  id: string; title: string; lines: (string | undefined)[]; url?: string; links: (SignalLink | undefined)[]; labels: (string | undefined)[];
+  /** Part 11: as the hopper's own format names them (the meeting notes format). */
+  repo?: string; priority?: number;
+}): FormatRead {
   const seen = new Set<string>();
   const links = d.links.filter((l): l is SignalLink => l !== undefined).map((l) => ({ kind: l.kind, ref: cut(l.ref.toLowerCase(), 300) }))
     .filter((l) => !seen.has(`${l.kind}:${l.ref}`) && seen.add(`${l.kind}:${l.ref}`)).slice(0, 20);
   const parsed = signalDelivery.safeParse({
     id: d.id, title: cut(d.title, 300), body: cut(d.lines.filter((l) => l !== undefined).join('\n'), SIGNAL_TEXT_MAX), ...(d.url ? { url: d.url } : {}),
     links, labels: d.labels.filter((l): l is string => l !== undefined).map((l) => cut(l, 100)),
+    ...(d.repo ? { repo: d.repo } : {}), ...(d.priority !== undefined ? { priority: d.priority } : {}),
   });
   return parsed.success ? { delivery: parsed.data } : { error: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ') };
 }

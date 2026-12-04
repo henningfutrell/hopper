@@ -26,7 +26,7 @@ export const linkParam = (l: SignalLink): string => `${l.kind}:${l.ref}`;
 export interface SignalWebhookView {
   source: string; path: string; header: string;
   /** Part 8: the format of its deliveries, and who makes its secret (absent: the hopper's own). */
-  format?: 'hopper' | 'sentry' | 'pagerduty' | 'cloudwatch' | 'dynatrace' | 'slack' | 'teams'; secretFrom?: 'hopper' | 'provider';
+  format?: 'hopper' | 'sentry' | 'pagerduty' | 'cloudwatch' | 'dynatrace' | 'slack' | 'teams' | 'zoom' | 'transcript'; secretFrom?: 'hopper' | 'provider';
   secret: { set: boolean; setBy?: string; setAt?: string; last4?: string };
 }
 
@@ -39,6 +39,8 @@ export const FORMAT_NAMES: Record<NonNullable<SignalWebhookView['format']>, { na
   dynatrace: { name: 'Dynatrace problems', signature: '<the signing secret, as a custom header>' },
   slack: { name: 'Slack mentions (Events API)', signature: 'v0=<HMAC-SHA256 of v0:timestamp:body>' },
   teams: { name: 'Teams messages (outgoing webhook)', signature: 'HMAC <HMAC-SHA256 of the body, base64>' },
+  zoom: { name: 'Zoom meeting summaries', signature: 'v0=<HMAC-SHA256 of v0:timestamp:body>' },
+  transcript: { name: 'Meeting notes and transcripts', signature: 'sha256=<HMAC-SHA256 of the body>' },
 };
 
 /** One group of related Signals: the shared link, its Signals, its jobs that wait in the room, and the join a person can make. */
