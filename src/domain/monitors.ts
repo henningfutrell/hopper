@@ -6,15 +6,17 @@
 // state never wakes it twice. Part 1: a pull request (`on: pr <N> change`). Part 2: an issue, a ticket (`on: issue <N> change`):
 // its state, labels, assignees, comments and a hash of its title and body, never their text. Part 3: a branch's checks, the checks of
 // a branch's tip (`on: branch <name>`): its tip commit and the state of each check. Part 4: the deployments to an environment
-// (`on: deployment <environment>`, deployment-monitors.ts). Not the herdr turn watcher
+// (`on: deployment <environment>`, deployment-monitors.ts). Part 5: the Signals about one entity link (`on: signal <kind>:<ref>`,
+// signal-monitors.ts), read from the hopper's own database. Not the herdr turn watcher
 // (executors/herdr/monitor.ts) and not the component watchers of issue #1077 (ledger drift). Pure.
 import { createHash } from 'node:crypto';
 import type { ChecksState } from './pull-requests.ts';
 import type { WaitedReview } from './wait-checks.ts';
 import type { DeploymentObserved, MonitoredDeployment } from './deployment-monitors.ts';
+import type { SignalObserved } from './signal-monitors.ts';
 
-/** What a monitor watches. Part 1: a pull request; part 2: an issue; part 3: a branch's checks; part 4: the deployments to an environment. */
-export type MonitorSource = 'pull_request' | 'issue' | 'branch' | 'deployment';
+/** What a monitor watches. Part 1: a pull request; part 2: an issue; part 3: a branch's checks; part 4: the deployments to an environment; part 5: the Signals about one entity link. */
+export type MonitorSource = 'pull_request' | 'issue' | 'branch' | 'deployment' | 'signal';
 
 /** A pull request a monitor reads, as the job's source reads it; `not_found`: the number names none. `checks` absent: it has none. */
 export interface MonitoredPullRequest {
@@ -48,7 +50,7 @@ export interface MonitorMark {
   observedAt: string;
 }
 
-type Observed = PullRequestObserved | IssueObserved | BranchObserved | DeploymentObserved;
+type Observed = PullRequestObserved | IssueObserved | BranchObserved | DeploymentObserved | SignalObserved;
 const isPullRequestObserved = (o: Observed | undefined): o is PullRequestObserved => o !== undefined && 'draft' in o;
 const isIssueObserved = (o: Observed | undefined): o is IssueObserved => o !== undefined && 'text' in o;
 const isBranchObserved = (o: Observed | undefined): o is BranchObserved => o !== undefined && 'failing' in o;

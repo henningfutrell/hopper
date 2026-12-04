@@ -8,6 +8,7 @@
 import type { EventType } from './event-types.ts';
 import { failedChecks, rejectedWords, type InfraPlan, type PlanApproval, type PlanRejection } from './infra-plans.ts';
 import { namesOwnCommand } from './own-command.ts';
+import { parseSignalLink, type SignalLink } from './signals.ts';
 import { nameWithoutEmail } from './users.ts';
 import type { Job } from './types.ts';
 import { endedNote } from './watched-items.ts';
@@ -32,6 +33,8 @@ export type WaitOn =
   | { kind: 'branch'; repo?: string; branch: string }
   // Issue #3175 part 4: the deployments to an environment (GitHub's deployments), by a wake-on-change monitor.
   | { kind: 'deployment'; repo?: string; environment: string }
+  // Issue #3175 part 5: a new Signal (issue #3164) about one entity link, by a wake-on-change monitor.
+  | { kind: 'signal'; link: SignalLink }
   | { kind: 'question'; questionId: string }
   | { kind: 'approval'; of: 'sandbox' | 'template' }
   | { kind: 'grant' }
@@ -112,6 +115,9 @@ const BRANCH_ON = /^branch\s+(?:([\w.-]+\/[\w.-]+)@)?([\w./-]+?)(?:\s+(?:checks|
 /** The deployments to an environment (issue #3175 part 4): `deployment <environment>` or `deployment <owner>/<repo>@<environment>`, `change` after it or not. */
 const DEPLOYMENT_ON = /^deployment\s+(?:([\w.-]+\/[\w.-]+)@)?([\w./-]+?)(?:\s+(?:any\s+)?change)?\s*$/i;
 
+/** A new Signal about one entity link (issue #3175 part 5): `signal <kind>:<ref>`, `change` after it or not. */
+const SIGNAL_ON = /^signal\s+(\S+?)(?:\s+(?:any\s+)?change)?\s*$/i;
+
 /** An `on:` line, as the job rules say to write it; undefined when it reads as none of them. */
 function onLine(on: string): WaitOn | undefined {
   const s = on.trim();
@@ -130,6 +136,9 @@ function onLine(on: string): WaitOn | undefined {
   if (branch) return { kind: 'branch', ...(branch[1] ? { repo: branch[1] } : {}), branch: branch[2]! };
   const deployment = DEPLOYMENT_ON.exec(s);
   if (deployment) return { kind: 'deployment', ...(deployment[1] ? { repo: deployment[1] } : {}), environment: deployment[2]! };
+  const signal = SIGNAL_ON.exec(s);
+  const link = signal ? parseSignalLink(signal[1]!) : undefined;
+  if (link) return { kind: 'signal', link };
   const approval = approvalIn(s);
   if (approval) return approval;
   if (/^(?:issue|item)\b/i.test(s)) {
@@ -159,6 +168,7 @@ export function waitOnLabel(on: WaitOn): string {
     case 'item': return `${on.repo ? `${on.repo}#` : 'issue #'}${on.number}${on.about === 'change' ? ' to change' : ''}`;
     case 'branch': return `the checks of ${on.repo ? `${on.repo}@` : 'branch '}${on.branch} to change`;
     case 'deployment': return `the deployments ${on.repo ? `of ${on.repo} to` : 'to environment'} ${on.environment} to change`;
+    case 'signal': return `a new Signal about ${on.link.kind}:${on.link.ref}`;
     case 'question': return `a person's answer to question ${on.questionId}`;
     case 'approval': return `${on.of} approval`;
     case 'grant': return 'a vault grant';

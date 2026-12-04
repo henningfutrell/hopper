@@ -13,9 +13,11 @@
 // monitors.ts): each check keeps the fingerprint of what it read (`monitor`), and only a meaningful change wakes the job. Part 2:
 // so is a wait on an issue's change (`on: issue <N> change`, `issue_changed`). Part 3: so is a wait on a branch's checks
 // (`on: branch <name>`, `branch_changed`). Part 4: so is a wait on the deployments to an environment (`on: deployment <environment>`,
-// `deployment_changed`). Pure.
+// `deployment_changed`). Part 5: so is a wait on a new Signal about one entity link (`on: signal <kind>:<ref>`, `signal_received`),
+// read from the hopper's own database. Pure.
 import type { MonitorMark } from './monitors.ts';
 import type { ChecksState } from './pull-requests.ts';
+import type { SignalLink } from './signals.ts';
 import type { Job, JobWait } from './types.ts';
 import { waitOnLabel } from './wait-on.ts';
 import { watchedOf, watchKey, type WatchedRef } from './watched-items.ts';
@@ -39,6 +41,8 @@ export type WaitCondition =
   | { kind: 'branch_changed'; repo: string; branch: string }
   // Issue #3175 part 4: a wake-on-change monitor on the deployments to an environment (GitHub's deployments).
   | { kind: 'deployment_changed'; repo: string; environment: string }
+  // Issue #3175 part 5: a wake-on-change monitor on the Signals (issue #3164) that name one entity link.
+  | { kind: 'signal_received'; link: SignalLink }
   // Issue #2335: an outside event the hopper watches nothing of; at `at`, the job is woken to look again.
   | { kind: 'recheck'; at: string }
   | { kind: 'none' };
@@ -84,6 +88,8 @@ export const COMMAND_MAX_EVERY_MS = 5 * 60_000;
 export const DEADLINE_MS = 24 * 3600_000;
 export const COMMAND_DEADLINE_MS = 4 * 3600_000;
 export const OVERDUE_EVERY_MS = 3600_000;
+/** A wait on a Signal (issue #3175 part 5) is checked at least this often: its read is of the hopper's own database, and an alarm is urgent. */
+export const SIGNAL_MAX_EVERY_MS = 5 * 60_000;
 
 /** The latest time a job may name to be woken at, after its wait began. */
 export const MAX_WAKE_MS = 7 * 24 * 3600_000;
@@ -162,6 +168,7 @@ function baseCondition(job: Pick<Job, 'id' | 'status' | 'wait' | 'source'>): Wai
     const repo = on.repo ?? job.source?.repo;
     return repo ? { kind: 'deployment_changed', repo, environment: on.environment } : { kind: 'none' };
   }
+  if (on?.kind === 'signal') return { kind: 'signal_received', link: on.link };
   const refs = watchedOf(job);
   return refs.length > 0 ? { kind: 'items_ended', refs } : { kind: 'none' };
 }
@@ -178,6 +185,7 @@ export function conditionKey(c: WaitCondition): string {
     case 'issue_changed': return `${c.kind}:${c.repo.toLowerCase()}#${c.number}`;
     case 'branch_changed': return `${c.kind}:${c.repo.toLowerCase()}@${c.branch}`;
     case 'deployment_changed': return `${c.kind}:${c.repo.toLowerCase()}@${c.environment}`;
+    case 'signal_received': return `${c.kind}:${c.link.kind}:${c.link.ref}`;
     case 'time_passed':
     case 'recheck': return `${c.kind}:${c.at}`;
     default: return c.kind;
@@ -185,7 +193,7 @@ export function conditionKey(c: WaitCondition): string {
 }
 
 /** A wake-on-change monitor's condition (issue #3175): its first check is at once, to take its mark. */
-export const isMonitor = (c: WaitCondition): boolean => c.kind === 'pr_changed' || c.kind === 'issue_changed' || c.kind === 'branch_changed' || c.kind === 'deployment_changed';
+export const isMonitor = (c: WaitCondition): boolean => c.kind === 'pr_changed' || c.kind === 'issue_changed' || c.kind === 'branch_changed' || c.kind === 'deployment_changed' || c.kind === 'signal_received';
 
 /** An item as a person reads it. */
 export const refLabel = (r: WatchedRef): string => (r.kind === 'issue' ? `${r.repo}#${r.number}` : `${r.repo} run ${r.runId}`);
@@ -221,7 +229,7 @@ export function newCheck(job: Pick<Job, 'id' | 'status' | 'wait' | 'source'>, no
 export function afterCheck(check: WaitCheck, result: string, nowMs: number, overdueNow = false, broken = false): { check: WaitCheck; overdue: boolean } {
   const past = overdueNow || nowMs >= Date.parse(check.deadline);
   const overdue = past && !check.overdueAt;
-  const cap = check.condition.kind === 'command_exited' ? COMMAND_MAX_EVERY_MS : MAX_EVERY_MS;
+  const cap = check.condition.kind === 'command_exited' ? COMMAND_MAX_EVERY_MS : check.condition.kind === 'signal_received' ? SIGNAL_MAX_EVERY_MS : MAX_EVERY_MS;
   const wait = past ? OVERDUE_EVERY_MS : Math.min(check.everyMs, cap);
   const everyMs = past ? OVERDUE_EVERY_MS : Math.min(check.everyMs * 2, cap);
   const c = check.condition;
