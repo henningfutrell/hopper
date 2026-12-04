@@ -11,6 +11,7 @@ import type { BuiltExecutor } from './executor-slot.ts';
 import type { BuiltJobSource } from './source-slots.ts';
 import type { ConfiguredBackend } from '../domain/vault.ts';
 import type { MemoryBackend } from '../domain/repo-memory.ts';
+import type { BrowserDriver } from '../domain/ui-audit-graph.ts'; import type { UiDriverId } from '../domain/ui-audit-settings.ts';
 import type { DetectionKit, ExecutorContext, UsageSourceContext, JobSourceContext, MachineSourceContext, PluginDefinition, PluginLogger, QueueSorter, Router } from './sdk.ts';
 
 export interface PluginHostOptions {
@@ -103,6 +104,12 @@ export interface PluginHost {
   readonly memoryBackend: MemoryBackend;
   /** What monitor plugin `name` reads of `target` now (issue #3231 part 2), unchecked; undefined: none of that name is configured. Throws when it cannot read it. */
   watchMonitor(name: string, target: string): Promise<unknown>;
+  /**
+   * A new session on the browser server at `endpoint` (in a box or on Kubernetes) through the first browser driver of kind
+   * `browser` that runs (issue #3231 part 3), each answer checked and each call timed; undefined: none configured. Throws when
+   * the endpoint is no browser server's address, when the instances that could be it cannot run, or when the connect fails.
+   */
+  browserDriver(browser: UiDriverId, endpoint: string): Promise<BrowserDriver | undefined>;
   /** Start every notifier with the event feed; one whose start throws is dropped with its reason. Once; a notifier built later starts with this feed. */
   startNotifiers(events: NotifierEvents): void;
   /** Stop every started notifier, awaiting in-flight work; none is started after. Once; never throws. */
