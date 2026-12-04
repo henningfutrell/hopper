@@ -1,0 +1,1 @@
+- When pinned tools are on and a job cannot use a tool because it changed, the job's timeline now says which tool it was and gives its new fingerprint, so an admin can pin it again.

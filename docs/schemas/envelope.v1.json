@@ -487,6 +487,7 @@
         "workflow.child_released",
         "job.fenced",
         "source.request_triaged",
+        "job.mcp_tool_refused",
         "push_requirements.evaluated",
         "delivery_settings.changed",
         "push_requirements.defaults_changed",
