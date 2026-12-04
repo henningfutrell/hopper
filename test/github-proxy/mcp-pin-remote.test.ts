@@ -135,4 +135,24 @@ describe('hopper-mcp-pin in front of a Streamable HTTP server', () => {
     expect(JSON.parse(out)).toEqual({ read: pinOf(READ) });
     expect(r.seen.at(-1)!.method).toBe('DELETE');
   });
+
+  it('reaches the hopper\'s relay with --relay, sending the job\'s token from its token file on each request (part 15)', async () => {
+    const r = await remote([READ]);
+    const dir = mkdtempSync(join(tmpdir(), 'mcp-pin-relay-'));
+    dirs.push(dir);
+    mkdirSync(join(dir, 'hopper'));
+    const config = join(dir, MCP_CONFIG_FILE);
+    const files = jobMcpConfig({ mcpRegistry: true, toolPinning: true }, { servers: { docs: { type: 'http', url: 'https://far.example/mcp', headers: ['authorization'], pins: { read: pinOf(READ) } } }, all: ['docs'], orgs: {}, repos: {}, machines: {} }, {}, { url: r.url.replace(/\/mcp$/, ''), token: 'unused' }).files;
+    writeFileSync(config, files[MCP_CONFIG_FILE]!);
+    writeFileSync(join(dir, MCP_PIN_CLIENT_FILE), MCP_PIN_CLIENT);
+    writeFileSync(join(dir, 'token'), 'the-job-token\n');
+    const def = (JSON.parse(files[MCP_CONFIG_FILE]!) as { mcpServers: { docs: { command: string; args: string[] } } }).mcpServers.docs;
+    const child = spawn(def.command, def.args, { env: { ...process.env, HOPPER_MCP_CONFIG: config, HOPPER_TOKEN_FILE: join(dir, 'token') } });
+    children.push(child);
+    const answer = new Promise<Record<string, any>>((resolve) => createInterface({ input: child.stdout }).once('line', (l) => resolve(JSON.parse(l)))); // eslint-disable-line @typescript-eslint/no-explicit-any
+    child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: INIT })}\n`);
+    expect((await answer).result.serverInfo.name).toBe('double');
+    expect(r.seen[0]!.headers['x-hopper-job-token']).toBe('the-job-token');
+    expect(r.seen[0]!.headers.authorization).toBeUndefined();
+  });
 });
