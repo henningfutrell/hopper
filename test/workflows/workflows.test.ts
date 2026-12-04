@@ -7,7 +7,7 @@ import type { InstanceStore } from '../../src/domain/ports.ts';
 import type { StageRun, WorkflowStageRunner } from '../../src/domain/workflows.ts';
 import { createSagaCoordinator, SagaStepWaiting, type SagaCoordinator } from '../../src/sagas/coordinator.ts';
 import { openInstanceStore } from '../../src/store/index.ts';
-import { beginWorkflow, workflowInstance, workflowSaga } from '../../src/workflows/index.ts';
+import { beginWorkflow, createWorkflows, workflowInstance, workflowSaga } from '../../src/workflows/index.ts';
 import { endLeases } from '../crash/harness.ts';
 import { fixedClock, useTempStore } from '../store/helpers.ts';
 
@@ -202,5 +202,35 @@ describe('workflows', () => {
     for (let i = 0; i < 3; i++) { later(clock, 5_000); await c.drive(s.id); }
     expect(store.sagas.get(s.id)?.state).toBe('done');
     expect(looks).toBe(4);
+  });
+
+  it('the end of a stage wakes its instance at once; an ended instance is listed apart (part 5)', async () => {
+    const url = temp.url(), f = fakeRunner(), clock = fixedClock();
+    const { c, store } = hopper(url, 'host-a', f, clock);
+    const workflows = createWorkflows({ sagas: c, repo: store.sagas });
+    const two = { ...pipeline, stages: pipeline.stages.slice(0, 2) };
+    const s = beginWorkflow(c, { definition: two, key: 'admin/ship-5', userId: 'admin' });
+    await c.drive(s.id);
+    expect(f.order).toEqual(['build']);
+    f.end('build');
+    // Not due yet: the stage is looked at again only after a second on this clock.
+    await c.drive(s.id);
+    expect(f.order).toEqual(['build']);
+
+    const key = [...f.keys.get('build')!][0]!;
+    expect(workflows.stageEnded('someone-else', key)).toEqual([]);
+    expect(workflows.stageEnded('admin', 'wf-00000000000000000000000000000000')).toEqual([]);
+    expect(workflows.stageEnded('admin', key)).toEqual([s.id]);
+    await c.drive(s.id);
+    expect(f.order).toEqual(['build', 'test']);
+
+    f.end('test');
+    expect(workflows.stageEnded('admin', [...f.keys.get('test')!][0]!)).toEqual([s.id]);
+    expect((await c.drive(s.id))?.state).toBe('done');
+    // Woken again after it ended: nothing.
+    expect(workflows.stageEnded('admin', key)).toEqual([]);
+    expect(workflows.open('admin')).toEqual([]);
+    expect(workflows.ended('admin').map((v) => v.id)).toEqual([s.id]);
+    expect(workflows.ended('someone-else')).toEqual([]);
   });
 });

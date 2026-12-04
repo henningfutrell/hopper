@@ -3,7 +3,7 @@
 // tries and its compensation are the saga coordinator's (src/sagas/); the stages are the stage runners'.
 import type { ActingPerson } from '../domain/failures.ts';
 import type { Saga, SagaRepository } from '../domain/sagas.ts';
-import { checkWorkflowDefinition, pinOf, workflowView, WORKFLOW_SAGA, type WorkflowData, type WorkflowInstanceView } from '../domain/workflows.ts';
+import { checkWorkflowDefinition, pinOf, waitingStageKeys, workflowView, WORKFLOW_SAGA, type WorkflowData, type WorkflowInstanceView } from '../domain/workflows.ts';
 import type { SagaCoordinator } from '../sagas/coordinator.ts';
 
 export { jobStageRunner, JOB_STAGE_RUNNER, VERDICT_LINE, type JobStageRunnerOptions } from './job-runner.ts';
@@ -25,6 +25,9 @@ export function workflowInstance(repo: Pick<SagaRepository, 'get'>, id: string):
   return s?.kind === WORKFLOW_SAGA ? workflowView(s) : undefined;
 }
 
+/** The most ended instances a list answers (part 5). */
+export const ENDED_MOST = 50;
+
 /** The workflow instances (part 3): begin one, read one, list a user's that have not ended, abort one. */
 export interface Workflows {
   begin(o: Parameters<typeof beginWorkflow>[1]): Saga;
@@ -33,13 +36,24 @@ export interface Workflows {
   open(userId: string): WorkflowInstanceView[];
   /** Asks the saga coordinator to abort the instance: each stage that started is cancelled. Whether it was asked. */
   abort(id: string, reason: string): boolean;
+  /** The user's ended instances, newest first, at most ENDED_MOST (part 5). */
+  ended(userId: string): WorkflowInstanceView[];
+  /**
+   * The work under stage key `key` of the user's ended (part 5): each instance of theirs that waits on that stage is
+   * driven at once, not at the stage's next look. The ids of the instances woken.
+   */
+  stageEnded(userId: string, key: string): string[];
 }
 
-export function createWorkflows(o: { sagas: Pick<SagaCoordinator, 'begin' | 'abort'>; repo: Pick<SagaRepository, 'get' | 'open'> }): Workflows {
+export function createWorkflows(o: { sagas: Pick<SagaCoordinator, 'begin' | 'abort' | 'wake'>; repo: Pick<SagaRepository, 'get' | 'open' | 'ended'> }): Workflows {
+  const openOf = (userId: string): Saga[] => o.repo.open().filter((s) => s.kind === WORKFLOW_SAGA && s.userId === userId);
   return {
     begin: (b) => beginWorkflow(o.sagas, b),
     instance: (id) => workflowInstance(o.repo, id),
-    open: (userId) => o.repo.open().filter((s) => s.kind === WORKFLOW_SAGA && s.userId === userId).map(workflowView),
+    open: (userId) => openOf(userId).map(workflowView),
     abort: (id, reason) => o.repo.get(id)?.kind === WORKFLOW_SAGA && o.sagas.abort(id, reason),
+    ended: (userId) => o.repo.ended(WORKFLOW_SAGA, userId, ENDED_MOST).map(workflowView),
+    // Only a stage key (`wf-`) can name a stage: any other direct job's end reads no saga.
+    stageEnded: (userId, key) => (!key.startsWith('wf-') ? [] : openOf(userId)).filter((s) => waitingStageKeys(s).includes(key) && o.sagas.wake(s.id)).map((s) => s.id),
   };
 }

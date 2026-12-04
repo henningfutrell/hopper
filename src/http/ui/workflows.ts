@@ -7,7 +7,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { checkWorkflowDefinition, type WorkflowInstanceView } from '../../domain/workflows.ts';
 import { MAX_NOTE_CHARS, SESSION_KEY_RULE, sessionKeyOk } from '../../domain/types.ts';
-import type { Workflows } from '../../workflows/index.ts';
+import { ENDED_MOST, type Workflows } from '../../workflows/index.ts';
 import type { Operation } from '../openapi-operation.ts';
 import { HttpError, parseWith } from '../errors.ts';
 import { signedInOf, userIdOf, type TenantParts } from '../tenants.ts';
@@ -39,7 +39,7 @@ const VIEW = '`WorkflowInstance`: `id` (the saga\'s), `key` (the user\'s id, `/`
 const DEFINITION = 'A `definition` is `{ kind: "pipeline", name, stages }` (1 to 20 stages, in order) or `{ kind: "judge-verify", name, workers, judge, maxRounds }` (1 to 10 workers, `maxRounds` 1 to 5, default 3); each stage `{ name, runner, input }`, names lower-case letters, digits and `-`. The runner `job` does a stage as a direct job of the person who began the instance: its `input` gives `brief` (needed), `title`, `labels`, `repo`, `executor`, `priority`.';
 
 export const WORKFLOW_OPERATIONS: Operation[] = [
-  { method: 'get', path: '/api/workflows', tag: 'Jobs', summary: 'Workflows', description: `Issue #3178: the workflow setting and the user's workflow instances that have not ended, oldest first. Not cached. \`settings\`: \`enabled\`, whether a person may begin an instance (off when never set).`, returns: `\`{ settings, instances: WorkflowInstance[] }\`; ${VIEW}` },
+  { method: 'get', path: '/api/workflows', tag: 'Jobs', summary: 'Workflows', description: `Issue #3178: the workflow setting, the user's workflow instances that have not ended, oldest first, and (part 5) the ones that ended, newest first, at most ${ENDED_MOST}. Not cached. \`settings\`: \`enabled\`, whether a person may begin an instance (off when never set).`, returns: `\`{ settings, instances: WorkflowInstance[], ended: WorkflowInstance[] }\`; ${VIEW}` },
   { method: 'get', path: '/api/workflows/:id', tag: 'Jobs', summary: 'One workflow instance', description: 'Issue #3178: the instance, ended or not, with the version it pinned, its steps, its verdicts and its outcome. 404 for an instance of another user.', returns: VIEW, errors: [404] },
   { method: 'post', path: '/ui/api/workflows', tag: 'Jobs', summary: 'Begin a workflow instance', description: `Issue #3178: begins an instance of \`definition\` under \`key\`, with \`input\` (what its first stage gets, at most ${INPUT_MOST} characters as JSON). ${DEFINITION} The instance pins the definition and its version: a later change never moves it. One instance per key: a second begin with the same key answers the first, with the version it pinned then. 409 while the workflow setting is off. 400 for a definition that is not one. Recorded as \`workflow.begun\`. A box action: an API token needs to be a box token.`, role: 'operator', body: workflowBeginBody, returns: VIEW, errors: [400, 409, 503] },
   { method: 'post', path: '/ui/api/workflows/:id/abort', tag: 'Jobs', summary: 'Abort a workflow instance', description: 'Issue #3178: the saga compensates the instance: each stage that started is cancelled, newest first (the job of a stage that has not ended is cancelled). `reason` is optional. 404 for an instance of another user; 409 for one that ended. Recorded as `workflow.aborted`.', role: 'operator', body: abortBody, returns: VIEW, errors: [404, 409, 503] },
@@ -64,7 +64,8 @@ export function registerWorkflowRoutes(app: FastifyInstance, o: { operator: Guar
   app.get('/api/workflows', async (req, reply) => {
     reply.header('cache-control', 'no-store');
     const userId = userIdOf(req);
-    return { settings: o.tenant(req).store.settings.getWorkflows(), instances: o.workflows && userId !== undefined ? o.workflows.open(userId) : [] };
+    const lists = o.workflows && userId !== undefined ? { instances: o.workflows.open(userId), ended: o.workflows.ended(userId) } : { instances: [], ended: [] };
+    return { settings: o.tenant(req).store.settings.getWorkflows(), ...lists };
   });
   app.get('/api/workflows/:id', async (req, reply) => {
     reply.header('cache-control', 'no-store');
