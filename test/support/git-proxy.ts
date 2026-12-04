@@ -47,7 +47,7 @@ export async function bareRepo(root: string, repo: string): Promise<void> {
 
 /** `localResources`: this machine's memory reading, for the heavy-step gate's tests (issue #2622 part 3). */
 /** `executor`: the holder's name, default `holder` (an `opencode` holder for the model proxy, issue #3108); `modelUpstream`: the model proxy's fake providers. */
-export async function start(o: { localResources?: () => ResourceReading; executor?: string; modelUpstream?: ModelUpstream } = {}) {
+export async function start(o: { localResources?: () => ResourceReading; executor?: string; modelUpstream?: ModelUpstream; plugins?: Record<string, unknown>; pluginFiles?: Record<string, string> } = {}) {
   const gitRoot = mkdtempSync(join(tmpdir(), 'hopper-git-forge-'));
   cleanups.push(() => rmSync(gitRoot, { recursive: true, force: true }));
   for (const repo of ['octo/tools', 'octo/site', 'elsewhere/lib']) await bareRepo(gitRoot, repo);
@@ -57,6 +57,11 @@ export async function start(o: { localResources?: () => ResourceReading; executo
   github.tokens.set('test-account-token', 'owner');
   const db = tempDbPath();
   cleanups.push(db.cleanup);
+  // A plugin of the test's own, by id, in the daemon's plugin dir.
+  for (const [id, source] of Object.entries(o.pluginFiles ?? {})) {
+    mkdirSync(join(dirname(db.dbPath), 'plugins', id), { recursive: true, mode: 0o700 });
+    writeFileSync(join(dirname(db.dbPath), 'plugins', id, 'index.ts'), source, { mode: 0o600 });
+  }
   const root = mkdtempSync(join(tmpdir(), 'hopper-git-machine-'));
   cleanups.push(() => rmSync(root, { recursive: true, force: true }));
   const held = new Map<string, { env: Record<string, string>; end(): void }>();
@@ -88,7 +93,7 @@ export async function start(o: { localResources?: () => ResourceReading; executo
   const app = await startTestApp({
     dbPath: db.dbPath,
     seams: { executors: [executor], ...(o.localResources ? { localResources: o.localResources } : {}), ...(o.modelUpstream ? { modelUpstream: o.modelUpstream } : {}) },
-    plugins: { executors: [{ name: 'test', plugin: 'test' }] },
+    plugins: { executors: [{ name: 'test', plugin: 'test' }], ...o.plugins },
     env: { HOPPER_GITHUB_URL: github.url, HOPPER_GITHUB_CLIENT_ID: 'gh-client-id', HOPPER_GITHUB_APP_SLUG: 'hopper-test' },
   });
   apps.push(app);
