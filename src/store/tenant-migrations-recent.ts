@@ -48,7 +48,7 @@ import { WATCHER_ACT_TABLE } from './watcher-acts.ts';
 import { TOKEN_LEDGER_PRICED_PARTS_COLUMN } from './token-ledger.ts';
 import { SIGNAL_TABLE } from './signals.ts';
 import { CONDUCTOR_TABLE } from './conductors.ts';
-import { WORKFLOW_DEFINITION_TABLE } from './workflow-definitions.ts'; import { UI_GRAPH_TABLES } from './ui-graph.ts';
+import { WORKFLOW_DEFINITION_TABLE } from './workflow-definitions.ts'; import { UI_GRAPH_DEPLOYS_TABLE, UI_GRAPH_RUNS_TABLE, UI_GRAPH_TABLES } from './ui-graph.ts';
 
 export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 48: Job checkpoints (issue #921): each job's latest patch and agent session. A table only: the build before runs on it.
@@ -294,4 +294,10 @@ export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 124: The UI graph (issue #3232): the UI audit loop's states and transitions of each target. Tables only: the build before
   // runs on them, and never reads them.
   UI_GRAPH_TABLES,
+  // 125: Each UI audit target's deploy mark (issue #3232 part 5): the fingerprint of its last deploy. A table only: the build
+  // before runs on it, and never reads it.
+  UI_GRAPH_DEPLOYS_TABLE,
+  // 126: Each UI audit target's newest audit slice run (issue #3232 part 6), claimed by one hopper. A table only: the build
+  // before runs on it, and never reads it.
+  UI_GRAPH_RUNS_TABLE,
 ];

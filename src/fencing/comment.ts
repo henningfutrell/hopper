@@ -5,9 +5,12 @@
 // commenter's trust level (`owner` for the user's own account, else `trusted`) and the comment's link —; the raw comment
 // follows only with `fencingRaw`. A step that fails withholds the text: the job is told only that a trusted account
 // commented, and where. Each step is recorded as `job.fenced` with the comment's link. Off, the job is told the comment as
-// before and no step runs. The setting is read at each wake, so a change applies with no restart.
+// before and no step runs. The setting is read at each wake, so a change applies with no restart. With the prompt filters
+// on (part 12, src/domain/prompt-filters.ts), the comment is filtered first: the step reads the filtered text, or, with
+// fencing off, the job is told the filtered comment, after a line that says what the filters took out.
 import { commentBlock, commentWakeHead, commentWakeNote, COMMENT_WAKE_TAIL } from '../domain/comment-wake.ts';
 import { fencingOn, fencingRawOn, type FenceAnswer, type FenceProvenance, type FenceWriter } from '../domain/fencing.ts';
+import { filterText, promptFilterLine, promptFiltersOn } from '../domain/prompt-filters.ts';
 import type { UserStore } from '../domain/store.ts';
 import type { ThreadComment } from '../domain/thread-ask.ts';
 import type { Job, JobWait } from '../domain/types.ts';
@@ -36,9 +39,18 @@ export function createCommentNotes(o: CommentNotesOptions): CommentNote {
   return async (job, wait, comment) => {
     const controls = o.store.settings.getSecurityControls();
     const repo = job.source?.repo;
-    if (!fencingOn(controls, repo)) return commentWakeNote(wait, comment);
+    // The prompt filters (part 12) run first; with fencing off, the filtered comment is what the job is told.
+    const filtered = promptFiltersOn(controls, repo) ? filterText(comment.body) : undefined;
+    const hits = filtered?.hits ?? [];
+    const read: ThreadComment = filtered ? { ...comment, body: filtered.text } : comment;
+    const filterLine = hits.length ? [promptFilterLine(hits)] : [];
+    if (!fencingOn(controls, repo)) {
+      if (!filtered) return commentWakeNote(wait, comment);
+      if (hits.length) record(job.id, { comment: comment.url, filtered: hits });
+      return [commentWakeHead(wait, comment), ...filterLine, commentBlock(read), COMMENT_WAKE_TAIL].join('\n');
+    }
     const signal = AbortSignal.any([...(o.signal ? [o.signal] : []), AbortSignal.timeout(FENCE_TIMEOUT_MS)]);
-    const answer: FenceAnswer = await o.writer(fencingPrompt(comment.body.trim()), signal).catch((e: unknown) => ({ error: (e as Error).message }));
+    const answer: FenceAnswer = await o.writer(fencingPrompt(read.body.trim()), signal).catch((e: unknown) => ({ error: (e as Error).message }));
     if ('error' in answer) {
       const error = answer.error.slice(0, 300);
       record(job.id, { comment: comment.url, error });
@@ -47,8 +59,8 @@ export function createCommentNotes(o: CommentNotesOptions): CommentNote {
     }
     const raw = fencingRawOn(controls, repo);
     const provenance: FenceProvenance = { source: job.source?.kind ?? 'unknown', trust: same(comment.author, job.source?.assignee) ? 'owner' : 'trusted', id: comment.url };
-    record(job.id, { comment: comment.url, source: provenance.source, trust: provenance.trust, raw, flags: answer.flags.length, ...(answer.model ? { model: answer.model } : {}) });
-    const fenced = fencedPrompt({ summary: answer.summary, flags: answer.flags, provenance, part: { untrusted: commentBlock(comment), rest: COMMENT_WAKE_TAIL }, raw });
-    return `${commentWakeHead(wait, comment)}\n${fenced}`;
+    record(job.id, { comment: comment.url, source: provenance.source, trust: provenance.trust, raw, flags: answer.flags.length, ...(answer.model ? { model: answer.model } : {}), ...(hits.length ? { filtered: hits } : {}) });
+    const fenced = fencedPrompt({ summary: answer.summary, flags: answer.flags, provenance, part: { untrusted: commentBlock(read), rest: COMMENT_WAKE_TAIL }, raw });
+    return [commentWakeHead(wait, comment), ...filterLine, fenced].join('\n');
   };
 }

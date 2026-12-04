@@ -766,7 +766,7 @@ Version 1 (`docs/schemas/plugin.installed.v1.json`). A plugin was installed from
 | field | type | required |
 |---|---|---|
 | `id` | string | yes |
-| `role` | `router` \| `queue-sorter` \| `escalation-level` \| `executor` \| `job-source` \| `machine-source` \| `usage-source` \| `notifier` \| `vault-backend` \| `memory-backend` \| `monitor` | yes |
+| `role` | `router` \| `queue-sorter` \| `escalation-level` \| `executor` \| `job-source` \| `machine-source` \| `usage-source` \| `notifier` \| `vault-backend` \| `memory-backend` \| `monitor` \| `browser-driver` \| `gateway` | yes |
 | `commit` | string | yes |
 
 ```json
@@ -9864,6 +9864,28 @@ Version 1 (`docs/schemas/repo_memory.flagged.v1.json`). A finished job wrote `HO
 }
 ```
 
+## `repo_memory.filtered`
+
+Version 1 (`docs/schemas/repo_memory.filtered.v1.json`). A finished job wrote a memory line that the prompt filters hit (issue #3176 part 11, the `promptFilters` security control on for its repository, its org, all the user's work or any machine): the line is not kept, and no entry is added or learned again. `filters`: the filters that hit it — `hidden-characters`, `hidden-comment`, `instruction-override`, `role-marker`, `secret-request`, `encoded-payload`; `kind` and `area` are the line's. Never the text.
+
+| field | type | required |
+|---|---|---|
+| `repo` | string | no |
+| `store` | string | no |
+| `kind` | `convention` \| `fix` \| `preference` \| `daily` \| `fact` \| `episode` | yes |
+| `area` | string | no |
+| `filters` | `hidden-characters` \| `hidden-comment` \| `instruction-override` \| `role-marker` \| `secret-request` \| `encoded-payload`[] | yes |
+
+```json
+{
+  "repo": "acme/app",
+  "kind": "convention",
+  "filters": [
+    "instruction-override"
+  ]
+}
+```
+
 ## `repo_memory.changed`
 
 Version 1 (`docs/schemas/repo_memory.changed.v1.json`). A person added, edited, approved, disabled, enabled or removed a memory entry (issue #2847), from the UI, the API or `hopper memory`. The next job of the repository gets the change.
@@ -10907,7 +10929,7 @@ Version 1 (`docs/schemas/ui_audit.changed.v1.json`). An admin set the UI audit l
 
 ## `ui_audit.slice_recorded`
 
-Version 1 (`docs/schemas/ui_audit.slice_recorded.v1.json`). An audit slice's report was kept (issue #3232 part 3, `POST /ui/api/ui-audit/slices`): the UI graph of `target` now holds its visits. `visited`, the visits kept; `discovered`, the new UI states its links named; `changed`, the states whose controls changed; `skipped`, the visits off the target's origin, not kept; `findings`, the UI findings it found; `newFindings`, those kept as a new Signal (the rest were kept before). `by` is who sent it. Never a URL, a page or a finding's text: the Signals hold them.
+Version 1 (`docs/schemas/ui_audit.slice_recorded.v1.json`). An audit slice's report was kept (issue #3232 part 3, `POST /ui/api/ui-audit/slices`): the UI graph of `target` now holds its visits. `visited`, the visits kept; `discovered`, the new UI states its links named; `changed`, the states whose controls changed; `skipped`, the visits off the target's origin, not kept; `findings`, the UI findings it found; `newFindings`, those kept as a new Signal (the rest were kept before). `deploy` (part 5), only for a target that names a deploy monitor: `first`, its first deploy mark was taken; `same`, no deploy; `changed`, a new deploy, which marked every UI state changed before the visits; `unread`, the monitor could not read it, and nothing changed. `by` is who sent it. Never a URL, a page or a finding's text: the Signals hold them.
 
 | field | type | required |
 |---|---|---|
@@ -10919,6 +10941,7 @@ Version 1 (`docs/schemas/ui_audit.slice_recorded.v1.json`). An audit slice's rep
 | `skipped` | integer | yes |
 | `findings` | integer | yes |
 | `newFindings` | integer | yes |
+| `deploy` | `first` \| `same` \| `changed` \| `unread` | no |
 
 ```json
 {
@@ -10929,7 +10952,32 @@ Version 1 (`docs/schemas/ui_audit.slice_recorded.v1.json`). An audit slice's rep
   "changed": 1,
   "skipped": 0,
   "findings": 2,
-  "newFindings": 1
+  "newFindings": 1,
+  "deploy": "same"
+}
+```
+
+## `ui_audit.finding_written`
+
+Version 1 (`docs/schemas/ui_audit.finding_written.v1.json`). A person approved a UI finding's request card, and the `ui-audit` job source `source` wrote it as an issue (issue #3232 part 4): `key`, the finding key; `repo`, the repository; `number` and `url`, the issue. `existing`: an issue, open or closed, already held the finding's marker, and none was filed. A filed issue has the source's label and is assigned to the connected account, so the account's job source takes it.
+
+| field | type | required |
+|---|---|---|
+| `source` | string | yes |
+| `key` | string | yes |
+| `repo` | string | yes |
+| `number` | integer | yes |
+| `url` | string | yes |
+| `existing` | boolean | yes |
+
+```json
+{
+  "source": "ui-findings",
+  "key": "ui-audit:shop:console-error:/cart:0123456789abcdef",
+  "repo": "octo/shop",
+  "number": 42,
+  "url": "https://github.com/octo/shop/issues/42",
+  "existing": false
 }
 ```
 
@@ -11107,7 +11155,7 @@ Version 1 (`docs/schemas/workflow.child_released.v1.json`). A workflow instance 
 
 ## `job.fenced`
 
-Version 1 (`docs/schemas/job.fenced.v1.json`). Tool-less fencing (issue #3176 part 2, the `fencing` security control on) read the job's untrusted text — its issue's title, body and comments, or its Signal's text — in a step with no tools, no MCP, no shell and no memory write, before the job started. Its summary, with its provenance, is the job's prompt in place of the raw text: `source`, the job source kind; `trust`, the job's trust level (`none` when its stamp did not verify); `raw`, the raw text is offered beside the summary (`fencingRaw`); `flags`, how many things the step left out and named; `model`, when the CLI said it. Or the step failed: `error`, why, and `tries`, how many times for this text; the job stays held, and the step is tried again after 10 minutes, 3 times at most. With `comment` (part 4), the step read the comment at that link, which ended the job's own wait (issue #2159), not the job's prompt: `trust` is the commenter's (`owner` for the user's own account, else `trusted`), and the job is told the summary; a step that failed (`error`) is not tried again, and the job is told only that a trusted account commented, and where. With `op` `issue.comments` too (part 5), the step read a comment the job read through the GitHub proxy (`hopper-gh issue comments`), written by an account other than the one that acts for the job: `trust` is `none`, the job got the summary in place of the comment's body, and a step that failed withheld the body; a comment read again with the same body takes no new step. With `op` `issue.view`, `pr.view` or `pr.reviews` and `link` (part 6), the step read an issue's or a pull request's body, or a review, at that link, which the job read through the GitHub proxy (`hopper-gh issue view`, `pr view`, `pr reviews`), written by an account other than the one that acts for the job, or with no author: the same as for a comment. With `filtered` (part 9, the `promptFilters` security control on), the prompt filters took something out of the job's untrusted text before the job started — the filters that did: `hidden-characters`, `hidden-comment`, `instruction-override`, `role-marker`, `secret-request`, `encoded-payload`; with no `flags`, fencing was off and the filtered text is the job's prompt, with no summary. Never the text or the summary.
+Version 1 (`docs/schemas/job.fenced.v1.json`). Tool-less fencing (issue #3176 part 2, the `fencing` security control on) read the job's untrusted text — its issue's title, body and comments, or its Signal's text — in a step with no tools, no MCP, no shell and no memory write, before the job started. Its summary, with its provenance, is the job's prompt in place of the raw text: `source`, the job source kind; `trust`, the job's trust level (`none` when its stamp did not verify); `raw`, the raw text is offered beside the summary (`fencingRaw`); `flags`, how many things the step left out and named; `model`, when the CLI said it. Or the step failed: `error`, why, and `tries`, how many times for this text; the job stays held, and the step is tried again after 10 minutes, 3 times at most. With `comment` (part 4), the step read the comment at that link, which ended the job's own wait (issue #2159), not the job's prompt: `trust` is the commenter's (`owner` for the user's own account, else `trusted`), and the job is told the summary; a step that failed (`error`) is not tried again, and the job is told only that a trusted account commented, and where. With `op` `issue.comments` too (part 5), the step read a comment the job read through the GitHub proxy (`hopper-gh issue comments`), written by an account other than the one that acts for the job: `trust` is `none`, the job got the summary in place of the comment's body, and a step that failed withheld the body; a comment read again with the same body takes no new step. With `op` `issue.view`, `pr.view` or `pr.reviews` and `link` (part 6), the step read an issue's or a pull request's body, or a review, at that link, which the job read through the GitHub proxy (`hopper-gh issue view`, `pr view`, `pr reviews`), written by an account other than the one that acts for the job, or with no author: the same as for a comment. With `filtered` (part 9, the `promptFilters` security control on), the prompt filters took something out of the job's untrusted text before the job started — the filters that did: `hidden-characters`, `hidden-comment`, `instruction-override`, `role-marker`, `secret-request`, `encoded-payload`; with no `flags`, fencing was off and the filtered text is the job's prompt, with no summary. With `filtered` and `comment` or `op` (part 12), the filters took something out of that comment or that text: with no `flags`, fencing was off and the job got the filtered text, recorded once for each text. With `gateways` (issue #3231 part 4), the gateway plugins, by instance name, that took a line out of that text after the filters. Never the text or the summary.
 
 | field | type | required |
 |---|---|---|
@@ -11122,6 +11170,7 @@ Version 1 (`docs/schemas/job.fenced.v1.json`). Tool-less fencing (issue #3176 pa
 | `op` | `issue.comments` \| `pr.reviews` \| `issue.view` \| `pr.view` | no |
 | `link` | string | no |
 | `filtered` | `hidden-characters` \| `hidden-comment` \| `instruction-override` \| `role-marker` \| `secret-request` \| `encoded-payload`[] | no |
+| `gateways` | string[] | no |
 
 ```json
 {

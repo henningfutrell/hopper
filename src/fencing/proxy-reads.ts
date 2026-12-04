@@ -8,9 +8,13 @@
 // given as it is; a text with no author is fenced. A summary is kept in memory for the text's link and its hash, so the
 // same text read again costs no step; an edited text is read again. Each step is recorded as `job.fenced` with the link
 // and `op`. Off, the answer is GitHub's as before and no step runs. The setting is read at each read, so a change applies
-// with no restart. A title stays as it is.
+// with no restart. A title stays as it is. With the prompt filters on for the job's repository or the repository read
+// (part 12, src/domain/prompt-filters.ts), each such text is filtered first: the step reads the filtered text, or, with
+// fencing off, the job is given the filtered text, after a line that says what the filters took out (`filtered`, the
+// filters that took out something). A text the filters alone took something out of is recorded once as `job.fenced`.
 import { createHash } from 'node:crypto';
 import { FENCED_READS, fencingOn, fencingRawOn, type FencedRead, type FenceProvenance, type FenceWriter } from '../domain/fencing.ts';
+import { filterText, promptFilterLine, promptFiltersOn, type PromptFilter } from '../domain/prompt-filters.ts';
 import type { UserStore } from '../domain/store.ts';
 import type { Job } from '../domain/types.ts';
 import { FENCE_TIMEOUT_MS } from './service.ts';
@@ -57,19 +61,40 @@ export function createProxyReadFence(o: ProxyReadFenceOptions): ProxyReadFence {
     kept.set(key, k);
     if (kept.size > KEPT_MAX) kept.delete(kept.keys().next().value!);
   };
+  // The texts the filters alone took something out of, recorded once each (part 12).
+  const noted = new Set<string>();
+  const note = (key: string): boolean => {
+    if (noted.has(key)) return false;
+    noted.add(key);
+    if (noted.size > KEPT_MAX) noted.delete(noted.values().next().value!);
+    return true;
+  };
 
   return async (job, op, repo, result, login) => {
     const controls = o.store.settings.getSecurityControls();
     const jobRepo = job.source?.repo;
-    if (!(fencingOn(controls, jobRepo) || fencingOn(controls, repo))) return result;
+    const fencing = fencingOn(controls, jobRepo) || fencingOn(controls, repo);
+    const filters = promptFiltersOn(controls, jobRepo) || promptFiltersOn(controls, repo);
+    if (!fencing && !filters) return result;
     const raw = fencingRawOn(controls, jobRepo) || fencingRawOn(controls, repo);
     const source = FENCED_READS[op];
     // A comment's link is kept as `comment` (part 5); a body's or a review's as `link`.
     const record = (link: string, data: Record<string, unknown>) => o.store.tx(() => o.store.events.append({ type: 'job.fenced', jobId: job.id, data: { op, ...(op === 'issue.comments' ? { comment: link } : { link }), ...data } }));
-    const fenceOne = async <T extends Text>(t: T): Promise<T | (T & { body: string; fenced: true | 'withheld' })> => {
-      const body = typeof t.body === 'string' ? t.body : '';
-      if (same(t.author, login) || body.trim() === '') return t;
+    const fenceOne = async <T extends Text>(t: T): Promise<T | (T & { body: string; fenced?: true | 'withheld'; filtered?: PromptFilter[] })> => {
+      const read = typeof t.body === 'string' ? t.body : '';
+      if (same(t.author, login) || read.trim() === '') return t;
       const url = typeof t.url === 'string' ? t.url : `${repo} ${source} ${String(t.id)}`;
+      // The prompt filters (part 12) run first; with fencing off, the filtered text is what the job is given.
+      const f = filters ? filterText(read) : undefined;
+      const hits = f?.hits ?? [];
+      const body = f?.text ?? read;
+      const line = hits.length ? `${promptFilterLine(hits)}\n` : '';
+      const marks = hits.length ? { filtered: hits } : {};
+      if (!fencing) {
+        if (!hits.length) return t;
+        if (note(`${url}\0${hashOf(read)}`)) record(url, { filtered: hits });
+        return { ...t, body: `${line}${body}`, ...marks };
+      }
       const key = `${url}\0${hashOf(body)}`;
       let k = kept.get(key);
       if (!k) {
@@ -83,10 +108,10 @@ export function createProxyReadFence(o: ProxyReadFenceOptions): ProxyReadFence {
         }
         k = { summary: answer.summary, flags: answer.flags };
         keep(key, k);
-        record(url, { source, trust: 'none', raw, flags: answer.flags.length, ...(answer.model ? { model: answer.model } : {}) });
+        record(url, { source, trust: 'none', raw, flags: answer.flags.length, ...(answer.model ? { model: answer.model } : {}), ...marks });
       }
       const provenance: FenceProvenance = { source, trust: 'none', id: url };
-      return { ...t, body: fencedPrompt({ summary: k.summary, flags: k.flags, provenance, part: { untrusted: body, rest: '' }, raw }).trimEnd(), fenced: true };
+      return { ...t, body: `${line}${fencedPrompt({ summary: k.summary, flags: k.flags, provenance, part: { untrusted: body, rest: '' }, raw }).trimEnd()}`, fenced: true, ...marks };
     };
     if (op === 'issue.view' || op === 'pr.view') return fenceOne(result);
     const list = op === 'issue.comments' ? 'comments' : 'reviews';

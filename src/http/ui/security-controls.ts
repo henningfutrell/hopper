@@ -31,13 +31,15 @@ const VIEW = '`controls`: the setting — `all` (all the user\'s work), `orgs` (
 // The MCP registry (part 7, design.md "MCP registry verification"): the servers, defined by the hopper, and the names each scope allows.
 const serverName = z.string().regex(MCP_SERVER_NAME, 'a server name is 1 to 64 letters, digits, _ or -');
 const serverList = z.array(serverName).max(100);
+const toolPins = z.record(z.string().min(1).max(128), z.string().regex(MCP_TOOL_PIN, 'a pin is a SHA-256, 64 lowercase hex digits')).refine((r) => Object.keys(r).length <= 500, 'at most 500 pins').optional();
 const mcpServer = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('stdio'), command: z.string().min(1).max(500), args: z.array(z.string().max(2000)).max(50).default([]),
     // Part 8, "MCP tool pinning": a tool's name → the SHA-256 of its definition, read while `toolPinning` is on.
-    pins: z.record(z.string().min(1).max(128), z.string().regex(MCP_TOOL_PIN, 'a pin is a SHA-256, 64 lowercase hex digits')).refine((r) => Object.keys(r).length <= 500, 'at most 500 pins').optional(),
+    pins: toolPins,
   }),
-  z.strictObject({ type: z.enum(['http', 'sse']), url: z.url({ protocol: /^https?$/ }).max(2000) }),
+  z.strictObject({ type: z.literal('http'), url: z.url({ protocol: /^https?$/ }).max(2000), pins: toolPins }), // part 13: pinned through the gateway
+  z.strictObject({ type: z.literal('sse'), url: z.url({ protocol: /^https?$/ }).max(2000) }),
 ]);
 const lists = (key: RegExp, what: string) => z.record(z.string().regex(key, what), serverList).refine((r) => Object.keys(r).length <= 500, 'at most 500 of each scope').default({});
 export const mcpRegistryBody = z.strictObject({
@@ -47,7 +49,7 @@ export const mcpRegistryBody = z.strictObject({
   repos: lists(REPO, 'a repository is owner/name'),
   machines: lists(MACHINE, 'a machine is its machine id'),
 });
-const REGISTRY = '`registry`: `servers` (a name → its definition: `{ type: "stdio", command, args, pins }`, a command the job\'s machine runs — `pins`, optional, each tool\'s name → the SHA-256 of its definition, for `toolPinning` —, or `{ type: "http" | "sse", url }`, a remote server; no variables and no headers, so no secret), and the names each scope allows — `all` (all the user\'s work; absent: no list), `orgs`, `repos` and `machines`, as for the security controls. `allowed`: the servers the query\'s `repo` and `machine` may use — the list of the most specific scope that names one: the machine, then the repository, then its org, then all — and `from` (`unset`: no scope names a list, so no server). Read only while the `mcpRegistry` security control is on for the work: then the job\'s agent starts with these servers\' definitions as its only MCP config, and no server of the repository, the machine or the instance\'s arguments. While `toolPinning` is on too, each local server runs behind the pin gateway, which leaves out a tool whose hash is not its pin and refuses its calls, and a remote server is left out.';
+const REGISTRY = '`registry`: `servers` (a name → its definition: `{ type: "stdio", command, args, pins }`, a command the job\'s machine runs — `pins`, optional, each tool\'s name → the SHA-256 of its definition, for `toolPinning` —, or `{ type: "http", url, pins }`, a remote server over Streamable HTTP, or `{ type: "sse", url }`, one over the legacy SSE transport; no variables and no headers, so no secret), and the names each scope allows — `all` (all the user\'s work; absent: no list), `orgs`, `repos` and `machines`, as for the security controls. `allowed`: the servers the query\'s `repo` and `machine` may use — the list of the most specific scope that names one: the machine, then the repository, then its org, then all — and `from` (`unset`: no scope names a list, so no server). Read only while the `mcpRegistry` security control is on for the work: then the job\'s agent starts with these servers\' definitions as its only MCP config, and no server of the repository, the machine or the instance\'s arguments. While `toolPinning` is on too, each local and Streamable HTTP server runs behind the pin gateway, which leaves out a tool whose hash is not its pin and refuses its calls, and an SSE server is left out.';
 
 export const SECURITY_CONTROLS_OPERATIONS: Operation[] = [
   { method: 'get', path: '/api/security-controls', tag: 'Vault', summary: 'The security controls', description: `Issue #3176: the security controls and, for the work the query names (\`repo\` \`owner/name\`, \`machine\` a machine id, both optional), the ones that apply. For each control the most specific scope that names it wins: the machine, then the repository, then its org, then all. ${VIEW}`, returns: '`{ controls, effective }`', errors: [400] },

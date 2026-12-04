@@ -4,12 +4,12 @@
 // escalation levels, each swapped between calls; the machine sources — this machine and the attached ones,
 // each an instance (issue #74, live since issue #18); the executors (issue #142: a shipped plugin is enabled
 // in the UI and runs at once); and the job sources, usage sources and notifiers (issue #356: no restart
-// role is left), the vault backends (issue #585), the memory backend (issue #3174 part 3) and the monitors (issue #3231 part 2). An unchanged instance is kept, a new or changed one built, a removed one retired.
+// role is left), the vault backends (issue #585), the memory backend (issue #3174 part 3) the monitors (issue #3231 part 2), the browser drivers (part 3) and the gateways (part 4). An unchanged instance is kept, a new or changed one built, a removed one retired.
 // Notifiers are started with the event feed by the caller; one built later starts with that feed. A
 // section the plugins config leaves out means the built-in instances.
 // UI edits (edit.ts, attached-edit.ts) replace the plugins config in the store and apply like any other change.
 import type { MachineSource, Notifier, NotifierEvents, UsageSource } from '../domain/ports.ts';
-import type { VaultBackend } from '../domain/vault.ts'; import type { Monitor } from '../domain/plugin-monitors.ts';
+import type { VaultBackend } from '../domain/vault.ts'; import type { Monitor } from '../domain/plugin-monitors.ts'; import type { BrowserDriverPlugin } from '../domain/plugin-browser-drivers.ts'; import type { Gateway } from '../domain/plugin-gateways.ts';
 import {
   ROLES, type AttachedMachine, type ConfiguredInstance, type Detection, type InstanceSpec, type InstanceStatus, type MachineSnapshot, type OptionChoice, type PluginsReport, type RouterSelection, type RoutingRule,
 } from '../domain/types.ts';
@@ -29,7 +29,7 @@ import { NO_SOURCE_CONTEXT, applyJobSourceSpecs, applyMachineSpecs, applyUsageSp
 import { targetOf } from './machine-source/targets.ts';
 import { createTargetPool } from '../machines/index.ts'; import { withDiskDefaults } from '../machines/disk-defaults.ts';
 import { buildQueueSorter, createLiveQueueSorter, type LiveQueueSorter } from './queue-sorter-slot.ts'; import { DATABASE_MEMORY, createLiveMemoryBackend } from './memory-backend-slot.ts';
-import { buildLevel, levelStatus, type BuiltLevel } from './level-slot.ts'; import { applyMonitorSpecs, watchThrough } from './monitor-slot.ts';
+import { buildLevel, levelStatus, type BuiltLevel } from './level-slot.ts'; import { applyMonitorSpecs, watchThrough } from './monitor-slot.ts'; import { applyBrowserDriverSpecs, connectThrough } from './browser-driver-slot.ts'; import { applyGatewaySpecs, inspectThrough } from './gateway-slot.ts';
 import { buildRouter, createLiveRouter, detectRouter, safeDetect, type BuiltRouter, type LiveRouter, type SlotDeps } from './router-slot.ts';
 import type { PluginDefinition } from './sdk.ts'; import { hopperSshAuth } from '../executors/ssh.ts';
 import type { PluginHost, PluginHostOptions } from './host-types.ts';
@@ -60,7 +60,7 @@ export function createPluginHost(o: PluginHostOptions): PluginHost {
   // A vault backend is always optional (issue #585): none unless the plugins config names one. Never written to a fresh
   // store's plugins config either, so a build from before vault backends still reads it. Nor is the memory backend, the database unless named (issue #3174 part 3).
   const defaults = {
-    ...builtin, routing: [] as RoutingRule[], machineDefaults: {}, vaultBackends: [] as InstanceSpec[], memoryBackend: DATABASE_MEMORY, monitors: [] as InstanceSpec[],
+    ...builtin, routing: [] as RoutingRule[], machineDefaults: {}, vaultBackends: [] as InstanceSpec[], memoryBackend: DATABASE_MEMORY, monitors: [] as InstanceSpec[], browserDrivers: [] as InstanceSpec[], gateways: [] as InstanceSpec[],
     escalationLevels: o.defaultLevels ?? builtin.escalationLevels, executors: o.defaultExecutors ?? builtin.executors, machines: o.defaultMachines ?? builtin.machines,
   };
   const executors: { built?: BuiltExecutor[] } = {};
@@ -68,7 +68,7 @@ export function createPluginHost(o: PluginHostOptions): PluginHost {
   const machines: { built?: Built<MachineSource>[] } = {};
   const usageSources: { built?: Built<UsageSource>[] } = {};
   const notifiers: { built?: Built<Notifier>[] } = {};
-  const vaultBackends: { built?: Built<VaultBackend>[] } = {}, monitors: { built?: Built<Monitor>[] } = {}, memory = createLiveMemoryBackend(o.memoryDatabase, o.logger);
+  const vaultBackends: { built?: Built<VaultBackend>[] } = {}, monitors: { built?: Built<Monitor>[] } = {}, browserDrivers: { built?: Built<BrowserDriverPlugin>[] } = {}, gateways: { built?: Built<Gateway>[] } = {}, memory = createLiveMemoryBackend(o.memoryDatabase, o.logger);
   /** The event feed the notifiers run with, from startNotifiers until stopNotifiers. */
   let feed: NotifierEvents | undefined;
   let notifiersStarted = false;
@@ -131,7 +131,7 @@ export function createPluginHost(o: PluginHostOptions): PluginHost {
       machines: file?.machines ?? defaults.machines,
       usageSources: file?.usageSources ?? defaults.usageSources,
       notifiers: file?.notifiers ?? defaults.notifiers,
-      vaultBackends: file?.vaultBackends ?? defaults.vaultBackends, memoryBackend: file?.memoryBackend ?? defaults.memoryBackend, monitors: file?.monitors ?? defaults.monitors,
+      vaultBackends: file?.vaultBackends ?? defaults.vaultBackends, memoryBackend: file?.memoryBackend ?? defaults.memoryBackend, monitors: file?.monitors ?? defaults.monitors, browserDrivers: file?.browserDrivers ?? defaults.browserDrivers, gateways: file?.gateways ?? defaults.gateways,
       ...(file?.escalationMachine ? { escalationMachine: file.escalationMachine } : {}),
     };
     const error = 'error' in r ? r.error : undefined;
@@ -182,7 +182,7 @@ export function createPluginHost(o: PluginHostOptions): PluginHost {
       },
       retire: (gone) => (feed ? stopNotifiers(gone, o.logger) : undefined),
     });
-    await applyVaultBackendSpecs(vaultBackends, spec.vaultBackends, deps); await memory.follow(spec.memoryBackend, deps); await applyMonitorSpecs(monitors, spec.monitors, deps);
+    await applyVaultBackendSpecs(vaultBackends, spec.vaultBackends, deps); await memory.follow(spec.memoryBackend, deps); await applyMonitorSpecs(monitors, spec.monitors, deps); await applyBrowserDriverSpecs(browserDrivers, spec.browserDrivers, deps); await applyGatewaySpecs(gateways, spec.gateways, deps);
   }
 
   /** The machines as last listed (the engine lists them every tick): whether a level's machine is online, for Settings (issue #482). */
@@ -269,7 +269,7 @@ export function createPluginHost(o: PluginHostOptions): PluginHost {
     machines: () => { started(machines.built); return liveMachines; },
     usageSources: () => started(usageSources.built).flatMap((b) => (b.instance ? [b.instance] : [])),
     notifiers: () => started(notifiers.built).flatMap((b) => (b.instance ? [b.instance] : [])),
-    vaultBackends: () => (vaultBackends.built ?? []).map(configuredBackend), memoryBackend: memory.backend, watchMonitor: (name, target) => watchThrough(monitors.built ?? [], name, target),
+    vaultBackends: () => (vaultBackends.built ?? []).map(configuredBackend), memoryBackend: memory.backend, watchMonitor: (name, target) => watchThrough(monitors.built ?? [], name, target), browserDriver: (browser, endpoint) => connectThrough(browserDrivers.built ?? [], browser, endpoint), inspectGateways: (request, keep) => inspectThrough(gateways.built ?? [], request, keep),
     startNotifiers(events) {
       if (notifiersStarted) return;
       notifiersStarted = true;
@@ -330,7 +330,7 @@ export function createPluginHost(o: PluginHostOptions): PluginHost {
         machines: { instances: (machines.built ?? []).map(instanceStatus) },
         usageSources: { instances: (usageSources.built ?? []).map((b) => withMachineNote(instanceStatus(b))) },
         notifiers: { instances: (notifiers.built ?? []).map(notifierStatus) },
-        vaultBackends: { instances: (vaultBackends.built ?? []).map(instanceStatus) }, monitors: { instances: (monitors.built ?? []).map(instanceStatus) },
+        vaultBackends: { instances: (vaultBackends.built ?? []).map(instanceStatus) }, monitors: { instances: (monitors.built ?? []).map(instanceStatus) }, browserDrivers: { instances: (browserDrivers.built ?? []).map(instanceStatus) }, gateways: { instances: (gateways.built ?? []).map(instanceStatus) },
         plugins: entries.map((e) => ({
           id: e.definition.id, role: e.definition.role, describe: e.definition.describe, builtin: e.builtin, ...(e.definition.harness ? { harness: e.definition.harness } : {}), ...versionOf(e),
           ...(e.path ? { path: e.path } : {}), detection: e.detection, options: optionsJsonSchema(e.definition),

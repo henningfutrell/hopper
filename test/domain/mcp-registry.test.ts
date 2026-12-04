@@ -60,19 +60,24 @@ describe('a job\'s MCP config', () => {
   });
 });
 
-// Part 8: MCP tool pinning. Each local server runs behind the pin gateway with its pins; a remote one is left out.
+// Part 8: MCP tool pinning. Each local server runs behind the pin gateway with its pins; part 13: a Streamable HTTP server
+// too, the gateway reaching it at its URL; a legacy SSE server is left out.
 describe('a job\'s MCP config with tool pinning on', () => {
   const PIN = 'a'.repeat(64);
-  const pinned: McpRegistrySettings = { ...registry, servers: { ...registry.servers, fs: { type: 'stdio', command: 'mcp-fs', args: ['--read-only'], pins: { read: PIN } } }, orgs: { octo: ['docs', 'fs'] } };
+  const pinned: McpRegistrySettings = {
+    ...registry, servers: { ...registry.servers, fs: { type: 'stdio', command: 'mcp-fs', args: ['--read-only'], pins: { read: PIN } }, docs: { type: 'http', url: 'https://mcp.example/docs', pins: { search: PIN } } },
+    orgs: { octo: ['docs', 'fs', 'tickets'] },
+  };
 
-  it('puts each allowed local server behind the gateway with its pins, and leaves out a remote one', () => {
+  it('puts each allowed local and Streamable HTTP server behind the gateway with its pins, and leaves out an SSE one', () => {
     const c = jobMcpConfig({ mcpRegistry: true, toolPinning: true }, pinned, { repo: 'octo/site' });
     expect(c.pinning).toBe(true);
     const fs = JSON.parse(c.files[MCP_CONFIG_FILE]!).mcpServers;
-    expect(Object.keys(fs)).toEqual(['fs']);
+    expect(Object.keys(fs)).toEqual(['docs', 'fs']);
     expect(fs.fs.command).toBe('sh');
     expect(fs.fs.args.slice(2)).toEqual(['hopper-mcp-pin', 'fs', JSON.stringify({ read: PIN }), 'mcp-fs', '--read-only']);
     expect(fs.fs.args[1]).toContain('$HOPPER_MCP_CONFIG');
+    expect(fs.docs).toEqual({ type: 'stdio', command: 'sh', args: [fs.fs.args[0], fs.fs.args[1], 'hopper-mcp-pin', 'docs', JSON.stringify({ search: PIN }), '--url', 'https://mcp.example/docs'] });
   });
 
   it('gives a local server with no pins an empty pin list: the gateway refuses each of its tools', () => {
@@ -87,6 +92,8 @@ describe('a job\'s MCP config with tool pinning on', () => {
   });
 
   it('never gives the agent the pins in a server\'s own definition while pinning is off', () => {
-    expect(JSON.parse(jobMcpConfig(REGISTRY, pinned, { repo: 'octo/site' }).files[MCP_CONFIG_FILE]!).mcpServers.fs).toEqual({ type: 'stdio', command: 'mcp-fs', args: ['--read-only'] });
+    const servers = JSON.parse(jobMcpConfig(REGISTRY, pinned, { repo: 'octo/site' }).files[MCP_CONFIG_FILE]!).mcpServers;
+    expect(servers.fs).toEqual({ type: 'stdio', command: 'mcp-fs', args: ['--read-only'] });
+    expect(servers.docs).toEqual({ type: 'http', url: 'https://mcp.example/docs' });
   });
 });

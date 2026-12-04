@@ -4,14 +4,15 @@
 // A prompt with no untrusted text gets a fence that changes nothing. Its lease: on two hosts on one database, only its
 // holder runs the step. The security controls are read at each pass, so a change applies with no restart. With the prompt
 // filters on (part 9), the untrusted text is filtered first: the step reads the filtered text, or, with fencing off, the
-// filtered text is the job's prompt and no step runs.
+// filtered text is the job's prompt and no step runs. The gateway plugins (issue #3231 part 4) judge the filtered text next,
+// each in turn; one that cannot judge it holds the job (fails closed), and the next pass tries again.
 import type { Clock } from '../domain/ports.ts';
 import type { UserStore } from '../domain/store.ts';
 import { fenceDue, fenceKeyOf, fencingOn, fencingRawOn, type Fence, type FenceProvenance, type FenceWriter } from '../domain/fencing.ts';
-import { promptFilterLine, promptFiltersOn } from '../domain/prompt-filters.ts';
+import { promptFiltersOn } from '../domain/prompt-filters.ts'; import type { GatewayRequest } from '../domain/plugin-gateways.ts';
 import { soleLease, type SweepLease } from '../domain/leases.ts';
 import type { Job } from '../domain/types.ts';
-import { fencedPrompt, fencingPrompt, filteredPrompt, filterUntrustedPart, untrustedPartOf } from './text.ts';
+import { fencedPrompt, fencingPrompt, filteredPrompt, filterLines, filterUntrustedPart, keptLines, untrustedPartOf } from './text.ts';
 
 /** How long one step may take. */
 export const FENCE_TIMEOUT_MS = 120_000;
@@ -25,6 +26,8 @@ export interface FencingsOptions {
   logger: { warn(line: string): void };
   sweepMs: number;
   lease?: SweepLease;
+  /** The gateway plugins' pass (PluginHost.inspectGateways): undefined when none is configured; a throw holds the job. */
+  gateways?: (request: GatewayRequest, keep: ReadonlySet<number>) => Promise<{ text: string; gateways: string[] } | undefined>;
   /** Told when a fence was written, so the engine decides again. */
   fenced?: () => void;
 }
@@ -65,13 +68,21 @@ export function createFencings(o: FencingsOptions): Fencings {
     const repo = job.source?.repo;
     const provenanceOf = (cur: Job): FenceProvenance => ({ source: cur.source?.kind ?? 'unknown', trust: store.jobs.trustLevel(cur) ?? 'none', id: cur.source?.key ?? cur.id });
     // The prompt filters (part 9) run first; with fencing off, their text is the job's prompt.
-    const filtered = promptFiltersOn(controls, repo) ? filterUntrustedPart(part) : undefined;
+    let filtered: ReturnType<typeof filterUntrustedPart> | undefined = promptFiltersOn(controls, repo) ? filterUntrustedPart(part) : undefined;
     const hits = filtered?.hits ?? [];
+    let gateways: string[] = [];
+    if (filtered && o.gateways) {
+      const f = filtered;
+      const g = await o.gateways({ boundary: 'intake', text: f.part.untrusted, ...(repo ? { repo } : {}) }, keptLines(f.part.untrusted)).catch((e: unknown) => ({ error: (e as Error).message }));
+      if (g && 'error' in g) { o.logger.warn(`hopper: the gateways could not judge job ${job.id}; it stays held: ${g.error}`); return; }
+      if (g && g.gateways.length) { filtered = { part: { untrusted: g.text, rest: f.part.rest }, hits }; gateways = g.gateways; }
+    }
+    const marked = hits.length > 0 || gateways.length > 0;
     if (!fencingOn(controls, repo)) {
       if (!filtered) return;
       const written = keep(job.id, of, (cur) => ({
-        of, at: at(), provenance: provenanceOf(cur), filtered: hits, filtersOnly: true, ...(hits.length ? { prompt: filteredPrompt(filtered.part, hits) } : {}),
-      }), hits.length ? (_cur, f) => ({ source: f.provenance!.source, trust: f.provenance!.trust, filtered: hits }) : undefined);
+        of, at: at(), provenance: provenanceOf(cur), filtered: hits, filtersOnly: true, ...(gateways.length ? { gateways } : {}), ...(marked ? { prompt: filteredPrompt(filtered!.part, hits, gateways) } : {}),
+      }), marked ? (_cur, f) => ({ source: f.provenance!.source, trust: f.provenance!.trust, filtered: hits, ...(gateways.length ? { gateways } : {}) }) : undefined);
       if (written) o.fenced?.();
       return;
     }
@@ -92,10 +103,10 @@ export function createFencings(o: FencingsOptions): Fencings {
       const provenance = provenanceOf(cur);
       const fenced = fencedPrompt({ summary: answer.summary, flags: answer.flags, provenance, part: input, raw });
       return {
-        of, at: at(), provenance, raw, flags: answer.flags.length, ...(answer.model ? { model: answer.model } : {}), ...(filtered ? { filtered: hits } : {}),
-        prompt: hits.length ? `${promptFilterLine(hits)}\n${fenced}` : fenced,
+        of, at: at(), provenance, raw, flags: answer.flags.length, ...(answer.model ? { model: answer.model } : {}), ...(filtered ? { filtered: hits } : {}), ...(gateways.length ? { gateways } : {}),
+        prompt: marked ? `${filterLines(hits, gateways).join('\n')}\n${fenced}` : fenced,
       };
-    }, (_cur, f) => ({ source: f.provenance!.source, trust: f.provenance!.trust, raw, flags: f.flags, ...(f.model ? { model: f.model } : {}), ...(hits.length ? { filtered: hits } : {}) }));
+    }, (_cur, f) => ({ source: f.provenance!.source, trust: f.provenance!.trust, raw, flags: f.flags, ...(f.model ? { model: f.model } : {}), ...(hits.length ? { filtered: hits } : {}), ...(gateways.length ? { gateways } : {}) }));
     if (written) o.fenced?.();
   }
 

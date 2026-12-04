@@ -10,7 +10,7 @@ import { MEMORY_JOB_KINDS, memoryJobLearns, memoryLayersFor } from '../domain/me
 import { memoryFor } from '../domain/repo-memory.ts';
 import type { UserStore } from '../domain/store.ts';
 import type { Job } from '../domain/types.ts';
-import { learnInto, readMemorySettings, recordOffer, storesOffer } from '../repo-memory/index.ts';
+import { learnInto, readMemorySettings, recordOffer, storesOffer, type LearnStore } from '../repo-memory/index.ts';
 
 type Store = Pick<UserStore, 'memoryEntries' | 'events' | 'config' | 'tx'>;
 
@@ -29,6 +29,6 @@ export function offerConductorMemory(store: Store, c: Pick<Conductor, 'id' | 'me
 }
 
 /** What turn `job` of `c` learned from its answer, into `c`'s own store only; nothing when `c`, or the user's memory, is off. */
-export function learnConductorMemory(store: Store, c: Pick<Conductor, 'id' | 'memory'>, job: Pick<Job, 'id' | 'source' | 'stamp'>, answer: string, at: string, newId: () => string): void {
+export function learnConductorMemory(store: LearnStore, c: Pick<Conductor, 'id' | 'memory'>, job: Pick<Job, 'id' | 'source' | 'stamp'>, answer: string, at: string, newId: () => string): void {
   if (conductorMemoryOn(c, readMemorySettings(store))) learnInto(store, conductorMemoryKey(c.id), job, answer, at, newId);
 }

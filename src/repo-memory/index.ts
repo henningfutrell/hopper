@@ -14,10 +14,13 @@ import { memoryJobLearns, memoryKindsText, memoryLayerExpired, memoryLayersFor }
 import {
   memoryPlace, memoryScopeOf, memorySettingsRepo, memoryStoreKeyOf, memoryStoreOf, memoryStoresFor, memoryWriteStore, type MemoryReader,
 } from '../domain/memory-stores.ts';
+import { filterText, promptFiltersOn } from '../domain/prompt-filters.ts';
 import type { UserStore } from '../domain/store.ts';
 import type { Job } from '../domain/types.ts';
 
 type Store = Pick<UserStore, 'memoryEntries' | 'events' | 'config' | 'tx'>;
+/** A store a job learns into: its security controls too (the prompt filters, issue #3176 part 11). */
+export type LearnStore = Store & Pick<UserStore, 'settings'>;
 
 /**
  * Who job `job` reads and writes memory as (issue #3174 part 6): a job of a repository, else none. A conductor's turn reads
@@ -54,8 +57,9 @@ const summaryOf = (result: unknown): string | undefined => {
  * line flags an approved or proposed entry of the same repository. A line of a layer that is off for the repository, or
  * a preference (a person's), is not kept (issue #3174 part 4). Nothing for a job of no repository, or of one with memory off,
  * nor, with `retractOnQuarantine` on, for a job that ends quarantined (issue #3174 part 5): it adds and flags no entry.
+ * With the `promptFilters` security control on (issue #3176 part 11), a line the prompt filters hit is not kept either.
  */
-export function learnFromJob(store: Store, job: Pick<Job, 'id' | 'source' | 'stamp'>, result: unknown, at: string, newId: () => string): void {
+export function learnFromJob(store: LearnStore, job: Pick<Job, 'id' | 'source' | 'stamp'>, result: unknown, at: string, newId: () => string): void {
   const reader = readerOf(job);
   const text = summaryOf(result);
   if (reader && text !== undefined) learnInto(store, memoryWriteStore(reader), job, text, at, newId);
@@ -65,12 +69,13 @@ export function learnFromJob(store: Store, job: Pick<Job, 'id' | 'source' | 'sta
  * What job `job` learned from `text` into the store `own`, the only store it writes (issue #3174 part 6): its repository's,
  * or its conductor's own (issue #3177 part 6, src/conductors/memory.ts), as `learnFromJob` says.
  */
-export function learnInto(store: Store, own: string, job: Pick<Job, 'id' | 'source' | 'stamp'>, text: string, at: string, newId: () => string): void {
+export function learnInto(store: LearnStore, own: string, job: Pick<Job, 'id' | 'source' | 'stamp'>, text: string, at: string, newId: () => string): void {
   const repo = memorySettingsRepo(own);
   const setting = memoryFor(readMemorySettings(store), repo);
   if (!setting.on || (job.stamp?.level === 'quarantined' && readMemorySettings(store).retractOnQuarantine)) return;
   const layers = memoryLayersFor(readMemorySettings(store), repo);
-  const lines = memoryLinesOf(maskGitHubTokens(text)).filter((l) => !('learned' in l) || memoryJobLearns(l.learned.kind, layers));
+  const read = memoryLinesOf(maskGitHubTokens(text)).filter((l) => !('learned' in l) || memoryJobLearns(l.learned.kind, layers));
+  const lines = promptFiltersOn(store.settings.getSecurityControls(), job.source?.repo) ? filterMemoryLines(store, own, job.id, read) : read;
   if (lines.length === 0) return;
   const untrusted = memoryUntrustedJob(job);
   const identity = jobIdentityOf(store, job);
@@ -107,6 +112,22 @@ export function learnInto(store: Store, own: string, job: Pick<Job, 'id' | 'sour
       kept.push(e);
       store.events.append({ type: 'repo_memory.learned', jobId: job.id, data: learnedData(e, false) });
     }
+  });
+}
+
+/**
+ * The prompt filters on what enters shared memory (issue #3176 part 11, design.md "Prompt filters on shared memory"): each
+ * learned line of `lines` that a filter hits is left out, recorded as `repo_memory.filtered` with its filters, never its
+ * text. A line that names a wrong entry only flags it, and its reason is offered to no job, so it passes.
+ */
+function filterMemoryLines<L extends ReturnType<typeof memoryLinesOf>[number]>(store: Store, own: string, jobId: string, lines: readonly L[]): L[] {
+  return lines.filter((line) => {
+    if (!('learned' in line)) return true;
+    const { hits } = filterText(line.learned.text);
+    if (hits.length === 0) return true;
+    const { kind, area } = line.learned;
+    store.events.append({ type: 'repo_memory.filtered', jobId, data: { ...memoryPlace(own), kind, ...(area ? { area } : {}), filters: hits } });
+    return false;
   });
 }
 

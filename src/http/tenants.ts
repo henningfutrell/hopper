@@ -96,6 +96,8 @@ export interface TenantParts {
   /** Every job source's status (/api/sources, SSE source.updated). */
   registry: SourceRegistry;
   plugins: PluginsView;
+  /** The plugin host's reads a route makes (issue #3232 part 5): a monitor plugin's read of a UI audit target's deploy. */
+  host: { watchMonitor(name: string, target: string): Promise<unknown> };
   dispatcher: WebhookDispatcher;
   /** The usage sinks (issue #3076 part 3): Send now. */
   usageSinks: Pick<UsageSinks, 'sendNow'>;

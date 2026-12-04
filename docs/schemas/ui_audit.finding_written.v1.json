@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "source": {
+      "type": "string"
+    },
+    "key": {
+      "type": "string"
+    },
+    "repo": {
+      "type": "string"
+    },
+    "number": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "url": {
+      "type": "string"
+    },
+    "existing": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "source",
+    "key",
+    "repo",
+    "number",
+    "url",
+    "existing"
+  ],
+  "additionalProperties": false
+}
