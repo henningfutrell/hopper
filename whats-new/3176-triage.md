@@ -1,0 +1,1 @@
+- People can now ask the hopper to triage the requests waiting in Intake: a step with no tools reads each one, writes a short summary and ranks how urgent it is, and no job starts.
