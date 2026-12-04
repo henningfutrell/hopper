@@ -11,6 +11,7 @@ import {
 } from '../domain/work-items.ts';
 import { LANDING_LEDGER_EVENTS, landingTargets } from '../domain/work-item-landing.ts';
 import { checkOf, ENDED_STATES } from '../domain/item-lifecycle.ts';
+import { followItem } from '../domain/work-item-follow.ts';
 import type { Db } from './db.ts';
 import { parse } from './context.ts';
 
@@ -33,7 +34,9 @@ export const WORK_ITEM_TABLE = `
  * The owner, next check and deadline of each row (issue #1891, tenant migration 82): added by every rebuild when the table
  * has none, so a rebuild of an older migration on a store from before them writes them too.
  */
-const CHECK_COLUMNS = 'ALTER TABLE work_items ADD COLUMN IF NOT EXISTS owner TEXT, ADD COLUMN IF NOT EXISTS next_check_at TEXT, ADD COLUMN IF NOT EXISTS deadline TEXT';
+const CHECK_COLUMNS = `ALTER TABLE work_items ADD COLUMN IF NOT EXISTS owner TEXT, ADD COLUMN IF NOT EXISTS next_check_at TEXT, ADD COLUMN IF NOT EXISTS deadline TEXT,
+  ADD COLUMN IF NOT EXISTS follows TEXT;
+  CREATE INDEX IF NOT EXISTS work_items_follows ON work_items (follows)`;
 
 /** Tenant migration 55: the ledger's tables, filled from every event and the issue graph. */
 export const workItemLedger = (db: Db): void => {
@@ -76,12 +79,44 @@ function readsOf(node: GraphNode, readAt: string): { key: string; read: Paramete
 
 const put = (db: Db, i: WorkItem): void => {
   const check = checkOf(i.state, i.eventAt);
-  db.run(`INSERT INTO work_items (key, state, state_since, job_id, pull_request, version, body, owner, next_check_at, deadline) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  db.run(`INSERT INTO work_items (key, state, state_since, job_id, pull_request, version, body, owner, next_check_at, deadline, follows) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (key) DO UPDATE SET state = EXCLUDED.state, state_since = EXCLUDED.state_since, job_id = EXCLUDED.job_id,
       pull_request = EXCLUDED.pull_request, version = EXCLUDED.version, body = EXCLUDED.body, owner = EXCLUDED.owner,
-      next_check_at = EXCLUDED.next_check_at, deadline = EXCLUDED.deadline`,
-  i.key, i.state, i.stateSince, i.jobId ?? null, i.pullRequest ?? null, i.version, JSON.stringify(i), check?.owner ?? null, check?.nextCheckAt ?? null, check?.deadline ?? null);
+      next_check_at = EXCLUDED.next_check_at, deadline = EXCLUDED.deadline, follows = EXCLUDED.follows`,
+  i.key, i.state, i.stateSince, i.jobId ?? null, i.pullRequest ?? null, i.version, JSON.stringify(i), check?.owner ?? null, check?.nextCheckAt ?? null, check?.deadline ?? null, i.follows ?? null);
 };
+
+/**
+ * A join's end names the job it joined (issue #3164 part 13); the reducer needs that job's item: `intoKey`, from `keyOf`.
+ * The event as it is for any other.
+ */
+function withIntoKey<E extends { type: EventType; data: Record<string, unknown> }>(event: E, keyOf: (jobId: string) => string | undefined): E {
+  if (event.type !== 'job.room_join_ended' || typeof event.data.into !== 'string' || event.data.intoKey !== undefined) return event;
+  const intoKey = keyOf(event.data.into);
+  return intoKey === undefined ? event : { ...event, data: { ...event.data, intoKey } };
+}
+
+/** What a follower takes of the item it follows: when none of it changed, no follower moves. */
+const followed = (a: WorkItem | undefined, b: WorkItem): boolean =>
+  a === undefined || a.state !== b.state || a.pullRequest !== b.pullRequest || a.pullRequestState !== b.pullRequestState || a.pullRequestWait !== b.pullRequestWait || a.waitingOn !== b.waitingOn;
+
+/**
+ * After `next` was written (it was `prev`): a follower takes the item it follows, and the followers of `next` follow it (issue
+ * #3164 part 13). One level: no job joins a job that is itself joined.
+ */
+function follow(prev: WorkItem | undefined, next: WorkItem, at: string, io: { get(key: string): WorkItem | undefined; set(i: WorkItem): void; followers(key: string): WorkItem[] }): void {
+  if (next.follows !== undefined) {
+    const k = io.get(next.follows);
+    const f = k && followItem(next, k, at);
+    if (f) io.set(f);
+    return;
+  }
+  if (!followed(prev, next)) return;
+  for (const f of io.followers(next.key)) {
+    const moved = followItem(f, next, at);
+    if (moved) io.set(moved);
+  }
+}
 
 /** How many events a rebuild reads at a time. */
 const REBUILD_PAGE = 5000;
@@ -95,16 +130,23 @@ export function rebuildWorkItems(db: Db): number {
     if (j) jobs.set(j.id, j);
   }
   const items = new Map<string, WorkItem>();
+  const followersOf = new Map<string, Set<string>>();
+  const set = (i: WorkItem): void => {
+    const was = items.get(i.key)?.follows;
+    if (was !== i.follows) { if (was !== undefined) followersOf.get(was)?.delete(i.key); if (i.follows !== undefined) followersOf.set(i.follows, (followersOf.get(i.follows) ?? new Set()).add(i.key)); }
+    items.set(i.key, i);
+  };
+  const io = { get: (key: string) => items.get(key), set, followers: (key: string) => [...followersOf.get(key) ?? []].map((k) => items.get(k)!) };
   const types = [...LEDGER_EVENT_TYPES] as EventType[];
   const marks = types.map(() => '?').join(',');
   for (let after = 0; ;) {
     const rows = db.all(`SELECT seq, type, at, job_id, data FROM events WHERE seq > ? AND type IN (${marks}) ORDER BY seq LIMIT ?`, after, ...types, REBUILD_PAGE);
     for (const r of rows) {
-      const event = { type: r.type as EventType, at: String(r.at), data: parse<Record<string, unknown>>(r.data), ...(r.job_id !== null ? { jobId: String(r.job_id) } : {}) };
+      const event = withIntoKey({ type: r.type as EventType, at: String(r.at), data: parse<Record<string, unknown>>(r.data), ...(r.job_id !== null ? { jobId: String(r.job_id) } : {}) }, (id) => jobs.get(id)?.key);
       if (LANDING_LEDGER_EVENTS.has(event.type)) {
-        for (const i of items.values()) {
+        for (const i of [...items.values()]) {
           const next = applyLandingEvent(i, event);
-          if (next) items.set(i.key, next);
+          if (next) { set(next); follow(i, next, event.at, io); }
         }
         continue;
       }
@@ -112,8 +154,9 @@ export function rebuildWorkItems(db: Db): number {
       const job = withOpened(db, jobId !== undefined ? jobs.get(jobId) : undefined, event.type, Number(r.seq));
       const key = job?.key ?? keyOfEvent(event);
       if (key === undefined) continue;
-      const next = applyEvent(items.get(key), event, key, job);
-      if (next) items.set(key, next);
+      const prev = items.get(key);
+      const next = applyEvent(prev, event, key, job);
+      if (next) { set(next); follow(prev, next, event.at, io); }
     }
     if (rows.length < REBUILD_PAGE) break;
     after = Number(rows.at(-1)!.seq);
@@ -129,7 +172,7 @@ export function rebuildWorkItems(db: Db): number {
     for (const key of 'key' in reads ? [reads.key] : byPullRequest.get(reads.pullRequest) ?? []) {
       const item = items.get(key);
       const next = item && applyRead(item, reads.read);
-      if (next) items.set(key, next);
+      if (next) { set(next); follow(item, next, at, io); }
     }
   }
   db.run('DELETE FROM work_items');
@@ -147,6 +190,7 @@ export function createWorkItemLedger(db: Db, tx: <T>(fn: () => T) => T): WorkIte
     const r = db.get('SELECT body FROM work_items WHERE key = ?', key);
     return r ? parse<WorkItem>(r.body) : undefined;
   };
+  const io = { get, set: (i: WorkItem) => put(db, i), followers: (key: string) => db.all('SELECT body FROM work_items WHERE follows = ?', key).map((r) => parse<WorkItem>(r.body)) };
   return {
     applyEvent(event) {
       if (!LEDGER_EVENT_TYPES.has(event.type)) return;
@@ -156,8 +200,9 @@ export function createWorkItemLedger(db: Db, tx: <T>(fn: () => T) => T): WorkIte
         if (!t) return;
         // The items of the event's repository with a merged pull request; the reducer picks the ones it moves.
         for (const r of db.all("SELECT body FROM work_items WHERE lower(pull_request) LIKE ? AND body::jsonb->>'pullRequestState' = 'merged'", `%/${t.repo.replace(/[\\%_]/g, '\\$&')}/pull/%`)) {
-          const next = applyLandingEvent(parse<WorkItem>(r.body), event);
-          if (next) put(db, next);
+          const prev = parse<WorkItem>(r.body);
+          const next = applyLandingEvent(prev, event);
+          if (next) { put(db, next); follow(prev, next, event.at, io); }
         }
         return;
       }
@@ -166,8 +211,9 @@ export function createWorkItemLedger(db: Db, tx: <T>(fn: () => T) => T): WorkIte
       const key = job?.key ?? keyOfEvent(event);
       db.run('UPDATE work_items_applied SET seq = ?', event.seq);
       if (key === undefined) return;
-      const next = applyEvent(get(key), event, key, job);
-      if (next) put(db, next);
+      const prev = get(key);
+      const next = applyEvent(prev, withIntoKey(event, (id) => jobOfRow(db.get(`SELECT ${JOB_COLUMNS} FROM jobs WHERE id = ?`, id) ?? {})?.key), key, job);
+      if (next) { put(db, next); follow(prev, next, event.at, io); }
     },
     applyNodes(nodes, readAt) {
       for (const node of nodes) {
@@ -177,7 +223,7 @@ export function createWorkItemLedger(db: Db, tx: <T>(fn: () => T) => T): WorkIte
         for (const key of keys) {
           const item = get(key);
           const next = item && applyRead(item, reads.read);
-          if (next) put(db, next);
+          if (next) { put(db, next); follow(item, next, readAt, io); }
         }
       }
     },

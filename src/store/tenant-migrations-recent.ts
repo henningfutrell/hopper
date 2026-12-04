@@ -300,4 +300,8 @@ export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 126: Each UI audit target's newest audit slice run (issue #3232 part 6), claimed by one hopper. A table only: the build
   // before runs on it, and never reads it.
   UI_GRAPH_RUNS_TABLE,
+  // 127: A joined job's item follows the item of the job it joined (issue #3164 part 13): the ledger's `follows` column and
+  // its index, and the ledger rebuilt, so an item whose join ended finished before is no longer blocked for want of a pull
+  // request. A nullable column: the build before names its columns when it writes, and never reads it.
+  (db) => { rebuildWorkItems(db); },
 ];
