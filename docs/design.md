@@ -10349,6 +10349,69 @@ stays as it was. A provider's Signal is untrusted as any delivery: it waits for 
 body signature: a header token); Slack and Teams threads, meeting transcripts and MCP-backed sources; a joined job's item
 in the item saga (#1891, #1892).
 
+## UI audit loop (issue #3232, part 1, 2026-12-04)
+
+Before: the hopper had no model of an app's UI and nothing that walked one. Wake-on-change monitors (issue #3175) fingerprint
+an outside object, the issue graph tracks issues, and Playwright is only a job box constraint (#506) and a docs screenshot
+script (#353), which the audit loop does not reuse.
+
+**The UI audit loop walks a target app's UI without end and files what it finds as Signals.** It is a signal source: each
+**UI finding** is a **Signal** (issue #3164), so it goes through Intake and the waiting room as any other trigger. It is not a
+pass that stops when the frontier is empty: each **audit slice** is bounded, keeps the graph and stops, and the next slice at
+its cadence walks the frontier again — new routes first, then what changed, then what was seen longest ago.
+
+**Part 1: the pure model and the graph store.**
+
+- **The UI graph** (`src/domain/ui-audit-graph.ts`). A **UI state** is one route of the target, its path only — no query or
+  fragment — with numeric, UUID and long hex segments folded to `:id`, so `/jobs/17` and `/jobs/18` are one state and the
+  graph does not grow without bound (`routeOf`). A visit (`applyVisit`) folds a **UI observation** (what a **browser driver**
+  saw: status, title, controls, console errors, failed requests, horizontal overflow, accessibility rules broken, load time)
+  into its state, and adds each same-origin route its links name that the graph lacks, one level deeper, with the path that
+  reached it (`via`). The state's fingerprint is a hash of its controls' kinds, names and routes, never its title or text, so
+  a count in a heading is no change; a new fingerprint marks the state changed. A deploy marks every state changed
+  (`deployChanged`); its trigger (a deploy or page fingerprint, as #3175 reads them) comes in a later part.
+- **The frontier** (`frontierOf`): never visited first (1000, less 10 a level), then changed (500), then the hours since the
+  last visit (at most 400); no deeper than the slice's depth, at most its steps. It is never empty while the graph holds a
+  state.
+- **The browser driver port** (`BrowserDriver`: `open`, `act`, `close`, each answering a UI observation). The explorer talks
+  only to it. Playwright is the default; Puppeteer and Selenium are alternatives, each off until an admin turns it on.
+- **The safe-action guard** (`guardAction`, `src/domain/ui-audit-guard.ts`). Deny wins, and anything not allowed is denied.
+  The **destructive words** (`DESTRUCTIVE_WORDS`: delete, remove, pay, checkout, send, post, invite, grant, revoke,
+  permission, role, merge, approve, cancel, disable, sign out, …) are matched on a control's name and its link or form path,
+  and an allow list never lifts them; a target's deny list adds words. A link is followed only in the target's origin or one
+  its `allowOrigins` names, and only as http or https; as a link is a GET, a destructive word counts for it only as a whole
+  word (`/jobs/1/delete`, not `/posts`). A click is allowed for a tab or a harmless control (show, more, next, expand, …), a
+  fill for a search or a filter, never a password, file, hidden, e-mail or phone field; a form that is not a GET is submitted
+  only when the allow list names it. Allow and deny entries are `phrase` or `verb:phrase`.
+- **UI findings** (`findingsOf`, `src/domain/ui-audit-findings.ts`): console errors, failed requests (5xx, or no answer),
+  `needs-role` (401 or 403: a constraint of the configured user), `broken-link` (a state that answers 404 or 410, kept on the
+  state whose link led there), `dead-end` (no action the guard allows), `accessibility` (rules the driver's check found, and
+  buttons and links with no accessible name), `layout` (wider than the viewport), `slow-state`, and `never-enabled` (a control
+  disabled on each of three or more visits). Each has a **finding key** `ui-audit:<target>:<check>:<state>:<hash>`, the hash
+  of its scrubbed text with numbers and hashed asset names folded, so the same broken button is one finding. Its text is
+  scrubbed (`scrub`): no query string, fragment, e-mail address or long token, at most 300 characters, and no page text but a
+  control's name.
+- **A finding is a Signal** (`uiFindingSignalOf`): `sourceType` `ui-audit`, the target's name as its source, its finding key
+  as its dedupe key, an entity link `service:ui:<target>`, labels `ui-audit` and `ui-audit:<check>`, its text the check,
+  route, what was found and the path to it, and trust `pending`: a request card a person approves, as a signed webhook's.
+  The same key again is a no-op, so a replay of a finding opens nothing new.
+- **The settings** (`src/domain/ui-audit-settings.ts`, `parseUiAuditSettings`): the loop on or off, the drivers turned on,
+  and the targets — name, base URL (http or https, no user, password, query or fragment), on, `everyMinutes` (5–1440,
+  default 60), budget (`seconds` 30–1800, default 300; `steps` 1–500, default 50; `depth` 1–20, default 6), checks (all by
+  default), driver (`playwright` by default), allow, deny, allowOrigins, `slowMs` (default 3000), and the login by its vault
+  item only. No target, no run. `uiAuditDue`: a target is due when the loop and it are on and its cadence passed.
+- **The graph store** (`src/store/ui-graph.ts`, tables `ui_graph_states` and `ui_graph_transitions`, tenant migration 124):
+  states by target and id, one transition per target, from-state and action, the newest replacing it. A later slice
+  resumes the frontier from them after a restart of the hopper or of its box; nothing lives in a host file.
+
+**Left for later parts.** The settings key, its routes (`GET /api/ui-audit`, `POST /ui/api/ui-audit`) and their live apply
+(#356); the runner: each due target's slice as a box step on the step schedule path (#2716), in a box or on Kubernetes,
+never on the hopper's host, with a short `TMPDIR` for Chromium (#506), its login read from the vault just in time; the
+explorer in the box and the `browser-driver` plugin role (#3231) with Playwright, then Puppeteer and Selenium; recording the
+findings as Signals and the issue each approved one becomes — deduplicated against open and closed issues, a bug report's
+body with a System line only (#475); a deploy fingerprint that marks the graph changed (#3175); and the compact coverage list
+in the UI (#2353): routes and states, last visit, open findings, the frontier.
+
 ## Config in the database: no config files (issue #198, 2026-10-05)
 
 Owner direction: the hopper does not do files for config — no YAML and no other config file. Config lives

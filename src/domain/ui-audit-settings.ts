@@ -1,0 +1,117 @@
+// The UI audit settings (issue #3232, design.md "UI audit loop"): the loop on or off, which browser drivers an admin turned on
+// (Playwright always; Puppeteer and Selenium off until chosen), and each **UI audit target** — its name, base URL, cadence,
+// audit slice budget, checks, driver, safe-action lists and the vault item of its login. No target, no run: the loop is
+// off until a target is set. A setting holds no secret: a login is named by its vault item only. Pure.
+
+export type UiDriverId = 'playwright' | 'puppeteer' | 'selenium';
+export const UI_DRIVERS: readonly UiDriverId[] = ['playwright', 'puppeteer', 'selenium'];
+
+/** What a visit looks for (`findingsOf`, src/domain/ui-audit-findings.ts). */
+export type UiAuditCheck = 'console-error' | 'failed-request' | 'broken-link' | 'dead-end' | 'accessibility' | 'layout'
+  | 'slow-state' | 'never-enabled' | 'needs-role';
+export const UI_AUDIT_CHECKS: readonly UiAuditCheck[] = ['console-error', 'failed-request', 'broken-link', 'dead-end',
+  'accessibility', 'layout', 'slow-state', 'never-enabled', 'needs-role'];
+
+export interface UiAuditTarget {
+  name: string;
+  /** Its origin and base path, no trailing slash, no user or password. */
+  baseUrl: string;
+  on: boolean;
+  /** The time between two audit slices of it. */
+  everyMinutes: number;
+  /** One audit slice's bounds: seconds, states visited, and depth from the root. */
+  budget: { seconds: number; steps: number; depth: number };
+  checks: UiAuditCheck[];
+  driver: UiDriverId;
+  allow: string[];
+  deny: string[];
+  allowOrigins: string[];
+  /** A visit slower than this is a slow state. */
+  slowMs: number;
+  /** The vault item that holds its login, handed to the box at its run only. */
+  login?: { vaultItem: string };
+}
+
+export interface UiAuditSettings { on: boolean; drivers: { puppeteer: boolean; selenium: boolean }; targets: UiAuditTarget[] }
+export const DEFAULT_UI_AUDIT_SETTINGS: UiAuditSettings = { on: true, drivers: { puppeteer: false, selenium: false }, targets: [] };
+
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj => (v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Obj : {});
+const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const VAULT_ITEM = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/;
+
+/** A whole number in [min, max], `fallback` when unset; an error text otherwise. */
+function int(v: unknown, field: string, min: number, max: number, fallback: number): number | string {
+  if (v === undefined) return fallback;
+  return typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : `${field} must be a whole number from ${min} to ${max}`;
+}
+const words = (v: unknown, field: string): string[] | string =>
+  v === undefined ? [] : Array.isArray(v) && v.every((x) => typeof x === 'string' && x.trim() !== '' && x.length <= 100)
+    ? v.map((x: string) => x.trim().toLowerCase()) : `${field} must be a list of short texts`;
+
+function baseUrlOf(v: unknown): string | undefined {
+  try {
+    const u = new URL(String(v));
+    return (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password && !u.search && !u.hash
+      ? `${u.origin}${u.pathname.replace(/\/+$/, '')}` : undefined;
+  } catch { return undefined; }
+}
+
+function targetOf(raw: unknown, drivers: UiAuditSettings['drivers']): UiAuditTarget | string {
+  const t = obj(raw), name = String(t.name ?? '');
+  if (!NAME.test(name)) return `a target's name must be 1 to 40 lower-case letters, digits or -: ${JSON.stringify(t.name ?? '')}`;
+  const bad = (why: string): string => `target ${name}: ${why}`;
+  const baseUrl = baseUrlOf(t.baseUrl);
+  if (!baseUrl) return bad('baseUrl must be an http or https URL with no user, password, query or fragment');
+  const b = obj(t.budget);
+  const nums = [int(t.everyMinutes, 'everyMinutes', 5, 1440, 60), int(b.seconds, 'budget.seconds', 30, 1800, 300),
+    int(b.steps, 'budget.steps', 1, 500, 50), int(b.depth, 'budget.depth', 1, 20, 6), int(t.slowMs, 'slowMs', 100, 60_000, 3000)];
+  const numErr = nums.find((n) => typeof n === 'string');
+  if (numErr !== undefined) return bad(numErr as string);
+  const [everyMinutes, seconds, steps, depth, slowMs] = nums as number[];
+  const driver = (t.driver ?? 'playwright') as UiDriverId;
+  if (!UI_DRIVERS.includes(driver)) return bad(`driver must be one of ${UI_DRIVERS.join(', ')}`);
+  if (driver !== 'playwright' && !drivers[driver]) return bad(`the driver ${driver} is off`);
+  if (t.checks !== undefined && !Array.isArray(t.checks)) return bad('checks must be a list');
+  const checks = (t.checks ?? [...UI_AUDIT_CHECKS]) as UiAuditCheck[];
+  const unknown = checks.find((c) => !UI_AUDIT_CHECKS.includes(c));
+  if (unknown !== undefined) return bad(`no such check: ${String(unknown)}`);
+  const lists = [words(t.allow, 'allow'), words(t.deny, 'deny'), words(t.allowOrigins, 'allowOrigins')];
+  const listErr = lists.find((l) => typeof l === 'string');
+  if (listErr !== undefined) return bad(listErr as string);
+  const [allow, deny, origins] = lists as string[][];
+  const allowOrigins = origins!.map((o) => baseUrlOf(o) && new URL(o).origin);
+  if (allowOrigins.some((o) => !o)) return bad('allowOrigins must be http or https origins');
+  let login: UiAuditTarget['login'];
+  if (t.login !== undefined) {
+    const l = obj(t.login);
+    if (Object.keys(l).some((k) => k !== 'vaultItem') || typeof l.vaultItem !== 'string' || !VAULT_ITEM.test(l.vaultItem)) return bad('login names only its vaultItem');
+    login = { vaultItem: l.vaultItem };
+  }
+  return {
+    name, baseUrl, on: t.on !== false, everyMinutes: everyMinutes!, budget: { seconds: seconds!, steps: steps!, depth: depth! },
+    checks: [...new Set(checks)], driver, allow: allow!, deny: deny!, allowOrigins: allowOrigins as string[], slowMs: slowMs!,
+    ...(login ? { login } : {}),
+  };
+}
+
+/** Read the settings as saved or sent: defaults filled in, or the first error. */
+export function parseUiAuditSettings(raw: unknown): { settings: UiAuditSettings } | { error: string } {
+  const r = obj(raw), d = obj(r.drivers);
+  const drivers = { puppeteer: d.puppeteer === true, selenium: d.selenium === true };
+  if (r.targets !== undefined && !Array.isArray(r.targets)) return { error: 'targets must be a list' };
+  const targets: UiAuditTarget[] = [];
+  for (const raw of (r.targets as unknown[] | undefined) ?? []) {
+    const t = targetOf(raw, drivers);
+    if (typeof t === 'string') return { error: t };
+    if (targets.some((x) => x.name === t.name)) return { error: `target ${t.name}: named twice` };
+    targets.push(t);
+  }
+  return { settings: { on: r.on !== false, drivers, targets } };
+}
+
+/** Whether a target's next audit slice is due: the loop and the target on, and its cadence passed since its last slice. */
+export function uiAuditDue(s: UiAuditSettings, t: UiAuditTarget, lastRunAt: string | undefined, now: Date): boolean {
+  if (!s.on || !t.on) return false;
+  return lastRunAt === undefined || now.getTime() - Date.parse(lastRunAt) >= t.everyMinutes * 60_000;
+}
