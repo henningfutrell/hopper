@@ -1,0 +1,1 @@
+- A workflow step can now open an issue on one of your repositories for its work. You approve it in Intake as you approve other requests, and the workflow goes on when that work is done.

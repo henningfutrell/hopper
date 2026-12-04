@@ -92,9 +92,10 @@ export interface ActorRef { login: string; id?: number }
 
 /**
  * The hopper's note under an issue a job filed through it (src/github-proxy/policy.ts `filedNote`): after its rule, the
- * lineage line of a child (issue #729), when it has one, then the mark (issue #1510: a child's mark was missed).
+ * lineage line of a child (issue #729), when it has one, then the mark (issue #1510: a child's mark was missed). A
+ * workflow stage's child (issue #3217, src/workflows/child-runner.ts `childNote`) carries the same mark, `for workflow`.
  */
-export const FILED_BY_JOB = /\n---\n(?:[^\n]*\n)?Filed through hopper for job `[^`]+`/;
+export const FILED_BY_JOB = /\n---\n(?:[^\n]*\n)?Filed through hopper for (?:job|workflow) `[^`]+`/;
 
 export const FILED_BY_JOB_REASON = 'a job filed it';
 

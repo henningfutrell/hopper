@@ -7,6 +7,7 @@ import { requestHash } from '../../src/domain/intake-origin.ts';
 import { DECLINED_REASON, REQUEST_REASON } from '../../src/sources/github/origin.ts';
 import { ALREADY_APPROVED, ALREADY_TAKEN, TEXT_CHANGED_SINCE_SHOWN } from '../../src/sources/github/intake-actions.ts';
 import { filedNote } from '../../src/github-proxy/index.ts';
+import { childNote } from '../../src/workflows/index.ts';
 import { declineNote } from '../../src/domain/intake-decline.ts';
 import { GitHubApiError } from '../../src/sources/github/api.ts';
 import { REPO, setup, testTrust } from './fixtures/github-support.ts';
@@ -53,6 +54,14 @@ describe('GitHub source: trusted origin (issue #652)', () => {
   it('an issue a job filed through the hopper is a request card, though the user wrote it', async () => {
     const { gh, source } = setup();
     gh.createIssue({ repo: REPO, body: `Follow-up.${filedNote('job-1', 'req-1')}`, labels: ['hopper'] });
+    expect(await source.discover()).toEqual([]);
+    expect(source.intake!()[0]!.request?.why).toEqual(['a job filed it']);
+  });
+
+  it('an issue a workflow stage filed through the hopper is a request card too (issue #3217 part 2)', async () => {
+    const { gh, source } = setup();
+    const note = childNote({ workflow: { name: 'site-check', version: 'v1' }, stage: { name: 'pages', runner: 'child-issue' }, instance: { id: 's-1', key: 'admin/x' } });
+    gh.createIssue({ repo: REPO, body: `Check the pages.${note}`, labels: ['hopper'] });
     expect(await source.discover()).toEqual([]);
     expect(source.intake!()[0]!.request?.why).toEqual(['a job filed it']);
   });

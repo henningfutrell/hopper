@@ -21,7 +21,7 @@ export interface WorkflowSagaOptions {
 }
 
 const runOf = (c: SagaStepContext, d: WorkflowData, step: string, stage: WorkflowStage, input: Record<string, unknown>): StageRun => ({
-  instance: { id: c.saga.id, key: c.saga.key, ...(c.saga.userId !== undefined ? { userId: c.saga.userId } : {}), ...(d.by ? { by: d.by } : {}) },
+  instance: { id: c.saga.id, key: c.saga.key, createdAt: c.saga.createdAt, ...(c.saga.userId !== undefined ? { userId: c.saga.userId } : {}), ...(d.by ? { by: d.by } : {}) },
   workflow: { name: d.workflow.name, version: d.workflow.version }, stage,
   key: stageKey(c.saga.id, step, stage.name), input: { ...stage.input, ...input }, signal: c.signal,
 });
