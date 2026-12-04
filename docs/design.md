@@ -42,7 +42,7 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/users/` | users (issue #158): one user's runtime (`runtime.ts`, every part of theirs composed over their user store), the runtimes of every user (`runtimes.ts`: start, add, stop, instance events fanned out), a user's environment (`env.ts`: secret prefix, CLI config dirs, user work dir), a user's Jev and TypeSafe API key (`typesafe-key.ts`, issue #657), what a user's `claude-analytics` usage source reads with — the analytics key and the Claude accounts —, and the key's view, set and remove, checked once at the source's `baseUrl` (`analytics-key.ts`, issue #2966), a user's container-target commands, each in a command box through the sandbox module (`command-boxes.ts`, issue #865), a user's GitHub App private key, answered to the app source by its old variable's name (`github-app-key.ts`, issue #1243), the GitHub Apps installed on the organizations a user's GitHub connection knows, for the app source's setup card (`installed-apps.ts`, issue #1243), a user's system secrets at start and the move of the old copies (`system-secrets.ts`, issue #658), the instance's system secrets and the sign-in config over them (`instance-secrets.ts`), identity → user (`identities.ts`: link or provision), the leftover default admin account folded into the first GitHub admin's user at start (`leftover-admin.ts`, issue #265), a user's job sources split for the sync loop at start and on each change (`job-sources.ts`, issue #356), the doubles a runtime takes at its seams in tests (`seams.ts`), a user's link key and their client targets reached down their links (`link.ts`, issue #308), a user's ssh auth with the acting person ssh certificate of each connection (`ssh-auth.ts`, issue #3149 part 5) and a person's OpenPubkey ssh certificate first (part 9), a machine leaving and a lane pod retired (`machine-leave.ts`, issue #1284), a user's side of the GitHub proxy (`github-proxy.ts`, issue #563), what a quarantine takes back — the job's steps and its item's vault grant (`quarantine.ts`, issue #655 part 6), a user's job stream with the types each part registers, and the user's artifacts that emit on it (`job-stream.ts`, issues #613, #624), a user's executors as the plugins config has them now (`executors.ts`), a machine's lanes set as an edit of the machine sets them, for an applied lane recommendation (`machine-lanes.ts`, issue #688), the master key rotation composed — the store's transaction, then every part on the new key (`master-key-rotation.ts`, issue #659), a user's connected accounts as the runtime makes them (`connected-accounts.ts`) and a job source for each further GitHub account (`further-sources.ts`, issue #1448) | http, decider |
 | `src/webhooks/` | signing, dispatcher, retry/backoff, a subscription's signing secret — a system secret in the user's vault (issue #658), or the runtime variable of one from before (`secrets.ts`, issue #451) —, the UI edit of the subscriptions and their secrets (`edit.ts`, rows in the store) | engine, http, decider |
 | `src/outbound/` | the outbound guard — one per process: each destination's rate limit, dedupe and circuit — and each user's `Outbound`, which writes the user's send log (issue #1014, "Outbound sends"); the dedupe keys, hashed, through `OutboundKeyRepository` in the database (issue #1627); the arithmetic and the types are `src/domain/outbound.ts` | engine, http, store, plugins, decider, webhooks |
-| `src/plugins/` | the plugin SDK (`sdk.ts`, imported by authors as `hopper/plugin`), built-in list (`builtin.ts`), custom loader, detection kit, the plugins config (`plugins-config.ts`) + watch, the host's contract (`host-types.ts`), the role slots (`router-slot.ts` with the shared `instantiate`, `queue-sorter-slot.ts`, `level-slot.ts`, `executor-slot.ts`, `source-slots.ts` for job, machine and usage sources and vault backends, `notifier-slot.ts`), attaching an ssh target as an `ssh` machine instance (`attached-edit.ts`; `attached-slot.ts` wires it into the host), the plugins-file migration and the built-in instances (`migrate.ts`), the locked-down `claude -p` runner the claude plugins share (`claude-print.ts`), `expand-home.ts`; built-in plugins under `<role>/<id>/` (`router/jev-router/` holds the Jev shim; `escalation-level/claude-cli/` holds its prompt, `escalation-level/anthropic-api/` asks the Claude API with the same prompt; `executor/herdr-claude/`, `executor/cursor-agent/`, `executor/command/` and `executor/test/` wrap the adapters in `src/executors/`; `job-source/github-app/` and `job-source/github-account/` build the GitHub sources of `src/sources/`; `machine-source/local/` wraps `src/machines/`; `machine-source/ssh/`, `machine-source/container/`, `machine-source/client/` are the attached machines, reached through the context's `target` (issue #74); `usage-source/claude-plan/` reads Claude subscription usage and the Claude account from the claude CLI (parser); `usage-source/command-usage/` reads any agent framework's usage and account from a command that prints them as JSON; `usage-source/polled.ts` the background refresh both share, `usage-source/run.ts` their command runner; `notifier/grokbot-routine/` is the Grok Bot routine webhook — the routine from the runtime, the notifier, its payloads, its deliveries kept in memory when the feed gives no store; `vault-backend/hashicorp-vault/`, `vault-backend/1password/`, `vault-backend/bitwarden/` the vault backends (issue #585), `vault-backend/credential.ts` their token from the runtime; `queue-sorter/priority/`, `queue-sorter/oldest-first/`, `queue-sorter/newest-first/` the built-in queue sorters); the routing rules as configured, their report and UI edit (`routing-config.ts`); the plugin store (`plugin-store.ts` the service, `plugin-store-catalogue.ts` its catalogue, `plugin-store-git.ts` its git mirror — "Plugin store") | engine, http, store, decider, questions |
+| `src/plugins/` | the plugin SDK (`sdk.ts`, imported by authors as `hopper/plugin`), built-in list (`builtin.ts`), custom loader, detection kit, the plugins config (`plugins-config.ts`) + watch, the host's contract (`host-types.ts`), the role slots (`router-slot.ts` with the shared `instantiate`, `queue-sorter-slot.ts`, `level-slot.ts`, `executor-slot.ts`, `source-slots.ts` for job, machine and usage sources and vault backends, `notifier-slot.ts`, `memory-backend-slot.ts`), attaching an ssh target as an `ssh` machine instance (`attached-edit.ts`; `attached-slot.ts` wires it into the host), the plugins-file migration and the built-in instances (`migrate.ts`), the locked-down `claude -p` runner the claude plugins share (`claude-print.ts`), `expand-home.ts`; built-in plugins under `<role>/<id>/` (`router/jev-router/` holds the Jev shim; `escalation-level/claude-cli/` holds its prompt, `escalation-level/anthropic-api/` asks the Claude API with the same prompt; `executor/herdr-claude/`, `executor/cursor-agent/`, `executor/command/` and `executor/test/` wrap the adapters in `src/executors/`; `job-source/github-app/` and `job-source/github-account/` build the GitHub sources of `src/sources/`; `machine-source/local/` wraps `src/machines/`; `machine-source/ssh/`, `machine-source/container/`, `machine-source/client/` are the attached machines, reached through the context's `target` (issue #74); `usage-source/claude-plan/` reads Claude subscription usage and the Claude account from the claude CLI (parser); `usage-source/command-usage/` reads any agent framework's usage and account from a command that prints them as JSON; `usage-source/polled.ts` the background refresh both share, `usage-source/run.ts` their command runner; `notifier/grokbot-routine/` is the Grok Bot routine webhook — the routine from the runtime, the notifier, its payloads, its deliveries kept in memory when the feed gives no store; `vault-backend/hashicorp-vault/`, `vault-backend/1password/`, `vault-backend/bitwarden/` the vault backends (issue #585), `vault-backend/credential.ts` their token from the runtime; `memory-backend/database/` the memory backend of the user's database (issue #3174 part 3); `queue-sorter/priority/`, `queue-sorter/oldest-first/`, `queue-sorter/newest-first/` the built-in queue sorters); the routing rules as configured, their report and UI edit (`routing-config.ts`); the plugin store (`plugin-store.ts` the service, `plugin-store-catalogue.ts` its catalogue, `plugin-store-git.ts` its git mirror — "Plugin store") | engine, http, store, decider, questions |
 | `src/executors/` | `Executor` adapters (`test`, `herdr/`, `command.ts` — a job's body run on its machine through its connection, `print-agent.ts` — an agent CLI in print mode there, Cursor's agent (issue #142), codex, opencode and omp (issue #307), each CLI's call and reading in `print-agents.ts`, the use each prints in `print-usage.ts`, issue #3019) and the registry; reached through the executor plugins. The connections and their target authentication ("Target authentication"): `ssh.ts` (key-only ssh to pinned host keys), `ssh-key.ts` (the hopper's own ssh key, kept in the user's store, issue #293), `ssh-certificate.ts` (the acting person ssh CA and the certificate of each connection, issue #3149 part 5), `opkssh-certificate.ts` (a person's OpenPubkey ssh certificate, issue #3149 part 9), `client.ts` (a client target's tunnel, signed calls); `env.ts` the scrubbed child environment; `kubernetes.ts` the kubernetes executor — herdr-claude on each job's own pod (issue #1283, "Job pods on Kubernetes"), its pane given the user's Claude setup token (issue #1287) | engine, http, store, plugins |
 | `src/client/` | the hopper client ("Client targets", "Joining a machine"), installed on a client target as plain files: `server.ts` (signed `POST /herdr`, `/release`, `/load`, `/claude`, `/level`, `/reap`, `/survey`, `/credential`, `/work-tree`, `/discover` over HTTP/2 on its link), `reap.ts` (the reap and the survey scripts, issues #401, #410, #1103; shared with `src/executors/machine-shell.ts`), `reap-use.ts` (what a job used as its reap reads it: its scope's, issue #2498, and its heap aborts, the reports of its Node processes whose heap ran out, issue #2722), `leftovers.ts` (the leftovers listing and a leftover's removal, `POST /leftovers` and `POST /leftover-remove`, issue #1116; shared with `src/executors/machine-shell.ts`), `prune.ts` (the storage prune, `POST /prune`, issue #2494; shared with `src/executors/machine-shell.ts`), `trim.ts` (the trim, fstrim on the home's filesystem, `POST /trim`, issue #2494; shared with `src/executors/machine-shell.ts`), `caches.ts` (the cache clear, `POST /caches`, issue #2494; shared with `src/executors/machine-shell.ts`), `job-runtime.ts` (the job's container runtime: its set-up, the guards `podman`, `docker` and `systemd-run`, and its part of the reap and the survey, issue #1295; shared with `src/executors/herdr/start.ts` and `src/executors/print-agent.ts`), `job-sandbox.ts` (the job's sandbox: bubblewrap around Claude, its runner and its `claude`, issue #1295; shared with `src/executors/herdr/start-isolation.ts` and `src/executors/print-agent.ts`), `discover.ts` (the discovery script and the curated AWS actions and kubectl checks it asks, issue #542), `credential.ts` (a running job's credential file, issue #441), `level.ts` (an escalation level's locked-down claude run, its argv and its call; shared with `src/plugins/claude-print.ts`, issue #482), `work-tree.ts` (making a machine's work tree, shared with this machine's source, issue #361), `spawn.ts` (a fixed script's argv run with no `env` program, issues #691, #1348), `herdr-session.ts` (a Windows client's own herdr session: Git Bash as its panes' shell, its server started when none runs, issue #2802), `cluster.ts` (whether it runs in a Kubernetes pod, and the pod's limits, issue #1289), `resources.ts` (the machine's CPU, memory and swap meter, shared with this machine's source, issue #560), `job-processes.ts` (each job's processes' memory from `/proc`, or from `ps` on macOS, where no scope holds them, issue #2737), `dial.ts` (its dial-in to the hopper's URL), `door.ts` (the client door, issue #695), `reach.ts` (the reach check, `POST /reach`, issue #695), `runtime.ts` (the remote runtime's end, `POST /runtime`: the hopper's container runtime calls on this machine's own Podman or Docker, checked, issue #708), `join.ts` (joining with a join line), `leave.ts` (leaving the hopper, a lane pod's drain, issue #1284), `link.ts` (the link keys and the client token they give; shared with the hopper), `release.ts` (the client release: its files, its manifest and id, checking and installing one — "Client releases"), `infra-credentials.ts` (the infra credentials a machine's job user holds — folders and files in its home, a git credential helper, token variables: this machine's and the client's read, the ssh probe's command and its reading, a client's answer checked; shared with `src/machines/`, issues #1128 part 7, #1248), `turn.ts` (a print-mode agent's turn, `POST /turn`, issue #865), `sign-in.ts` (a tool's sign-in, `POST /sign-in`: `claude auth login` with its stdin open, its URL read, the pasted code written to it; shared with the claude-plan usage source, issue #1128), `main.ts`; `signature.ts` (the token's HMAC, shared with `src/executors/client.ts`), `acting-person.ts` (the acting person token's check and the machine's gate, issue #3149; shared with `src/auth/acting-person.ts`), `idp-token.ts` (the trusted issuers and the check of an identity provider token, issue #3149 part 6), `local-user.ts` (the map of each person to a local user, issue #3149 part 8) | everything in `src/` outside `src/client/` |
 | `src/machines/` | `MachineSource` adapters: `local` (reached through the `local` machine-source plugin), attached machines (`createAttachedMachines`, following the plugins config; ssh probe and the check that herdr is found there by name (`REMOTE_PATH`, issue #311) through the herdr CLI client's ssh argv; a container target is online while a command box can start, issue #865), the detected ssh targets (`ssh-config.ts`) and which of them is this machine (`this-machine.ts`, issue #275), a machine's disk (`disk.ts`) and its CPU, memory and swap (`resources.ts`: the ssh probe's reading and a client's answer checked, issue #560), the resource recorder (`history.ts`, issue #560, over the `MachineHistoryRepository` port) and the disk gauges (`disk-gauges.ts`, issue #2494), the disk defaults applied to a machine (`disk-defaults.ts`, issue #2494, pure), keeping each ssh target on the hopper's own herdr (`herdr-owned.ts`, pure; `herdr-owned-ssh.ts`, over ssh; issue #741), keeping each client target on the hopper's client release (`client-release.ts`) and the bridge for a client with a fixed file list (`client-bridge.ts`, issue #545), the links of the machines dialled in (`links.ts`) and their join codes (`join-code.ts`, issue #308), the lane pool key and the keys the hopper issues (`lane-pool.ts`, issues #1284, #1454), `combineMachineSources` | engine, http, store, plugins |
@@ -93,7 +93,7 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/vault/` | the vault (issue #558, "The vault"): its secrets and templates (`service.ts`), its key provider chosen — the master key or a KMS (`keys.ts`, `kms.ts`, issue #586) —, where it runs: in the hopper or in a container of its own (`index.ts`, `vault.ts`, `remote.ts`, `server.ts`, `main.ts`, `wire.ts`); whose ask a box's ask is (`box.ts`); the values of the secrets it delivered to a job, a checkpoint scrubbed of them (`delivered.ts`, issue #1957); minting through Access and the minting adapters, STS and the Kubernetes API (`mint.ts`, `minter.ts`, issue #580), EKS sign-in (`eks.ts`, issue #854), the mint test (`mint-test.ts`), the action grants and the asks of jobs for an AWS action (`action-grants.ts`, issue #2206, pure in `src/domain/action-grants.ts`); the system scope, the hopper's own secrets: its one way in (`system.ts`, issues #657, #658), a job's ask for one refused (`system-read.ts`) and its view and audit trail (`system-view.ts`). Its rows through the `VaultRepository` port; the attached machines and the job's token through the composition root | engine, http, plugins, decider, executors |
 | `src/sandbox/` | the sandbox module (issues #603, #708, #1349, "Sandboxes are burned after each step"): the one owner of the life of the sandboxes the hopper starts — the sandbox requests jobs make (`requests.ts`, issue #991), the need steps and box steps, each in a need box of its own (`need-steps.ts`, `need-box.ts`, issues #1007, #1349), a job's bastion, the one need box that outlives a step, and the relay's pipe into it and `hopper-relay` (`bastion.ts`, `bastions.ts`, `box-pipe.ts`, `relay-script.ts`, issue #2146), each kept in the database and run by its `need-step` saga (`need-step-saga.ts`, issue #1568), the sweep that burns a need box that outlives its step and the sandbox runs ledger it writes (`service.ts`, issue #1349), the burn pass that burns each box an older build launched, with its sandbox record (`burn-launched.ts`, issue #1349), the read-only check (`check.ts`), the image a box runs (`box-image.ts`), the default limits (`params.ts`); the removal of the leftover box builds beside the hopper (`leftover-builds.ts`, issue #1120); the sandbox flags, built once for every way a box is made (`flags.ts`); the `ContainerRuntime` port's adapters — rootless Podman's libpod API (`podman.ts`) and the Docker Engine API (`docker.ts`), each over its socket (`socket-http.ts`), with the archive call both share (`copy-in.ts`, issue #1004) and the image calls (`images.ts`, issue #1120), and a client target's own runtime through its client (`remote.ts`), and a Podman host's over ssh `podman system dial-stdio` (`podman-host.ts`, its record `podman-hosts.ts`, its status from libpod `/info` `podman-host-status.ts`, issue #2272) — and the one place a box is placed and its runtime selected (`runtime.ts`), with the settings that select it (`settings.ts`, part of the daemon's settings in `src/config.ts`). The records through the `SandboxRepository` port, the sandbox runs through `SandboxRunRepository` (`src/domain/sandbox-runs.ts`), the sandbox steps through `NeedStepRepository` (`src/domain/need-steps.ts`); the machines and the users through the composition root | engine, http, store, plugins, decider, executors, vault |
 | `src/sagas/` | sagas (issue #1524, "Sagas: work that survives a stop"): the coordinator (`coordinator.ts`) that drives each saga a step at a time under its lease, records each step before the next, takes the sagas due at start and every 5 s, and compensates on an abort or a step past its tries; the **kill points** a test of the crash harness ends the process at, off in a deploy (`kill-points.ts`, issue #1954, "The crash harness"); the kinds this build drives and the lease owner of this process (`index.ts`); the **sweep leases** of this process, renewed every 10 s with its host lease and released at its stop (`leases.ts`, issue #1627, "Sweep leases: one host per sweep"). The saga, its states and its pure transitions are `src/domain/sagas.ts`; its rows through `SagaRepository` (`src/store/sagas.ts`) | engine, http, store, plugins, decider, executors, sandbox, sources |
-| `src/workflows/` | workflows (issue #3178, "Workflows: pipeline and judge-and-verify"): the `workflow` saga kind (`saga.ts`), whose steps come from the **workflow definition** an instance pinned, each step asking the **stage runners** of its stages by their **stage keys** and waiting with `SagaStepWaiting` while a stage runs; an instance begun and read back with its pinned **workflow version** (`index.ts`). The definitions, versions, steps, stage keys, verdicts and the stage runner port are `src/domain/workflows.ts`; the saga, its lease and its compensation are `src/sagas/` | engine, http, store, plugins, decider, executors, sandbox, sources |
+| `src/workflows/` | workflows (issue #3178, "Workflows: pipeline and judge-and-verify"): the `workflow` saga kind (`saga.ts`), whose steps come from the **workflow definition** an instance pinned, each step asking the **stage runners** of its stages by their **stage keys** and waiting with `SagaStepWaiting` while a stage runs; an instance begun, read back with its pinned **workflow version**, listed and aborted (`index.ts`, `createWorkflows`; its routes are `src/http/ui/workflows.ts`). The definitions, versions, steps, stage keys, verdicts and the stage runner port are `src/domain/workflows.ts`; the saga, its lease and its compensation are `src/sagas/` | engine, http, store, plugins, decider, executors, sandbox, sources |
 | `src/kubernetes/` | job pods (issue #1283, "Job pods on Kubernetes"): the Kubernetes API as job pods use it — pods in one namespace, the service account's token and CA (`api.ts`) —, a job pod's manifest (`pod-spec.ts`, pure), and a job pod's life: started with a one-time join line, waited on until it joined, deleted with its machine (`job-pods.ts`) | engine, store, plugins, executors, http, decider |
 | `src/stack-resources/` | stack resources (issue #947, "Stack resources"): the container meter (`containers.ts`: every container of the hopper's compose project and each of its sandbox boxes, read through the runtime socket's Docker-compatible API), the remote box meter (`remote.ts`: the boxes on each client target, the container meter through that machine's remote runtime, and on each Podman host in use over its ssh stream, issue #2272), the OpenFGA meter (`openfga.ts`: OpenFGA's checks from its own metrics endpoint), the Solr meter (`solr.ts`: the search index's queries and index from Solr's own metrics API), the one read that joins it with the store's Postgres reading (`index.ts`, `meterFor`), and the stack recorder (`history.ts`, "Stack resources over time", over the `StackHistoryRepository` port) | engine, http, store, plugins |
 | `src/search/` | search (issue #945, "Search"): the Solr adapter at the `SearchIndex` seam (`solr.ts`: the hopper's schema, put into the core at each start; update, select with highlights and facets, suggest, count, over Solr's JSON API), a job, an artifact, an infra plan, an issue or a pull request as a **search document**, masked (`document.ts`, pure), and each user's search (`index.ts`: the pending index updates written from job events and issue graph reads, the backfill, the search and suggest with each hit decided by Access); the types and the port are `src/domain/search.ts` | engine, http, plugins, decider, sources |
@@ -3289,6 +3289,7 @@ A **role** is a slot the engine calls through one port. A **plugin** implements 
 | `usage-source` | `UsageSource` (unchanged) | 0..n | none in production; `fake` stays a test fake at the `ports.ts` seam | live (since issue #356) |
 | `notifier` | `Notifier { name; start(events); stop() }` (new) | 0..n | `grokbot-routine` | live (since issue #356) |
 | `vault-backend` | `VaultBackend { name; check(reference); read(reference) → value }` (issue #585, "Vault backends") | 0..n | `hashicorp-vault`, `1password`, `bitwarden` | live |
+| `memory-backend` | `MemoryBackend { list(repo?); get(id); put(entry); remove(id) }` (issue #3174 part 3, "The memory backend") | 1 | `database` (the default) | live |
 
 A new agent CLI (codex, cursor-agent, opencode, hermes — all present on the hopper host) is a new
 `executor` plugin; nothing is generic over CLIs.
@@ -10055,6 +10056,36 @@ daemon: a conductor that is off does nothing; turned on, quiet heartbeats start 
 turn, accepted at once, whose end keeps its report; the trail newest first; a person's wake; a removed conductor starts no
 turn; a setting out of range and a wake of a conductor that is off are refused).
 
+## Conductors: the UI (issue #3177, part 2, 2026-12-03)
+
+Before: a conductor (part 1, "Conductors") was made, turned on, woken and read only through the API.
+
+**Settings → Conductors** (`#settings/conductors`, in the group Jobs and agents; `ui/src/views/conductors.tsx`, the form
+`conductor-form.tsx`, the words and the form's check `ui/src/model/conductors.ts`, pure) lists each conductor: its name, role
+and goal, its wake setting, and where it stands in one line (`conductorState`: off; parked, with its last turn and its last
+quiet heartbeat; a turn at work; a person's wake not taken yet). It reads `GET /api/conductors` when shown.
+
+- **An admin** makes one (New conductor: name, role, goal, on, heartbeat minutes, the event types it wakes on, whether a change
+  wakes it at once, the wake gap, harness and model; a new one is off, heartbeat 60, wake gap 5), changes one (Edit), turns one
+  on or off (Turn on, Turn off: the whole setting with `enabled` changed, `POST /ui/api/conductors/:id`), and removes one after
+  a confirmation. The form checks the setting as the daemon does (the bounds, a known event type named once, never a
+  `conductor.` event) and says what is wrong before it sends; the daemon checks it again.
+- **An operator** wakes one that is on (Wake, `POST /ui/api/conductors/:id/wake`); its line then says a turn starts at the next
+  check. Without the admin role there is no New conductor, Edit, Turn on or Remove.
+- **Trail** reads `GET /api/conductors/:id?limit=50` and lists its events newest first in plain words (`trailText`): who made,
+  changed, woke or removed it; a quiet heartbeat; a turn's start (what started it, the event, how many changes) and its end (its
+  report, or why it failed), each turn's with a link to its job.
+
+The page acts only through the routes of part 1: it adds no route and no rule.
+
+**Not in this part** (left for the next parts of #3177): delegated workers, the conductor's isolated memory store, and wakes
+from Signals and monitors.
+
+Verification: `test/ui/conductors-model.test.ts` (the form's draft and the setting it sends; each problem it names; where a
+conductor stands; each trail entry in words), `test/ui/conductors-view.test.ts` (the whole app in happy-dom against a fake
+daemon: the list; an admin makes one, off, with the setting sent whole; turns one on, a person wakes it, Trail lists its events
+with a turn's job; removes one after a confirmation; an operator gets no make, change or remove).
+
 ## Signals: when the joined work ends (issue #3164 part 6, 2026-12-03)
 
 Before: a joined job (part 2, part 5) stayed held in the room until a person released or unjoined it, also after the job it
@@ -15189,14 +15220,48 @@ once.
 - **In the UI.** Settings → Repository memory: a `proposed` entry shows as **Staged**, one of untrusted input says so, and a
   promoted one names its signal and score; the settings form has **Promotion grade** and **A passed completion review
   promotes**. The trust tier `reviewed` reads **Reviewed** (a person or a signal).
-- **Not in this part.** An introspection pass as a third signal, the memory backend port, the memory layers, the isolated
-  stores, and an automatic retraction are later parts of issue #3174.
+- **Not in this part.** An introspection pass as a third signal, the memory backend port ("The memory backend" below), the
+  memory layers, the isolated stores, and an automatic retraction are later parts of issue #3174.
 
 **Verification.** `test/integration/repo-memory-quarantine.test.ts` (approval off: staged, then promoted by the grade pass
 and told to the next job; a passed completion review promotes only with `promoteReview`; approval on: no signal promotes, a
 person does; a job of untrusted input stays staged and makes no entry more confident), `test/domain/repo-memory.test.ts`
 (`memoryUntrustedJob`, `memoryPromotes`, the settings), `test/integration/repo-memory.test.ts`, `test/ui/repo-memory.test.ts`,
 `test/ui/repo-memory-view.test.ts`.
+
+### The memory backend (issue #3174 part 3, 2026-12-03)
+
+Owner requirement: "For the memory, it should be pluggable." The memory entries are kept through a **memory backend**: the
+one instance of the plugin role `memory-backend` ("Roles, plugins, instances"), selected like the queue sorter.
+
+- **The port** (`MemoryBackend`, `src/domain/repo-memory.ts`): the `MemoryEntryRepository` shape — `list(repo?)`, `get(id)`,
+  `put(entry)`, `remove(id)`. Its calls are synchronous, as the database store's are: learning and promotion keep their
+  entries inside their pass's transaction. A backend kept elsewhere holds its own copy to answer from, and loads it in
+  `create`. The entry's fields are the hopper's (`MemoryEntry`): a backend keeps each one whole.
+- **The default.** The built-in plugin `database` (`src/plugins/memory-backend/database/`) is the user's own database store
+  (`memory_entries`, issue #2847), handed to it in its context (`memoryDatabase`). With no `memoryBackend` section in the
+  plugins config it keeps the entries: no setup, and a fresh store's plugins config is written without the section, so the
+  build before still reads it.
+- **One call path.** `UserStore.memoryEntries` goes through the live backend (`useMemoryBackend`, set by the user's runtime
+  when the plugin host starts; `memoryDatabase` is the database store itself). Learning, the offer, promotion, retraction,
+  the UI, the API and the CLI read and write only `memoryEntries`: a backend selected in the UI changes none of their
+  call sites, and applies at the next call, with no restart (the plugins config is watched, issue #356).
+- **A backend that cannot run, or throws** (`src/plugins/memory-backend-slot.ts`). One that cannot run is stood in for by
+  the database; a call that throws is answered by the database for that call. `GET /api/plugins` `memoryBackend` says which
+  plugin is `active`, whether the database stood in (`fallback`) and why (`reason`). The entries of two backends are not
+  merged or moved: each keeps its own, and selecting the database again shows the entries it kept.
+- **Options and credentials.** A backend's options are its instance's options in the plugins config, edited in Plugins and
+  kept in the database. The `database` backend needs no credential. A backend kept outside the hopper keeps its credential
+  in the vault, never in a file; that path comes with the first such backend.
+- **Selected in the UI.** Plugins → **Memory backend**: the plugin picker and the instance's options, as for the queue
+  sorter. `POST /ui/api/plugins` `select` takes the role `memory-backend`.
+- **Not in this part.** A backend kept outside the hopper, the memory layers, the isolated stores, the job's acting identity
+  and an automatic retraction, and an introspection pass are later parts of issue #3174.
+
+**Verification.** `test/integration/repo-memory-backend.test.ts` (no backend named: the database keeps a convention and it is
+offered in its repository only; a second backend selected in the UI keeps every entry from then on, a job's staged entry and
+its approval included, and the database keeps its own; a backend that throws is stood in for by the database, and Plugins
+says why), `test/plugins/host.test.ts`, `test/integration/plugins.test.ts`.
 
 ## Decide and proceed (issue #1059, 2026-10-13)
 
@@ -40322,7 +40387,7 @@ first, then part 5's; none for a job's own call, a person with no realm or no to
 names the person; a machine that trusts only the CA lets part 5's certificate in after it), `test/ui/realm-opkssh.test.ts`
 (the switch).
 
-## Workflows: pipeline and judge-and-verify (issue #3178, parts 1–2, 2026-12-03)
+## Workflows: pipeline and judge-and-verify (issue #3178, parts 1–3, 2026-12-03)
 
 **The problem.** Work of several jobs had one shape: a job loads the work skill, files required children with fan-out
 keys, and waits on their issues (issue #1909, "Skills that require others, and the built-in orchestrate skill"). Only the
@@ -40372,9 +40437,9 @@ held while a stage runs, so a stop or another host changes nothing: the next hos
 A runner that fails is tried again on the saga's backoff, about a week of tries (`WORKFLOW_STEP_ATTEMPTS`, as the
 `job-run` saga's), then the instance compensates: each stage that started is cancelled, newest first.
 
-**Knobs.** No workflow instance begins until a caller begins one. There is no route and no setting yet (a later part), so
-nothing begins one on a running hopper: part 2 gives the kind to the coordinator in `src/main.ts`, with the `job` stage
-runner, and `App.workflows` begins and reads an instance for the code that will.
+**Knobs.** No workflow instance begins until a person begins one. Part 2 gives the kind to the coordinator in
+`src/main.ts`, with the `job` stage runner; part 3 gives the routes and the workflow setting, off until an admin turns it
+on.
 
 **Stages done as jobs (part 2).** The `job` stage runner (`jobStageRunner`, `src/workflows/job-runner.ts`; each user's
 runtime gives it as `workflowStages`) does a stage as a **direct job** ("Direct jobs", issue #901) of the person who began
@@ -40417,11 +40482,36 @@ Decisions of part 2:
 - **Stages are not job waits.** A stage is looked at by its runner, not by a job's wait check (issue #1694): there is no
   job of the workflow to hold a wait. A runner whose stage is a job or an issue reads it as a wait check's condition does.
 
+**Routes and the workflow setting (part 3).** A person begins, reads, lists and aborts an instance through the API
+(`src/http/ui/workflows.ts`; `Workflows`, `createWorkflows`, `src/workflows/index.ts`, on the saga coordinator and its
+repository: no table of its own).
+- `GET /api/workflows`: the **workflow setting** and the user's instances that have not ended, oldest first.
+- `GET /api/workflows/:id`: one instance, ended or not, with the version it pinned (`WorkflowInstanceView`). 404 for an
+  instance of another user.
+- `POST /ui/api/workflows` (operator, a box action: its stages start jobs): `definition`, `key`, `input` (at most 64,000
+  characters as JSON). The saga's key is the user's id, `/`, the begin's key, so two users' keys never meet. The person who
+  begins it is the instance's `by`: the `job` stage runner submits each stage's job as theirs. A second begin with the same
+  key answers the first instance, with the version it pinned then. 409 while the setting is off; 400 for a definition that
+  is not one. Recorded as `workflow.begun` (never the definition or the input).
+- `POST /ui/api/workflows/:id/abort` (operator): the saga coordinator's abort. It compensates each stage that started,
+  the one still running too, newest first: the `job` runner cancels a job that has not ended. 409 for an instance that
+  ended. Recorded as `workflow.aborted`. Not a box action: as a job's cancel, it stops work and starts none.
+- `POST /ui/api/workflows/settings` (admin): `enabled`. Kept in the user's settings (`workflows`, off when never set);
+  read at each begin, so a change applies with no restart. Off ends no instance that runs. Recorded as `workflows.changed`.
+
+Decisions of part 3:
+- **The definition comes with the begin**, not from a store of saved definitions: the instance pins it whole, and its
+  version is its hash, so a saved copy adds no record a person needs yet. A store of named definitions is a later part,
+  when a UI picks one.
+- **The setting gates only the begin.** An instance that runs is the person's work: turning workflows off does not
+  abort it. Abort does.
+- **The list is of instances that have not ended** (`SagaRepository.open`): one that ended is read by its id, which its
+  begin answered. A list of ended instances needs a new store query, a later part.
+
 **Not built (later parts of issue #3178).**
 - A stage runner of a required child issue with its stage key as the fan-out key (#1909's path, a request card a person
   approves). An event of the end of a stage's job that wakes its instance at once.
-- Saved workflow definitions, and the routes, API, CLI and UI to save one, begin an instance, read it, and see on a job
-  the workflow and version its stage ran in; the setting that turns workflows on.
+- Saved workflow definitions; the CLI and the UI to begin an instance and read it; a list of ended instances.
 - **`session_send`**: a message from one job, conductor or workflow step to another session, running or parked, appended
   once per idempotency key, delivered when the target runs or is woken for it, under a knob; untrusted Signal text through
   the fencing control.
@@ -40434,7 +40524,7 @@ result before; stopped mid-way, another host goes on from the last stage that en
 an instance keeps its version and a second begin answers it; judge-and-verify fans out, records each verdict, runs another
 round with new stage keys, and starts nothing after it accepted; reject and rounds exhausted; an abort cancels each stage
 that started, newest first; a step that waits counts no failed try). `test/integration/orchestrate-fan-out.test.ts` still
-passes unchanged. Part 2: `test/integration/workflow-jobs.test.ts` (the real daemon, store and saga coordinator, jobs on the scripted
+passes unchanged. Part 3: `test/integration/workflow-routes.test.ts` (the real daemon and HTTP server: off on a fresh hopper and a begin refused; turned on, a pipeline begun through the route pins its version and runs to done, and the same key answers the same instance with no second job; a definition that is not one refused; an abort cancels the running stage's job and compensates). Part 2: `test/integration/workflow-jobs.test.ts` (the real daemon, store and saga coordinator, jobs on the scripted
 executor: a pipeline of two stages done as jobs runs in order, the second reads the first's result, each job's title and
 brief name the workflow and version; judge-and-verify takes the verdict line of its judge's job and ends accepted with no
 job of round 2; a stage whose job fails compensates at once and the next stage makes no job; an instance no person began
@@ -40550,13 +40640,40 @@ read). Then (`deploymentMonitorOutcome`, `src/domain/deployment-monitors.ts`):
   word, and only that word: `on: deploy …` stays an outside wait.
 - A deploy that reports itself as a check or a commit status is read by part 3 (`on: branch <name>`) already.
 
-**Not built (later parts of issue #3175).** Monitors on an alarm; a monitor that
-waits on or makes a Signal (issue #3164); a standing monitor that wakes a conductor, not a job; settings in the UI, the API
+**Part 5: a new Signal about one thing (2026-12-03).** A job names `on: signal <kind>:<ref>` (`change` after it or not), the
+**entity link** of a **Signal** (issue #3164): for example `signal incident:pd-42` for an alarm, `signal service:payments`, or
+`signal issue:owner/name#7`. The kind is one of the entity link kinds (`SIGNAL_LINK_KINDS`); another word reads as an outside
+wait, as before. `WaitOn` gains `signal` (`link`), and its condition is `signal_received` (`isMonitor`, keyed
+`signal_received:<kind>:<ref>`). The check reads no source: it reads the newest Signal that names the link from the hopper's own
+`signals` table (`SignalRepository.list({ link, limit: 1 })`). Then (`signalMonitorOutcome`, `src/domain/signal-monitors.ts`):
+- **What it observes** (`SignalObserved`): the newest Signal's id (empty while there is none).
+- **The change predicate**: a newest Signal received after the wait began. A Signal from before the wait only moves the mark.
+  Unlike an outside object, the Signal is the hopper's own record and says when it came, so the first check wakes the job too
+  when one came after the wait began.
+- **Alarms.** A **signal source** that delivers an alert (a **signed webhook**, and the alert formats of issue #3164) makes a
+  Signal for each delivery, fired or cleared, with the incident or service as its entity link. So a job that waits on an alarm
+  names that link. Each delivery wakes it once.
+- **What the job is told**: the Signal's id, its signal source and when it came. Its summary only when its trust is `trusted` or
+  `approved`: the text of any other Signal is from a source nobody vouched for, and a person reads it in the waiting room.
+- **Checked at least each 5 minutes** (`SIGNAL_MAX_EVERY_MS`), not 30: the read is one row of the hopper's own database, and an
+  alarm does not wait. `check` on `job.wait_ended` is `signal_received:<kind>:<ref>@<fingerprint>`.
+
+**Part 6: the fast path of a wait on a Signal (2026-12-03).** A Signal is the hopper's own record, so the hopper knows when a
+new one comes, and need not wait for the next check. When it keeps a new Signal — at intake (`recordSignal`) or from a signed
+webhook's delivery (`SignalWebhooks.receive`, then `Engine.signalReceived`) —, it makes the wait check of each waiting job whose
+condition is `signal_received` on a link the Signal names due now (`dueSignalWaits`, `src/engine/signals.ts`; the test is
+`signalMakesDue`, `src/domain/signal-monitors.ts`). A Signal kept again (a replayed key) makes nothing due. The wait checks'
+next pass, at the next engine tick on any hopper of the database, then tests the check as at any other pass: the fast path only
+moves `nextCheckAt` to now, and the check alone decides to wake the job. A pass that tests the same check at the same moment
+can write its own next time over it; then the check comes at most 5 minutes later, as before. One scan of the waiting jobs per
+new Signal, never per tick.
+
+**Not built (later parts of issue #3175).** A monitor that makes a Signal (issue #3164); GitLab monitors; a standing monitor that wakes a conductor, not a job; settings in the UI, the API
 and the database — on or off, the check interval, the change predicate and the bound's action (overdue, end the wait, or stay
 parked), per org, repository and source, live (issue #356) — and the vault credentials of a source the monitor reads.
 
 **Persisted state.** `wait.check.monitor` is an optional field in the job's JSON, and `about: 'change'` a new value in
-`wait.on` (part 2: `about: 'change'` on an `item`; part 3: the new kind `branch`; part 4: the new kind `deployment`): the build before keeps them. It cannot test a `pr_changed`, an `issue_changed`, a `branch_changed` or a `deployment_changed` check: it logs that the check failed at each pass,
+`wait.on` (part 2: `about: 'change'` on an `item`; part 3: the new kind `branch`; part 4: the new kind `deployment`; part 5: the new kind `signal`): the build before keeps them. It cannot test a `pr_changed`, an `issue_changed`, a `branch_changed`, a `deployment_changed` or a `signal_received` check: it logs that the check failed at each pass,
 and the wait ends when the pull request or the issue ends, a person ends it, or a newer build checks it. No migration.
 
 ## Security controls (issue #3176, part 1, 2026-12-03)

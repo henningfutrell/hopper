@@ -4,8 +4,8 @@ import type { MachineNote } from './machine-pick.ts';
 export type { MachineNote } from './machine-pick.ts';
 
 /** A slot the engine calls through one port. Each slice adds the roles it builds. */
-export type Role = 'router' | 'queue-sorter' | 'escalation-level' | 'executor' | 'job-source' | 'machine-source' | 'usage-source' | 'notifier' | 'vault-backend';
-export const ROLES: readonly Role[] = ['router', 'queue-sorter', 'escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend'];
+export type Role = 'router' | 'queue-sorter' | 'escalation-level' | 'executor' | 'job-source' | 'machine-source' | 'usage-source' | 'notifier' | 'vault-backend' | 'memory-backend';
+export const ROLES: readonly Role[] = ['router', 'queue-sorter', 'escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend', 'memory-backend'];
 
 /** A Claude model alias (`opus`, `sonnet[1m]`) or model id (`claude-opus-4-5`). */
 const MODEL_NAME = /^(claude-)?(haiku|sonnet|opus|fable|opusplan)(-[0-9][0-9a-z.-]*)?(\[1m\])?$/i;
@@ -98,8 +98,8 @@ export interface ConfiguredInstance {
 }
 
 /** The roles with exactly one instance, whose plugin the UI may select. */
-export type SelectableRole = 'router' | 'queue-sorter';
-export const SELECTABLE_ROLES: readonly SelectableRole[] = ['router', 'queue-sorter'];
+export type SelectableRole = 'router' | 'queue-sorter' | 'memory-backend';
+export const SELECTABLE_ROLES: readonly SelectableRole[] = ['router', 'queue-sorter', 'memory-backend'];
 
 /** The roles with 0..n instances (executors: 1..n), each added or removed from the UI under its own name. */
 export type ListRole = 'escalation-level' | 'executor' | 'job-source' | 'machine-source' | 'usage-source' | 'notifier' | 'vault-backend';
@@ -125,6 +125,13 @@ export interface QueueSorterStatus {
   fallback: boolean;
   reason?: string;
 }
+
+/**
+ * The memory backend in GET /api/plugins (issue #3174 part 3). `active`: the plugin keeping the entries — `database` when
+ * the configured one cannot run. `fallback`: it cannot run, or its last call threw (the database answered that call);
+ * `reason` says which.
+ */
+export type MemoryBackendStatus = QueueSorterStatus;
 
 /**
  * POST /ui/api/plugins (design.md "UI and mutation"). `version` is GET /api/plugins
@@ -171,6 +178,8 @@ export interface PluginsReport {
   instances: ConfiguredInstance[];
   router: { instance: InstanceSpec; selection: RouterSelection; detection: Detection; active: string; fallback: boolean; reason?: string };
   queueSorter: QueueSorterStatus;
+  /** Where the memory entries are kept (issue #3174 part 3): the configured backend, or `database` standing in for it (`fallback`). */
+  memoryBackend: MemoryBackendStatus;
   /** The escalation levels now, lowest first (a live role). `active` null: that level cannot run, and escalates every question it gets. */
   escalationLevels: InstanceStatus[];
   /** The default escalation machine (issue #442); absent: none set. */

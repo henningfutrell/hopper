@@ -9,6 +9,7 @@ import type {
   MachineSource, Notifier, NotifierEvents, QueueEntry, QueueSorter, ReviewReply, ReviewRequest, Router, SourceItem, SourceReport, SourceSignal, UsageSource,
 } from '../domain/ports.ts';
 import type { VaultBackend } from '../domain/vault.ts';
+import type { MemoryBackend } from '../domain/repo-memory.ts';
 import type { HarnessAdapter } from '../domain/usage-events.ts';
 import type { CollectedCall, UsageCollected, UsageCollector } from '../domain/usage-collectors.ts';
 import type { CommandBoxes } from '../domain/sandboxes.ts';
@@ -26,7 +27,7 @@ import type { GitLabAccount } from '../gitlab/account.ts';
 export type {
   CollectedCall, UsageCollected, UsageCollector, HarnessAdapter, Advice, AdviceAction, AnswerRequest, AttachedMachine, Clock, ConnectedAccountTokens, Detection, DomainEvent, EscalationLevel, ExecutionContext, LevelReply,
   ExecutionOutcome, Executor, InfraPlanNotice, Job, JobSource, MachineSnapshot, MachineSource, Notifier, NotifierActionResult, NotifierEvents, PreSortReject, Question, QuestionAttempt, QueueEntry, RaisedBy,
-  QueueSorter, ReviewReply, ReviewRequest, Role, Router, SourceItem, SourceReport, SourceSignal, ToolSignIn, UsageReading, UsageSource, VaultBackend,
+  QueueSorter, ReviewReply, ReviewRequest, Role, Router, SourceItem, SourceReport, SourceSignal, ToolSignIn, UsageReading, UsageSource, VaultBackend, MemoryBackend,
 };
 
 /** What `detect` may use. Cheap; never a paid model call; never runs a GUI binary. */
@@ -112,6 +113,7 @@ export interface RoleInstance {
   'usage-source': UsageSource;
   notifier: Notifier;
   'vault-backend': VaultBackend;
+  'memory-backend': MemoryBackend;
 }
 
 /**
@@ -128,6 +130,15 @@ export interface RoleContext {
   'usage-source': UsageSourceContext;
   notifier: object;
   'vault-backend': object;
+  'memory-backend': MemoryBackendContext;
+}
+
+/**
+ * What a memory backend learns (issue #3174 part 3): the user's database store of the memory entries, which the built-in
+ * `database` backend is, and which stands in for any backend that cannot run or throws.
+ */
+export interface MemoryBackendContext {
+  memoryDatabase: MemoryBackend;
 }
 
 /** A machine by its id, as the machine sources list it now (absent: not configured, or its source cannot run); and all of them. */

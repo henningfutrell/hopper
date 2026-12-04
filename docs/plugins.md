@@ -15,7 +15,7 @@ Short guide for authors. The contract is `docs/design.md` "Plugin contract"; the
   or select it (a one-instance role), then set its options in the instance form. Every option is
   edited there, command-bearing ones too. An instance is `{ "name": <instance>, "plugin": <id>,
   "options": { … } }` in the role's section (`router`, `queueSorter`, `escalationLevels`,
-  `executors`, `jobSources`, `machines`, `usageSources`, `notifiers`, `vaultBackends`). Every change applies when it is
+  `executors`, `jobSources`, `machines`, `usageSources`, `notifiers`, `vaultBackends`, `memoryBackend`). Every change applies when it is
   saved, without a restart; the escalation levels are a list in order, lowest first.
 
 ## From the plugin store
@@ -71,6 +71,10 @@ the directory into the plugin dir and change it.
   auto-accepting applies them as jobs arrive; in review they are shown, and Accept pre-sort applies
   them. A throw, or anything but `{ jobId, reason }` of the given jobs, rejects nothing for that call.
   `word-first` shows both.
+- A **memory backend** (issue #3174 part 3, design.md "The memory backend") keeps the repository memory entries:
+  `list(repo?)`, `get(id)`, `put(entry)`, `remove(id)`, synchronously, each entry kept whole. Its `ctx.memoryDatabase` is
+  the hopper's own database store, the built-in `database`. A backend kept elsewhere loads its copy in `create` and answers
+  from it. A throw is answered by the database for that call (shown in `/api/plugins` `memoryBackend.fallback`).
 
 ## Secrets
 

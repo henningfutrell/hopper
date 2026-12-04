@@ -32,7 +32,7 @@ import { identityName, personOf, sessionUser, type UiSession, type UiSessions } 
 import { registerSignInRoutes, type CallerOf } from './sign-in.ts';
 import { answerBody } from './job-bodies.ts';
 import { questionView } from '../questions.ts';
-import { ROUTE_GROUPS } from './route-groups.ts';
+import { ROUTE_GROUPS } from './route-groups.ts'; import { registerWorkflowRoutes } from './workflows.ts';
 import { registerAutoAnswerRoutes } from './auto-answer.ts';
 import { registerAccessRoutes } from './access.ts'; import { registerRoutingPolicyRoutes } from './routing-policy.ts'; import { registerUsageAlertPolicyRoutes } from './usage-alert-policy.ts';
 import { registerSharedSecretRoutes } from './vault-shared.ts';
@@ -67,6 +67,8 @@ export interface UiRouteOptions extends Pick<Parameters<typeof registerInstanceR
   access: Access;
   /** Artifacts (issue #624): the signer of content URLs, and where people open the hopper; the sandbox playground (issue #1410). */
   artifacts: ArtifactEdge; playground: Parameters<typeof registerSandboxPlaygroundRoutes>[1]['playground'];
+  /** Workflow instances (issue #3178 part 3): the saga coordinator's. Absent: the routes answer 503. */
+  workflows?: import('../../workflows/index.ts').Workflows;
 }
 
 const idParams = z.object({ id: z.string() });
@@ -317,7 +319,7 @@ export function registerUiRoutes(app: FastifyInstance, o: UiRouteOptions): void 
   registerAutoAnswerRoutes(app, { operator, admin, tenant: o.tenant, clock: o.clock });
   registerAccessRoutes(app, { instance, access: o.access, by: (req) => personOf(signedInOf(req)!) });
   registerRoutingPolicyRoutes(app, { instance, admin, tenant: o.tenant, settings: o.instance.settings, ...(o.events ? { events: o.events } : {}), clock: o.clock }); registerUsageAlertPolicyRoutes(app, { instance, tenant: o.tenant, settings: o.instance.settings, ...(o.events ? { events: o.events } : {}), clock: o.clock }); // issues #3020, #3023 part 25
-  registerSharedSecretRoutes(app, { instance, tenant: o.tenant });
+  registerSharedSecretRoutes(app, { instance, tenant: o.tenant }); registerWorkflowRoutes(app, { operator, admin, tenant: o.tenant, ...(o.workflows ? { workflows: o.workflows } : {}) }); // issue #3178 part 3
   registerApiTokenRoutes(app, { allow, instance, sessions, grants: o.grants, proofs: o.proofs, registry: o.scopeRegistry, sessionOf, access: o.access, tenants: o.tenants, signIn, caller: o.caller, clock: o.clock });
 
   // design.md "Machines from the UI" (issues #18, #74): attach an ssh target as a new `ssh` instance

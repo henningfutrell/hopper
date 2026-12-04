@@ -7,6 +7,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { Clock } from '../domain/ports.ts';
 import { signalWebhookSecret, SIGNAL_WEBHOOK_PATH, SIGNED_WEBHOOK, webhookSignal } from '../domain/signal-webhook.ts';
 import { signalFormat, SIGNAL_FORMATS, type SignalFormatId } from '../domain/signal-formats.ts';
+import type { IntakeSignal } from '../domain/signals.ts';
 import type { SourceStatus } from '../domain/sources.ts';
 import type { UserStore } from '../domain/store.ts';
 import { DEFAULT_WAITING_ROOM, effectiveRoom } from '../domain/waiting-room.ts';
@@ -56,6 +57,8 @@ export function createSignalWebhooks(o: {
   store: Pick<UserStore, 'signals' | 'settings'>;
   sources: () => SourceStatus[];
   clock: Clock;
+  /** A new Signal was kept (issue #3175 part 6): the fast path of the waits on its links. */
+  received?: (signal: IntakeSignal) => void;
 }): SignalWebhooks {
   const formats = (): Map<string, SignalFormatId> => new Map(o.sources().filter((s) => s.kind === SIGNED_WEBHOOK).map((s) => {
     const f = s.detail.format as SignalFormatId | undefined;
@@ -118,6 +121,7 @@ export function createSignalWebhooks(o: {
       // A hot Signal rule (part 4) marks the Signal hot; its job's fast path is given at intake (`recordSignal`).
       if (signalRuleFor(o.store.settings.getSignalRules()?.rules ?? [], draft, 'hot')) draft.hot = true;
       const { signal, replayed } = o.store.signals.record(draft, `sig_${randomUUID()}`, o.clock.now().toISOString());
+      if (!replayed) o.received?.(signal);
       return { kind: 'taken', status: replayed ? 200 : 202, body: { signal: signal.id, key: signal.key, ...(replayed ? { replayed: true } : {}) } };
     },
   };

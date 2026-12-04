@@ -1,0 +1,1 @@
+- A job can now wait for a new alert or other trigger about one thing, such as an incident or a service: the hopper wakes it only when a new one comes, not to look again while nothing came.

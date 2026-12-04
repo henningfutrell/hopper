@@ -9,7 +9,7 @@ import type { IntakeMigration } from './intake.ts';
 import type { TaggedRecord } from './tagged.ts';
 import type { GitLabAccountRecord } from './gitlab-account.ts'; import type { NewRepositoryRecord } from './new-repositories.ts';
 import type { ReadPolicy } from './read-policy.ts'; import type { DeliverySettings } from './delivery-settings.ts';
-import type { SandboxApprovals } from './sandbox-approvals.ts'; import type { JobEgressSettings } from './job-egress.ts'; import type { SecurityControlsSettings } from './security-controls.ts';
+import type { SandboxApprovals } from './sandbox-approvals.ts'; import type { JobEgressSettings } from './job-egress.ts'; import type { SecurityControlsSettings } from './security-controls.ts'; import type { WorkflowSettings } from './workflows.ts';
 import type { RememberedWrite } from './remembered-writes.ts';
 import type { RemoteAccessSettings } from './remote-access.ts';
 import type { MachineDrains } from './machines.ts';
@@ -57,6 +57,8 @@ export interface UserSettingsRepository {
   getJobEgress(): JobEgressSettings; setJobEgress(egress: JobEgressSettings): void;
   /** The security controls (issue #3176): every control off when never set. */
   getSecurityControls(): SecurityControlsSettings; setSecurityControls(controls: SecurityControlsSettings): void;
+  /** Workflows (issue #3178 part 3): off when never set. */
+  getWorkflows(): WorkflowSettings; setWorkflows(settings: WorkflowSettings): void;
   /** The grade settings (issue #2845): the defaults, grade routing off, for what was never set; and the grading part the grade pass last graded with (`gradingPartOf`). */
   /** The waiting room (issue #3025); undefined until a person sets it. */
   getWaitingRoom(): WaitingRoomSettings | undefined; setWaitingRoom(room: WaitingRoomSettings): void;
