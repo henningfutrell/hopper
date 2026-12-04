@@ -9,6 +9,8 @@ export default {
   id: 'word-first',
   role: 'queue-sorter',
   describe: 'Jobs whose goal mentions a word first, then by effective priority',
+  version: '1.0.0', // the plugin's own version, shown in the UI
+  contract: 1, // the plugin contract it is written for (design.md "One plugin model")
   options: (z) => z.object({ word: z.string().default('urgent'), avoid: z.string().nullable().default(null) }),
   async detect() { return { status: 'available' }; },
   create(ctx, options) {

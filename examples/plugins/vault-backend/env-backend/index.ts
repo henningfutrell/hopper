@@ -9,6 +9,8 @@ export default {
   id: 'env-backend',
   role: 'vault-backend',
   describe: 'Reads vault secrets from runtime variables',
+  version: '1.0.0', // the plugin's own version, shown in the UI
+  contract: 1, // the plugin contract it is written for (design.md "One plugin model")
   options: (z) => z.object({ prefix: z.string().default('') }),
   async detect() { return { status: 'available' }; },
   create(ctx, options) {

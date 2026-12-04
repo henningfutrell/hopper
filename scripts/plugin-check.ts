@@ -14,6 +14,7 @@ import { join, relative, resolve } from 'node:path';
 import { BUILTIN_PLUGINS } from '../src/plugins/builtin.ts';
 import { createDetectionKit } from '../src/plugins/detect.ts';
 import { importPlugin } from '../src/plugins/loader.ts';
+import { compatibilityOf } from '../src/domain/plugins.ts';
 import { parseOptions } from '../src/plugins/options.ts';
 import type { Detection } from '../src/plugins/sdk.ts';
 
@@ -101,7 +102,8 @@ async function main(): Promise<number> {
       fail(`${name}: detect threw: ${e instanceof Error ? e.message : String(e)}`);
       continue;
     }
-    console.log(`ok    ${name} — detect: ${shown(detection)}`);
+    const mode = compatibilityOf(def.contract);
+    console.log(`ok    ${name} — version: ${def.version ?? 'none'}, ${mode.status === 'current' ? `contract ${def.contract}` : `compatibility mode (${mode.reason})`} — detect: ${shown(detection)}`);
   }
   return failed ? 1 : 0;
 }

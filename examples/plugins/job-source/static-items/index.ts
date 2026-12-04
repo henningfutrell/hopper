@@ -10,6 +10,8 @@ export default {
   id: 'static-items',
   role: 'job-source',
   describe: 'Offers a fixed list of items from its options',
+  version: '1.0.0', // the plugin's own version, shown in the UI
+  contract: 1, // the plugin contract it is written for (design.md "One plugin model")
   options: (z) => z.object({
     items: z.array(z.object({ key: z.string(), title: z.string(), prompt: z.string() })).default([]),
     executor: z.string().default('herdr-claude'),

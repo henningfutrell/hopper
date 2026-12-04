@@ -49,8 +49,12 @@ ships its `node_modules`.
 Start from `examples/plugins/<role>/<id>/index.ts` — one minimal runnable plugin per role. Copy
 the directory into the plugin dir and change it.
 
-- Default export: `{ id, role, describe, options?, detect, choices?, create } satisfies PluginDefinition<'<role>', Options>`.
+- Default export: `{ id, role, describe, version?, contract?, options?, detect, choices?, create } satisfies PluginDefinition<'<role>', Options>`.
   Give the options type (second parameter) so `options` is typed in `create`.
+- Declare `version` (your plugin's own version, such as `1.0.0`, no spaces) and `contract: 1` (the plugin contract
+  version it is written for, design.md "One plugin model"). The Plugins view shows both on the Custom plugins card. A
+  contract newer than the hopper's, or older than the oldest it runs, is refused at load and at a plugin store install.
+  With no `contract`, the plugin runs in compatibility mode, and the UI says so.
 - Import from hopper **type-only**: `import type { … } from 'hopper/plugin'` (erased at
   runtime). Otherwise only `node:` builtins, unless the directory ships its own `node_modules`.
 - Erasable TypeScript only (no enums, namespaces, parameter properties); relative imports carry `.ts`.
