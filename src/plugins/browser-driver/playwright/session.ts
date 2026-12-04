@@ -5,7 +5,7 @@
 // so neither holds the page; nothing is downloaded.
 import type { Page } from 'playwright-core';
 import type { BrowserDriver, UiAction, UiObservation } from '../../../domain/ui-audit-graph.ts';
-import { observeDom, type DomObservation } from './observe-dom.ts';
+import { observeDom, type DomObservation } from '../observe-dom.ts';
 
 /** The text a fill types: harmless, and plainly the audit's. */
 export const FILL_TEXT = 'hopper ui audit';
