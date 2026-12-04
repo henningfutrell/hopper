@@ -10,7 +10,9 @@
       "enum": [
         "heartbeat",
         "event",
-        "person"
+        "person",
+        "workers",
+        "signal"
       ]
     },
     "event": {

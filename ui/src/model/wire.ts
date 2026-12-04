@@ -183,4 +183,5 @@ export type { InFlight, WorkItem, WorkItemState } from '../../../src/domain/work
 export type { HeaderBadge, HeaderBadgeSettings } from '../../../src/domain/types.ts';
 export type { WaitOn, WaitCheck } from '../../../src/domain/types.ts';
 export type { PullRequestDiff, PullRequestDiffFile } from '../../../src/domain/pull-request-diff.ts';
+export type { MemoryLayer, MemoryLayerRule, MemoryLayerSetting } from '../../../src/domain/memory-layers.ts';
 export type { MemoryEntryView, MemoryKind, MemoryRepoSetting, MemorySettings, MemoryState, MemoryTrust, RepoMemoryView } from '../../../src/domain/repo-memory.ts';

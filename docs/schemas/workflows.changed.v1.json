@@ -7,11 +7,19 @@
     },
     "enabled": {
       "type": "boolean"
+    },
+    "sessionSend": {
+      "type": "boolean"
+    },
+    "sessionWake": {
+      "type": "boolean"
     }
   },
   "required": [
     "by",
-    "enabled"
+    "enabled",
+    "sessionSend",
+    "sessionWake"
   ],
   "additionalProperties": false
 }

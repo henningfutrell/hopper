@@ -55,6 +55,7 @@ export const BOX_ACTIONS: readonly BoxAction[] = [
   { route: '/ui/api/jobs/:id/end-wait', kind: 'change work on a machine' },
   { route: '/ui/api/jobs/:id/release-wait', kind: 'change work on a machine' },
   { route: '/ui/api/jobs/:id/notes', kind: 'change work on a machine' }, // issue #997: typed into the job's session
+  { route: '/ui/api/session-send', kind: 'change work on a machine' }, // issue #3178 part 4: typed into the job's session, or wakes it
   { route: '/ui/api/jobs/:id/keep-original', kind: 'change work on a machine' },
   { route: '/ui/api/jobs/:id/accept-new-text', kind: 'change work on a machine' },
   { route: '/ui/api/logins/:id/new-code', kind: 'change work on a machine' },

@@ -151,8 +151,9 @@ export interface Job extends JobPhaseFields, JobMachineLink, JobRoomFields {
   /**
    * `stamp`: its trust stamp (issue #655, src/domain/trust-stamp.ts), its trust level signed. Absent: made before stamps, or outside the hopper.
    * `kindCheck`: Jev's kind check (issue #655, src/domain/kind-check.ts, the point `intake-kind` active), made before its first start.
+   * `fence`: tool-less fencing's result for its prompt (issue #3176 part 2, src/domain/fencing.ts), made before it starts while `fencing` is on.
    */
-  originPending?: true; stamp?: import('./trust-stamp.ts').TrustStamp; kindCheck?: import('./kind-check.ts').KindCheck;
+  originPending?: true; stamp?: import('./trust-stamp.ts').TrustStamp; kindCheck?: import('./kind-check.ts').KindCheck; fence?: import('./fencing.ts').Fence;
   /**
    * `userRank`: the job's place in the user order (0 first): set when the user orders the queue; ranked jobs run before the rest.
    * `critical`: the critical flag (issue #2203): a person marked the job critical, whatever its priority, so the critical job tracker shows it.
@@ -515,7 +516,7 @@ export interface Decision {
 // ---- Events ------------------------------------------------------------------------
 export * from './event-types.ts';
 export * from './checkpoints.ts';
-export * from './job-notes.ts';
+export * from './job-notes.ts'; export * from './session-send.ts';
 
 export interface DomainEvent<T = Record<string, unknown>> {
   /** Monotonic, assigned by the store on append. */

@@ -68,6 +68,8 @@ export interface UserSeams {
   conductorRuns?: false | { everyMs?: number; minuteMs?: number; lead?: (c: import('../domain/conductors.ts').Conductor) => string };
   /** Replaces the model review's model (issue #2846 part 3; default the `claude` CLI). */
   modelReviewWriter?: import('../domain/model-review.ts').ModelReviewWriter;
+  /** Replaces tool-less fencing's step (issue #3176 part 2; default the `claude` CLI, no tools). */
+  fenceWriter?: import('../domain/fencing.ts').FenceWriter;
   /** Replaces File an issue's drafter (issue #471; default the user's own `claude` CLI). */
   issueDrafter?: IssueDrafter;
   /** Replaces the Windows host a step runs on (issue #731; default ssh and scp to the host). */

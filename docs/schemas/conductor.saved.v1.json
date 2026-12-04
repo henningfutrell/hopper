@@ -35,6 +35,23 @@
     },
     "wakeOnEvent": {
       "type": "boolean"
+    },
+    "maxWorkers": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "workerRepos": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "wakeOnSignals": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     }
   },
   "required": [

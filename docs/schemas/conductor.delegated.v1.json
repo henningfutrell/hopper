@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "conductorId": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "turnJobId": {
+      "type": "string"
+    },
+    "waitUntil": {
+      "type": "string"
+    },
+    "repo": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "conductorId",
+    "title",
+    "turnJobId",
+    "waitUntil"
+  ],
+  "additionalProperties": false
+}

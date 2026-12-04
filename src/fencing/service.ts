@@ -1,0 +1,114 @@
+// Tool-less fencing's sweep (issue #3176 part 2, design.md "Tool-less fencing"): over the user's waiting jobs, each one
+// fencing holds and that is due (`fenceDue`) gets the tool-less step, one at a time, and its result is kept on the job
+// (`fence`) and recorded (`job.fenced`). The step's answer is written only while the job's prompt is still the one it read.
+// A prompt with no untrusted text gets a fence that changes nothing. Its lease: on two hosts on one database, only its
+// holder runs the step. The security controls are read at each pass, so a change applies with no restart.
+import type { Clock } from '../domain/ports.ts';
+import type { UserStore } from '../domain/store.ts';
+import { fenceDue, fenceKeyOf, fencingRawOn, type Fence, type FenceWriter } from '../domain/fencing.ts';
+import { soleLease, type SweepLease } from '../domain/leases.ts';
+import type { Job } from '../domain/types.ts';
+import { fencedPrompt, fencingPrompt, untrustedPartOf } from './text.ts';
+
+/** How long one step may take. */
+export const FENCE_TIMEOUT_MS = 120_000;
+/** At most this many jobs are fenced per pass. */
+const PER_PASS = 10;
+
+export interface FencingsOptions {
+  store: UserStore;
+  clock: Clock;
+  writer: FenceWriter;
+  logger: { warn(line: string): void };
+  sweepMs: number;
+  lease?: SweepLease;
+  /** Told when a fence was written, so the engine decides again. */
+  fenced?: () => void;
+}
+
+export interface Fencings { start(): void; stop(): Promise<void>; sweep(): Promise<void> }
+
+const WAITING = ['queued', 'held'] as const;
+const promptOf = (job: Job): string => job.spec.payload.prompt as string;
+
+export function createFencings(o: FencingsOptions): Fencings {
+  const { store } = o;
+  const abort = new AbortController();
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let sweeping: Promise<void> | undefined;
+
+  /** Keeps `fence` on the job while its prompt is still the one fenced; true when written. */
+  function keep(jobId: string, of: string, make: (cur: Job) => Fence, event?: (cur: Job, f: Fence) => Record<string, unknown>): boolean {
+    return store.tx(() => {
+      const cur = store.jobs.get(jobId);
+      if (!cur || typeof cur.spec.payload.prompt !== 'string' || fenceKeyOf(cur.spec.payload.prompt) !== of) return false;
+      const f = make(cur);
+      store.jobs.update(jobId, { fence: f });
+      if (event) store.events.append({ type: 'job.fenced', jobId, data: event(cur, f) });
+      return true;
+    });
+  }
+
+  async function fence(job: Job): Promise<void> {
+    const prompt = promptOf(job);
+    const of = fenceKeyOf(prompt);
+    const at = () => o.clock.now().toISOString();
+    const part = untrustedPartOf(prompt);
+    if (!part) {
+      if (keep(job.id, of, () => ({ of, at: at() }))) o.fenced?.();
+      return;
+    }
+    const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(FENCE_TIMEOUT_MS)]);
+    const answer = await o.writer(fencingPrompt(part.untrusted), signal).catch((e: unknown) => ({ error: (e as Error).message }));
+    if (abort.signal.aborted) return;
+    if ('error' in answer) {
+      const error = answer.error.slice(0, 300);
+      keep(job.id, of, (cur) => ({ of, at: at(), error, tries: cur.fence?.of === of && cur.fence.error !== undefined ? (cur.fence.tries ?? 1) + 1 : 1 }),
+        (_cur, f) => ({ error, tries: f.tries }));
+      o.logger.warn(`hopper: tool-less fencing of job ${job.id} failed: ${error}`);
+      o.fenced?.();
+      return;
+    }
+    const raw = fencingRawOn(store.settings.getSecurityControls(), job.source?.repo);
+    const written = keep(job.id, of, (cur) => {
+      const provenance = { source: cur.source?.kind ?? 'unknown', trust: store.jobs.trustLevel(cur) ?? 'none' as const, id: cur.source?.key ?? cur.id };
+      return {
+        of, at: at(), provenance, raw, flags: answer.flags.length, ...(answer.model ? { model: answer.model } : {}),
+        prompt: fencedPrompt({ summary: answer.summary, flags: answer.flags, provenance, part, raw }),
+      };
+    }, (_cur, f) => ({ source: f.provenance!.source, trust: f.provenance!.trust, raw, flags: f.flags, ...(f.model ? { model: f.model } : {}) }));
+    if (written) o.fenced?.();
+  }
+
+  async function pass(): Promise<void> {
+    const controls = store.settings.getSecurityControls();
+    const now = o.clock.now();
+    // Oldest first: the list is newest first.
+    const due = store.jobs.list({ status: [...WAITING] }).reverse().filter((j) => fenceDue(controls, j, now)).slice(0, PER_PASS);
+    for (const job of due) {
+      if (abort.signal.aborted) return;
+      await fence(job);
+    }
+  }
+
+  const lease = o.lease ?? soleLease();
+  const sweep = (): Promise<void> => {
+    if (!sweeping && !lease.hold().held) return Promise.resolve();
+    sweeping ??= pass().catch((e: unknown) => o.logger.warn(`hopper: the fencing sweep failed: ${(e as Error).message}`)).finally(() => { sweeping = undefined; });
+    return sweeping;
+  };
+
+  return {
+    start() {
+      if (timer) return;
+      timer = setInterval(() => { void sweep(); }, o.sweepMs);
+      void sweep();
+    },
+    async stop() {
+      if (timer) clearInterval(timer);
+      abort.abort();
+      await sweeping;
+    },
+    sweep,
+  };
+}

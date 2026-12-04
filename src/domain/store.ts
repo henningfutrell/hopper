@@ -54,6 +54,8 @@ export interface JobRepository {
    * stamped; it stamps, by the rules, each job that has not ended and has no stamp (the backfill), and answers their ids.
    * `stampHold`: why the job's stamp holds it; undefined: it may start, or the store has no stamp key. `restamp`: the job
    * stamped again by the rules, for an origin judged after it was made (issue #652, the backfill); a quarantine stays.
+   * `stampAsChild` (issue #3177 part 3): a job a job asked for through another path (a conductor's worker), stamped as made by
+   * `parent` — at most its own level and its parent's verified level, never `owner`; `untrusted` when the parent's does not verify.
    * Quarantine: `quarantine` stamps the job `quarantined`, its level before kept; `liftQuarantine` gives that level back
    * (the rules' with none). `trustLevel`: its verified level. `opensDoors`: its proxy token opens the hopper's doors.
    * Jev's trust check (part 4): `checkDue`, the job is due for it; `checkTrust`, the stamp after Jev's answer, the point
@@ -65,7 +67,7 @@ export interface JobRepository {
    * its stamp does not verify. `gate2Hold` (parts 7, 12): why gate 2 asks a person for each of the job's requests — its
    * stamp does not verify, or is below `approved` or the level `brake` needs; undefined, the store has no stamp key too.
    */
-  useStampKey(key: Buffer): string[]; stampHold(job: Job, brake?: import('./intake-strictness.ts').Brake): string | undefined; stampView(job: Job, brake: import('./intake-strictness.ts').Brake): import('./stamp-view.ts').StampView; restamp(id: JobId): Job; quarantine(id: JobId): Job; liftQuarantine(id: JobId): Job; trustLevel(job: Job): import('./trust-stamp.ts').TrustLevel | undefined; opensDoors(job: Job): boolean; gate2Hold(job: Job, brake: import('./intake-strictness.ts').Brake): string | undefined; edited(id: JobId): Job | undefined; checkDue(job: Job): boolean; checkTrust(id: JobId, out: import('./minor-decisions.ts').MinorDecisionOutcome): Job | undefined; approveTrust(id: JobId): Job | undefined; deny(id: JobId, by?: 'person' | 'jev'): Job | undefined;
+  useStampKey(key: Buffer): string[]; stampHold(job: Job, brake?: import('./intake-strictness.ts').Brake): string | undefined; stampView(job: Job, brake: import('./intake-strictness.ts').Brake): import('./stamp-view.ts').StampView; restamp(id: JobId): Job; stampAsChild(id: JobId, parent: Job): Job; quarantine(id: JobId): Job; liftQuarantine(id: JobId): Job; trustLevel(job: Job): import('./trust-stamp.ts').TrustLevel | undefined; opensDoors(job: Job): boolean; gate2Hold(job: Job, brake: import('./intake-strictness.ts').Brake): string | undefined; edited(id: JobId): Job | undefined; checkDue(job: Job): boolean; checkTrust(id: JobId, out: import('./minor-decisions.ts').MinorDecisionOutcome): Job | undefined; approveTrust(id: JobId): Job | undefined; deny(id: JobId, by?: 'person' | 'jev'): Job | undefined;
 }
 
 export interface LaneRepository {

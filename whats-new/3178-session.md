@@ -1,0 +1,1 @@
+- A running job, or you, can now send a message to another job's session. It arrives once, when that job next works. An admin turns this on, and can let a message wake a parked job.

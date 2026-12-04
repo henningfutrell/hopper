@@ -3,9 +3,10 @@
 // entries (issue #3174 part 2), and the entries a job was offered as it started. Part of EVENT_SCHEMAS (schemas.ts), with their
 // docs (docs.ts) and examples (examples.ts).
 import { z } from 'zod';
+import { MEMORY_KINDS } from '../domain/memory-layers.ts';
 
 const strict = z.strictObject;
-const kind = z.enum(['convention', 'fix']);
+const kind = z.enum(MEMORY_KINDS);
 
 export const REPO_MEMORY_EVENT_SCHEMAS = {
   'repo_memory.learned': strict({

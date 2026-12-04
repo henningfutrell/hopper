@@ -1,6 +1,6 @@
 // Repository memory (issue #2847, design.md "Repository memory"), in Settings: the memory entries jobs learned of each
 // repository — a person views, edits, approves, disables, enables and removes them, retracts every entry of one job (issue
-// #3174), and adds their own — and the settings.
+// #3174), and adds their own — and the settings, with each memory layer's own (issue #3174 part 4).
 // Each act posts to POST /ui/api/repo-memory; the next job of the repository gets the change. An admin's; a reader sees them.
 import { Brain, Pencil, Plus, Trash2, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -13,10 +13,10 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { get, post, RoleRefused, SessionRejected } from '@/lib/api';
 import {
-  isMemoryRepo, KIND_NAMES, memoryActs, memoryEditPatch, memoryOffered, memoryPromotionText, memoryRepos, memoryRetractable, memorySettingsDraft, memorySettingsOfDraft,
+  isMemoryRepo, KIND_NAMES, LAYER_KINDS, LAYER_NAMES, LAYERS, memoryActs, memoryLayersOn, memoryEditPatch, memoryOffered, memoryPromotionText, memoryRepos, memoryRetractable, memorySettingsDraft, memorySettingsOfDraft,
   memorySummary, STATE_NAMES, TRUST_NAMES, type MemoryAct, type MemoryEntryDraft, type MemorySettingsDraft,
 } from '@/model/repo-memory';
-import type { MemoryEntryView, MemoryKind, MemoryState, MemoryTrust, RepoMemoryView } from '@/model/wire';
+import type { MemoryEntryView, MemoryKind, MemoryLayer, MemoryState, MemoryTrust, RepoMemoryView } from '@/model/wire';
 import { useHopper } from '@/store';
 import { useCanAdmin } from '@/store/selectors';
 
@@ -158,10 +158,16 @@ function AddEntry({ repo, onAdded }: { repo: string; onAdded: () => void }) {
 
 function Settings({ view, onSaved }: { view: RepoMemoryView; onSaved: () => void }) {
   const admin = useCanAdmin();
-  const [draft, setDraft] = useState<MemorySettingsDraft>(() => memorySettingsDraft(view.settings));
+  const [draft, setDraft] = useState<MemorySettingsDraft>(() => memorySettingsDraft(view.settings, view.layers));
   const [busy, setBusy] = useState(false);
-  const checked = memorySettingsOfDraft(draft);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(memorySettingsDraft(view.settings));
+  const checked = memorySettingsOfDraft(draft, view.settings.layers);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(memorySettingsDraft(view.settings, view.layers));
+  const setLayer = (l: MemoryLayer, change: Partial<NonNullable<MemorySettingsDraft['layers']>[MemoryLayer]>) =>
+    draft.layers && setDraft({ ...draft, layers: { ...draft.layers, [l]: { ...draft.layers[l], ...change } } });
+  const setRepoLayer = (i: number, l: MemoryLayer, value: string) => {
+    const { [l]: _old, ...rest } = draft.repos[i]?.layers ?? {};
+    setRow(i, { layers: value === '' ? rest : { ...rest, [l]: value === 'on' } });
+  };
   const setRow = (i: number, row: Partial<MemorySettingsDraft['repos'][number]>) => setDraft({ ...draft, repos: draft.repos.map((r, j) => (j === i ? { ...r, ...row } : r)) });
   const save = async () => {
     if (!checked.ok) return;
@@ -173,6 +179,7 @@ function Settings({ view, onSaved }: { view: RepoMemoryView; onSaved: () => void
   return (
     <section data-slot="repo-memory-settings" className="space-y-2 text-sm">
       <p data-slot="repo-memory-summary" className="font-medium">{memorySummary(view.settings)}</p>
+      {view.layers && <p data-slot="repo-memory-layers-on" className="text-xs text-muted-foreground">Layers on: {memoryLayersOn(view.layers).join(', ') || 'none'}.</p>}
       <label className="flex flex-wrap items-center gap-2">
         <span className="min-w-56">Jobs learn and are offered entries</span>
         <Switch checked={draft.on} disabled={busy || !admin} aria-label="Jobs learn and are offered entries" onCheckedChange={(on) => setDraft({ ...draft, on })} />
@@ -200,12 +207,34 @@ function Settings({ view, onSaved }: { view: RepoMemoryView; onSaved: () => void
         <span className="min-w-56">A passed completion review promotes</span>
         <Switch checked={draft.promoteReview} disabled={busy || !admin} aria-label="A passed completion review promotes" onCheckedChange={(promoteReview) => setDraft({ ...draft, promoteReview })} />
       </label>
+      {draft.layers && (
+        <div data-slot="repo-memory-layers" className="space-y-1">
+          <h3 className="text-sm font-medium">Layers</h3>
+          <p className="text-xs text-muted-foreground">Each kind of entry is in one layer. A job learns and is offered only the entries of the layers that are on. An entry of a layer is offered only while it is younger than the layer's expiry and at least as confident as its least confidence.</p>
+          {LAYERS.map((l) => (
+            <div key={l} data-slot="repo-memory-layer" data-layer={l} className="flex flex-wrap items-center gap-2">
+              <span className="min-w-56">{LAYER_NAMES[l]} <span className="text-xs text-muted-foreground">({LAYER_KINDS[l]})</span></span>
+              <Switch checked={draft.layers![l].on} disabled={busy || !admin} aria-label={`${LAYER_NAMES[l]} on`} onCheckedChange={(on) => setLayer(l, { on })} />
+              <Input className="h-8 w-20" inputMode="numeric" aria-label={`${LAYER_NAMES[l]} expiry`} disabled={busy || !admin} value={draft.layers![l].expireDays} onChange={(e) => setLayer(l, { expireDays: e.target.value })} />
+              <span className="text-xs text-muted-foreground">days</span>
+              <Input className="h-8 w-20" inputMode="decimal" aria-label={`${LAYER_NAMES[l]} least confidence`} disabled={busy || !admin} value={draft.layers![l].minConfidence} onChange={(e) => setLayer(l, { minConfidence: e.target.value })} />
+              <span className="text-xs text-muted-foreground">least confidence, 0 to 1</span>
+            </div>
+          ))}
+        </div>
+      )}
       {draft.repos.map((r, i) => (
         <div key={i} data-slot="repo-memory-repo" className="flex flex-wrap items-center gap-2">
           <Input name="repo" aria-label="Repository" className="h-8 w-56 font-mono text-xs" placeholder="owner/name or owner/*" value={r.repo} disabled={busy || !admin}
             onChange={(e) => setRow(i, { repo: e.target.value })} />
           <label className="flex items-center gap-1 text-xs">On <Switch checked={r.on} disabled={busy || !admin} aria-label={`On for ${r.repo}`} onCheckedChange={(on) => setRow(i, { on })} /></label>
           <label className="flex items-center gap-1 text-xs">Approval <Switch checked={r.approval} disabled={busy || !admin} aria-label={`Approval for ${r.repo}`} onCheckedChange={(approval) => setRow(i, { approval })} /></label>
+          {LAYERS.map((l) => (
+            <select key={l} aria-label={`${LAYER_NAMES[l]} for ${r.repo}`} className={FIELD} disabled={busy || !admin} value={r.layers?.[l] === undefined ? '' : r.layers[l] ? 'on' : 'off'}
+              onChange={(e) => setRepoLayer(i, l, e.target.value)}>
+              <option value="">{LAYER_NAMES[l]}: as above</option><option value="on">{LAYER_NAMES[l]}: on</option><option value="off">{LAYER_NAMES[l]}: off</option>
+            </select>
+          ))}
           {admin && <Button size="sm" variant="ghost" aria-label="Remove the repository setting" disabled={busy} onClick={() => setDraft({ ...draft, repos: draft.repos.filter((_, j) => j !== i) })}><Trash2 /></Button>}
         </div>
       ))}
@@ -240,7 +269,7 @@ export function RepoMemory() {
         {view ? (
           <>
             <p className="text-xs text-muted-foreground">
-              What earlier jobs of a repository learned: its conventions and its past fixes. Each job of the repository is offered
+              What earlier jobs of a repository learned, in layers: its conventions and its past fixes, and the layers an admin turns on. Each job of the repository is offered
               the approved entries that have not expired, the most confident first. A job writes a memory line in its final
               message to propose an entry, or to flag one as wrong. An edit, a removal or a disable takes effect for the next job.
             </p>

@@ -1,0 +1,1 @@
+- A standing conductor can now wake when an alert or another Signal comes about something it watches, such as any incident or one service, so it looks only when there is news.

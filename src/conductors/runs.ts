@@ -4,11 +4,18 @@
 // starts), or a turn. A turn is a look-only direct query, accepted at once, whose brief names the conductor's goal and the
 // changes since its last turn. Between turns nothing of a conductor is at work: no lane, no pane, no agent session. Where a
 // conductor stands is on its record, so a stop loses nothing: the next check, on any host, ends what the last one started.
+// Part 3, delegated workers: a turn that ends finished may ask for worker jobs on HOPPER_DELEGATE lines (`delegationsOf`). Each
+// is an ordinary direct job, through the queue gate as any job (the conductor never accepts it), stamped as made by the turn's
+// job (`stampAsChild`). The conductor keeps its workers on its record; each check settles a worker whose job ended, or marks one
+// overdue past its wait, and either wakes its next turn (`trigger: workers`), whose brief has their results. Part 4: each check
+// also reads the Signals about the links it watches (`wakeOnSignals`), newest first, and those received since its last turn,
+// that none of its own jobs made, are changes for it (`signalChanges`).
 import { randomUUID } from 'node:crypto';
 import type { DirectJobs } from '../direct-jobs/index.ts';
 import { soleLease, type SweepLease } from '../domain/leases.ts';
 import type { Clock } from '../domain/ports.ts';
-import { CONDUCTOR_TURN_LABEL, conductorBrief, nextWake, REPORT_CHARS, type ChangeSeen, type Conductor, type ConductorTrigger } from '../domain/conductors.ts';
+import { CONDUCTOR_TURN_LABEL, CONDUCTOR_WORKER_LABEL, conductorBrief, delegationsOf, nextWake, REPORT_CHARS, WORKER_RESULT_CHARS, type ChangeSeen, type Conductor, type ConductorTrigger, type ConductorWorker, type WorkerAsk } from '../domain/conductors.ts';
+import { signalChanges, signalReads } from '../domain/conductor-signals.ts';
 import type { EventType } from '../domain/event-types.ts';
 import { resultText } from '../domain/room-watcher-run.ts';
 import type { UserStore } from '../domain/store.ts';
@@ -21,10 +28,13 @@ export const CONDUCTOR_TURN_PRIORITY = 80;
 /** How many earlier turns' jobs are known as a conductor's own, and how many of its reports a brief lists. */
 const OWN_TURNS = 50;
 const BRIEF_REPORTS = 5;
+/** How many of the newest Signals a check reads for each watched link. */
+const SIGNAL_READ = 50;
+const HOUR_MINUTES = 60;
 
 export interface ConductorRunsOptions {
   store: UserStore;
-  directJobs: () => Pick<DirectJobs, 'ask'>;
+  directJobs: () => Pick<DirectJobs, 'ask' | 'submit'>;
   clock: Clock;
   logger: { warn(line: string): void };
   everyMs: number;
@@ -43,16 +53,60 @@ export function createConductorRuns(o: ConductorRunsOptions): ConductorRuns {
   let checking: Promise<void> | undefined;
   const byWho = (c: Conductor): string => `conductor ${c.name}`;
 
-  /** End `c`'s last turn, now that its job ended or is gone: its report kept, in one transaction with the end. */
+  /** End `c`'s last turn, now that its job ended or is gone: its report kept, and the workers it asked for delegated, in one transaction with the end. */
   function end(c: Conductor, job: Job | undefined): Conductor {
     const turn = c.lastTurn!;
-    const next: Conductor = { ...c, lastTurn: { ...turn, endedAt: o.clock.now().toISOString() } };
-    store.conductors.keep(next);
     const finished = job?.status === 'finished';
-    const report = finished ? resultText(job.result).trim().slice(0, REPORT_CHARS) : '';
+    const asked = finished ? delegationsOf(resultText(job.result), c) : { asks: [], refused: [], report: '' };
+    const report = asked.report.slice(0, REPORT_CHARS);
+    const workers = finished ? asked.asks.flatMap((a) => delegate(c, job, a) ?? []) : [];
+    const next: Conductor = { ...c, lastTurn: { ...turn, endedAt: o.clock.now().toISOString() }, ...(workers.length ? { workers: [...(c.workers ?? []), ...workers] } : {}) };
+    store.conductors.keep(next);
     store.events.append({ type: 'conductor.turn_ended', jobId: turn.jobId, data: {
       conductorId: c.id, outcome: finished ? 'finished' : 'failed', ...(report ? { report } : {}), ...(finished ? {} : { error: job ? (job.error ?? job.status).slice(0, 300) : 'its job is gone' }),
+      ...(workers.length ? { delegated: workers.length } : {}), ...(asked.refused.length ? { refused: asked.refused } : {}),
     } });
+    return next;
+  }
+
+  /** The worker `turn` asked for: an ordinary direct job, never accepted here, stamped as the turn's child. */
+  function delegate(c: Conductor, turn: Job, ask: WorkerAsk): ConductorWorker | undefined {
+    const brief = `${ask.brief}\n\n(Asked by the hopper's standing conductor "${c.name}", role: ${c.role}, on its turn ${turn.id}. Its goal: ${c.goal.replace(/\s+/g, ' ')})`;
+    const made = o.directJobs().submit({ title: ask.title, brief, labels: [CONDUCTOR_WORKER_LABEL], authorizations: [], ...(ask.repo ? { repo: ask.repo } : {}),
+      // Its harness and model are the conductor's, as its turns' are (absent: the routing's).
+      ...(c.harness ? { executor: c.harness } : {}), ...(c.model ? { routingPolicy: { prefer: { frontier: c.model, efficient: c.model } } } : {}) }, { person: byWho(c), via: 'api' });
+    if (!made.job) return undefined;
+    store.jobs.stampAsChild(made.job.id, turn);
+    const now = o.clock.now();
+    const waitUntil = new Date(now.getTime() + (c.workerWaitHours ?? 24) * HOUR_MINUTES * (o.minuteMs ?? 60_000)).toISOString();
+    store.events.append({ type: 'conductor.delegated', jobId: made.job.id, data: { conductorId: c.id, title: ask.title, turnJobId: turn.id, waitUntil, ...(ask.repo ? { repo: ask.repo } : {}) } });
+    return { jobId: made.job.id, title: ask.title, turnJobId: turn.id, startedAt: now.toISOString(), waitUntil, ...(ask.repo ? { repo: ask.repo } : {}) };
+  }
+
+  /** `c` with each worker whose job ended settled, and each past its wait marked overdue, once; the record kept when one changed. */
+  function settle(c: Conductor): Conductor {
+    const now = o.clock.now();
+    let changed = false;
+    const workers = (c.workers ?? []).map((w): ConductorWorker => {
+      if (w.endedAt) return w;
+      const job = store.jobs.get(w.jobId);
+      if (!job || TERMINAL_STATUSES.includes(job.status)) {
+        changed = true;
+        const outcome = job?.status === 'finished' ? 'finished' : job?.status === 'cancelled' ? 'cancelled' : 'failed';
+        const result = (outcome === 'finished' ? resultText(job!.result) : job ? (job.error ?? job.status) : 'its job is gone').trim().slice(0, WORKER_RESULT_CHARS);
+        store.events.append({ type: 'conductor.worker_ended', jobId: w.jobId, data: { conductorId: c.id, title: w.title, outcome } });
+        // A worker that ended is news again, also after a turn told of it overdue.
+        const { reportedAt: _r, ...rest } = w;
+        return { ...rest, endedAt: now.toISOString(), outcome, ...(result ? { result } : {}) };
+      }
+      if (w.overdueAt || now.getTime() < Date.parse(w.waitUntil)) return w;
+      changed = true;
+      store.events.append({ type: 'conductor.worker_overdue', jobId: w.jobId, data: { conductorId: c.id, title: w.title, waitUntil: w.waitUntil } });
+      return { ...w, overdueAt: now.toISOString() };
+    });
+    if (!changed) return c;
+    const next = { ...c, workers };
+    store.conductors.keep(next);
     return next;
   }
 
@@ -70,8 +124,10 @@ export function createConductorRuns(o: ConductorRunsOptions): ConductorRuns {
       store.jobs.update(job.id, { accepted: true });
       store.events.append({ type: 'job.accepted', jobId: job.id, data: { by: 'conductor' } });
     }
-    const { wakeAsked: _w, ...rest } = c;
-    store.conductors.keep({ ...rest, lastTurn: { jobId: job.id, trigger: turn.trigger, startedAt: now } });
+    const { wakeAsked: _w, workers, ...rest } = c;
+    // The brief told it of each worker: the ended ones leave the record (the trail keeps them); one at work stays, told.
+    const kept = (workers ?? []).filter((w) => !w.endedAt).map((w) => (w.overdueAt && !w.reportedAt ? { ...w, reportedAt: now } : w));
+    store.conductors.keep({ ...rest, ...(kept.length ? { workers: kept } : {}), lastTurn: { jobId: job.id, trigger: turn.trigger, startedAt: now } });
     store.events.append({ type: 'conductor.turn_started', jobId: job.id, data: { conductorId: c.id, trigger: turn.trigger, ...(turn.event ? { event: turn.event } : {}), changes: turn.changes.length } });
   }
 
@@ -83,12 +139,17 @@ export function createConductorRuns(o: ConductorRunsOptions): ConductorRuns {
         const job = store.jobs.get(c.lastTurn.jobId);
         if (!job || TERMINAL_STATUSES.includes(job.status)) c = end(c, job);
       }
+      c = settle(c);
       if (!c.enabled) return;
-      const trail = store.events.recent(OWN_TURNS * 2, ['conductor.turn_started', 'conductor.turn_ended']).filter((e) => e.data.conductorId === c!.id);
-      const ownJobs = new Set(trail.flatMap((e) => e.jobId ?? []));
+      const trail = store.events.recent(OWN_TURNS * 2, ['conductor.turn_started', 'conductor.turn_ended', 'conductor.delegated']).filter((e) => e.data.conductorId === c!.id);
+      // Its turns' and its workers' jobs: their events are no change for it.
+      const ownJobs = new Set([...trail.flatMap((e) => e.jobId ?? []), ...(c.workers ?? []).map((w) => w.jobId)]);
       const since = [c.lastTurn?.startedAt, c.enabledAt ?? c.createdAt].filter((s): s is string => !!s).sort().at(-1)!;
       const events = c.wakeOn.length ? store.events.between(c.wakeOn as EventType[], since).map((e) => ({ type: e.type, at: e.at, ...(e.jobId ? { jobId: e.jobId } : {}) })) : [];
-      const wake = nextWake({ conductor: c, events, ownJobs, now: o.clock.now(), ...(o.minuteMs !== undefined ? { minuteMs: o.minuteMs } : {}) });
+      const watch = c.wakeOnSignals ?? [];
+      const signals = [...new Map(signalReads(watch).flatMap((q) => store.signals.list({ ...q, limit: SIGNAL_READ })).map((s) => [s.id, s])).values()];
+      const changes = [...events, ...signalChanges({ signals, watch, since, ownJobs })].sort((x, y) => x.at.localeCompare(y.at));
+      const wake = nextWake({ conductor: c, events: changes, ownJobs, now: o.clock.now(), ...(o.minuteMs !== undefined ? { minuteMs: o.minuteMs } : {}) });
       if (!wake) return;
       if (wake.kind === 'quiet') {
         store.conductors.keep({ ...c, lastHeartbeatAt: o.clock.now().toISOString() });

@@ -42,14 +42,23 @@ export function runNotes(c: EngineContext, id: string): NonNullable<ExecutionCon
   };
 }
 
-/** In the tx: the notes `from` never delivered go to `to`, a new job of its item, queued there; carried on `from`. */
+/**
+ * In the tx: the notes `from` never delivered go to `to`, a new job of its item, queued there; carried on `from`. A
+ * session message (issue #3178 part 4, a note with a key) was sent to `from`'s generation: it is superseded, not carried.
+ */
 export function carryNotes(c: EngineContext, from: Job, to: string): void {
   const { store } = c;
   const queued = queuedNotes(from.notes);
   const next = store.jobs.get(to);
   if (queued.length === 0 || !next) return;
-  const ids = new Set(queued.map((n) => n.id));
-  store.jobs.update(from.id, { notes: from.notes!.map((n) => (ids.has(n.id) ? { ...n, state: 'carried' as const, carriedTo: to } : n)) });
-  store.jobs.update(to, { notes: [...(next.notes ?? []), ...queued.map((n) => ({ ...n, carriedFrom: from.id }))] });
-  store.events.append({ type: 'job.note_carried', jobId: from.id, data: { noteIds: [...ids], nextJobId: to } });
+  const carried = queued.filter((n) => n.key === undefined), superseded = queued.filter((n) => n.key !== undefined);
+  const ids = new Set(carried.map((n) => n.id)), gone = new Set(superseded.map((n) => n.id));
+  store.jobs.update(from.id, {
+    notes: from.notes!.map((n) => (ids.has(n.id) ? { ...n, state: 'carried' as const, carriedTo: to } : gone.has(n.id) ? { ...n, state: 'superseded' as const, supersededBy: to } : n)),
+  });
+  if (carried.length > 0) {
+    store.jobs.update(to, { notes: [...(next.notes ?? []), ...carried.map((n) => ({ ...n, carriedFrom: from.id }))] });
+    store.events.append({ type: 'job.note_carried', jobId: from.id, data: { noteIds: [...ids], nextJobId: to } });
+  }
+  if (superseded.length > 0) store.events.append({ type: 'job.session_message_superseded', jobId: from.id, data: { noteIds: [...gone], nextJobId: to } });
 }

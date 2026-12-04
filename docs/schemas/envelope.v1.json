@@ -99,6 +99,8 @@
         "job.note_added",
         "job.note_delivered",
         "job.note_carried",
+        "job.session_message_added",
+        "job.session_message_superseded",
         "job.quarantined",
         "job.unquarantined",
         "job.trust_lowered",
@@ -472,6 +474,7 @@
         "workflow.begun",
         "workflow.aborted",
         "workflows.changed",
+        "job.fenced",
         "push_requirements.evaluated",
         "delivery_settings.changed",
         "push_requirements.defaults_changed",
@@ -504,6 +507,9 @@
         "conductor.heartbeat",
         "conductor.turn_started",
         "conductor.turn_ended",
+        "conductor.delegated",
+        "conductor.worker_ended",
+        "conductor.worker_overdue",
         "jev.mode_changed",
         "router.mode_changed"
       ]

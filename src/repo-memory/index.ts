@@ -6,10 +6,11 @@
 // approval step off, by its job's grade or passed completion review (`promoteVetted`). No I/O but the user's store.
 import { maskGitHubTokens } from '../secrets/mask.ts';
 import {
-  MEMORY_REPO_MAX, REPO_MEMORY, memoryEntryProblem, memoryExpired, memoryFor, memoryLinesOf, memoryOffer, memoryPromotes, memoryRepoOf,
+  MEMORY_REPO_MAX, REPO_MEMORY, memoryEntryProblem, memoryFor, memoryLinesOf, memoryOffer, memoryPromotes, memoryRepoOf,
   memoryShortId, memorySettingsOf, memorySettingsProblem, memoryText, memoryUntrustedJob, sameMemory,
   type MemoryEntry, type MemoryIdentity, type MemoryKind, type MemorySettings, type MemoryTrust, type MemoryVetting, type RepoMemoryView,
 } from '../domain/repo-memory.ts';
+import { memoryJobLearns, memoryKindsText, memoryLayerExpired, memoryLayersFor } from '../domain/memory-layers.ts';
 import type { UserStore } from '../domain/store.ts';
 import type { Job } from '../domain/types.ts';
 
@@ -29,8 +30,8 @@ const summaryOf = (result: unknown): string | undefined => {
  * staged (`proposed`, issue #3174 part 2) until a person, or a vetting of its job (`promoteVetted`), promotes it; one of a
  * job that handled untrusted input is marked so, for a person only. One the repository has already is learned again —
  * more confident, its age renewed — unless a person disabled or retracted it, or the job handled untrusted input. A wrong
- * line flags an approved or proposed entry of the same repository. Nothing for a job of no repository, or of one with
- * memory off.
+ * line flags an approved or proposed entry of the same repository. A line of a layer that is off for the repository, or
+ * a preference (a person's), is not kept (issue #3174 part 4). Nothing for a job of no repository, or of one with memory off.
  */
 export function learnFromJob(store: Store, job: Pick<Job, 'id' | 'source' | 'stamp'>, result: unknown, at: string, newId: () => string): void {
   const repo = memoryRepoOf(job.source?.repo);
@@ -38,7 +39,8 @@ export function learnFromJob(store: Store, job: Pick<Job, 'id' | 'source' | 'sta
   if (!repo || text === undefined) return;
   const setting = memoryFor(readMemorySettings(store), repo);
   if (!setting.on) return;
-  const lines = memoryLinesOf(maskGitHubTokens(text));
+  const layers = memoryLayersFor(readMemorySettings(store), repo);
+  const lines = memoryLinesOf(maskGitHubTokens(text)).filter((l) => !('learned' in l) || memoryJobLearns(l.learned.kind, layers));
   if (lines.length === 0) return;
   const untrusted = memoryUntrustedJob(job);
   store.tx(() => {
@@ -121,7 +123,7 @@ export function offerMemory(store: Store, job: Pick<Job, 'id' | 'source'>, now: 
   if (last === undefined ? ids.length > 0 : (last.entries ?? []).join() !== ids.join() || (last.left ?? 0) !== offer.left) {
     store.events.append({ type: 'job.memory_offered', jobId: job.id, data: { repo, entries: ids, left: offer.left } });
   }
-  return memoryText(job.source!.repo!, offer, setting.approval);
+  return memoryText(job.source!.repo!, offer, setting.approval) + memoryKindsText(memoryLayersFor(settings, repo));
 }
 
 /**
@@ -131,8 +133,8 @@ export function offerMemory(store: Store, job: Pick<Job, 'id' | 'source'>, now: 
 export function memoryView(store: Pick<UserStore, 'memoryEntries' | 'config'>, repo: string | undefined, now: Date, job?: string): RepoMemoryView {
   const settings = readMemorySettings(store);
   const entries = store.memoryEntries.list(repo?.toLowerCase()).filter((e) => job === undefined || e.sourceJobId === job)
-    .map((e) => ({ ...e, shortId: memoryShortId(e.id), expired: memoryExpired(e, settings, now) }));
-  return { entries, settings, version: store.config.version(REPO_MEMORY) };
+    .map((e) => ({ ...e, shortId: memoryShortId(e.id), expired: memoryLayerExpired(e, memoryLayersFor(settings, e.repo), now) }));
+  return { entries, settings, layers: memoryLayersFor(settings, ''), version: store.config.version(REPO_MEMORY) };
 }
 
 /** A person's act on the entries. */

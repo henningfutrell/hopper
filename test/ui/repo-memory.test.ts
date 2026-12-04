@@ -2,7 +2,7 @@
 // edit sends — only what differs, an emptied area as null —, the settings a save sends, refused when a number or a
 // repository name is not one the daemon takes, and the summary of the settings.
 import { describe, expect, it } from 'vitest';
-import { memoryActs, memoryEditPatch, memoryOffered, memoryPromotionText, memoryRepos, memoryRetractable, memorySettingsDraft, memorySettingsOfDraft, memorySummary } from '../../ui/src/model/repo-memory.ts';
+import { memoryActs, memoryEditPatch, memoryLayersOn, memoryOffered, memoryPromotionText, memoryRepos, memoryRetractable, memorySettingsDraft, memorySettingsOfDraft, memorySummary } from '../../ui/src/model/repo-memory.ts';
 import type { MemoryEntryView } from '../../ui/src/model/wire.ts';
 
 const DEFAULTS = { on: true, approval: true, maxBytes: 4096, expireDays: 180, promoteGrade: 80, promoteReview: true, repos: {} };
@@ -55,6 +55,22 @@ describe('repository memory model', () => {
     expect(memorySettingsOfDraft({ ...d, promoteGrade: ' 90 ', promoteReview: false })).toMatchObject({ ok: true, settings: { promoteGrade: 90, promoteReview: false } });
     expect(memorySettingsOfDraft({ ...d, repos: [{ repo: 'acme', on: true, approval: true }] }).ok).toBe(false);
     expect(memorySettingsOfDraft({ ...d, repos: [...d.repos, { repo: 'ACME/*', on: false, approval: true }] })).toEqual({ ok: false, error: 'ACME/* is named twice' });
+  });
+
+  it('the layers a save sends: what was stored, and only the fields a person changed; a repository keeps its own layers (issue #3174 part 4)', () => {
+    const base = {
+      preferences: { on: false, expireDays: 180, minConfidence: 0 }, projects: { on: true, expireDays: 180, minConfidence: 0 }, daily: { on: false, expireDays: 7, minConfidence: 0 },
+      facts: { on: false, expireDays: 180, minConfidence: 0.7 }, episodes: { on: false, expireDays: 180, minConfidence: 0 }, lessons: { on: true, expireDays: 180, minConfidence: 0 },
+    };
+    const s = { ...DEFAULTS, repos: { 'acme/*': { layers: { lessons: false } } } };
+    const d = memorySettingsDraft(s, base);
+    expect(d.repos).toEqual([{ repo: 'acme/*', on: true, approval: true, layers: { lessons: false } }]);
+    expect(memorySettingsOfDraft(d)).toEqual({ ok: true, settings: { ...DEFAULTS, repos: { 'acme/*': { on: true, approval: true, layers: { lessons: false } } } } });
+    const changed = { ...d, layers: { ...d.layers!, facts: { on: true, expireDays: '180', minConfidence: '0.8' } } };
+    expect(memorySettingsOfDraft(changed, { daily: { on: true } })).toMatchObject({ ok: true, settings: { layers: { daily: { on: true }, facts: { on: true, minConfidence: 0.8 } } } });
+    expect(memorySettingsOfDraft({ ...d, layers: { ...d.layers!, daily: { on: true, expireDays: '0', minConfidence: '0' } } })).toEqual({ ok: false, error: 'Daily history expiry: a whole number of days from 1 to 3650' });
+    expect(memorySettingsOfDraft({ ...d, layers: { ...d.layers!, facts: { on: true, expireDays: '180', minConfidence: '1.5' } } })).toEqual({ ok: false, error: 'Facts least confidence: a number from 0 to 1' });
+    expect(memoryLayersOn(base)).toEqual(['Projects', 'Lessons']);
   });
 
   it('the summary says what is on', () => {

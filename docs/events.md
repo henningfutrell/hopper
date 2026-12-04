@@ -1562,6 +1562,51 @@ Version 1 (`docs/schemas/job.note_carried.v1.json`). A new job of the job's item
 }
 ```
 
+## `job.session_message_added`
+
+Version 1 (`docs/schemas/job.session_message_added.v1.json`). A running job or a person sent the job a session message (issue #3178 part 4, session_send: `POST /job/session-send` with the sending job's proxy token, or `POST /ui/api/session-send`): `noteId`, its idempotency `key`, who (`person`: `job <id>` for a job), how (`via`), the sending job (`fromJob`), the session `generation` the send named, `untrusted` when the fencing control was on and it is delivered marked as data, and whether the send asked to `wake` the job. Queued on the job as a note (`notes`), delivered as notes are (`job.note_delivered`). The same key from the same sender again records nothing. Never its text: GET /api/jobs/:id/notes reads it.
+
+| field | type | required |
+|---|---|---|
+| `noteId` | string | yes |
+| `key` | string | yes |
+| `person` | string | yes |
+| `via` | `ui` \| `cli` \| `api` | yes |
+| `fromJob` | string | no |
+| `generation` | integer | no |
+| `untrusted` | boolean | no |
+| `wake` | boolean | yes |
+
+```json
+{
+  "noteId": "note-2",
+  "key": "build-passed-1",
+  "person": "job job-3",
+  "via": "api",
+  "fromJob": "job-3",
+  "generation": 1,
+  "wake": true
+}
+```
+
+## `job.session_message_superseded`
+
+Version 1 (`docs/schemas/job.session_message_superseded.v1.json`). A new job of the job's item moved on before the job got its session messages (`noteIds`, issue #3178 part 4): they are `superseded` on this job, and `nextJobId` never gets them, as a note would be carried.
+
+| field | type | required |
+|---|---|---|
+| `noteIds` | string[] | yes |
+| `nextJobId` | string | yes |
+
+```json
+{
+  "noteIds": [
+    "note-2"
+  ],
+  "nextJobId": "job-2"
+}
+```
+
 ## `job.quarantined`
 
 Version 1 (`docs/schemas/job.quarantined.v1.json`). A person, or an agent over the API, quarantined the job (issue #655, `POST /ui/api/jobs/:id/quarantine`): its trust stamp is signed `quarantined`, so the decider holds it, and its proxy token opens no door of the hopper (the GitHub proxy, git, the vault, skills, steps, artifacts, its stream) — a running job keeps its pane, but reaches nothing through the hopper. `was`: its trust level before, the level a lift gives back; absent when its stamp did not verify. `reason` `deny:sandbox`: a person's second deny at gate 2 in the job quarantined it (part 5: a declined sandbox request), or a deny of a job at `untrusted`; `deny:jev`: Jev's deny was the second (part 13). Who (`person`) and how (`via`), or `by` `jev` for Jev's deny.
@@ -9774,7 +9819,7 @@ Version 1 (`docs/schemas/repo_memory.learned.v1.json`). A finished job wrote a m
 |---|---|---|
 | `entry` | string | yes |
 | `repo` | string | yes |
-| `kind` | `convention` \| `fix` | yes |
+| `kind` | `convention` \| `fix` \| `preference` \| `daily` \| `fact` \| `episode` | yes |
 | `area` | string | no |
 | `text` | string | yes |
 | `state` | `proposed` \| `approved` | yes |
@@ -10808,17 +10853,45 @@ Version 1 (`docs/schemas/workflow.aborted.v1.json`). A person aborted a workflow
 
 ## `workflows.changed`
 
-Version 1 (`docs/schemas/workflows.changed.v1.json`). An admin turned workflows on or off (issue #3178, `POST /ui/api/workflows/settings`): `enabled`, whether a person may begin a workflow instance. Off ends no instance that runs. `by` is who. It applies at the next begin, with no restart.
+Version 1 (`docs/schemas/workflows.changed.v1.json`). An admin changed the workflow setting (issue #3178, `POST /ui/api/workflows/settings`): `enabled`, whether a person may begin a workflow instance (off ends no instance that runs); `sessionSend`, whether a job or a person may send a session message (part 4); `sessionWake`, whether a send may wake a parked job or one on its own wait. `by` is who. It applies at the next begin or send, with no restart.
 
 | field | type | required |
 |---|---|---|
 | `by` | string | yes |
 | `enabled` | boolean | yes |
+| `sessionSend` | boolean | yes |
+| `sessionWake` | boolean | yes |
 
 ```json
 {
   "by": "Pat",
-  "enabled": true
+  "enabled": true,
+  "sessionSend": true,
+  "sessionWake": false
+}
+```
+
+## `job.fenced`
+
+Version 1 (`docs/schemas/job.fenced.v1.json`). Tool-less fencing (issue #3176 part 2, the `fencing` security control on) read the job's untrusted text — its issue's title, body and comments, or its Signal's text — in a step with no tools, no MCP, no shell and no memory write, before the job started. Its summary, with its provenance, is the job's prompt in place of the raw text: `source`, the job source kind; `trust`, the job's trust level (`none` when its stamp did not verify); `raw`, the raw text is offered beside the summary (`fencingRaw`); `flags`, how many things the step left out and named; `model`, when the CLI said it. Or the step failed: `error`, why, and `tries`, how many times for this text; the job stays held, and the step is tried again after 10 minutes, 3 times at most. Never the text or the summary.
+
+| field | type | required |
+|---|---|---|
+| `source` | string | no |
+| `trust` | `quarantined` \| `untrusted` \| `screened` \| `approved` \| `trusted` \| `owner` \| `none` | no |
+| `raw` | boolean | no |
+| `flags` | integer | no |
+| `model` | string | no |
+| `error` | string | no |
+| `tries` | integer | no |
+
+```json
+{
+  "source": "github",
+  "trust": "untrusted",
+  "raw": false,
+  "flags": 1,
+  "model": "claude-haiku-4-5"
 }
 ```
 
@@ -11411,7 +11484,7 @@ Version 1 (`docs/schemas/waiting_room.watcher_run_ended.v1.json`). A run of the 
 
 ## `conductor.saved`
 
-Version 1 (`docs/schemas/conductor.saved.v1.json`). An admin made or changed a conductor (issue #3177, `POST /ui/api/conductors`, `POST /ui/api/conductors/:id`): `created` for a new one; `enabled`, whether it is on (a conductor is off until a person turns it on); `heartbeatMinutes`, how often it looks when nothing woke it; `wakeOn`, the event types that are a change for it; `wakeOnEvent`, whether a change wakes it as it comes or waits for the heartbeat; `wakeGapMinutes`, the least time between two turns a change started. Its goal and role are on the conductor, not in the event.
+Version 1 (`docs/schemas/conductor.saved.v1.json`). An admin made or changed a conductor (issue #3177, `POST /ui/api/conductors`, `POST /ui/api/conductors/:id`): `created` for a new one; `enabled`, whether it is on (a conductor is off until a person turns it on); `heartbeatMinutes`, how often it looks when nothing woke it; `wakeOn`, the event types that are a change for it; `wakeOnEvent`, whether a change wakes it as it comes or waits for the heartbeat; `wakeGapMinutes`, the least time between two turns a change started; `maxWorkers` and `workerRepos` (part 3), how many worker jobs it may have at work and the repositories they may open a pull request on; `wakeOnSignals` (part 4), the Signal links it watches (`kind:ref` or `kind:*`), absent when none. Its goal and role are on the conductor, not in the event.
 
 | field | type | required |
 |---|---|---|
@@ -11424,6 +11497,9 @@ Version 1 (`docs/schemas/conductor.saved.v1.json`). An admin made or changed a c
 | `wakeGapMinutes` | integer | yes |
 | `wakeOn` | string[] | yes |
 | `wakeOnEvent` | boolean | yes |
+| `maxWorkers` | integer | no |
+| `workerRepos` | string[] | no |
+| `wakeOnSignals` | string[] | no |
 
 ```json
 {
@@ -11492,12 +11568,12 @@ Version 1 (`docs/schemas/conductor.heartbeat.v1.json`). A conductor's heartbeat 
 
 ## `conductor.turn_started`
 
-Version 1 (`docs/schemas/conductor.turn_started.v1.json`). The hopper started a conductor's turn (issue #3177), on the turn's job: a look-only direct query labelled `hopper:conductor`, accepted at once. `trigger` `event` (a change as it came, `event` its type), `heartbeat` (the heartbeat saw changes) or `person` (a person's wake); `changes`, how many changes since its last turn its brief lists.
+Version 1 (`docs/schemas/conductor.turn_started.v1.json`). The hopper started a conductor's turn (issue #3177), on the turn's job: a look-only direct query labelled `hopper:conductor`, accepted at once. `trigger` `event` (a change as it came, `event` its type), `heartbeat` (the heartbeat saw changes) `person` (a person's wake), `workers` (part 3: a worker job of its ended, or passed its wait) or `signal` (part 4: a Signal about a link it watches came, `event` that link); `changes`, how many changes since its last turn its brief lists.
 
 | field | type | required |
 |---|---|---|
 | `conductorId` | string | yes |
-| `trigger` | `heartbeat` \| `event` \| `person` | yes |
+| `trigger` | `heartbeat` \| `event` \| `person` \| `workers` \| `signal` | yes |
 | `event` | string | no |
 | `changes` | integer | yes |
 
@@ -11512,7 +11588,7 @@ Version 1 (`docs/schemas/conductor.turn_started.v1.json`). The hopper started a 
 
 ## `conductor.turn_ended`
 
-Version 1 (`docs/schemas/conductor.turn_ended.v1.json`). A conductor's turn ended (issue #3177), on the turn's job: `outcome` `finished`, with `report`, the start of its answer (at most 2000 characters), or `failed`, with `error`. The conductor is parked again.
+Version 1 (`docs/schemas/conductor.turn_ended.v1.json`). A conductor's turn ended (issue #3177), on the turn's job: `outcome` `finished`, with `report`, the start of its answer (at most 2000 characters), or `failed`, with `error`. The conductor is parked again. Part 3: `delegated`, how many worker jobs the answer asked for and the hopper made (each `conductor.delegated`); `refused`, why each other ask was refused (not JSON, no title or brief, a repository the conductor does not allow, no room).
 
 | field | type | required |
 |---|---|---|
@@ -11520,11 +11596,71 @@ Version 1 (`docs/schemas/conductor.turn_ended.v1.json`). A conductor's turn ende
 | `outcome` | `finished` \| `failed` | yes |
 | `report` | string | no |
 | `error` | string | no |
+| `delegated` | integer | no |
+| `refused` | string[] | no |
 
 ```json
 {
   "conductorId": "5e7a0c11-0000-4000-8000-000000000001",
   "outcome": "finished",
   "report": "octo/app#41 merged; the release branch is green. Nothing blocks the release."
+}
+```
+
+## `conductor.delegated`
+
+Version 1 (`docs/schemas/conductor.delegated.v1.json`). A conductor's turn asked for a worker job and the hopper made it (issue #3177 part 3), on the worker's job: an ordinary direct job labelled `hopper:conductor-worker`, through the queue gate as any job (the conductor never accepts it), stamped as made by the turn's job `turnJobId` (at most its level, never `owner`). `title`; `repo`, the repository it may open a pull request on, one the conductor allows; `waitUntil`, when it is overdue. Its end wakes the conductor's next turn.
+
+| field | type | required |
+|---|---|---|
+| `conductorId` | string | yes |
+| `title` | string | yes |
+| `turnJobId` | string | yes |
+| `waitUntil` | string | yes |
+| `repo` | string | no |
+
+```json
+{
+  "conductorId": "5e7a0c11-0000-4000-8000-000000000001",
+  "title": "Fix the flaky release check",
+  "turnJobId": "5e7a0c11-0000-4000-8000-0000000000a1",
+  "waitUntil": "2026-12-04T10:00:00.000Z",
+  "repo": "octo/app"
+}
+```
+
+## `conductor.worker_ended`
+
+Version 1 (`docs/schemas/conductor.worker_ended.v1.json`). A conductor's worker job ended (issue #3177 part 3), on the worker's job: `outcome` `finished`, `failed` or `cancelled`. The conductor takes a turn on it (`trigger: workers`), no sooner than the wake gap; its brief has the worker's result.
+
+| field | type | required |
+|---|---|---|
+| `conductorId` | string | yes |
+| `title` | string | yes |
+| `outcome` | `finished` \| `failed` \| `cancelled` | yes |
+
+```json
+{
+  "conductorId": "5e7a0c11-0000-4000-8000-000000000001",
+  "title": "Fix the flaky release check",
+  "outcome": "finished"
+}
+```
+
+## `conductor.worker_overdue`
+
+Version 1 (`docs/schemas/conductor.worker_overdue.v1.json`). A conductor's worker job was still at work at `waitUntil` (issue #3177 part 3), on the worker's job: once; the conductor takes a turn on it (`trigger: workers`), and still takes one when the worker ends.
+
+| field | type | required |
+|---|---|---|
+| `conductorId` | string | yes |
+| `title` | string | yes |
+| `waitUntil` | string | yes |
+
+```json
+{
+  "conductorId": "5e7a0c11-0000-4000-8000-000000000001",
+  "title": "Fix the flaky release check",
+  "waitUntil": "2026-12-04T10:00:00.000Z"
 }
 ```

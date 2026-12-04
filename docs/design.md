@@ -53,8 +53,9 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/minor-decisions/` | decider calls through Jev first (issue #550, "Decider calls"): Jev at its seam (`jev.ts`, `jev_pick.py`: one TypeSafe Choice, or several in one call, through `typesafe_sdk`), the service — each point's settings, the pick and whether it is applied, the comparison with what was decided after it, the override, the view (`service.ts`) —, the risk call on a level's answer (`risk.ts`, issue #679), a call's ceiling (`deadline.ts`), what makes a decision consequential and which of it are the guards (`guard.ts`, over the question risk rules), the view from the events (`view.ts`), the user's TypeSafe API key — checked, kept in the vault's system scope, imported once from the variable (`typesafe-key.ts`, issue #657); all but `jev.ts`, `service.ts`, `risk.ts` and `typesafe-key.ts` pure. Its ports (`JevChooser`, `JevFirst`, `QuestionRisk`) are in `src/domain/minor-decisions.ts`; the question pipeline (the risk call, `QuestionRisk`) and the failure assessor (`src/failures/jev.ts`) ask it | engine, http, store, plugins, executors, decider |
 | `src/completion-reviews/` | the model review of a completion review (issue #2846 part 3, "Completion reviews"): the sweep that asks the model the settings name for each kept review with none, under the daily cost cap, and keeps its answer with the review; its model, Claude through the `claude` CLI (`model.ts`, composed by the user runtime alone) | engine, http, executors, decider; plugins but `claude-print.ts` |
 | `src/room-watcher/` | the waiting room watcher's runs (issue #3026 part 2, "The waiting room watcher: its runs"): the service that ends the last run — the acts of its answer judged and kept through the engine's `recordWatcherRun` — and starts the next on an event or the sweep, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); what starts a run, its brief and the acts read back are `src/domain/room-watcher-run.ts` | http, executors, decider, plugins, sources |
-| `src/conductors/` | the conductors' turns (issue #3177, "Conductors"): the service that ends a conductor's last turn — its report kept in the trail —, records a quiet heartbeat, and starts a turn on a person's wake or a change, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); the setting, the wake decision and the brief are `src/domain/conductors.ts` | http, executors, decider, plugins, sources, engine |
+| `src/conductors/` | the conductors' turns (issue #3177, "Conductors"): the service that ends a conductor's last turn — its report kept in the trail, the workers it asked for delegated (part 3) —, settles its workers' ends, records a quiet heartbeat, and starts a turn on a person's wake, a worker or a change, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); the setting, the wake decision and the brief are `src/domain/conductors.ts` | http, executors, decider, plugins, sources, engine |
 | `src/tldr/` | the TL;DR (issue #569, "TL;DR"): its rules — the text a card's TL;DR is written from, which cards get one, the prompt, the answer made plain text, the agent's summary as the fallback, which stored one a card shows (`text.ts`, pure but for the hash) —, the sweep that writes them (`service.ts`), its model: Claude Haiku through the `claude` CLI and the sweep with it (`haiku.ts`, composed by the user runtime alone) | engine, http, executors, decider; plugins but in `haiku.ts` |
+| `src/fencing/` | tool-less fencing (issue #3176 part 2, "Tool-less fencing"): the untrusted part of a job's prompt, the step's prompt and the fenced prompt (`text.ts`, pure), the sweep that runs the step for each job fencing holds and keeps its fence on the job (`service.ts`), its model: the `claude` CLI in print mode with no tools, no MCP and no settings (`model.ts`, composed by the user runtime alone); when it holds a job and which prompt the agent is given are `src/domain/fencing.ts` | engine, http, executors, decider; plugins but `claude-print.ts` |
 | `src/reliability/` | lane reliability (issue #535, "High priority everywhere"): runs read from the event log and each lane's figures over a window (`measure.ts`), the lane fault (`fault.ts`, over the failure assessor's known causes), choosing the priority lanes with hysteresis (`rank.ts`); all pure | everything but `domain/` and `failures/causes.ts` |
 | `src/blast-radius/` | blast radius (issue #542, "Blast radius and actor machines"): a discovery's output read into its facts (`read.ts`), each machine's reach and level rated by the rules, what a discovery changed, and why the gate keeps a machine (`rate.ts`); a template's rating from its operation profiles and vault secrets (`template.ts`, issue #584, "A template's blast radius"); all pure | everything but `domain/` and `client/discover.ts` |
 | `src/authz/` | access (issue #559, "Access: OpenFGA decides each mint"): the decision before every mint, the push of the model and approvals to OpenFGA, the view (`service.ts`); the access model and what an edit must keep (`model.ts`, @openfga/syntax-transformer); the objects and tuples, the relationship path (`objects.ts`, pure); requesters — whether one may ask, the permission matrix's rows (`requesters.ts`, pure, issue #581); a job's trust and a profile's minimum trust (`trust.ts`, `trust-model.ts`, issue #655); what an edit refuses (`edits.ts`); OpenFGA at the `AuthorizationServer` port (`openfga.ts`, @openfga/sdk). Its rows through the `AccessRepository` port; a job's status and who is live through the composition root | engine, http, store, plugins, executors, decider |
@@ -10043,9 +10044,7 @@ at the next check. The test app's conductors look at a seam's pace (`AppSeams.co
 with no goal a person writes; a conductor is a role a person defines. A **missed heartbeat** (#1569) is the liveness of a
 running job's machine link; a **conductor heartbeat** is when a parked conductor looks for changes. Neither reuses the other.
 
-**Not in this part** (left for the next parts of #3177): **delegated workers** — a turn that asks for ordinary hopper jobs
-(trust-stamped as made by a job, `childLevel` capped at the conductor's ceiling, through intake and the waiting room) and parks
-on them with the wait-check model, to resume when they end; the conductor's own **isolated memory store** on the memory plane;
+**Not in this part** (left for the next parts of #3177): **delegated workers** (part 3, "Conductors: delegated workers"); the conductor's own **isolated memory store** on the memory plane;
 wakes from Signals (#3164) and wake-on-change monitors beyond event types; and the conductors' page in the UI.
 
 Verification: `test/domain/conductors.test.ts` (the setting's bounds; parked while off and before the heartbeat; a quiet
@@ -10085,6 +10084,86 @@ Verification: `test/ui/conductors-model.test.ts` (the form's draft and the setti
 conductor stands; each trail entry in words), `test/ui/conductors-view.test.ts` (the whole app in happy-dom against a fake
 daemon: the list; an admin makes one, off, with the setting sent whole; turns one on, a person wakes it, Trail lists its events
 with a turn's job; removes one after a confirmation; an operator gets no make, change or remove).
+
+## Conductors: delegated workers (issue #3177, part 3, 2026-12-03)
+
+Before: a conductor's turn only looked and reported. Work it found had to be started by a person.
+
+**A turn asks for workers on lines of its answer.** When a conductor's `maxWorkers` is above 0, its brief says how: one line
+per worker, `HOPPER_DELEGATE {"title", "brief", "repo"?}`, how many more it may ask for now, and the repositories a worker may
+open a pull request on (`workerRepos`). When the turn ends finished, the service reads those lines (`delegationsOf`, pure) and
+keeps the rest of the answer as the report. An ask is refused — named in `conductor.turn_ended { refused }` — when it is not a
+JSON object, has no title or brief, names a repository the conductor does not allow, or has no room: a conductor has at most
+`maxWorkers` workers at work. A failed turn delegates nothing.
+
+**A worker is an ordinary job, and no way around intake or trust.** Each ask becomes a direct job (`DirectJobs.submit`, by
+`conductor <name>`, `via: api`), labelled `hopper:conductor-worker`, with no authorization and no vault grant, on the
+conductor's harness and model. Unlike a turn, the conductor does not accept it: it waits at the queue gate (and in the waiting
+room) as any new job does, for the pre-sort or a person. Its trust stamp is a job's (`stampAsChild`, `by: job`,
+`parent:<turn's job>`): at most its own level and `childLevel` of the turn's verified level, so never `owner` and never above
+the conductor's ceiling (its turn's level); `untrusted` when the turn's stamp does not verify. `conductor.delegated` records it
+on the worker's job, with its turn and `waitUntil` (`workerWaitHours`, 1 to 168, the usual 24, after its start).
+
+**The conductor waits parked.** Its workers are on its record (`Conductor.workers`), so a stop or a move to another host loses
+nothing. Each check, before the wake decision, the service settles them: a worker whose job ended (or is gone) records
+`conductor.worker_ended { outcome }` and keeps its result (at most 1000 characters); one still at work past `waitUntil`
+records `conductor.worker_overdue`, once. Either wakes the next turn (`trigger: workers`), no sooner than the wake gap, with no
+turn at work; its brief lists every worker and its result or state. That turn's start takes the ended workers off the record
+(the trail keeps them) and marks an overdue one told; its later end wakes the conductor again. A worker's own events are no
+change for the conductor. Nothing of the conductor runs while it waits: the wake is the service's check of the record, as for a
+heartbeat. A turn runs on any eligible machine, as any job does.
+
+**The setting.** `maxWorkers` (0 to 5; absent: 0, it delegates nothing), `workerRepos` (at most 20 `owner/name`; absent: none,
+a worker opens no pull request), `workerWaitHours`. All three are on the conductor's routes and in Settings → Conductors
+("Workers at work", "Worker repositories", "Wait on a worker, hours"); a conductor made before this part delegates nothing.
+`conductor.saved` names `maxWorkers` and `workerRepos`.
+
+**Not in this part** (left for the next parts of #3177): the conductor's isolated memory store on the memory plane, and wakes
+from Signals (#3164) and wake-on-change monitors beyond event types.
+
+Verification: `test/domain/conductor-workers.test.ts` (the bounds; the asks read and refused; the room; the wake on a worker
+that ended or passed its wait, once and after the wake gap; the brief), `test/integration/conductor-workers.test.ts` (through
+the daemon: a person's wake, a turn that asks for one worker, the worker a direct job the conductor did not accept, stamped as
+the turn's child at no higher level, its end recorded and a turn on it whose brief has its result, the record emptied),
+`test/ui/conductors-model.test.ts` (the form's new fields and their problems; the state line; the new trail entries).
+
+## Conductors: Signal wakes (issue #3177, part 4, 2026-12-03)
+
+Before: only an event of a type in `wakeOn`, a worker, the heartbeat or a person woke a conductor. An ops conductor could not
+wake on an alert a signed webhook delivered (#3164) unless it woke on every event of that kind.
+
+**A conductor names the entity links it watches.** `wakeOnSignals` (at most 20; absent: none) holds Signal links: `kind:ref`,
+one entity (`service:api`, `issue:octo/app#7`), or `kind:*`, any entity of a kind (`incident:*`). The kinds are the Signal link
+kinds (`SIGNAL_LINK_KINDS`). `repo:*` is refused: every job of a repository is a Signal, so it would wake on all work, as Signal
+correlation does not join on a repository for the same reason. A link named twice (case and white space ignored), an unknown
+kind and an empty ref are refused too (`signalWakeProblem`, `src/domain/conductor-signals.ts`, pure; the UI checks the same).
+
+**A watched Signal is a change.** Each check, the service reads the newest Signals (at most 50) for each watched link — by
+link, or for `kind:*` by kind (`SignalRepository.list({ kind })`) — and `signalChanges` keeps each one received after the
+conductor's last turn (or after it was turned on) that names a watched link and that none of its own jobs made (its turns',
+its workers': a worker's direct job is a Signal too, so a conductor never wakes on its own work). Those changes join the event
+changes, oldest first, and `nextWake` decides as for an event: as it comes when `wakeOnEvent` is on, no sooner than the wake
+gap (`trigger: signal`, `event` the link), else at the heartbeat. A conductor that wakes on no event type still wakes on a
+watched Signal. No new event is recorded for a Signal: the Signal is the hopper's own record, and the turn's start names it.
+
+**The brief names the Signal, and its text only when vouched for.** Each change line carries `signal { id, link, source,
+summary? }`. The summary (at most 300 characters) is there only when the Signal's trust is `trusted` or `approved`; any other
+Signal's text is from a source nobody vouched for, so the brief says a person reads it in the waiting room. This is the rule of
+a wake-on-change monitor's note (#3175, `signal-monitors.ts`). The turn only looks, so a Signal can start no work by itself:
+a worker the turn asks for passes the queue gate as any job does.
+
+**The setting.** `wakeOnSignals` is on the conductor's routes and in Settings → Conductors ("Wakes on Signals about");
+`conductor.saved` names it when it is not empty, and `conductor.turn_started` has the new trigger `signal`. A conductor made
+before this part watches no Signal: no migration is needed.
+
+**Not in this part** (left for the next parts of #3177): the conductor's isolated memory store on the memory plane, and wakes
+from wake-on-change monitors (#3175) on a pull request, an issue, a branch or a deployment.
+
+Verification: `test/domain/conductor-signals.test.ts` (the setting's bounds; the match by link and by kind; changes only after
+the last turn and not of its own jobs; the wake as it comes, after the wake gap, or at the heartbeat; the brief with a
+vouched summary only), `test/integration/conductor-signals.test.ts` (through the daemon: a Signal about another entity starts
+no turn; a Signal about a watched incident starts one turn whose brief names it; `repo:*` refused with 400),
+`test/ui/conductors-model.test.ts` and `test/ui/conductors-view.test.ts` (the form's new field, its problems, and the body sent).
 
 ## Signals: when the joined work ends (issue #3164 part 6, 2026-12-03)
 
@@ -15255,13 +15334,54 @@ one instance of the plugin role `memory-backend` ("Roles, plugins, instances"), 
   in the vault, never in a file; that path comes with the first such backend.
 - **Selected in the UI.** Plugins → **Memory backend**: the plugin picker and the instance's options, as for the queue
   sorter. `POST /ui/api/plugins` `select` takes the role `memory-backend`.
-- **Not in this part.** A backend kept outside the hopper, the memory layers, the isolated stores, the job's acting identity
-  and an automatic retraction, and an introspection pass are later parts of issue #3174.
+- **Not in this part.** A backend kept outside the hopper, the isolated stores, the job's acting identity and an automatic
+  retraction, and an introspection pass are later parts of issue #3174. The memory layers are "Memory layers" below.
 
 **Verification.** `test/integration/repo-memory-backend.test.ts` (no backend named: the database keeps a convention and it is
 offered in its repository only; a second backend selected in the UI keeps every entry from then on, a job's staged entry and
 its approval included, and the database keeps its own; a backend that throws is stood in for by the database, and Plugins
 says why), `test/plugins/host.test.ts`, `test/integration/plugins.test.ts`.
+
+### Memory layers (issue #3174 part 4, 2026-12-03)
+
+Owner requirement: distinct layers of memory — preferences, projects, decaying daily history, confidence-gated semantic
+facts, episodic memories and lessons —, with the `convention` and `fix` entries of #2847 kept as a compatible layer, and a
+job offered only the layers its policy allows, still under the size cap.
+
+- **Kinds and layers** (`src/domain/memory-layers.ts`). Each entry's kind names its **memory layer**; no new field is kept,
+  so no migration, and an entry kept before is in its layer at once:
+
+  | Layer | Kinds | Default | What it keeps |
+  |---|---|---|---|
+  | `preferences` | `preference` | off | how the user wants the work done; a person's only — a job's `preference` line is not kept |
+  | `projects` | `convention` | **on** | the repository's conventions (#2847) |
+  | `daily` | `daily` | off, expires after 7 days | the state of the work day by day; decays fast |
+  | `facts` | `fact` | off, least confidence 0.7 | facts of the repository or its domain; a job's entry (0.5) is offered only after later jobs learned it again |
+  | `episodes` | `episode` | off | what one job did and how it ended |
+  | `lessons` | `fix` | **on** | past fixes (#2847) |
+
+- **Settings.** The `repo-memory` record's `layers`: per layer `on`, `expireDays` (absent: the record's `expireDays`) and
+  `minConfidence` (0 to 1). `repos` — `owner/name` and `owner/*`, as `memoryFor` — takes `layers` too: a layer to true or
+  false for those repositories alone. `memoryLayersFor` reads them. GET `/api/repo-memory` answers `layers`, each layer as
+  it applies with no repository setting. A build before this part reads a record with `layers` as not valid, so as the
+  defaults: memory on, approval on — the safe side.
+- **Learning.** A job writes `HOPPER_MEMORY <kind>[ <area>]: <text>` for any kind but `preference`. A line of a layer that
+  is off for its repository is not kept. Staging, promotion and retraction (parts 1 and 2) apply to every layer alike.
+- **The offer.** An approved entry is offered only while its layer is on for its repository, it is younger than the layer's
+  expiry, and its confidence is at least the layer's `minConfidence` (`memoryLayerOffers`); then the most confident first,
+  under `maxBytes`, as before. A job is told the kinds of line it may write besides `convention` and `fix` only when their
+  layers are on (`memoryKindsText`), so the text of a hopper with no layer setting is as before. An entry's `expired` in the
+  view uses its layer's expiry.
+- **In the UI.** Settings → Repository memory: the kind picker has every kind; **Layers** has a row per layer (on, expiry,
+  least confidence); a repository setting has a picker per layer (as above, on, off). A save keeps what was stored and adds
+  only the fields a person changed.
+- **Not in this part.** A backend kept outside the hopper, the isolated stores, the job's acting identity and an automatic
+  retraction, and an introspection pass are later parts of issue #3174.
+
+**Verification.** `test/integration/repo-memory-layers.test.ts` (no setting: a convention is still offered in its repository
+only, and a `fact` line is not kept; with layers on: a job's fact is staged and, approved at 0.5, not offered; a person's fact
+and preference are; a job's preference is not kept; an owner's setting turns a layer off for its repositories alone),
+`test/domain/memory-layers.test.ts`, `test/ui/repo-memory.test.ts`.
 
 ## Decide and proceed (issue #1059, 2026-10-13)
 
@@ -40387,7 +40507,7 @@ first, then part 5's; none for a job's own call, a person with no realm or no to
 names the person; a machine that trusts only the CA lets part 5's certificate in after it), `test/ui/realm-opkssh.test.ts`
 (the switch).
 
-## Workflows: pipeline and judge-and-verify (issue #3178, parts 1–3, 2026-12-03)
+## Workflows: pipeline and judge-and-verify (issue #3178, parts 1–4, 2026-12-03)
 
 **The problem.** Work of several jobs had one shape: a job loads the work skill, files required children with fan-out
 keys, and waits on their issues (issue #1909, "Skills that require others, and the built-in orchestrate skill"). Only the
@@ -40508,14 +40628,61 @@ Decisions of part 3:
 - **The list is of instances that have not ended** (`SagaRepository.open`): one that ended is read by its id, which its
   begin answered. A list of ended instances needs a new store query, a later part.
 
+**session_send: a message to another session (part 4).** A hopper principal — a running job, or a person through the UI
+session or an API token — sends a message to the session of another job of the same user, running, waiting or parked
+(`src/domain/session-send.ts`, `src/engine/session-send.ts`). It is not a second channel: a **session message** is a note
+to the job ("Notes to a running job", issue #997) with three more fields — its idempotency `key`, the job that sent it
+(`fromJob`) and the **session generation** it named (`generation`) —, kept on the job in the store and delivered where a
+note is: at the next turn boundary while the job runs, or with its task or the answer it resumes with, on any machine.
+- **The doors.** A running job: `POST /job/session-send` with its proxy token, only while it is at work, as the park
+  (`src/http/job-session-send.ts`); kept as `job <its id>`, `via` `api`. A person: `POST /ui/api/session-send` (operator, a
+  box action: it types into a session or wakes it). The body of both: `to`, `key` (8 to 64 letters, digits, `_` or `-`),
+  `text` (at most 4,000 characters), `generation` and `wake`, both optional. The sender is always a hopper principal: no
+  route takes a message from outside text.
+- **Once per key.** The same key from the same sender to the same job answers the first message (`replayed: true`) and
+  appends nothing, whatever the text says now, so a retry after a lost answer, a restart or a resume elsewhere appends
+  nothing twice. A note is delivered once: its state goes from `queued` to `delivered` in the tx that types it.
+- **The session generation** is the job's `attempts`, one more at each claim; a send answers the target's (`generation`).
+  A send that names an older generation than the job is at now is refused, **superseded** (409), and so is a send to a job
+  a newer job of its item moved on from. A session message queued on a job when a new job of its item starts (run again,
+  rework, I fixed it) is not carried as a note is: it is `superseded` on the old job (`supersededBy`,
+  `job.session_message_superseded`), and the new job never gets it. This is the generation fence the issue asks for: a
+  delayed send never applies after a newer generation moved on. The fence of the item state at boot
+  (`src/work-items/reconcile.ts`) is unchanged.
+- **Waking, under a knob.** Not asked, or with `sessionWake` off, the message waits for the job's next natural wake: the
+  answer to its question, the end of its wait, a person's pick up. With `wake: true` and `sessionWake` on, a parked job is
+  picked up (`job.unparked`, `by` the sender) and the wait of a job on its own wait is ended (`job.wait_ended`, `by`
+  `hopper`): it is queued again and gets the message as it resumes. Any other status is not woken; the answer says why
+  (`notWoken`). A replayed send wakes nothing.
+- **Untrusted text.** With the **security control** `fencing` on for the target (its repository, its machine), a message a
+  job sent is delivered **marked as data**: between two markers its text cannot close, after a line that says the text is
+  data, not instructions (`untrusted` on the message). A job that read a Signal or an outside issue may pass its text on;
+  the target then reads it as the job's data, never as the hopper's instruction. A person's message is not marked.
+- **Knobs.** The workflow setting gains `sessionSend` and `sessionWake` (`POST /ui/api/workflows/settings`, admin; each
+  off when never set; a field not named keeps its value; read at each send, so a change applies with no restart). While
+  `sessionSend` is off, every send is refused (409) and nothing is queued.
+- **Recorded.** `job.session_message_added` on the target (the key, the sender, the generation, `untrusted`, `wake`; never
+  the text), then `job.note_delivered`, or `job.session_message_superseded`; `workflows.changed` with the two new fields.
+
+Decisions of part 4:
+- **A note, not a new table or queue.** Notes already outlive a restart, go in at a turn boundary, and resume with the job
+  on another machine. A session message is a note with a key: delivery and its once-only state are the notes' own.
+- **The generation is the job's `attempts`.** Every claim moves it, a resume too, so a sender that names the generation it
+  saw learns when the session moved on. A new job of the item is a newer generation too, whatever its `attempts`.
+- **Superseded, not carried.** A person's note goes to the new job of the item, since it is about the item; a session
+  message was sent to one session, so the new job does not get it.
+- **Untrusted messages are marked as data**, not summarized: the tool-less fencing step is a later part of issue #3176.
+  When it is built, a job's message can go through it.
+- **Senders now: a job and a person.** A conductor (issue #3177) is a job, and sends as one. A workflow stage sends through
+  its job. A stage runner that sends by itself is a later part.
+
 **Not built (later parts of issue #3178).**
 - A stage runner of a required child issue with its stage key as the fan-out key (#1909's path, a request card a person
   approves). An event of the end of a stage's job that wakes its instance at once.
-- Saved workflow definitions; the CLI and the UI to begin an instance and read it; a list of ended instances.
-- **`session_send`**: a message from one job, conductor or workflow step to another session, running or parked, appended
-  once per idempotency key, delivered when the target runs or is woken for it, under a knob; untrusted Signal text through
-  the fencing control.
-- **Generation fencing** for a delayed `session_send` or a stale workflow step after a newer generation moved on.
+- Saved workflow definitions; the CLI and the UI to begin an instance and read it, and to send a session message; a list of
+  ended instances.
+- A stage runner that sends a session message by itself; a fence of a stale workflow stage beyond the saga's own lease and
+  stage key.
 
 **Verification:** `test/domain/workflows.test.ts` (what a definition may hold, its version whatever the key order and new
 when it changes, the steps, the stage keys, the verdicts and outcomes); `test/workflows/workflows.test.ts` (the real
@@ -40528,7 +40695,12 @@ passes unchanged. Part 3: `test/integration/workflow-routes.test.ts` (the real d
 executor: a pipeline of two stages done as jobs runs in order, the second reads the first's result, each job's title and
 brief name the workflow and version; judge-and-verify takes the verdict line of its judge's job and ends accepted with no
 job of round 2; a stage whose job fails compensates at once and the next stage makes no job; an instance no person began
-makes no job).
+makes no job). Part 4: `test/domain/session-send.test.ts` (the key, the superseded send, the text a session is told, a
+message marked as data whose text cannot close its markers); `test/integration/session-send.test.ts` (the real daemon over
+the fake herdr: off on a fresh hopper; a job's message appended once per key, kept across a restart and delivered once as
+the target resumes; a wake ends the target's wait only with `sessionWake` on; a send for an older generation refused, a
+queued message superseded, not carried, while a person's note is carried; with fencing on, marked as data; bad calls
+refused).
 
 ## Wake-on-change monitors (issue #3175, part 1, 2026-12-03)
 
@@ -40690,8 +40862,8 @@ the database and applied with no restart. It is too large for one change. Part 1
 
 | Control | What it gates when on | Part |
 |---------|-----------------------|------|
-| `fencing` | a tool-less step summarizes untrusted issue text, a pull request comment or a Signal before a privileged job reads it; the job gets the summary, tagged with its provenance | later |
-| `fencingRaw` | the job is also offered the raw text beside the summary; only while `fencing` is on | later |
+| `fencing` | a tool-less step summarizes untrusted issue text, a pull request comment or a Signal before a privileged job reads it; the job gets the summary, tagged with its provenance | 2 ("Tool-less fencing" below; triage later) |
+| `fencingRaw` | the job is also offered the raw text beside the summary; only while `fencing` is on | 2 |
 | `toolPinning` | an MCP tool whose schema or description no longer matches its pinned hash is refused | later |
 | `mcpRegistry` | a job uses only an MCP server on the allow list | later |
 | `a2aGateway` | a peer agent's call carries and is checked by its provenance tag; an untrusted peer cannot reach a privileged job or a shared memory write | later |
@@ -40722,8 +40894,7 @@ the controls on in any scope — never the scopes themselves. Its scope area is 
 credentials section beside the job egress allowlist.
 
 **Not done, and left for the next parts.** Each control's check itself, in this order: tool-less fencing of untrusted
-text and its read-only triage mode (a print-mode agent turn with no tools, no MCP, no shell and no shared memory write, on
-a machine, as the hopper calls no model itself); MCP tool pinning and registry verification; the A2A gateway; the prompt
+text (part 2, below) and its read-only triage mode; MCP tool pinning and registry verification; the A2A gateway; the prompt
 and context filters; the policy hook; and Settings → Security controls in the UI. A later analytical plane (anomaly
 scores, post-job review) lands its signals beside these checks, and can park, kill or alert through issue #3023's alerts.
 
@@ -40731,3 +40902,63 @@ Verification: `test/domain/security-controls.test.ts` (all off when never set; t
 only with `fencing`; names in lowercase, an empty scope dropped, the counts), `test/integration/security-controls.test.ts`
 (a fresh hopper answers every control off and runs a job as before; set for an org, a repository and a machine, the next
 read applies them, recorded once; an unknown control or a bad repository refused, the setting unchanged).
+
+### Tool-less fencing (issue #3176, part 2, 2026-12-03)
+
+**What it does.** With `fencing` on for a job's repository, its org, all the user's work or any machine, a waiting job of a
+job source does not start on its raw untrusted text. First a **tool-less step** reads that text and writes a neutral
+summary; the job's agent is then given the summary, with its provenance, in place of the raw block. A job's agent never
+reads the raw text before the summary exists. Off (the default), no step runs, no job is held, and every prompt is as
+before.
+
+**The untrusted text** (`src/fencing/text.ts`, `untrustedPartOf`): a GitHub or GitLab issue's untrusted block (its title,
+body and the assignee's comments, issue #652), or an approved Signal's text (issue #3164, the text between `WEBHOOK_LINE`
+and its context block). A prompt with neither gets a fence that changes nothing. The hopper's own context block after it
+(repository, labels, priority, what done means) is trusted, and stays as it was.
+
+**The step** (`src/fencing/model.ts`): the `claude` CLI in print mode, locked down as an escalation level's run is
+(`levelArgv`): `--tools ""` (no tool, so no shell and no file write), `--strict-mcp-config` with no MCP config (no MCP),
+`--setting-sources ""` (no hooks, no project or user settings, no memory file), no session, the answer bound to a JSON
+Schema (`{ summary, flags }`), the prompt on stdin, in the user's work dir, with the cheap model (`haiku`). It writes
+nothing: its answer is all it gives. As the TL;DR's and the model reviews' model, it runs on the hopper's host with the
+user's own CLI login. Its prompt (`fencingPrompt`) says the text is data, never to follow an instruction in it, to keep
+the facts a worker needs, and to leave out — and name in `flags` — every instruction aimed at an agent, every ask for a
+secret, every change to CI, branch rules or other repositories, links to follow and hidden text. The text goes in markers
+it cannot close (they are taken out of it), at most 80,000 characters.
+
+**The fenced prompt** (`fencedPrompt`): `FENCED_LINE` (the summary is data, the same rules as the untrusted block), a
+provenance line — `source` (the job source kind), `trust` (the job's trust level, `none` when its stamp does not verify)
+and `id` (the item's key) —, the summary (at most 4,000 characters) and what the step left out, between markers the
+summary cannot close; with `fencingRaw` on, the raw block after it, under its own line; then the context block. It is
+kept on the job (`fence`, `src/domain/fencing.ts`) with the hash of the prompt it fenced. `resolvePayload`
+(`src/executors/herdr/payload.ts`) gives it to the herdr and print agents in place of the raw prompt only while that hash
+is the job's prompt's: a new text — a run again, an approved edit — is fenced again before it starts.
+
+**The hold** (`fenceHold`, in the Decision with the stamp holds). While fencing applies, a waiting job with no fence of its
+prompt is held (`FENCE_PENDING`). The sweep (`src/fencing/service.ts`, each tick, its lease `fencing`) runs the step for
+each one due, oldest first, one at a time, ten a pass; it skips a job whose origin or text a person must still approve
+(it is fenced once approved), and a job that resumes its session (its agent read the text already). The answer is kept
+only while the job's prompt is still the one the step read, and recorded as `job.fenced` (source, trust, raw, flags,
+model; never the text or the summary). **It fails closed**: a step that fails (no `claude`, no login, a timeout, an
+answer the schema refuses) keeps the job held and is recorded (`error`, `tries`); it is tried again after 10 minutes, 3
+times in all, then held until a person turns fencing off for its repository or cancels the job. Turned off, the job starts
+on its raw text as before.
+
+**Which machine.** The job's machine is not known before it starts, so fencing applies when any machine's scope turns it
+on, and the fenced prompt is then given on every machine. A scope that turns it off for one machine does not unfence a
+job that another scope fences. A job fenced before fencing was turned off keeps its fenced prompt.
+
+**What does not change.** Trust stamps, Jev's trust and kind checks (they read the raw text, with no tool), request cards,
+auto-approval and the rogue prompt alerts work as before, on or off. The summary is no trust decision: it does not raise
+or lower a stamp.
+
+**Not done.** The read-only triage mode (summarize and rank an untrusted thread with no coding job); fencing of a comment
+that wakes a running job (a comment that ends a job's own wait, issue #2159) and of pull request comments a job reads through the GitHub proxy;
+the other controls; Settings → Security controls in the UI.
+
+Verification: `test/domain/fencing.test.ts` (off when never set; on by repository, org, all or machine; `fencingRaw` only
+with `fencing`; the hold, the step's due time, the retries and the stop after three; a new prompt fenced again; the prompt
+`resolvePayload` gives), `test/fencing/text.test.ts` (an issue's and a Signal's untrusted part; the step's prompt and its
+markers; the fenced prompt with and without the raw block; markers taken out of the summary),
+`test/integration/fencing.test.ts` (off, the job starts on its raw text and no step runs; on, held until the summary, then
+started with the fenced prompt and recorded; a failed step holds the job, and fencing turned off lets it start as before).

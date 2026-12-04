@@ -51,6 +51,8 @@ function Card({ c, now, busy, onSave, onWake, onRemove }: {
   const admin = useCanAdmin(), operator = useCanOperate();
   const [editing, setEditing] = useState(false);
   const [trailOpen, setTrailOpen] = useState(false);
+  // The event types and (part 4) the Signals about the links it watches.
+  const wakes = [...c.wakeOn, ...(c.wakeOnSignals ?? []).map((l) => `Signals about ${l}`)];
   const toggle = () => {
     const sent = conductorInputOf(conductorDraftOf({ ...c, enabled: !c.enabled }), EVENT_TYPES);
     if (sent.ok) void onSave(sent.input);
@@ -76,9 +78,10 @@ function Card({ c, now, busy, onSave, onWake, onRemove }: {
       </div>
       <p className="text-xs whitespace-pre-wrap">{c.goal}</p>
       <p className="text-xs text-muted-foreground">
-        Heartbeat every {c.heartbeatMinutes} min · wakes on {c.wakeOn.length ? c.wakeOn.join(', ') : 'nothing but the heartbeat and a person'}
-        {c.wakeOn.length ? (c.wakeOnEvent ? `, at once, ${c.wakeGapMinutes} min apart at least` : ', at the heartbeat') : ''}
+        Heartbeat every {c.heartbeatMinutes} min · wakes on {wakes.length ? wakes.join(', ') : 'nothing but the heartbeat and a person'}
+        {wakes.length ? (c.wakeOnEvent ? `, at once, ${c.wakeGapMinutes} min apart at least` : ', at the heartbeat') : ''}
         {c.harness ? ` · ${c.harness}` : ''}{c.model ? ` · ${c.model}` : ''}
+        {c.maxWorkers ? ` · up to ${c.maxWorkers} worker${c.maxWorkers === 1 ? '' : 's'}${c.workerRepos?.length ? ` on ${c.workerRepos.join(', ')}` : ''}` : ''}
       </p>
       {editing && <ConductorForm start={conductorDraftOf(c)} busy={busy} onCancel={() => setEditing(false)} onSave={(input) => { void onSave(input).then((ok) => { if (ok) setEditing(false); }); }} />}
       {trailOpen && <Trail key={`${c.updatedAt}:${c.lastTurn?.startedAt ?? ''}:${c.wakeAsked?.at ?? ''}`} id={c.id} now={now} />}
