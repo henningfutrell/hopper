@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { MonitoredIssue, MonitoredBranch, MonitoredPullRequest } from '../../src/domain/monitors.ts';
+import type { MonitoredDeployment } from '../../src/domain/deployment-monitors.ts';
 import type { ExecutorRegistry, UserStore } from '../../src/domain/ports.ts';
 import type { Job, JobWait } from '../../src/domain/types.ts';
 import { DEADLINE_MS, MAX_EVERY_MS } from '../../src/domain/wait-checks.ts';
@@ -176,5 +177,42 @@ describe('a wake-on-change monitor on a branch\'s checks (issue #3175 part 3)', 
     const job = waitingJob(a.store, { on: { kind: 'branch', branch: 'main' } });
     await a.checks.run();
     expect(a.store.jobs.get(job.id)!.wait!.check).toMatchObject({ result: 'the job\'s source reads no branch, so the hopper cannot read octo/tools@main', brokenAt: new Date(now).toISOString() });
+  });
+});
+
+describe('a wake-on-change monitor on the deployments to an environment (issue #3175 part 4)', () => {
+  const DEPLOYS = 'https://github.com/octo/tools/deployments/production';
+  it('stays parked while the newest deployment is the same; a deployment that succeeds wakes it once', async () => {
+    const url = testDatabaseUrl();
+    let read: MonitoredDeployment = { url: DEPLOYS, state: 'found', deployment: { id: 11, sha: 'a'.repeat(40), status: 'success' } };
+    const store = openUserStore({ url, clock, idGen: randomUUID });
+    opened.push(store);
+    const asked: string[] = [];
+    const checks = createWaitChecks({
+      store, clock, executors: noExecutors, stopping: () => false, trigger: () => {}, ownCommandGraceMs: 300_000,
+      waitReads: { async endedWatched() { return []; }, async monitoredDeployment(_job, repo, environment) { asked.push(`${repo}@${environment}`); return read; } },
+    }, { owner: randomUUID() });
+    const job = waitingJob(store, { for: 'the release to reach production', on: { kind: 'deployment', environment: 'production' }, checkLine: 'in 5m' });
+
+    await checks.run();
+    expect(store.jobs.get(job.id)!.wait!.check).toMatchObject({ condition: { kind: 'deployment_changed', repo: 'octo/tools', environment: 'production' }, monitor: { observed: { deployment: 11, status: 'success' } } });
+    read = { ...read, deployment: { id: 11, sha: 'a'.repeat(40), status: 'success' } };
+    for (now = T0; now < T0 + 3 * 3600_000; now += MAX_EVERY_MS / 3) await checks.run();
+    expect(store.jobs.get(job.id)!.status).toBe('waiting_on');
+    expect(asked.every((a) => a === 'octo/tools@production')).toBe(true);
+
+    read = { ...read, deployment: { id: 12, sha: 'b'.repeat(40), status: 'in_progress' } };
+    now += MAX_EVERY_MS;
+    await checks.run();
+    expect(store.jobs.get(job.id)!.status).toBe('queued');
+    expect(ended(store, job.id)[0]!.data).toMatchObject({ note: `${DEPLOYS} changed: a new deployment of bbbbbbb started; it is in progress`, check: expect.stringMatching(/^deployment_changed:octo\/tools@production@[0-9a-f]{16}$/) });
+  });
+
+  it('a source that reads no deployment: the check says so, and the wait is broken', async () => {
+    const url = testDatabaseUrl();
+    const a = hopper(url, () => undefined);
+    const job = waitingJob(a.store, { on: { kind: 'deployment', environment: 'production' } });
+    await a.checks.run();
+    expect(a.store.jobs.get(job.id)!.wait!.check).toMatchObject({ result: 'the job\'s source reads no deployment, so the hopper cannot read octo/tools@production', brokenAt: new Date(now).toISOString() });
   });
 });
