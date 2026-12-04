@@ -3290,7 +3290,7 @@ A **role** is a slot the engine calls through one port. A **plugin** implements 
 | `usage-source` | `UsageSource` (unchanged) | 0..n | none in production; `fake` stays a test fake at the `ports.ts` seam | live (since issue #356) |
 | `notifier` | `Notifier { name; start(events); stop() }` (new) | 0..n | `grokbot-routine` | live (since issue #356) |
 | `vault-backend` | `VaultBackend { name; check(reference); read(reference) → value }` (issue #585, "Vault backends") | 0..n | `hashicorp-vault`, `1password`, `bitwarden` | live |
-| `memory-backend` | `MemoryBackend { list(repo?); get(id); put(entry); remove(id) }` (issue #3174 part 3, "The memory backend") | 1 | `database` (the default) | live |
+| `memory-backend` | `MemoryBackend { list(repo?); get(id); put(entry); remove(id) }` (issue #3174 part 3, "The memory backend") | 1 | `database` (the default), `http` (issue #3174 part 7) | live |
 
 A new agent CLI (codex, cursor-agent, opencode, hermes — all present on the hopper host) is a new
 `executor` plugin; nothing is generic over CLIs.
@@ -15418,16 +15418,55 @@ one instance of the plugin role `memory-backend` ("Roles, plugins, instances"), 
   merged or moved: each keeps its own, and selecting the database again shows the entries it kept.
 - **Options and credentials.** A backend's options are its instance's options in the plugins config, edited in Plugins and
   kept in the database. The `database` backend needs no credential. A backend kept outside the hopper keeps its credential
-  in the vault, never in a file; that path comes with the first such backend.
+  in the vault, never in a file: the **memory backend key** ("A memory backend kept outside the hopper" below).
 - **Selected in the UI.** Plugins → **Memory backend**: the plugin picker and the instance's options, as for the queue
   sorter. `POST /ui/api/plugins` `select` takes the role `memory-backend`.
-- **Not in this part.** A backend kept outside the hopper, the isolated stores, the job's acting identity and an automatic
-  retraction, and an introspection pass are later parts of issue #3174. The memory layers are "Memory layers" below.
+- **Not in this part.** A backend kept outside the hopper ("A memory backend kept outside the hopper" below), the isolated
+  stores, the job's acting identity and an automatic retraction, and an introspection pass are later parts of issue #3174.
+  The memory layers are "Memory layers" below.
 
 **Verification.** `test/integration/repo-memory-backend.test.ts` (no backend named: the database keeps a convention and it is
 offered in its repository only; a second backend selected in the UI keeps every entry from then on, a job's staged entry and
 its approval included, and the database keeps its own; a backend that throws is stood in for by the database, and Plugins
 says why), `test/plugins/host.test.ts`, `test/integration/plugins.test.ts`.
+
+### A memory backend kept outside the hopper (issue #3174 part 7, 2026-12-03)
+
+Owner requirement: external backends can be added (for example a remote store an enterprise already runs), with their
+credentials and options in the hopper's UI, API, database and vault, no `.env` file, and settings that apply live. The
+built-in plugin `http` (`src/plugins/memory-backend/http/`) is the first: it keeps the memory entries in a **remote memory
+store** over HTTP.
+
+- **The protocol** (the hopper's own, so any service can serve it). `GET <url>/entries` answers `{ "entries": [...] }`, each
+  a whole `MemoryEntry`; `PUT <url>/entries/<id>` keeps one, its body the entry; `DELETE <url>/entries/<id>` removes one (a
+  404 is taken as removed). Every call sends `Authorization: Bearer <memory backend key>` and stops after 15 s. An answer
+  that is not a list of entries is not read.
+- **Its copy.** The port's calls are synchronous ("The memory backend"), so the backend answers from its own copy, in the
+  hopper's memory. `create` reads the store once; a **sync** every `intervalSeconds` (default 60, 5 to 3600) sends the
+  changes the store has not taken, in order, then reads the store again: an entry changed or removed there is changed or
+  removed in the copy, but an entry with a change not taken yet keeps the hopper's. A put or a remove goes into the copy at
+  once and starts a sync; a change the store refuses stays and is sent again at the next sync. The entries of the copy are
+  not kept anywhere else: a change the store has not taken when the hopper stops is lost.
+- **Until the store is read** — no key, a key it refuses, a store that does not answer — every call throws, so the
+  database answers it ("A backend that cannot run, or throws"), and Plugins says why (`memoryBackend.reason`). A call made
+  while a key is set and no sync runs starts one, so a key set now applies at once, with no restart.
+- **The memory backend key.** The user's system secret `memory-backend-key` (`src/repo-memory/backend-key.ts`), kept sealed
+  in the vault's system scope like the analytics key: `GET /api/memory-backend-key` shows it as set or not, its last 4
+  characters, who set it and when; `POST /ui/api/memory-backend-key` `set` (an admin's, then Access
+  `system_secret#can_change`) checks it once with `GET <url>/entries` while the plugins config names the `http` backend,
+  and keeps it only if the store takes it; `remove` deletes it. The backend opens it at each call to the store, in the
+  hopper's own process: never a job, a machine or a box. It may not be kept in a vault backend (`systemBackendRefusal`).
+  Settings → Repository memory shows it as a write-only field (`ui/src/views/system-key-field.tsx`, shared with the
+  analytics key on Usage); `hopper memory backend-key [set|remove]` reads and posts the same routes, the key from stdin.
+- **Options.** `url` (command-bearing: the key goes there) and `intervalSeconds`, the instance's options in Plugins → Memory
+  backend, kept in the plugins config. A changed option builds a new instance; the old one stops its syncs (`close`).
+
+**Verification.** `test/plugins/memory-backend-http.test.ts` (the copy and its order, sends in order with the key, a
+refused change sent again and not overwritten, the store's own changes and removals, no key and a refused key throw until a
+sync reads the store, an answer that is not entries) against a fake store on loopback (`test/plugins/fake-memory-store.ts`);
+`test/integration/repo-memory-remote.test.ts` (a person's entry and a job's staged entry kept in the store and offered from
+it, the database stands in with no key and the key set applies with no restart, a refused key not kept and masked, remove
+and the role, the operator CLI).
 
 ### Memory layers (issue #3174 part 4, 2026-12-03)
 

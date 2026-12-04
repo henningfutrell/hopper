@@ -139,6 +139,11 @@ export interface RoleContext {
  */
 export interface MemoryBackendContext {
   memoryDatabase: MemoryBackend;
+  /**
+   * The memory backend key (issue #3174 part 7), opened now from the user's system secret `memory-backend-key`, for a backend
+   * kept outside the hopper; undefined when none is set. Throws when it cannot be opened. Absent: none.
+   */
+  memoryKey?(): string | undefined;
 }
 
 /** A machine by its id, as the machine sources list it now (absent: not configured, or its source cannot run); and all of them. */

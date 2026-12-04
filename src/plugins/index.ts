@@ -88,7 +88,7 @@ export function createPluginHost(o: PluginHostOptions): PluginHost {
     target: o.machineContext?.target ?? createTargetPool({ probe: async () => ({ online: false }) }),
     machine: async (id) => (await liveMachines.list()).find((m) => m.id === id),
     machines: () => liveMachines.list(), escalationMachine: () => configured?.escalationMachine,
-    client: o.executorContext?.client ?? (() => undefined), ...(o.executorContext?.pods ? { pods: o.executorContext.pods } : {}), ...(o.executorContext?.boxes ? { boxes: o.executorContext.boxes } : {}), ...(o.usageSourceContext?.agentSignIn ? { agentSignIn: o.usageSourceContext.agentSignIn } : {}), ...(o.usageSourceContext?.analytics ? { analytics: o.usageSourceContext.analytics } : {}), ...(o.memoryDatabase ? { memoryDatabase: o.memoryDatabase } : {}),
+    client: o.executorContext?.client ?? (() => undefined), ...(o.executorContext?.pods ? { pods: o.executorContext.pods } : {}), ...(o.executorContext?.boxes ? { boxes: o.executorContext.boxes } : {}), ...(o.usageSourceContext?.agentSignIn ? { agentSignIn: o.usageSourceContext.agentSignIn } : {}), ...(o.usageSourceContext?.analytics ? { analytics: o.usageSourceContext.analytics } : {}), ...(o.memoryDatabase ? { memoryDatabase: o.memoryDatabase } : {}), ...(o.memoryKey ? { memoryKey: o.memoryKey } : {}),
   };
 
   /** The plugins config's version, and whether the implicit source runs: either changed, the host configures again. */
@@ -257,7 +257,7 @@ export function createPluginHost(o: PluginHostOptions): PluginHost {
     stop() {
       if (timer) clearInterval(timer);
       timer = undefined;
-      for (const b of usageSources.built ?? []) b.instance?.stop?.();
+      for (const b of usageSources.built ?? []) b.instance?.stop?.(); memory.close();
     },
     get router() { return need().router; },
     routerStatus: () => need().status(),

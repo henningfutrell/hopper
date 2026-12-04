@@ -275,7 +275,7 @@ function callOf(command: string, args: string[], stdin: () => string): Call {
   if (command === 'token') return tokenCall(args);
   if (command === 'vault') return vaultCall(args, stdin);
   if (command === 'grant') return grantCall(args);
-  if (command === 'template') return templateCall(args); if (command === 'infra') return infraCall(args); if (command === 'schedule') return scheduleCall(args); if (command === 'workflow') return workflowCall(args); if (command === 'memory') return memoryCall(args); if (command === 'policy') return policyCall(args); if (command === 'sandbox') return sandboxCall(args);
+  if (command === 'template') return templateCall(args); if (command === 'infra') return infraCall(args); if (command === 'schedule') return scheduleCall(args); if (command === 'workflow') return workflowCall(args); if (command === 'memory') return memoryCall(args, stdin); if (command === 'policy') return policyCall(args); if (command === 'sandbox') return sandboxCall(args);
   if (command === 'artifact') return artifactCall(args);
   if (command === 'report') return reportCall(args);
   if (command === 'search') return searchCall(args);
