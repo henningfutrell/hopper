@@ -5,6 +5,7 @@
 // offers and edits them.
 import { MEMORY_KINDS, memoryLayerOffers, memoryLayersFor, memoryLayersProblem, memoryRepoLayersProblem, type MemoryKind, type MemoryLayer, type MemoryLayerRule, type MemoryLayerSetting } from './memory-layers.ts';
 import { atLeast, type TrustLevel } from './trust-stamp.ts';
+import { memoryStoreOf, memoryStoresProblem, type MemoryStoreSetting } from './memory-stores.ts';
 
 export { MEMORY_KINDS, type MemoryKind } from './memory-layers.ts';
 
@@ -32,8 +33,10 @@ export interface MemoryIdentity { realm: string; subject: string }
 /** One memory entry of one repository. */
 export interface MemoryEntry {
   id: string;
-  /** `owner/name`, in lowercase. */
-  repo: string;
+  /** `owner/name`, in lowercase: the repository whose store it is in. Absent: it is in `store`. */
+  repo?: string;
+  /** The memory store it is in when that is no repository's (issue #3174 part 6, src/domain/memory-stores.ts): `org:<owner>`, `global`, `conductor:<id>` or `private:<name>`. */
+  store?: string;
   kind: MemoryKind;
   /** The part of the repository it is about, a path (`src/store`); absent: the whole repository. */
   area?: string;
@@ -82,8 +85,8 @@ export const memoryTrustOf = (e: Omit<MemoryEntry, 'trust'> & { trust?: MemoryTr
 
 /** The store's memory entries of one user. */
 export interface MemoryEntryRepository {
-  /** Every entry of `repo` (lowercase), else of every repository, newest change first. */
-  list(repo?: string): MemoryEntry[];
+  /** Every entry of the memory store `store` (lowercase; a repository's store is its `owner/name`, `memoryStoreOf`), else of every store, newest change first. */
+  list(store?: string): MemoryEntry[];
   get(id: string): MemoryEntry | undefined;
   put(e: MemoryEntry): void;
   /** False when there was none. */
@@ -121,6 +124,8 @@ export interface MemorySettings extends MemoryRepoSetting {
   repos: Record<string, Partial<MemoryRepoSetting> & { layers?: Partial<Record<MemoryLayer, boolean>> }>;
   /** Each memory layer's setting (issue #3174 part 4, src/domain/memory-layers.ts); absent: its defaults. */
   layers?: Partial<Record<MemoryLayer, MemoryLayerSetting>>;
+  /** Each private memory store (`private:<name>`) and who reads it (issue #3174 part 6); absent: no reader. */
+  stores?: Record<string, MemoryStoreSetting>;
 }
 
 export const MEMORY_DEFAULTS: MemorySettings = { on: true, approval: true, maxBytes: 4096, expireDays: 180, promoteGrade: 80, promoteReview: true, retractOnQuarantine: true, repos: {} };
@@ -143,7 +148,7 @@ const isInt = (v: unknown, min: number, max: number): boolean => typeof v === 'n
 /** Why `raw` cannot be the settings record, or undefined. */
 export function memorySettingsProblem(raw: unknown): string | undefined {
   if (!isMap(raw)) return 'the repository memory settings are a map';
-  const known = new Set(['on', 'approval', 'maxBytes', 'expireDays', 'promoteGrade', 'promoteReview', 'retractOnQuarantine', 'repos', 'layers']);
+  const known = new Set(['on', 'approval', 'maxBytes', 'expireDays', 'promoteGrade', 'promoteReview', 'retractOnQuarantine', 'repos', 'layers', 'stores']);
   const other = Object.keys(raw).find((k) => !known.has(k));
   if (other) return `${other} is no repository memory setting: ${[...known].join(', ')}`;
   if (raw.promoteGrade !== undefined && !isInt(raw.promoteGrade, 0, 100)) return 'promoteGrade is a whole number from 0 to 100';
@@ -151,6 +156,7 @@ export function memorySettingsProblem(raw: unknown): string | undefined {
   if (raw.maxBytes !== undefined && !isInt(raw.maxBytes, 256, 16384)) return 'maxBytes is a whole number from 256 to 16384';
   if (raw.expireDays !== undefined && !isInt(raw.expireDays, 1, 3650)) return 'expireDays is a whole number from 1 to 3650';
   if (raw.layers !== undefined) { const layers = memoryLayersProblem(raw.layers); if (layers) return layers; }
+  if (raw.stores !== undefined) { const stores = memoryStoresProblem(raw.stores); if (stores) return stores; }
   if (raw.repos === undefined) return undefined;
   if (!isMap(raw.repos)) return 'repos is a map of repository to its setting';
   if (Object.keys(raw.repos).length > 100) return 'at most 100 repositories have a setting';
@@ -187,7 +193,7 @@ export function memoryFor(s: MemorySettings, repo: string): MemoryRepoSetting {
  * approval step off, never one of untrusted input; a grade at `promoteGrade` or above, a passed review with `promoteReview`.
  */
 export function memoryPromotes(e: Pick<MemoryEntry, 'repo' | 'state' | 'untrustedInput'>, s: MemorySettings, vetting: MemoryVetting): boolean {
-  const setting = memoryFor(s, e.repo);
+  const setting = memoryFor(s, e.repo ?? '');
   if (e.state !== 'proposed' || e.untrustedInput || !setting.on || setting.approval) return false;
   return vetting.by === 'grade' ? vetting.score >= s.promoteGrade : s.promoteReview;
 }
@@ -257,22 +263,22 @@ export function memoryLinesOf(text: string): MemoryLine[] {
   return lines;
 }
 
-/** The same entry: one repository, kind and area, and the same text but for case and spaces. */
-export const sameMemory = (a: Pick<MemoryEntry, 'repo' | 'kind' | 'area' | 'text'>, b: Pick<MemoryEntry, 'repo' | 'kind' | 'area' | 'text'>): boolean =>
-  a.repo === b.repo && a.kind === b.kind && (a.area ?? '') === (b.area ?? '') && norm(a.text) === norm(b.text);
+/** The same entry: one memory store, kind and area, and the same text but for case and spaces. */
+export const sameMemory = (a: Pick<MemoryEntry, 'repo' | 'store' | 'kind' | 'area' | 'text'>, b: Pick<MemoryEntry, 'repo' | 'store' | 'kind' | 'area' | 'text'>): boolean =>
+  memoryStoreOf(a) === memoryStoreOf(b) && a.kind === b.kind && (a.area ?? '') === (b.area ?? '') && norm(a.text) === norm(b.text);
 const norm = (s: string): string => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
-const lineOf = (e: MemoryEntry): string => `- ${memoryShortId(e.id)} (${e.kind}${e.area ? `, ${e.area}` : ''}) ${e.text}`;
+const lineOf = (e: MemoryEntry): string => `- ${memoryShortId(e.id)} (${e.kind}${e.area ? `, ${e.area}` : ''}${e.store ? `; ${e.store}` : ''}) ${e.text}`;
 
 /**
  * The entries a job of `repo` is offered: approved, and offered by their layer (issue #3174 part 4: on for the repository,
  * not expired for it, confident enough), the most confident first, then the newest change; as many as fit in `maxBytes`.
- * `left`: the ones that did not fit.
+ * `left`: the ones that did not fit. An entry of no repository's store (issue #3174 part 6) is offered by the layers of `repo`, the reader's.
  */
-export function memoryOffer(entries: MemoryEntry[], s: MemorySettings, now: Date): { entries: MemoryEntry[]; left: number } {
+export function memoryOffer(entries: MemoryEntry[], s: MemorySettings, now: Date, repo = ''): { entries: MemoryEntry[]; left: number } {
   const layers = new Map<string, ReturnType<typeof memoryLayersFor>>();
   const layersOf = (repo: string) => layers.get(repo) ?? layers.set(repo, memoryLayersFor(s, repo)).get(repo)!;
-  const usable = entries.filter((e) => e.state === 'approved' && memoryLayerOffers(e, layersOf(e.repo), now))
+  const usable = entries.filter((e) => e.state === 'approved' && memoryLayerOffers(e, layersOf(e.repo ?? repo), now))
     .sort((a, b) => b.confidence - a.confidence || b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
   const chosen: MemoryEntry[] = [];
   let bytes = 0;

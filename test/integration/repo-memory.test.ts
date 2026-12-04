@@ -68,7 +68,7 @@ describe('repository memory', () => {
     const next = await runJob(a, 'acme/app');
     expect(next.told).toContain(`\n- ${learned!.shortId} (convention) Run \`npm run check\` before a push.\n`);
     const offered = (await a.events('types=job.memory_offered')).filter((e) => e.jobId === next.jobId).map((e) => e.data);
-    expect(offered).toEqual([{ repo: 'acme/app', entries: [learned!.id], left: 0 }]);
+    expect(offered).toEqual([{ repo: 'acme/app', stores: ['acme/app', 'org:acme', 'global'], entries: [learned!.id], left: 0 }]);
 
     const other = await runJob(a, 'other/app');
     expect(other.told).not.toContain('npm run check');

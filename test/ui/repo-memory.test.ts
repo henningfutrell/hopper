@@ -2,7 +2,7 @@
 // edit sends — only what differs, an emptied area as null —, the settings a save sends, refused when a number or a
 // repository name is not one the daemon takes, and the summary of the settings.
 import { describe, expect, it } from 'vitest';
-import { memoryActs, memoryEditPatch, memoryLayersOn, memoryOffered, memoryPromotionText, memoryRepos, memoryRetractable, memorySettingsDraft, memorySettingsOfDraft, memorySummary } from '../../ui/src/model/repo-memory.ts';
+import { memoryActs, memoryEditPatch, memoryLayersOn, memoryOffered, memoryPromotionText, memoryStores, isMemoryStore, memoryAddPlace, memoryStoreOf, memoryRetractable, memorySettingsDraft, memorySettingsOfDraft, memorySummary } from '../../ui/src/model/repo-memory.ts';
 import type { MemoryEntryView } from '../../ui/src/model/wire.ts';
 
 const DEFAULTS = { on: true, approval: true, maxBytes: 4096, expireDays: 180, promoteGrade: 80, promoteReview: true, retractOnQuarantine: true, repos: {} };
@@ -31,7 +31,7 @@ describe('repository memory model', () => {
   });
 
   it('lists the repositories of the entries once each, in order', () => {
-    expect(memoryRepos([{ ...ENTRY, repo: 'b/x' }, ENTRY, { ...ENTRY, repo: 'b/x' }])).toEqual(['acme/app', 'b/x']);
+    expect(memoryStores([{ ...ENTRY, repo: 'b/x' }, ENTRY, { ...ENTRY, repo: 'b/x' }])).toEqual(['acme/app', 'b/x']);
   });
 
   it('an edit sends only what differs; an emptied area is null; an empty or two-line text is refused', () => {
@@ -47,7 +47,7 @@ describe('repository memory model', () => {
   it('the settings a save sends, from the draft; a bad number or repository is refused', () => {
     const s = { ...DEFAULTS, repos: { 'acme/*': { approval: false } } };
     const d = memorySettingsDraft(s);
-    expect(d).toEqual({ on: true, approval: true, maxBytes: '4096', expireDays: '180', promoteGrade: '80', promoteReview: true, retractOnQuarantine: true, repos: [{ repo: 'acme/*', on: true, approval: false }] });
+    expect(d).toEqual({ on: true, approval: true, maxBytes: '4096', expireDays: '180', promoteGrade: '80', promoteReview: true, retractOnQuarantine: true, repos: [{ repo: 'acme/*', on: true, approval: false }], stores: [] });
     expect(memorySettingsOfDraft({ ...d, maxBytes: ' 2048 ' })).toEqual({ ok: true, settings: { ...DEFAULTS, maxBytes: 2048, repos: { 'acme/*': { on: true, approval: false } } } });
     expect(memorySettingsOfDraft({ ...d, maxBytes: '100' })).toEqual({ ok: false, error: 'Size cap: a whole number of bytes from 256 to 16384' });
     expect(memorySettingsOfDraft({ ...d, expireDays: '1.5' })).toEqual({ ok: false, error: 'Expiry: a whole number of days from 1 to 3650' });
@@ -56,6 +56,24 @@ describe('repository memory model', () => {
     expect(memorySettingsOfDraft({ ...d, retractOnQuarantine: false })).toMatchObject({ ok: true, settings: { retractOnQuarantine: false } });
     expect(memorySettingsOfDraft({ ...d, repos: [{ repo: 'acme', on: true, approval: true }] }).ok).toBe(false);
     expect(memorySettingsOfDraft({ ...d, repos: [...d.repos, { repo: 'ACME/*', on: false, approval: true }] })).toEqual({ ok: false, error: 'ACME/* is named twice' });
+  });
+
+  it('the private stores a save sends, and an entry\'s store (issue #3174 part 6)', () => {
+    const d = memorySettingsDraft({ ...DEFAULTS, stores: { 'private:ops': { readers: ['acme/app', 'conductor:c1'] } } });
+    expect(d.stores).toEqual([{ store: 'private:ops', readers: 'acme/app, conductor:c1' }]);
+    expect(memorySettingsOfDraft({ ...d, stores: [{ store: ' Private:Ops ', readers: 'acme/app acme/* , conductor:c1' }] })).toMatchObject({ ok: true, settings: { stores: { 'private:ops': { readers: ['acme/app', 'acme/*', 'conductor:c1'] } } } });
+    expect(memorySettingsOfDraft({ ...d, stores: [] })).toEqual({ ok: true, settings: { ...DEFAULTS } });
+    expect(memorySettingsOfDraft({ ...d, stores: [{ store: 'org:acme', readers: '' }] })).toEqual({ ok: false, error: 'Write each private store as private:<name>' });
+    expect(memorySettingsOfDraft({ ...d, stores: [{ store: 'private:ops', readers: 'global' }] })).toEqual({ ok: false, error: 'global is no reader: write owner/name, owner/* or conductor:<id>' });
+    expect(memoryStoreOf({ store: 'org:acme' })).toBe('org:acme');
+    expect(memoryStores([{ ...ENTRY, repo: undefined, store: 'global' }, ENTRY])).toEqual(['acme/app', 'global']);
+    expect(['acme/app', 'org:acme', 'global', 'conductor:c1', 'private:ops'].every(isMemoryStore)).toBe(true);
+    expect(isMemoryStore('team:x')).toBe(false);
+    expect(memoryAddPlace(' Acme/App ')).toEqual({ repo: 'Acme/App' });
+    expect(memoryAddPlace('Org:Acme')).toEqual({ store: 'org:acme' });
+    expect(memoryEditPatch(ENTRY, { kind: ENTRY.kind, area: ENTRY.area ?? '', text: ENTRY.text, store: 'acme/app' })).toEqual({ ok: true, patch: undefined });
+    expect(memoryEditPatch(ENTRY, { kind: ENTRY.kind, area: ENTRY.area ?? '', text: ENTRY.text, store: ' Org:Acme ' })).toEqual({ ok: true, patch: { store: 'org:acme' } });
+    expect(memoryEditPatch(ENTRY, { kind: ENTRY.kind, area: ENTRY.area ?? '', text: ENTRY.text, store: 'nowhere' }).ok).toBe(false);
   });
 
   it('the layers a save sends: what was stored, and only the fields a person changed; a repository keeps its own layers (issue #3174 part 4)', () => {

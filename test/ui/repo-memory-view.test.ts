@@ -133,17 +133,31 @@ describe('Settings: repository memory (issue #2847)', () => {
     await vi.waitFor(() => expect(posts(daemon.calls)).toContainEqual({ action: 'retract', jobId: JOB }));
   });
 
-  it('adds an entry to the repository chosen; the filter shows its entries only', async () => {
+  it('adds an entry to the store chosen; the filter shows its entries only', async () => {
     const daemon = await boot();
-    const filter = document.querySelector<HTMLSelectElement>('[data-slot="repo-memory"] select[aria-label="Repository"]')!;
+    const filter = document.querySelector<HTMLSelectElement>('[data-slot="repo-memory"] select[aria-label="Store"]')!;
     await act(async () => { filter.value = 'acme/lib'; filter.dispatchEvent(new Event('change', { bubbles: true })); });
     await vi.waitFor(() => expect(entry('aaaa1111')).toBeNull());
     expect(entry('bbbb2222')).not.toBeNull();
     const add = document.querySelector<HTMLElement>('[data-slot="memory-add"]')!;
-    expect(add.querySelector<HTMLInputElement>('input[name="repo"]')!.value).toBe('acme/lib');
+    expect(add.querySelector<HTMLInputElement>('input[name="store"]')!.value).toBe('acme/lib');
     await act(async () => { setValue(add.querySelector<HTMLInputElement>('input[name="text"]')!, 'Lint with npm run lint.'); });
     await act(async () => { button(add, 'Add an entry')!.click(); });
     await vi.waitFor(() => expect(posts(daemon.calls)).toContainEqual({ action: 'add', repo: 'acme/lib', kind: 'convention', text: 'Lint with npm run lint.' }));
+    await act(async () => { setValue(add.querySelector<HTMLInputElement>('input[name="store"]')!, 'org:acme'); });
+    await act(async () => { setValue(add.querySelector<HTMLInputElement>('input[name="text"]')!, 'Sign every commit.'); });
+    await act(async () => { button(add, 'Add an entry')!.click(); });
+    await vi.waitFor(() => expect(posts(daemon.calls)).toContainEqual({ action: 'add', store: 'org:acme', kind: 'convention', text: 'Sign every commit.' }));
+  });
+
+  it('names the readers of a private store and saves only that change (issue #3174 part 6)', async () => {
+    const daemon = await boot();
+    const s = document.querySelector<HTMLElement>('[data-slot="repo-memory-settings"]')!;
+    await act(async () => { button(s, 'A private store')!.click(); });
+    await act(async () => { setValue(s.querySelector<HTMLInputElement>('input[aria-label="Private store"]')!, 'private:ops'); });
+    await act(async () => { setValue(s.querySelector<HTMLInputElement>('input[aria-label="Readers of private:ops"]')!, 'acme/app, conductor:c1'); });
+    await act(async () => { button(s, 'Save settings')!.click(); });
+    await vi.waitFor(() => expect(daemon.calls.find((c) => c.path === '/ui/api/repo-memory/settings')?.body).toEqual({ settings: { ...SETTINGS, stores: { 'private:ops': { readers: ['acme/app', 'conductor:c1'] } } }, version: 'v1' }));
   });
 
   it('saves the settings against the version read', async () => {

@@ -133,17 +133,18 @@ const askOf = (w: Pick<JobWait, 'checkLine' | 'since'> | undefined): CheckAsk | 
  * `none`: an approval, a grant or a plan is woken by the event that settles it, and an outside event by a person who ends
  * the wait (issue #2338), so the job holds no agent and is not woken to look again and again.
  */
-export function conditionOf(job: Pick<Job, 'id' | 'status' | 'wait' | 'source'>): WaitCondition {
-  const c = baseCondition(job);
+export function conditionOf(job: Pick<Job, 'id' | 'status' | 'wait' | 'source'>, monitorOff = false): WaitCondition {
+  const c = baseCondition(job, monitorOff);
   if (c.kind !== 'none') return c;
   const ask = askOf(job.wait);
   if (ask && 'at' in ask) return { kind: 'time_passed', at: ask.at };
   const on = job.wait?.on;
-  if ((on && on.kind !== 'outside') || !ask) return c;
+  if ((on && on.kind !== 'outside' && !monitorOff) || !ask) return c;
   return { kind: 'recheck', at: iso(Date.parse(job.wait!.since) + ask.inMs) };
 }
 
-function baseCondition(job: Pick<Job, 'id' | 'status' | 'wait' | 'source'>): WaitCondition {
+/** `monitorOff` (issue #3175 part 7): the monitor kind of the wait is off, so its `on:` line is the wait it was before the monitor. */
+function baseCondition(job: Pick<Job, 'id' | 'status' | 'wait' | 'source'>, monitorOff: boolean): WaitCondition {
   const on = job.wait?.on;
   if (job.wait?.ownCommand || on?.kind === 'own_command') return { kind: 'command_exited' };
   if (on?.kind === 'job') return { kind: 'job_ended', jobId: on.jobId };
@@ -153,13 +154,15 @@ function baseCondition(job: Pick<Job, 'id' | 'status' | 'wait' | 'source'>): Wai
     if (!repo) return { kind: 'none' };
     if (on.about === 'checks') return { kind: 'pr_checks_ended', repo, number: on.number };
     if (on.about === 'review') return { kind: 'pr_review_ended', repo, number: on.number };
-    if (on.about === 'change') return { kind: 'pr_changed', repo, number: on.number };
+    if (on.about === 'change' && !monitorOff) return { kind: 'pr_changed', repo, number: on.number };
     return { kind: 'items_ended', refs: [{ kind: 'issue', repo, number: on.number }] };
   }
   if (on?.kind === 'item' && on.about === 'change') {
     const repo = on.repo ?? job.source?.repo;
-    return repo ? { kind: 'issue_changed', repo, number: on.number } : { kind: 'none' };
+    if (!repo) return { kind: 'none' };
+    return monitorOff ? { kind: 'items_ended', refs: [{ kind: 'issue', repo, number: on.number }] } : { kind: 'issue_changed', repo, number: on.number };
   }
+  if (monitorOff && (on?.kind === 'branch' || on?.kind === 'deployment' || on?.kind === 'signal')) return { kind: 'none' };
   if (on?.kind === 'branch') {
     const repo = on.repo ?? job.source?.repo;
     return repo ? { kind: 'branch_changed', repo, branch: on.branch } : { kind: 'none' };
@@ -203,9 +206,9 @@ export const refLabel = (r: WatchedRef): string => (r.kind === 'issue' ? `${r.re
  * #1037) at once. A time the job named to be woken at: its condition's time, or `wakeAt` beside its condition; never checked
  * later than it, and its deadline an hour past it at least. `wokenFor`: the condition the hopper last woke the job for.
  */
-export function newCheck(job: Pick<Job, 'id' | 'status' | 'wait' | 'source'>, nowMs: number, wokenFor?: string): WaitCheck {
+export function newCheck(job: Pick<Job, 'id' | 'status' | 'wait' | 'source'>, nowMs: number, wokenFor?: string, monitorOff = false): WaitCheck {
   const w = job.wait!;
-  const condition = conditionOf(job);
+  const condition = conditionOf(job, monitorOff);
   const ask = askOf(w);
   const since = Date.parse(w.since);
   const everyMs = ask && 'inMs' in ask ? Math.min(ask.inMs, MAX_EVERY_MS) : FIRST_CHECK_MS;
@@ -224,12 +227,13 @@ export function newCheck(job: Pick<Job, 'id' | 'status' | 'wait' | 'source'>, no
 
 /**
  * The check after one not met at `nowMs`: tried again later, the time between doubling. `overdue`: it passed its deadline now.
- * `broken`: this check could not test its condition (`brokenAt`, kept from the first such check).
+ * `broken`: this check could not test its condition (`brokenAt`, kept from the first such check). `bound` (issue #3175 part 7, a
+ * monitor's settings): `capMs`, the longest time between checks; `park`, past its deadline it is never overdue.
  */
-export function afterCheck(check: WaitCheck, result: string, nowMs: number, overdueNow = false, broken = false): { check: WaitCheck; overdue: boolean } {
-  const past = overdueNow || nowMs >= Date.parse(check.deadline);
+export function afterCheck(check: WaitCheck, result: string, nowMs: number, overdueNow = false, broken = false, bound: { capMs?: number; park?: boolean } = {}): { check: WaitCheck; overdue: boolean } {
+  const past = overdueNow || (!bound.park && nowMs >= Date.parse(check.deadline));
   const overdue = past && !check.overdueAt;
-  const cap = check.condition.kind === 'command_exited' ? COMMAND_MAX_EVERY_MS : check.condition.kind === 'signal_received' ? SIGNAL_MAX_EVERY_MS : MAX_EVERY_MS;
+  const cap = bound.capMs ?? (check.condition.kind === 'command_exited' ? COMMAND_MAX_EVERY_MS : check.condition.kind === 'signal_received' ? SIGNAL_MAX_EVERY_MS : MAX_EVERY_MS);
   const wait = past ? OVERDUE_EVERY_MS : Math.min(check.everyMs, cap);
   const everyMs = past ? OVERDUE_EVERY_MS : Math.min(check.everyMs * 2, cap);
   const c = check.condition;

@@ -26,6 +26,13 @@ describe('hopper memory (issue #2847)', () => {
     for (const action of ['approve', 'disable', 'enable', 'remove']) expect(await memoryCall([action, 'x']).body!(none)).toEqual({ action, id: 'x' });
   });
 
+  it('add, edit and list name a memory store (issue #3174 part 6)', async () => {
+    expect(await memoryCall(['add', '--store', 'org:acme', '--kind', 'convention', '--text', 't']).body!(none)).toEqual({ action: 'add', store: 'org:acme', kind: 'convention', text: 't' });
+    expect(await memoryCall(['edit', 'e1', '--store', 'global']).body!(none)).toEqual({ action: 'edit', id: 'e1', store: 'global' });
+    expect(memoryCall(['list', '--store', 'private:ops']).path).toBe('/api/repo-memory?store=private%3Aops');
+    expect(() => memoryCall(['add', '--repo', 'a/b', '--store', 'global', '--kind', 'fix', '--text', 't'])).toThrow();
+  });
+
   it('retract posts the job and its reason; list --job reads the entries a job learned (issue #3174)', async () => {
     expect(await memoryCall(['retract', '--job', 'j1', '--reason', 'untrusted input']).body!(none)).toEqual({ action: 'retract', jobId: 'j1', reason: 'untrusted input' });
     expect(await memoryCall(['retract', '--job', 'j1']).body!(none)).toEqual({ action: 'retract', jobId: 'j1' });

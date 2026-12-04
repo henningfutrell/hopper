@@ -14,13 +14,13 @@ import { REQUIREMENTS_CLIENT, REQUIREMENTS_CLIENT_FILE, REQUIREMENTS_SCRIPT, REQ
 import { PUSH_REQUIREMENTS_EVALUATED, pushRequirementsGate, storeSummaries } from './push-requirements.ts'; import { pushRequirementOverride } from '../domain/direct-jobs.ts';
 import { DEFAULT_CONTRIBUTION, DEFAULT_YOLO_MODE, directPushFor, pullRequestList, sourceItemOf, yoloModeFor, type ConnectedAccountKey, type Job, type MachineSnapshot, type PullRequestSeen, type SourceStatus, type User } from '../domain/types.ts';
 import { everyJobRepository } from '../domain/job-repositories.ts';
-import { ownsPullRequest } from './owns-pull-request.ts'; import type { ProxyCommentFence } from '../fencing/proxy-comments.ts';
+import { ownsPullRequest } from './owns-pull-request.ts'; import type { ProxyReadFence } from '../fencing/proxy-reads.ts';
 import { isGitLabItem } from '../domain/gitlab-account.ts';
 import { GITLAB_GIT_PATH } from '../gitlab/git-broker.ts';
 import { createReportGitHub, createReportSender, type ReportGitHub, type ReportSender } from '../bug-reports/index.ts';
 import { createRepoChecks, createRepoChecksGitHub, type RepoChecksService } from '../repo-checks/index.ts';
 import { createApprovalsGitHub, createPendingApprovals, type PendingApprovals } from '../pending-approvals/index.ts';
-import { createActorsGitHub, type ActorsGitHub } from '../intake-actors/index.ts';
+import { createActorsGitHub, type ActorsGitHub } from '../intake-actors/index.ts'; import { createChildIssueGitHub, type ChildIssueGitHub } from '../github-proxy/child-issues.ts';
 import { createPromotionGitHub } from '../promotions/github.ts';
 import { userPromotions, type Promotions } from '../promotions/service.ts';
 import { createIssueDrafts, type IssueDrafter, type IssueDrafts } from '../issue-drafts/index.ts';
@@ -67,7 +67,7 @@ export interface UserGitHubProxy {
   /** Pending approvals (issue #2088): each connected account's waiting deployment approvals, read with its own connection; its schedule reads with the user's runtime. */
   pendingApprovals: PendingApprovals;
   /** The trusted actor picker (issue #930): this user's own GitHub connection and its login, or why there is none. */
-  actors(): { api: ActorsGitHub; login: string } | { problem: string };
+  actors(): { api: ActorsGitHub; login: string } | { problem: string }; childIssues(repo: string): { api: ChildIssueGitHub; login: string; isJobRepository: boolean } | { problem: string }; // a workflow stage's child issue (issue #3217 part 2): the account of `repo`, whether it is a job repository
   /** Promote to GitHub (issue #946): this user's direct jobs posted with this user's own GitHub connection, never a job's. */
   promotions: Promotions;
   /**
@@ -132,7 +132,7 @@ export interface UserGitHubProxyOptions {
   /** Whether a pushed commit holds a requirements file (issue #2555), in the same mirrors; absent: a push no job evaluated goes on. */
   holdsRequirements?: HoldsRequirements;
   /** File an issue's drafter (issue #471): the user's own AI connection; absent: none, so File an issue cannot draft. */
-  issueDrafter?: IssueDrafter; /** Fences the comments a job reads (issue #3176 part 5); absent: given as read. */ fenceComments?: ProxyCommentFence;
+  issueDrafter?: IssueDrafter; /** Fences the text a job reads (issue #3176 parts 5 and 6); absent: given as read. */ fenceRead?: ProxyReadFence;
   /** The host name, masked in a job's context that File an issue attaches. */
   hostname?: string;
 }
@@ -209,7 +209,7 @@ export function createUserGitHubProxy(o: UserGitHubProxyOptions): { githubProxy:
     },
     pullRequest,
     ownsPullRequest: (job, repo, number, op) => ownsPullRequest(o.store, job, repo, number, op),
-    pushRequirementsSummary: summaries.of, ...(o.fenceComments ? { fenceComments: o.fenceComments } : {}), // Issue #3176 part 5: the comments a job reads, fenced. Issue #2555 part 4: the summary of the commit the job's newest push of the branch moved it to.
+    pushRequirementsSummary: summaries.of, ...(o.fenceRead ? { fenceRead: o.fenceRead } : {}), // Issue #3176 parts 5 and 6: the text a job reads, fenced. Issue #2555 part 4: the summary of the commit the job's newest push of the branch moved it to.
     // A fan-out key is the issue's (issue #1909): an earlier job of the same issue's answer too.
     replay: (jobId, key) => {
       const issue = o.store.jobs.get(jobId)?.source?.key;
@@ -347,10 +347,9 @@ export function createUserGitHubProxy(o: UserGitHubProxyOptions): { githubProxy:
         })),
         now: () => o.clock.now().getTime(), log: (l) => o.logger.warn(l),
       }),
-      actors: () => {
-        const login = o.accounts.account('github');
-        return login === undefined ? { problem: o.accounts.ended('github') ?? notMine } : { api: createActorsGitHub(mine()), login };
-      },
+      actors: () => { const login = o.accounts.account('github'); return login === undefined ? { problem: o.accounts.ended('github') ?? notMine } : { api: createActorsGitHub(mine()), login }; },
+      // A workflow stage's child issue (issue #3217 part 2): the account of the repository, on its job repositories only.
+      childIssues: (repo) => { const key = keyOf(repo), login = o.accounts.account(key); return login === undefined ? { problem: notMineAt(key, notMine) } : { api: createChildIssueGitHub({ apiUrl: o.accounts.endpoints(key).apiUrl, token: () => o.accounts.token(key), renew: (refused: string) => o.accounts.renew(key, refused) }), login, isJobRepository: jobRepositories().some((r) => r.toLowerCase() === repo.toLowerCase()) }; },
       promotions: userPromotions({
         store: o.store, clock: o.clock, artifactUrl: o.artifactUrl, publicUrl: o.publicUrl,
         github: () => { const login = o.accounts.account('github'); return login === undefined ? { problem: o.accounts.ended('github') ?? notMine } : { api: createPromotionGitHub(mine()), login }; },

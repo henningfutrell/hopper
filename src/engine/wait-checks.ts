@@ -10,7 +10,8 @@
 // ends the wait only on a meaningful change; `job.wait_ended`'s `check` names the fingerprint it woke the job for. Part 2:
 // a monitor on an issue reads the issue the same way. Part 3: a monitor on a branch reads its tip and the checks of it. Part 4: a
 // monitor on the deployments to an environment reads the newest one and its newest status. Part 5: a monitor on the Signals about
-// one entity link reads the newest one from the hopper's own database, with no source.
+// one entity link reads the newest one from the hopper's own database, with no source. Part 7: the monitor settings
+// (monitor-settings.ts), read once a pass, turn a kind off and set a monitor's interval, deadline and action at the deadline.
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import type { Clock, ExecutorRegistry, UserStore } from '../domain/ports.ts';
@@ -18,7 +19,9 @@ import { issueMonitorOutcome, branchMonitorOutcome, pullRequestMonitorOutcome, t
 import { deploymentMonitorOutcome, type MonitoredDeployment } from '../domain/deployment-monitors.ts';
 import { signalMonitorOutcome } from '../domain/signal-monitors.ts';
 import { TERMINAL_STATUSES, type Job } from '../domain/types.ts';
-import { afterCheck, checkEndedNote, checksOutcome, commandOutcome, conditionKey, newCheck, recheckOutcome, refLabel, reviewOutcome, type CheckOutcome, type WaitCheck, type WaitedChecks, type WaitedReviews } from '../domain/wait-checks.ts';
+import { afterCheck, checkEndedNote, checksOutcome, commandOutcome, conditionKey, conditionOf, newCheck, recheckOutcome, refLabel, reviewOutcome, type CheckOutcome, type WaitCheck, type WaitCondition, type WaitedChecks, type WaitedReviews } from '../domain/wait-checks.ts';
+import type { ChangeKind } from '../domain/monitor-changes.ts';
+import { afterMonitorCheck, boundEnds, boundedCheck, effectiveMonitors, monitorKindOf, monitorsAt, type EffectiveMonitors, type MonitorSettings } from '../domain/monitor-settings.ts';
 import { waitOnLabel } from '../domain/wait-on.ts';
 import { endedBeforeWait, endedNote, NOT_FOUND, watchKey, type WatchedEnd, type WatchedRef } from '../domain/watched-items.ts';
 import { recordEndWait } from './wait.ts';
@@ -71,18 +74,32 @@ export function createWaitChecks(c: WaitCheckDeps, o: { owner?: string } = {}): 
     return typeof d?.check === 'string' ? d.check : undefined;
   };
 
-  /** In a tx: the job's wait gets its check, unless it has one. The job as it is now. */
+  /** The monitor settings (issue #3175 part 7), read once a pass and only when a wait is a monitor's, so a change applies at the next pass. */
+  let settings: MonitorSettings | undefined;
+  const monitors = (cond: WaitCondition, job: Job): EffectiveMonitors => effectiveMonitors((settings ??= store.settings.getMonitorSettings()), monitorsAt(cond, job));
+
+  /**
+   * In a tx: the job's wait gets its check, unless it has one. A monitor's wait gets a new one when its kind was turned on or
+   * off since its check was made (part 7). The job as it is now.
+   */
   function ensureCheck(job: Job): Job {
     return store.tx(() => {
       const now = store.jobs.get(job.id);
-      if (now?.status !== 'waiting_on' || !now.wait || now.wait.check) return now ?? job;
-      return store.jobs.update(job.id, { wait: { ...now.wait, check: newCheck(now, nowMs(), wokenFor(job.id)) } });
+      if (now?.status !== 'waiting_on' || !now.wait) return now ?? job;
+      const plain = conditionOf(now), kind = monitorKindOf(plain);
+      const off = kind !== undefined && !monitors(plain, now).kinds[kind].on;
+      const had = now.wait.check;
+      if (had && (kind === undefined || conditionKey(had.condition) === conditionKey(off ? conditionOf(now, true) : plain))) return now;
+      return store.jobs.update(job.id, { wait: { ...now.wait, check: newCheck(now, nowMs(), wokenFor(job.id), off) } });
     });
   }
 
   /** The check's condition, else the time the job named, when it passed. */
   async function test(job: Job, check: WaitCheck): Promise<CheckOutcome> {
     const outcome = await testCondition(job, check);
+    if (!outcome.met && monitorKindOf(check.condition) && boundEnds(check, monitors(check.condition, job), nowMs())) {
+      return { met: true, note: `the monitor's deadline passed (${check.deadline}) with no change that wakes you; ${outcome.result}`, ...(outcome.mark ? { mark: outcome.mark } : {}) };
+    }
     if (outcome.met || !check.wakeAt || nowMs() < Date.parse(check.wakeAt)) return outcome;
     return { met: true, note: `the time you named passed (${iso(nowMs())}); ${outcome.result}` };
   }
@@ -99,6 +116,8 @@ export function createWaitChecks(c: WaitCheckDeps, o: { owner?: string } = {}): 
 
   async function testCondition(job: Job, check: WaitCheck): Promise<CheckOutcome> {
     const cond = check.condition;
+    /** The changes of the kind that wake the job, as the settings give them now (part 8). */
+    const wakeOn = (kind: ChangeKind): string[] => monitors(cond, job).changes[kind].wakeOn;
     switch (cond.kind) {
       case 'items_ended': {
         const ended = await c.waitReads?.endedWatched(job, cond.refs).catch(() => undefined);
@@ -140,19 +159,19 @@ export function createWaitChecks(c: WaitCheckDeps, o: { owner?: string } = {}): 
       }
       case 'pr_changed': {
         const pr = await readPull(cond, () => c.waitReads?.monitoredPullRequest?.(job, cond.repo, cond.number));
-        return 'result' in pr ? pr : pullRequestMonitorOutcome(pr, check.monitor, Date.parse(job.wait!.since), nowMs());
+        return 'result' in pr ? pr : pullRequestMonitorOutcome(pr, check.monitor, Date.parse(job.wait!.since), nowMs(), wakeOn('pull_request'));
       }
       case 'issue_changed': {
         const issue = await readPull(cond, () => c.waitReads?.monitoredIssue?.(job, cond.repo, cond.number), 'issue');
-        return 'result' in issue ? issue : issueMonitorOutcome(issue, check.monitor, Date.parse(job.wait!.since), nowMs());
+        return 'result' in issue ? issue : issueMonitorOutcome(issue, check.monitor, Date.parse(job.wait!.since), nowMs(), wakeOn('issue'));
       }
       case 'branch_changed': {
         const pipe = await readPull(cond, () => c.waitReads?.monitoredBranch?.(job, cond.repo, cond.branch), 'branch');
-        return 'result' in pipe ? pipe : branchMonitorOutcome(pipe, check.monitor, nowMs());
+        return 'result' in pipe ? pipe : branchMonitorOutcome(pipe, check.monitor, nowMs(), wakeOn('branch'));
       }
       case 'deployment_changed': {
         const read = await readPull(cond, () => c.waitReads?.monitoredDeployment?.(job, cond.repo, cond.environment), 'deployment');
-        return 'result' in read ? read : deploymentMonitorOutcome(read, check.monitor, nowMs());
+        return 'result' in read ? read : deploymentMonitorOutcome(read, check.monitor, nowMs(), wakeOn('deployment'));
       }
       case 'signal_received':
         return signalMonitorOutcome(store.signals.list({ link: cond.link, limit: 1 })[0], cond.link, check.monitor, Date.parse(job.wait!.since), nowMs());
@@ -176,7 +195,8 @@ export function createWaitChecks(c: WaitCheckDeps, o: { owner?: string } = {}): 
         return true;
       }
       const result = outcome.met ? `${outcome.note} before this wait began; the hopper woke the job for it once` : outcome.result;
-      const next = afterCheck(check, result, nowMs(), outcome.met, !outcome.met && outcome.broken === true);
+      const broken = !outcome.met && outcome.broken === true;
+      const next = monitorKindOf(check.condition) ? afterMonitorCheck(check, result, nowMs(), broken, monitors(check.condition, job)) : afterCheck(check, result, nowMs(), outcome.met, broken);
       store.jobs.update(job.id, { wait: { ...now.wait!, check: outcome.mark ? { ...next.check, monitor: outcome.mark } : next.check } });
       if (next.overdue) store.events.append({ type: 'job.wait_overdue', jobId: job.id, data: { deadline: check.deadline, result } });
       return false;
@@ -184,8 +204,10 @@ export function createWaitChecks(c: WaitCheckDeps, o: { owner?: string } = {}): 
   }
 
   async function checkOne(job: Job): Promise<boolean> {
-    const check = job.wait?.check;
-    if (!check || Date.parse(check.nextCheckAt) > nowMs()) return false;
+    const kept = job.wait?.check;
+    if (!kept || Date.parse(kept.nextCheckAt) > nowMs()) return false;
+    // A monitor's deadline is the one its settings give now (part 7).
+    const check = monitorKindOf(kept.condition) ? boundedCheck(kept, Date.parse(job.wait!.since), monitors(kept.condition, job).deadlineMs.ms) : kept;
     if (!store.waitCheckLeases.claim(job.id, job.wait!.since, owner, LEASE_MS)) return false;
     try {
       const outcome = await test(job, check);
@@ -199,6 +221,7 @@ export function createWaitChecks(c: WaitCheckDeps, o: { owner?: string } = {}): 
     async run() {
       if (busy || c.stopping()) return;
       busy = true;
+      settings = undefined;
       let woke = false;
       try {
         for (const listed of store.jobs.list({ status: ['waiting_on'] })) {

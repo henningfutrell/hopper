@@ -9818,7 +9818,8 @@ Version 1 (`docs/schemas/repo_memory.learned.v1.json`). A finished job wrote a m
 | field | type | required |
 |---|---|---|
 | `entry` | string | yes |
-| `repo` | string | yes |
+| `repo` | string | no |
+| `store` | string | no |
 | `kind` | `convention` \| `fix` \| `preference` \| `daily` \| `fact` \| `episode` | yes |
 | `area` | string | no |
 | `text` | string | yes |
@@ -9845,7 +9846,8 @@ Version 1 (`docs/schemas/repo_memory.flagged.v1.json`). A finished job wrote `HO
 | field | type | required |
 |---|---|---|
 | `entry` | string | yes |
-| `repo` | string | yes |
+| `repo` | string | no |
+| `store` | string | no |
 | `reason` | string | yes |
 
 ```json
@@ -9863,7 +9865,8 @@ Version 1 (`docs/schemas/repo_memory.changed.v1.json`). A person added, edited, 
 | field | type | required |
 |---|---|---|
 | `entry` | string | yes |
-| `repo` | string | yes |
+| `repo` | string | no |
+| `store` | string | no |
 | `change` | `added` \| `edited` \| `approved` \| `disabled` \| `enabled` \| `removed` | yes |
 | `by` | string | yes |
 
@@ -9885,6 +9888,7 @@ Version 1 (`docs/schemas/repo_memory.retracted.v1.json`). A person retracted eve
 | `job` | string | yes |
 | `entries` | string[] | yes |
 | `repos` | string[] | yes |
+| `stores` | string[] | no |
 | `by` | string | yes |
 | `reason` | string | no |
 
@@ -9911,6 +9915,7 @@ Version 1 (`docs/schemas/repo_memory.promoted.v1.json`). A vetting of job `job` 
 | `job` | string | yes |
 | `entries` | string[] | yes |
 | `repos` | string[] | yes |
+| `stores` | string[] | no |
 | `by` | `grade` \| `completion review` | yes |
 | `score` | number | no |
 
@@ -9930,17 +9935,24 @@ Version 1 (`docs/schemas/repo_memory.promoted.v1.json`). A vetting of job `job` 
 
 ## `job.memory_offered`
 
-Version 1 (`docs/schemas/job.memory_offered.v1.json`). The memory entries of its repository this job was told as it started (issue #2847), by id, the most confident first; `left`: the approved ones that did not fit in the settings' `maxBytes`. Recorded again at a later start only when they changed.
+Version 1 (`docs/schemas/job.memory_offered.v1.json`). The memory entries of its repository this job was told as it started (issue #2847), by id, the most confident first; `left`: the approved ones that did not fit in the settings' `maxBytes`. Recorded again at a later start only when they changed. Issue #3174 part 6: `stores`, the memory stores it read (its repository's, its org's, the global store and each private store whose readers name it); a conductor's turn names `conductor` (its id) in place of `repo`.
 
 | field | type | required |
 |---|---|---|
-| `repo` | string | yes |
+| `repo` | string | no |
+| `conductor` | string | no |
+| `stores` | string[] | no |
 | `entries` | string[] | yes |
 | `left` | integer | yes |
 
 ```json
 {
   "repo": "acme/app",
+  "stores": [
+    "acme/app",
+    "org:acme",
+    "global"
+  ],
   "entries": [
     "5b0e2c7a-0000-4000-8000-000000002847"
   ],
@@ -10805,6 +10817,34 @@ Version 1 (`docs/schemas/security_controls.changed.v1.json`). An admin set the u
 }
 ```
 
+## `monitor_settings.changed`
+
+Version 1 (`docs/schemas/monitor_settings.changed.v1.json`). An admin set the wake-on-change monitors' settings (issue #3175 part 7, `POST /ui/api/monitor-settings`): `orgs`, `repos` and `sources`, how many of each scope set something of their own; `off`, the monitor kinds off in any scope (`pull_request`, `issue`, `branch`, `deployment`, `signal`); `narrowed` (part 8), the kinds that wake a job on some of their changes only in any scope (`pull_request`, `issue`, `branch`, `deployment`). `by` is who. Never the scopes themselves: GET /api/monitor-settings answers them.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `orgs` | integer | yes |
+| `repos` | integer | yes |
+| `sources` | integer | yes |
+| `off` | `pull_request` \| `issue` \| `branch` \| `deployment` \| `signal`[] | yes |
+| `narrowed` | `pull_request` \| `issue` \| `branch` \| `deployment`[] | no |
+
+```json
+{
+  "by": "Pat",
+  "orgs": 1,
+  "repos": 2,
+  "sources": 0,
+  "off": [
+    "deployment"
+  ],
+  "narrowed": [
+    "pull_request"
+  ]
+}
+```
+
 ## `workflow.begun`
 
 Version 1 (`docs/schemas/workflow.begun.v1.json`). A person began a workflow instance (issue #3178, `POST /ui/api/workflows`): `id`, its saga; `key`, the user's id, `/`, the begin's key; `name`, `kind` (`pipeline` or `judge-verify`) and `version`, the workflow version it pinned. `by` is who. A second begin with the same key answers the first instance and records this again, with the version that instance pinned. Never the definition or the input: GET /api/workflows/:id reads the instance.
@@ -10911,9 +10951,75 @@ Version 1 (`docs/schemas/workflows.changed.v1.json`). An admin changed the workf
 }
 ```
 
+## `workflow.child_sending`
+
+Version 1 (`docs/schemas/workflow.child_sending.v1.json`). A workflow stage of the `child-issue` runner (issue #3217 part 2) is about to file its required child issue on `repo`, with the connection of the person who began the instance: `id`, the instance's saga; `key`, the stage key, the child's fan-out key and post key. Recorded once, before the call: a try again that finds this and no `workflow.child_filed` looks for the child on GitHub by its post key first, and files nothing twice.
+
+| field | type | required |
+|---|---|---|
+| `id` | string | yes |
+| `key` | string | yes |
+| `repo` | string | yes |
+
+```json
+{
+  "id": "5d0c1a7e-0000-4000-8000-000000000001",
+  "key": "wf-0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+  "repo": "owner/app"
+}
+```
+
+## `workflow.child_filed`
+
+Version 1 (`docs/schemas/workflow.child_filed.v1.json`). The `child-issue` runner filed a stage's required child issue (issue #3217 part 2): `repo`, `number` and `url`, the child, with the job sources' label and the account as assignee, so Intake lists it as a request card a person approves (a workflow filed it: never of a trusted origin). `id` and `key` as `workflow.child_sending`. `found`: a send that got no answer had filed it, found on GitHub by its post key. `unassigned`: the assignees GitHub did not set. The stage ends when the child's job ends.
+
+| field | type | required |
+|---|---|---|
+| `id` | string | yes |
+| `key` | string | yes |
+| `repo` | string | yes |
+| `number` | integer | yes |
+| `url` | string | yes |
+| `found` | boolean | no |
+| `unassigned` | string[] | no |
+
+```json
+{
+  "id": "5d0c1a7e-0000-4000-8000-000000000001",
+  "key": "wf-0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+  "repo": "owner/app",
+  "number": 42,
+  "url": "https://github.com/owner/app/issues/42"
+}
+```
+
+## `workflow.child_released`
+
+Version 1 (`docs/schemas/workflow.child_released.v1.json`). A workflow instance compensated, and the `child-issue` runner released a stage's child issue (issue #3217 part 2): it took the job sources' label off it, so no job starts of it, after it cancelled its job that had not ended (`jobId`). A child whose job finished keeps its label and is not released. `id`, `key`, `repo`, `number` and `url` as `workflow.child_filed`.
+
+| field | type | required |
+|---|---|---|
+| `id` | string | yes |
+| `key` | string | yes |
+| `repo` | string | yes |
+| `number` | integer | yes |
+| `url` | string | yes |
+| `jobId` | string | no |
+
+```json
+{
+  "id": "5d0c1a7e-0000-4000-8000-000000000001",
+  "key": "wf-0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+  "repo": "owner/app",
+  "number": 42,
+  "url": "https://github.com/owner/app/issues/42",
+  "jobId": "7f3e2d1c-0000-4000-8000-000000000002"
+}
+```
+
 ## `job.fenced`
 
-Version 1 (`docs/schemas/job.fenced.v1.json`). Tool-less fencing (issue #3176 part 2, the `fencing` security control on) read the job's untrusted text — its issue's title, body and comments, or its Signal's text — in a step with no tools, no MCP, no shell and no memory write, before the job started. Its summary, with its provenance, is the job's prompt in place of the raw text: `source`, the job source kind; `trust`, the job's trust level (`none` when its stamp did not verify); `raw`, the raw text is offered beside the summary (`fencingRaw`); `flags`, how many things the step left out and named; `model`, when the CLI said it. Or the step failed: `error`, why, and `tries`, how many times for this text; the job stays held, and the step is tried again after 10 minutes, 3 times at most. With `comment` (part 4), the step read the comment at that link, which ended the job's own wait (issue #2159), not the job's prompt: `trust` is the commenter's (`owner` for the user's own account, else `trusted`), and the job is told the summary; a step that failed (`error`) is not tried again, and the job is told only that a trusted account commented, and where. With `op` `issue.comments` too (part 5), the step read a comment the job read through the GitHub proxy (`hopper-gh issue comments`), written by an account other than the one that acts for the job: `trust` is `none`, the job got the summary in place of the comment's body, and a step that failed withheld the body; a comment read again with the same body takes no new step. Never the text or the summary.
+Version 1 (`docs/schemas/job.fenced.v1.json`). Tool-less fencing (issue #3176 part 2, the `fencing` security control on) read the job's untrusted text — its issue's title, body and comments, or its Signal's text — in a step with no tools, no MCP, no shell and no memory write, before the job started. Its summary, with its provenance, is the job's prompt in place of the raw text: `source`, the job source kind; `trust`, the job's trust level (`none` when its stamp did not verify); `raw`, the raw text is offered beside the summary (`fencingRaw`); `flags`, how many things the step left out and named; `model`, when the CLI said it. Or the step failed: `error`, why, and `tries`, how many times for this text; the job stays held, and the step is tried again after 10 minutes, 3 times at most. With `comment` (part 4), the step read the comment at that link, which ended the job's own wait (issue #2159), not the job's prompt: `trust` is the commenter's (`owner` for the user's own account, else `trusted`), and the job is told the summary; a step that failed (`error`) is not tried again, and the job is told only that a trusted account commented, and where. With `op` `issue.comments` too (part 5), the step read a comment the job read through the GitHub proxy (`hopper-gh issue comments`), written by an account other than the one that acts for the job: `trust` is `none`, the job got the summary in place of the comment's body, and a step that failed withheld the body; a comment read again with the same body takes no new step. With `op` `issue.view`, `pr.view` or `pr.reviews` and `link` (part 6), the step read an issue's or a pull request's body, or a review, at that link, which the job read through the GitHub proxy (`hopper-gh issue view`, `pr view`, `pr reviews`), written by an account other than the one that acts for the job, or with no author: the same as for a comment. Never the text or the summary.
 
 | field | type | required |
 |---|---|---|
@@ -10925,7 +11031,8 @@ Version 1 (`docs/schemas/job.fenced.v1.json`). Tool-less fencing (issue #3176 pa
 | `error` | string | no |
 | `tries` | integer | no |
 | `comment` | string | no |
-| `op` | string | no |
+| `op` | `issue.comments` \| `pr.reviews` \| `issue.view` \| `pr.view` | no |
+| `link` | string | no |
 
 ```json
 {

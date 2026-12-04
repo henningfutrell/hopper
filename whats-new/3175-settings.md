@@ -1,0 +1,1 @@
+- In Settings, an admin can now turn each kind of change watch on or off, and set how often it looks, how long a job waits and what happens then, for all work or for one source, organization or repository.

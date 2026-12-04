@@ -55,12 +55,12 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/room-watcher/` | the waiting room watcher's runs (issue #3026 part 2, "The waiting room watcher: its runs"): the service that ends the last run — the acts of its answer judged and kept through the engine's `recordWatcherRun` — and starts the next on an event or the sweep, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); what starts a run, its brief and the acts read back are `src/domain/room-watcher-run.ts` | http, executors, decider, plugins, sources |
 | `src/conductors/` | the conductors' turns (issue #3177, "Conductors"): the service that ends a conductor's last turn — its report kept in the trail, the workers it asked for delegated (part 3) —, settles its workers' ends, records a quiet heartbeat, and starts a turn on a person's wake, a worker or a change, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); a conductor's own memory store, learned into at a turn's end and offered to its turns only (part 6, `memory.ts`, through `src/repo-memory/`); the setting, the wake decision and the brief are `src/domain/conductors.ts` | http, executors, decider, plugins, sources, engine |
 | `src/tldr/` | the TL;DR (issue #569, "TL;DR"): its rules — the text a card's TL;DR is written from, which cards get one, the prompt, the answer made plain text, the agent's summary as the fallback, which stored one a card shows (`text.ts`, pure but for the hash) —, the sweep that writes them (`service.ts`), its model: Claude Haiku through the `claude` CLI and the sweep with it (`haiku.ts`, composed by the user runtime alone) | engine, http, executors, decider; plugins but in `haiku.ts` |
-| `src/fencing/` | tool-less fencing (issue #3176 part 2, "Tool-less fencing"): the untrusted part of a job's prompt, the step's prompt and the fenced prompt (`text.ts`, pure), the sweep that runs the step for each job fencing holds and keeps its fence on the job (`service.ts`), its model: the `claude` CLI in print mode with no tools, no MCP and no settings (`model.ts`, composed by the user runtime alone); the note a job is told when a comment ends its own wait, fenced while fencing is on (part 4, `comment.ts`); the comments a job reads through the GitHub proxy, fenced while fencing is on (part 5, `proxy-comments.ts`, given to the proxy by the user runtime); read-only triage (part 3, "Read-only triage"): the step's prompt and answer for a request card (`triage-text.ts`, pure) and the queue that runs it for the cards a person asks for (`triage.ts`); which cards, what is kept and the ranked view are `src/domain/triage.ts`; when it holds a job and which prompt the agent is given are `src/domain/fencing.ts` | engine, http, executors, decider; plugins but `claude-print.ts` |
+| `src/fencing/` | tool-less fencing (issue #3176 part 2, "Tool-less fencing"): the untrusted part of a job's prompt, the step's prompt and the fenced prompt (`text.ts`, pure), the sweep that runs the step for each job fencing holds and keeps its fence on the job (`service.ts`), its model: the `claude` CLI in print mode with no tools, no MCP and no settings (`model.ts`, composed by the user runtime alone); the note a job is told when a comment ends its own wait, fenced while fencing is on (part 4, `comment.ts`); the text a job reads through the GitHub proxy — comments, reviews, an issue's or a pull request's body —, fenced while fencing is on (parts 5 and 6, `proxy-reads.ts`, given to the proxy by the user runtime; which reads, `src/domain/fencing.ts` `FENCED_READS`); read-only triage (part 3, "Read-only triage"): the step's prompt and answer for a request card (`triage-text.ts`, pure) and the queue that runs it for the cards a person asks for (`triage.ts`); which cards, what is kept and the ranked view are `src/domain/triage.ts`; when it holds a job and which prompt the agent is given are `src/domain/fencing.ts` | engine, http, executors, decider; plugins but `claude-print.ts` |
 | `src/reliability/` | lane reliability (issue #535, "High priority everywhere"): runs read from the event log and each lane's figures over a window (`measure.ts`), the lane fault (`fault.ts`, over the failure assessor's known causes), choosing the priority lanes with hysteresis (`rank.ts`); all pure | everything but `domain/` and `failures/causes.ts` |
 | `src/blast-radius/` | blast radius (issue #542, "Blast radius and actor machines"): a discovery's output read into its facts (`read.ts`), each machine's reach and level rated by the rules, what a discovery changed, and why the gate keeps a machine (`rate.ts`); a template's rating from its operation profiles and vault secrets (`template.ts`, issue #584, "A template's blast radius"); all pure | everything but `domain/` and `client/discover.ts` |
 | `src/authz/` | access (issue #559, "Access: OpenFGA decides each mint"): the decision before every mint, the push of the model and approvals to OpenFGA, the view (`service.ts`); the access model and what an edit must keep (`model.ts`, @openfga/syntax-transformer); the objects and tuples, the relationship path (`objects.ts`, pure); requesters — whether one may ask, the permission matrix's rows (`requesters.ts`, pure, issue #581); a job's trust and a profile's minimum trust (`trust.ts`, `trust-model.ts`, issue #655); what an edit refuses (`edits.ts`); OpenFGA at the `AuthorizationServer` port (`openfga.ts`, @openfga/sdk). Its rows through the `AccessRepository` port; a job's status and who is live through the composition root | engine, http, store, plugins, executors, decider |
 | `src/job-rules/` | the job rules (issue #172): the config record `job-rules`, the repository job rules (`repo-job-rules`, issue #1472), the default job rules, the fixed lines of the footer (work tree, protocol), their read, view and edit — no I/O but the config records port | everything but `domain/` |
-| `src/repo-memory/` | repository memory (issue #2847, "Repository memory"): a finished job's memory lines learned as memory entries of its repository, the entries offered to each job of it as it starts and recorded as `job.memory_offered`, a person's acts on them and the settings record `repo-memory` (`index.ts`); the pure rules — the settings read, the memory lines read, the offer and its text — are `src/domain/repo-memory.ts`, the table `src/store/repo-memories.ts` — no I/O but the user's store | everything but `domain/`, `secrets/mask.ts` |
+| `src/repo-memory/` | repository memory (issue #2847, "Repository memory"): a finished job's memory lines learned as memory entries of its repository, the entries offered to each job of it as it starts and recorded as `job.memory_offered`, a person's acts on them and the settings record `repo-memory` (`index.ts`); the pure rules — the settings read, the memory lines read, the offer and its text — are `src/domain/repo-memory.ts`, the memory stores and who reads each `src/domain/memory-stores.ts` (issue #3174 part 6), the table `src/store/repo-memories.ts` — no I/O but the user's store | everything but `domain/`, `secrets/mask.ts` |
 | `src/routing/` | routing rules: the plugins config's `routing` schema and the pure matching applied at intake (`routeItem`) — no I/O (issue #18) | everything but `domain/` |
 | `src/engine/` | the loop: gather → decide → apply (the queue sorter asked while gathering, `queue-order.ts`; the queue gate — auto-accept before each Decision, accept, reject, the user order — `queue-gate.ts`; the waiting room in front of auto-accept, its release and hold, the dependency pass — `waiting-room.ts`, issue #3025); job lifecycle; parking (`park.ts`) and auto-park on each tick (`auto-park.ts`, issue #650); routing at intake (`source-host.ts`); restart recovery; a job's credential files on its machine, kept current at each renewal (`credentials.ts`, issue #441); the check before a nudge (`nudge-check.ts`, issue #627); item snapshots at intake — record, compare, hold, keep the original, accept the new text (`item-snapshots.ts`, issue #662); the decider calls of lane tuning, Jev first for a machine's lanes and a waiting job's machine (`lane-calls.ts`, issue #688); the job's terminal — a running job's pane read and typed into through its executor, its sessions and their events (`terminal.ts`, issue #1128); the machine's terminal — the panes of the hopper's herdr session on a machine, listed, read and typed into through the first of its executors that reaches it, on the same sessions (`machine-terminal.ts`, issue #1128); a job's checkpoint scrubbed of secrets in a worker thread of its own, off the event loop (`checkpoint-scrub.ts`, `checkpoint-scrub-worker.ts`, issue #1154); the signed-out move — a job held on a not-signed-in question goes on at a signed-in machine (`signed-out-move.ts`, issue #1211); the busy-machine move — a job resuming on a full machine goes on at one with room after a short wait (`busy-move.ts`, issue #1977); the delivery ledger pass and the delivery forecasts' reads of the store (`delivery-ledger.ts`, `delivery-reads.ts`, issue #2554); the no-way move — a job resuming elsewhere, or reopening in a new pane, that gets no way to the hopper on its machine goes back to the queue for another, and a run that failed with no way to the hopper resumes elsewhere from a checkpoint taken at its end (`no-way-move.ts`, issues #2355, #2427); the lost-machine move — a running job whose machine was lost resumes there or elsewhere, and the `job-move` saga kind that ends the agent it left (`lost-move.ts`, `job-move-saga.ts`, issue #1569); the job leases — a claimed or running job held by the hopper that drives it, renewed while it runs, a job whose lease ended taken over by any hopper on the database, and a person's act on a job another hopper drives relayed to it (`leases.ts`, issue #1662); each pass over every job or machine on the holder of its sweep lease (`pass-leases.ts`, issue #1662); a claim's run as the `job-run` saga kind, its steps done by the runner on whichever hopper holds the saga (`job-run.ts`, `run-step.ts`, `job-run-saga.ts`, issue #1662); a run again's heap retry at its start, its scope's larger memory limit (`heap-retry.ts`, issue #2722 part 4); the metered peaks — the most memory each job's machine's meter said it held, the cleanup's peak where the reap read none (`job-peaks.ts`, issue #2737) | http |
 | `src/auth/` | sign-in through realms (issues #39, #185): the sign-in config's load (`config.ts`) and edits (`edit.ts`), the sign-in config at start — named secrets taken in, the environment applied (`start.ts`, issue #216; no bootstrap login, issue #238) — and the `HOPPER_SIGN_IN_*` variables (`environment.ts`), the realms' secrets in the instance's vault (`sealed-secrets.ts`, issue #658), the role rules and who is a super admin (`roles.ts`, pure), the realm ports (`realm.ts`: redirect realm, form realm, gateway realm) and their adapters `ldap.ts` (ldapts), the local accounts' form realm and password hashes (`local-accounts.ts`, Node's scrypt, issue #1380), `oidc.ts` (openid-client), `github.ts` (openid-client + the GitHub REST API), `saml.ts` (@node-saml/node-saml), `gateway.ts` (jose + openid-client), the acting person key and the token it signs (`acting-person.ts`, jose, issue #3149), the refresh tokens of a realm's token exchange and the identity provider token held for each person (`idp-tokens.ts`, issue #3149 part 7), OpenPubkey ssh: the client instance claims and the PK token of a sign-in (`opkssh.ts`) and the PK tokens kept for each person (`opkssh-tokens.ts`, issue #3149 part 9), the sign-in service — form realms in order, gateway realms in order, the API door's token check (issue #255), flows, tickets, bindings, no sign-in, a changed sign-in config applied at once (`index.ts`) | engine, http, store, plugins, decider, questions |
@@ -94,7 +94,7 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/vault/` | the vault (issue #558, "The vault"): its secrets and templates (`service.ts`), its key provider chosen — the master key or a KMS (`keys.ts`, `kms.ts`, issue #586) —, where it runs: in the hopper or in a container of its own (`index.ts`, `vault.ts`, `remote.ts`, `server.ts`, `main.ts`, `wire.ts`); whose ask a box's ask is (`box.ts`); the values of the secrets it delivered to a job, a checkpoint scrubbed of them (`delivered.ts`, issue #1957); minting through Access and the minting adapters, STS and the Kubernetes API (`mint.ts`, `minter.ts`, issue #580), EKS sign-in (`eks.ts`, issue #854), the mint test (`mint-test.ts`), the action grants and the asks of jobs for an AWS action (`action-grants.ts`, issue #2206, pure in `src/domain/action-grants.ts`); the system scope, the hopper's own secrets: its one way in (`system.ts`, issues #657, #658), a job's ask for one refused (`system-read.ts`) and its view and audit trail (`system-view.ts`). Its rows through the `VaultRepository` port; the attached machines and the job's token through the composition root | engine, http, plugins, decider, executors |
 | `src/sandbox/` | the sandbox module (issues #603, #708, #1349, "Sandboxes are burned after each step"): the one owner of the life of the sandboxes the hopper starts — the sandbox requests jobs make (`requests.ts`, issue #991), the need steps and box steps, each in a need box of its own (`need-steps.ts`, `need-box.ts`, issues #1007, #1349), a job's bastion, the one need box that outlives a step, and the relay's pipe into it and `hopper-relay` (`bastion.ts`, `bastions.ts`, `box-pipe.ts`, `relay-script.ts`, issue #2146), each kept in the database and run by its `need-step` saga (`need-step-saga.ts`, issue #1568), the sweep that burns a need box that outlives its step and the sandbox runs ledger it writes (`service.ts`, issue #1349), the burn pass that burns each box an older build launched, with its sandbox record (`burn-launched.ts`, issue #1349), the read-only check (`check.ts`), the image a box runs (`box-image.ts`), the default limits (`params.ts`); the removal of the leftover box builds beside the hopper (`leftover-builds.ts`, issue #1120); the sandbox flags, built once for every way a box is made (`flags.ts`); the `ContainerRuntime` port's adapters — rootless Podman's libpod API (`podman.ts`) and the Docker Engine API (`docker.ts`), each over its socket (`socket-http.ts`), with the archive call both share (`copy-in.ts`, issue #1004) and the image calls (`images.ts`, issue #1120), and a client target's own runtime through its client (`remote.ts`), and a Podman host's over ssh `podman system dial-stdio` (`podman-host.ts`, its record `podman-hosts.ts`, its status from libpod `/info` `podman-host-status.ts`, issue #2272) — and the one place a box is placed and its runtime selected (`runtime.ts`), with the settings that select it (`settings.ts`, part of the daemon's settings in `src/config.ts`). The records through the `SandboxRepository` port, the sandbox runs through `SandboxRunRepository` (`src/domain/sandbox-runs.ts`), the sandbox steps through `NeedStepRepository` (`src/domain/need-steps.ts`); the machines and the users through the composition root | engine, http, store, plugins, decider, executors, vault |
 | `src/sagas/` | sagas (issue #1524, "Sagas: work that survives a stop"): the coordinator (`coordinator.ts`) that drives each saga a step at a time under its lease, records each step before the next, takes the sagas due at start and every 5 s, and compensates on an abort or a step past its tries; the **kill points** a test of the crash harness ends the process at, off in a deploy (`kill-points.ts`, issue #1954, "The crash harness"); the kinds this build drives and the lease owner of this process (`index.ts`); the **sweep leases** of this process, renewed every 10 s with its host lease and released at its stop (`leases.ts`, issue #1627, "Sweep leases: one host per sweep"). The saga, its states and its pure transitions are `src/domain/sagas.ts`; its rows through `SagaRepository` (`src/store/sagas.ts`) | engine, http, store, plugins, decider, executors, sandbox, sources |
-| `src/workflows/` | workflows (issue #3178, "Workflows: pipeline and judge-and-verify"): the `workflow` saga kind (`saga.ts`), whose steps come from the **workflow definition** an instance pinned, each step asking the **stage runners** of its stages by their **stage keys** (`job-runner.ts`, `session-runner.ts`) and waiting with `SagaStepWaiting` while a stage runs; an instance begun, read back with its pinned **workflow version**, listed and aborted (`index.ts`, `createWorkflows`; its routes are `src/http/ui/workflows.ts`). The definitions, versions, steps, stage keys, verdicts and the stage runner port are `src/domain/workflows.ts`; the saga, its lease and its compensation are `src/sagas/` | engine, http, store, plugins, decider, executors, sandbox, sources |
+| `src/workflows/` | workflows (issue #3178, "Workflows: pipeline and judge-and-verify"): the `workflow` saga kind (`saga.ts`), whose steps come from the **workflow definition** an instance pinned, each step asking the **stage runners** of its stages by their **stage keys** (`job-runner.ts`, `session-runner.ts`, `child-runner.ts`, whose GitHub port is `src/github-proxy/child-issues.ts`, issue #3217) and waiting with `SagaStepWaiting` while a stage runs; an instance begun, read back with its pinned **workflow version**, listed and aborted (`index.ts`, `createWorkflows`; its routes are `src/http/ui/workflows.ts`). The definitions, versions, steps, stage keys, verdicts and the stage runner port are `src/domain/workflows.ts`; the saga, its lease and its compensation are `src/sagas/` | engine, http, store, plugins, decider, executors, sandbox, sources |
 | `src/kubernetes/` | job pods (issue #1283, "Job pods on Kubernetes"): the Kubernetes API as job pods use it — pods in one namespace, the service account's token and CA (`api.ts`) —, a job pod's manifest (`pod-spec.ts`, pure), and a job pod's life: started with a one-time join line, waited on until it joined, deleted with its machine (`job-pods.ts`) | engine, store, plugins, executors, http, decider |
 | `src/stack-resources/` | stack resources (issue #947, "Stack resources"): the container meter (`containers.ts`: every container of the hopper's compose project and each of its sandbox boxes, read through the runtime socket's Docker-compatible API), the remote box meter (`remote.ts`: the boxes on each client target, the container meter through that machine's remote runtime, and on each Podman host in use over its ssh stream, issue #2272), the OpenFGA meter (`openfga.ts`: OpenFGA's checks from its own metrics endpoint), the Solr meter (`solr.ts`: the search index's queries and index from Solr's own metrics API), the one read that joins it with the store's Postgres reading (`index.ts`, `meterFor`), and the stack recorder (`history.ts`, "Stack resources over time", over the `StackHistoryRepository` port) | engine, http, store, plugins |
 | `src/search/` | search (issue #945, "Search"): the Solr adapter at the `SearchIndex` seam (`solr.ts`: the hopper's schema, put into the core at each start; update, select with highlights and facets, suggest, count, over Solr's JSON API), a job, an artifact, an infra plan, an issue or a pull request as a **search document**, masked (`document.ts`, pure), and each user's search (`index.ts`: the pending index updates written from job events and issue graph reads, the backfill, the search and suggest with each hit decided by Access); the types and the port are `src/domain/search.ts` | engine, http, plugins, decider, sources |
@@ -10156,7 +10156,7 @@ a worker the turn asks for passes the queue gate as any job does.
 `conductor.saved` names it when it is not empty, and `conductor.turn_started` has the new trigger `signal`. A conductor made
 before this part watches no Signal: no migration is needed.
 
-**Not in this part** (left for the next parts of #3177): the conductor's isolated memory store on the memory plane, and wakes
+**Not in this part** (left for the next parts of #3177): the conductor's isolated memory store on the memory plane (now there: its turns read and stage into `conductor:<id>`, issue #3174 part 6, "Memory stores"), and wakes
 from wake-on-change monitors (#3175) on a pull request, an issue, a branch or a deployment.
 
 Verification: `test/domain/conductor-signals.test.ts` (the setting's bounds; the match by link and by kind; changes only after
@@ -10219,9 +10219,10 @@ turn found (where the release checklist lives, which check is flaky) was lost af
 (issue #2847) could not hold it: its entries are offered to every job of a repository, and a conductor has no repository.
 
 **Each conductor keeps its own memory store.** The store is on the memory plane (issue #3174): the user's memory entries,
-kept by the memory backend, under the key `conductor:<its id>` in the entry's `repo` field (`conductorMemoryKey`,
-`src/domain/conductor-memory.ts`, pure). A colon is in no repository's name, so no job's repository (`memoryRepoOf`) and no
-person's added entry (`memoryEntryProblem`) can name the store. The repository memory's rules apply to it unchanged: a turn's
+kept by the memory backend, in the memory store `conductor:<its id>` (`conductorMemoryKey`,
+`src/domain/conductor-memory.ts`, pure; the entry's `store` field, issue #3174 part 6 "Memory stores"; an entry kept before
+that part with the key in its `repo` field is read in `store`, no migration). A colon is in no repository's name, so no job's
+repository (`memoryRepoOf`) names the store; only a person puts an entry in it (`add` or `edit` with `store`). The repository memory's rules apply to it unchanged: a turn's
 entry is staged (`proposed`) until a person approves it, or, with the approval step off, its turn's grade or passed
 completion review promotes it; a quarantine of the turn's job retracts it; a person edits, disables, enables, removes or
 retracts it in Settings → Repository memory, where the store's entries show under their key.
@@ -10234,8 +10235,9 @@ a finished job (`learnFromJob`) keeps nothing of it.
 
 **Only its own turns are told the store.** A turn's brief has a part `[hopper conductor memory]`: the entries offered
 (`memoryOffer`: approved, by their layer, within `maxBytes`), that no other job, no other conductor and none of its workers is
-told them, and how to keep one (`conductorMemoryText`). The offer is recorded on the turn's job as `job.memory_offered`,
-`repo` the store's key. A worker is an ordinary job: it is told its repository's memory only, and what it learns goes to its
+told them, and how to keep one (`conductorMemoryText`). The turn also reads the global store and each private store whose
+readers name `conductor:<its id>` (issue #3174 part 6, `memoryStoresFor`), never another conductor's. The offer is recorded
+on the turn's job as `job.memory_offered`, with `conductor` (its id) and the `stores` it read. A worker is an ordinary job: it is told its repository's memory only, and what it learns goes to its
 repository's store, staged as any job's entry.
 
 **The setting.** `memory` (absent: on) on the conductor's routes and in Settings → Conductors ("Own memory"): off, its turns
@@ -15489,7 +15491,7 @@ retraction too.
   such a job's lines are staged for a person (`untrustedInput`, part 2), as before.
 - **The lift.** A lift of the quarantine gives no entry back: a retraction is final, as a person's. A person adds an
   entry anew.
-- **Not in this part.** A backend kept outside the hopper, the isolated stores, the acting identity of a job's own entry
+- **Not in this part.** A backend kept outside the hopper, the isolated stores (part 6, "Memory stores" below), the acting identity of a job's own entry
   (a job keeps no sign-in identity of the person who started it), other flags (a culprit of a red landing batch, a failed
   completion review) and an introspection pass are later parts of issue #3174.
 
@@ -15497,6 +15499,64 @@ retraction too.
 flags nothing; a quarantine retracts every entry of its job, approved or staged, records who, and records nothing for a job
 with none left; with the setting off nothing is retracted and the job's line is staged for a person),
 `test/domain/repo-memory.test.ts`, `test/ui/repo-memory.test.ts`, `test/ui/repo-memory-view.test.ts`.
+
+### Memory stores (issue #3174 part 6, 2026-12-03)
+
+Owner requirement: global, org, repository, job, conductor and private member or bot stores do not cross. A job or a
+conductor reads only the stores it is authorized for, and writes only into its own staging store. The hopper enforces it,
+not the harness's local memory files.
+
+- **The stores** (`src/domain/memory-stores.ts`, pure). Each memory entry is in exactly one **memory store**, named by its
+  key:
+
+  | Store | Key | Read by |
+  |---|---|---|
+  | a repository's | `owner/name` (the entry's `repo`; every entry kept before this part) | the jobs of that repository |
+  | an org's | `org:<owner>` | the jobs of every repository of that owner |
+  | global | `global` | every job and every conductor's turn |
+  | a conductor's | `conductor:<id>` | that conductor's turns only |
+  | a private one (a member's, a bot's) | `private:<name>` | only the readers the settings' `stores` name |
+  | a job's staging | its own store, state `proposed` (part 2) | no one, until it is promoted |
+
+  An entry of a repository's store keeps `repo`; an entry of any other store keeps `store` and no `repo`. No migration:
+  an entry kept before has `repo`, so it is in its repository's store. The memory backend keeps the store's key where it
+  kept the repository (the `memory_entries` column `repo`), and `list(store)` answers one store: a repository's key is its
+  `owner/name`, so every call made before this part reads what it read. A build before this part reads an entry of
+  another store as an entry of no repository, and offers it to no job.
+- **Reading** (`memoryStoresFor`, `offerMemory`). As a job starts, the hopper reads only its stores, in order: its
+  repository's, its owner's org store, the global store, then each private store whose readers name its repository or its
+  owner (`owner/*`). A conductor's turn reads, through its brief ("Conductors: isolated memory", `offerConductorMemory`),
+  its conductor's store, the global store and each private store whose readers name `conductor:<id>`. No other store is read: a private
+  store no reader names, and another conductor's store, are never offered. The repository's settings and its layers (part
+  4) decide the offer; a conductor's turn uses the settings with no repository. `job.memory_offered` names the `stores` it
+  read, and `conductor` in place of `repo` for a turn. An entry of no repository's store is told with its store:
+  `- <short id> (convention; org:acme) <text>`.
+- **Writing.** A job's memory lines are staged only in its own store: its repository's, or, for a conductor's turn, its
+  conductor's. They are staged and promoted as any job's (part 2), and a promotion keeps them in that store. A
+  `HOPPER_MEMORY_WRONG` line flags an entry of the job's own store only: a job does not change a shared store. Only a
+  person puts an entry in another store: `add` with `store` in place of `repo`, or `edit` with `store`, which moves an
+  entry (its trust becomes `reviewed`, and its job and provenance stay, so a retraction by job still finds it). So a job
+  that handled untrusted input cannot reach an org, global, conductor or private store.
+- **Settings.** The `repo-memory` record's `stores`: each private store (`private:<name>`) to its `readers`, each
+  `owner/name`, `owner/*` or `conductor:<id>` (at most 50 stores, 50 readers each). Absent: no private store has a reader.
+  Read at each job start: no restart. A build before this part reads a record with `stores` as not valid, so as the
+  defaults (memory on, approval on).
+- **The routes and the CLI.** `GET /api/repo-memory?store=<key>` (`hopper memory list --store <key>`) lists one store;
+  `POST /ui/api/repo-memory` `add` takes `repo` or `store`, `edit` takes `store`; `hopper memory add|edit --store <key>`.
+  The events name `store` in place of `repo` for an entry of another store; `repo_memory.retracted` and
+  `repo_memory.promoted` add `stores` beside `repos`.
+- **In the UI.** Settings → Repository memory: the filter and the add form take any store; an entry of another store shows
+  its store; the editor moves an entry to another store; **Private stores** has a row per private store and its readers.
+- **Not in this part.** A backend kept outside the hopper with its credential in the vault, the acting identity of a job's
+  own entry, other flags as retraction triggers, and an introspection pass are later parts of issue #3174. A conductor's
+  turn has no repository, so it is offered no repository's or org's store; a conductor's workers are ordinary jobs, and
+  read their repository's stores.
+
+**Verification.** `test/integration/repo-memory-stores.test.ts` (a repository, org and global store offered only to their
+jobs; a private store only to the readers the settings name, and a conductor's store to no job; a conductor's turn offered
+its own store and the global store, never another conductor's, and its lines staged in its own store; a job's line staged
+in its repository's store and moved by a person to an org store), `test/domain/memory-stores.test.ts`,
+`test/cli-operator-memory.test.ts`, `test/ui/repo-memory.test.ts`, `test/ui/repo-memory-view.test.ts`.
 
 ## Decide and proceed (issue #1059, 2026-10-13)
 
@@ -40904,9 +40964,52 @@ Decisions of part 1:
 - **A refusal is final.** session_send's refusals do not change on a try again; only a fault that is not a refusal (the
   database) is tried again on the saga's backoff.
 
-**Not built (later parts of issue #3217).**
-- A stage runner of a required child issue with its stage key as the fan-out key (#1909's path, a request card a person
-  approves); the stage ends when the child's job ends, and compensation closes or labels the child.
+**A stage as a required child issue (issue #3217 part 2).**
+- **The `child-issue` stage runner** (`childStageRunner`, `src/workflows/child-runner.ts`; each user's runtime gives it beside
+  the `job` and `session-send` runners). Its input gives `repo` (`owner/name`, one of the user's job repositories), `body`
+  and `title` (else the stage's name). The first ask files the child on GitHub with the connection that acts for `repo`
+  (`src/github-proxy/child-issues.ts`, the account of the repository, issue #1448), as #1510 routes a job's required child:
+  the job sources' label and that account as assignee (`fileAssignedIssue`, issue #1856), so Intake lists it. Title and
+  body are masked (`maskGitHubTokens`); the body ends with the note `Filed through hopper for workflow …`, which names the
+  workflow, its version, the stage and the instance, and no person.
+- **It is never of a trusted origin.** `FILED_BY_JOB` (`src/domain/intake-origin.ts`) reads `for job` or `for workflow`:
+  the child is a request card (`a job filed it`), auto-approval never takes it, and a person approves it in Intake. The
+  workflow holds no authority of its own (part 2): the card is the gate, as for a job's required child.
+- **The stage key is the fan-out key.** `workflow.child_sending` is recorded before the call, `workflow.child_filed` after
+  it; the body ends with the stage key as its **post key** ("Posted once"). Each ask reads the stage's records since the
+  instance began (`EventLog.between`, `StageRun.instance.createdAt`): filed, it files nothing; sending with no answer
+  recorded (a hopper stopped after GitHub filed it), it looks for the issue its account made since then by that post key
+  first, and files only when none is found (`found: true` on the event). A try again, a restart or another host files no
+  second child.
+- **The stage ends when the child's job ends.** The child's job is the newest job of its item (the issue's URL,
+  `getBySourceKey`): `finished` ends the stage with `repo`, `number`, `url`, `jobId`, the job's result and a verdict line
+  as the `job` runner reads it; `failed`, `cancelled` or `rejected` fails the stage for good. No job yet: the child is read
+  on GitHub every 5 minutes (`CARD_CHECK_MS`); closed with no job (declined, or closed by a person) fails the stage.
+- **Compensation releases the child.** `cancel` cancels the child's job that has not ended and takes the job sources' label
+  off the child, so no job starts of it (`workflow.child_released`); a child whose job finished keeps its label. The hopper
+  never closes the child: it writes only a label, as AGENTS.md "GitHub text is neutral" says.
+
+Decisions of part 2:
+- **Events, not a table**, as the GitHub proxy keeps a job's writes (issue #1959 part 2): the intent and the answer are two
+  events of the user's log, read since the instance began, so no migration.
+- **A judge stage cannot be a child issue.** Its input holds the workers' results, which may hold private text; a child
+  issue's body is the stage's own `body`, never the workflow context, so nothing of a job's report goes to GitHub. A judge
+  is a `job` stage.
+- **No wake on the child's job end.** Part 5 wakes an instance when a stage's direct job ends, by its stage key; a child's
+  job is of a GitHub item, keyed by its URL. The stage looks again after its check interval (a minute), which is enough for
+  work that waits on a person's approval.
+- **Label off, not closed**, on a compensation: a label is the one write the hopper makes to an issue on its own, and a
+  person can still read or reuse the issue.
+
+**Verification (part 2):** `test/workflows/child-runner.test.ts` (the runner with fakes at its seams: filed once with its
+label and post key; a send with no answer recorded found by its post key, never filed twice; a judge stage, a repository
+that is not a job repository and no body refused; a child closed with no job, a failed job and a finished job with its
+verdict; a compensation cancels the job and takes the label off, a finished child keeps it);
+`test/integration/workflow-child-stage.test.ts` (the real daemon, store and saga coordinator, GitHub a fake: a
+judge-and-verify run whose two workers are child issues files two children, each labelled, assigned and of no trusted
+origin; asked again with the same stage key and after a restart, no third child; it waits on each child's job, then the
+judge accepts; an abort takes the label off a child no job took); `test/sources/github-origin.test.ts` (a workflow's child
+is a request card).
 
 **Verification:** `test/domain/workflows.test.ts` (what a definition may hold, its version whatever the key order and new
 when it changes, the steps, the stage keys, the verdicts and outcomes); `test/workflows/workflows.test.ts` (the real
@@ -41077,13 +41180,109 @@ moves `nextCheckAt` to now, and the check alone decides to wake the job. A pass 
 can write its own next time over it; then the check comes at most 5 minutes later, as before. One scan of the waiting jobs per
 new Signal, never per tick.
 
-**Not built (later parts of issue #3175).** A monitor that makes a Signal (issue #3164); GitLab monitors; a standing monitor that wakes a conductor, not a job; settings in the UI, the API
-and the database — on or off, the check interval, the change predicate and the bound's action (overdue, end the wait, or stay
-parked), per org, repository and source, live (issue #356) — and the vault credentials of a source the monitor reads.
+**Part 7: the monitor settings (2026-12-03).** The user's setting, kept in the database (the settings key `monitorSettings`,
+`src/store/monitor-settings-store.ts`), never in a file (`src/domain/monitor-settings.ts`, pure). Each scope sets some of:
+- `kinds`: each monitor kind (`pull_request`, `issue`, `branch`, `deployment`, `signal`) on or off. **Off**, a job's `on:` line
+  for it is the wait it was before the monitor (`conditionOf(job, monitorOff)`): a pull request's or an issue's end (a watched
+  item); a branch, a deployment or a Signal, a recheck at the job's check-in, else only a person or a time it named ends it.
+- `everyMinutes` (1–1440): the longest time between two checks, in place of the kind's own (30 minutes, 5 for a Signal).
+- `deadlineHours` (1–168): the deadline after the wait began, in place of a day.
+- `atBound`: what the hopper does at the deadline — `overdue` (a person is told once, `job.wait_overdue`, and the job stays
+  parked, checked each hour: as before), `end` (the wait ends, and the job is woken to decide; the note says the deadline
+  passed) or `park` (no notice; the job stays parked, checked as before, so only a change or a person ends the wait).
+
+**The scopes:** `all` (all the user's work), `sources` (a job source's name, `JobSourceRef.source`), `orgs` (the owner part of
+`owner/name`) and `repos` (`owner/name`). For each value the most specific scope that sets it wins: the repository (the one the
+`on:` line names, else the job's), then its org, then the job's source, then all (`effectiveMonitors`). Orgs and repositories are
+kept in lowercase; a scope that sets nothing is dropped. **When never set**, every kind is on and the bound is a day, then
+overdue: a hopper with no setting runs its monitors as parts 1 to 6 built them.
+
+**Applied live (issue #356).** The wait sweeper reads the setting once a pass, and only when a waiting job's wait is a monitor's.
+At each pass it gives a monitor's check the deadline the setting gives now (`boundedCheck`), and the interval and the action at
+each check (`afterMonitorCheck`, `boundEnds`). When a kind was turned on or off since a check was made, the check is made again
+(`ensureCheck` compares the condition's key), so a wait moves to the monitor or back at the next pass.
+
+**The routes** (`src/http/ui/monitor-settings.ts`). `GET /api/monitor-settings?repo=&source=` answers `{ settings, effective }`:
+the setting, and each value as it applies to that wait, with the scope it came from. `POST /ui/api/monitor-settings`, least
+role admin, takes the whole setting, refuses (400) a field the hopper does not know, a value out of its range or a scope name it
+cannot read, and records `monitor_settings.changed` with who, how many scopes of each kind and the kinds off in any scope —
+never the scopes themselves. Its scope area is `monitor-settings`, in the Jobs section. **The UI:** Settings → Monitors, in Jobs
+and agents: the setting for all the work as a form, and a text line for each scope of its own
+(`repo octo/tools off:deployment every:10 deadline:6 bound:end`).
+
+**Decisions (part 7):**
+- **Every kind on when never set**, unlike the security controls (off when never set). Parts 1 to 6 shipped the monitors on:
+  only a job's own `on:` line starts one, and off-by-default would change every running wait.
+- **The repository before its org, the org before the job source.** A job source spans many orgs (a GitHub connection reads
+  them all), so it is the wider scope.
+- **The change predicate is not a setting yet.** Each kind's predicate names its changes in words; a setting of them needs each
+  change named as a key first. It is a later part.
+
+**Not built (later parts of issue #3175).** A monitor that makes a Signal (issue #3164); GitLab monitors; and the vault
+credentials of a source the monitor reads. A standing monitor that wakes a conductor is issue #3177 part 5 ("Conductors:
+monitor wakes"). The change predicate is a setting since part 8 (below).
 
 **Persisted state.** `wait.check.monitor` is an optional field in the job's JSON, and `about: 'change'` a new value in
 `wait.on` (part 2: `about: 'change'` on an `item`; part 3: the new kind `branch`; part 4: the new kind `deployment`; part 5: the new kind `signal`): the build before keeps them. It cannot test a `pr_changed`, an `issue_changed`, a `branch_changed`, a `deployment_changed` or a `signal_received` check: it logs that the check failed at each pass,
-and the wait ends when the pull request or the issue ends, a person ends it, or a newer build checks it. No migration.
+and the wait ends when the pull request or the issue ends, a person ends it, or a newer build checks it. Part 7: the settings
+key `monitorSettings` is new; absent, the defaults apply, and the build before does not read it. A check's `deadline` is
+rewritten to the one the setting gives, a value the build before reads as ever. No migration.
+
+**Part 8: the change predicate as a setting (2026-12-03).** Each monitor kind names its meaningful changes as keys
+(`MONITOR_CHANGES`, `src/domain/monitor-changes.ts`, pure), in this order:
+
+| Kind | Changes |
+|---|---|
+| `pull_request` | `review` (a new review), `checks_passed`, `checks_failed`, `commits` (new commits), `conflicts` (merge conflicts came), `draft` (made a draft), `ready` (marked ready for review) |
+| `issue` | `comment` (new comments), `labels`, `assigned` (a new assignee), `edited` (its title or body) |
+| `branch` | `checks_passed`, `checks_failed` (the checks of its tip, or of a new tip, ended) |
+| `deployment` | `started` (a new deployment), `in_progress`, `succeeded`, `failed` (a failure or an error), `inactive`, `other` (a status GitHub adds later) |
+
+Each `*Changes` function returns its changes with their keys (`MonitorChange`: `keys` and what the job is told). A new
+deployment that already moved on has two keys (`started` and its status's), so a setting that names either wakes the job.
+A Signal has one change only, a new Signal, so it has no keys: turn the kind off to stop it.
+
+**The setting.** A scope's `changes` names, for each kind, the keys that wake a job (`changes: { pull_request: ['review',
+'checks_failed'] }`). For each kind the most specific scope that names it wins, as for the other values; **when never set,
+every change wakes**, as parts 1 to 7 built it. The keys are kept in the kind's order, once each; an unknown key is refused
+(400) at the route and dropped by `normalMonitorSettings`. `effectiveMonitors` answers each kind's `wakeOn` with its `from`.
+
+**The check.** The sweeper gives each monitor's check the kind's `wakeOn` as the setting gives it at that pass
+(`testCondition`, `src/engine/wait-checks.ts`), so a change of the setting applies at the next check with no restart. A
+check's outcome (`changeOutcome`) wakes the job only for a change one of whose keys is named, and tells it only those. A
+change not named **moves the mark** and wakes no job: the check's result says which changes it did not wake on
+(`not set to wake on: checks_passed`), so the same state never wakes the job later, also after the setting changes. **The end
+of what the monitor watches** (a pull request merged or closed, an issue closed, a branch or a repository gone) has no key and
+always wakes the job: nothing is left to wait for, and with no change named the wait would last until its deadline. An empty
+list names no change: only that end wakes the job.
+
+**The record.** `monitor_settings.changed` gets `narrowed` (optional): the kinds that wake on some of their changes only, in
+any scope. Never the keys of a scope.
+
+**The UI.** Settings → Monitors: "The changes that wake a job", a checkbox for each change of each kind, for all the work;
+ticked again to all, the kind's entry goes. A scope line takes `wake:<kind>=<changes>`, for example
+`repo octo/tools wake:pull_request=review,checks_failed`; `wake:issue=` names no change. The summary line names the kinds that
+wake on some changes only.
+
+**Decisions (part 8):**
+- **The end of the object always wakes.** It is not a key. A wait on a closed pull request has nothing left to wait for;
+  letting a setting hold it until the deadline costs a person's time and saves nothing.
+- **A change not named moves the mark.** The other way (keep the old mark) would wake the job later for a state that came
+  long before, as soon as a named change came beside it, and tell it of changes it was set not to hear.
+- **The conductors' monitor wakes (issue #3177 part 5) keep every change.** A conductor names the objects it watches in its
+  own setting; the monitor settings are for a waiting job's wait. One more field on the conductor is a later change if wanted.
+- **No key for a Signal.** It has one change. The kind's on/off is its predicate.
+
+**Persisted state (part 8).** A scope's `changes` is a new optional field in the settings key `monitorSettings`; absent,
+every change wakes. The build before ignores it. A mark's `observed` is unchanged. No migration.
+
+Verification: `test/domain/monitor-changes.test.ts` (each kind's keys; a change not named moves the mark and wakes no job,
+then a named one wakes it once; only the named changes told; the first check's review or comment; the end always wakes; no
+setting, every change; the setting's layers, its normal form and `narrowed`), `test/engine/wait-monitor-settings.test.ts`
+(against the real database: a change not named keeps the job parked, a new setting applies at the next pass and a named
+change wakes it), `test/integration/monitor-settings.test.ts` (through the daemon: set, read back with `from`, `narrowed`
+recorded, an unknown change or a Signal key refused), `test/ui/monitor-settings.test.ts` (the `wake:` words, their refusal,
+the summary).
 
 ## Security controls (issue #3176, part 1, 2026-12-03)
 
@@ -41199,7 +41398,7 @@ go on. The step runs on the job's report chain, before the wait ends; it is reco
 link). **It fails closed**: a step that fails is not tried again — the wait still ends, and the job is told only that a
 trusted account commented, and where, with no text (`COMMENT_WITHHELD`). Off, the job is told the comment as before.
 
-**The comments a job reads through the GitHub proxy** (part 5, `src/fencing/proxy-comments.ts`). A job reads an issue's or
+**The comments a job reads through the GitHub proxy** (part 5, `src/fencing/proxy-reads.ts`). A job reads an issue's or
 a pull request's comments with `hopper-gh issue comments` (`issue.comments`, "GitHub through the hopper"). With `fencing`
 on for the job's repository or for the repository it reads (as above, any machine counts), the same tool-less step reads
 each comment that an account other than the one that acts for the job wrote, and the answer gives the job the fenced block
@@ -41210,12 +41409,25 @@ an empty comment. At most four steps run at once for one read. A summary is kept
 comment's link and the hash of its body: the same comment read again, from GitHub or from the repo-query cache, takes no
 new step, and an edited one is read again. The repo-query cache keeps GitHub's answer; the fence is put on at each answer,
 with the setting as it is then. Each step is recorded as `job.fenced` with `comment` and `op` `issue.comments`. **It fails
-closed**: the body of a comment whose step failed is `PROXY_COMMENT_WITHHELD`, marked `fenced: withheld`; nothing is kept,
+closed**: the body of a comment whose step failed is `PROXY_READ_WITHHELD`, marked `fenced: withheld`; nothing is kept,
 so the next read tries again. Off, the answer is GitHub's as before and no step runs. A read can take as long as its
 slowest step (two minutes at most): the price of fencing, paid only once per comment.
 
-**Not done.** Fencing of the other text a job reads through the GitHub proxy (an issue's or a pull request's body, its
-reviews); the other controls; Settings → Security controls in the UI.
+**The bodies and reviews a job reads through the GitHub proxy** (part 6, the same `src/fencing/proxy-reads.ts`). The same
+fence, with the same rules, covers the other text a job reads through the proxy that another account wrote: an issue's body
+(`hopper-gh issue view`, `issue.view`, provenance `source` `github issue`), a pull request's body (`pr view`, `pr.view`,
+`source` `github pull request`) and each review's body (`pr reviews`, `pr.reviews`, `source` `github review`); `id` is the
+issue's, the pull request's or the review's link. `pr.view` now answers the pull request's `author` too, so the acting
+account's own pull request is given as it is; a body with no author is fenced. The title, the state, the labels and the
+review's state and `decision` stay as GitHub has them: they are short fields the job needs to act, and the job's own issue
+title was already fenced into its prompt (part 2). Each step is recorded as `job.fenced` with `op` and `link` (a comment
+keeps `comment`). The same failed step withholds the body (`PROXY_READ_WITHHELD`, `fenced: withheld`). The job's own issue
+read again with `issue view` is fenced too when another account wrote it, so the raw text the part 2 fence kept out of its
+prompt does not come back through the proxy.
+
+**Not done.** Fencing of the other text a job reads through the GitHub proxy: titles, commit messages (`pr.commits`), a
+diff (`pr.diff`) and a check's log (`check.log`) — the job needs them as they are to work, and a diff or a log is too long
+for the step; the other controls; Settings → Security controls in the UI.
 
 Verification: `test/domain/fencing.test.ts` (off when never set; on by repository, org, all or machine; `fencingRaw` only
 with `fencing`; the hold, the step's due time, the retries and the stop after three; a new prompt fenced again; the prompt
@@ -41224,11 +41436,13 @@ markers; the fenced prompt with and without the raw block; markers taken out of 
 `test/integration/fencing.test.ts` (off, the job starts on its raw text and no step runs; on, held until the summary, then
 started with the fenced prompt and recorded; a failed step holds the job, and fencing turned off lets it start as before); part 4: `test/fencing/comment.test.ts` (off, the comment as before and no step; on, the
 summary with its provenance and no raw text; a maintainer's trust; the raw comment with `fencingRaw`; a failed step
-withholds the text) and `test/integration/comment-wake.test.ts` (on, the waking comment's summary is typed in, not its text); part 5: `test/fencing/proxy-comments.test.ts` (off, the answer as read
+withholds the text) and `test/integration/comment-wake.test.ts` (on, the waking comment's summary is typed in, not its text); parts 5 and 6: `test/fencing/proxy-reads.test.ts` (off, the answer as read
 and no step; on, each other account's comment fenced with its provenance, the acting account's given as it is; the raw
 body with `fencingRaw`; on for the repository read; a summary kept for the same body, an edited body read again; a failed
-step withholds the body and is tried at the next read) and `test/github-proxy/fence-comments.test.ts` (the broker fences a
-read from GitHub and from its cache, and no other operation).
+step withholds the body and is tried at the next read; an issue's and a pull request's body, and each review, fenced the same
+way, the title kept, a body with no author fenced) and `test/github-proxy/fence-reads.test.ts` (the broker fences a read
+from GitHub and from its cache, and `issue.view`, `pr.view` and `pr.reviews`, and no other operation);
+`test/integration/github-proxy-fencing.test.ts` (real daemon, `hopper-gh issue view`, `pr view` and `pr reviews` fenced).
 
 ### Read-only triage (issue #3176, part 3, 2026-12-03)
 

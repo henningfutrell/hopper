@@ -46,7 +46,7 @@ export interface FakeIssue {
 }
 
 /** A pull request opened on the fake (issue #563); `draft` is marked ready through GraphQL (issue #652). */
-export interface FakePull { repo: string; number: number; title: string; body: string; head: string; base: string; draft?: boolean; state?: 'open' | 'closed' }
+export interface FakePull { repo: string; number: number; title: string; body: string; head: string; base: string; draft?: boolean; state?: 'open' | 'closed'; /** Its author's login (issue #3176 part 6); absent: GitHub names no user. */ author?: string }
 
 /** `notModified`: answered 304, as it named the ETag of an answer that still holds (issue #1250). */
 export interface ForgeRequest { method: string; path: string; query: Record<string, string>; body: Record<string, unknown>; auth: string; notModified?: boolean }
@@ -185,7 +185,7 @@ export function createFakeGitHub(o: { clientId: string; clientSecret?: string; i
     const find = (repo: string, num: number) => issues.find((i) => issueKey(i.repo, i.number) === issueKey(repo, num));
     const restPull = (p: FakePull) => ({
       number: p.number, node_id: `PR_${p.repo}_${p.number}`, title: p.title, body: p.body, state: p.state ?? 'open', draft: p.draft === true, merged: false, html_url: `${base}/${p.repo}/pull/${p.number}`,
-      head: { ref: p.head, sha: `sha-${p.number}` }, base: { ref: p.base },
+      head: { ref: p.head, sha: `sha-${p.number}` }, base: { ref: p.base }, ...(p.author ? { user: { login: p.author } } : {}),
     });
     return (r, login) => {
       if (r.method === 'POST' && r.path === '/login/device/code') {
