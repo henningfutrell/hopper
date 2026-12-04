@@ -10697,6 +10697,45 @@ as any delivery: it waits for a person or a Signal rule. Zoom's timestamp window
 
 **Left for later parts.** MCP-backed sources; a joined job's item in the item saga (#1891, #1892).
 
+## Signals: MCP-backed sources (issue #3164 part 12, 2026-12-04)
+
+Before: every Signal that was not a forge's came in on a signed webhook (parts 3, 8–11). A service that sends no webhook,
+but that the user already reaches through an MCP server (a ticket tracker, an incident tool, a notes store), gave the
+waiting room nothing.
+
+**The plugin `mcp-signals`** (a job source, `src/plugins/job-source/mcp-signals/`, `src/sources/mcp-signals.ts`). An
+instance names a server of the user's **MCP registry** (`server`), one of its tools (`tool`) and that tool's `arguments`
+(a JSON object, default `{}`); `pollSeconds` (60–86400, default 300), `executor` and `model` as for a signed webhook. Off
+until an instance is added to the plugins config.
+
+At each sync the hopper calls the tool once (`src/users/mcp-tool-call.ts`, the official MCP SDK's client, Streamable
+HTTP), and reads its answer (`src/domain/signal-mcp.ts`, pure): the list `structuredContent.signals`, else the first text
+block that is a JSON array or an object with `signals`. Each item is the hopper's own delivery JSON (`signalDelivery`: `id`,
+`title`, `body`, `url`, `links`, `labels`, `repo`, `priority`), kept as a pending Signal of kind `mcp-signals`, key
+`mcp-signals:<source>:<id>`, once per its id, as a signed webhook's delivery is kept (`keepDelivery`, shared with the
+route): the room's hot and wait labels, a hot Signal rule, the monitors' fast path. At most 50 items of one answer; the rest
+are cut. An item that is no delivery is refused, and Sources shows which and why (`detail.refused`), with the server, the
+tool, how many were kept new and how many were cut. From there it is a signed webhook's source by its own kind: a pending
+Signal is a request card, a Signal rule may approve it, a person's Approve makes one job of the approved text, its prompt
+first line saying it comes from an MCP tool's answer (tool-less fencing reads it as a Signal's).
+
+A call that fails, an error answer, or an answer with no list fails the sync: Sources shows why, and the Signals kept before
+stay as they were. The same item answered again is the kept Signal.
+
+**What is called, and with what.** Only a Streamable HTTP server of the registry: a local command would run on the hopper's
+host, and the legacy SSE transport is left to the agents. Its header secrets (issue #3176 part 15) are opened in the
+hopper's own process, as at the relay, and go to that server only; no redirect is followed. A server with pins (issue
+#3176 part 8) is called only when the tool's definition, as the server lists it now, holds its pin (the hash the pin
+gateway makes); a tool with no pin on such a server is not called. The registry's scopes and the `mcpRegistry` and
+`toolPinning` controls are about a job's agent, so they do not apply: the admin who adds the source names the server.
+
+**Decisions.** One tool call per sync, not a subscription: MCP resource subscriptions need a held session, and the sync loop
+already paces and shows a source. The answer's shape is the hopper's own delivery JSON, so any MCP server can be adapted by
+its own tool, and the hopper reads no service's private shape. The MCP SDK is a new dependency: the protocol (its version
+handshake, JSON or event-stream answers, the session) is the SDK's to keep right, not the hopper's.
+
+**Left for later parts.** A joined job's item in the item saga (#1891, #1892).
+
 ## UI audit loop (issue #3232, parts 1–9, 2026-12-04)
 
 Before: the hopper had no model of an app's UI and nothing that walked one. Wake-on-change monitors (issue #3175) fingerprint
