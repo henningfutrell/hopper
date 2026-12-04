@@ -474,6 +474,7 @@
         "mcp_registry.changed",
         "monitor_settings.changed",
         "ui_audit.changed",
+        "ui_audit.slice_recorded",
         "workflow.begun",
         "workflow.aborted",
         "workflow.definition_saved",

@@ -6,7 +6,7 @@ import { DEFAULT_UI_AUDIT_SETTINGS } from '../../src/domain/ui-audit-settings.ts
 import type { UiCoverage } from '../../src/domain/ui-audit-coverage.ts';
 
 const coverage = (over: Partial<UiCoverage> = {}): UiCoverage => ({
-  target: 'shop', baseUrl: 'https://shop.example.test', on: true, states: 0, visited: 0, changed: 0, routes: [], more: 0, frontier: ['/'], ...over,
+  target: 'shop', baseUrl: 'https://shop.example.test', on: true, states: 0, visited: 0, changed: 0, findings: 0, routes: [], more: 0, frontier: ['/'], ...over,
 });
 
 describe('the UI audit panel', () => {
@@ -23,6 +23,7 @@ describe('the UI audit panel', () => {
     expect(coverageLine(coverage({ on: false }))).toBe('shop: no page seen yet (off)');
     expect(coverageLine(coverage({ states: 5, visited: 3, changed: 1, frontier: ['/a', '/b', '/c', '/d'] })))
       .toBe('shop: 3 of 5 pages visited, 1 changed; next: /a, /b, /c');
+    expect(coverageLine(coverage({ states: 2, visited: 2, findings: 1, frontier: ['/'] }))).toBe('shop: 2 of 2 pages visited, 1 open finding; next: /');
   });
 
   it('refuses an answer without its settings', () => {

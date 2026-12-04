@@ -10424,7 +10424,7 @@ stays as it was. A provider's Signal is untrusted as any delivery: it waits for 
 body signature: a header token); Slack and Teams threads, meeting transcripts and MCP-backed sources; a joined job's item
 in the item saga (#1891, #1892).
 
-## UI audit loop (issue #3232, parts 1–2, 2026-12-04)
+## UI audit loop (issue #3232, parts 1–3, 2026-12-04)
 
 Before: the hopper had no model of an app's UI and nothing that walked one. Wake-on-change monitors (issue #3175) fingerprint
 an outside object, the issue graph tracks issues, and Playwright is only a job box constraint (#506) and a docs screenshot
@@ -10496,12 +10496,31 @@ its cadence walks the frontier again — new routes first, then what changed, th
 - **Settings → UI audit** in the UI: the loop and the Puppeteer and Selenium switches, the targets as JSON the daemon checks,
   and each target's coverage as one line and its routes as a compact list. The scope area `ui-audit` is in Intake.
 
-**Left for later parts.** The runner: each due target's slice as a box step on the step schedule path (#2716), in a box or on Kubernetes,
-never on the hopper's host, with a short `TMPDIR` for Chromium (#506), its login read from the vault just in time; the
-explorer in the box and the `browser-driver` plugin role (#3231) with Playwright, then Puppeteer and Selenium; recording the
-findings as Signals and the issue each approved one becomes — deduplicated against open and closed issues, a bug report's
-body with a System line only (#475), and the open findings beside each route in the coverage list; and a deploy fingerprint
-that marks the graph changed (#3175).
+**Part 3: an audit slice's report, and its findings as Signals.**
+
+- **The audit slice report** (`POST /ui/api/ui-audit/slices`, operator): what the explorer saw on each visit of one audit
+  slice of a target, in the order made — the UI observation, how many actions the safe-action guard allowed there, and the
+  UI state it came from with the action it took. Its runner sends it; until the runner part lands, any explorer with an API
+  token can. A target the settings do not name is refused (404), and a body out of bounds (400: at most 500 visits, 1000
+  controls a page) changes nothing.
+- **`foldSlice`** (`src/domain/ui-audit-slice.ts`, pure) folds it into the target's UI graph: each visit updates its state
+  (`applyVisit`) and adds the routes its links name; it keeps the UI transition that reached it only when it came from a
+  state the graph holds, and a state first reached so is one level deeper, with that path (`via`). A visit off the target's
+  origin is skipped. It answers the UI findings of the target's own checks (`findingsOf`).
+- **The findings enter Signal intake.** In the transaction that keeps the graph, each finding is kept as a pending Signal
+  (`uiFindingSignalOf`), once per finding key: a finding sent again is a replay and opens nothing new. A hot Signal rule
+  marks it hot, as a delivery's; each new Signal makes the waits on its links due (`signalReceived`). Recorded as
+  `ui_audit.slice_recorded`, with counts only — never a URL, a page or a finding's text.
+- **Open findings in the coverage list.** `findingCountsOf` counts each target's Signals still pending or approved, by the
+  state its finding key names (`ui-audit:<target>:<check>:<state>:<hash>`; the state may hold `:`). The coverage answers
+  `findings` in all and beside each route; Settings → UI audit shows them, and its one line says how many are open.
+
+**Left for later parts.** The runner: each due target's slice as a box step on the step schedule path (#2716), in a box or on
+Kubernetes, never on the hopper's host, with a short `TMPDIR` for Chromium (#506), its login read from the vault just in
+time, sending its report as above; the explorer in the box and the `browser-driver` plugin role (#3231) with Playwright, then
+Puppeteer and Selenium; a `ui-audit` job source that lists the findings' Signals in Intake as request cards, and the issue each
+approved one becomes — deduplicated against open and closed issues, a bug report's body with a System line only (#475); and
+a deploy fingerprint that marks the graph changed (#3175).
 
 ## Config in the database: no config files (issue #198, 2026-10-05)
 
