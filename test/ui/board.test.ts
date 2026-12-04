@@ -261,6 +261,8 @@ describe('waitOnLinkOf (issue #1245): the job graph\'s node and the job view say
     expect(waitOnLinkOf({ kind: 'branch', branch: 'main' }, 'o/r')).toEqual({ label: 'the checks of branch main to change', href: 'https://github.com/o/r/commits/main' });
     // Issue #3175 part 4: the deployments to an environment, linked to the environment's deployments.
     expect(waitOnLinkOf({ kind: 'deployment', environment: 'staging/eu' }, 'o/r')).toEqual({ label: 'the deployments to environment staging/eu to change', href: 'https://github.com/o/r/deployments/staging%2Feu' });
+    // Issue #3175 part 5: a new Signal about one entity link; the hopper's own record, so no page outside.
+    expect(waitOnLinkOf({ kind: 'signal', link: { kind: 'incident', ref: 'pd-42' } }, 'o/r')).toEqual({ label: 'a new Signal about incident:pd-42' });
   });
 });
 
@@ -281,6 +283,7 @@ describe('a wait check, in words (issue #1694)', () => {
     expect(waitCheckText(check({ condition: { kind: 'issue_changed', repo: 'o/r', number: 12 } }), T).what).toBe('the hopper checks whether o/r#12 changed, by its fingerprint');
     expect(waitCheckText(check({ condition: { kind: 'branch_changed', repo: 'o/r', branch: 'main' } }), T).what).toBe('the hopper checks whether the checks of o/r@main changed, by its fingerprint');
     expect(waitCheckText(check({ condition: { kind: 'deployment_changed', repo: 'o/r', environment: 'prod' } }), T).what).toBe('the hopper checks whether the deployments of o/r to prod changed, by its fingerprint');
+    expect(waitCheckText(check({ condition: { kind: 'signal_received', link: { kind: 'incident', ref: 'pd-42' } } }), T).what).toBe('the hopper checks whether a new Signal about incident:pd-42 came, by its fingerprint');
     expect(waitCheckText(check({ condition: { kind: 'time_passed', at: '2026-10-17T12:00:00.000Z' } }), T).what).toBe('the hopper wakes it at 2026-10-17 12:00 UTC');
     expect(waitCheckText(check({ condition: { kind: 'job_ended', jobId: 'j9' }, wakeAt: '2026-10-17T12:00:00.000Z' }), T).what).toBe('the hopper checks whether job j9 ended, and wakes it at 2026-10-17 12:00 UTC');
   });
