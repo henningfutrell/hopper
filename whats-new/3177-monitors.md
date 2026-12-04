@@ -1,0 +1,1 @@
+- A standing conductor can now watch a pull request, an issue, the checks of a branch or the deployments to an environment, and it looks only when one of them changes in a way that matters, such as checks that fail or a deployment that ends.

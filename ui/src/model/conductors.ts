@@ -14,6 +14,9 @@ const MAX_WORKER_REPOS = 20;
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const MAX_WAKE_ON_SIGNALS = 20;
 const SIGNAL_LINK_KINDS = ['repo', 'issue', 'pull-request', 'merge-request', 'service', 'thread', 'incident'];
+const MAX_WAKE_ON_MONITORS = 20;
+const MONITOR_EVERY = { min: 1, max: 1_440 };
+const MONITOR = /^(?:(?:pr|issue)\s+[\w.-]+\/[\w.-]+#\d+|(?:branch|deployment)\s+[\w.-]+\/[\w.-]+@[\w./-]+)$/i;
 
 /** A conductor as a person edits it: the numbers and the event types as text. */
 export interface ConductorDraft {
@@ -23,16 +26,18 @@ export interface ConductorDraft {
   maxWorkers: string; workerRepos: string; workerWaitHours: string;
   /** Part 4: the Signal links it watches, `kind:ref` or `kind:*`, as text. */
   wakeOnSignals: string;
+  /** Part 5: the objects it watches, `pr owner/name#N` and the like, as text, and how often it reads them, in minutes. */
+  wakeOnMonitors: string; monitorEveryMinutes: string;
 }
 
 /** A new conductor: off until a person turns it on, with the usual heartbeat (60) and wake gap (5). */
-export const NEW_CONDUCTOR: ConductorDraft = { name: '', role: '', goal: '', enabled: false, heartbeatMinutes: '60', wakeOn: '', wakeOnEvent: true, wakeGapMinutes: '5', harness: '', model: '', maxWorkers: '0', workerRepos: '', workerWaitHours: '24', wakeOnSignals: '' };
+export const NEW_CONDUCTOR: ConductorDraft = { name: '', role: '', goal: '', enabled: false, heartbeatMinutes: '60', wakeOn: '', wakeOnEvent: true, wakeGapMinutes: '5', harness: '', model: '', maxWorkers: '0', workerRepos: '', workerWaitHours: '24', wakeOnSignals: '', wakeOnMonitors: '', monitorEveryMinutes: '5' };
 
 export const conductorDraftOf = (c: ConductorInput): ConductorDraft => ({
   name: c.name, role: c.role, goal: c.goal, enabled: c.enabled, heartbeatMinutes: String(c.heartbeatMinutes), wakeOn: c.wakeOn.join(', '),
   wakeOnEvent: c.wakeOnEvent, wakeGapMinutes: String(c.wakeGapMinutes), harness: c.harness ?? '', model: c.model ?? '',
   maxWorkers: String(c.maxWorkers ?? 0), workerRepos: (c.workerRepos ?? []).join(', '), workerWaitHours: String(c.workerWaitHours ?? 24),
-  wakeOnSignals: (c.wakeOnSignals ?? []).join(', '),
+  wakeOnSignals: (c.wakeOnSignals ?? []).join(', '), wakeOnMonitors: (c.wakeOnMonitors ?? []).join(', '), monitorEveryMinutes: String(c.monitorEveryMinutes ?? 5),
 });
 
 const minutes = (text: string, b: { min: number; max: number }): number | undefined => {
@@ -72,9 +77,15 @@ export function conductorInputOf(d: ConductorDraft, known: readonly string[]): {
   const wakeOnSignals = d.wakeOnSignals.split(/[\s,]+/).filter((l) => l !== '');
   const signalProblem = signalLinksProblem(wakeOnSignals);
   if (signalProblem) return { ok: false, error: signalProblem };
+  // Part 5: an object to watch has a space in it, so only commas and new lines part them.
+  const wakeOnMonitors = d.wakeOnMonitors.split(/[,\n]+/).map((m) => m.trim().replace(/\s+/g, ' ')).filter((m) => m !== '');
+  const monitorProblem = monitorsProblem(wakeOnMonitors);
+  if (monitorProblem) return { ok: false, error: monitorProblem };
+  const monitorEveryMinutes = minutes(d.monitorEveryMinutes, MONITOR_EVERY);
+  if (monitorEveryMinutes === undefined) return { ok: false, error: `It reads what it watches every ${MONITOR_EVERY.min} to ${MONITOR_EVERY.max} minutes, a whole number.` };
   return { ok: true, input: {
     name, role, goal, enabled: d.enabled, heartbeatMinutes, wakeOn, wakeOnEvent: d.wakeOnEvent, wakeGapMinutes, ...(harness ? { harness } : {}), ...(model ? { model } : {}),
-    maxWorkers, workerRepos, workerWaitHours, wakeOnSignals,
+    maxWorkers, workerRepos, workerWaitHours, wakeOnSignals, wakeOnMonitors, monitorEveryMinutes,
   } };
 }
 
@@ -89,8 +100,19 @@ function signalLinksProblem(links: string[]): string | undefined {
   return twice ? `${twice} is named twice.` : undefined;
 }
 
+/** What is wrong with the objects a conductor watches (src/domain/conductor-monitors.ts `monitorWakeProblem`), or undefined. */
+function monitorsProblem(watch: string[]): string | undefined {
+  if (watch.length > MAX_WAKE_ON_MONITORS) return `A conductor watches at most ${MAX_WAKE_ON_MONITORS} pull requests, issues, branches and deployments.`;
+  const bad = watch.find((m) => !MONITOR.test(m));
+  if (bad) return `${bad} is nothing a conductor watches (pr owner/name#N, issue owner/name#N, branch owner/name@branch or deployment owner/name@environment).`;
+  // The kind and the repository in lower case, as the daemon's key: `PR Octo/App#1` and `pr octo/app#1` are one.
+  const norm = watch.map((m) => m.replace(/^[^#@]+/, (p) => p.toLowerCase()));
+  const twice = watch.find((_, i) => norm.indexOf(norm[i]!) !== i);
+  return twice ? `${twice} is named twice.` : undefined;
+}
+
 /** What started a turn, in words. A Record of every trigger, so one added in the daemon and not here fails the UI typecheck. */
-export const TRIGGER_TEXT: Record<ConductorTrigger, string> = { event: 'a change', heartbeat: 'the heartbeat', person: 'a person\'s wake', workers: 'a worker', signal: 'a Signal' };
+export const TRIGGER_TEXT: Record<ConductorTrigger, string> = { event: 'a change', heartbeat: 'the heartbeat', person: 'a person\'s wake', workers: 'a worker', signal: 'a Signal', monitor: 'a change of what it watches' };
 
 /** Where a conductor stands, in one line: off, a turn at work, or parked, and a person's wake not taken yet. */
 export function conductorState(c: Conductor, now: number): string {
@@ -102,7 +124,9 @@ export function conductorState(c: Conductor, now: number): string {
   const beat = c.lastHeartbeatAt ? ` · last quiet heartbeat ${ago(c.lastHeartbeatAt, now)}` : '';
   const atWork = (c.workers ?? []).filter((w) => !w.endedAt).length;
   const workers = atWork ? ` · waits on ${atWork} worker${atWork === 1 ? '' : 's'}` : '';
-  return `parked · ${turn}${beat}${workers}${woken}`;
+  const unread = Object.keys(c.monitorProblems ?? {}).length;
+  const problems = unread ? ` · cannot read ${unread} of what it watches` : '';
+  return `parked · ${turn}${beat}${workers}${problems}${woken}`;
 }
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');

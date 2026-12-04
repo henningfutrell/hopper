@@ -9,13 +9,17 @@
 // job (`stampAsChild`). The conductor keeps its workers on its record; each check settles a worker whose job ended, or marks one
 // overdue past its wait, and either wakes its next turn (`trigger: workers`), whose brief has their results. Part 4: each check
 // also reads the Signals about the links it watches (`wakeOnSignals`), newest first, and those received since its last turn,
-// that none of its own jobs made, are changes for it (`signalChanges`).
+// that none of its own jobs made, are changes for it (`signalChanges`). Part 5: at most every `monitorEveryMinutes`, before it
+// looks, the service reads each object the conductor watches (`wakeOnMonitors`) with the user's own GitHub connection, outside
+// the transaction, and keeps on the record each object's mark and each meaningful change (`monitorRead`) until a turn takes it.
 import { randomUUID } from 'node:crypto';
 import type { DirectJobs } from '../direct-jobs/index.ts';
 import { soleLease, type SweepLease } from '../domain/leases.ts';
 import type { Clock } from '../domain/ports.ts';
 import { CONDUCTOR_TURN_LABEL, CONDUCTOR_WORKER_LABEL, conductorBrief, delegationsOf, nextWake, REPORT_CHARS, WORKER_RESULT_CHARS, type ChangeSeen, type Conductor, type ConductorTrigger, type ConductorWorker, type WorkerAsk } from '../domain/conductors.ts';
 import { signalChanges, signalReads } from '../domain/conductor-signals.ts';
+import { MAX_PENDING_MONITOR_CHANGES, monitorKey, monitorRead, monitorsDue, parseMonitor, readMonitor } from '../domain/conductor-monitors.ts';
+import type { MonitorMark, MonitorReads } from '../domain/monitors.ts';
 import type { EventType } from '../domain/event-types.ts';
 import { resultText } from '../domain/room-watcher-run.ts';
 import type { UserStore } from '../domain/store.ts';
@@ -43,6 +47,8 @@ export interface ConductorRunsOptions {
   minuteMs?: number;
   /** A line before the brief: a test's scripted op. */
   lead?: (c: Conductor) => string;
+  /** Part 5: how the objects a conductor watches are read, with the user's own connection; absent: they are not read. */
+  reads?: () => MonitorReads | undefined;
 }
 
 export interface ConductorRuns { start(): void; stop(): Promise<void>; check(): Promise<void> }
@@ -124,7 +130,8 @@ export function createConductorRuns(o: ConductorRunsOptions): ConductorRuns {
       store.jobs.update(job.id, { accepted: true });
       store.events.append({ type: 'job.accepted', jobId: job.id, data: { by: 'conductor' } });
     }
-    const { wakeAsked: _w, workers, ...rest } = c;
+    // The changes of what it watches go with the turn: a turn takes them all, as it takes every change since the last one.
+    const { wakeAsked: _w, workers, monitorChanges: _m, ...rest } = c;
     // The brief told it of each worker: the ended ones leave the record (the trail keeps them); one at work stays, told.
     const kept = (workers ?? []).filter((w) => !w.endedAt).map((w) => (w.overdueAt && !w.reportedAt ? { ...w, reportedAt: now } : w));
     store.conductors.keep({ ...rest, ...(kept.length ? { workers: kept } : {}), lastTurn: { jobId: job.id, trigger: turn.trigger, startedAt: now } });
@@ -148,7 +155,7 @@ export function createConductorRuns(o: ConductorRunsOptions): ConductorRuns {
       const events = c.wakeOn.length ? store.events.between(c.wakeOn as EventType[], since).map((e) => ({ type: e.type, at: e.at, ...(e.jobId ? { jobId: e.jobId } : {}) })) : [];
       const watch = c.wakeOnSignals ?? [];
       const signals = [...new Map(signalReads(watch).flatMap((q) => store.signals.list({ ...q, limit: SIGNAL_READ })).map((s) => [s.id, s])).values()];
-      const changes = [...events, ...signalChanges({ signals, watch, since, ownJobs })].sort((x, y) => x.at.localeCompare(y.at));
+      const changes = [...events, ...signalChanges({ signals, watch, since, ownJobs }), ...(c.monitorChanges ?? [])].sort((x, y) => x.at.localeCompare(y.at));
       const wake = nextWake({ conductor: c, events: changes, ownJobs, now: o.clock.now(), ...(o.minuteMs !== undefined ? { minuteMs: o.minuteMs } : {}) });
       if (!wake) return;
       if (wake.kind === 'quiet') {
@@ -161,8 +168,38 @@ export function createConductorRuns(o: ConductorRunsOptions): ConductorRuns {
     });
   }
 
+  /** Read each object `c` watches when they are due, and keep each one's mark, each meaningful change and each problem on its record. */
+  async function readMonitors(c: Conductor): Promise<void> {
+    const reads = o.reads?.();
+    const now = o.clock.now();
+    if (!c.enabled || !reads || !(c.wakeOnMonitors ?? []).length || !monitorsDue(c.monitorsReadAt, c.monitorEveryMinutes, now, o.minuteMs)) return;
+    const monitors = (c.wakeOnMonitors ?? []).flatMap((w) => parseMonitor(w) ?? []);
+    const read = await Promise.all(monitors.map(async (m) => {
+      try { return { m, ...monitorRead(m, await readMonitor(reads, m), c.monitorMarks?.[monitorKey(m)], now) }; } catch (e) { return { m, problem: (e as Error).message }; }
+    }));
+    store.tx(() => {
+      const k = store.conductors.get(c.id);
+      if (!k) return;
+      const marks: Record<string, MonitorMark> = {}, problems: Record<string, string> = {};
+      const changes = [...(k.monitorChanges ?? [])];
+      for (const r of read) {
+        const key = monitorKey(r.m);
+        const mark = r.mark ?? k.monitorMarks?.[key];
+        if (mark) marks[key] = mark;
+        if (r.change) changes.push({ type: 'monitor', at: now.toISOString(), monitor: r.change });
+        if (!r.problem) continue;
+        problems[key] = r.problem;
+        if (k.monitorProblems?.[key] !== r.problem) o.logger.warn(`hopper: conductor ${k.name} cannot read ${key}: ${r.problem}`);
+      }
+      const { monitorChanges: _c, monitorProblems: _p, ...rest } = k;
+      const kept = changes.slice(-MAX_PENDING_MONITOR_CHANGES);
+      store.conductors.keep({ ...rest, monitorMarks: marks, monitorsReadAt: now.toISOString(), ...(kept.length ? { monitorChanges: kept } : {}), ...(Object.keys(problems).length ? { monitorProblems: problems } : {}) });
+    });
+  }
+
   async function pass(): Promise<void> {
     for (const c of store.conductors.list()) {
+      try { await readMonitors(c); } catch (e) { o.logger.warn(`hopper: conductor ${c.name}'s read of what it watches failed: ${(e as Error).message}`); }
       try { look(c.id); } catch (e) { o.logger.warn(`hopper: conductor ${c.name}'s check failed: ${(e as Error).message}`); }
     }
   }

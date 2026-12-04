@@ -51,8 +51,8 @@ function Card({ c, now, busy, onSave, onWake, onRemove }: {
   const admin = useCanAdmin(), operator = useCanOperate();
   const [editing, setEditing] = useState(false);
   const [trailOpen, setTrailOpen] = useState(false);
-  // The event types and (part 4) the Signals about the links it watches.
-  const wakes = [...c.wakeOn, ...(c.wakeOnSignals ?? []).map((l) => `Signals about ${l}`)];
+  // The event types, (part 4) the Signals about the links it watches, and (part 5) the objects it watches.
+  const wakes = [...c.wakeOn, ...(c.wakeOnSignals ?? []).map((l) => `Signals about ${l}`), ...(c.wakeOnMonitors ?? [])];
   const toggle = () => {
     const sent = conductorInputOf(conductorDraftOf({ ...c, enabled: !c.enabled }), EVENT_TYPES);
     if (sent.ok) void onSave(sent.input);
