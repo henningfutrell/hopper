@@ -44,4 +44,12 @@ describe('a job\'s MCP config (issue #3176 part 7)', () => {
     const p = proxyWith({ ...NO_SECURITY_CONTROLS, all: { mcpRegistry: true }, repos: { 'octo/tools': { mcpRegistry: false } } }, registry).jobProxy(job, machine)!;
     expect(p.paths.HOPPER_MCP_CONFIG).toBeUndefined();
   });
+
+  it('places the pin gateway beside the config while tool pinning is on (part 8), and not while it is off', () => {
+    const on = proxyWith({ ...NO_SECURITY_CONTROLS, all: { mcpRegistry: true, toolPinning: true } }, registry).jobProxy(job, machine)!;
+    expect(on.files['hopper/mcp-pin.mjs']).toContain('hopper-mcp-pin');
+    expect(Object.keys(JSON.parse(on.files['hopper/mcp.json']!).mcpServers)).toEqual(['fs']);
+    const off = proxyWith({ ...NO_SECURITY_CONTROLS, all: { mcpRegistry: true } }, registry).jobProxy(job, machine)!;
+    expect(off.files['hopper/mcp-pin.mjs']).toBeUndefined();
+  });
 });

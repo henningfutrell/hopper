@@ -52,6 +52,15 @@ describe('the MCP registry (issue #3176 part 7)', () => {
     expect(changes.map((e) => e.data)).toEqual([expect.objectContaining({ servers: 2, all: true, orgs: 1, repos: 1, machines: 0 })]);
   });
 
+  it('keeps a local server\'s tool pins (part 8)', async () => {
+    const a = await boot();
+    const token = await a.login();
+    const pins = { read: 'b'.repeat(64) };
+    const set = await a.ui<View>('/ui/api/mcp-registry', { servers: { fs: { type: 'stdio', command: 'mcp-fs', pins } }, all: ['fs'] }, { token });
+    expect(set.status).toBe(200);
+    expect((await read(a)).registry.servers).toEqual({ fs: { type: 'stdio', command: 'mcp-fs', args: [], pins } });
+  });
+
   it('refuses an unknown server in a list, a variable or a header, and a bad URL; the registry stays as it was', async () => {
     const a = await boot();
     const token = await a.login();
@@ -60,6 +69,8 @@ describe('the MCP registry (issue #3176 part 7)', () => {
     expect((await a.ui('/ui/api/mcp-registry', { servers: { docs: { type: 'http', url: 'https://mcp.example', headers: { Authorization: 'x' } } } }, { token })).status).toBe(400);
     expect((await a.ui('/ui/api/mcp-registry', { servers: { docs: { type: 'http', url: 'file:///etc/passwd' } } }, { token })).status).toBe(400);
     expect((await a.ui('/ui/api/mcp-registry', { servers: { 'bad name': { type: 'http', url: 'https://mcp.example' } } }, { token })).status).toBe(400);
+    expect((await a.ui('/ui/api/mcp-registry', { servers: { fs: { type: 'stdio', command: 'mcp-fs', pins: { read: 'not-a-hash' } } } }, { token })).status).toBe(400);
+    expect((await a.ui('/ui/api/mcp-registry', { servers: { docs: { type: 'http', url: 'https://mcp.example', pins: { read: 'a'.repeat(64) } } } }, { token })).status).toBe(400);
     expect((await read(a)).registry).toEqual({ servers: {}, orgs: {}, repos: {}, machines: {} });
   });
 });
