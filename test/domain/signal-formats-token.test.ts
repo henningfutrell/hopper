@@ -27,7 +27,7 @@ const problem = {
 
 describe('token signal formats (issue #3164 part 9)', () => {
   it('names cloudwatch and dynatrace; the hopper makes their secret; the token rides in x-hopper-token', () => {
-    expect(SIGNAL_FORMATS).toEqual(['hopper', 'sentry', 'pagerduty', 'cloudwatch', 'dynatrace']);
+    expect(SIGNAL_FORMATS).toEqual(expect.arrayContaining(['cloudwatch', 'dynatrace']));
     for (const id of ['cloudwatch', 'dynatrace'] as const) {
       const f = signalFormat(id);
       expect(f).toMatchObject({ header: 'x-hopper-token', secretFrom: 'hopper' });

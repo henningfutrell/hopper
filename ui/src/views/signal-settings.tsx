@@ -100,7 +100,7 @@ function Webhooks() {
       <p className="font-medium">Signed webhooks</p>
       <p className="text-xs text-muted-foreground">
         A service sends work to the hopper as a JSON delivery to a signed webhook. Each delivery is a Signal that waits in Intake as a request until a person,
-        or a Signal rule that approves, approves it. A delivery sent again with the same id is kept once. To add a signed webhook, add a signed-webhook job source in Settings → Plugins; its format option takes Sentry alerts or PagerDuty incidents in place of the hopper's own JSON, and then you set the signing secret that service shows. For CloudWatch alarms (through an EventBridge API destination) or Dynatrace problems, make the secret here and give it to that service as the header x-hopper-token.
+        or a Signal rule that approves, approves it. A delivery sent again with the same id is kept once. To add a signed webhook, add a signed-webhook job source in Settings → Plugins; its format option takes Sentry alerts, PagerDuty incidents, Slack mentions (the Events API), Teams messages (an outgoing webhook) or Zoom meeting summaries in place of the hopper's own JSON, and then you set the signing secret that service shows. For meeting notes or a transcript from any notes tool, use the transcript format and make the secret here. For CloudWatch alarms (through an EventBridge API destination) or Dynatrace problems, make the secret here and give it to that service as the header x-hopper-token.
       </p>
       {view?.problem && <p role="alert" className="text-xs text-destructive">{view.problem}</p>}
       {view === null && <p className="text-muted-foreground">Loading…</p>}

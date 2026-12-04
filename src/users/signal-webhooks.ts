@@ -104,7 +104,7 @@ export function createSignalWebhooks(o: {
       }
       if (secret === undefined) return { kind: 'none' };
       const signature = header(headers, format.header);
-      if (!format.signed(secret, body, signature)) return { kind: 'refused', why: signature === undefined ? 'no signature' : 'the signature does not hold' };
+      if (!format.signed(secret, body, signature, { headers, now: o.clock.now() })) return { kind: 'refused', why: signature === undefined ? 'no signature' : 'the signature does not hold' };
       let json: unknown;
       try {
         json = JSON.parse(body.toString('utf8'));
@@ -112,9 +112,10 @@ export function createSignalWebhooks(o: {
         return { kind: 'taken', status: 400, body: { error: 'the body is no JSON' } };
       }
       // Part 8: a provider's format reads its own JSON; a resolve or a ping is skipped, answered 200, and keeps nothing.
-      const read = format.read(json, headers);
+      const read = format.read(json, headers, secret);
       if ('error' in read) return { kind: 'taken', status: 400, body: { error: read.error } };
       if ('skip' in read) return { kind: 'taken', status: 200, body: { skipped: read.skip } };
+      if ('answer' in read) return { kind: 'taken', status: 200, body: read.answer };
       const d = read.delivery;
       const room = effectiveRoom(o.store.settings.getWaitingRoom() ?? DEFAULT_WAITING_ROOM, { source: { source, kind: SIGNED_WEBHOOK, key: '', ...(d.repo ? { repo: d.repo } : {}) } });
       const draft = webhookSignal(source, d, room);
@@ -122,6 +123,8 @@ export function createSignalWebhooks(o: {
       if (signalRuleFor(o.store.settings.getSignalRules()?.rules ?? [], draft, 'hot')) draft.hot = true;
       const { signal, replayed } = o.store.signals.record(draft, `sig_${randomUUID()}`, o.clock.now().toISOString());
       if (!replayed) o.received?.(signal);
+      // Part 10: a provider that shows the answer (Teams, in the channel) gets its message, 200; part 11: Zoom wants a 200.
+      if (format.acknowledge) return { kind: 'taken', status: 200, body: { ...format.acknowledge({ replayed }), signal: signal.id, key: signal.key } };
       return { kind: 'taken', status: replayed ? 200 : 202, body: { signal: signal.id, key: signal.key, ...(replayed ? { replayed: true } : {}) } };
     },
   };

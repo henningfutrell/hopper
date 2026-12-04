@@ -4,19 +4,20 @@
 // sends its own JSON, which is read here into a delivery — its idempotency key, title, text, entity links (the service,
 // the incident) and labels — or skipped (a resolve, a ping: nothing to work on). `cloudwatch` and `dynatrace` (part 9)
 // cannot sign a body: each sends the secret the hopper made as is, in `x-hopper-token` (an EventBridge API destination's
-// API key; a Dynatrace webhook's custom header). A new format is one more entry here and in `SIGNAL_FORMATS`; the route,
+// API key; a Dynatrace webhook's custom header). `slack` and `teams` (part 10, `signal-formats-chat.ts`): a chat thread
+// where the app is named, signed by the provider. `zoom` and `transcript` (part 11, `signal-formats-meeting.ts`): a
+// meeting's summary, notes or transcript, a Signal of its meeting. A new format is one more entry here and in `SIGNAL_FORMATS`; the route,
 // the Signals, the waiting room and its watcher do not change. Pure.
-import { createHmac, timingSafeEqual } from 'node:crypto';
-import { signalDelivery, signalSignatureHolds, SIGNAL_SIGNATURE_HEADER, SIGNAL_TEXT_MAX, type SignalDelivery } from './signal-webhook.ts';
+import { delivery, headerOf, hmacHex, httpUrl, idOf, obj, same, str, type FormatRead, type Headers } from './signal-format-parts.ts';
+import { slack, teams } from './signal-formats-chat.ts';
+import { transcript, zoom } from './signal-formats-meeting.ts';
+import { signalDelivery, signalSignatureHolds, SIGNAL_SIGNATURE_HEADER } from './signal-webhook.ts';
 import type { SignalLink } from './signals.ts';
 
-export type SignalFormatId = 'hopper' | 'sentry' | 'pagerduty' | 'cloudwatch' | 'dynatrace';
-export const SIGNAL_FORMATS: readonly SignalFormatId[] = ['hopper', 'sentry', 'pagerduty', 'cloudwatch', 'dynatrace'];
+export type { FormatRead } from './signal-format-parts.ts';
 
-/** What a delivery's body comes to: a delivery to keep, a skip (with why: answered 200, nothing kept), or an error (400). */
-export type FormatRead = { delivery: SignalDelivery } | { skip: string } | { error: string };
-
-type Headers = Record<string, string | string[] | undefined>;
+export type SignalFormatId = 'hopper' | 'sentry' | 'pagerduty' | 'cloudwatch' | 'dynatrace' | 'slack' | 'teams' | 'zoom' | 'transcript';
+export const SIGNAL_FORMATS: readonly SignalFormatId[] = ['hopper', 'sentry', 'pagerduty', 'cloudwatch', 'dynatrace', 'slack', 'teams', 'zoom', 'transcript'];
 
 export interface SignalFormat {
   id: SignalFormatId;
@@ -24,38 +25,12 @@ export interface SignalFormat {
   header: string;
   /** Who makes the signing secret: the hopper (made and shown once), or the provider (an admin sets it). */
   secretFrom: 'hopper' | 'provider';
-  signed(secret: string, body: Buffer, signature: string | undefined): boolean;
-  read(json: unknown, headers: Headers): FormatRead;
-}
-
-const hmacHex = (secret: string, body: Buffer): string => createHmac('sha256', secret).update(body).digest('hex');
-const same = (a: string, b: string): boolean => {
-  const x = Buffer.from(a), y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
-};
-const headerOf = (h: Headers, name: string): string | undefined => {
-  const v = h[name];
-  return Array.isArray(v) ? v[0] : v;
-};
-
-type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj => (v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Obj : {});
-const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : typeof v === 'number' ? String(v) : undefined);
-const httpUrl = (v: unknown): string | undefined => {
-  const s = str(v);
-  return s && /^https?:\/\//.test(s) && s.length <= 2000 ? s : undefined;
-};
-/** An id fit for a delivery's: printable ASCII, no spaces, at most 200. */
-const idOf = (...parts: string[]): string => parts.join('-').replace(/[^\x21-\x7e]/g, '_').slice(0, 200);
-const cut = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
-
-function delivery(d: { id: string; title: string; lines: (string | undefined)[]; url?: string; links: (SignalLink | undefined)[]; labels: (string | undefined)[] }): FormatRead {
-  const parsed = signalDelivery.safeParse({
-    id: d.id, title: cut(d.title, 300), body: cut(d.lines.filter((l) => l !== undefined).join('\n'), SIGNAL_TEXT_MAX), ...(d.url ? { url: d.url } : {}),
-    links: d.links.filter((l): l is SignalLink => l !== undefined).map((l) => ({ kind: l.kind, ref: cut(l.ref.toLowerCase(), 300) })),
-    labels: d.labels.filter((l): l is string => l !== undefined).map((l) => cut(l, 100)),
-  });
-  return parsed.success ? { delivery: parsed.data } : { error: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ') };
+  /** Whether the signature holds. `at`: the delivery's headers and the time now (part 10: Slack signs a timestamp, which must be fresh). */
+  signed(secret: string, body: Buffer, signature: string | undefined, at?: { headers: Headers; now: Date }): boolean;
+  /** `secret` (part 11): the signing secret, for a URL check answered with its HMAC (Zoom's). */
+  read(json: unknown, headers: Headers, secret?: string): FormatRead;
+  /** Part 10: the answer to a kept delivery when the provider shows it (Teams shows it in the channel), answered 200. */
+  acknowledge?(kept: { replayed: boolean }): Record<string, unknown>;
 }
 
 const hopper: SignalFormat = {
@@ -189,6 +164,6 @@ const dynatrace: SignalFormat = {
   },
 };
 
-const BY_ID: Record<SignalFormatId, SignalFormat> = { hopper, sentry, pagerduty, cloudwatch, dynatrace };
+const BY_ID: Record<SignalFormatId, SignalFormat> = { hopper, sentry, pagerduty, cloudwatch, dynatrace, slack, teams, zoom, transcript };
 
 export const signalFormat = (id: SignalFormatId): SignalFormat => BY_ID[id];
