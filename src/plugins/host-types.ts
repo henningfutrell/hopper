@@ -10,6 +10,7 @@ import type { AttachedEditOptions } from './attached-slot.ts';
 import type { BuiltExecutor } from './executor-slot.ts';
 import type { BuiltJobSource } from './source-slots.ts';
 import type { ConfiguredBackend } from '../domain/vault.ts';
+import type { MemoryBackend } from '../domain/repo-memory.ts';
 import type { DetectionKit, ExecutorContext, UsageSourceContext, JobSourceContext, MachineSourceContext, PluginDefinition, PluginLogger, QueueSorter, Router } from './sdk.ts';
 
 export interface PluginHostOptions {
@@ -39,6 +40,11 @@ export interface PluginHostOptions {
    * Claude Analytics API key and the Claude accounts (issue #2966). Default: none.
    */
   usageSourceContext?: Pick<UsageSourceContext, 'agentSignIn' | 'analytics'>;
+  /**
+   * The user's database store of the memory entries (issue #3174 part 3): the built-in `database` memory backend, and what
+   * stands in for a backend that cannot run. Default: none, and the memory backend keeps nothing.
+   */
+  memoryDatabase?: MemoryBackend;
   dataDir: string;
   /** PluginContext.userEnv: what the user's processes add to the daemon's environment; default none. */
   userEnv?: Readonly<Record<string, string>>;
@@ -91,6 +97,8 @@ export interface PluginHost {
   notifiers(): Notifier[];
   /** The vault backends the plugins config names now (issue #585), each running or why not. Follows it live. */
   vaultBackends(): ConfiguredBackend[];
+  /** Live: where the memory entries are kept now (issue #3174 part 3), the database answering for a backend that cannot run or throws. */
+  readonly memoryBackend: MemoryBackend;
   /** Start every notifier with the event feed; one whose start throws is dropped with its reason. Once; a notifier built later starts with this feed. */
   startNotifiers(events: NotifierEvents): void;
   /** Stop every started notifier, awaiting in-flight work; none is started after. Once; never throws. */
