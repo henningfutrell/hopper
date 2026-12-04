@@ -9878,7 +9878,7 @@ Version 1 (`docs/schemas/repo_memory.changed.v1.json`). A person added, edited, 
 
 ## `repo_memory.retracted`
 
-Version 1 (`docs/schemas/repo_memory.retracted.v1.json`). A person retracted every memory entry job `job` learned (issue #3174), from the UI, the API or `hopper memory retract`: each of `entries`, of `repos`, approved or not, is `retracted` — no job is offered it, and a job learning it again does not bring it back. `entries` is empty when the job had none left.
+Version 1 (`docs/schemas/repo_memory.retracted.v1.json`). A person retracted every memory entry job `job` learned (issue #3174), from the UI, the API or `hopper memory retract`, or its quarantine did (part 5, while the settings' `retractOnQuarantine` is on: `by` `quarantine by <person>`, or `quarantine`, recorded only when it had an entry left): each of `entries`, of `repos`, approved or not, is `retracted` — no job is offered it, and a job learning it again does not bring it back. `entries` is empty when the job had none left.
 
 | field | type | required |
 |---|---|---|
