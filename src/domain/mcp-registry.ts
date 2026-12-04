@@ -5,13 +5,14 @@
 // loaded. With the control off (the default), nothing here is read and the agent starts as it did before.
 
 /**
- * One MCP server as the hopper defines it: a local command, or a remote URL. No variables and no headers: no secret. A
- * local command's `pins` (part 8, design.md "MCP tool pinning"): each tool's name → the SHA-256 of its definition, read
- * only while the `toolPinning` control is on.
+ * One MCP server as the hopper defines it: a local command, or a remote URL. No variables and no headers: no secret. The
+ * `pins` of a local command (part 8, design.md "MCP tool pinning") or a Streamable HTTP server (part 13): each tool's name
+ * → the SHA-256 of its definition, read only while the `toolPinning` control is on. A legacy SSE server takes none.
  */
 export type McpServer =
   | { type: 'stdio'; command: string; args: string[]; pins?: Record<string, string> | undefined }
-  | { type: 'http' | 'sse'; url: string };
+  | { type: 'http'; url: string; pins?: Record<string, string> | undefined }
+  | { type: 'sse'; url: string };
 
 /** A tool's pin: the SHA-256 of its definition (its keys sorted, as JSON), in lowercase hex. */
 export const MCP_TOOL_PIN = /^[0-9a-f]{64}$/;
@@ -85,7 +86,8 @@ export function allowedMcpServers(s: McpRegistrySettings, at: McpRegistryAt): { 
 }
 
 /** A server's definition as the agent's config gives it: its pins are the hopper's, never the agent's. */
-const configOf = (server: McpServer): McpServer => server.type === 'stdio' ? { type: 'stdio', command: server.command, args: server.args } : server;
+const configOf = (server: McpServer): McpServer =>
+  server.type === 'stdio' ? { type: 'stdio', command: server.command, args: server.args } : { type: server.type, url: server.url };
 
 /** The agent's MCP config of the allowed servers, in Claude Code's `--mcp-config` form. */
 export function mcpConfigOf(s: McpRegistrySettings, names: readonly string[]): { mcpServers: Record<string, McpServer> } {
@@ -97,13 +99,17 @@ const PIN_GATEWAY = 'exec node "$(dirname "$HOPPER_MCP_CONFIG")/mcp-pin.mjs" "$@
 
 /**
  * The agent's MCP config while `toolPinning` is on (part 8): each local server behind the pin gateway, with its pins (none:
- * every tool is refused). A remote server is left out: the gateway runs only local servers, so it cannot pin one.
+ * every tool is refused), and each Streamable HTTP server behind it too (part 13), reached by the gateway at its URL. A
+ * legacy SSE server is left out: the gateway does not speak that transport, so it cannot pin one.
  */
 export function pinnedMcpConfigOf(s: McpRegistrySettings, names: readonly string[]): { mcpServers: Record<string, McpServer> } {
   const out: Record<string, McpServer> = {};
   for (const n of names) {
     const server = s.servers[n]!;
-    if (server.type === 'stdio') out[n] = { type: 'stdio', command: 'sh', args: ['-c', PIN_GATEWAY, 'hopper-mcp-pin', n, JSON.stringify(server.pins ?? {}), server.command, ...server.args] };
+    if (server.type === 'sse') continue;
+    const gateway = ['-c', PIN_GATEWAY, 'hopper-mcp-pin', n, JSON.stringify(server.pins ?? {})];
+    if (server.type === 'stdio') out[n] = { type: 'stdio', command: 'sh', args: [...gateway, server.command, ...server.args] };
+    else out[n] = { type: 'stdio', command: 'sh', args: [...gateway, '--url', server.url] };
   }
   return { mcpServers: out };
 }
@@ -118,7 +124,7 @@ export interface McpControlsOn { mcpRegistry: boolean; toolPinning: boolean }
 
 /**
  * A job's MCP config file and the variable that names it. With `mcpRegistry` on: the allowed servers' definitions, none
- * when no scope allows one. With `toolPinning` on too: each local one behind the pin gateway (`pinning` true: the caller
+ * when no scope allows one. With `toolPinning` on too: each local and Streamable HTTP one behind the pin gateway (`pinning` true: the caller
  * places the gateway beside the file). With `toolPinning` on and `mcpRegistry` off: no server, as no definition is the
  * hopper's to pin. Nothing while both are off: the agent starts as before.
  */

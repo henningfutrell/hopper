@@ -1,0 +1,1 @@
+- Pinned tools now work for tool servers on the network too: when a tool's description or inputs change from what the admin pinned, jobs no longer see the tool, and the hopper refuses its calls.
