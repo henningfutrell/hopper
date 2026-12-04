@@ -41817,7 +41817,7 @@ the database and applied with no restart. It is too large for one change. Part 1
 | `toolPinning` | an MCP tool whose schema or description no longer matches its pinned hash is refused | 8 ("MCP tool pinning" below) |
 | `mcpRegistry` | a job uses only an MCP server on the allow list | 7 ("MCP registry verification" below) |
 | `a2aGateway` | a peer agent's call carries and is checked by its provenance tag; an untrusted peer cannot reach a privileged job or a shared memory write | later |
-| `promptFilters` | filters on untrusted intake and on changes to persistent instruction files (`CLAUDE.md`, rules, hooks) | 9, on untrusted intake ("Prompt filters" below); 10, on a job's push to instruction files ("Prompt filters on instruction files" below); 11, on what enters shared memory ("Prompt filters on shared memory" below) |
+| `promptFilters` | filters on untrusted intake and on changes to persistent instruction files (`CLAUDE.md`, rules, hooks) | 9, on untrusted intake ("Prompt filters" below); 10, on a job's push to instruction files ("Prompt filters on instruction files" below); 11, on what enters shared memory ("Prompt filters on shared memory" below); 12, on the comments and proxy reads fencing reads ("Prompt filters on fenced reads" below) |
 | `policyHook` | a Cedar or Dogwood policy decides permit or forbid at the gateways; the hopper never needs a policy engine to run | later |
 
 **Off when never set.** A control no scope names is off (`from: 'unset'`), and a control that is off changes nothing on
@@ -42162,15 +42162,15 @@ again when the filters are turned on; one whose step failed is made again by the
 recorded only when one did; with fencing, the step's event carries it. Never the text.
 
 **What does not change.** Trust stamps, request cards, auto-approval and the rogue prompt alerts work as before, the filters
-on or off. A comment that ends a job's wait and the GitHub proxy's reads (parts 4 to 6) are fenced as before, and not
-filtered.
+on or off. A comment that ends a job's wait and the GitHub proxy's reads (parts 4 to 6) are filtered too since part 12
+("Prompt filters on fenced reads" below).
 
 **Persisted state.** `filtered` and `filtersOnly` are new optional fields of a job's `fence`; a fence kept before has neither.
 No migration.
 
 **Not done, and left for the next parts.** The filters on changes to persistent instruction files a job pushes (done in part
-10, below), and on what enters shared memory. The filters on the comments and proxy reads that
-fencing reads. Pinning a remote MCP server, a record of a refused tool, the A2A gateway, the policy hook, and Settings →
+10, below), on what enters shared memory (part 11, below), and on the comments and proxy reads that fencing reads (part 12,
+below). Pinning a remote MCP server, a record of a refused tool, the A2A gateway, the policy hook, and Settings →
 Security controls in the UI.
 
 Verification: `test/domain/prompt-filters.test.ts` (ordinary text passes as it is; each filter takes out its text; a block's
@@ -42208,8 +42208,8 @@ what a person who reviews the rendered file does not see.
 **What does not change.** A push to any other file, a push of a repository the control does not cover, and every other push
 check work as before.
 
-**Not done, and left for the next parts.** The filters on the comments and proxy reads that fencing reads. (The filters on
-what enters shared memory are part 11, below.)
+**Not done, and left for the next parts.** None of the filters' own. (The filters on what enters shared memory are part
+11, and on the comments and proxy reads that fencing reads part 12, below.)
 
 Verification: `test/domain/instruction-files.test.ts` (which files; ordinary lines pass; each file named with its filters),
 `test/git-mirror/instruction-lines.test.ts` (real git: only the instruction files' added lines, against where the branch
@@ -42238,8 +42238,40 @@ job, so it passes. A person's own acts (add, edit) are not filtered: they are a 
 **What does not change.** Off (the default), every line is learned as before. Staging, promotion, retraction and the memory
 offer work the same whether the control is on or off.
 
-**Not done, and left for the next parts.** The filters on the comments and proxy reads that fencing reads.
+**Not done, and left for the next parts.** The filters on the comments and proxy reads that fencing reads (part 12, below).
 
 Verification: `test/integration/repo-memory-filter.test.ts` (off: every line kept; on for the repository: the line a filter
 hits is not kept and is recorded with its filter, never its text, and an ordinary line is kept; on for another repository
 only: nothing filtered).
+
+### Prompt filters on fenced reads (issue #3176, part 12, 2026-12-04)
+
+**Why.** Fencing reads more than a job's prompt: the comment that ends a job's own wait (part 4) and the text of another
+account that a job reads through the GitHub proxy (parts 5 and 6: `issue comments`, `issue view`, `pr view`,
+`pr reviews`). These texts reach the agent after it started, and they are as untrusted as the issue it started on. So
+with `promptFilters` on, they pass the same filters as untrusted intake.
+
+**Where.** `createCommentNotes` (`src/fencing/comment.ts`), for the job's repository, and `createProxyReadFence`
+(`src/fencing/proxy-reads.ts`), for the job's repository or the repository read — the same scopes as fencing of these
+texts. As on intake (`promptFiltersOn`), on for any machine counts. The control is read at each wake and each read, so a
+change applies with no restart.
+
+**What it does.** With `promptFilters` on and `fencing` off, no model step runs: the job gets the filtered text, after the
+`[hopper prompt filter]` line that says what the filters took out. A proxy read marks such a text with `filtered`, the
+filters that took out something. With both on, the tool-less step reads the filtered text, its raw block (with
+`fencingRaw`) is the filtered one, and the filter line goes before the fenced summary. A text no filter hits is given as
+it was. The acting account's own text is not filtered on a proxy read, as it is not fenced.
+
+**The record.** `job.fenced` with `comment` or `op`, and `filtered`. With the filters alone, the event is recorded only when
+one took out something, and a proxy read records it once for each text (its link and the hash of its body) while the hopper
+runs; with fencing, the step's event carries it. Never the text.
+
+**What does not change.** Off (the default), the comment and the proxy's answers are as before. Fencing of these texts,
+its summary cache and its withholding of a text when the step fails work as before.
+
+**Not done, and left for the next parts.** None of the filters' own.
+
+Verification: `test/fencing/read-filters.test.ts` (off: as before; on alone, a comment and a proxy read are filtered with no
+step, the filters recorded, a proxy read once; an ordinary text as it was; the acting account's text as it was; on with
+fencing, the step reads the filtered text and its event names the filters; on for another repository only: nothing
+filtered).

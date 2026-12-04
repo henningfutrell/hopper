@@ -1,0 +1,1 @@
+- With the prompt filters on, a comment that wakes a waiting job and the issue and pull request text a job reads are filtered too, so hidden text and injected instructions are taken out before the job sees them.
