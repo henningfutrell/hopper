@@ -175,7 +175,8 @@ export const RECONCILE_GRACE_MS = 2 * MINUTE;
  */
 export function correctionOf(item: WorkItem, job: ReconcileJob | undefined, follows: boolean, now: string): ItemCorrection | undefined {
   const settledBefore = Date.parse(now) - RECONCILE_GRACE_MS;
-  if (Date.parse(item.eventAt) > settledBefore) return undefined;
+  // A joined item follows another (issue #3164 part 13): its checks are that item's, and it moves with it.
+  if (item.follows !== undefined || Date.parse(item.eventAt) > settledBefore) return undefined;
   if (JOB_HELD.includes(item.state) && job?.ended && job.id === item.jobId
     && (job.updatedAt === undefined || Date.parse(job.updatedAt) <= settledBefore)) {
     return { kind: 'replay', key: item.key, jobId: job.id, from: item.state };
