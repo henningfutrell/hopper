@@ -14,9 +14,20 @@ export type MemoryKind = typeof MEMORY_KINDS[number];
 /**
  * Where an entry stands. `proposed`: a job learned it and a person has not approved it. `approved`: offered to jobs.
  * `disabled`: a person took it out of use. `flagged`: a later job said it is wrong; a person approves it again or edits it.
+ * `retracted` (issue #3174): a person retracted every entry its job learned; it stays only for the audit trail.
  */
-export const MEMORY_STATES = ['proposed', 'approved', 'disabled', 'flagged'] as const;
+export const MEMORY_STATES = ['proposed', 'approved', 'disabled', 'flagged', 'retracted'] as const;
 export type MemoryState = typeof MEMORY_STATES[number];
+
+/**
+ * The trust tier of an entry (issue #3174): `person`, a person wrote it; `reviewed`, a job learned it and a person approved
+ * or edited it; `job`, a job's raw output that no person approved.
+ */
+export const MEMORY_TRUSTS = ['person', 'reviewed', 'job'] as const;
+export type MemoryTrust = typeof MEMORY_TRUSTS[number];
+
+/** The sign-in identity of a person who acted on an entry: the realm and its stable id for them (an OIDC realm's `sub`). */
+export interface MemoryIdentity { realm: string; subject: string }
 
 /** One memory entry of one repository. */
 export interface MemoryEntry {
@@ -39,7 +50,20 @@ export interface MemoryEntry {
   by: string;
   /** Why a later job said it is wrong. */
   flag?: { jobId: string; reason: string; at: string };
+  /** Its trust tier (issue #3174); an entry kept before it is read by `memoryTrustOf`. */
+  trust: MemoryTrust;
+  /** The sign-in identity of the person who acted on it last (issue #3174); absent: no person has, or none was signed in. */
+  actingIdentity?: MemoryIdentity;
+  /** Who retracted it, with every entry of its job, and why (issue #3174). */
+  retraction?: { jobId: string; by: string; at: string; reason?: string };
 }
+
+/**
+ * The trust tier of an entry, also of one kept before the tier (issue #3174): one with no job is a person's; one a person
+ * changed last and that is approved was reviewed; else it is a job's raw output.
+ */
+export const memoryTrustOf = (e: Omit<MemoryEntry, 'trust'> & { trust?: MemoryTrust }): MemoryTrust =>
+  e.trust ?? (e.sourceJobId === undefined ? 'person' : e.state === 'approved' && !e.by.startsWith('job ') ? 'reviewed' : 'job');
 
 /** The store's memory entries of one user. */
 export interface MemoryEntryRepository {

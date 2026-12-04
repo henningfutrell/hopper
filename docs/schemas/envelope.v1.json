@@ -435,6 +435,7 @@
         "repo_memory.learned",
         "repo_memory.flagged",
         "repo_memory.changed",
+        "repo_memory.retracted",
         "job.memory_offered",
         "landing_batch.due",
         "landing_batch.started",
