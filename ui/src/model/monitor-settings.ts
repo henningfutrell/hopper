@@ -1,8 +1,10 @@
 // The wake-on-change monitors' settings as the UI shows them (issue #3175 part 7), in Settings → Monitors: the setting for all
 // the user's work as a form, and each scope of its own — a job source, an org or a repository — as a text line:
-// `repo octo/tools off:deployment every:10 deadline:6 bound:end`. Pure.
+// `repo octo/tools off:deployment every:10 deadline:6 bound:end`. Part 8: each kind's changes that wake a job, as
+// `wake:pull_request=review,checks_failed` (`wake:issue=`: only its end). Pure.
 import type { EffectiveMonitors, MonitorBoundAction, MonitorSet, MonitorSettings } from '../../../src/domain/monitor-settings.ts';
 import type { MonitorSource } from '../../../src/domain/monitors.ts';
+import { CHANGE_KINDS, MONITOR_CHANGES, type ChangeKind } from '../../../src/domain/monitor-changes.ts';
 
 /** `GET /api/monitor-settings` and the answer of its POST. */
 export interface MonitorSettingsView { settings: MonitorSettings; effective: EffectiveMonitors }
@@ -14,6 +16,14 @@ export const isMonitorSettingsView = (v: unknown): v is MonitorSettingsView =>
 export const MONITOR_KIND_LABEL: Record<MonitorSource, string> = {
   pull_request: 'Pull requests (on: pr <N> change)', issue: 'Issues (on: issue <N> change)', branch: 'A branch\'s checks (on: branch <name>)',
   deployment: 'Deployments (on: deployment <environment>)', signal: 'Signals (on: signal <kind>:<ref>)',
+};
+
+/** What each change key means, for a person (part 8). */
+export const MONITOR_CHANGE_TEXT: Record<ChangeKind, Record<string, string>> = {
+  pull_request: { review: 'a new review', checks_passed: 'checks passed', checks_failed: 'checks failed', commits: 'new commits', conflicts: 'merge conflicts', draft: 'made a draft', ready: 'ready for review' },
+  issue: { comment: 'a new comment', labels: 'labels changed', assigned: 'assigned', edited: 'title or body edited' },
+  branch: { checks_passed: 'checks passed', checks_failed: 'checks failed' },
+  deployment: { started: 'a new deployment', in_progress: 'in progress', succeeded: 'succeeded', failed: 'failed', inactive: 'inactive', other: 'another status' },
 };
 
 export const MONITOR_BOUND_TEXT: Record<MonitorBoundAction, string> = {
@@ -35,6 +45,7 @@ export function setWords(set: MonitorSet): string {
   if (set.everyMinutes !== undefined) words.push(`every:${set.everyMinutes}`);
   if (set.deadlineHours !== undefined) words.push(`deadline:${set.deadlineHours}`);
   if (set.atBound) words.push(`bound:${set.atBound}`);
+  for (const k of CHANGE_KINDS) if (set.changes?.[k]) words.push(`wake:${k}=${set.changes[k].join(',')}`);
   return words.join(' ');
 }
 
@@ -65,11 +76,19 @@ export function parseScopes(text: string): Pick<MonitorSettings, 'orgs' | 'repos
     const set: MonitorSet = {};
     for (const w of rest) {
       const [key, value = ''] = w.split(':');
+      if (key === 'wake' && /^\w+=/.test(value) && (CHANGE_KINDS as string[]).includes(value.split('=')[0]!)) {
+        const [kind, list = ''] = value.split('=') as [ChangeKind, string?];
+        const named = list.split(',').filter(Boolean);
+        const unknown = named.find((c) => !(MONITOR_CHANGES[kind] as readonly string[]).includes(c));
+        if (unknown) return bad(`"${unknown}" is no change of ${kind}; its changes are ${MONITOR_CHANGES[kind].join(', ')}`);
+        set.changes = { ...set.changes, [kind]: named };
+        continue;
+      }
       if ((key === 'on' || key === 'off') && (KINDS as string[]).includes(value)) set.kinds = { ...set.kinds, [value]: key === 'on' };
       else if (key === 'every' && wholeIn(value, 1, 1440) !== undefined) set.everyMinutes = wholeIn(value, 1, 1440)!;
       else if (key === 'deadline' && wholeIn(value, 1, 168) !== undefined) set.deadlineHours = wholeIn(value, 1, 168)!;
       else if (key === 'bound' && (BOUNDS as string[]).includes(value)) set.atBound = value as MonitorBoundAction;
-      else return bad(`"${w}" is not on:<kind>, off:<kind>, every:<1-1440>, deadline:<1-168> or bound:<overdue|end|park>`);
+      else return bad(`"${w}" is not on:<kind>, off:<kind>, every:<1-1440>, deadline:<1-168>, bound:<overdue|end|park> or wake:<kind>=<changes>`);
     }
     out[SCOPE_WORDS[word as ScopeWord]][name] = set;
   }
@@ -80,5 +99,7 @@ export function parseScopes(text: string): Pick<MonitorSettings, 'orgs' | 'repos
 export function monitorsSummary(e: EffectiveMonitors): string {
   const off = KINDS.filter((k) => !e.kinds[k].on);
   const every = e.maxEveryMs.ms === undefined ? 'each kind\'s own interval (at most 30 minutes, 5 for a Signal)' : `at most ${Math.round(e.maxEveryMs.ms / 60_000)} minutes apart`;
-  return `${off.length === 0 ? 'Every kind on' : `Off: ${off.join(', ')}`}; checked ${every}; deadline ${Math.round(e.deadlineMs.ms / 3600_000)} hours, then ${e.atBound.action === 'overdue' ? 'overdue' : e.atBound.action === 'end' ? 'the wait ends' : 'stay parked'}.`;
+  const some = CHANGE_KINDS.filter((k) => e.changes[k].wakeOn.length < MONITOR_CHANGES[k].length).map((k) => `${k} (${e.changes[k].wakeOn.join(', ') || 'its end only'})`);
+  const head = `${off.length === 0 ? 'Every kind on' : `Off: ${off.join(', ')}`}; checked ${every}; deadline ${Math.round(e.deadlineMs.ms / 3600_000)} hours, then ${e.atBound.action === 'overdue' ? 'overdue' : e.atBound.action === 'end' ? 'the wait ends' : 'stay parked'}.`;
+  return some.length === 0 ? head : `${head} Wakes on some changes only: ${some.join('; ')}.`;
 }

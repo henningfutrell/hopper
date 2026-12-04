@@ -3,7 +3,9 @@
 // for all their work, a job source, an org or a repository. When never set, every kind is on and the bound is as before
 // (a day, then overdue once): a hopper with no setting runs its monitors as parts 1 to 6 built them. A kind that is off makes
 // its `on:` line the wait it was before the monitor (a pull request's or an issue's end, else a recheck at the job's check-in).
+// Part 8: each kind's changes that wake a job (`changes`, keys of monitor-changes.ts); when never set, every change wakes.
 import type { MonitorSource } from './monitors.ts';
+import { CHANGE_KINDS, MONITOR_CHANGES, type ChangeKind } from './monitor-changes.ts';
 import { afterCheck, DEADLINE_MS, OVERDUE_EVERY_MS, type WaitCheck, type WaitCondition } from './wait-checks.ts';
 import type { Job } from './types.ts';
 
@@ -28,6 +30,8 @@ export interface MonitorSet {
   deadlineHours?: number;
   /** What the hopper does at the deadline. */
   atBound?: MonitorBoundAction;
+  /** Part 8: each kind's changes that wake a job, by key (`MONITOR_CHANGES`); empty: only its end. */
+  changes?: Partial<Record<ChangeKind, string[]>>;
 }
 
 /** The user's monitor settings: kept in the database (a settings key), set through the UI session or the API. */
@@ -54,6 +58,8 @@ export interface EffectiveMonitors {
   maxEveryMs: { ms?: number; from: MonitorFrom };
   deadlineMs: { ms: number; from: MonitorFrom };
   atBound: { action: MonitorBoundAction; from: MonitorFrom };
+  /** Part 8: each kind's changes that wake a job. */
+  changes: Record<ChangeKind, { wakeOn: string[]; from: MonitorFrom }>;
 }
 
 /** Where a setting is read: the wait's repository (`owner/name`) and the job's source, when known. */
@@ -62,11 +68,17 @@ export interface MonitorsAt { repo?: string | undefined; source?: string | undef
 function onlySet(set: MonitorSet): MonitorSet {
   const kinds: Partial<Record<MonitorSource, boolean>> = {};
   for (const k of MONITOR_KINDS) if (typeof set.kinds?.[k] === 'boolean') kinds[k] = set.kinds[k];
+  const changes: Partial<Record<ChangeKind, string[]>> = {};
+  for (const k of CHANGE_KINDS) {
+    const named = set.changes?.[k];
+    if (Array.isArray(named)) changes[k] = (MONITOR_CHANGES[k] as readonly string[]).filter((c) => named.includes(c));
+  }
   return {
     ...(Object.keys(kinds).length > 0 ? { kinds } : {}),
     ...(typeof set.everyMinutes === 'number' ? { everyMinutes: set.everyMinutes } : {}),
     ...(typeof set.deadlineHours === 'number' ? { deadlineHours: set.deadlineHours } : {}),
     ...(set.atBound && (MONITOR_BOUND_ACTIONS as readonly string[]).includes(set.atBound) ? { atBound: set.atBound } : {}),
+    ...(Object.keys(changes).length > 0 ? { changes } : {}),
   };
 }
 
@@ -109,21 +121,30 @@ export function effectiveMonitors(s: MonitorSettings, at: MonitorsAt): Effective
     const hit = first((set) => set.kinds?.[k]);
     kinds[k] = hit ? { on: hit.value, from: hit.from } : { on: true, from: 'default' };
   }
+  const changes = {} as EffectiveMonitors['changes'];
+  for (const k of CHANGE_KINDS) {
+    const hit = first((set) => set.changes?.[k]);
+    changes[k] = hit ? { wakeOn: hit.value, from: hit.from } : { wakeOn: [...MONITOR_CHANGES[k]], from: 'default' };
+  }
   const every = first((set) => set.everyMinutes), deadline = first((set) => set.deadlineHours), bound = first((set) => set.atBound);
   return {
-    kinds,
+    kinds, changes,
     maxEveryMs: every ? { ms: every.value * 60_000, from: every.from } : { from: 'default' },
     deadlineMs: deadline ? { ms: deadline.value * 3600_000, from: deadline.from } : { ms: DEADLINE_MS, from: 'default' },
     atBound: bound ? { action: bound.value, from: bound.from } : { action: 'overdue', from: 'default' },
   };
 }
 
-/** What a change records (`monitor_settings.changed`): how many scopes of each kind, and the kinds off in any scope. */
-export function monitorSettingsCounts(s: MonitorSettings): { orgs: number; repos: number; sources: number; off: MonitorSource[] } {
+/**
+ * What a change records (`monitor_settings.changed`): how many scopes of each kind, the kinds off in any scope, and the kinds
+ * that wake on some of their changes only in any scope (part 8).
+ */
+export function monitorSettingsCounts(s: MonitorSettings): { orgs: number; repos: number; sources: number; off: MonitorSource[]; narrowed: ChangeKind[] } {
   const sets = [s.all, ...Object.values(s.orgs), ...Object.values(s.repos), ...Object.values(s.sources)];
   return {
     orgs: Object.keys(s.orgs).length, repos: Object.keys(s.repos).length, sources: Object.keys(s.sources).length,
     off: MONITOR_KINDS.filter((k) => sets.some((set) => set.kinds?.[k] === false)),
+    narrowed: CHANGE_KINDS.filter((k) => sets.some((set) => set.changes?.[k] !== undefined && set.changes[k].length < MONITOR_CHANGES[k].length)),
   };
 }
 
