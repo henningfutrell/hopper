@@ -19,7 +19,8 @@
         "vault-backend",
         "memory-backend",
         "monitor",
-        "browser-driver"
+        "browser-driver",
+        "gateway"
       ]
     },
     "commit": {

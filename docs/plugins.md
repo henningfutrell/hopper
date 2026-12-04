@@ -15,7 +15,7 @@ Short guide for authors. The contract is `docs/design.md` "Plugin contract"; the
   or select it (a one-instance role), then set its options in the instance form. Every option is
   edited there, command-bearing ones too. An instance is `{ "name": <instance>, "plugin": <id>,
   "options": { … } }` in the role's section (`router`, `queueSorter`, `escalationLevels`,
-  `executors`, `jobSources`, `machines`, `usageSources`, `notifiers`, `vaultBackends`, `memoryBackend`, `monitors`, `browserDrivers`). Every change applies when it is
+  `executors`, `jobSources`, `machines`, `usageSources`, `notifiers`, `vaultBackends`, `memoryBackend`, `monitors`, `browserDrivers`, `gateways`). Every change applies when it is
   saved, without a restart; the escalation levels are a list in order, lowest first.
 
 ## From the plugin store
@@ -92,6 +92,12 @@ the directory into the plugin dir and change it.
   (`open(url)`, `act(action)`, `close()`), each of `open` and `act` answering a `UiObservation`. Never start a browser in the
   plugin: the server runs in a box or on Kubernetes, and its caller names the endpoint. The hopper checks each answer (at most
   1000 controls a page, no page text but the title) and ends a call after 60 s.
+- A **gateway** (issue #3231 part 4, design.md "The gateway role", `examples/plugins/gateway/deny-list/`) judges untrusted
+  text after the hopper's prompt filters, while the `promptFilters` security control covers the job. `inspect(request)`
+  answers `{ remove: [{ line, label }] }`: the lines to take out, by index from 0, each with a short label (lowercase letters,
+  digits and `-`). The hopper replaces each with a marker that names your instance and the label; you cannot rewrite text.
+  `boundaries` says which boundaries you judge (absent: `intake`). A throw, an answer out of bounds, or no answer in 30 s
+  holds the job: the gateway fails closed. Run a guard model in a box or on Kubernetes, never in the plugin's process.
 
 ## Secrets
 
