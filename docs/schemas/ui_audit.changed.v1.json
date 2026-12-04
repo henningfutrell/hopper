@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "by": {
+      "type": "string"
+    },
+    "on": {
+      "type": "boolean"
+    },
+    "targets": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "off": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "drivers": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "playwright",
+          "puppeteer",
+          "selenium"
+        ]
+      }
+    }
+  },
+  "required": [
+    "by",
+    "on",
+    "targets",
+    "off",
+    "drivers"
+  ],
+  "additionalProperties": false
+}

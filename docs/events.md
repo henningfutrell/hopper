@@ -10869,6 +10869,35 @@ Version 1 (`docs/schemas/monitor_settings.changed.v1.json`). An admin set the wa
 }
 ```
 
+## `ui_audit.changed`
+
+Version 1 (`docs/schemas/ui_audit.changed.v1.json`). An admin set the UI audit loop's settings (issue #3232 part 2, `POST /ui/api/ui-audit`): `on`, the loop on or off; `targets`, the names of the UI audit targets; `off`, the targets turned off; `drivers`, the browser drivers turned on (`playwright` always). `by` is who. Never a target's URL, lists or login: GET /api/ui-audit answers them.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `on` | boolean | yes |
+| `targets` | string[] | yes |
+| `off` | string[] | yes |
+| `drivers` | `playwright` \| `puppeteer` \| `selenium`[] | yes |
+
+```json
+{
+  "by": "Pat",
+  "on": true,
+  "targets": [
+    "shop",
+    "docs"
+  ],
+  "off": [
+    "docs"
+  ],
+  "drivers": [
+    "playwright"
+  ]
+}
+```
+
 ## `workflow.begun`
 
 Version 1 (`docs/schemas/workflow.begun.v1.json`). A person began a workflow instance (issue #3178, `POST /ui/api/workflows`): `id`, its saga; `key`, the user's id, `/`, the begin's key; `name`, `kind` (`pipeline` or `judge-verify`) and `version`, the workflow version it pinned. `by` is who. A second begin with the same key answers the first instance and records this again, with the version that instance pinned. Never the definition or the input: GET /api/workflows/:id reads the instance.

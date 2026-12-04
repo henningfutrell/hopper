@@ -1,0 +1,1 @@
+- In Settings, an admin can now set up the apps the UI audit walks, turn the audit and its browser choices on or off, and see which pages of each app it has visited.

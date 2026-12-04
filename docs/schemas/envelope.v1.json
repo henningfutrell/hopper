@@ -473,6 +473,7 @@
         "security_controls.changed",
         "mcp_registry.changed",
         "monitor_settings.changed",
+        "ui_audit.changed",
         "workflow.begun",
         "workflow.aborted",
         "workflow.definition_saved",
