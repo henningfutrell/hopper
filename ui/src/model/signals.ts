@@ -23,7 +23,19 @@ export const linkText = (l: SignalLink): string => `${LINK_LABEL[l.kind]} ${l.re
 export const linkParam = (l: SignalLink): string => `${l.kind}:${l.ref}`;
 
 /** A signed webhook as the daemon answers it: where to send, and its secret's metadata, never its value. */
-export interface SignalWebhookView { source: string; path: string; header: string; secret: { set: boolean; setBy?: string; setAt?: string; last4?: string } }
+export interface SignalWebhookView {
+  source: string; path: string; header: string;
+  /** Part 8: the format of its deliveries, and who makes its secret (absent: the hopper's own). */
+  format?: 'hopper' | 'sentry' | 'pagerduty'; secretFrom?: 'hopper' | 'provider';
+  secret: { set: boolean; setBy?: string; setAt?: string; last4?: string };
+}
+
+/** A format's name as a person reads it, and what its signature header carries. */
+export const FORMAT_NAMES: Record<NonNullable<SignalWebhookView['format']>, { name: string; signature: string }> = {
+  hopper: { name: 'The hopper\'s own JSON', signature: 'sha256=<HMAC-SHA256 of the body>' },
+  sentry: { name: 'Sentry alerts', signature: '<HMAC-SHA256 of the body, hex>' },
+  pagerduty: { name: 'PagerDuty incidents', signature: 'v1=<HMAC-SHA256 of the body>' },
+};
 
 /** One group of related Signals: the shared link, its Signals, its jobs that wait in the room, and the join a person can make. */
 export interface GroupRow { link: SignalLink; signals: IntakeSignal[]; roomJobIds: string[]; join?: { into: string; jobIds: string[] } }

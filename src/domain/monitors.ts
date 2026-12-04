@@ -5,14 +5,16 @@
 // different one moves the mark, and wakes the job only when the change is **meaningful** (`meaningfulChanges`). So the same
 // state never wakes it twice. Part 1: a pull request (`on: pr <N> change`). Part 2: an issue, a ticket (`on: issue <N> change`):
 // its state, labels, assignees, comments and a hash of its title and body, never their text. Part 3: a branch's checks, the checks of
-// a branch's tip (`on: branch <name>`): its tip commit and the state of each check. Not the herdr turn watcher
+// a branch's tip (`on: branch <name>`): its tip commit and the state of each check. Part 4: the deployments to an environment
+// (`on: deployment <environment>`, deployment-monitors.ts). Not the herdr turn watcher
 // (executors/herdr/monitor.ts) and not the component watchers of issue #1077 (ledger drift). Pure.
 import { createHash } from 'node:crypto';
 import type { ChecksState } from './pull-requests.ts';
 import type { WaitedReview } from './wait-checks.ts';
+import type { DeploymentObserved, MonitoredDeployment } from './deployment-monitors.ts';
 
-/** What a monitor watches. Part 1: a pull request; part 2: an issue; part 3: a branch's checks. */
-export type MonitorSource = 'pull_request' | 'issue' | 'branch';
+/** What a monitor watches. Part 1: a pull request; part 2: an issue; part 3: a branch's checks; part 4: the deployments to an environment. */
+export type MonitorSource = 'pull_request' | 'issue' | 'branch' | 'deployment';
 
 /** A pull request a monitor reads, as the job's source reads it; `not_found`: the number names none. `checks` absent: it has none. */
 export interface MonitoredPullRequest {
@@ -46,11 +48,12 @@ export interface MonitorMark {
   observedAt: string;
 }
 
-type Observed = PullRequestObserved | IssueObserved | BranchObserved;
+type Observed = PullRequestObserved | IssueObserved | BranchObserved | DeploymentObserved;
 const isPullRequestObserved = (o: Observed | undefined): o is PullRequestObserved => o !== undefined && 'draft' in o;
 const isIssueObserved = (o: Observed | undefined): o is IssueObserved => o !== undefined && 'text' in o;
 const isBranchObserved = (o: Observed | undefined): o is BranchObserved => o !== undefined && 'failing' in o;
-const hash = (fields: unknown[]): string => createHash('sha256').update(JSON.stringify(fields)).digest('hex').slice(0, 16);
+/** A hash of `fields` in their order: what every monitor's fingerprint is. */
+export const hash = (fields: unknown[]): string => createHash('sha256').update(JSON.stringify(fields)).digest('hex').slice(0, 16);
 
 /** The fingerprint of `o`: a hash of its fields in a fixed order. The same state, the same fingerprint. */
 export function fingerprintOf(o: PullRequestObserved): string {
@@ -97,6 +100,8 @@ export interface MonitorReads {
   monitoredIssue?(repo: string, number: number): Promise<MonitoredIssue>;
   /** Part 3: a branch's checks: its tip and the checks of that commit. */
   monitoredBranch?(repo: string, branch: string): Promise<MonitoredBranch>;
+  /** Part 4: the deployments to an environment: the newest one and the state of its newest status. */
+  monitoredDeployment?(repo: string, environment: string): Promise<MonitoredDeployment>;
 }
 
 /** What a monitor's check found: met, with the change; else not met, with the mark to keep (absent: keep the one it has). */

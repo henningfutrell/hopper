@@ -191,6 +191,26 @@
           "properties": {
             "kind": {
               "type": "string",
+              "const": "deployment"
+            },
+            "repo": {
+              "type": "string"
+            },
+            "environment": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "environment"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
               "const": "outside"
             },
             "what": {

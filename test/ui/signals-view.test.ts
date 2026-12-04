@@ -24,7 +24,10 @@ const S1 = signal(1, { summary: 'Checkout fails', url: 'https://github.com/octo/
 const S2 = signal(2, { sourceType: 'signed-webhook', source: 'alerts', summary: 'Error rate high on checkout', trust: 'pending', jobIds: [J2], links: [PR, { kind: 'incident', ref: 'inc-7' }] });
 const SIGNALS = { signals: [S2, S1], groups: [{ link: PR, signalIds: ['sig_2', 'sig_1'] }] };
 const ROOM = { settings: SETTINGS, defaults: SETTINGS, gate: 'auto-accept', jobs: [entry(J1, 1), entry(J2, 2)] };
-const WEBHOOKS = { webhooks: [{ source: 'alerts', path: '/signals/webhook/alerts', header: 'x-hopper-signature-256', secret: { set: false } }] };
+const WEBHOOKS = { webhooks: [
+  { source: 'alerts', path: '/signals/webhook/alerts', header: 'x-hopper-signature-256', format: 'hopper', secretFrom: 'hopper', secret: { set: false } },
+  { source: 'pd', path: '/signals/webhook/pd', header: 'x-pagerduty-signature', format: 'pagerduty', secretFrom: 'provider', secret: { set: false } },
+] };
 
 interface Call { path: string; url: string; method: string; body?: Record<string, unknown> }
 
@@ -46,6 +49,7 @@ function fakeDaemon() {
     calls.push({ path, url, method: init.method ?? 'GET', ...(body ? { body } : {}) });
     if (path === '/ui/api/session') return json(200, { authenticated: true, expiresAt: '2099-01-01T00:00:00.000Z', user: { role: 'admin', realm: 'github', name: 'alice', instanceAdmin: true }, signIn: { local: true, origin: location.origin, realms: [] } });
     if (path === '/api/waiting-room/signals') return json(200, url.includes('link=') ? { signals: [S2], groups: [] } : SIGNALS);
+    if (path === '/ui/api/waiting-room/signal-webhooks' && body?.source === 'pd') return json(200, { ...WEBHOOKS.webhooks[1], secret: { set: true, setBy: 'alice', setAt: '2026-12-03T10:00:00.000Z', last4: 'cafe' } });
     if (path === '/ui/api/waiting-room/signal-webhooks') return json(200, { ...WEBHOOKS.webhooks[0], secret: { set: true, setBy: 'alice', setAt: '2026-12-03T10:00:00.000Z', last4: 'beef' }, generatedSecret: 'abc123secretbeef' });
     if (path === '/ui/api/waiting-room/signal-rules') return json(200, body);
     if (path.startsWith('/ui/api/')) return json(200, { jobs: [] });
@@ -142,6 +146,21 @@ describe('the Signals in the UI (issue #3164 part 7)', () => {
     await vi.waitFor(() => expect(posted(daemon, '/ui/api/waiting-room/signal-webhooks').at(-1)?.body).toEqual({ source: 'alerts', action: 'make' }));
     await vi.waitFor(() => expect(document.querySelector('[data-generated-secret]')?.textContent).toContain('abc123secretbeef'));
     expect(document.querySelector('[data-signal-webhook="alerts"]')!.textContent).toContain('…beef');
+  });
+
+  it('Settings → Waiting room sets the secret PagerDuty made for an alert webhook (part 8), never shown back', async () => {
+    const daemon = await boot('#settings/waiting-room');
+    await vi.waitFor(() => expect(document.querySelector('[data-signal-webhook="pd"]')).not.toBeNull());
+    const hook = document.querySelector('[data-signal-webhook="pd"]')!;
+    expect(hook.textContent).toContain('PagerDuty');
+    expect(hook.textContent).toContain('x-pagerduty-signature');
+    expect(button(hook, 'Make secret')).toBeUndefined();
+    await type(hook.querySelector('[aria-label="Signing secret of pd"]') as HTMLInputElement, 'pagerduty-made-this-secret');
+    await act(async () => { button(hook, 'Set secret')!.click(); });
+    await vi.waitFor(() => expect(posted(daemon, '/ui/api/waiting-room/signal-webhooks').at(-1)?.body).toEqual({ source: 'pd', action: 'set', value: 'pagerduty-made-this-secret' }));
+    await vi.waitFor(() => expect(document.querySelector('[data-signal-webhook="pd"]')!.textContent).toContain('…cafe'));
+    expect(document.querySelector('[data-generated-secret]')).toBeNull();
+    expect((document.querySelector('[aria-label="Signing secret of pd"]') as HTMLInputElement).value).toBe('');
   });
 
   it('Settings → Waiting room saves the Signal rules', async () => {

@@ -108,6 +108,8 @@ export const waitOn = z.discriminatedUnion('kind', [
   strict({ kind: z.literal('own_command') }),
   // Additive (issue #3175 part 3): a branch's checks, by a wake-on-change monitor.
   strict({ kind: z.literal('branch'), repo: z.string().optional(), branch: z.string() }),
+  // Additive (issue #3175 part 4): the deployments to an environment, by a wake-on-change monitor.
+  strict({ kind: z.literal('deployment'), repo: z.string().optional(), environment: z.string() }),
   // Additive (issue #1510): why a person acts; absent, the job did not say.
   strict({ kind: z.literal('outside'), what: z.string(), why: z.enum(['not_managed', 'gated']).optional() }),
 ]);

@@ -7,7 +7,7 @@ import { SourceError, type Clock, type ConnectedAccountTokens, type JobSource } 
 import { CONNECTED_VIA, DEFAULT_CHANGE_RULE, furtherAccount, mergesOnReady, providerOfKey, type ChangeRule, type ConnectedAccountKey } from '../domain/types.ts';
 import type { DirectPullRequests } from '../domain/direct-jobs.ts';
 import { endedPullRequests, tendStartedOn } from './github/follow.ts';
-import { endedWatched, monitoredIssue, monitoredBranch, monitoredPullRequest, waitedChecks, waitedReviews } from './github/watched.ts';
+import { endedWatched, monitoredIssue, monitoredBranch, monitoredDeployment, monitoredPullRequest, waitedChecks, waitedReviews } from './github/watched.ts';
 import { followDirectPullRequest } from './github/direct-follow.ts';
 import { notConnected } from '../connected-accounts/service.ts';
 import { createAccountGitHubApi } from './github/account/api.ts';
@@ -239,6 +239,10 @@ export function createAccountSource(o: GitHubSourceDeps & { key: ConnectedAccoun
       const s = current();
       return s?.monitoredBranch ? s.monitoredBranch(repo, branch) : Promise.reject(new SourceError(why(), false));
     },
+    monitoredDeployment(repo, environment) {
+      const s = current();
+      return s?.monitoredDeployment ? s.monitoredDeployment(repo, environment) : Promise.reject(new SourceError(why(), false));
+    },
     censusPullRequests(facts) {
       const s = current();
       return s?.censusPullRequests ? s.censusPullRequests(facts) : Promise.reject(new SourceError(why(), false));
@@ -321,5 +325,6 @@ export function createDirectPullRequests(o: {
     monitoredPullRequest: async (repo, number) => { if (!connected()) throw new SourceError(notConnected(provider), false); return monitoredPullRequest(api, repo, number); },
     monitoredIssue: async (repo, number) => { if (!connected()) throw new SourceError(notConnected(provider), false); return monitoredIssue(api, repo, number); },
     monitoredBranch: async (repo, branch) => { if (!connected()) throw new SourceError(notConnected(provider), false); return monitoredBranch(api, repo, branch); },
+    monitoredDeployment: async (repo, environment) => { if (!connected()) throw new SourceError(notConnected(provider), false); return monitoredDeployment(api, repo, environment); },
   };
 }

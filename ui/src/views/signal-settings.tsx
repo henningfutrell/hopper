@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { get, post, RoleRefused, SessionRejected } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { ruleDraftOf, rulesOf, type RuleDraft, type SignalWebhookView } from '@/model/signals';
+import { FORMAT_NAMES, ruleDraftOf, rulesOf, type RuleDraft, type SignalWebhookView } from '@/model/signals';
 import { useHopper } from '@/store';
 import { useCanAdmin } from '@/store/selectors';
 import type { SignalRules } from '../../../src/domain/signal-rules.ts';
@@ -24,20 +24,23 @@ const refusedText = (e: unknown, what: string): string => {
   return e instanceof RoleRefused ? `Only an admin ${what}` : (e as Error).message;
 };
 
-const secretLine = (s: SignalWebhookView['secret']): string =>
-  s.set ? `Signing secret …${s.last4 ?? '????'}${s.setBy ? `, made by ${s.setBy}` : ''}${s.setAt ? ` on ${s.setAt.slice(0, 10)}` : ''}.` : 'It has no signing secret: the webhook takes no delivery until you make one.';
+const secretLine = (s: SignalWebhookView['secret'], provider: boolean): string =>
+  s.set ? `Signing secret …${s.last4 ?? '????'}${s.setBy ? `, ${provider ? 'set' : 'made'} by ${s.setBy}` : ''}${s.setAt ? ` on ${s.setAt.slice(0, 10)}` : ''}.` : `It has no signing secret: the webhook takes no delivery until you ${provider ? 'set the one the provider made' : 'make one'}.`;
 
 function Webhook({ w, problem, onSaved }: { w: SignalWebhookView; problem?: string; onSaved: (w: SignalWebhookView) => void }) {
   const admin = useCanAdmin();
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState<string | undefined>();
+  const [value, setValue] = useState('');
   const url = `${window.location.origin}${w.path}`;
-  const change = async (action: 'make' | 'remove') => {
+  const format = FORMAT_NAMES[w.format ?? 'hopper'], provider = w.secretFrom === 'provider';
+  const change = async (action: 'make' | 'set' | 'remove') => {
     setBusy(true);
     try {
-      const { generatedSecret, ...next } = await post<SignalWebhookView & { generatedSecret?: string }>('/ui/api/waiting-room/signal-webhooks', { source: w.source, action });
+      const { generatedSecret, ...next } = await post<SignalWebhookView & { generatedSecret?: string }>('/ui/api/waiting-room/signal-webhooks', { source: w.source, action, ...(action === 'set' ? { value: value.trim() } : {}) });
       onSaved(next);
       setMade(generatedSecret);
+      if (action === 'set') { setValue(''); toast.success('Signing secret set'); }
       if (action === 'remove') toast.success('Signing secret removed');
     } catch (e) {
       toast.error(refusedText(e, 'changes a signed webhook'));
@@ -52,9 +55,12 @@ function Webhook({ w, problem, onSaved }: { w: SignalWebhookView; problem?: stri
         <Button size="icon-xs" variant="ghost" aria-label="Copy URL" onClick={() => void copy(url)}><Copy /></Button>
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="min-w-24 text-muted-foreground">Signature</span><code className="font-mono">{w.header}: sha256=&lt;HMAC-SHA256 of the body&gt;</code>
+        <span className="min-w-24 text-muted-foreground">Format</span><span>{format.name}</span>
       </div>
-      <p className="text-xs"><KeyRound className="mr-1 inline size-3" />{secretLine(w.secret)}</p>
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="min-w-24 text-muted-foreground">Signature</span><code className="font-mono">{w.header}: {format.signature}</code>
+      </div>
+      <p className="text-xs"><KeyRound className="mr-1 inline size-3" />{secretLine(w.secret, provider)}</p>
       {made !== undefined && (
         <div role="alert" className="space-y-2 rounded-lg border border-warn p-3">
           <div className="text-sm font-medium">New signing secret</div>
@@ -68,9 +74,14 @@ function Webhook({ w, problem, onSaved }: { w: SignalWebhookView; problem?: stri
       )}
       {admin && (
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" disabled={busy || problem !== undefined} onClick={() => void change('make')}>{w.secret.set ? 'Rotate secret' : 'Make secret'}</Button>
+          {provider ? (
+            <>
+              <Input type="password" autoComplete="off" className="h-8 max-w-xs" aria-label={`Signing secret of ${w.source}`} placeholder={`The secret ${format.name.split(' ')[0]} shows`} value={value} onChange={(e) => setValue(e.target.value)} />
+              <Button size="sm" disabled={busy || problem !== undefined || value.trim().length < 16} onClick={() => void change('set')}>Set secret</Button>
+            </>
+          ) : <Button size="sm" disabled={busy || problem !== undefined} onClick={() => void change('make')}>{w.secret.set ? 'Rotate secret' : 'Make secret'}</Button>}
           {w.secret.set && (
-            <Confirm title={`Remove the signing secret of ${w.source}?`} description="The webhook takes no delivery until you make a new secret." action="Remove" onConfirm={() => void change('remove')}>
+            <Confirm title={`Remove the signing secret of ${w.source}?`} description={`The webhook takes no delivery until you ${provider ? 'set' : 'make'} a new secret.`} action="Remove" onConfirm={() => void change('remove')}>
               <Button size="sm" variant="outline" disabled={busy}><Trash2 />Remove secret</Button>
             </Confirm>
           )}
@@ -89,7 +100,7 @@ function Webhooks() {
       <p className="font-medium">Signed webhooks</p>
       <p className="text-xs text-muted-foreground">
         A service sends work to the hopper as a JSON delivery to a signed webhook. Each delivery is a Signal that waits in Intake as a request until a person,
-        or a Signal rule that approves, approves it. A delivery sent again with the same id is kept once. To add a signed webhook, add a signed-webhook job source in Settings → Plugins.
+        or a Signal rule that approves, approves it. A delivery sent again with the same id is kept once. To add a signed webhook, add a signed-webhook job source in Settings → Plugins; its format option takes Sentry alerts or PagerDuty incidents in place of the hopper's own JSON, and then you set the signing secret that service shows.
       </p>
       {view?.problem && <p role="alert" className="text-xs text-destructive">{view.problem}</p>}
       {view === null && <p className="text-muted-foreground">Loading…</p>}

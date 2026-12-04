@@ -48,6 +48,7 @@ export function waitCheckText(check: WaitCheck, nowMs: number): { what: string; 
     : c.kind === 'pr_review_ended' ? `the hopper checks whether ${c.repo}#${c.number} got a review`
     : c.kind === 'pr_changed' || c.kind === 'issue_changed' ? `the hopper checks whether ${c.repo}#${c.number} changed, by its fingerprint`
     : c.kind === 'branch_changed' ? `the hopper checks whether the checks of ${c.repo}@${c.branch} changed, by its fingerprint`
+    : c.kind === 'deployment_changed' ? `the hopper checks whether the deployments of ${c.repo} to ${c.environment} changed, by its fingerprint`
     : c.kind === 'time_passed' ? `the hopper wakes it at ${utc(c.at)}`
     : c.kind === 'recheck' ? `the hopper cannot see it: it wakes the job at ${utc(c.at)} to look again`
     : 'the hopper has no check for it: only its deadline counts';
@@ -76,6 +77,7 @@ export function waitOnLinkOf(on: WaitOn | undefined, ownRepo: string | undefined
     case 'pull_request': return with_(`${on.repo ? `${on.repo}#` : 'PR #'}${on.number} ${PR_ABOUT[on.about]}`, gh('pull', on.number));
     case 'item': return with_(`${on.repo ? `${on.repo}#` : 'issue #'}${on.number}`, gh('issues', on.number));
     case 'branch': return with_(`the checks of ${on.repo ? `${on.repo}@` : 'branch '}${on.branch} to change`, repo ? `https://github.com/${repo}/commits/${on.branch}` : undefined);
+    case 'deployment': return with_(`the deployments ${on.repo ? `of ${on.repo} to` : 'to environment'} ${on.environment} to change`, repo ? `https://github.com/${repo}/deployments/${encodeURIComponent(on.environment)}` : undefined);
     case 'job': return { label: `job ${on.jobId}`, href: jobHref(on.jobId) };
     case 'question': return { label: `a person's answer to question ${on.questionId}`, href: `#question-${encodeURIComponent(on.questionId)}` };
     case 'approval': return { label: `${on.of} approval` };

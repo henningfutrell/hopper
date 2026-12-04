@@ -120,7 +120,7 @@ Acknowledge before working here: you have read this file, `docs/design.md`, and
   reopen (issue #1067), which moves the item in the work-item ledger. The hopper still pulls: a delivery never carries a job. A signed webhook's
   delivery (issue #3164 part 3, `docs/design.md` "Signals: signed webhooks"): `POST /signals/webhook/<source>`, signed with that
   user's `signed-webhook` job source's signing secret (HMAC-SHA256, a system secret of the user's vault an admin makes through the
-  UI session, shown once), keeps the delivery as a pending **Signal**, once per its id; it changes no job, question, webhook or
+  UI session, shown once; for a Sentry or PagerDuty **Signal format**, part 8, the secret that service made, which an admin sets through the UI session and no route answers), keeps the delivery — a resolve or a ping of a format it skips, keeping nothing — as a pending **Signal**, once per its id; it changes no job, question, webhook or
   setting, and carries no job: the source lists the Signal as a request card, and only a person's Approve, or a Signal rule that approves, makes its job. The tunnel
   services' ask (issues #880, #968, `docs/design.md` "Remote access"): `GET /tunnel/agent`, with the preshared key the
   compose stack makes in memory (`HOPPER_TUNNEL_KEY`), never as a public request, answers the tunnel token the hopper
@@ -225,7 +225,7 @@ hopper's note naming the job and the request by id only, and gets no label or as
   "The vault's system scope"): the GitHub connection's access and refresh tokens, the GitLab account's personal access token (issue #1448), each webhook signing secret, each
   user's TypeSafe API key and Claude Analytics API key (issue #2966) in that user's vault, the refresh token of each person who signs in through an OIDC realm with its token exchange on (issue #3149 part 7) in their user's vault, each sign-in realm's `clientSecret` or `bindPassword` (set in the UI or
   from the `HOPPER_SIGN_IN_*` environment), the Solr credentials when the runtime gives none (issue #2990, set in Settings → Search) and remote access's — each tunnel provider's credential and the tunnel token the hopper
-  minted with it (issues #880, #968, set in Settings → Remote access, never in `.env`) — and the GitHub webhook secret (issue #1079, made in Settings → GitHub webhook) in the instance's vault, each signed webhook's signing secret (issue #3164 part 3) in its user's vault — rows named `system/<name>`, sealed, written only
+  minted with it (issues #880, #968, set in Settings → Remote access, never in `.env`) — and the GitHub webhook secret (issue #1079, made in Settings → GitHub webhook) in the instance's vault, each signed webhook's signing secret (issue #3164 parts 3 and 8) in its user's vault — rows named `system/<name>`, sealed, written only
   through `SystemSecrets.keep` (src/vault/system.ts), each set, replace, rotation, removal, move and read an event with no
   value, shown with its audit trail on Vault, and never given to a job, a machine or a box: OpenFGA
   (`system_secret#can_read`) denies them, and the vault refuses them whatever it answers. One kind is answered by a route: the

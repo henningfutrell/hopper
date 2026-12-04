@@ -53,6 +53,7 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/minor-decisions/` | decider calls through Jev first (issue #550, "Decider calls"): Jev at its seam (`jev.ts`, `jev_pick.py`: one TypeSafe Choice, or several in one call, through `typesafe_sdk`), the service — each point's settings, the pick and whether it is applied, the comparison with what was decided after it, the override, the view (`service.ts`) —, the risk call on a level's answer (`risk.ts`, issue #679), a call's ceiling (`deadline.ts`), what makes a decision consequential and which of it are the guards (`guard.ts`, over the question risk rules), the view from the events (`view.ts`), the user's TypeSafe API key — checked, kept in the vault's system scope, imported once from the variable (`typesafe-key.ts`, issue #657); all but `jev.ts`, `service.ts`, `risk.ts` and `typesafe-key.ts` pure. Its ports (`JevChooser`, `JevFirst`, `QuestionRisk`) are in `src/domain/minor-decisions.ts`; the question pipeline (the risk call, `QuestionRisk`) and the failure assessor (`src/failures/jev.ts`) ask it | engine, http, store, plugins, executors, decider |
 | `src/completion-reviews/` | the model review of a completion review (issue #2846 part 3, "Completion reviews"): the sweep that asks the model the settings name for each kept review with none, under the daily cost cap, and keeps its answer with the review; its model, Claude through the `claude` CLI (`model.ts`, composed by the user runtime alone) | engine, http, executors, decider; plugins but `claude-print.ts` |
 | `src/room-watcher/` | the waiting room watcher's runs (issue #3026 part 2, "The waiting room watcher: its runs"): the service that ends the last run — the acts of its answer judged and kept through the engine's `recordWatcherRun` — and starts the next on an event or the sweep, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); what starts a run, its brief and the acts read back are `src/domain/room-watcher-run.ts` | http, executors, decider, plugins, sources |
+| `src/conductors/` | the conductors' turns (issue #3177, "Conductors"): the service that ends a conductor's last turn — its report kept in the trail —, records a quiet heartbeat, and starts a turn on a person's wake or a change, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); the setting, the wake decision and the brief are `src/domain/conductors.ts` | http, executors, decider, plugins, sources, engine |
 | `src/tldr/` | the TL;DR (issue #569, "TL;DR"): its rules — the text a card's TL;DR is written from, which cards get one, the prompt, the answer made plain text, the agent's summary as the fallback, which stored one a card shows (`text.ts`, pure but for the hash) —, the sweep that writes them (`service.ts`), its model: Claude Haiku through the `claude` CLI and the sweep with it (`haiku.ts`, composed by the user runtime alone) | engine, http, executors, decider; plugins but in `haiku.ts` |
 | `src/reliability/` | lane reliability (issue #535, "High priority everywhere"): runs read from the event log and each lane's figures over a window (`measure.ts`), the lane fault (`fault.ts`, over the failure assessor's known causes), choosing the priority lanes with hysteresis (`rank.ts`); all pure | everything but `domain/` and `failures/causes.ts` |
 | `src/blast-radius/` | blast radius (issue #542, "Blast radius and actor machines"): a discovery's output read into its facts (`read.ts`), each machine's reach and level rated by the rules, what a discovery changed, and why the gate keeps a machine (`rate.ts`); a template's rating from its operation profiles and vault secrets (`template.ts`, issue #584, "A template's blast radius"); all pure | everything but `domain/` and `client/discover.ts` |
@@ -9990,6 +9991,69 @@ own file (`room-joins.ts`): the waiting room's commands are near the module budg
 **Left for later parts.** Slack and Teams threads, alerts (CloudWatch, Dynatrace, Sentry, PagerDuty), meeting transcripts and
 MCP-backed sources; a joined job's item in the item saga (#1891, #1892), and what a joined job does when the job it joined
 ends; and the UI for the Signals, their groups, the signed webhooks and the Signal rules.
+## Conductors (issue #3177, part 1, 2026-12-03)
+
+Before: the hopper's unit of agent work was a job, tied to one issue, one direct request or one Signal. The waiting room
+watcher (#3026) is the closest standing loop, but it only gardens the room on short runs, with no goal of its own. Standing
+roles such as release readiness or ops triage had no object.
+
+**A conductor is a standing role with a goal, parked between turns** (`src/domain/conductors.ts`, pure; table `conductors`,
+tenant migration 122; `src/engine/conductors.ts`; the service `src/conductors/runs.ts`, composed by the user runtime). It has a
+`name` (unique), a `role` and a `goal`, and its wake setting: `heartbeatMinutes` (5 to 10080, the usual 60), `wakeOn` (the
+event types that are a change for it, at most 50), `wakeOnEvent` (a change wakes it as it comes; off, it waits for the
+heartbeat), `wakeGapMinutes` (1 to 1440, the usual 5) and the `harness` and `model` of its turns. It is off until a person
+turns it on. No conductor exists until an admin makes one.
+
+**Parked by default.** Between turns nothing of a conductor is at work: no lane, no pane, no agent session. Every 30 s, on the
+host that holds its sweep lease (`conductors`), the service looks at each conductor (`nextWake`):
+
+1. **Ends the last turn** when its job ended or is gone: `conductor.turn_ended { outcome, report?, error? }` on the turn's job,
+   with the start of its answer as the report (at most 2000 characters), in the transaction that records the end.
+2. **Stays parked** while it is off, while a turn is at work (until it is two hours old), and before its heartbeat is due with
+   no change.
+3. **A person's wake** (`POST /ui/api/conductors/:id/wake`, `conductor.wake_asked`) starts a turn at once (`trigger: person`).
+4. **A change** — an event of a `wakeOn` type after it was turned on and after its last turn started, never of its own turns'
+   jobs — starts a turn as it comes (`trigger: event`) when `wakeOnEvent` is on, else at the heartbeat (`trigger: heartbeat`),
+   and never sooner than the wake gap after the last turn's start.
+5. **A quiet heartbeat**: the heartbeat is due and no change came. It records `conductor.heartbeat` and starts nothing; the
+   next is a heartbeat later. So a conductor with nothing to do costs one event per heartbeat and no agent turn, and a burst of
+   changes starts one turn per wake gap: there is no tight wake loop.
+
+A conductor event never wakes a conductor (400 on save): two conductors would wake each other with no end.
+
+**A turn is a look-only direct query**, as a watcher run is (design.md "Direct queries"; `by: conductor <name>`, `via: api`):
+labelled `direct:query` and `hopper:conductor` (a routing rule can send it to a seat), priority 80, on the conductor's harness
+and model, and accepted at once (`job.accepted { by: conductor }`). Its brief (`conductorBrief`) names the role and goal, why
+it woke, the changes since its last turn (at most 40, each `{ type, at, jobId? }`) and its last five reports, and asks for a
+short report: what it saw against its goal, what it decided, and what a person should do now. The GitHub and git proxies
+refuse a direct query's writes, so a turn changes nothing whatever its answer says.
+
+**The trail** is the conductor's events, newest first (`GET /api/conductors/:id`): `conductor.saved`, `conductor.wake_asked`,
+`conductor.heartbeat`, `conductor.turn_started` and `conductor.turn_ended` (the turns' on their jobs). Where a conductor stands
+is on its record (`lastTurn`, `lastHeartbeatAt`, `wakeAsked`), so a stop loses nothing: the next check, on any host, ends what
+the last one started.
+
+**The routes.** `GET /api/conductors`, `GET /api/conductors/:id` (anyone); `POST /ui/api/conductors`,
+`POST /ui/api/conductors/:id`, `POST /ui/api/conductors/:id/remove` (an admin's: the whole setting, `conductor.saved`,
+`conductor.removed`); `POST /ui/api/conductors/:id/wake` (an operator's, and a box action: it starts a job). A setting applies
+at the next check. The test app's conductors look at a seam's pace (`AppSeams.conductorRuns`, with a shorter minute).
+
+**Not the waiting room watcher, and not a job-link heartbeat.** The waiting room watcher (#3026) gardens one thing, the room,
+with no goal a person writes; a conductor is a role a person defines. A **missed heartbeat** (#1569) is the liveness of a
+running job's machine link; a **conductor heartbeat** is when a parked conductor looks for changes. Neither reuses the other.
+
+**Not in this part** (left for the next parts of #3177): **delegated workers** — a turn that asks for ordinary hopper jobs
+(trust-stamped as made by a job, `childLevel` capped at the conductor's ceiling, through intake and the waiting room) and parks
+on them with the wait-check model, to resume when they end; the conductor's own **isolated memory store** on the memory plane;
+wakes from Signals (#3164) and wake-on-change monitors beyond event types; and the conductors' page in the UI.
+
+Verification: `test/domain/conductors.test.ts` (the setting's bounds; parked while off and before the heartbeat; a quiet
+heartbeat, and the next a heartbeat later; only changes of its kinds after it was turned on and after its last turn, not its
+own turns'; a change at once but not within the wake gap; with `wakeOnEvent` off the heartbeat starts the turn; no turn while
+one is at work until it is stale; a person's wake at once; the brief), `test/integration/conductors.test.ts` (through the
+daemon: a conductor that is off does nothing; turned on, quiet heartbeats start no job; a finished job starts one look-only
+turn, accepted at once, whose end keeps its report; the trail newest first; a person's wake; a removed conductor starts no
+turn; a setting out of range and a wake of a conductor that is off are refused).
 
 ## Signals: when the joined work ends (issue #3164 part 6, 2026-12-03)
 
@@ -10044,6 +10108,50 @@ that one (`job.room_joined`, Unjoin). No new route or event.
 
 **Left for later parts.** Slack and Teams threads, alerts (CloudWatch, Dynatrace, Sentry, PagerDuty), meeting transcripts and
 MCP-backed sources; a joined job's item in the item saga (#1891, #1892).
+
+## Signals: alert formats (issue #3164 part 8, 2026-12-03)
+
+Before: a signed webhook took only the hopper's own JSON, signed with a secret the hopper made. An alert service could not
+send its alerts as they are: it would need a relay to sign and reshape them.
+
+**A signed webhook has a format.** The `signed-webhook` plugin's option `format` (`hopper`, the default; `sentry`;
+`pagerduty`) says how its deliveries are signed and what their body is (`src/domain/signal-formats.ts`). Each format is one
+`SignalFormat`: its signature header, who makes the secret, the signature check, and a read of its JSON into a delivery,
+a skip or an error. The route, the Signals, the request cards, the Signal rules, the waiting room and its watcher do not
+change: a format makes the same delivery the hopper's own JSON is.
+
+| Format | Header | Signature | Kept | Skipped |
+|--------|--------|-----------|------|---------|
+| `hopper` | `x-hopper-signature-256` | `sha256=<hex>` | each delivery (part 3) | none |
+| `sentry` | `sentry-hook-signature` | `<hex>` | an issue `created` or `unresolved`; an event alert; a metric alert `critical` or `warning` | other issue actions, a metric alert `resolved`, any other resource (`sentry-hook-resource`) |
+| `pagerduty` | `x-pagerduty-signature` | `v1=<hex>`, a comma-separated list while the secret rotates: one holds | `incident.triggered`, `incident.reopened`, `incident.escalated` | every other event type, `pagey.ping` |
+
+Each signature is the HMAC-SHA256 of the body as sent, compared in constant time. A skipped delivery is answered 200
+`{ skipped }` and keeps nothing; a body the format cannot read, 400.
+
+**What a format reads.** The id: Sentry, `issue-<id>-<action>`, `event-<event id>`, `metric-<id>-<action>`; PagerDuty, the
+event's id. A delivery sent again is the kept Signal (part 3). The title names the provider and its own id (`Sentry
+SHOP-1F: …`, `PagerDuty #42: …`). The text: what happened, the project or service, the culprit, the level or urgency, and
+the link. The **entity links**: `service:<the Sentry project or the PagerDuty service>`, and `incident:sentry:<issue id>`,
+`incident:sentry-metric:<alert id>` or `incident:pagerduty:<incident id>`, so an alert and a chat thread or a pull request
+that name the same service or incident are one Signal group. The labels: `sentry` or `pagerduty`, `level:<level>`,
+`urgency:<urgency>`, `priority:<priority>` — a Signal rule (part 4) reads them, so a rule can approve a high urgency page
+or send it on the hot fast path.
+
+**The provider makes the secret.** Sentry shows its integration's client secret; PagerDuty shows its subscription's secret
+once. For these formats an admin sets that value (`POST /ui/api/waiting-room/signal-webhooks`, `{ source, action: set, value }`,
+16 to 1000 characters), kept as part 3's system secret and never answered. `make` is refused (400) for a provider's
+format, and `set` for the hopper's. `GET /api/waiting-room/signal-webhooks` adds each webhook's `format` and `secretFrom`
+(`hopper` or `provider`); Settings → Waiting room shows the format, the header, and a field to set the provider's secret.
+
+**Decisions.** A format is an option of the one plugin, not a plugin of its own: the delivery route, the secret, the request
+card and the rules are the same for each, so a new alert service is one more `SignalFormat`, and nothing in the waiting
+room or the watcher changes. A resolve is skipped, not kept: it says nothing is left to do, and the alert's own Signal
+stays as it was. A provider's Signal is untrusted as any delivery: it waits for a person or a Signal rule.
+
+**Left for later parts.** CloudWatch (an SNS message, signed with a certificate the hopper would fetch) and Dynatrace (no
+body signature: a header token); Slack and Teams threads, meeting transcripts and MCP-backed sources; a joined job's item
+in the item saga (#1891, #1892).
 
 ## Config in the database: no config files (issue #198, 2026-10-05)
 
@@ -40421,13 +40529,34 @@ and its commit statuses), never their output. Then (`branchMonitorOutcome`, `src
 - **Not a "pipeline".** In this glossary a **pipeline** is a workflow definition (issue #3178). The issue's "pipeline or
   checks" monitor is named for what it reads: a branch's checks.
 
-**Not built (later parts of issue #3175).** Monitors on a deploy (GitHub's deployments) and an alarm; a monitor that
+**Part 4: the deployments to an environment (2026-12-03).** A job names `on: deployment <environment>` (or `deployment
+<owner>/<repo>@<environment>`; `change` after it or not), for example a release that must reach `production`. `WaitOn` gains
+`deployment` (`repo`, `environment`), and its condition is `deployment_changed` (`isMonitor`, keyed
+`deployment_changed:<repo>@<environment>`). The job's source reads the environment (`JobSource.monitoredDeployment`; GitHub:
+`monitoredDeployment`, `src/sources/github/watched.ts`): the newest deployment to it and the state of that deployment's newest
+status (`GitHubApi.latestDeployment`, `src/sources/github/http/rest-deployments.ts`: two REST reads of one row each, Deployments:
+read). Then (`deploymentMonitorOutcome`, `src/domain/deployment-monitors.ts`):
+- **What it observes** (`DeploymentObserved`): the newest deployment's id (0: none yet), its commit, and the state of its newest
+  status as GitHub tells it (`none` while it has none).
+- **The change predicate** (`deploymentChanges`): a new deployment started, or the newest one moved on to a state that does not
+  wait — in progress, succeeded, failed (`failure` or `error`), inactive. A deployment that waits (`queued`, `pending`, no status
+  yet) only moves the mark. The job is told the short commit and what the deployment did.
+- **The first check only takes its mark**, as on a branch: a deployment that ended before the wait cannot be told from one that
+  ended after it. A repository GitHub does not know ends the wait; an environment with no deployment is a state like any other,
+  so its first deployment wakes the job. A read that fails (a connection without Deployments: read, for example) makes the wait
+  broken. `check` on `job.wait_ended` is `deployment_changed:<repo>@<environment>@<fingerprint>`.
+- **Why `deployment`, not `deploy`.** In this glossary a job's deploy is the hopper's own record of where its work ended up
+  (**Deployment record**, the **Deploy span**). The monitor reads GitHub's deployments, so the `on:` line names them by GitHub's
+  word, and only that word: `on: deploy …` stays an outside wait.
+- A deploy that reports itself as a check or a commit status is read by part 3 (`on: branch <name>`) already.
+
+**Not built (later parts of issue #3175).** Monitors on an alarm; a monitor that
 waits on or makes a Signal (issue #3164); a standing monitor that wakes a conductor, not a job; settings in the UI, the API
 and the database — on or off, the check interval, the change predicate and the bound's action (overdue, end the wait, or stay
 parked), per org, repository and source, live (issue #356) — and the vault credentials of a source the monitor reads.
 
 **Persisted state.** `wait.check.monitor` is an optional field in the job's JSON, and `about: 'change'` a new value in
-`wait.on` (part 2: `about: 'change'` on an `item`; part 3: the new kind `branch`): the build before keeps them. It cannot test a `pr_changed`, an `issue_changed` or a `branch_changed` check: it logs that the check failed at each pass,
+`wait.on` (part 2: `about: 'change'` on an `item`; part 3: the new kind `branch`; part 4: the new kind `deployment`): the build before keeps them. It cannot test a `pr_changed`, an `issue_changed`, a `branch_changed` or a `deployment_changed` check: it logs that the check failed at each pass,
 and the wait ends when the pull request or the issue ends, a person ends it, or a newer build checks it. No migration.
 
 ## Security controls (issue #3176, part 1, 2026-12-03)
