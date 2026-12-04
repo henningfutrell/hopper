@@ -137,7 +137,9 @@ describe('shared dependencies for job worktrees (issue #410)', () => {
   });
 });
 
-describe('the reap after shared dependencies (issue #410)', () => {
+// A real reap (its scope stop, process scan and container runtime calls) after real git: under a busy CI shard it took
+// more than the 15 s default (issue #3186), 0.5 s alone.
+describe('the reap after shared dependencies (issue #410)', { timeout: 60_000 }, () => {
   it('a job worktree linked to them is removed, never with --force, and they stay for the other jobs', async () => {
     const git = (cwd: string, ...args: string[]): string => execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' } });
     const origin = join(root, 'origin.git');
@@ -158,7 +160,7 @@ describe('the reap after shared dependencies (issue #410)', () => {
     const { reapArgv, readReap } = await import('../../src/client/reap.ts');
     const { withoutUse } = await import('../support/reap-said.ts');
     const [file, ...args] = reapArgv('j1', join(tree, '.worktrees', '@scratch', 'j1'));
-    expect(withoutUse(readReap(execFileSync(file!, args, { encoding: 'utf8' })))).toEqual({ kept: [] });
+    expect(withoutUse(readReap(execFileSync(file!, args, { encoding: 'utf8', timeout: 45000 })))).toEqual({ kept: [] });
     expect(existsSync(w)).toBe(false);
     expect(existsSync(join(shared, 'left-pad', 'index.js'))).toBe(true);
     expect(git(tree, 'worktree', 'list')).not.toContain(w);
