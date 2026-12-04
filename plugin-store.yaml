@@ -20,6 +20,10 @@ plugins:
     role: machine-source
     describe: One machine running every registered executor on a fixed number of lanes
     path: examples/plugins/machine-source/fixed-machine
+  - id: in-memory
+    role: memory-backend
+    describe: Keeps the memory entries in the daemon's memory, until a restart
+    path: examples/plugins/memory-backend/in-memory
   - id: log-events
     role: notifier
     describe: Logs every event of the listed types
