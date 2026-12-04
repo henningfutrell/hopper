@@ -283,7 +283,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
     jobSourceContext: { ...storeSourceContext(store, o.otherUsersKnow, o.access && ((login, actors) => o.access!.decideIntakeActor(user.id, login, actors)), { dataDir, logger }, (keys) => searchChanged(keys), () => clock.now(), lease), connectedAccounts, gitlabAccount },
     machineContext: { executors: () => executorNames(), target },
     executorContext: { client: clientNamed, ...(commandBoxes ? { boxes: commandBoxes } : {}), ...(o.jobPods ? { pods: { join: o.jobPods.join, instanceId: o.jobPods.instanceId, leave: (pod: string) => host.leavePod(pod), agentCredential: (ask: Parameters<Vault['podCredential']>[0]) => vault.podCredential(ask) } } : {}) }, // job pods (issue #1283), their agent's sign-in (issue #1287)
-    usageSourceContext: { agentSignIn: (machine) => lanePodSignIn(machine), analytics: analyticsContext(system, () => host.usageSources(), { store: store.dailyUsage, clock }) }, intervalMs: o.pluginsConfigIntervalMs, diskDefaults: cachedDiskDefaults(() => store.settings.getDiskDefaults()), // the disk defaults (issue #2494)
+    memoryDatabase: store.memoryDatabase, usageSourceContext: { agentSignIn: (machine) => lanePodSignIn(machine), analytics: analyticsContext(system, () => host.usageSources(), { store: store.dailyUsage, clock }) }, intervalMs: o.pluginsConfigIntervalMs, diskDefaults: cachedDiskDefaults(() => store.settings.getDiskDefaults()), // the disk defaults (issue #2494)
     // The job sources follow the plugins config live (issue #356); reached only after `sync` exists.
     jobSourcesChanged: (built) => applyJobSources(built),
     derivedJobSources: (configured) => [...furtherAccountSources(configured, connectedAccounts.keys()), ...gitlabAccountSources(configured, store.settings.getGitLabAccount() !== undefined)], // a source for each further GitHub account, and the GitLab account's (issue #1448)
@@ -297,7 +297,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
     },
   });
   // Then the system secrets kept in a vault backend are read (issue #658, requirement 6), and read again from then on.
-  const stopBackendReads = await host.start().then(() => readBackends(() => host.vaultBackends()));
+  const stopBackendReads = await host.start().then(() => readBackends(() => host.vaultBackends())); store.useMemoryBackend(host.memoryBackend); // and the memory entries go through the memory backend (issue #3174 part 3)
   // The pinned host keys follow the plugins config: rewritten when it changes, each problem logged once.
   const pinProblems = new Set<string>();
   const pinned = (machines: AttachedMachine[]): AttachedMachine[] => {

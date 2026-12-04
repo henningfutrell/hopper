@@ -1,5 +1,6 @@
 // One user's store (issue #158): the tables of their user schema, over a connection of its own whose
 // search_path is that schema (the `?schema=` of the database URL, db.ts).
+import type { MemoryBackend } from '../domain/repo-memory.ts';
 import { USER_CONFIG, type Clock, type IdGen, type UserStore } from '../domain/ports.ts';
 import { createArtifactRepository } from './artifacts.ts';
 import { createBugReportRepository } from './bug-reports.ts';
@@ -76,6 +77,12 @@ export function openUserStore(o: { url: string; clock: Clock; idGen: IdGen }): U
     onCommit: () => { events.flush(); jobStream.flush(); },
     onRollback: () => { events.discard(); jobStream.discard(); },
   });
+  // The memory entries go through the memory backend the plugin host names (issue #3174 part 3); until it names one, the database.
+  const memoryDatabase = createMemoryEntryRepository(ctx);
+  let memoryBackend: MemoryBackend = memoryDatabase;
+  const memoryThroughBackend: MemoryBackend = {
+    list: (repo) => memoryBackend.list(repo), get: (id) => memoryBackend.get(id), put: (e) => memoryBackend.put(e), remove: (id) => memoryBackend.remove(id),
+  };
   // The ledger moves in the transaction of the event or the issue graph read that moves it (issue #1067).
   const workItems = createWorkItemLedger(db, ctx.tx);
   events = createEventLog(ctx, ctx.inTx, workItems);
@@ -130,7 +137,7 @@ export function openUserStore(o: { url: string; clock: Clock; idGen: IdGen }): U
     settings: createUserSettingsRepository(ctx),
     connectedAccounts: createConnectedAccountRepository(ctx),
     usageHistory: createUsageHistoryRepository(ctx),
-    machineHistory: createMachineHistoryRepository(ctx), diskMeasures: createDiskMeasureRepository(ctx), deliveryLedger: createDeliveryLedgerRepository(ctx), stepSchedules: createStepScheduleRepository(ctx), keptTracks: createKeptTrackRepository(ctx), memoryEntries: createMemoryEntryRepository(ctx), grades: createGradeRepository(ctx), workPlans: createWorkPlanRepository(ctx), completionReviews: createCompletionReviewRepository(ctx), reviewRecommendations: createRecommendationRepository(ctx),
+    machineHistory: createMachineHistoryRepository(ctx), diskMeasures: createDiskMeasureRepository(ctx), deliveryLedger: createDeliveryLedgerRepository(ctx), stepSchedules: createStepScheduleRepository(ctx), keptTracks: createKeptTrackRepository(ctx), memoryEntries: memoryThroughBackend, memoryDatabase, useMemoryBackend: (b) => { memoryBackend = b; }, grades: createGradeRepository(ctx), workPlans: createWorkPlanRepository(ctx), completionReviews: createCompletionReviewRepository(ctx), reviewRecommendations: createRecommendationRepository(ctx),
     config: createConfigRecords(ctx, USER_CONFIG),
     credentialAcceptances: createCredentialAcceptanceRepository(ctx),
     waitCheckLeases: createWaitCheckLeases(ctx),

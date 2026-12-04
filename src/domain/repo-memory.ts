@@ -91,6 +91,13 @@ export interface MemoryEntryRepository {
   remove(id: string): boolean;
 }
 
+/**
+ * A memory backend (issue #3174 part 3, design.md "The memory backend"): where the memory entries are kept, the one
+ * instance of the `memory-backend` plugin role. Its calls are synchronous, as the database store's are: learning and
+ * promotion keep their entries inside the pass's transaction. A backend kept elsewhere holds its own copy to answer from.
+ */
+export type MemoryBackend = MemoryEntryRepository;
+
 /** How memory works for one repository. */
 export interface MemoryRepoSetting {
   /** Jobs of the repository learn entries and are offered them. */

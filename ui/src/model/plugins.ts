@@ -74,7 +74,7 @@ const LIVE = {
   executor: 'executors', 'job-source': 'jobSources', 'machine-source': 'machines', 'usage-source': 'usageSources', notifier: 'notifiers', 'vault-backend': 'vaultBackends',
 } as const satisfies Partial<Record<Role, keyof PluginsReport>>;
 
-export const SELECTABLE: readonly SelectableRole[] = ['router', 'queue-sorter'];
+export const SELECTABLE: readonly SelectableRole[] = ['router', 'queue-sorter', 'memory-backend'];
 export const isSelectable = (role: Role): role is SelectableRole => (SELECTABLE as readonly Role[]).includes(role);
 
 export const LIST: readonly ListRole[] = ['escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend'];
@@ -124,7 +124,7 @@ export function instanceState(report: PluginsReport, role: Role, name: string): 
     const base = { ...(l.reason ? { reason: l.reason } : {}), detection: l.detection };
     return onMachine(l.active === null ? { tone: 'bad', label: 'cannot run', ...base } : { tone: 'ok', label: 'active', ...base }, l.machine);
   }
-  const s = role === 'router' ? report.router : report.queueSorter;
+  const s = role === 'router' ? report.router : role === 'memory-backend' ? report.memoryBackend : report.queueSorter;
   if (s.instance.name !== name) return { tone: 'warn', label: 'applying' };
   const base = { ...(s.reason ? { reason: s.reason } : {}), ...(s.detection ? { detection: s.detection } : {}) };
   if (s.active === null) return { tone: 'bad', label: 'cannot run', ...base };
@@ -138,7 +138,7 @@ export function appliedMessage(done: string, loadedAt: string | undefined): stri
 
 export const ROLE_TITLES: Record<Role, string> = {
   router: 'Router', 'queue-sorter': 'Queue sorter', 'escalation-level': 'Escalation levels', executor: 'Executors',
-  'job-source': 'Job sources', 'machine-source': 'Machine sources', 'usage-source': 'Usage sources', notifier: 'Notifiers', 'vault-backend': 'Vault backends',
+  'job-source': 'Job sources', 'machine-source': 'Machine sources', 'usage-source': 'Usage sources', notifier: 'Notifiers', 'vault-backend': 'Vault backends', 'memory-backend': 'Memory backend',
 };
 
 /**

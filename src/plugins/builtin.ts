@@ -30,9 +30,10 @@ import commandUsage from './usage-source/command-usage/index.ts';
 import bitwarden from './vault-backend/bitwarden/index.ts';
 import hashicorpVault from './vault-backend/hashicorp-vault/index.ts';
 import onePassword from './vault-backend/1password/index.ts';
+import memoryDatabase from './memory-backend/database/index.ts';
 import type { PluginDefinition } from './sdk.ts';
 
 export const BUILTIN_PLUGINS: readonly PluginDefinition[] = [
   gateRouter, passThrough, priority, oldestFirst, newestFirst, claudeCli, anthropicApi, herdrClaude, cursorAgent, codex, opencode, omp, claude, testExecutor, command, kubernetes, githubAccount, gitlabAccount, signedWebhook, local, ssh, container, client, kubernetesCluster, claudePlan, claudeAnalytics, commandUsage, grokbotRoutine,
-  hashicorpVault, onePassword, bitwarden,
+  hashicorpVault, onePassword, bitwarden, memoryDatabase,
 ];
