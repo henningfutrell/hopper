@@ -39,6 +39,15 @@ describe('UI audit settings', () => {
     expect(parseUiAuditSettings({ targets: [{ name: 'app', baseUrl: 'https://app.example.test', login: { password: 'x' } }] })).toMatchObject({ error: expect.stringContaining('vaultItem') });
   });
 
+  it('names a deploy fingerprint by a monitor plugin instance and its target (part 5)', () => {
+    const ok = { name: 'app', baseUrl: 'https://app.example.test' };
+    expect(parseUiAuditSettings({ targets: [{ ...ok, deploy: { monitor: 'deploys', target: '/version.json' } }] }))
+      .toMatchObject({ settings: { targets: [{ deploy: { monitor: 'deploys', target: '/version.json' } }] } });
+    expect(parseUiAuditSettings({ targets: [{ ...ok, deploy: { monitor: 'deploys' } }] })).toMatchObject({ error: expect.stringContaining('deploy') });
+    expect(parseUiAuditSettings({ targets: [{ ...ok, deploy: { monitor: 'Bad Name!', target: '/v' } }] })).toMatchObject({ error: expect.stringContaining('deploy') });
+    expect(parseUiAuditSettings({ targets: [{ ...ok, deploy: { monitor: 'deploys', target: '/v', token: 'x' } }] })).toMatchObject({ error: expect.stringContaining('deploy') });
+  });
+
   it('a target is due when on, the loop is on, and its cadence passed since its last run', () => {
     const s = parseUiAuditSettings({ targets: [{ name: 'app', baseUrl: 'https://app.example.test', everyMinutes: 30 }] });
     if (!('settings' in s)) throw new Error(s.error);
