@@ -14,7 +14,7 @@ import { REQUIREMENTS_CLIENT, REQUIREMENTS_CLIENT_FILE, REQUIREMENTS_SCRIPT, REQ
 import { PUSH_REQUIREMENTS_EVALUATED, pushRequirementsGate, storeSummaries } from './push-requirements.ts'; import { pushRequirementOverride } from '../domain/direct-jobs.ts';
 import { DEFAULT_CONTRIBUTION, DEFAULT_YOLO_MODE, directPushFor, pullRequestList, sourceItemOf, yoloModeFor, type ConnectedAccountKey, type Job, type MachineSnapshot, type PullRequestSeen, type SourceStatus, type User } from '../domain/types.ts';
 import { everyJobRepository } from '../domain/job-repositories.ts';
-import { ownsPullRequest } from './owns-pull-request.ts'; import type { ProxyCommentFence } from '../fencing/proxy-comments.ts';
+import { ownsPullRequest } from './owns-pull-request.ts'; import type { ProxyReadFence } from '../fencing/proxy-reads.ts';
 import { isGitLabItem } from '../domain/gitlab-account.ts';
 import { GITLAB_GIT_PATH } from '../gitlab/git-broker.ts';
 import { createReportGitHub, createReportSender, type ReportGitHub, type ReportSender } from '../bug-reports/index.ts';
@@ -132,7 +132,7 @@ export interface UserGitHubProxyOptions {
   /** Whether a pushed commit holds a requirements file (issue #2555), in the same mirrors; absent: a push no job evaluated goes on. */
   holdsRequirements?: HoldsRequirements;
   /** File an issue's drafter (issue #471): the user's own AI connection; absent: none, so File an issue cannot draft. */
-  issueDrafter?: IssueDrafter; /** Fences the comments a job reads (issue #3176 part 5); absent: given as read. */ fenceComments?: ProxyCommentFence;
+  issueDrafter?: IssueDrafter; /** Fences the text a job reads (issue #3176 parts 5 and 6); absent: given as read. */ fenceRead?: ProxyReadFence;
   /** The host name, masked in a job's context that File an issue attaches. */
   hostname?: string;
 }
@@ -209,7 +209,7 @@ export function createUserGitHubProxy(o: UserGitHubProxyOptions): { githubProxy:
     },
     pullRequest,
     ownsPullRequest: (job, repo, number, op) => ownsPullRequest(o.store, job, repo, number, op),
-    pushRequirementsSummary: summaries.of, ...(o.fenceComments ? { fenceComments: o.fenceComments } : {}), // Issue #3176 part 5: the comments a job reads, fenced. Issue #2555 part 4: the summary of the commit the job's newest push of the branch moved it to.
+    pushRequirementsSummary: summaries.of, ...(o.fenceRead ? { fenceRead: o.fenceRead } : {}), // Issue #3176 parts 5 and 6: the text a job reads, fenced. Issue #2555 part 4: the summary of the commit the job's newest push of the branch moved it to.
     // A fan-out key is the issue's (issue #1909): an earlier job of the same issue's answer too.
     replay: (jobId, key) => {
       const issue = o.store.jobs.get(jobId)?.source?.key;

@@ -76,7 +76,7 @@ export interface ProxyApi {
 
 interface RestIssue { id?: number; number: number; title: string; state: string; body?: string | null; html_url: string; user?: { login?: string } | null; labels?: ({ name?: string } | string)[]; pull_request?: unknown }
 interface RestRepo { full_name: string; html_url: string; default_branch: string; has_issues?: boolean; fork?: boolean; owner?: { login?: string }; permissions?: { push?: boolean }; parent?: { full_name?: string }; source?: { full_name?: string } }
-interface RestPull { number: number; node_id?: string; title: string; state: string; body?: string | null; html_url: string; draft?: boolean; merged?: boolean; mergeable?: boolean | null; head: { ref: string; sha?: string }; base: { ref: string } }
+interface RestPull { number: number; node_id?: string; user?: { login?: string } | null; title: string; state: string; body?: string | null; html_url: string; draft?: boolean; merged?: boolean; mergeable?: boolean | null; head: { ref: string; sha?: string }; base: { ref: string } }
 interface RestFile { filename: string; status: string; additions: number; deletions: number; patch?: string; previous_filename?: string }
 interface RestCommit { sha: string; html_url?: string; commit: { message: string; author?: { name?: string; date?: string } | null }; author?: { login?: string } | null }
 interface RestCheckRun { id: number; name: string; status: string; conclusion: string | null; html_url?: string | null; details_url?: string | null; started_at?: string | null; completed_at?: string | null }
@@ -281,7 +281,7 @@ async function call(req: Request, token: string, r: ProxyRequest, webOrigin: str
     }
     case 'pr.view': {
       const d = (await req('GET /repos/{owner}/{repo}/pulls/{pull_number}', { ...at, pull_number: r.number, headers })).data as RestPull;
-      return { number: d.number, url: d.html_url, title: d.title, state: d.state, merged: d.merged === true, draft: d.draft === true, head: d.head.ref, base: d.base.ref, body: d.body ?? '' };
+      return { number: d.number, url: d.html_url, title: d.title, state: d.state, merged: d.merged === true, draft: d.draft === true, head: d.head.ref, base: d.base.ref, ...(d.user?.login ? { author: d.user.login } : {}), body: d.body ?? '' };
     }
     case 'pr.status': return { ...(await pullStatus(req, headers, r.repo, r.number)) };
     case 'issue.close': {

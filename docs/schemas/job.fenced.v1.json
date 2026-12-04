@@ -41,7 +41,15 @@
     },
     "op": {
       "type": "string",
-      "const": "issue.comments"
+      "enum": [
+        "issue.comments",
+        "pr.reviews",
+        "issue.view",
+        "pr.view"
+      ]
+    },
+    "link": {
+      "type": "string"
     }
   },
   "additionalProperties": false
