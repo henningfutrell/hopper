@@ -1,10 +1,11 @@
 // Repository memory (issue #2847, design.md "Repository memory"): a finished job's memory lines become memory entries of
 // its repository; once a person approves one, the next job of that repository — and of no other — is told it, and the
 // job records which entries it got (`job.memory_offered`). A person's edit, removal or a later job's flag reaches the next
-// job; the settings record `repo-memory` turns it off or the approval step off.
+// job; the settings record `repo-memory` turns it off or the approval step off (then the job's grade promotes an entry).
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Executor } from '../../src/domain/ports.ts';
 import type { MemoryEntry, RepoMemoryView } from '../../src/domain/repo-memory.ts';
+import { keepGrades } from '../../src/engine/grades.ts';
 import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
 import { waitFor } from '../support/wait.ts';
 
@@ -108,7 +109,7 @@ describe('repository memory', () => {
     expect((await act(a, token, { action: 'add', repo: 'acme/app', kind: 'fix', text: 'a\nb' })).status).toBe(400);
   });
 
-  it('the settings: with approval off a learned entry is offered at once; off for a repository, nothing is learned or told', async () => {
+  it('the settings: with approval off a learned entry is offered once its grade promotes it (issue #3174); off for a repository, nothing is learned or told', async () => {
     const a = await start();
     const token = await a.login();
     const { version } = await view(a);
@@ -119,6 +120,7 @@ describe('repository memory', () => {
     expect((await a.ui('/ui/api/repo-memory/settings', { settings: {}, version }, { token })).status).toBe(409);
 
     await runJob(a, 'acme/app', 'HOPPER_MEMORY fix: Use the shared helper.');
+    keepGrades(a.user().store, new Date());
     expect((await runJob(a, 'acme/app')).told).toContain('(fix) Use the shared helper.');
     expect((await runJob(a, 'acme/off', 'HOPPER_MEMORY fix: Never kept.')).told).toBe('');
     expect((await view(a, 'acme/off')).entries).toEqual([]);

@@ -85,7 +85,7 @@ describe('Settings: repository memory (issue #2847)', () => {
     await boot();
     const p = entry('aaaa1111')!;
     expect(p.textContent).toContain('Run npm test -- <file>.');
-    expect(p.textContent).toContain('Waits for approval');
+    expect(p.textContent).toContain('Staged');
     expect(p.textContent).toContain('src/store');
     expect(p.querySelector(`a[href="#job/${JOB}"]`)).not.toBeNull();
     const a = entry('bbbb2222')!;
