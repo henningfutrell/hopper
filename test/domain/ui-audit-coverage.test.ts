@@ -16,7 +16,7 @@ const state = (id: string, over: Partial<UiState> = {}): UiState => ({ ...rootSt
 describe('the coverage of a target', () => {
   it('is empty with no graph yet: the root is the frontier', () => {
     expect(uiCoverageOf(target(), [], NOW)).toEqual({
-      target: 'app', baseUrl: 'https://app.example.test', on: true, states: 0, visited: 0, changed: 0, routes: [], more: 0, frontier: ['/'],
+      target: 'app', baseUrl: 'https://app.example.test', on: true, states: 0, visited: 0, changed: 0, findings: 0, routes: [], more: 0, frontier: ['/'],
     });
   });
 
@@ -39,5 +39,12 @@ describe('the coverage of a target', () => {
     const c = uiCoverageOf(target(), states, NOW);
     expect(c.routes).toHaveLength(500);
     expect(c.more).toBe(2);
+  });
+
+  it('names the open findings beside each route, and counts them', () => {
+    const states = [state('/', { visits: 1 }), state('/jobs', { depth: 1, visits: 1 })];
+    const c = uiCoverageOf(target(), states, NOW, new Map([['/jobs', 2], ['/gone', 1]]));
+    expect(c.findings).toBe(3);
+    expect(c.routes.map((r) => [r.route, r.findings])).toEqual([['/', undefined], ['/jobs', 2]]);
   });
 });

@@ -1,5 +1,6 @@
-// The UI audit loop as the UI shows it (issue #3232 part 2), in Settings → UI audit: the targets as JSON a person edits and
-// the daemon checks, and each target's coverage as one line and a compact list of its routes (issue #2353). Pure.
+// The UI audit loop as the UI shows it (issue #3232 parts 2–3), in Settings → UI audit: the targets as JSON a person edits and
+// the daemon checks, and each target's coverage as one line and a compact list of its routes (issue #2353), with the
+// open UI findings beside each route. Pure.
 import type { UiCoverage } from '../../../src/domain/ui-audit-coverage.ts';
 import type { UiAuditSettings } from '../../../src/domain/ui-audit-settings.ts';
 
@@ -27,5 +28,6 @@ export function parseTargets(text: string): { targets: unknown[] } | { error: st
 export function coverageLine(c: UiCoverage): string {
   if (c.states === 0) return `${c.target}: no page seen yet${c.on ? '' : ' (off)'}`;
   const changed = c.changed > 0 ? `, ${c.changed} changed` : '';
-  return `${c.target}: ${c.visited} of ${c.states} pages visited${changed}${c.on ? '' : ' (off)'}; next: ${c.frontier.slice(0, 3).join(', ')}`;
+  const findings = c.findings > 0 ? `, ${c.findings} open ${c.findings === 1 ? 'finding' : 'findings'}` : '';
+  return `${c.target}: ${c.visited} of ${c.states} pages visited${changed}${findings}${c.on ? '' : ' (off)'}; next: ${c.frontier.slice(0, 3).join(', ')}`;
 }
