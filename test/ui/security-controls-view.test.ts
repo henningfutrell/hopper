@@ -1,0 +1,148 @@
+// @vitest-environment happy-dom
+// Issue #3176 part 20: Settings → Security controls, rendered in happy-dom inside the whole app against a fake of the
+// daemon's HTTP surface. Every control shows off by default; a switch and a scope line save the whole setting; the MCP
+// registry saves its servers and lists, accepts a pin candidate, refuses to accept a tool in conflict, and sets a server's
+// header secret without showing it back.
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { effectiveSecurityControls, NO_SECURITY_CONTROLS } from '../../src/domain/security-controls.ts';
+
+const HASH_A = 'a'.repeat(64), HASH_B = 'b'.repeat(64);
+const REGISTRY = { servers: { docs: { type: 'http', url: 'https://mcp.example.com/', headers: ['authorization'] } }, all: ['docs'], orgs: {}, repos: {}, machines: {} };
+const REGISTRY_VIEW = { registry: REGISTRY, allowed: { servers: ['docs'], from: 'all' }, secrets: { docs: { authorization: { set: false } } } };
+const CANDIDATES = { candidates: [
+  { server: 'docs', tool: 'search', hashes: [{ hash: HASH_A, jobs: 2, firstAt: '2026-12-04T09:00:00.000Z' }] },
+  { server: 'docs', tool: 'fetch', hashes: [{ hash: HASH_A, jobs: 1, firstAt: '2026-12-04T09:00:00.000Z' }, { hash: HASH_B, jobs: 1, firstAt: '2026-12-04T09:10:00.000Z' }] },
+] };
+
+const ROUTES: Record<string, unknown> = {
+  '/api/health': { ok: true, version: '0', router: 'pass-through', fallback: false, executors: [], uptimeS: 1 },
+  '/api/queue': { waiting: [], running: [], operatorLed: [], parked: [], waitingAnswer: [], ended: [], locked: [] },
+  '/api/machines': { machines: [] }, '/api/decisions': { decisions: [] }, '/api/events': { events: [] },
+  '/api/webhooks': { subscriptions: [] }, '/api/webhooks/deliveries': { deliveries: [] }, '/api/questions': { questions: [] },
+  '/api/sources': { sources: [] }, '/api/usage': { readings: [], sources: [], limits: { soft: 0.7, hard: 0.95 }, machines: [] }, '/api/accounts': { accounts: [] },
+};
+
+interface Call { path: string; method: string; body?: Record<string, unknown> }
+
+function fakeDaemon() {
+  const calls: Call[] = [];
+  const json = (status: number, b: unknown) => new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
+  const fetch = vi.fn(async (input: string, init: RequestInit = {}) => {
+    const path = String(input).split('?')[0]!;
+    const body = init.body ? JSON.parse(String(init.body)) as Record<string, unknown> : undefined;
+    calls.push({ path, method: init.method ?? 'GET', ...(body ? { body } : {}) });
+    if (path === '/ui/api/session') return json(200, { authenticated: true, expiresAt: '2099-01-01T00:00:00.000Z', user: { role: 'admin', realm: 'github', name: 'alice', instanceAdmin: true }, signIn: { local: true, origin: location.origin, realms: [] } });
+    if (path === '/api/security-controls') return json(200, { controls: NO_SECURITY_CONTROLS, effective: effectiveSecurityControls(NO_SECURITY_CONTROLS, {}) });
+    if (path === '/ui/api/security-controls') return json(200, { controls: body, effective: effectiveSecurityControls(body as never, {}) });
+    if (path === '/api/mcp-registry') return json(200, REGISTRY_VIEW);
+    if (path === '/ui/api/mcp-registry') return json(200, { ...REGISTRY_VIEW, registry: body });
+    if (path === '/api/mcp-registry/pin-candidates') return json(200, CANDIDATES);
+    if (path === '/ui/api/mcp-registry/pins') return json(200, { accepted: ['search'], registry: REGISTRY, candidates: [CANDIDATES.candidates[1]] });
+    if (path === '/ui/api/mcp-registry/secrets') return json(200, { secrets: { docs: { authorization: { set: true, setBy: 'alice', setAt: '2026-12-04T10:00:00.000Z', last4: 'wxyz' } } } });
+    if (path.startsWith('/ui/api/')) return json(200, { jobs: [] });
+    return json(200, ROUTES[path] ?? {});
+  });
+  return { fetch, calls };
+}
+
+class FakeEventSource {
+  onopen: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  addEventListener(): void {}
+  close(): void {}
+}
+
+let root: Root | undefined;
+
+async function boot() {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  document.body.innerHTML = '<div id="root"></div>';
+  window.location.hash = '#settings/security-controls';
+  localStorage.clear();
+  localStorage.setItem('jh_session', 'a'.repeat(64));
+  const daemon = fakeDaemon();
+  vi.stubGlobal('fetch', daemon.fetch);
+  vi.stubGlobal('EventSource', FakeEventSource);
+  vi.resetModules();
+  const app = '../../ui/src/app/app.tsx'; // browser code, type-checked by ui/tsconfig.json: imported by path
+  const { App } = (await import(app)) as { App: () => ReturnType<typeof createElement> };
+  await act(async () => { root = createRoot(document.getElementById('root')!); root.render(createElement(App)); });
+  return daemon;
+}
+
+const button = (in_: ParentNode, text: string): HTMLButtonElement | undefined => [...in_.querySelectorAll('button')].find((b) => b.textContent?.trim() === text) as HTMLButtonElement | undefined;
+const posted = (daemon: ReturnType<typeof fakeDaemon>, path: string) => daemon.calls.filter((c) => c.path === path && c.method === 'POST');
+const type = async (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+  await act(async () => {
+    const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+};
+
+afterEach(() => {
+  act(() => root?.unmount());
+  root = undefined;
+  vi.unstubAllGlobals();
+});
+
+describe('Settings → Security controls (issue #3176 part 20)', () => {
+  it('shows every control off, and saves a switch and a scope line as the whole setting', async () => {
+    const daemon = await boot();
+    await vi.waitFor(() => expect(document.querySelector('[data-slot="security-controls"]')).not.toBeNull());
+    expect(document.querySelector('[data-slot="security-controls-summary"]')!.textContent).toContain('Every control is off');
+    const fencing = document.querySelector('[data-control="fencing"] [role="switch"]') as HTMLButtonElement;
+    expect(fencing.getAttribute('aria-checked')).toBe('false');
+    await act(async () => { fencing.click(); });
+    await type(document.querySelector('[aria-label="Security control scopes"]') as HTMLTextAreaElement, 'repo Octo/Tools on:mcpRegistry off:fencing');
+    await act(async () => { button(document.querySelector('[data-slot="security-controls"]')!, 'Save')!.click(); });
+    await vi.waitFor(() => expect(posted(daemon, '/ui/api/security-controls').at(-1)?.body).toEqual({
+      all: { fencing: true }, orgs: {}, repos: { 'octo/tools': { mcpRegistry: true, fencing: false } }, machines: {},
+    }));
+    await vi.waitFor(() => expect(document.querySelector('[data-slot="security-controls-summary"]')!.textContent).toContain('On for all the work: tool-less fencing'));
+  });
+
+  it('names a scope line it cannot read, and does not save', async () => {
+    const daemon = await boot();
+    await vi.waitFor(() => expect(document.querySelector('[data-slot="security-controls"]')).not.toBeNull());
+    await type(document.querySelector('[aria-label="Security control scopes"]') as HTMLTextAreaElement, 'org octo on:shields');
+    expect(document.querySelector('[data-slot="security-controls"] [role="alert"]')!.textContent).toContain('"on:shields" is not');
+    expect(button(document.querySelector('[data-slot="security-controls"]')!, 'Save')!.disabled).toBe(true);
+    expect(posted(daemon, '/ui/api/security-controls')).toEqual([]);
+  });
+
+  it('saves the MCP registry\'s servers and lists', async () => {
+    const daemon = await boot();
+    await vi.waitFor(() => expect(document.querySelector('[data-slot="mcp-registry"]')).not.toBeNull());
+    await type(document.querySelector('[aria-label="MCP server lists"]') as HTMLTextAreaElement, 'all docs\nrepo octo/tools');
+    await act(async () => { button(document.querySelector('[data-slot="mcp-registry"]')!, 'Save')!.click(); });
+    await vi.waitFor(() => expect(posted(daemon, '/ui/api/mcp-registry').at(-1)?.body).toEqual({
+      servers: REGISTRY.servers, all: ['docs'], orgs: {}, repos: { 'octo/tools': [] }, machines: {},
+    }));
+  });
+
+  it('accepts a pin candidate, and offers no Accept for a tool in conflict', async () => {
+    const daemon = await boot();
+    await vi.waitFor(() => expect(document.querySelector('[data-pin-tool="search"]')).not.toBeNull());
+    const conflict = document.querySelector('[data-pin-tool="fetch"]')!;
+    expect(conflict.textContent).toContain('conflict');
+    expect(button(conflict, 'Accept')).toBeUndefined();
+    await act(async () => { button(document.querySelector('[data-pin-tool="search"]')!, 'Accept')!.click(); });
+    await vi.waitFor(() => expect(posted(daemon, '/ui/api/mcp-registry/pins').at(-1)?.body).toEqual({ server: 'docs', tools: ['search'] }));
+    await vi.waitFor(() => expect(document.querySelector('[data-pin-tool="search"]')).toBeNull());
+  });
+
+  it('sets a server\'s header secret, and shows only its last four', async () => {
+    const daemon = await boot();
+    await vi.waitFor(() => expect(document.querySelector('[data-mcp-secret="docs authorization"]')).not.toBeNull());
+    const row = document.querySelector('[data-mcp-secret="docs authorization"]')!;
+    expect(row.textContent).toContain('Not set');
+    await type(row.querySelector('[aria-label="Secret of docs authorization"]') as HTMLInputElement, 'Bearer abcdwxyz');
+    await act(async () => { button(row, 'Set')!.click(); });
+    await vi.waitFor(() => expect(posted(daemon, '/ui/api/mcp-registry/secrets').at(-1)?.body).toEqual({ server: 'docs', header: 'authorization', action: 'set', value: 'Bearer abcdwxyz' }));
+    await vi.waitFor(() => expect(document.querySelector('[data-mcp-secret="docs authorization"]')!.textContent).toContain('…wxyz'));
+    expect(document.body.textContent).not.toContain('Bearer abcdwxyz');
+  });
+});

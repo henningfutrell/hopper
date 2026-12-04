@@ -42842,3 +42842,34 @@ not decide, a throw, an answer out of bounds, a hang; a decision's bounds; the c
 `test/integration/policy-hook.test.ts` (the daemon: off, a forbidding policy is not asked; on, a forbidden send is refused,
 not queued, and recorded once; on with no policy, the send is refused; on, a forbidden park; on, a forbidden MCP tool call
 never reaches the server, and another call does), `npm run plugin:check` (the example).
+
+### Settings → Security controls (issue #3176, part 20, 2026-12-04)
+
+An admin sets every control and the MCP registry in the UI, at Settings → Security controls (in the group Security and
+access, `#settings/security-controls`). Through the routes parts 1, 7, 15 and 17 added; the UI adds no route.
+
+- **The controls** (`ui/src/views/security-controls.tsx`, `ui/src/model/security-controls.ts`): each control for all the
+  work as a switch, off until an admin turns it on (a switch turned off drops the control from `all`, so it is unset, not
+  `false`); `fencingRaw` only with `fencing`. Each scope of its own as a text line: `org octo on:fencing`,
+  `repo octo/tools on:mcpRegistry off:fencing`, `machine <id> on:policyHook`. A line the UI cannot read is named with its
+  reason, and nothing is saved. One line says what applies to all the work. A check answers, for a repository and a
+  machine, each control and the scope it comes from (`GET /api/security-controls?repo=&machine=`).
+- **The MCP registry** (`ui/src/views/mcp-registry.tsx`): the servers as one JSON object (the hopper checks each definition
+  when it saves them), and the servers each scope allows as a text line: `all docs`, `org octo docs search`,
+  `repo octo/tools` (a scope with no name after it allows no server). Then the **pin candidates**, by server: Accept for one
+  tool, or Accept all with one hash for a server; a tool seen with more than one hash shows as a conflict, with no Accept.
+  Then each Streamable HTTP server's **header secrets**: set or removed, shown only as set, by whom, when and its last four.
+- Every change is an admin's; a person of a lower role sees the settings, with the fields and buttons off.
+
+**Decisions (part 20):**
+- **Scopes as text lines, as Settings → Monitors.** A list of scopes with seven controls each is a long form; a line each is
+  short to read and to change, and the model reads it back and names a bad line.
+- **The servers as JSON.** A definition has three shapes and nested pins; the route's own check is the one source of truth.
+- **The UI reads the candidates once, at open.** They change only as jobs run; an accept answers the new list.
+
+**Not done, and left for the next parts.** The triage view on the request cards. A Cedar plugin in the plugin store.
+
+Verification: `test/ui/security-controls.test.ts` (the scope lines and the server lists both ways, a bad line named, the
+servers as JSON, the summary, the secret line), `test/ui/security-controls-view.test.ts` (happy-dom, the whole app: every
+control off; a switch and a scope line save the whole setting; a bad line saves nothing; the registry saves its servers and
+lists; a candidate accepted, none offered for a conflict; a header secret set and never shown back).
