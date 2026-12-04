@@ -83,6 +83,7 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/help/` | the help book (issue #782, "Help"): the help pages under `help/` read, ordered by the contents page, rendered, their problems, and the help skill's answer (`book.ts`) | engine, store, plugins, executors, decider |
 | `src/windows-steps/` | Windows sandbox steps (issue #731, "Windows sandbox steps"): a step's scripts on the host, encoded for PowerShell (`powershell.ts`, pure), the host over ssh and scp (`ssh-host.ts`), one user's steps — checked, kept in the database and run by their `windows-step` saga (`step-saga.ts`, issue #1611), one at a time per Windows host by the step's **host lease**, stopped at the timeout, recorded, the host's scratch swept after each, results kept an hour (`service.ts`); a box step is a need step (`src/sandbox/need-steps.ts`, issue #1349), the `windows-hosts` record read and written (`hosts.ts`), `hopper-step` and its help (`script.ts`); the host, a step's request and a step kept are `src/domain/windows-steps.ts`, the seams `WindowsStepHost` and `WindowsStepRepository` (`src/store/windows-steps.ts`), the routes `src/http/job-step.ts` and `src/http/ui/windows-hosts.ts` | engine, http, store, plugins, decider |
 | `src/step-schedules/` | step schedules (issue #2716, "Step schedules"): one user's schedules of a box step run with no job — saved, granted the vault, run now, removed, each run claimed in the database once per due time and run by its `scheduled-run` saga in a need box of its template through the sandbox module, its output kept masked (`service.ts`, `saga.ts`); the folder of a repository at its default branch, read with the user's own connection (`github.ts`); the schedules, the runs and the due times are `src/domain/step-schedules.ts`, the rows `src/store/step-schedules.ts` (tenant migration 100), the routes `src/http/ui/step-schedules.ts`, the CLI `src/cli-operator-schedule.ts` | engine, http, store, plugins, decider |
+| `src/ui-audit/` | the UI audit loop's moving parts (issue #3232 part 5, "UI audit loop"): the explorer of an audit slice (`explorer.ts`: the frontier walked through the browser driver port only, the safe-action guard asked before each action) and the keeping of a slice (`slices.ts`: the deploy check through a monitor plugin's read it is given, then the visits folded into the UI graph and the findings kept as Signals, in one transaction), shared by `POST /ui/api/ui-audit/slices` and the runner | engine internals (uses the narrow `signalReceived` it is given), http, plugins (gets a monitor read and a browser driver as functions), decider |
 | `src/skills/` | skills (issue #582, "Skills: what the hopper can set up for a box"): the baked-in skills, the catalog, a link's text and a skill's credential (`catalog.ts`, pure; issue #583), `hopper-skill` (`script.ts`), the broker (`broker.ts`), the built-in library skills a job may also load by name (`work`, and `orchestrate`, its alias, issue #2145), the skill library's own files and version, and the check of a repository's own copy a job says it follows (`library.ts`, issue #1909) —, a request a job waits on — its watch opened, asked again when the vault changes or the job subscribes (`waits.ts`, issue #613); a template request, its needs, its name and the read policy's and the auto-approve policy's approval (`template-request.ts`, issues #716, #1001); needs read from plain words (`needs-in-words.ts`, issue #708); the bastion ask (`bastion-skill.ts`, issue #2146); a job's token through `src/github-proxy/token.ts`, Access's decision and a box's template through its route, `src/http/job-skill.ts` | engine, http, store, plugins, executors, decider |
 | `src/run-skills/` | run skills (issue #472, "Run skills"): each run skill's plain files (`file-issue/`: `instructions.md`, `template.md`), its load and its id — a content hash, as a client release's — and the check that its files are the ones its id names (`index.ts`); the constraints of a drafted issue, one list for the skill's text and the hopper's check, the draft scope they are checked against, the masks of a draft and of its context, and the size limits (`constraints.ts`, pure, issue #475); the file-issue prompt and the answer it must give (`file-issue.ts`, pure); a file-issue run: any provider's turn, its request checked against the draft scope, its answer checked in the form asked for, masked and checked against the constraints, and the user's `claude` in print mode (`draft.ts`). Not `src/skills/` (what the hopper sets up for a box) | engine, http, store, executors, decider |
 | `src/skill-library/` | the skill library (issue #1911, "The skill library"): the built-in library skills' files (`built-in/<name>/`, each a `SKILL.md` and the files beside it) and their load, named by a content id as a run skill's; the user's skills over their store; create, edit, duplicate and remove, the work skill settings' change, each with its event; and a job's work skill and its conditional skills (issue #1924, "Conditional skills"), chosen at its first start and kept, and their done criteria for the done check, with the deletes the job's approved text allows (`index.ts`); the skills a job's work skill requires, chosen and kept with it (`index.ts`); a skill imported from a folder of a GitHub repository and refreshed (`import.ts`), read with the user's own connection (`github.ts`, the `@octokit/request` binding). Its pure rules are `src/domain/skill-library.ts`. Not `src/skills/` (what the hopper sets up for a box), not `src/run-skills/` | engine, http, store, executors, decider |
@@ -10533,7 +10534,7 @@ stays as it was. A provider's Signal is untrusted as any delivery: it waits for 
 body signature: a header token); Slack and Teams threads, meeting transcripts and MCP-backed sources; a joined job's item
 in the item saga (#1891, #1892).
 
-## UI audit loop (issue #3232, parts 1–3, 2026-12-04)
+## UI audit loop (issue #3232, parts 1–5, 2026-12-04)
 
 Before: the hopper had no model of an app's UI and nothing that walked one. Wake-on-change monitors (issue #3175) fingerprint
 an outside object, the issue graph tracks issues, and Playwright is only a job box constraint (#506) and a docs screenshot
@@ -10553,7 +10554,7 @@ its cadence walks the frontier again — new routes first, then what changed, th
   into its state, and adds each same-origin route its links name that the graph lacks, one level deeper, with the path that
   reached it (`via`). The state's fingerprint is a hash of its controls' kinds, names and routes, never its title or text, so
   a count in a heading is no change; a new fingerprint marks the state changed. A deploy marks every state changed
-  (`deployChanged`); its trigger (a deploy or page fingerprint, as #3175 reads them) comes in a later part.
+  (`deployChanged`); its trigger is the target's deploy fingerprint (part 5).
 - **The frontier** (`frontierOf`): never visited first (1000, less 10 a level), then changed (500), then the hours since the
   last visit (at most 400); no deeper than the slice's depth, at most its steps. It is never empty while the graph holds a
   state.
@@ -10649,10 +10650,48 @@ its cadence walks the frontier again — new routes first, then what changed, th
 - **Not in this part:** a Signal rule that approves does not write a finding's issue: a finding is written only by a
   person's Approve.
 
-**Left for later parts.** The runner: each due target's slice as a box step on the step schedule path (#2716), in a box or on
-Kubernetes, never on the hopper's host, with a short `TMPDIR` for Chromium (#506), its login read from the vault just in
-time, sending its report as above; the explorer in the box and the `browser-driver` plugin role (#3231) with Playwright, then
-Puppeteer and Selenium; and a deploy fingerprint that marks the graph changed (#3175).
+**Part 5: the explorer, and the deploy fingerprint.**
+
+- **The explorer** (`exploreSlice`, `src/ui-audit/explorer.ts`) makes the visits of one audit slice, through one session of
+  the browser driver port and nothing else; its runner opens and closes the session. Each step it takes the best UI state of
+  the frontier that the slice has not seen yet, recomputed after each visit (`foldSlice` on the slice's own copy of the
+  graph), so a slice on an empty graph walks out from the root one level at a time. A route with an id (`:id`) cannot be
+  opened by itself: the explorer opens its parent, finds the control of its path (`via`) on the page, asks the safe-action
+  guard again, and only then acts; a control that is gone or now denied leaves the state for a later slice. On a state it
+  opened it takes one more action: a click the guard allows (a tab, "show more", …), the next one at each visit of the
+  state (`visits` modulo their count), so each harmless control is tried across slices. Fills, selects and submits are not
+  taken: the driver port gives no value to fill. Each visit says how many actions the guard allowed there
+  (`allowedActionsOf`), for the dead-end check. It ends at its step budget, at its time budget (checked before each step:
+  a driver call itself is bounded by its plugin slot, 60 s), when no state is left to visit (`frontier`), or after three
+  driver failures in a row (`driver`). A failure is a problem of that state, `<route>: <reason>`, for the runner's log,
+  never a finding. The next slice walks the graph again: the frontier is never empty while the graph holds a state.
+- **The deploy fingerprint.** A target may name a deploy monitor, `deploy: { monitor, target }`: a `monitor` plugin
+  instance (#3231, the same role a job's `on: monitor` wait reads; the `http-status` example reads a version page) and the
+  target it reads. The hopper makes the fingerprint of the fields it answers (`deployReadOf`,
+  `src/domain/ui-audit-deploy.ts`, the plugin monitor's hash, never the plugin's), and keeps the target's **deploy mark** in
+  `ui_graph_deploys` (tenant migration 125; dropped with the target's graph). The first read only takes the mark
+  (`first`); the same fingerprint is `same`; another is a deploy (`changed`): every UI state of the target is marked
+  changed, so the frontier puts each one before the states seen longest ago until it is visited again. A monitor that is
+  not set, cannot run, or cannot read it is `unread`: nothing changes, the mark stays, and the hopper logs why.
+- **Where it runs.** Keeping a slice (`recordSlice`, `src/ui-audit/slices.ts`) does the deploy check first, then folds the
+  visits and keeps the findings in one transaction, as part 3 did. `POST /ui/api/ui-audit/slices` calls it, and answers
+  `deploy` beside its counts for a target that names a deploy monitor; `ui_audit.slice_recorded` carries it too. The
+  check runs before the fold, so a state the same slice visits is no longer changed; the rest wait on the frontier.
+
+**Decisions (part 5):**
+- **The explorer is the hopper's, the browser is the box's.** The explorer runs in the hopper's process and talks to a
+  browser server in a box through a `browser-driver` plugin (#3231 part 3, a connector to an endpoint the runner names). So
+  the safe-action guard is checked where the settings are, and no explorer code or setting is copied into a box.
+- **A deploy is read through a `monitor` plugin**, not a field of the report: the hopper decides what a deploy is, with
+  the role that already reads outside objects (#3175), and a report cannot clear the graph's changed marks by itself.
+- **One click more per visit, no fills.** A fill needs a value, and the driver port takes none; a click in turn over the
+  visits tries every harmless control without a long slice on one page.
+
+**Left for later parts.** The runner: each due target's slice on the hopper's scheduler — a browser server in a box (the
+step schedule path, #2716) or on Kubernetes, never on the hopper's host, with a short `TMPDIR` for Chromium (#506) and the
+login read from the vault just in time —, its session opened through `PluginHost.browserDriver` (#3231 part 3), the slice
+made by the explorer above and kept by `recordSlice`; and a Playwright browser driver with its box image, then Puppeteer
+and Selenium behind their switches.
 
 ## Config in the database: no config files (issue #198, 2026-10-05)
 

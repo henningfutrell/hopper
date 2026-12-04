@@ -53,7 +53,7 @@ export function UiAuditPanel() {
         </div>
         <label className="block space-y-1">
           <span className="font-medium">Targets</span>
-          <span className="block text-xs text-muted-foreground">A JSON list, for example <code>{'[{ "name": "shop", "baseUrl": "https://shop.example.test", "everyMinutes": 60, "deny": ["archive"], "login": { "vaultItem": "shop/login" } }]'}</code>. Defaults fill in the rest.</span>
+          <span className="block text-xs text-muted-foreground">A JSON list, for example <code>{'[{ "name": "shop", "baseUrl": "https://shop.example.test", "everyMinutes": 60, "deny": ["archive"], "login": { "vaultItem": "shop/login" }, "deploy": { "monitor": "deploys", "target": "/version.json" } }]'}</code>. Defaults fill in the rest.</span>
           <Textarea aria-label="Targets" rows={8} value={text} disabled={busy} onChange={(e) => setText(e.target.value)} className="font-mono text-xs" />
         </label>
         {'error' in parsed && <p role="alert" className="text-xs text-destructive">{parsed.error}</p>}
