@@ -5,7 +5,8 @@
 // The check is node:crypto's HMAC and timingSafeEqual, as for GitHub's deliveries (`signatureHolds`).
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Clock } from '../domain/ports.ts';
-import { signalDelivery, signalSignatureHolds, signalWebhookSecret, SIGNAL_SIGNATURE_HEADER, SIGNAL_WEBHOOK_PATH, SIGNED_WEBHOOK, webhookSignal } from '../domain/signal-webhook.ts';
+import { signalWebhookSecret, SIGNAL_WEBHOOK_PATH, SIGNED_WEBHOOK, webhookSignal } from '../domain/signal-webhook.ts';
+import { signalFormat, SIGNAL_FORMATS, type SignalFormatId } from '../domain/signal-formats.ts';
 import type { SourceStatus } from '../domain/sources.ts';
 import type { UserStore } from '../domain/store.ts';
 import { DEFAULT_WAITING_ROOM, effectiveRoom } from '../domain/waiting-room.ts';
@@ -18,11 +19,17 @@ export interface SignalWebhookView {
   source: string;
   path: string;
   header: string;
+  /** Part 8: the format of its deliveries, and who makes its signing secret (the hopper, or the provider: an admin sets it). */
+  format: SignalFormatId;
+  secretFrom: 'hopper' | 'provider';
   secret: { set: boolean; setBy?: string; setAt?: string; last4?: string };
 }
 
-/** A change refused: 404, no such source; 503, no secret can be kept now (no master key). */
-export type SignalWebhookChange = (SignalWebhookView & { generatedSecret?: string }) | { refused: 404 | 503; error: string };
+/** A change refused: 400, the wrong action for its format; 404, no such source; 503, no secret can be kept now (no master key). */
+export type SignalWebhookChange = (SignalWebhookView & { generatedSecret?: string }) | { refused: 400 | 404 | 503; error: string };
+
+/** How a person changes a secret: `make` (the hopper's format), `set` with the provider's `value` (a provider's), `remove`. */
+export type SignalWebhookAction = { action: 'make' | 'remove' } | { action: 'set'; value: string };
 
 /** What a delivery came to: `none`, no source of that name with a secret here; `refused`, the signature does not hold. */
 export type SignalReceipt =
@@ -31,8 +38,11 @@ export type SignalReceipt =
 
 export interface SignalWebhooks {
   view(): { webhooks: SignalWebhookView[]; problem?: string };
-  /** `make`: a new secret, answered once (a second make rotates it); `remove`: none, so the source takes nothing. */
-  change(source: string, action: 'make' | 'remove', by: string): SignalWebhookChange;
+  /**
+   * `make`: a new secret, answered once (a second make rotates it); `set`: the secret the provider made, never answered;
+   * `remove`: none, so the source takes nothing.
+   */
+  change(source: string, change: SignalWebhookAction, by: string): SignalWebhookChange;
   receive(source: string, headers: Record<string, string | string[] | undefined>, body: Buffer): SignalReceipt;
 }
 
@@ -47,11 +57,15 @@ export function createSignalWebhooks(o: {
   sources: () => SourceStatus[];
   clock: Clock;
 }): SignalWebhooks {
-  const names = (): string[] => o.sources().filter((s) => s.kind === SIGNED_WEBHOOK).map((s) => s.name);
+  const formats = (): Map<string, SignalFormatId> => new Map(o.sources().filter((s) => s.kind === SIGNED_WEBHOOK).map((s) => {
+    const f = s.detail.format as SignalFormatId | undefined;
+    return [s.name, f && SIGNAL_FORMATS.includes(f) ? f : 'hopper'];
+  }));
+  const names = (): string[] => [...formats().keys()];
   const viewOf = (source: string): SignalWebhookView => {
-    const meta = o.system.meta(signalWebhookSecret(source));
+    const meta = o.system.meta(signalWebhookSecret(source)), format = signalFormat(formats().get(source) ?? 'hopper');
     return {
-      source, path: `${SIGNAL_WEBHOOK_PATH}/${source}`, header: SIGNAL_SIGNATURE_HEADER,
+      source, path: `${SIGNAL_WEBHOOK_PATH}/${source}`, header: format.header, format: format.id, secretFrom: format.secretFrom,
       secret: meta ? { set: true, setBy: meta.setBy, setAt: meta.setAt, ...(meta.last4 ? { last4: meta.last4 } : {}) } : { set: false },
     };
   };
@@ -60,18 +74,24 @@ export function createSignalWebhooks(o: {
       const problem = o.system.problem();
       return { webhooks: names().map(viewOf), ...(problem ? { problem } : {}) };
     },
-    change(source, action, by) {
-      if (!names().includes(source)) return { refused: 404, error: `no signed-webhook job source ${source}: add one to the plugins config first` };
-      if (action === 'remove') { o.system.drop(signalWebhookSecret(source), by); return viewOf(source); }
+    change(source, change, by) {
+      const id = formats().get(source);
+      if (!id) return { refused: 404, error: `no signed-webhook job source ${source}: add one to the plugins config first` };
+      if (change.action === 'remove') { o.system.drop(signalWebhookSecret(source), by); return viewOf(source); }
+      const from = signalFormat(id).secretFrom;
+      if (change.action === 'make' && from === 'provider') return { refused: 400, error: `the ${id} format's signing secret is made by ${id}: set it (action set, with its value)` };
+      if (change.action === 'set' && from === 'hopper') return { refused: 400, error: 'the hopper makes this signing secret: make it (action make)' };
       const problem = o.system.problem();
       if (problem) return { refused: 503, error: problem };
-      const value = randomBytes(32).toString('hex');
+      const value = change.action === 'set' ? change.value : randomBytes(32).toString('hex');
       const r = o.system.keep(signalWebhookSecret(source), value, by, { rotated: true });
       if (!r.ok) return { refused: 503, error: r.error };
-      return { ...viewOf(source), generatedSecret: value };
+      return change.action === 'set' ? viewOf(source) : { ...viewOf(source), generatedSecret: value };
     },
     receive(source, headers, body) {
-      if (!names().includes(source)) return { kind: 'none' };
+      const id = formats().get(source);
+      if (!id) return { kind: 'none' };
+      const format = signalFormat(id);
       let secret: string | undefined;
       try {
         secret = o.system.open(signalWebhookSecret(source), 'a signed webhook delivery');
@@ -80,18 +100,21 @@ export function createSignalWebhooks(o: {
         throw e;
       }
       if (secret === undefined) return { kind: 'none' };
-      const signature = header(headers, SIGNAL_SIGNATURE_HEADER);
-      if (!signalSignatureHolds(secret, body, signature)) return { kind: 'refused', why: signature === undefined ? 'no signature' : 'the signature does not hold' };
+      const signature = header(headers, format.header);
+      if (!format.signed(secret, body, signature)) return { kind: 'refused', why: signature === undefined ? 'no signature' : 'the signature does not hold' };
       let json: unknown;
       try {
         json = JSON.parse(body.toString('utf8'));
       } catch {
         return { kind: 'taken', status: 400, body: { error: 'the body is no JSON' } };
       }
-      const parsed = signalDelivery.safeParse(json);
-      if (!parsed.success) return { kind: 'taken', status: 400, body: { error: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ') } };
-      const room = effectiveRoom(o.store.settings.getWaitingRoom() ?? DEFAULT_WAITING_ROOM, { source: { source, kind: SIGNED_WEBHOOK, key: '', ...(parsed.data.repo ? { repo: parsed.data.repo } : {}) } });
-      const draft = webhookSignal(source, parsed.data, room);
+      // Part 8: a provider's format reads its own JSON; a resolve or a ping is skipped, answered 200, and keeps nothing.
+      const read = format.read(json, headers);
+      if ('error' in read) return { kind: 'taken', status: 400, body: { error: read.error } };
+      if ('skip' in read) return { kind: 'taken', status: 200, body: { skipped: read.skip } };
+      const d = read.delivery;
+      const room = effectiveRoom(o.store.settings.getWaitingRoom() ?? DEFAULT_WAITING_ROOM, { source: { source, kind: SIGNED_WEBHOOK, key: '', ...(d.repo ? { repo: d.repo } : {}) } });
+      const draft = webhookSignal(source, d, room);
       // A hot Signal rule (part 4) marks the Signal hot; its job's fast path is given at intake (`recordSignal`).
       if (signalRuleFor(o.store.settings.getSignalRules()?.rules ?? [], draft, 'hot')) draft.hot = true;
       const { signal, replayed } = o.store.signals.record(draft, `sig_${randomUUID()}`, o.clock.now().toISOString());

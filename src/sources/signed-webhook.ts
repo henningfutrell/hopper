@@ -5,6 +5,7 @@
 // approved, and its job lands in the waiting room as any job does. Nothing goes out: its reports stay on the job.
 // A Signal rule of the user's that approves (part 4) takes a pending Signal it matches in place of a person, at the sync.
 import { signalWebhookKey, SIGNED_WEBHOOK, webhookItem, webhookOutcome, webhookRequest } from '../domain/signal-webhook.ts';
+import type { SignalFormatId } from '../domain/signal-formats.ts';
 import type { IntakeContext, IntakeOutcome, IntakeTrust } from '../domain/intake.ts';
 import type { JobSource } from '../domain/ports.ts';
 import type { IntakeSignal, SignalRepository } from '../domain/signals.ts';
@@ -17,6 +18,8 @@ const READ = 2000;
 
 export interface SignedWebhookSourceOptions {
   name: string;
+  /** Part 8: the format of its deliveries; absent, the hopper's own. */
+  format?: SignalFormatId;
   executor: string;
   model?: string;
   signals: Pick<SignalRepository, 'withPrefix' | 'byKey' | 'setTrust'>;
@@ -37,7 +40,7 @@ export function createSignedWebhookSource(o: SignedWebhookSourceOptions): JobSou
   return {
     name: o.name,
     kind: SIGNED_WEBHOOK,
-    describe: () => ({ path: `/signals/webhook/${o.name}` }),
+    describe: () => ({ path: `/signals/webhook/${o.name}`, format: o.format ?? 'hopper' }),
     async discover() {
       let signals = o.signals.withPrefix(prefix, READ);
       const rules = o.rules?.() ?? [];

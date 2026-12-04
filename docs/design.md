@@ -10045,6 +10045,50 @@ that one (`job.room_joined`, Unjoin). No new route or event.
 **Left for later parts.** Slack and Teams threads, alerts (CloudWatch, Dynatrace, Sentry, PagerDuty), meeting transcripts and
 MCP-backed sources; a joined job's item in the item saga (#1891, #1892).
 
+## Signals: alert formats (issue #3164 part 8, 2026-12-03)
+
+Before: a signed webhook took only the hopper's own JSON, signed with a secret the hopper made. An alert service could not
+send its alerts as they are: it would need a relay to sign and reshape them.
+
+**A signed webhook has a format.** The `signed-webhook` plugin's option `format` (`hopper`, the default; `sentry`;
+`pagerduty`) says how its deliveries are signed and what their body is (`src/domain/signal-formats.ts`). Each format is one
+`SignalFormat`: its signature header, who makes the secret, the signature check, and a read of its JSON into a delivery,
+a skip or an error. The route, the Signals, the request cards, the Signal rules, the waiting room and its watcher do not
+change: a format makes the same delivery the hopper's own JSON is.
+
+| Format | Header | Signature | Kept | Skipped |
+|--------|--------|-----------|------|---------|
+| `hopper` | `x-hopper-signature-256` | `sha256=<hex>` | each delivery (part 3) | none |
+| `sentry` | `sentry-hook-signature` | `<hex>` | an issue `created` or `unresolved`; an event alert; a metric alert `critical` or `warning` | other issue actions, a metric alert `resolved`, any other resource (`sentry-hook-resource`) |
+| `pagerduty` | `x-pagerduty-signature` | `v1=<hex>`, a comma-separated list while the secret rotates: one holds | `incident.triggered`, `incident.reopened`, `incident.escalated` | every other event type, `pagey.ping` |
+
+Each signature is the HMAC-SHA256 of the body as sent, compared in constant time. A skipped delivery is answered 200
+`{ skipped }` and keeps nothing; a body the format cannot read, 400.
+
+**What a format reads.** The id: Sentry, `issue-<id>-<action>`, `event-<event id>`, `metric-<id>-<action>`; PagerDuty, the
+event's id. A delivery sent again is the kept Signal (part 3). The title names the provider and its own id (`Sentry
+SHOP-1F: …`, `PagerDuty #42: …`). The text: what happened, the project or service, the culprit, the level or urgency, and
+the link. The **entity links**: `service:<the Sentry project or the PagerDuty service>`, and `incident:sentry:<issue id>`,
+`incident:sentry-metric:<alert id>` or `incident:pagerduty:<incident id>`, so an alert and a chat thread or a pull request
+that name the same service or incident are one Signal group. The labels: `sentry` or `pagerduty`, `level:<level>`,
+`urgency:<urgency>`, `priority:<priority>` — a Signal rule (part 4) reads them, so a rule can approve a high urgency page
+or send it on the hot fast path.
+
+**The provider makes the secret.** Sentry shows its integration's client secret; PagerDuty shows its subscription's secret
+once. For these formats an admin sets that value (`POST /ui/api/waiting-room/signal-webhooks`, `{ source, action: set, value }`,
+16 to 1000 characters), kept as part 3's system secret and never answered. `make` is refused (400) for a provider's
+format, and `set` for the hopper's. `GET /api/waiting-room/signal-webhooks` adds each webhook's `format` and `secretFrom`
+(`hopper` or `provider`); Settings → Waiting room shows the format, the header, and a field to set the provider's secret.
+
+**Decisions.** A format is an option of the one plugin, not a plugin of its own: the delivery route, the secret, the request
+card and the rules are the same for each, so a new alert service is one more `SignalFormat`, and nothing in the waiting
+room or the watcher changes. A resolve is skipped, not kept: it says nothing is left to do, and the alert's own Signal
+stays as it was. A provider's Signal is untrusted as any delivery: it waits for a person or a Signal rule.
+
+**Left for later parts.** CloudWatch (an SNS message, signed with a certificate the hopper would fetch) and Dynatrace (no
+body signature: a header token); Slack and Teams threads, meeting transcripts and MCP-backed sources; a joined job's item
+in the item saga (#1891, #1892).
+
 ## Config in the database: no config files (issue #198, 2026-10-05)
 
 Owner direction: the hopper does not do files for config — no YAML and no other config file. Config lives
