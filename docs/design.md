@@ -40083,7 +40083,7 @@ first, then part 5's; none for a job's own call, a person with no realm or no to
 names the person; a machine that trusts only the CA lets part 5's certificate in after it), `test/ui/realm-opkssh.test.ts`
 (the switch).
 
-## Workflows: pipeline and judge-and-verify (issue #3178, part 1, 2026-12-03)
+## Workflows: pipeline and judge-and-verify (issue #3178, parts 1–2, 2026-12-03)
 
 **The problem.** Work of several jobs had one shape: a job loads the work skill, files required children with fan-out
 keys, and waits on their issues (issue #1909, "Skills that require others, and the built-in orchestrate skill"). Only the
@@ -40133,9 +40133,36 @@ held while a stage runs, so a stop or another host changes nothing: the next hos
 A runner that fails is tried again on the saga's backoff, about a week of tries (`WORKFLOW_STEP_ATTEMPTS`, as the
 `job-run` saga's), then the instance compensates: each stage that started is cancelled, newest first.
 
-**Knobs.** No workflow instance begins until a caller begins one: this part adds no route, no setting and no runner, and
-the kind is not given to the coordinator in `src/main.ts` yet. An instance of it begun by a later build waits for a hopper
-that knows the kind, as any saga kind does.
+**Knobs.** No workflow instance begins until a caller begins one. There is no route and no setting yet (a later part), so
+nothing begins one on a running hopper: part 2 gives the kind to the coordinator in `src/main.ts`, with the `job` stage
+runner, and `App.workflows` begins and reads an instance for the code that will.
+
+**Stages done as jobs (part 2).** The `job` stage runner (`jobStageRunner`, `src/workflows/job-runner.ts`; each user's
+runtime gives it as `workflowStages`) does a stage as a **direct job** ("Direct jobs", issue #901) of the person who began
+the instance (`by`, kept in the instance's data at its begin). The direct job's id is the stage key: the first ask submits
+it, each ask after reads its job, and a key that has a direct job submits nothing. So a restart, a try again or another
+host never makes a second job, and the job goes through the same gates as any direct job: the queue gate, the routing rules,
+the vault (it authorizes nothing, so no vault grant). Its input: `brief` (needed), `title`, `labels`, `repo`, `executor`,
+`priority`, read by the runner; the rest of the stage's input — the begin's input, `previous`, or the round, the `workers`'
+results and the verdicts before — goes into the brief as the **workflow context**, JSON, at most 20,000 characters.
+- **The version on the job.** The job's title ends `(workflow <name> <version>)`, and its brief has a line with the
+  workflow, the version, the instance's key and the stage. A person sees which version a job ran in on the job itself.
+- **The judge's verdict.** A judge stage's brief (a stage given `workers`) tells its job to end its report with a **verdict
+  line**: `HOPPER_VERDICT accept|reject|again`, then a note. The runner reads the job's result: its `verdict` field, else
+  the last verdict line in its text. A judge's job that ended with none fails the step, as part 1 says.
+- **A job that did not finish** (failed, rejected, cancelled) is a stage `failed` for good (`StageProgress`). The workflow
+  saga throws `SagaStepGaveUp` (`src/sagas/coordinator.ts`): the coordinator compensates the instance at once, with no try
+  again, since a try again would read the same ended job. An instance no person began makes no job: its stage fails so too.
+- **Compensation** cancels the stage's job when it has not ended.
+- **Looked at again** each minute (`STAGE_CHECK_MS`; the seam `workflowCheckMs` in tests), and the coordinator's pass (5 s,
+  the seam `sagaPassMs` in tests). No event of the job's end wakes the instance yet: a minute's lag per stage is the cost.
+
+Decisions of part 2:
+- **A direct job, not an issue**, for the first runner: it needs no GitHub, keeps the brief private, and the direct job's
+  own id is the stage key, so no new table. A stage as a required child issue (#1909's path) is a later runner.
+- **The person who began the instance submits its jobs**, as if they submitted each one: the instance holds no authority of
+  its own. A stage asks for no authorization; one that needs the vault is a later change.
+- **A failed job ends the instance**, not a week of tries: the job's end does not change on a try again.
 
 **Decisions:**
 - **A saga kind, not a new table.** The saga row already holds the pinned definition, the steps, the lease and the abort.
@@ -40152,8 +40179,8 @@ that knows the kind, as any saga kind does.
   job of the workflow to hold a wait. A runner whose stage is a job or an issue reads it as a wait check's condition does.
 
 **Not built (later parts of issue #3178).**
-- The stage runners themselves: a stage as a job, and as a required child issue with its stage key as the fan-out key
-  (#1909's path, a request card a person approves); with them, the kind given to the coordinator in `src/main.ts`.
+- A stage runner of a required child issue with its stage key as the fan-out key (#1909's path, a request card a person
+  approves). An event of the end of a stage's job that wakes its instance at once.
 - Saved workflow definitions, and the routes, API, CLI and UI to save one, begin an instance, read it, and see on a job
   the workflow and version its stage ran in; the setting that turns workflows on.
 - **`session_send`**: a message from one job, conductor or workflow step to another session, running or parked, appended
@@ -40168,7 +40195,11 @@ result before; stopped mid-way, another host goes on from the last stage that en
 an instance keeps its version and a second begin answers it; judge-and-verify fans out, records each verdict, runs another
 round with new stage keys, and starts nothing after it accepted; reject and rounds exhausted; an abort cancels each stage
 that started, newest first; a step that waits counts no failed try). `test/integration/orchestrate-fan-out.test.ts` still
-passes unchanged.
+passes unchanged. Part 2: `test/integration/workflow-jobs.test.ts` (the real daemon, store and saga coordinator, jobs on the scripted
+executor: a pipeline of two stages done as jobs runs in order, the second reads the first's result, each job's title and
+brief name the workflow and version; judge-and-verify takes the verdict line of its judge's job and ends accepted with no
+job of round 2; a stage whose job fails compensates at once and the next stage makes no job; an instance no person began
+makes no job).
 
 ## Wake-on-change monitors (issue #3175, part 1, 2026-12-03)
 

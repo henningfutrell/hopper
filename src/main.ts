@@ -38,7 +38,7 @@ import { openInstanceSecrets } from './users/instance-secrets.ts'; import { crea
 import { podmanHostsInUse, sandboxClientsOf } from './users/sandbox-boxes.ts'; import { mintJoinCode } from './machines/join-code.ts';
 import { NO_RUNTIME, NO_RUNTIME_IN_CLUSTER, selectRuntime } from './sandbox/runtime.ts'; import { createPlayground, type Playground } from './sandbox/playground.ts'; import { createOpenFgaMeter, createRemoteBoxMeter, createSolrMeter, createStack, meterFor, openFgaMetricsUrl, type StackRecorder } from './stack-resources/index.ts';
 import { createSandboxes, hopperNetwork, ownContainer, usersTemplates, type Sandboxes } from './sandbox/service.ts'; import { createEgress } from './sandbox/egress.ts';
-import { createHostLeases, createSagas, sagaOwner } from './sagas/index.ts'; import { createGitPushes, GIT_PUSH_SAGA } from './github-proxy/index.ts'; import { createTopologyDiscoveries, topologyDiscoverySaga } from './infra-plans/topology-discovery.ts'; import { NEED_STEP_SAGA, needStepSaga } from './sandbox/need-step-saga.ts'; import { SCHEDULED_RUN_SAGA, scheduledRunSaga } from './step-schedules/saga.ts'; import { jobMoveSaga } from './engine/job-move-saga.ts'; import { JOB_MOVE_SAGA } from './engine/lost-move.ts'; import { jobRunSaga } from './engine/job-run-saga.ts'; import { JOB_RUN_SAGA } from './engine/job-run.ts'; import { sagaEnded } from './domain/sagas.ts'; import { WINDOWS_STEP_SAGA, windowsStepSaga } from './windows-steps/step-saga.ts';
+import { createHostLeases, createSagas, sagaOwner } from './sagas/index.ts'; import { createGitPushes, GIT_PUSH_SAGA } from './github-proxy/index.ts'; import { createTopologyDiscoveries, topologyDiscoverySaga } from './infra-plans/topology-discovery.ts'; import { NEED_STEP_SAGA, needStepSaga } from './sandbox/need-step-saga.ts'; import { SCHEDULED_RUN_SAGA, scheduledRunSaga } from './step-schedules/saga.ts'; import { jobMoveSaga } from './engine/job-move-saga.ts'; import { JOB_MOVE_SAGA } from './engine/lost-move.ts'; import { jobRunSaga } from './engine/job-run-saga.ts'; import { JOB_RUN_SAGA } from './engine/job-run.ts'; import { sagaEnded } from './domain/sagas.ts'; import { WINDOWS_STEP_SAGA, windowsStepSaga } from './windows-steps/step-saga.ts'; import { beginWorkflow, workflowInstance, workflowSaga } from './workflows/index.ts';
 import { foldLeftoverAdmin } from './users/leftover-admin.ts';
 import { observeQueueOf } from './telemetry/queue.ts'; import { NO_TELEMETRY, startProcessTelemetry, type TelemetryControl } from './telemetry/start.ts'; import { createTelemetrySettings } from './telemetry/settings.ts';
 
@@ -61,7 +61,7 @@ export interface App {
   sandboxes: Sandboxes; playground: Playground;
   /** The master key's status (issue #659): its source, the one reveal, a person's word that they saved it. The stack
    * recorder (issue #947): the stack's resources over time. */
-  masterKey: MasterKeyStatus; stackHistory: StackRecorder;
+  masterKey: MasterKeyStatus; stackHistory: StackRecorder; /** Workflow instances (issue #3178 part 2): begin one, read one; no route yet. */ workflows: { begin(o: Parameters<typeof beginWorkflow>[1]): import('./domain/sagas.ts').Saga; instance(id: string): import('./domain/workflows.ts').WorkflowInstanceView | undefined };
   /** Every user, oldest first. */
   users(): User[];
   /** A running user's parts (store, engine, sources, plugins) — for tests; throws for a user with none. */
@@ -97,7 +97,7 @@ export interface AppSeams extends UserSeams {
   /** Self-update: the install dir (default APP_DIR), the build (default install.sh build-only mode), the restart (default exit or respawn). */
   /** `stackProbe`: what the hopper sees of its stack (issue #697); default the compose network's names and the vault container's /health. */
   /** And hopper.io with the pins of its key, for the cloud link's agent (issue #2039); default HOPPER_IO, which pins none. */
-  update?: { appDir?: string; builder?: UpdateBuilder; restart?: Restarter; stackProbe?: StackProbe; release?: ReleaseCheck }; cloudLink?: CloudLinkTarget; /** Where the model proxy forwards each provider's calls (issue #3108); default the provider's API host. */ modelUpstream?: import('./http/job-model-proxy.ts').ModelUpstream;
+  /** How often the saga coordinator takes the sagas due (issue #3178 part 2, for tests); default PASS_MS. */ sagaPassMs?: number; update?: { appDir?: string; builder?: UpdateBuilder; restart?: Restarter; stackProbe?: StackProbe; release?: ReleaseCheck }; cloudLink?: CloudLinkTarget; /** Where the model proxy forwards each provider's calls (issue #3108); default the provider's API host. */ modelUpstream?: import('./http/job-model-proxy.ts').ModelUpstream;
 }
 
 const PLUGINS_CONFIG_CHECK_MS = 5000;
@@ -298,7 +298,7 @@ export async function startApp(config: Config, seams: AppSeams = {}): Promise<Ap
     ...(config.egress && (sandboxRuntime?.kind === 'podman' || sandboxRuntime?.kind === 'docker') ? { egress: createEgress(config.egress) } : {}),
     clock, logger, checks: usersTemplates(() => runtimes.all()), drivenElsewhere: () => new Set([...instance.sagas.heldByOthers(NEED_STEP_SAGA, leases.owner), ...instance.sagas.heldByOthers(SCHEDULED_RUN_SAGA, leases.owner)]), // the read-only check (issue #716); the steps another live hopper drives, which the sweep leaves (issue #1954)
   });
-  const gitPushes = createGitPushes({ user: (id) => runtimes.get(id)?.githubProxy.git, begin: (key, data, userId) => { sagas.begin(GIT_PUSH_SAGA, key, data, { userId }); } }), sagas = createSagas({ repo: instance.sagas, definitions: [gitPushes.saga, needStepSaga({ steps: (userId) => runtimes.get(userId)?.needSteps }), scheduledRunSaga({ schedules: (userId) => runtimes.get(userId)?.stepSchedules }), windowsStepSaga({ steps: (userId) => runtimes.get(userId)?.windowsSteps }), jobMoveSaga({ engine: (userId) => runtimes.get(userId)?.engine }), jobRunSaga({ engine: (userId) => runtimes.get(userId)?.engine }), topologyDiscoverySaga({ discovery: (userId) => runtimes.get(userId)?.topologyDiscovery }), ...remoteAccess.sagas], owner: leases.owner, clock, logger }), topologyDiscoveries = createTopologyDiscoveries({ users: () => runtimes.all().map((rt) => ({ id: rt.user.id, discovery: rt.topologyDiscovery, graph: () => rt.githubProxy.topology.graph() })), sagas, now: () => clock.now(), log: (l) => logger.warn(l) }); // sagas: work across a boundary that goes on after a stop, on any host (issue #1524), a job's push one of them (issue #1806); topology discovery's runs (issue #1781 part 3)
+  const gitPushes = createGitPushes({ user: (id) => runtimes.get(id)?.githubProxy.git, begin: (key, data, userId) => { sagas.begin(GIT_PUSH_SAGA, key, data, { userId }); } }), sagas = createSagas({ repo: instance.sagas, definitions: [gitPushes.saga, needStepSaga({ steps: (userId) => runtimes.get(userId)?.needSteps }), scheduledRunSaga({ schedules: (userId) => runtimes.get(userId)?.stepSchedules }), windowsStepSaga({ steps: (userId) => runtimes.get(userId)?.windowsSteps }), jobMoveSaga({ engine: (userId) => runtimes.get(userId)?.engine }), jobRunSaga({ engine: (userId) => runtimes.get(userId)?.engine }), topologyDiscoverySaga({ discovery: (userId) => runtimes.get(userId)?.topologyDiscovery }), workflowSaga({ runner: (userId, name) => (userId === undefined ? undefined : runtimes.get(userId)?.workflowStages.find((r) => r.runner === name)) }), ...remoteAccess.sagas], owner: leases.owner, clock, logger, ...(seams.sagaPassMs !== undefined ? { passMs: seams.sagaPassMs } : {}) }), topologyDiscoveries = createTopologyDiscoveries({ users: () => runtimes.all().map((rt) => ({ id: rt.user.id, discovery: rt.topologyDiscovery, graph: () => rt.githubProxy.topology.graph() })), sagas, now: () => clock.now(), log: (l) => logger.warn(l) }); // sagas: work across a boundary that goes on after a stop, on any host (issue #1524), a job's push one of them (issue #1806); topology discovery's runs (issue #1781 part 3)
   const playground = createPlayground({ runtime: sandboxRuntime, noRuntime: inPod ? NO_RUNTIME_IN_CLUSTER : NO_RUNTIME, instanceId: instance.settings.instanceId(), network: hopperNetwork(config), limits: config.playground, clock, logger }); // the sandbox playground (issue #1410): many sandboxes at once, on the same runtime, none a machine
   const addUser = async (name: string): Promise<User> => {
     const user = instance.users.add(name);
@@ -357,7 +357,7 @@ export async function startApp(config: Config, seams: AppSeams = {}): Promise<Ap
     updater,
     access,
     sandboxes, playground,
-    masterKey: masterKeyStatus, stackHistory: stack.recorder,
+    masterKey: masterKeyStatus, stackHistory: stack.recorder, workflows: { begin: (o) => beginWorkflow(sagas, o), instance: (id) => workflowInstance(instance.sagas, id) },
     users: () => instance.users.list(),
     user(id) {
       const rt = runtimes.get(id);
