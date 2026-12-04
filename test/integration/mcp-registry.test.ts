@@ -4,7 +4,7 @@
 // Feature: MCP registry verification is configurable and off by default
 //   Scenario: a fresh hopper has no server and no list, and the control is off
 //   Scenario: an admin defines servers and allows them for all work, an org and a repository; the next read applies them
-//   Scenario: a list that names a server the registry does not define, or a server with a variable or header, is refused
+//   Scenario: a list that names a server the registry does not define, or a server with a variable or a header's value, is refused
 import { afterEach, describe, expect, it } from 'vitest';
 import type { McpAllowedFrom, McpRegistrySettings } from '../../src/domain/mcp-registry.ts';
 import type { EffectiveSecurityControls } from '../../src/domain/security-controls.ts';
@@ -33,7 +33,7 @@ const SERVERS = { docs: { type: 'http', url: 'https://mcp.example/docs' }, fs: {
 describe('the MCP registry (issue #3176 part 7)', () => {
   it('has no server and no list on a fresh hopper, and the control is off', async () => {
     const a = await boot();
-    expect(await read(a, '?repo=octo/tools&machine=local')).toEqual({ registry: { servers: {}, orgs: {}, repos: {}, machines: {} }, allowed: { servers: [], from: 'unset' } });
+    expect(await read(a, '?repo=octo/tools&machine=local')).toEqual({ registry: { servers: {}, orgs: {}, repos: {}, machines: {} }, allowed: { servers: [], from: 'unset' }, secrets: {} });
     const controls = (await a.api<{ effective: EffectiveSecurityControls }>('GET', '/api/security-controls?repo=octo/tools')).body;
     expect(controls.effective.mcpRegistry).toEqual({ on: false, from: 'unset' });
   });

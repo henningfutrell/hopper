@@ -9,15 +9,18 @@
 // description, input schema and every other field), as JSON with its keys sorted. Kept in the job's credentials dir beside
 // its MCP config (HOPPER_MCP_CONFIG), a Node module with no dependency, as `hopper-heavy`'s client. Part 14: each tool it
 // left out or refused it tells the hopper once, with the job's proxy token (`POST /job/mcp-pin`, src/http/job-mcp-pin.ts).
+// Part 15: a remote server with secrets is reached at the hopper's relay (`--relay URL`, src/http/job-mcp.ts), each request
+// with the job's proxy token from HOPPER_TOKEN_FILE; the hopper adds the secrets, so the job never holds one.
 //   node mcp-pin.mjs SERVER PINS COMMAND [ARGS...]   the gateway for a local server: PINS is its pins, `{ "<tool>": "<hash>" }`
 //   node mcp-pin.mjs SERVER PINS --url URL           the gateway for a remote server (Streamable HTTP)
+//   node mcp-pin.mjs SERVER PINS --relay URL         the same, through the hopper's relay, with the job's token
 //   node mcp-pin.mjs --list COMMAND [ARGS...] | --list --url URL   prints the server's tools and their hashes, as pins
 
 /** The client under the job's credentials dir, beside `hopper/mcp.json`. */
 export const MCP_PIN_CLIENT_FILE = 'hopper/mcp-pin.mjs';
 
 /** The client. No backtick and no dollar-brace in it: it is kept in a template string. */
-export const MCP_PIN_CLIENT = String.raw`// hopper-mcp-pin (issue #3176 parts 8, 13 and 14): an MCP server's tools held to their pinned hashes.
+export const MCP_PIN_CLIENT = String.raw`// hopper-mcp-pin (issue #3176 parts 8, 13, 14 and 15): an MCP server's tools held to their pinned hashes.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -83,12 +86,17 @@ async function* events(body) {
 }
 
 // A remote server: MCP's Streamable HTTP. Each message one POST; the answer JSON, an event stream, or 202 with none.
-function httpServer(url) {
+// With relay, the hopper's relay: the job's token on each request, read from its token file then.
+function httpServer(url, relay) {
   let session, version, take = () => {}, exit = () => {};
   const inits = new Set(), pending = new Set();
   const requests = (m) => [m].flat().filter((r) => r && r.method !== undefined && r.id !== undefined);
   const failed = (m, why) => { for (const r of requests(m)) take({ jsonrpc: '2.0', id: r.id, error: { code: -32603, message: 'hopper: ' + why } }); };
-  const headers = () => ({ 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(session ? { 'mcp-session-id': session } : {}), ...(version ? { 'mcp-protocol-version': version } : {}) });
+  const token = () => {
+    if (!relay) return {};
+    try { return { 'x-hopper-job-token': readFileSync(process.env.HOPPER_TOKEN_FILE ?? '', 'utf8').trim() }; } catch (e) { say('cannot read the job token: ' + e.message); return {}; }
+  };
+  const headers = () => ({ 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...token(), ...(session ? { 'mcp-session-id': session } : {}), ...(version ? { 'mcp-protocol-version': version } : {}) });
   const answer = (text) => {
     let m;
     try { m = JSON.parse(text); } catch { say('dropped an answer that is not JSON'); return; }
@@ -123,7 +131,7 @@ function httpServer(url) {
   };
 }
 
-const serverOf = (args) => args[0] === '--url' && args.length === 2 ? httpServer(args[1]) : stdioServer(args[0], args.slice(1));
+const serverOf = (args) => (args[0] === '--url' || args[0] === '--relay') && args.length === 2 ? httpServer(args[1], args[0] === '--relay') : stdioServer(args[0], args.slice(1));
 
 async function list(server) {
   const waiting = new Map();
@@ -188,5 +196,5 @@ else if (argv.length >= 3) {
   try { pins = JSON.parse(argv[1]); } catch { say('the pins are not JSON'); process.exit(2); }
   if (!pins || typeof pins !== 'object' || Array.isArray(pins)) { say('the pins are not an object'); process.exit(2); }
   gate(argv[0], pins, serverOf(argv.slice(2)));
-} else { say('usage: node mcp-pin.mjs SERVER PINS (COMMAND [ARGS...] | --url URL) | --list (COMMAND [ARGS...] | --url URL)'); process.exit(2); }
+} else { say('usage: node mcp-pin.mjs SERVER PINS (COMMAND [ARGS...] | --url URL | --relay URL) | --list (COMMAND [ARGS...] | --url URL)'); process.exit(2); }
 `;

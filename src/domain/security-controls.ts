@@ -76,6 +76,15 @@ export function effectiveSecurityControls(s: SecurityControlsSettings, at: Secur
   return out;
 }
 
+/**
+ * Whether `control` is on for a job's work: its repository on its machine. With no machine known (a job with no lane), on
+ * for its repository or for any machine scope, so a check by a job's own call fails closed.
+ */
+export function securityControlOnForWork(s: SecurityControlsSettings, control: SecurityControl, at: SecurityControlsAt): boolean {
+  if (effectiveSecurityControls(s, at)[control].on) return true;
+  return at.machine === undefined && Object.keys(s.machines).some((m) => effectiveSecurityControls(s, { ...at, machine: m })[control].on);
+}
+
 /** What a change records (`security_controls.changed`): how many scopes of each kind, and the controls on in any scope. */
 export function securityControlsCounts(s: SecurityControlsSettings): { orgs: number; repos: number; machines: number; on: SecurityControl[] } {
   const sets = [s.all, ...Object.values(s.orgs), ...Object.values(s.repos), ...Object.values(s.machines)];
