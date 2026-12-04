@@ -10424,7 +10424,7 @@ stays as it was. A provider's Signal is untrusted as any delivery: it waits for 
 body signature: a header token); Slack and Teams threads, meeting transcripts and MCP-backed sources; a joined job's item
 in the item saga (#1891, #1892).
 
-## UI audit loop (issue #3232, part 1, 2026-12-04)
+## UI audit loop (issue #3232, parts 1–2, 2026-12-04)
 
 Before: the hopper had no model of an app's UI and nothing that walked one. Wake-on-change monitors (issue #3175) fingerprint
 an outside object, the issue graph tracks issues, and Playwright is only a job box constraint (#506) and a docs screenshot
@@ -10479,13 +10479,29 @@ its cadence walks the frontier again — new routes first, then what changed, th
   states by target and id, one transition per target, from-state and action, the newest replacing it. A later slice
   resumes the frontier from them after a restart of the hopper or of its box; nothing lives in a host file.
 
-**Left for later parts.** The settings key, its routes (`GET /api/ui-audit`, `POST /ui/api/ui-audit`) and their live apply
-(#356); the runner: each due target's slice as a box step on the step schedule path (#2716), in a box or on Kubernetes,
+**Part 2: the settings, their routes, and the coverage list.**
+
+- **The settings key** `uiAudit` (`src/store/ui-audit-settings-store.ts`): kept as `parseUiAuditSettings` answered it, so a
+  read needs no check; the defaults (the loop on, no target, Playwright only) when never set. A target's login is named by
+  its vault item only, so the setting holds no secret.
+- **`GET /api/ui-audit`** answers the settings and each target's **coverage** (`uiCoverageOf`,
+  `src/domain/ui-audit-coverage.ts`): its UI states as a compact list by route (issue #2353) — depth, visits, last visit,
+  changed — at most 500 with the rest counted, how many were visited and changed, the newest visit, and the **frontier** of
+  its next audit slice, best first (the root while the graph is empty). Read fresh at each request.
+- **`POST /ui/api/ui-audit`** (admin): the whole setting, checked by `parseUiAuditSettings` — 400 for a bad URL, a value out
+  of range, a target named twice, a driver that is off, or a login with more than its vault item. Recorded as
+  `ui_audit.changed` (names, on and off, the drivers; never a URL, a list or a login). The runner reads the setting at each
+  slice, so a change applies with no restart (#356). A target removed keeps its UI graph: the graph is the user's state, and
+  the same name again resumes it.
+- **Settings → UI audit** in the UI: the loop and the Puppeteer and Selenium switches, the targets as JSON the daemon checks,
+  and each target's coverage as one line and its routes as a compact list. The scope area `ui-audit` is in Intake.
+
+**Left for later parts.** The runner: each due target's slice as a box step on the step schedule path (#2716), in a box or on Kubernetes,
 never on the hopper's host, with a short `TMPDIR` for Chromium (#506), its login read from the vault just in time; the
 explorer in the box and the `browser-driver` plugin role (#3231) with Playwright, then Puppeteer and Selenium; recording the
 findings as Signals and the issue each approved one becomes — deduplicated against open and closed issues, a bug report's
-body with a System line only (#475); a deploy fingerprint that marks the graph changed (#3175); and the compact coverage list
-in the UI (#2353): routes and states, last visit, open findings, the frontier.
+body with a System line only (#475), and the open findings beside each route in the coverage list; and a deploy fingerprint
+that marks the graph changed (#3175).
 
 ## Config in the database: no config files (issue #198, 2026-10-05)
 
