@@ -35,6 +35,7 @@ const follower: DirectPullRequests = {
   waitedChecks: async (repo, number) => ({ url: `https://github.com/${repo}/pull/${number}`, state: 'open' }), waitedReviews: async (repo, number) => ({ url: `https://github.com/${repo}/pull/${number}`, state: 'open' }),
   monitoredPullRequest: async (repo, number) => ({ url: `https://github.com/${repo}/pull/${number}`, state: 'open', reviews: [] }),
   monitoredIssue: async (repo, number) => ({ url: `https://github.com/${repo}/issues/${number}`, state: 'open', comments: [] }),
+  monitoredBranch: async (repo, branch) => ({ url: `https://github.com/${repo}/commits/${branch}`, state: 'found', head: 'h', checks: [] }),
 };
 
 function source(events: DomainEvent[], jobs: Job[], pullRequests: DirectPullRequests | null = follower) {

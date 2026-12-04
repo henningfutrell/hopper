@@ -11,7 +11,8 @@
 // person (end-wait) or a time it named. Issue #2459: the recheck is at the check-in however long it is, not at 30 minutes.
 // Issue #3175: a wait on a pull request's change (`on: pr <N> change`) is a wake-on-change monitor (`pr_changed`,
 // monitors.ts): each check keeps the fingerprint of what it read (`monitor`), and only a meaningful change wakes the job. Part 2:
-// so is a wait on an issue's change (`on: issue <N> change`, `issue_changed`). Pure.
+// so is a wait on an issue's change (`on: issue <N> change`, `issue_changed`). Part 3: so is a wait on a branch's checks
+// (`on: branch <name>`, `branch_changed`). Pure.
 import type { MonitorMark } from './monitors.ts';
 import type { ChecksState } from './pull-requests.ts';
 import type { Job, JobWait } from './types.ts';
@@ -33,6 +34,8 @@ export type WaitCondition =
   | { kind: 'pr_changed'; repo: string; number: number }
   // Issue #3175 part 2: a wake-on-change monitor on an issue.
   | { kind: 'issue_changed'; repo: string; number: number }
+  // Issue #3175 part 3: a wake-on-change monitor on a branch's checks, the checks of its tip.
+  | { kind: 'branch_changed'; repo: string; branch: string }
   // Issue #2335: an outside event the hopper watches nothing of; at `at`, the job is woken to look again.
   | { kind: 'recheck'; at: string }
   | { kind: 'none' };
@@ -148,6 +151,10 @@ function baseCondition(job: Pick<Job, 'id' | 'status' | 'wait' | 'source'>): Wai
     const repo = on.repo ?? job.source?.repo;
     return repo ? { kind: 'issue_changed', repo, number: on.number } : { kind: 'none' };
   }
+  if (on?.kind === 'branch') {
+    const repo = on.repo ?? job.source?.repo;
+    return repo ? { kind: 'branch_changed', repo, branch: on.branch } : { kind: 'none' };
+  }
   const refs = watchedOf(job);
   return refs.length > 0 ? { kind: 'items_ended', refs } : { kind: 'none' };
 }
@@ -162,6 +169,7 @@ export function conditionKey(c: WaitCondition): string {
     case 'pr_review_ended':
     case 'pr_changed':
     case 'issue_changed': return `${c.kind}:${c.repo.toLowerCase()}#${c.number}`;
+    case 'branch_changed': return `${c.kind}:${c.repo.toLowerCase()}@${c.branch}`;
     case 'time_passed':
     case 'recheck': return `${c.kind}:${c.at}`;
     default: return c.kind;
@@ -169,7 +177,7 @@ export function conditionKey(c: WaitCondition): string {
 }
 
 /** A wake-on-change monitor's condition (issue #3175): its first check is at once, to take its mark. */
-export const isMonitor = (c: WaitCondition): boolean => c.kind === 'pr_changed' || c.kind === 'issue_changed';
+export const isMonitor = (c: WaitCondition): boolean => c.kind === 'pr_changed' || c.kind === 'issue_changed' || c.kind === 'branch_changed';
 
 /** An item as a person reads it. */
 export const refLabel = (r: WatchedRef): string => (r.kind === 'issue' ? `${r.repo}#${r.number}` : `${r.repo} run ${r.runId}`);

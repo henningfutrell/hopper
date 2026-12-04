@@ -8,11 +8,11 @@
 // a wait on a pull request's review reads its reviews. Issue #2335: a recheck wakes the job at its time to look again.
 // Issue #3175: a wake-on-change monitor reads its pull request, keeps the fingerprint of what it read with the check, and
 // ends the wait only on a meaningful change; `job.wait_ended`'s `check` names the fingerprint it woke the job for. Part 2:
-// a monitor on an issue reads the issue the same way.
+// a monitor on an issue reads the issue the same way. Part 3: a monitor on a branch reads its tip and the checks of it.
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import type { Clock, ExecutorRegistry, UserStore } from '../domain/ports.ts';
-import { issueMonitorOutcome, pullRequestMonitorOutcome, type MonitoredIssue, type MonitoredPullRequest } from '../domain/monitors.ts';
+import { issueMonitorOutcome, branchMonitorOutcome, pullRequestMonitorOutcome, type MonitoredIssue, type MonitoredBranch, type MonitoredPullRequest } from '../domain/monitors.ts';
 import { TERMINAL_STATUSES, type Job } from '../domain/types.ts';
 import { afterCheck, checkEndedNote, checksOutcome, commandOutcome, conditionKey, newCheck, recheckOutcome, refLabel, reviewOutcome, type CheckOutcome, type WaitCheck, type WaitedChecks, type WaitedReviews } from '../domain/wait-checks.ts';
 import { waitOnLabel } from '../domain/wait-on.ts';
@@ -31,6 +31,8 @@ export interface WaitReads {
   monitoredPullRequest?(job: Job, repo: string, number: number): Promise<MonitoredPullRequest | undefined>;
   /** An issue a wake-on-change monitor reads (issue #3175 part 2): its state, labels, assignees, comments, title and body. */
   monitoredIssue?(job: Job, repo: string, number: number): Promise<MonitoredIssue | undefined>;
+  /** A branch a wake-on-change monitor reads (issue #3175 part 3): its tip and the state of each check of it. */
+  monitoredBranch?(job: Job, repo: string, branch: string): Promise<MonitoredBranch | undefined>;
 }
 
 export interface WaitCheckDeps {
@@ -79,9 +81,9 @@ export function createWaitChecks(c: WaitCheckDeps, o: { owner?: string } = {}): 
     return { met: true, note: `the time you named passed (${iso(nowMs())}); ${outcome.result}` };
   }
 
-  /** A pull request (or an issue) a check reads (issue #2210): what `read` answers, else why not — the job's source reads none, or the read's error. Tried again at the next check. */
-  async function readPull<T>(at: { repo: string; number: number }, read: () => Promise<T | undefined> | undefined, noun = 'pull request'): Promise<T | { met: false; result: string; broken: true }> {
-    const what = `${at.repo}#${at.number}`;
+  /** A pull request (or an issue, or a branch) a check reads (issue #2210): what `read` answers, else why not — the job's source reads none, or the read's error. Tried again at the next check. */
+  async function readPull<T>(at: { repo: string; number: number } | { repo: string; branch: string }, read: () => Promise<T | undefined> | undefined, noun = 'pull request'): Promise<T | { met: false; result: string; broken: true }> {
+    const what = 'branch' in at ? `${at.repo}@${at.branch}` : `${at.repo}#${at.number}`;
     try {
       return (await read()) ?? { met: false, result: `the job's source reads no ${noun}, so the hopper cannot read ${what}`, broken: true };
     } catch (e) {
@@ -137,6 +139,10 @@ export function createWaitChecks(c: WaitCheckDeps, o: { owner?: string } = {}): 
       case 'issue_changed': {
         const issue = await readPull(cond, () => c.waitReads?.monitoredIssue?.(job, cond.repo, cond.number), 'issue');
         return 'result' in issue ? issue : issueMonitorOutcome(issue, check.monitor, Date.parse(job.wait!.since), nowMs());
+      }
+      case 'branch_changed': {
+        const pipe = await readPull(cond, () => c.waitReads?.monitoredBranch?.(job, cond.repo, cond.branch), 'branch');
+        return 'result' in pipe ? pipe : branchMonitorOutcome(pipe, check.monitor, nowMs());
       }
       case 'time_passed':
         return nowMs() >= Date.parse(cond.at) ? { met: true, note: `the time you named passed (${iso(nowMs())})` } : { met: false, result: `it waits until ${cond.at}` };

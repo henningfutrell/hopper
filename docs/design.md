@@ -40303,13 +40303,34 @@ watchers (issue #1077) compare the hopper's ledger with GitHub to file drift iss
 - The issue's close also ends the wait as a watched item does (issue #1508): the close is a meaningful change, so both say
   the same.
 
-**Not built (later parts of issue #3175).** Monitors on a pipeline, a deploy and an alarm; a monitor that
+**Part 3: a branch's checks (2026-12-03).** A job names `on: branch <name>` (or `branch <owner>/<repo>@<name>`; `checks` or
+`change` after it or not), for example the checks of `main` after a merge, or of a release branch. `WaitOn` gains `branch`
+(`repo`, `branch`), and its condition is `branch_changed` (`isMonitor`, keyed `branch_changed:<repo>@<branch>`). The job's
+source reads the branch (`JobSource.monitoredBranch`; GitHub: `monitoredBranch`, `src/sources/github/watched.ts`): its tip
+(`branchFacts`), then the name and state of each check of that commit (`checkRuns`: its check runs, the newest run of each,
+and its commit statuses), never their output. Then (`branchMonitorOutcome`, `src/domain/monitors.ts`):
+- **What it observes** (`BranchObserved`): the tip commit, the combined state of its checks (`none`, `pending`, `passing`,
+  `failing`; a check the hopper cannot tell counts as running), and the names of the checks that failed (sorted).
+- **The change predicate** (`branchChanges`): the checks of the tip ended (passed or failed) where they had not, the checks
+  of a new tip ended, or more checks failed. A new tip whose checks run or have not started, or checks that start again,
+  only move the mark. The job is told the short commit and the checks that failed.
+- **The first check only takes its mark**, even when the checks ended: checks that ended before the wait cannot be told from
+  checks that ended after it, and the job read them before it waited. A branch GitHub does not know ends the wait. Its tip
+  or its checks not readable, or a source that reads no branch: broken. `check` on `job.wait_ended` is
+  `branch_changed:<repo>@<branch>@<fingerprint>`.
+- **Why the checks of the tip, not workflow runs.** The checks of a commit are what the hopper reads already for a pull
+  request (issue #1244); they hold the check runs of every app and the commit statuses, so a CI that is not GitHub Actions
+  counts too, and so does a deploy that reports its progress as a check or a status.
+- **Not a "pipeline".** In this glossary a **pipeline** is a workflow definition (issue #3178). The issue's "pipeline or
+  checks" monitor is named for what it reads: a branch's checks.
+
+**Not built (later parts of issue #3175).** Monitors on a deploy (GitHub's deployments) and an alarm; a monitor that
 waits on or makes a Signal (issue #3164); a standing monitor that wakes a conductor, not a job; settings in the UI, the API
 and the database — on or off, the check interval, the change predicate and the bound's action (overdue, end the wait, or stay
 parked), per org, repository and source, live (issue #356) — and the vault credentials of a source the monitor reads.
 
 **Persisted state.** `wait.check.monitor` is an optional field in the job's JSON, and `about: 'change'` a new value in
-`wait.on` (part 2: `about: 'change'` on an `item`): the build before keeps both. It cannot test a `pr_changed` or an `issue_changed` check: it logs that the check failed at each pass,
+`wait.on` (part 2: `about: 'change'` on an `item`; part 3: the new kind `branch`): the build before keeps them. It cannot test a `pr_changed`, an `issue_changed` or a `branch_changed` check: it logs that the check failed at each pass,
 and the wait ends when the pull request or the issue ends, a person ends it, or a newer build checks it. No migration.
 
 ## Security controls (issue #3176, part 1, 2026-12-03)

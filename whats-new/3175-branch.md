@@ -1,0 +1,1 @@
+- A job can now wait for the checks of a branch, such as main after a merge: the hopper wakes it only when they pass or fail, not while they run.

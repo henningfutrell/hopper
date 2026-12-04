@@ -4,14 +4,15 @@
 // compares it with the **mark** the check kept: the same fingerprint, the job stays parked and no agent turn starts; a
 // different one moves the mark, and wakes the job only when the change is **meaningful** (`meaningfulChanges`). So the same
 // state never wakes it twice. Part 1: a pull request (`on: pr <N> change`). Part 2: an issue, a ticket (`on: issue <N> change`):
-// its state, labels, assignees, comments and a hash of its title and body, never their text. Not the herdr turn watcher
+// its state, labels, assignees, comments and a hash of its title and body, never their text. Part 3: a branch's checks, the checks of
+// a branch's tip (`on: branch <name>`): its tip commit and the state of each check. Not the herdr turn watcher
 // (executors/herdr/monitor.ts) and not the component watchers of issue #1077 (ledger drift). Pure.
 import { createHash } from 'node:crypto';
 import type { ChecksState } from './pull-requests.ts';
 import type { WaitedReview } from './wait-checks.ts';
 
-/** What a monitor watches. Part 1: a pull request; part 2: an issue. */
-export type MonitorSource = 'pull_request' | 'issue';
+/** What a monitor watches. Part 1: a pull request; part 2: an issue; part 3: a branch's checks. */
+export type MonitorSource = 'pull_request' | 'issue' | 'branch';
 
 /** A pull request a monitor reads, as the job's source reads it; `not_found`: the number names none. `checks` absent: it has none. */
 export interface MonitoredPullRequest {
@@ -41,12 +42,14 @@ export interface PullRequestObserved {
 /** What a monitor's check keeps: the fingerprint of the state it last observed, that state, and when. */
 export interface MonitorMark {
   fingerprint: string;
-  observed: PullRequestObserved | IssueObserved;
+  observed: Observed;
   observedAt: string;
 }
 
-const isPullRequestObserved = (o: PullRequestObserved | IssueObserved | undefined): o is PullRequestObserved => o !== undefined && 'draft' in o;
-const isIssueObserved = (o: PullRequestObserved | IssueObserved | undefined): o is IssueObserved => o !== undefined && 'text' in o;
+type Observed = PullRequestObserved | IssueObserved | BranchObserved;
+const isPullRequestObserved = (o: Observed | undefined): o is PullRequestObserved => o !== undefined && 'draft' in o;
+const isIssueObserved = (o: Observed | undefined): o is IssueObserved => o !== undefined && 'text' in o;
+const isBranchObserved = (o: Observed | undefined): o is BranchObserved => o !== undefined && 'failing' in o;
 const hash = (fields: unknown[]): string => createHash('sha256').update(JSON.stringify(fields)).digest('hex').slice(0, 16);
 
 /** The fingerprint of `o`: a hash of its fields in a fixed order. The same state, the same fingerprint. */
@@ -85,6 +88,15 @@ export function meaningfulChanges(was: PullRequestObserved | undefined, now: Pul
   if (now.conflicting && !was.conflicting) out.push('it has merge conflicts');
   if (now.draft !== was.draft) out.push(now.draft ? 'it was made a draft' : 'it was marked ready for review');
   return out;
+}
+
+/** What a job's source reads for its monitors (issue #3175), each by its number or branch. A throw: it cannot read it now. Absent: not read. */
+export interface MonitorReads {
+  monitoredPullRequest?(repo: string, number: number): Promise<MonitoredPullRequest>;
+  /** Part 2. */
+  monitoredIssue?(repo: string, number: number): Promise<MonitoredIssue>;
+  /** Part 3: a branch's checks: its tip and the checks of that commit. */
+  monitoredBranch?(repo: string, branch: string): Promise<MonitoredBranch>;
 }
 
 /** What a monitor's check found: met, with the change; else not met, with the mark to keep (absent: keep the one it has). */
@@ -185,4 +197,65 @@ export function issueMonitorOutcome(issue: MonitoredIssue, mark: MonitorMark | u
   const changes = issueChanges(isIssueObserved(mark?.observed) ? mark.observed : undefined, now, since);
   if (changes.length > 0) return { met: true, note: `${issue.url} changed: ${changes.join('; ')}`, mark: next };
   return { met: false, result: mark ? `${issue.url} changed, but in no way that wakes the job (fingerprint ${fingerprint})` : `${issue.url} observed (fingerprint ${fingerprint})`, mark: next };
+}
+
+/**
+ * A branch a monitor reads (part 3): the checks of its tip, as the job's source reads them; `not_found`: the branch
+ * is gone. `head` absent: its tip not read; `checks` absent: its checks not read.
+ */
+export interface MonitoredBranch {
+  url: string;
+  state: 'found' | 'not_found';
+  head?: string;
+  /** Each check of the tip commit, by its name (a check run) or its context (a commit status), and its state. */
+  checks?: { name: string; state: ChecksState }[];
+}
+
+/** What a check observed of a branch's checks: its tip, the combined state of its checks, and the names of those that failed. */
+export interface BranchObserved {
+  head: string;
+  checks: Exclude<ChecksState, 'unknown'> | 'none';
+  failing: string[];
+}
+
+/** What `p` shows, as a monitor observes it; undefined when its tip or its checks are not read. A check the hopper cannot tell runs. */
+export function observeBranch(p: MonitoredBranch): BranchObserved | undefined {
+  if (p.state === 'not_found' || !p.head || !p.checks) return undefined;
+  const states = p.checks.map((c) => (c.state === 'unknown' ? 'pending' : c.state));
+  const checks = states.length === 0 ? 'none' : states.includes('failing') ? 'failing' : states.includes('pending') ? 'pending' : 'passing';
+  return { head: p.head, checks, failing: sorted(p.checks.filter((c) => c.state === 'failing').map((c) => c.name)) };
+}
+
+/** The fingerprint of a branch's `o`: a hash of its fields in a fixed order. */
+export function branchFingerprintOf(o: BranchObserved): string {
+  return hash([o.head, o.checks, o.failing]);
+}
+
+/**
+ * The meaningful changes of a branch's checks from `was` to `now`: the checks of its tip ended (passed or failed) where they had not,
+ * at a new tip, or more of them failed. None: a new tip whose checks run or have not started, or checks run again.
+ */
+export function branchChanges(was: BranchObserved | undefined, now: BranchObserved): string[] {
+  if (!was || (now.checks !== 'passing' && now.checks !== 'failing')) return [];
+  const newTip = now.head !== was.head;
+  const ended = newTip || now.checks !== was.checks || now.failing.some((f) => !was.failing.includes(f));
+  if (!ended) return [];
+  const at = now.head.slice(0, 7);
+  return [now.checks === 'passing' ? `its checks passed at ${at}` : `its checks failed at ${at}: ${now.failing.join(', ')}`];
+}
+
+/**
+ * A check of a monitor on a branch's checks, at `nowMs`, with the mark it kept: as `pullRequestMonitorOutcome`. The first check only
+ * takes its mark: checks that ended before the wait cannot be told from those that ended after it, so they wake no job.
+ */
+export function branchMonitorOutcome(p: MonitoredBranch, mark: MonitorMark | undefined, nowMs: number): MonitorOutcome {
+  if (p.state === 'not_found') return { met: true, note: `${p.url} names no branch now. Name the right one if you still wait on it` };
+  const now = observeBranch(p);
+  if (!now) return { met: false, result: `the hopper cannot read the ${p.head ? 'checks' : 'tip'} of ${p.url}`, broken: true };
+  const fingerprint = branchFingerprintOf(now);
+  const next: MonitorMark = { fingerprint, observed: now, observedAt: new Date(nowMs).toISOString() };
+  if (mark?.fingerprint === fingerprint) return { met: false, result: `${p.url} did not change (fingerprint ${fingerprint})` };
+  const changes = branchChanges(isBranchObserved(mark?.observed) ? mark.observed : undefined, now);
+  if (changes.length > 0) return { met: true, note: `${p.url} changed: ${changes.join('; ')}`, mark: next };
+  return { met: false, result: mark ? `${p.url} changed, but in no way that wakes the job (fingerprint ${fingerprint})` : `${p.url} observed (fingerprint ${fingerprint})`, mark: next };
 }

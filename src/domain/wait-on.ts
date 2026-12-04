@@ -28,6 +28,8 @@ export type WaitOn =
   | { kind: 'job'; jobId: string }
   // `about: 'change'` (issue #3175 part 2): any meaningful change of the issue, by a wake-on-change monitor.
   | { kind: 'item'; repo?: string; number: number; about?: 'change' }
+  // Issue #3175 part 3: a branch's checks (the checks of its tip), by a wake-on-change monitor.
+  | { kind: 'branch'; repo?: string; branch: string }
   | { kind: 'question'; questionId: string }
   | { kind: 'approval'; of: 'sandbox' | 'template' }
   | { kind: 'grant' }
@@ -102,6 +104,9 @@ function outsideOf(text: string): WaitOn {
   return { kind: 'outside', what: text };
 }
 
+/** A branch's checks (issue #3175 part 3): `branch <name>` or `branch <owner>/<repo>@<name>`, `checks` or `change` after it or not. */
+const BRANCH_ON = /^branch\s+(?:([\w.-]+\/[\w.-]+)@)?([\w./-]+?)(?:\s+(?:checks|(?:any\s+)?change))?\s*$/i;
+
 /** An `on:` line, as the job rules say to write it; undefined when it reads as none of them. */
 function onLine(on: string): WaitOn | undefined {
   const s = on.trim();
@@ -116,6 +121,8 @@ function onLine(on: string): WaitOn | undefined {
   const question = /^question\s+(\S+)$/i.exec(s);
   if (question) return { kind: 'question', questionId: question[1]! };
   if (/^(?:vault\s+)?grant\b/i.test(s)) return { kind: 'grant' };
+  const branch = BRANCH_ON.exec(s);
+  if (branch) return { kind: 'branch', ...(branch[1] ? { repo: branch[1] } : {}), branch: branch[2]! };
   const approval = approvalIn(s);
   if (approval) return approval;
   if (/^(?:issue|item)\b/i.test(s)) {
@@ -143,6 +150,7 @@ export function waitOnLabel(on: WaitOn): string {
     case 'pull_request': return `${on.repo ? `${on.repo}#` : 'PR #'}${on.number} ${PR_ABOUT[on.about]}`;
     case 'job': return `job ${on.jobId}`;
     case 'item': return `${on.repo ? `${on.repo}#` : 'issue #'}${on.number}${on.about === 'change' ? ' to change' : ''}`;
+    case 'branch': return `the checks of ${on.repo ? `${on.repo}@` : 'branch '}${on.branch} to change`;
     case 'question': return `a person's answer to question ${on.questionId}`;
     case 'approval': return `${on.of} approval`;
     case 'grant': return 'a vault grant';
