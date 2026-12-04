@@ -83,7 +83,7 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/help/` | the help book (issue #782, "Help"): the help pages under `help/` read, ordered by the contents page, rendered, their problems, and the help skill's answer (`book.ts`) | engine, store, plugins, executors, decider |
 | `src/windows-steps/` | Windows sandbox steps (issue #731, "Windows sandbox steps"): a step's scripts on the host, encoded for PowerShell (`powershell.ts`, pure), the host over ssh and scp (`ssh-host.ts`), one user's steps — checked, kept in the database and run by their `windows-step` saga (`step-saga.ts`, issue #1611), one at a time per Windows host by the step's **host lease**, stopped at the timeout, recorded, the host's scratch swept after each, results kept an hour (`service.ts`); a box step is a need step (`src/sandbox/need-steps.ts`, issue #1349), the `windows-hosts` record read and written (`hosts.ts`), `hopper-step` and its help (`script.ts`); the host, a step's request and a step kept are `src/domain/windows-steps.ts`, the seams `WindowsStepHost` and `WindowsStepRepository` (`src/store/windows-steps.ts`), the routes `src/http/job-step.ts` and `src/http/ui/windows-hosts.ts` | engine, http, store, plugins, decider |
 | `src/step-schedules/` | step schedules (issue #2716, "Step schedules"): one user's schedules of a box step run with no job — saved, granted the vault, run now, removed, each run claimed in the database once per due time and run by its `scheduled-run` saga in a need box of its template through the sandbox module, its output kept masked (`service.ts`, `saga.ts`); the folder of a repository at its default branch, read with the user's own connection (`github.ts`); the schedules, the runs and the due times are `src/domain/step-schedules.ts`, the rows `src/store/step-schedules.ts` (tenant migration 100), the routes `src/http/ui/step-schedules.ts`, the CLI `src/cli-operator-schedule.ts` | engine, http, store, plugins, decider |
-| `src/ui-audit/` | the UI audit loop's moving parts (issue #3232 parts 5 and 6, "UI audit loop"): the explorer of an audit slice (`explorer.ts`: the frontier walked through the browser driver port only, the safe-action guard asked before each action), the keeping of a slice (`slices.ts`: the deploy check through a monitor plugin's read it is given, then the visits folded into the UI graph and the findings kept as Signals, in one transaction), shared by `POST /ui/api/ui-audit/slices` and the runner, the runner (`runner.ts`: each due target's slice claimed in the database, its browser server started, a session opened through the browser driver it is given) and the browser box (`browser-box.ts`: a need box through the sandbox module's `needStep` it is given, reached through a pipe into it) | engine internals (uses the narrow `signalReceived` it is given), http, plugins (gets a monitor read and a browser driver as functions), decider |
+| `src/ui-audit/` | the UI audit loop's moving parts (issue #3232 parts 5, 6 and 9, "UI audit loop"): the login step (`login.ts`: the target's login read from the vault it is given under a login grant, then filled through the browser driver port), the explorer of an audit slice (`explorer.ts`: the frontier walked through the browser driver port only, the safe-action guard asked before each action), the keeping of a slice (`slices.ts`: the deploy check through a monitor plugin's read it is given, then the visits folded into the UI graph and the findings kept as Signals, in one transaction), shared by `POST /ui/api/ui-audit/slices` and the runner, the runner (`runner.ts`: each due target's slice claimed in the database, its browser server started, a session opened through the browser driver it is given) and the browser box (`browser-box.ts`: a need box through the sandbox module's `needStep` it is given, reached through a pipe into it) | engine internals (uses the narrow `signalReceived` it is given), http, plugins (gets a monitor read and a browser driver as functions), decider |
 | `src/skills/` | skills (issue #582, "Skills: what the hopper can set up for a box"): the baked-in skills, the catalog, a link's text and a skill's credential (`catalog.ts`, pure; issue #583), `hopper-skill` (`script.ts`), the broker (`broker.ts`), the built-in library skills a job may also load by name (`work`, and `orchestrate`, its alias, issue #2145), the skill library's own files and version, and the check of a repository's own copy a job says it follows (`library.ts`, issue #1909) —, a request a job waits on — its watch opened, asked again when the vault changes or the job subscribes (`waits.ts`, issue #613); a template request, its needs, its name and the read policy's and the auto-approve policy's approval (`template-request.ts`, issues #716, #1001); needs read from plain words (`needs-in-words.ts`, issue #708); the bastion ask (`bastion-skill.ts`, issue #2146); a job's token through `src/github-proxy/token.ts`, Access's decision and a box's template through its route, `src/http/job-skill.ts` | engine, http, store, plugins, executors, decider |
 | `src/run-skills/` | run skills (issue #472, "Run skills"): each run skill's plain files (`file-issue/`: `instructions.md`, `template.md`), its load and its id — a content hash, as a client release's — and the check that its files are the ones its id names (`index.ts`); the constraints of a drafted issue, one list for the skill's text and the hopper's check, the draft scope they are checked against, the masks of a draft and of its context, and the size limits (`constraints.ts`, pure, issue #475); the file-issue prompt and the answer it must give (`file-issue.ts`, pure); a file-issue run: any provider's turn, its request checked against the draft scope, its answer checked in the form asked for, masked and checked against the constraints, and the user's `claude` in print mode (`draft.ts`). Not `src/skills/` (what the hopper sets up for a box) | engine, http, store, executors, decider |
 | `src/skill-library/` | the skill library (issue #1911, "The skill library"): the built-in library skills' files (`built-in/<name>/`, each a `SKILL.md` and the files beside it) and their load, named by a content id as a run skill's; the user's skills over their store; create, edit, duplicate and remove, the work skill settings' change, each with its event; and a job's work skill and its conditional skills (issue #1924, "Conditional skills"), chosen at its first start and kept, and their done criteria for the done check, with the deletes the job's approved text allows (`index.ts`); the skills a job's work skill requires, chosen and kept with it (`index.ts`); a skill imported from a folder of a GitHub repository and refreshed (`import.ts`), read with the user's own connection (`github.ts`, the `@octokit/request` binding). Its pure rules are `src/domain/skill-library.ts`. Not `src/skills/` (what the hopper sets up for a box), not `src/run-skills/` | engine, http, store, executors, decider |
@@ -3631,7 +3631,7 @@ stays, woken once on a change, a monitor not configured or throwing is a broken 
 ### The browser-driver role (issue #3231, part 3, 2026-12-04)
 
 **The problem.** The UI audit loop (issue #3232, "UI audit loop") drives a browser through the `BrowserDriver` port
-(`open`, `act`, `close`, each answering a UI observation): Playwright by default, Puppeteer and Selenium each off until an
+(`open`, `act`, `close`, each answering a UI observation; and `fillSecret`, optional, a login's field, issue #3232 part 9): Playwright by default, Puppeteer and Selenium each off until an
 admin turns it on. Without a role, each driver would need its own registration and config, and nothing would keep a driver
 from starting a browser on the hopper's host.
 
@@ -3646,7 +3646,7 @@ from starting a browser on the hopper's host.
 **A driver never starts a browser.** The browser server runs in a box or on Kubernetes (a Playwright or Puppeteer server, a
 Chrome DevTools endpoint, a WebDriver hub), as "Isolation" above says. Its caller — the UI audit loop's runner, a later part
 of #3232 — starts it and names its endpoint. The host takes only a ws, wss, http or https URL of at most 500 characters with
-no user or password (`endpointProblem`); a login goes to the box from the vault, never in the endpoint.
+no user or password (`endpointProblem`); a login comes from the vault and goes to the browser through `fillSecret` (part 9), never in the endpoint.
 
 **The session the host hands out** (`PluginHost.browserDriver(browser, endpoint)`, `connectThrough`,
 `src/plugins/browser-driver-slot.ts`):
@@ -10604,7 +10604,7 @@ stays as it was. A provider's Signal is untrusted as any delivery: it waits for 
 body signature: a header token); Slack and Teams threads, meeting transcripts and MCP-backed sources; a joined job's item
 in the item saga (#1891, #1892).
 
-## UI audit loop (issue #3232, parts 1–8, 2026-12-04)
+## UI audit loop (issue #3232, parts 1–9, 2026-12-04)
 
 Before: the hopper had no model of an app's UI and nothing that walked one. Wake-on-change monitors (issue #3175) fingerprint
 an outside object, the issue graph tracks issues, and Playwright is only a job box constraint (#506) and a docs screenshot
@@ -10881,8 +10881,50 @@ its cadence walks the frontier again — new routes first, then what changed, th
   more closely, but not every WebDriver server speaks it yet; resource timing works on every Chromium and Firefox one. The
   cost: a request with no answer is not a failed request, only a console error, and only on Chromium.
 
-**Left for later parts.** The target's login, read from the vault just in time for its box (the explorer then fills a login
-form the guard allows).
+**Part 9: the target's login, from the vault.**
+
+- **A target's login is a vault secret of the user's** and the path of its login page: `login: { vaultItem, route }`
+  (`route` from `/`, `/login` when not set). The secret holds the login as JSON, `{ "username"?, "password" }`. No setting,
+  event, visit or log holds the value. `vaultItem` is named as the vault names a user's secret (`VAULT_SECRET_NAME`): no
+  `system/` or `shared/` secret, which the vault never gives out.
+- **A person's login grant** (`POST /ui/api/ui-audit/login-grants`, admin, `{ target, action: grant | revoke }`). The vault
+  gives the login to a slice only under it, as a step schedule's runs get their secrets only under a schedule grant. Access
+  decides first (OpenFGA `vault_grant#can_grant`, the key `ui-audit-login:<target>`); a delegate approver gives none. A grant
+  covers where the login goes: the vault secret, the login page, the target's URL, its driver and its browser server
+  (`loginScopeOf`, `src/domain/ui-audit-login.ts`). A save that changes one of them takes the grant back with no write: the
+  grant no longer matches, and a person grants it again. The grants are a settings key of their own (`uiAuditLoginGrants`),
+  so a save of the settings never writes one. `ui_audit.login_granted`, `ui_audit.login_revoked`.
+- **Read just in time.** The runner reads the login before it starts the browser server (`login`, `loginSecret`,
+  `src/ui-audit/login.ts`): through the vault's step delivery, `{ name, host: ui-audit:<target>, uiAudit: <target> }`, which
+  records `vault.step_delivered` (with `uiAudit`, never the value) and the secret's last use. No grant, no secret, or a value
+  that is no login ends the run failed with the reason, before any box starts; the reason never quotes the value.
+- **The login step** (`logIn`). Once the session is open, before the explorer walks: open the login page; take the form of
+  its first password field and the last text or email field before it (`loginFormOf`); ask the guard
+  (`guardLoginSubmit`: the destructive words and the target's deny list win, and the form goes only to the target's origin
+  or one `allowOrigins` names, a sign-in service); fill each field through the driver's **`fillSecret`**; send the form;
+  and check that the page after it shows no password field and no status of 400 or more. Else the run ends failed:
+  `its login <vaultItem>: the login did not go through`.
+- **`fillSecret` is a new, optional method of the `BrowserDriver` port.** It types a value into one field and answers
+  nothing; the driver never logs or keeps it. The three built-ins implement it with their library's own fill. A third-party
+  driver without it still runs targets with no login; a target with a login fails on it with the reason. The host's session
+  wrapper times it and says a driver's error without its text, which may hold the value.
+- **The session stays in the browser.** Cookies and tokens of the login are in the browser's context, in the box or on
+  Kubernetes; the session ends with the slice, and a box ends with it. Nothing of it reaches the hopper's host or database.
+  The explorer never logs out: `logout`, `log out` and `sign out` are destructive words.
+
+**Decisions (part 9):**
+- **A grant of its own, not the settings save.** An admin saves the settings; a vault secret goes out only after a decision
+  Access takes for that secret, as for a job or a step schedule. Keeping the grant out of the settings record also means no
+  client can send one in a settings save.
+- **The grant covers where the login goes, not the cadence or the lists.** A new endpoint or URL could send the password
+  elsewhere, so it needs a new grant; a new budget or deny word cannot.
+- **The form is found, not configured.** A password field and its form are enough on the login pages of most apps; a
+  `route` names the page. Selectors per field would be more settings for each target. A page whose login is not a form
+  (a script that posts the fields) is not served now.
+- **The hopper reads the value and sends it to the browser through the driver's connection**, never as a file in the box:
+  the browser in the box fills the form, and the page cannot read a file. The value is in the hopper's memory only while
+  the login step runs.
+- **`fillSecret` is optional on the port**, so the plugin contract does not change for drivers that never log in.
 
 ## Config in the database: no config files (issue #198, 2026-10-05)
 

@@ -1,0 +1,1 @@
+- The UI audit can now sign in to an app: name the vault secret that holds the login, and once a person grants it in Settings, each walk signs in first.

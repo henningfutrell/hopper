@@ -43,6 +43,22 @@ const holds = (text: string, phrase: string, whole = false): boolean => {
 const forVerb = (list: readonly string[], verb: UiVerb): string[] =>
   list.flatMap((x) => { const at = x.indexOf(':'); return at < 0 ? [x] : x.slice(0, at) === verb ? [x.slice(at + 1)] : []; });
 
+/**
+ * Whether the explorer may send a target's login form (part 9): a form on its login page that holds the password field the
+ * login fills. A login is a POST no allow list names, so it has its own rule: the destructive words and the target's deny
+ * list still win, and the form goes only to the target's origin or one `allowOrigins` names (a sign-in service).
+ */
+export function guardLoginSubmit(form: UiElement, base: string, policy: UiActionPolicy): GuardVerdict {
+  if (!form.enabled) return { allowed: false, reason: 'not enabled' };
+  const text = textOf(form);
+  const denied = [...DESTRUCTIVE_WORDS, ...forVerb(policy.deny, 'submit')].find((w) => holds(text, w));
+  if (denied) return { allowed: false, reason: `deny list: ${denied}` };
+  let to: URL;
+  try { to = new URL(form.formAction ?? base, base); } catch { return { allowed: false, reason: 'not a web form' }; }
+  if (to.protocol !== 'http:' && to.protocol !== 'https:') return { allowed: false, reason: 'not a web form' };
+  return to.origin === new URL(base).origin || policy.allowOrigins.includes(to.origin) ? { allowed: true } : { allowed: false, reason: 'off origin' };
+}
+
 export function guardAction(verb: UiVerb, e: UiElement, base: string, policy: UiActionPolicy): GuardVerdict {
   if (!e.enabled) return { allowed: false, reason: 'not enabled' };
   const text = textOf(e);

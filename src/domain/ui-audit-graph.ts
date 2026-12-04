@@ -72,6 +72,12 @@ export interface UiSliceBudget { steps: number; depth: number }
 export interface BrowserDriver {
   open(url: string): Promise<UiObservation>;
   act(action: UiAction): Promise<UiObservation>;
+  /**
+   * Types `value` into the field `selector` names (part 9): a target's login, read from the vault for the slice. The value is
+   * a secret: the driver never logs it, never keeps it, and never puts it in an observation or an error. Optional: a driver
+   * without it cannot log in, and a target with a login does not run on it.
+   */
+  fillSecret?(selector: string, value: string): Promise<void>;
   close(): Promise<void>;
 }
 

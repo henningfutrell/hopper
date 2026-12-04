@@ -18,6 +18,6 @@ export const WINDOWS_STEP_EVENT_SCHEMAS = {
   }),
   'step.refused': strict({ reason: z.string(), host: z.string().optional(), box: z.string().optional() }),
   // A step schedule's run (issue #2716) names its schedule in place of a job.
-  'vault.step_delivered': strict({ name: z.string(), host: z.string(), job: z.string().optional(), schedule: z.string().optional(), backend: z.string().optional() }),
-  'vault.step_refused': strict({ name: z.string(), host: z.string(), job: z.string().optional(), schedule: z.string().optional(), backend: z.string().optional(), reason: z.string() }),
+  'vault.step_delivered': strict({ name: z.string(), host: z.string(), job: z.string().optional(), schedule: z.string().optional(), uiAudit: z.string().optional(), backend: z.string().optional() }),
+  'vault.step_refused': strict({ name: z.string(), host: z.string(), job: z.string().optional(), schedule: z.string().optional(), uiAudit: z.string().optional(), backend: z.string().optional(), reason: z.string() }),
 } as const;

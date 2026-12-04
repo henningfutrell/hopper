@@ -89,7 +89,9 @@ the directory into the plugin dir and change it.
 - A **browser driver** (issue #3231 part 3, design.md "The browser-driver role", `examples/plugins/browser-driver/json-browser/`)
   is how the UI audit loop reaches a browser. `browser` says which kind of browser server it speaks to (`playwright`,
   `puppeteer`, `selenium`); `connect(endpoint)` opens one session on the server at `endpoint` and answers a `BrowserDriver`
-  (`open(url)`, `act(action)`, `close()`), each of `open` and `act` answering a `UiObservation`. Never start a browser in the
+  (`open(url)`, `act(action)`, `close()`, and the optional `fillSecret(selector, value)`, issue #3232 part 9), each of `open`
+  and `act` answering a `UiObservation`. `fillSecret` types a target's login into one field: never log or keep the value. A
+  driver without it runs only targets with no login. Never start a browser in the
   plugin: the server runs in a box or on Kubernetes, and its caller names the endpoint. The hopper checks each answer (at most
   1000 controls a page, no page text but the title) and ends a call after 60 s.
   The built-in `playwright` driver (issue #3232 part 7, `src/plugins/browser-driver/playwright/`) connects Playwright's own
