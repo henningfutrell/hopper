@@ -4,6 +4,7 @@
 // each use, so a change applies with no restart. Every control is off when never set. Least role to change: admin.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { acceptMcpPins, mcpPinCandidates, type McpPinSeen } from '../../domain/mcp-pin-candidates.ts';
 import { MCP_SERVER_NAME, MCP_TOOL_PIN, allowedMcpServers, mcpHeaderProblem, mcpRegistryCounts, normalMcpRegistry, unknownMcpServers, type McpRegistrySettings } from '../../domain/mcp-registry.ts';
 import { VAULT_VALUE_MAX } from '../../domain/vault.ts';
 import { SECURITY_CONTROLS, effectiveSecurityControls, normalSecurityControls, securityControlsCounts, type SecurityControl } from '../../domain/security-controls.ts';
@@ -56,6 +57,11 @@ export const mcpSecretBody = z.discriminatedUnion('action', [
   z.strictObject({ server: serverName, header: z.string().min(1).max(64), action: z.literal('set'), value: z.string().trim().min(1).max(VAULT_VALUE_MAX) }),
   z.strictObject({ server: serverName, header: z.string().min(1).max(64), action: z.literal('remove') }),
 ]);
+// Part 17, "Pins on first use": the tools to accept (absent: every candidate with one hash).
+export const mcpPinsBody = z.strictObject({ server: serverName, tools: z.array(z.string().min(1).max(128)).min(1).max(500).optional() });
+/** How many of the newest pin gateway records the candidates are read from. */
+const SEEN_READ = 5000;
+const CANDIDATES = '`candidates`: each tool of a registry server that has no pin and that a job\'s pin gateway left out (`job.mcp_tool_refused`, `left_out`), by server then tool — `{ server, tool, hashes }`, each hash with `jobs` (how many jobs saw it) and `firstAt`, oldest first. Read from the newest 5000 records. A tool with more than one hash is in conflict.';
 const SECRETS = '`secrets`: each Streamable HTTP server that names `headers` → each header → `{ set, setBy?, setAt?, last4? }`, never a value; `problem`: why no secret can be kept now (no master key).';
 const REGISTRY = '`registry`: `servers` (a name → its definition: `{ type: "stdio", command, args, pins }`, a command the job\'s machine runs — `pins`, optional, each tool\'s name → the SHA-256 of its definition, for `toolPinning` —, or `{ type: "http", url, pins, headers }`, a remote server over Streamable HTTP — `headers`, optional, the names of the headers it needs, each value a secret set with `POST /ui/api/mcp-registry/secrets`; a job reaches such a server only through the hopper\'s relay, `/job/mcp/<server>`, which adds them —, or `{ type: "sse", url, pins }`, one over the legacy SSE transport, with no headers; no variables, and no secret in a definition), and the names each scope allows — `all` (all the user\'s work; absent: no list), `orgs`, `repos` and `machines`, as for the security controls. `allowed`: the servers the query\'s `repo` and `machine` may use — the list of the most specific scope that names one: the machine, then the repository, then its org, then all — and `from` (`unset`: no scope names a list, so no server). Read only while the `mcpRegistry` security control is on for the work: then the job\'s agent starts with these servers\' definitions as its only MCP config, and no server of the repository, the machine or the instance\'s arguments. While `toolPinning` is on too, each server runs behind the pin gateway, which leaves out a tool whose hash is not its pin and refuses its calls (an SSE server too, issue #3176 part 16).';
 
@@ -65,7 +71,18 @@ export const SECURITY_CONTROLS_OPERATIONS: Operation[] = [
   { method: 'get', path: '/api/mcp-registry', tag: 'Vault', summary: 'The MCP registry', description: `Issue #3176 part 7: the MCP servers the user's admin allows, and, for the work the query names (\`repo\` \`owner/name\`, \`machine\` a machine id, both optional), the ones it may use. ${REGISTRY}`, returns: '`{ registry, allowed: { servers, from }, secrets, problem? }`', errors: [400] },
   { method: 'post', path: '/ui/api/mcp-registry', tag: 'Vault', summary: 'Set the MCP registry', description: `Issue #3176 part 7: the whole registry; orgs and repositories kept in lowercase, each list sorted. 400 for a server definition the hopper cannot read, a list that names a server the registry does not define, or a scope name it cannot read. 400 for a header the relay sets itself (\`host\`, \`content-type\`, \`accept\`, \`mcp-session-id\`, \`mcp-protocol-version\`, a hop-by-hop header and the like) or that is not a plain name. A header taken out drops its secret. Recorded as \`mcp_registry.changed\`. It applies at the next start of a job, with no restart. ${REGISTRY} ${SECRETS}`, role: 'admin', body: mcpRegistryBody, returns: '`{ registry, allowed, secrets, problem? }`, `allowed` for all the user\'s work', errors: [400] },
   { method: 'post', path: '/ui/api/mcp-registry/secrets', tag: 'Vault', summary: 'Set or remove an MCP server\'s secret', description: `Issue #3176 part 15: \`set\` keeps \`value\`, the value of the header \`header\` of the registry's Streamable HTTP server \`server\`, sealed in the user's vault as a system secret (\`mcp-header.<server>.<header>\`), in place of any kept; \`remove\` drops it. Never answered: the hopper opens it only at its relay (\`/job/mcp/<server>\`) and adds it to a job's call, so no job holds it. 404: the registry has no such server, or it names no such header. 503: no master key. ${SECRETS}`, role: 'admin', body: mcpSecretBody, returns: '`{ secrets, problem? }`', errors: [400, 404, 503] },
+  { method: 'get', path: '/api/mcp-registry/pin-candidates', tag: 'Vault', summary: 'The MCP pin candidates', description: `Issue #3176 part 17: pins on first use. ${CANDIDATES} Accept them with \`POST /ui/api/mcp-registry/pins\`.`, returns: '`{ candidates }`' },
+  { method: 'post', path: '/ui/api/mcp-registry/pins', tag: 'Vault', summary: 'Accept MCP pin candidates', description: `Issue #3176 part 17: pins on first use. The hashes jobs saw for tools of \`server\` with no pin become those tools' pins in the MCP registry: the \`tools\` named, else every candidate with one hash. The other pins stay. 404: the registry has no such server, or a tool named is no candidate. 409: a tool named was seen with more than one hash (save the pin you trust with \`POST /ui/api/mcp-registry\`), there is nothing to accept, or the server would have more than 500 pins. Recorded as \`mcp_registry.pins_accepted\`. A job never sets a pin. ${CANDIDATES}`, role: 'admin', body: mcpPinsBody, returns: '`{ accepted, registry, candidates }`', errors: [400, 404, 409] },
 ];
+
+/** The pin candidates (part 17), from the pin gateway's records of a tool with no pin. */
+function candidatesOf(t: TenantParts, registry: McpRegistrySettings) {
+  const seen: McpPinSeen[] = t.store.events.recent(SEEN_READ, ['job.mcp_tool_refused']).flatMap((e) => {
+    const d = e.data as { server?: unknown; kind?: unknown; tool?: unknown; hash?: unknown };
+    return d.kind === 'left_out' && typeof d.server === 'string' && typeof d.tool === 'string' && typeof d.hash === 'string' ? [{ server: d.server, tool: d.tool, hash: d.hash, jobId: e.jobId, at: e.at }] : [];
+  });
+  return mcpPinCandidates(registry, seen);
+}
 
 export function registerSecurityControlsRoutes(app: FastifyInstance, o: { admin: Guard; tenant: (req: FastifyRequest) => TenantParts }): void {
   app.get('/api/security-controls', async (req) => {
@@ -104,6 +121,25 @@ export function registerSecurityControlsRoutes(app: FastifyInstance, o: { admin:
     });
     t.mcpSecrets.prune(registry, personOf(s));
     return { registry, allowed: allowedMcpServers(registry, {}), ...t.mcpSecrets.view(registry) };
+  });
+  app.get('/api/mcp-registry/pin-candidates', async (req) => {
+    const t = o.tenant(req);
+    return { candidates: candidatesOf(t, t.store.settings.getMcpRegistry()) };
+  });
+  app.post('/ui/api/mcp-registry/pins', o.admin, async (req) => {
+    const s = signedInOf(req);
+    if (!s) throw new HttpError(401, 'sign in to accept MCP pins');
+    const t = o.tenant(req);
+    const { server, tools } = parseWith(mcpPinsBody, req.body);
+    const r = t.store.tx(() => {
+      const got = acceptMcpPins(t.store.settings.getMcpRegistry(), candidatesOf(t, t.store.settings.getMcpRegistry()), server, tools);
+      if ('refused' in got) return got;
+      t.store.settings.setMcpRegistry(got.registry);
+      t.store.events.append({ type: 'mcp_registry.pins_accepted', data: { by: personOf(s), server, tools: got.accepted } });
+      return got;
+    });
+    if ('refused' in r) throw new HttpError(r.refused, r.error);
+    return { accepted: r.accepted, registry: r.registry, candidates: candidatesOf(t, r.registry) };
   });
   app.post('/ui/api/mcp-registry/secrets', o.admin, async (req, reply) => {
     const s = signedInOf(req);

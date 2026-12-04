@@ -42597,3 +42597,39 @@ the job's config starts it: a pinned tool passes, its messages posted to the end
 a changed description left out and its call refused before the server; an endpoint of another origin and a redirect of the
 stream stop the gateway; `--list --sse` prints the pins), `test/domain/mcp-registry.test.ts` (an `sse` server behind the
 gateway with `--sse`), `test/integration/mcp-registry.test.ts` (an `sse` server's pins kept; a bad pin on one refused).
+
+### Pins on first use (issue #3176, part 17, 2026-12-04)
+
+**Why.** With `toolPinning` on, a tool with no pin is left out, so an admin must find each tool's hash before a job can use
+it (`--list`, part 8). Trust on first use takes the hash from the first run instead: a job's pin gateway already tells the
+hopper the hash of each tool it left out (part 14). Part 17 offers those hashes to an admin as **pin candidates**, and the
+admin accepts them in one act.
+
+**A job never sets a pin.** The job's report is only a record. Only an admin, through the UI session, makes a hash a pin.
+A job route changes no setting (AGENTS.md), and a job that could pin a tool could pin a definition of its own choice.
+
+**The candidates** (`src/domain/mcp-pin-candidates.ts`, pure; `GET /api/mcp-registry/pin-candidates`): the tools of the
+registry's servers with no pin that a pin gateway left out — the `left_out` records of `job.mcp_tool_refused` that name a
+tool and a hash, read from the newest 5000 records. Each candidate is `{ server, tool, hashes }`; each hash with how many
+jobs saw it (`jobs`) and when first (`firstAt`), oldest first. A tool that has a pin is never a candidate: a changed
+definition of a pinned tool is still the admin's to save with the whole registry. A server the registry no longer defines
+is dropped.
+
+**Accepting** (`POST /ui/api/mcp-registry/pins`, admin, `{ server, tools? }`): the hash of each tool named, else of every
+candidate of the server with one hash, becomes the tool's pin. The server's other pins stay. A tool seen with more than one
+hash is in conflict: the hopper does not pick one (`409`), and the admin saves the pin they trust with
+`POST /ui/api/mcp-registry`. `404`: no such server, or a tool named that is no candidate; `409` too when there is nothing to
+accept or the server would have more than 500 pins. Read and write are one transaction. Recorded as
+`mcp_registry.pins_accepted` (`by`, `server`, `tools`; never the hashes). It applies at the next start of a job.
+
+**What does not change.** With `toolPinning` off, no record is made, so there is no candidate. The first job still runs
+without the tools that have no pin: the gateway passes no unpinned tool. Persisted state: no new field; pins are the ones
+of parts 8, 13 and 16. No migration.
+
+**Not done, and left for the next parts.** The A2A gateway, the policy hook, and Settings → Security controls in the UI
+(with the MCP registry, its pins, the pin candidates and the server secrets).
+
+Verification: `test/domain/mcp-pin-candidates.test.ts` (candidates by server and tool, a pinned tool and a server not in the
+registry dropped, a conflict not accepted, the other pins kept), `test/integration/mcp-pin-candidates.test.ts` (through the
+daemon: no candidate on a fresh hopper; records of a tool with no pin listed; a conflict refused; no session refused; an
+admin's accept saves the pin, drops the candidate and records `mcp_registry.pins_accepted`).

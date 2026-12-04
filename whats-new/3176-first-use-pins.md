@@ -1,0 +1,1 @@
+- An admin can now pin a tool server's tools in one step: the hopper lists the tools that jobs saw but that have no pin yet, and the admin accepts them as pins.
