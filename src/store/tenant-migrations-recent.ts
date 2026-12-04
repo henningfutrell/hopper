@@ -47,6 +47,7 @@ import { USAGE_EVENT_PRUNE_AFTER, USAGE_EVENT_SERVICE_TIER, USAGE_EVENT_PROMPT_H
 import { WATCHER_ACT_TABLE } from './watcher-acts.ts';
 import { TOKEN_LEDGER_PRICED_PARTS_COLUMN } from './token-ledger.ts';
 import { SIGNAL_TABLE } from './signals.ts';
+import { CONDUCTOR_TABLE } from './conductors.ts';
 
 export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 48: Job checkpoints (issue #921): each job's latest patch and agent session. A table only: the build before runs on it.
@@ -283,4 +284,7 @@ export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 121: The Signals (issue #3164): one row per Signal, the durable intake record of a work trigger, unique by its dedupe key.
   // A table only: the build before runs on it, and never reads it.
   SIGNAL_TABLE,
+  // 122: The conductors (issue #3177): one row per standing conductor. A table only: the build before runs on it, and never
+  // reads it.
+  CONDUCTOR_TABLE,
 ];

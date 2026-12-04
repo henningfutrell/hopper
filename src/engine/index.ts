@@ -37,7 +37,7 @@ import { createKindChecks } from './kind-checks.ts';
 
 import { EngineError } from './errors.ts';
 import { createMissedWakes, wakeOn } from './wait.ts';
-import { createWaitChecks } from './wait-checks.ts'; import { createDependencyChecks, createWaitingRoomCommands, DEPENDENCY_CHECK_TICKS, type WaitingRoomCommands } from './waiting-room.ts'; import { createRoomWatcherCommands, type RoomWatcherCommands } from './room-watcher.ts'; import { createSignalCommands, type SignalCommands } from './signals.ts'; import { createJoinEnds, createRoomJoinCommands, type RoomJoinCommands } from './room-joins.ts';
+import { createWaitChecks } from './wait-checks.ts'; import { createDependencyChecks, createWaitingRoomCommands, DEPENDENCY_CHECK_TICKS, type WaitingRoomCommands } from './waiting-room.ts'; import { createRoomWatcherCommands, type RoomWatcherCommands } from './room-watcher.ts'; import { createSignalCommands, type SignalCommands } from './signals.ts'; import { createConductorCommands, type ConductorCommands } from './conductors.ts'; import { createJoinEnds, createRoomJoinCommands, type RoomJoinCommands } from './room-joins.ts';
 export { EngineError };
 export type { EngineOptions } from './context.ts';
 export type { MachineView, QueueView } from './queries.ts';
@@ -70,7 +70,7 @@ const TRIGGERS: ReadonlySet<EventType> = new Set<EventType>([
   'lanes.applied', 'lanes.undone', 'job.room_released', 'job.room_held', 'job.room_joined', 'job.room_unjoined', 'job.room_join_ended', 'job.room_returned', 'job.dependency_ended', 'waiting_room.changed',
 ]);
 
-export interface Engine extends Commands, QueueGateCommands, WaitingRoomCommands, RoomJoinCommands, RoomWatcherCommands, SignalCommands, UsageLimitCommands, Queries, AnswerHandlers, ReviewHandlers {
+export interface Engine extends Commands, QueueGateCommands, WaitingRoomCommands, RoomJoinCommands, RoomWatcherCommands, SignalCommands, ConductorCommands, UsageLimitCommands, Queries, AnswerHandlers, ReviewHandlers {
   /** Ask a job that has not started for a review section's special job: a proposal (issue #537), research (issue #543). */
   askFor(kind: ReviewKind, id: string): Job;
   /** Registered executor names. */
@@ -241,7 +241,7 @@ export function createEngine(o: EngineOptions): Engine {
     },
     jobRunStep: (name, s) => runner.step(name, s),
     ...commands,
-    ...createQueueGateCommands(c, (jobId) => { void cleanup(jobId); }), ...createWaitingRoomCommands(c), ...createRoomJoinCommands(c), ...createRoomWatcherCommands(c), ...createSignalCommands(c),
+    ...createQueueGateCommands(c, (jobId) => { void cleanup(jobId); }), ...createWaitingRoomCommands(c), ...createRoomJoinCommands(c), ...createRoomWatcherCommands(c), ...createSignalCommands(c), ...createConductorCommands(c),
     ...createUsageLimitCommands(c),
     ...createQueries(c, (id, s) => sweep.disk(id, s), (id) => sweep.leftovers(id)),
     ...createAnswerHandlers(c, cleanup),

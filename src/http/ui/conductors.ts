@@ -1,0 +1,61 @@
+// Conductors (issue #3177, design.md "Conductors"): standing roles of the hopper, each parked between short, look-only turns.
+// Anyone reads them and a conductor's trail; an admin makes, changes and removes one; a person wakes one that is on (operator,
+// a box action: it starts a turn's job). Kept in the database.
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import type { Operation } from '../openapi-operation.ts';
+import { HttpError, parseWith } from '../errors.ts';
+import { signedInOf, type TenantParts } from '../tenants.ts';
+import { personOf } from './sessions.ts';
+
+type Guard = { onRequest: (req: FastifyRequest, reply: FastifyReply) => Promise<unknown> };
+
+export const conductorBody = z.strictObject({
+  name: z.string().min(1).max(100),
+  role: z.string().min(1).max(200),
+  goal: z.string().min(1).max(4000),
+  enabled: z.boolean(),
+  heartbeatMinutes: z.number(),
+  wakeOn: z.array(z.string().min(1).max(100)),
+  wakeOnEvent: z.boolean(),
+  wakeGapMinutes: z.number(),
+  harness: z.string().min(1).max(100).optional(),
+  model: z.string().min(1).max(200).optional(),
+});
+export const trailQuery = z.strictObject({ limit: z.coerce.number().int().min(1).max(500).optional() });
+
+const CONDUCTOR = 'Each conductor `{ id, name, role, goal, enabled, heartbeatMinutes, wakeOn, wakeOnEvent, wakeGapMinutes, harness?, model?, createdBy, createdAt, updatedAt, enabledAt?, lastTurn?, lastHeartbeatAt?, wakeAsked? }`: `lastTurn` `{ jobId, trigger: heartbeat | event | person, startedAt, endedAt? }` (no `endedAt` while its turn is at work); `wakeAsked` `{ by, at }`, a person\'s wake its next check takes.';
+const SETTING = '`name` (unique, no spaces at its ends), `role` and `goal` (what its turns work toward); `enabled` (a conductor is off until a person turns it on); `heartbeatMinutes`, how often it looks when nothing woke it (5 to 10080; the usual 60); `wakeOn`, the event types that are a change for it (at most 50, never a `conductor.` event); `wakeOnEvent`, whether a change wakes it as it comes (else it waits for the heartbeat); `wakeGapMinutes`, the least time between the starts of two turns a change started (1 to 1440; the usual 5); `harness` and `model`, what its turns use (absent: the routing\'s). A heartbeat that sees no change records `conductor.heartbeat` and starts nothing. Recorded as `conductor.saved`. 400: a setting out of range, an unknown event type, or a `conductor.` event.';
+
+export const CONDUCTOR_OPERATIONS: Operation[] = [
+  { method: 'get', path: '/api/conductors', tag: 'Jobs', summary: 'The conductors', description: `Issue #3177: every standing conductor, by name. ${CONDUCTOR}`, returns: '`{ conductors }`' },
+  { method: 'get', path: '/api/conductors/:id', tag: 'Jobs', summary: 'A conductor and its trail', description: `Issue #3177: the conductor, and \`trail\`, its events newest first (at most \`limit\`, default 100), each \`{ type, at, jobId?, data }\`: \`conductor.saved\`, \`conductor.wake_asked\`, \`conductor.heartbeat\` (a quiet heartbeat), \`conductor.turn_started\` and \`conductor.turn_ended\` (with the turn's report), the turns' on their jobs. 404: no such conductor. ${CONDUCTOR}`, query: trailQuery, returns: '`{ conductor, trail }`', errors: [400, 404] },
+  { method: 'post', path: '/ui/api/conductors', tag: 'Jobs', summary: 'Make a conductor', description: `Issue #3177: a new standing conductor. ${SETTING} 409: another conductor has its name.`, role: 'admin', body: conductorBody, returns: 'the conductor', errors: [400, 409] },
+  { method: 'post', path: '/ui/api/conductors/:id', tag: 'Jobs', summary: 'Change a conductor', description: `Issue #3177: the whole setting; where it stands (its last turn, its heartbeat) stays. Turned on now, a change before now wakes nothing. ${SETTING} 404: no such conductor. 409: another conductor has its name.`, role: 'admin', body: conductorBody, returns: 'the conductor', errors: [400, 404, 409] },
+  { method: 'post', path: '/ui/api/conductors/:id/remove', tag: 'Jobs', summary: 'Remove a conductor', description: 'Issue #3177: the conductor is gone; a turn at work ends as its job does, and no turn starts after. `conductor.removed`. 404: no such conductor.', role: 'admin', returns: '`{ removed: true }`', errors: [404] },
+  { method: 'post', path: '/ui/api/conductors/:id/wake', tag: 'Jobs', summary: 'Wake a conductor', description: 'Issue #3177: its next check starts a turn (`trigger: person`), whatever changed and within the wake gap, once no turn of it is at work. `conductor.wake_asked`. A box action: it starts a job. 404: no such conductor. 409: it is off.', role: 'operator', returns: 'the conductor', errors: [404, 409] },
+];
+
+const byOf = (req: FastifyRequest, what: string): string => {
+  const s = signedInOf(req);
+  if (!s) throw new HttpError(401, `sign in to ${what}`);
+  return personOf(s);
+};
+
+export function registerConductorRoutes(app: FastifyInstance, o: { operator: Guard; admin: Guard; tenant: (req: FastifyRequest) => TenantParts }): void {
+  app.get('/api/conductors', async (req) => o.tenant(req).engine.conductorsView());
+  app.get<{ Params: { id: string } }>('/api/conductors/:id', async (req) => o.tenant(req).engine.conductorView(req.params.id, parseWith(trailQuery, req.query).limit));
+  app.post('/ui/api/conductors', o.admin, async (req) => {
+    const by = byOf(req, 'make a conductor');
+    return o.tenant(req).engine.saveConductor(parseWith(conductorBody, req.body), by);
+  });
+  app.post<{ Params: { id: string } }>('/ui/api/conductors/:id', o.admin, async (req) => {
+    const by = byOf(req, 'change a conductor');
+    return o.tenant(req).engine.saveConductor(parseWith(conductorBody, req.body), by, req.params.id);
+  });
+  app.post<{ Params: { id: string } }>('/ui/api/conductors/:id/remove', o.admin, async (req) => {
+    o.tenant(req).engine.removeConductor(req.params.id, byOf(req, 'remove a conductor'));
+    return { removed: true };
+  });
+  app.post<{ Params: { id: string } }>('/ui/api/conductors/:id/wake', o.operator, async (req) => o.tenant(req).engine.wakeConductor(req.params.id, byOf(req, 'wake a conductor')));
+}

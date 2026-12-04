@@ -30,6 +30,7 @@ export const BOX_ACTIONS: readonly BoxAction[] = [
   { route: '/ui/api/direct-jobs', kind: 'start a job' }, // issue #901
   { route: '/ui/api/sources/:name/tagged-start', kind: 'start a job' }, // issue #2342
   { route: '/ui/api/direct-queries', kind: 'start a job' }, // issue #2184
+  { route: '/ui/api/conductors/:id/wake', kind: 'start a job' }, // issue #3177: a conductor's turn
   { route: '/ui/api/repo-checks/queue', kind: 'start a job' },
   { route: '/ui/api/failures/:id/retry', kind: 'start a job' },
   { route: '/ui/api/failures/problems/:id/release', kind: 'start a job' },

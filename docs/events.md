@@ -793,11 +793,11 @@ Version 1 (`docs/schemas/plugin.removed.v1.json`). A store install was removed f
 
 ## `job.accepted`
 
-Version 1 (`docs/schemas/job.accepted.v1.json`). A job passed the queue gate and may run: `by` `pre-sort` (the gate auto-accepts, or the user took the pre-sort with Accept pre-sort), or `user` (moved into the user order).
+Version 1 (`docs/schemas/job.accepted.v1.json`). A job passed the queue gate and may run: `by` `pre-sort` (the gate auto-accepts, or the user took the pre-sort with Accept pre-sort), `user` (moved into the user order), `watcher` (the waiting room watcher promoted it, or it is a watcher run, issue #3026) or `conductor` (a conductor's turn, accepted at once, issue #3177).
 
 | field | type | required |
 |---|---|---|
-| `by` | `user` \| `pre-sort` \| `watcher` | yes |
+| `by` | `user` \| `pre-sort` \| `watcher` \| `conductor` | yes |
 
 ```json
 {
@@ -811,7 +811,7 @@ Version 1 (`docs/schemas/job.rejected.v1.json`). A waiting job was turned away a
 
 | field | type | required |
 |---|---|---|
-| `by` | `user` \| `pre-sort` \| `watcher` | yes |
+| `by` | `user` \| `pre-sort` \| `watcher` \| `conductor` | yes |
 | `reason` | string | yes |
 
 ```json
@@ -11344,5 +11344,125 @@ Version 1 (`docs/schemas/waiting_room.watcher_run_ended.v1.json`). A run of the 
   "outcome": "recorded",
   "acts": 3,
   "dropped": 0
+}
+```
+
+## `conductor.saved`
+
+Version 1 (`docs/schemas/conductor.saved.v1.json`). An admin made or changed a conductor (issue #3177, `POST /ui/api/conductors`, `POST /ui/api/conductors/:id`): `created` for a new one; `enabled`, whether it is on (a conductor is off until a person turns it on); `heartbeatMinutes`, how often it looks when nothing woke it; `wakeOn`, the event types that are a change for it; `wakeOnEvent`, whether a change wakes it as it comes or waits for the heartbeat; `wakeGapMinutes`, the least time between two turns a change started. Its goal and role are on the conductor, not in the event.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `conductorId` | string | yes |
+| `name` | string | yes |
+| `created` | boolean | yes |
+| `enabled` | boolean | yes |
+| `heartbeatMinutes` | integer | yes |
+| `wakeGapMinutes` | integer | yes |
+| `wakeOn` | string[] | yes |
+| `wakeOnEvent` | boolean | yes |
+
+```json
+{
+  "by": "Pat",
+  "conductorId": "5e7a0c11-0000-4000-8000-000000000001",
+  "name": "release readiness",
+  "created": true,
+  "enabled": true,
+  "heartbeatMinutes": 60,
+  "wakeGapMinutes": 5,
+  "wakeOn": [
+    "job.pull_request_merged",
+    "job.failed"
+  ],
+  "wakeOnEvent": true
+}
+```
+
+## `conductor.removed`
+
+Version 1 (`docs/schemas/conductor.removed.v1.json`). An admin removed a conductor (issue #3177, `POST /ui/api/conductors/:id/remove`). A turn at work ends as its job does; no turn starts after.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `conductorId` | string | yes |
+| `name` | string | yes |
+
+```json
+{
+  "by": "Pat",
+  "conductorId": "5e7a0c11-0000-4000-8000-000000000001",
+  "name": "release readiness"
+}
+```
+
+## `conductor.wake_asked`
+
+Version 1 (`docs/schemas/conductor.wake_asked.v1.json`). A person woke a conductor that is on (issue #3177, `POST /ui/api/conductors/:id/wake`): its next check starts a turn, `trigger: person`, whatever changed, once no turn is at work.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `conductorId` | string | yes |
+
+```json
+{
+  "by": "Pat",
+  "conductorId": "5e7a0c11-0000-4000-8000-000000000001"
+}
+```
+
+## `conductor.heartbeat`
+
+Version 1 (`docs/schemas/conductor.heartbeat.v1.json`). A conductor's heartbeat saw no change of a kind it wakes on since its last turn (issue #3177): it started no turn and stays parked; the next heartbeat is `heartbeatMinutes` later. A heartbeat that sees a change starts a turn (`conductor.turn_started { trigger: heartbeat }`) and records no heartbeat.
+
+| field | type | required |
+|---|---|---|
+| `conductorId` | string | yes |
+
+```json
+{
+  "conductorId": "5e7a0c11-0000-4000-8000-000000000001"
+}
+```
+
+## `conductor.turn_started`
+
+Version 1 (`docs/schemas/conductor.turn_started.v1.json`). The hopper started a conductor's turn (issue #3177), on the turn's job: a look-only direct query labelled `hopper:conductor`, accepted at once. `trigger` `event` (a change as it came, `event` its type), `heartbeat` (the heartbeat saw changes) or `person` (a person's wake); `changes`, how many changes since its last turn its brief lists.
+
+| field | type | required |
+|---|---|---|
+| `conductorId` | string | yes |
+| `trigger` | `heartbeat` \| `event` \| `person` | yes |
+| `event` | string | no |
+| `changes` | integer | yes |
+
+```json
+{
+  "conductorId": "5e7a0c11-0000-4000-8000-000000000001",
+  "trigger": "event",
+  "event": "job.pull_request_merged",
+  "changes": 1
+}
+```
+
+## `conductor.turn_ended`
+
+Version 1 (`docs/schemas/conductor.turn_ended.v1.json`). A conductor's turn ended (issue #3177), on the turn's job: `outcome` `finished`, with `report`, the start of its answer (at most 2000 characters), or `failed`, with `error`. The conductor is parked again.
+
+| field | type | required |
+|---|---|---|
+| `conductorId` | string | yes |
+| `outcome` | `finished` \| `failed` | yes |
+| `report` | string | no |
+| `error` | string | no |
+
+```json
+{
+  "conductorId": "5e7a0c11-0000-4000-8000-000000000001",
+  "outcome": "finished",
+  "report": "octo/app#41 merged; the release branch is green. Nothing blocks the release."
 }
 ```
