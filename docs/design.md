@@ -10602,9 +10602,36 @@ card and the rules are the same for each, so a new alert service is one more `Si
 room or the watcher changes. A resolve is skipped, not kept: it says nothing is left to do, and the alert's own Signal
 stays as it was. A provider's Signal is untrusted as any delivery: it waits for a person or a Signal rule.
 
-**Left for later parts.** CloudWatch (an SNS message, signed with a certificate the hopper would fetch) and Dynatrace (no
-body signature: a header token); Slack and Teams threads, meeting transcripts and MCP-backed sources; a joined job's item
-in the item saga (#1891, #1892).
+**Left for later parts.** CloudWatch and Dynatrace (part 9, below); Slack and Teams threads, meeting transcripts and
+MCP-backed sources; a joined job's item in the item saga (#1891, #1892).
+
+## Signals: token formats, CloudWatch and Dynatrace (issue #3164 part 9, 2026-12-03)
+
+Before: a signed webhook took the hopper's own JSON, Sentry and PagerDuty (part 8). CloudWatch and Dynatrace cannot sign a
+body with a shared secret: CloudWatch's SNS signs with a certificate the hopper would have to fetch, and Dynatrace signs
+nothing.
+
+**A token format.** Two more **Signal formats** check a token, not a signature: the delivery carries the signing secret
+itself in the header `x-hopper-token`, compared in constant time. The hopper makes the secret (`make`, part 3, shown
+once); `set` is refused, as for the hopper's own format. The token goes only over the hopper's public URL, which is HTTPS
+behind its reverse proxy.
+
+| Format | Sender | Kept | Skipped |
+|--------|--------|------|---------|
+| `cloudwatch` | An EventBridge rule on `CloudWatch Alarm State Change` with an API destination; its connection's API key: name `x-hopper-token`, value the secret | a state of `ALARM`, once per event id (a retry has the same id) | `OK`, `INSUFFICIENT_DATA`, any other event |
+| `dynatrace` | Dynatrace's custom webhook integration, with a custom header `x-hopper-token` and a custom payload of its placeholders: `{"PID":"{PID}","ProblemID":"{ProblemID}","State":"{State}","ProblemTitle":"{ProblemTitle}","ProblemURL":"{ProblemURL}","ProblemSeverity":"{ProblemSeverity}","ProblemImpact":"{ProblemImpact}","ImpactedEntityNames":"{ImpactedEntityNames}","ProblemDetailsText":"{ProblemDetailsText}"}` | a `State` of `OPEN`, once per problem (`problem-<PID>`: an update of an open problem is the kept Signal) | `RESOLVED`, `MERGED` and every other state |
+
+**What a format reads.** CloudWatch: the title `CloudWatch alarm <name>: <description>`; the text, the reason, the region,
+the metric namespace and a console link; the entity link `incident:cloudwatch:<account>:<region>:<alarm name>`, so each
+alarm of one alarm is one group; the labels `cloudwatch`, `region:<region>`, `namespace:<namespace>`. Dynatrace: the
+title `Dynatrace P-<id>: <title>`; the entity links `service:<name>` for each impacted entity (at most 5) and
+`incident:dynatrace:<PID>`; the labels `dynatrace`, `severity:<severity>`, `impact:<impact>`. A Signal rule (part 4)
+reads the labels.
+
+**Decisions.** CloudWatch comes through EventBridge, not SNS: an API destination sends a header the hopper checks, with no
+certificate to fetch, no egress from the hopper and no subscription to confirm. A token is weaker than a body signature:
+a person who sees one delivery can send another. It is the most these senders give; each delivery is still an
+untrusted, pending Signal that waits for a person or a Signal rule, and a replay of one is the kept Signal.
 
 ## UI audit loop (issue #3232, parts 1–9, 2026-12-04)
 
