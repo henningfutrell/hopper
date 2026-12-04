@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { PluginDefinition } from '../../src/plugins/sdk.ts';
 import { BUILTIN_PLUGINS } from '../../src/plugins/builtin.ts';
 import { loadCustomPlugins } from '../../src/plugins/loader.ts';
+import { compatibilityOf, OLDEST_PLUGIN_CONTRACT, PLUGIN_CONTRACT } from '../../src/domain/plugins.ts';
 import { ALWAYS_PROCEED_DIR, fixedClock, useTempDirs, writePlugin } from './support.ts';
 
 const temp = useTempDirs();
@@ -139,5 +140,40 @@ describe('custom plugin loader', () => {
     expect(r.warnings).toEqual([expect.stringMatching(/group\/other.*chmod 700/)]);
     chmodSync(dir, 0o700);
     expect((await loadCustomPlugins([dir], BUILTIN_IDS)).warnings).toEqual([]);
+  });
+});
+
+describe('the plugin contract version (issue #3231)', () => {
+  const declaring = (fields: string) => routerJs('versioned').replace("describe: 'js plugin',", `describe: 'js plugin', ${fields}`);
+
+  it('loads a plugin that declares its own version and the contract of this hopper', async () => {
+    const dir = temp();
+    writePlugin(dir, 'versioned', declaring(`version: '1.4.0', contract: ${PLUGIN_CONTRACT},`), 'index.js');
+    const r = await loadCustomPlugins([dir], BUILTIN_IDS);
+    expect(r.errors).toEqual([]);
+    expect(r.plugins[0]!.definition).toMatchObject({ version: '1.4.0', contract: PLUGIN_CONTRACT });
+  });
+
+  it('loads a plugin that declares neither: it runs in compatibility mode', async () => {
+    const dir = temp();
+    writePlugin(dir, 'versioned', routerJs('versioned'), 'index.js');
+    const r = await loadCustomPlugins([dir], BUILTIN_IDS);
+    expect(r.errors).toEqual([]);
+    expect(compatibilityOf(r.plugins[0]!.definition.contract)).toEqual({ status: 'compatibility', reason: expect.stringMatching(/declares no contract/) });
+  });
+
+  it.each([
+    ['a contract newer than this hopper', `contract: ${PLUGIN_CONTRACT + 1},`, /newer than this hopper.*update the hopper/],
+    ['a contract older than the oldest this hopper runs', `contract: ${OLDEST_PLUGIN_CONTRACT - 1},`, /older than the oldest/],
+    ['a contract that is no whole number', "contract: '1',", /contract must be a whole number/],
+    ['a version that is no short text', "version: 'one two',", /version must be/],
+    ['an empty version', "version: '',", /version must be/],
+  ])('refuses a plugin with %s, and keeps loading the rest', async (_n, fields, why) => {
+    const dir = temp();
+    writePlugin(dir, 'bad', declaring(fields), 'index.js');
+    writePlugin(dir, 'good', routerJs('good'), 'index.js');
+    const r = await loadCustomPlugins([dir], BUILTIN_IDS);
+    expect(r.plugins.map((p) => p.definition.id)).toEqual(['good']);
+    expect(r.errors).toEqual([{ path: join(dir, 'bad', 'index.js'), error: expect.stringMatching(why) }]);
   });
 });
