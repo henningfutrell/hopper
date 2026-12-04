@@ -3,13 +3,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   MEMORY_DEFAULTS, memoryEntryProblem, memoryExpired, memoryFor, memoryLinesOf, memoryOffer, memoryRepoOf, memorySettingsOf,
-  memorySettingsProblem, memoryShortId, memoryText, sameMemory, type MemoryEntry,
+  memorySettingsProblem, memoryShortId, memoryText, memoryTrustOf, sameMemory, type MemoryEntry,
 } from '../../src/domain/repo-memory.ts';
 
 const NOW = new Date('2026-10-26T12:00:00.000Z');
 const entry = (over: Partial<MemoryEntry> = {}): MemoryEntry => ({
   id: '11111111-2222-4333-8444-555555555555', repo: 'acme/app', kind: 'convention', text: 'Run npm run check.', state: 'approved',
-  confidence: 0.5, createdAt: '2026-10-20T00:00:00.000Z', updatedAt: '2026-10-20T00:00:00.000Z', by: 'Pat', ...over,
+  confidence: 0.5, trust: 'person', createdAt: '2026-10-20T00:00:00.000Z', updatedAt: '2026-10-20T00:00:00.000Z', by: 'Pat', ...over,
 });
 
 describe('the settings record', () => {
@@ -130,5 +130,22 @@ describe('what a job is offered', () => {
 
   it('the text a job is told is not read back as memory lines', () => {
     expect(memoryLinesOf(memoryText('acme/app', { entries: [entry()], left: 0 }, false))).toEqual([]);
+  });
+});
+
+describe('the trust tier (issue #3174)', () => {
+  it('an entry kept before it: a person\'s, one a person approved, else a job\'s', () => {
+    const { trust: _t, ...old } = entry();
+    expect(memoryTrustOf(old)).toBe('person');
+    expect(memoryTrustOf({ ...old, sourceJobId: 'j1', by: 'Pat' })).toBe('reviewed');
+    expect(memoryTrustOf({ ...old, sourceJobId: 'j1', by: 'job j1' })).toBe('job');
+    expect(memoryTrustOf({ ...old, sourceJobId: 'j1', state: 'proposed', by: 'job j1' })).toBe('job');
+    expect(memoryTrustOf({ ...old, sourceJobId: 'j1', state: 'flagged', by: 'job j2' })).toBe('job');
+    expect(memoryTrustOf({ ...old, trust: 'job' })).toBe('job');
+  });
+
+  it('a retracted entry is never offered', () => {
+    const offer = memoryOffer([entry({ state: 'retracted', retraction: { jobId: 'j1', by: 'Pat', at: NOW.toISOString() } })], MEMORY_DEFAULTS, NOW);
+    expect(offer).toEqual({ entries: [], left: 0 });
   });
 });

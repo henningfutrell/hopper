@@ -2,12 +2,12 @@
 // edit sends — only what differs, an emptied area as null —, the settings a save sends, refused when a number or a
 // repository name is not one the daemon takes, and the summary of the settings.
 import { describe, expect, it } from 'vitest';
-import { memoryActs, memoryEditPatch, memoryOffered, memoryRepos, memorySettingsDraft, memorySettingsOfDraft, memorySummary } from '../../ui/src/model/repo-memory.ts';
+import { memoryActs, memoryEditPatch, memoryOffered, memoryRepos, memoryRetractable, memorySettingsDraft, memorySettingsOfDraft, memorySummary } from '../../ui/src/model/repo-memory.ts';
 import type { MemoryEntryView } from '../../ui/src/model/wire.ts';
 
 const DEFAULTS = { on: true, approval: true, maxBytes: 4096, expireDays: 180, repos: {} };
 const ENTRY: MemoryEntryView = {
-  id: 'e1', shortId: 'e1', repo: 'acme/app', kind: 'convention', area: 'src/store', text: 'Run npm test -- <file>.', state: 'approved', confidence: 0.5,
+  id: 'e1', shortId: 'e1', repo: 'acme/app', kind: 'convention', area: 'src/store', text: 'Run npm test -- <file>.', state: 'approved', confidence: 0.5, trust: 'job',
   createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z', by: 'job j1', sourceJobId: 'j1', expired: false,
 };
 
@@ -18,6 +18,13 @@ describe('repository memory model', () => {
     expect(memoryActs({ state: 'proposed', expired: false })).toEqual(['approve', 'disable']);
     expect(memoryActs({ state: 'flagged', expired: false })).toEqual(['approve', 'disable']);
     expect(memoryActs({ state: 'disabled', expired: false })).toEqual(['enable']);
+    expect(memoryActs({ state: 'retracted', expired: false })).toEqual([]);
+  });
+
+  it('a job\'s entry that is not retracted yet can be retracted with its job (issue #3174)', () => {
+    expect(memoryRetractable({ state: 'approved', sourceJobId: 'j1' })).toBe(true);
+    expect(memoryRetractable({ state: 'retracted', sourceJobId: 'j1' })).toBe(false);
+    expect(memoryRetractable({ state: 'approved' })).toBe(false);
     expect(memoryOffered({ state: 'approved', expired: false })).toBe(true);
     expect(memoryOffered({ state: 'approved', expired: true })).toBe(false);
     expect(memoryOffered({ state: 'proposed', expired: false })).toBe(false);
