@@ -19,7 +19,7 @@ const ROOM = {
   settings: SETTINGS, defaults: SETTINGS, gate: 'auto-accept',
   jobs: [
     entry(J1, 1),
-    entry(J2, 2, { kind: 'blocked', ready: false, on: ['octo/app#1'], reason: 'waiting room: blocked on octo/app#1', dependsOn: [{ repo: 'octo/app', number: 1, url: 'https://github.com/octo/app/issues/1', state: 'open' }] }),
+    entry(J2, 2, { joinedInto: J1, kind: 'blocked', ready: false, on: ['octo/app#1'], reason: 'waiting room: blocked on octo/app#1', dependsOn: [{ repo: 'octo/app', number: 1, url: 'https://github.com/octo/app/issues/1', state: 'open' }] }),
     entry(J3, 3, { kind: 'wait-tag', reason: 'waiting room: tagged hopper:wait', repo: 'octo/web', url: 'https://github.com/octo/web/issues/3' }),
   ],
 };
@@ -138,6 +138,21 @@ describe('the waiting room view (issue #3025, part 2)', () => {
     expect(bulk.textContent).toContain('2 selected');
     await act(async () => { button(bulk, 'Release').click(); });
     await vi.waitFor(() => expect(posted(daemon, '/ui/api/waiting-room/release').at(-1)?.body).toEqual({ jobIds: [J1, J2] }));
+  });
+
+  // Issue #3164 part 5: a person's own join. The rows ticked after the first join the first, in the room order; a joined
+  // row says which job it joined and has Unjoin.
+  it('joins the rows ticked into the first one, and Unjoin on a joined row', async () => {
+    const daemon = await boot('#jobs/waiting-room');
+    await vi.waitFor(() => expect(row(J1)).not.toBeNull());
+    await act(async () => { (row(J3)!.querySelector('input[type="checkbox"]') as HTMLInputElement).click(); });
+    await act(async () => { (row(J1)!.querySelector('input[type="checkbox"]') as HTMLInputElement).click(); });
+    await act(async () => { button(document.querySelector('[data-room-bulk]')!, 'Join into the first').click(); });
+    await vi.waitFor(() => expect(posted(daemon, '/ui/api/waiting-room/join').at(-1)?.body).toEqual({ jobIds: [J3], into: J1 }));
+
+    expect(row(J2)!.textContent).toContain('joined into Step 1');
+    await act(async () => { button(row(J2)!, 'Unjoin').click(); });
+    await vi.waitFor(() => expect(posted(daemon, '/ui/api/waiting-room/unjoin').at(-1)?.body).toEqual({ jobIds: [J2] }));
   });
 
   it('groups a dependent chain: the job blocked on #1 comes right after it, one step in', async () => {
