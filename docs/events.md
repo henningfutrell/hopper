@@ -10817,6 +10817,30 @@ Version 1 (`docs/schemas/security_controls.changed.v1.json`). An admin set the u
 }
 ```
 
+## `mcp_registry.changed`
+
+Version 1 (`docs/schemas/mcp_registry.changed.v1.json`). An admin set the user's MCP registry (issue #3176 part 7, `POST /ui/api/mcp-registry`): `servers`, how many servers it defines; `all`, whether all the user's work has a list; `orgs`, `repos` and `machines`, how many of each scope name a list of their own. `by` is who. Never the servers or the lists: GET /api/mcp-registry reads them. It applies at the next start of a job, while the `mcpRegistry` security control is on for it.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `servers` | integer | yes |
+| `all` | boolean | yes |
+| `orgs` | integer | yes |
+| `repos` | integer | yes |
+| `machines` | integer | yes |
+
+```json
+{
+  "by": "Pat",
+  "servers": 2,
+  "all": true,
+  "orgs": 0,
+  "repos": 1,
+  "machines": 0
+}
+```
+
 ## `monitor_settings.changed`
 
 Version 1 (`docs/schemas/monitor_settings.changed.v1.json`). An admin set the wake-on-change monitors' settings (issue #3175 part 7, `POST /ui/api/monitor-settings`): `orgs`, `repos` and `sources`, how many of each scope set something of their own; `off`, the monitor kinds off in any scope (`pull_request`, `issue`, `branch`, `deployment`, `signal`); `narrowed` (part 8), the kinds that wake a job on some of their changes only in any scope (`pull_request`, `issue`, `branch`, `deployment`). `by` is who. Never the scopes themselves: GET /api/monitor-settings answers them.
