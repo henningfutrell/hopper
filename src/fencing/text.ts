@@ -57,11 +57,14 @@ export const FENCING_INSTRUCTIONS = [
   'Answer only with the JSON object the schema asks for.',
 ].join('\n');
 
-/** What the step reads: its instructions, then the untrusted text inside markers it cannot close. */
-export function fencingPrompt(untrusted: string): string {
+/** The untrusted text inside markers it cannot close, at most FENCE_INPUT_MAX characters: the part of a step's prompt it reads. */
+export function markedInput(untrusted: string): string {
   const text = untrusted.length > FENCE_INPUT_MAX ? `${untrusted.slice(0, FENCE_INPUT_MAX)}\n(truncated)` : untrusted;
-  return `${FENCING_INSTRUCTIONS}\n\n${INPUT_START}\n${defused(text)}\n${INPUT_END}`;
+  return `${INPUT_START}\n${defused(text)}\n${INPUT_END}`;
 }
+
+/** What the step reads: its instructions, then the untrusted text inside markers it cannot close. */
+export const fencingPrompt = (untrusted: string): string => `${FENCING_INSTRUCTIONS}\n\n${markedInput(untrusted)}`;
 
 /** The step's answer, bound to a JSON Schema: draft-07, as the `claude` CLI takes it. */
 export const FENCE_JSON_SCHEMA = {

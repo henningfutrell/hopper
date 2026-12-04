@@ -7,6 +7,8 @@ import type { FenceWriter } from '../domain/fencing.ts';
 import { claudePrint } from '../plugins/claude-print.ts';
 import { FENCE_TIMEOUT_MS } from './service.ts';
 import { FENCE_JSON_SCHEMA, fenceReply } from './text.ts';
+import type { TriageWriter } from '../domain/triage.ts';
+import { TRIAGE_JSON_SCHEMA, triageReply } from './triage-text.ts';
 
 /** The cheap tier's alias: a summary needs no strong model. */
 export const FENCE_MODEL = 'haiku';
@@ -18,5 +20,16 @@ export function createClaudeFenceWriter(o: { cwd: string; userEnv?: Readonly<Rec
       ...(o.userEnv ? { userEnv: o.userEnv } : {}),
     }, fenceReply, prompt, signal);
     return 'error' in r ? r : { summary: r.summary, flags: r.flags, ...(r.model ? { model: r.model } : {}) };
+  };
+}
+
+/** Read-only triage's step (issue #3176 part 3): the same lockdown and model, its answer a summary, flags, a rank and a reason. */
+export function createClaudeTriageWriter(o: { cwd: string; userEnv?: Readonly<Record<string, string>>; bin?: string }): TriageWriter {
+  return async (prompt, signal) => {
+    const r = await claudePrint({
+      bin: o.bin ?? 'claude', model: FENCE_MODEL, cwd: o.cwd, timeoutMs: FENCE_TIMEOUT_MS, jsonSchema: TRIAGE_JSON_SCHEMA,
+      ...(o.userEnv ? { userEnv: o.userEnv } : {}),
+    }, triageReply, prompt, signal);
+    return 'error' in r ? r : { summary: r.summary, flags: r.flags, rank: r.rank, reason: r.reason, ...(r.model ? { model: r.model } : {}) };
   };
 }

@@ -55,7 +55,7 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/room-watcher/` | the waiting room watcher's runs (issue #3026 part 2, "The waiting room watcher: its runs"): the service that ends the last run — the acts of its answer judged and kept through the engine's `recordWatcherRun` — and starts the next on an event or the sweep, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); what starts a run, its brief and the acts read back are `src/domain/room-watcher-run.ts` | http, executors, decider, plugins, sources |
 | `src/conductors/` | the conductors' turns (issue #3177, "Conductors"): the service that ends a conductor's last turn — its report kept in the trail, the workers it asked for delegated (part 3) —, settles its workers' ends, records a quiet heartbeat, and starts a turn on a person's wake, a worker or a change, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); the setting, the wake decision and the brief are `src/domain/conductors.ts` | http, executors, decider, plugins, sources, engine |
 | `src/tldr/` | the TL;DR (issue #569, "TL;DR"): its rules — the text a card's TL;DR is written from, which cards get one, the prompt, the answer made plain text, the agent's summary as the fallback, which stored one a card shows (`text.ts`, pure but for the hash) —, the sweep that writes them (`service.ts`), its model: Claude Haiku through the `claude` CLI and the sweep with it (`haiku.ts`, composed by the user runtime alone) | engine, http, executors, decider; plugins but in `haiku.ts` |
-| `src/fencing/` | tool-less fencing (issue #3176 part 2, "Tool-less fencing"): the untrusted part of a job's prompt, the step's prompt and the fenced prompt (`text.ts`, pure), the sweep that runs the step for each job fencing holds and keeps its fence on the job (`service.ts`), its model: the `claude` CLI in print mode with no tools, no MCP and no settings (`model.ts`, composed by the user runtime alone); when it holds a job and which prompt the agent is given are `src/domain/fencing.ts` | engine, http, executors, decider; plugins but `claude-print.ts` |
+| `src/fencing/` | tool-less fencing (issue #3176 part 2, "Tool-less fencing"): the untrusted part of a job's prompt, the step's prompt and the fenced prompt (`text.ts`, pure), the sweep that runs the step for each job fencing holds and keeps its fence on the job (`service.ts`), its model: the `claude` CLI in print mode with no tools, no MCP and no settings (`model.ts`, composed by the user runtime alone); read-only triage (part 3, "Read-only triage"): the step's prompt and answer for a request card (`triage-text.ts`, pure) and the queue that runs it for the cards a person asks for (`triage.ts`); which cards, what is kept and the ranked view are `src/domain/triage.ts`; when it holds a job and which prompt the agent is given are `src/domain/fencing.ts` | engine, http, executors, decider; plugins but `claude-print.ts` |
 | `src/reliability/` | lane reliability (issue #535, "High priority everywhere"): runs read from the event log and each lane's figures over a window (`measure.ts`), the lane fault (`fault.ts`, over the failure assessor's known causes), choosing the priority lanes with hysteresis (`rank.ts`); all pure | everything but `domain/` and `failures/causes.ts` |
 | `src/blast-radius/` | blast radius (issue #542, "Blast radius and actor machines"): a discovery's output read into its facts (`read.ts`), each machine's reach and level rated by the rules, what a discovery changed, and why the gate keeps a machine (`rate.ts`); a template's rating from its operation profiles and vault secrets (`template.ts`, issue #584, "A template's blast radius"); all pure | everything but `domain/` and `client/discover.ts` |
 | `src/authz/` | access (issue #559, "Access: OpenFGA decides each mint"): the decision before every mint, the push of the model and approvals to OpenFGA, the view (`service.ts`); the access model and what an edit must keep (`model.ts`, @openfga/syntax-transformer); the objects and tuples, the relationship path (`objects.ts`, pure); requesters — whether one may ask, the permission matrix's rows (`requesters.ts`, pure, issue #581); a job's trust and a profile's minimum trust (`trust.ts`, `trust-model.ts`, issue #655); what an edit refuses (`edits.ts`); OpenFGA at the `AuthorizationServer` port (`openfga.ts`, @openfga/sdk). Its rows through the `AccessRepository` port; a job's status and who is live through the composition root | engine, http, store, plugins, executors, decider |
@@ -40783,7 +40783,7 @@ the database and applied with no restart. It is too large for one change. Part 1
 
 | Control | What it gates when on | Part |
 |---------|-----------------------|------|
-| `fencing` | a tool-less step summarizes untrusted issue text, a pull request comment or a Signal before a privileged job reads it; the job gets the summary, tagged with its provenance | 2 ("Tool-less fencing" below; triage later) |
+| `fencing` | a tool-less step summarizes untrusted issue text, a pull request comment or a Signal before a privileged job reads it; the job gets the summary, tagged with its provenance | 2 ("Tool-less fencing" below); its read-only triage, 3 ("Read-only triage") |
 | `fencingRaw` | the job is also offered the raw text beside the summary; only while `fencing` is on | 2 |
 | `toolPinning` | an MCP tool whose schema or description no longer matches its pinned hash is refused | later |
 | `mcpRegistry` | a job uses only an MCP server on the allow list | later |
@@ -40815,7 +40815,7 @@ the controls on in any scope — never the scopes themselves. Its scope area is 
 credentials section beside the job egress allowlist.
 
 **Not done, and left for the next parts.** Each control's check itself, in this order: tool-less fencing of untrusted
-text (part 2, below) and its read-only triage mode; MCP tool pinning and registry verification; the A2A gateway; the prompt
+text (part 2, below) and its read-only triage mode (part 3, below); MCP tool pinning and registry verification; the A2A gateway; the prompt
 and context filters; the policy hook; and Settings → Security controls in the UI. A later analytical plane (anomaly
 scores, post-job review) lands its signals beside these checks, and can park, kill or alert through issue #3023's alerts.
 
@@ -40873,7 +40873,7 @@ job that another scope fences. A job fenced before fencing was turned off keeps 
 auto-approval and the rogue prompt alerts work as before, on or off. The summary is no trust decision: it does not raise
 or lower a stamp.
 
-**Not done.** The read-only triage mode (summarize and rank an untrusted thread with no coding job); fencing of a comment
+**Not done.** Fencing of a comment
 that wakes a running job (a comment that ends a job's own wait, issue #2159) and of pull request comments a job reads through the GitHub proxy;
 the other controls; Settings → Security controls in the UI.
 
@@ -40883,3 +40883,53 @@ with `fencing`; the hold, the step's due time, the retries and the stop after th
 markers; the fenced prompt with and without the raw block; markers taken out of the summary),
 `test/integration/fencing.test.ts` (off, the job starts on its raw text and no step runs; on, held until the summary, then
 started with the fenced prompt and recorded; a failed step holds the job, and fencing turned off lets it start as before).
+
+### Read-only triage (issue #3176, part 3, 2026-12-03)
+
+**What it does.** A person asks the hopper to summarize and rank request cards — untrusted issues (issue #652) and Signals
+(issue #3164) that wait in Intake for a person to approve them — with no job. The tool-less step of "Tool-less fencing"
+reads each card's text and answers a summary, what it left out (`flags`), a rank — `critical` (an outage, data loss or a
+security breach now), `high` (a broken feature many people use), `medium` (a defect or a request with a workaround) or
+`low` (a question, an idea or cleanup) — and the reason for the rank in one sentence. It is the Ops Mission Control
+pattern: an incident or an untrusted thread is read and ranked, and a person decides what to approve first. **Read
+only**: no job starts, nothing is approved or declined, nothing is written to GitHub, and the card waits as before.
+
+**The step** (`src/fencing/triage-text.ts`, `src/fencing/model.ts`): the same `claude` CLI run with the same lockdown and
+model as fencing's — no tools, no MCP, no settings, no session, the cheap model, on the hopper's host —, with its own
+instructions (`TRIAGE_INSTRUCTIONS`) and JSON Schema (`{ summary, flags, rank, reason }`). The card's text (`title:` and
+the request's body, as Approve shows it) goes in the same markers it cannot close (`markedInput`). The instructions say
+the text cannot set its own rank: the step judges what it reports, not what it claims.
+
+**The routes** (`src/http/ui/triage.ts`). `POST /ui/api/triage` (least role operator) takes `{ source, keys? }`: the request
+cards of that job source the keys name (at most 50), or all of its request cards when `keys` is absent. It answers 202
+`{ queued, skipped }` at once: a key that is no request card of the source now, a card triaged already for its text as it
+is now, or one that waits already, is skipped with why; an unknown source is 404. The queue (`src/fencing/triage.ts`) runs
+the step for one card at a time, in the background, on the host that took the ask. `GET /api/triage?source=` answers
+`{ entries, queued }`: the triage of each request card the sources list now, ranked — the most urgent first, a failed step
+last, the newest first within a rank (`triageView`) —, and how many cards wait. Its scope area is `triage`, in the Intake
+section.
+
+**What is kept.** Each answer, or why the step failed, is kept in the user's store (the settings key `triage`,
+`src/store/triage-settings.ts`, the newest 200, one per card) with the card's request hash, and recorded as
+`source.request_triaged` (source, key, rank, how many flags, model, or the error; never the text, the summary or the
+reason). A triage is of the text whose hash it names: a card edited since, approved or declined is left out of the view,
+and a new ask reads its new text. A failed step is kept with its error and shown last; a new ask runs it again.
+
+**No control turns it on.** Triage is a person's act on cards they can already read, and it changes nothing; it runs only
+when a person asks. So it needs no security control, and a hopper where nobody asks behaves as before. It does not need
+`fencing` on, and `fencing` does not run it.
+
+**What does not change.** Request cards, Approve and Decline, auto-approval, Signal rules, trust stamps and the rogue
+prompt alerts work as before. A triage is no trust decision and no approval: a `critical` card still waits for a person.
+
+**Persisted state.** A new settings key, `triage`: the build before never reads it. No migration.
+
+**Not done.** Settings → Security controls and the triage view in the UI (a later part); the rest as "Tool-less fencing"
+lists.
+
+Verification: `test/domain/triage.test.ts` (the cards of a source and the keys skipped; one triage kept per card, the
+newest 200; triaged only for the text as it is now and not when the step failed; the ranked view drops an old text and a
+card gone), `test/fencing/triage-text.test.ts` (the prompt: no tools, the rank rule, the markers; the answer's schema),
+`test/integration/triage.test.ts` (a stranger's request card triaged by the step, kept, ranked and recorded, with no job
+and the card still waiting; the ranked view with a failed step last; a trusted issue, a card triaged already, an unknown
+source and an empty list refused or skipped).

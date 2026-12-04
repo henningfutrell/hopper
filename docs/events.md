@@ -10895,6 +10895,29 @@ Version 1 (`docs/schemas/job.fenced.v1.json`). Tool-less fencing (issue #3176 pa
 }
 ```
 
+## `source.request_triaged`
+
+Version 1 (`docs/schemas/source.request_triaged.v1.json`). Read-only triage (issue #3176 part 3, `POST /ui/api/triage`) read a request card's text — an untrusted issue's title and body, or a Signal's text — in the tool-less step: no tools, no MCP, no shell, no memory write. No job started, nothing was approved, nothing was written to GitHub. `source` and `key`, the card; `rank`, how urgent the step judged it (`critical`, `high`, `medium`, `low`); `flags`, how many things it left out of its summary; `model`, when the CLI said it. Or the step failed: `error`, why. Never the text, the summary or the reason: GET /api/triage reads them.
+
+| field | type | required |
+|---|---|---|
+| `source` | string | yes |
+| `key` | string | yes |
+| `rank` | `critical` \| `high` \| `medium` \| `low` | no |
+| `flags` | integer | no |
+| `model` | string | no |
+| `error` | string | no |
+
+```json
+{
+  "source": "github",
+  "key": "https://github.com/octo/tools/issues/7",
+  "rank": "high",
+  "flags": 1,
+  "model": "claude-haiku-4-5"
+}
+```
+
 ## `push_requirements.evaluated`
 
 Version 1 (`docs/schemas/push_requirements.evaluated.v1.json`). A running job evaluated the push requirements of a commit in its work tree (issue #2555), with `sh "$HOPPER_REQUIREMENTS" check`: `repo`, `branch`, its `base` and the commit, `head`. `requirements`: each requirement that applied (`passed` or `failed`, each check with its command `run`, its `exit`, its `thresholds` and the values it `measured`, and a failed one's `problem`) and each one it skipped, with the `reason`; `level`: where it came from (`default`, `repo`, `path`, `job`). `passed`: every requirement that applied passed. The git proxy takes a push of that commit only after a passing one, where requirements apply. Never a check's output.

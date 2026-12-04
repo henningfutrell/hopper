@@ -475,6 +475,7 @@
         "workflow.aborted",
         "workflows.changed",
         "job.fenced",
+        "source.request_triaged",
         "push_requirements.evaluated",
         "delivery_settings.changed",
         "push_requirements.defaults_changed",
