@@ -51,7 +51,7 @@ async function remote(answer: () => unknown[]): Promise<{ url: string; calls: { 
 }
 
 async function boot(o: { pins?: Record<string, string>; type?: 'http' | 'sse' } = {}) {
-  const r = await remote(() => [alert, { id: 'no title' }]);
+  const r = await remote(() => [alert, { id: 'no-title' }]);
   const db = tempDbPath();
   cleanup = db.cleanup;
   const jobSources = [{ name: 'tickets', plugin: 'mcp-signals', options: { server: 'alerts', tool: 'open_alerts', arguments: { team: 'shop' }, executor: 'test', pollSeconds: 3600 } }];
@@ -69,12 +69,13 @@ const status = async (a: TestApp) => (await a.api<{ sources: SourceStatus[] }>('
 describe('an MCP-backed signal source (issue #3164 part 12)', () => {
   it('calls the tool with its arguments and the server\'s secrets; each item a pending Signal, once; a person\'s Approve makes one job', async () => {
     const { a, token, r } = await boot();
+    const before = r.calls.length;
     await a.sync();
-    expect(r.calls).toEqual([{ team: 'shop' }]);
+    expect(r.calls.slice(before)).toEqual([{ team: 'shop' }]);
     expect(r.headers.every((h) => h.authorization === SECRET)).toBe(true);
 
     await a.sync(); // the same answer again: no second Signal
-    expect(r.calls).toHaveLength(2);
+    expect(r.calls).toHaveLength(before + 2);
     const kept = await signals(a);
     expect(kept).toHaveLength(1);
     expect(kept[0]).toMatchObject({

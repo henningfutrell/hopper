@@ -5,7 +5,7 @@
 // The check is node:crypto's HMAC and timingSafeEqual, as for GitHub's deliveries (`signatureHolds`).
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Clock } from '../domain/ports.ts';
-import { signalWebhookSecret, SIGNAL_WEBHOOK_PATH, SIGNED_WEBHOOK, webhookSignal } from '../domain/signal-webhook.ts';
+import { signalWebhookSecret, SIGNAL_WEBHOOK_PATH, SIGNED_WEBHOOK, webhookSignal, type SignalDelivery } from '../domain/signal-webhook.ts';
 import { signalFormat, SIGNAL_FORMATS, type SignalFormatId } from '../domain/signal-formats.ts';
 import type { IntakeSignal } from '../domain/signals.ts';
 import type { SourceStatus } from '../domain/sources.ts';
@@ -116,16 +116,24 @@ export function createSignalWebhooks(o: {
       if ('error' in read) return { kind: 'taken', status: 400, body: { error: read.error } };
       if ('skip' in read) return { kind: 'taken', status: 200, body: { skipped: read.skip } };
       if ('answer' in read) return { kind: 'taken', status: 200, body: read.answer };
-      const d = read.delivery;
-      const room = effectiveRoom(o.store.settings.getWaitingRoom() ?? DEFAULT_WAITING_ROOM, { source: { source, kind: SIGNED_WEBHOOK, key: '', ...(d.repo ? { repo: d.repo } : {}) } });
-      const draft = webhookSignal(source, d, room);
-      // A hot Signal rule (part 4) marks the Signal hot; its job's fast path is given at intake (`recordSignal`).
-      if (signalRuleFor(o.store.settings.getSignalRules()?.rules ?? [], draft, 'hot')) draft.hot = true;
-      const { signal, replayed } = o.store.signals.record(draft, `sig_${randomUUID()}`, o.clock.now().toISOString());
-      if (!replayed) o.received?.(signal);
+      const { signal, replayed } = keepDelivery(o, source, SIGNED_WEBHOOK, read.delivery);
       // Part 10: a provider that shows the answer (Teams, in the channel) gets its message, 200; part 11: Zoom wants a 200.
       if (format.acknowledge) return { kind: 'taken', status: 200, body: { ...format.acknowledge({ replayed }), signal: signal.id, key: signal.key } };
       return { kind: 'taken', status: replayed ? 200 : 202, body: { signal: signal.id, key: signal.key, ...(replayed ? { replayed: true } : {}) } };
     },
   };
+}
+
+/**
+ * Keeps a delivery of the source `source` of `kind` as a pending Signal, once per its id (part 12: an MCP tool's item too):
+ * hot or wait by the room's labels for its repository, hot by a hot Signal rule (part 4), whose job's fast path is given at
+ * intake (`recordSignal`). A new one is told to `received` (issue #3175 part 6).
+ */
+export function keepDelivery(o: { store: Pick<UserStore, 'signals' | 'settings'>; clock: Clock; received?: (signal: IntakeSignal) => void }, source: string, kind: string, d: SignalDelivery): { signal: IntakeSignal; replayed: boolean } {
+  const room = effectiveRoom(o.store.settings.getWaitingRoom() ?? DEFAULT_WAITING_ROOM, { source: { source, kind, key: '', ...(d.repo ? { repo: d.repo } : {}) } });
+  const draft = webhookSignal(source, d, room, kind);
+  if (signalRuleFor(o.store.settings.getSignalRules()?.rules ?? [], draft, 'hot')) draft.hot = true;
+  const kept = o.store.signals.record(draft, `sig_${randomUUID()}`, o.clock.now().toISOString());
+  if (!kept.replayed) o.received?.(kept.signal);
+  return kept;
 }

@@ -7,6 +7,11 @@ import { webhookItem, webhookRequest, webhookSignal } from '../../src/domain/sig
 import type { IntakeSignal } from '../../src/domain/signals.ts';
 
 const room = { waitLabels: ['hopper:wait'], hotLabels: ['hopper:hot'] };
+const read = (a: Parameters<typeof mcpSignalsOfAnswer>[0]) => {
+  const r = mcpSignalsOfAnswer(a);
+  if ('error' in r) throw new Error(r.error);
+  return r;
+};
 const item = { id: 'alarm-1', title: 'Checkout errors', body: 'One call in twenty fails.', url: 'https://github.com/acme/shop/pull/12', labels: ['hopper:hot'], repo: 'acme/shop' };
 
 describe('an MCP tool\'s answer as Signals (issue #3164 part 12)', () => {
@@ -16,13 +21,13 @@ describe('an MCP tool\'s answer as Signals (issue #3164 part 12)', () => {
   });
 
   it('reads a text content that is a JSON array, or an object with signals', () => {
-    expect(mcpSignalsOfAnswer({ content: [{ type: 'text', text: JSON.stringify([item]) }] }).deliveries.map((d) => d.id)).toEqual(['alarm-1']);
-    const two = mcpSignalsOfAnswer({ content: [{ type: 'text', text: JSON.stringify({ signals: [item, { ...item, id: 'alarm-2' }] }) }, { type: 'image', data: '', mimeType: 'image/png' }] });
+    expect(read({ content: [{ type: 'text', text: JSON.stringify([item]) }] }).deliveries.map((d) => d.id)).toEqual(['alarm-1']);
+    const two = read({ content: [{ type: 'text', text: JSON.stringify({ signals: [item, { ...item, id: 'alarm-2' }] }) }, { type: 'image', data: '', mimeType: 'image/png' }] });
     expect(two.deliveries.map((d) => d.id)).toEqual(['alarm-1', 'alarm-2']);
   });
 
   it('refuses an item that is no delivery, and says why; keeps the others', () => {
-    const r = mcpSignalsOfAnswer({ content: [], structuredContent: { signals: [item, { id: 'x' }, { ...item, id: 'has space' }] } });
+    const r = read({ content: [], structuredContent: { signals: [item, { id: 'x' }, { ...item, id: 'has space' }] } });
     expect(r.deliveries.map((d) => d.id)).toEqual(['alarm-1']);
     expect(r.refused).toHaveLength(2);
     expect(r.refused[0]).toMatch(/^item 2: title/);
