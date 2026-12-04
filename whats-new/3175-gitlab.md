@@ -1,0 +1,1 @@
+- A job on GitLab can now wait for a real change to its merge request, an issue, the pipeline of a branch or the deployments to an environment: the hopper wakes it only then, as for GitHub.

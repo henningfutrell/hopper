@@ -41257,7 +41257,7 @@ and agents: the setting for all the work as a form, and a text line for each sco
 - **The change predicate is not a setting yet.** Each kind's predicate names its changes in words; a setting of them needs each
   change named as a key first. It is a later part.
 
-**Not built (later parts of issue #3175).** GitLab monitors; and the vault credentials of a source the monitor reads. A
+**Built in later parts of issue #3175.** GitLab monitors, and where the credentials of a source the monitor reads are, are part 10 (below). A
 monitor that makes a Signal (issue #3164) is part 9 (below). A standing monitor that wakes a conductor is issue #3177 part 5 ("Conductors:
 monitor wakes"). The change predicate is a setting since part 8 (below).
 
@@ -41368,6 +41368,49 @@ none for a wait on a Signal; the setting's default, layers and normal form), `te
 (against the real database: a change keeps one Signal, a job that waits on its link wakes at the next pass, the same state
 keeps no second; off, none), `test/integration/monitor-settings.test.ts` (through the daemon: set, read back with `from`, a
 value not a boolean refused), `test/ui/monitor-settings.test.ts` (the `signals:` words and the summary).
+
+**Part 10: monitors on GitLab, and where their credentials are (2026-12-04).** Parts 1 to 4 read GitHub only. Now the GitLab
+source (issue #1448) reads them too (`src/gitlab/monitors.ts`), so a GitLab job's wait on its project's objects is a monitor as a
+GitHub job's is. The reads give the same shapes as GitHub's, so the same fingerprints, changes and settings (parts 1 to 9) test
+them:
+- **A merge request** (`on: pr <N> change`, `N` its number in the project): its state (`opened` and `locked` are open), draft,
+  merge conflicts, head pipeline (`checksOf`, as the follow reads it), the time of its head commit, and while it is open its
+  **reviews**: each note by a person is a review with comments; GitLab's own lines "approved this merge request", "unapproved
+  this merge request" and "requested changes" are an approval, a dismissal and a request for changes. Other lines of GitLab's
+  are no review.
+- **An issue** (`on: issue <N> change`): its state, title, description, labels, assignees, and while it is open its comments
+  (the notes by people), by id and time only. GitLab says no reason for a close.
+- **A branch's pipeline** (`on: branch <name>`): its tip commit and the statuses of that commit, each pipeline job's, as the
+  done criteria read a job's status (`jobState`). A skipped job is no check; a failed job allowed to fail passes, as GitLab's
+  pipeline does.
+- **The deployments to an environment** (`on: deployment <environment>`): the newest one, its commit and its status, in the
+  words the deployment monitor knows: `created` is queued and `blocked` waits (neither wakes the job), `running` is in
+  progress, `success` succeeded, `failed` failed; `canceled` and any other is `other`.
+
+A GitLab job names them as a GitHub job does, with no repository: the condition takes the job's project. Its prompt says so
+(`gitlabLine`). A project in a subgroup (`group/sub/project`) cannot be named on an `on:` line with its repository, only as the
+job's own.
+
+**Credentials in the vault.** A monitor reads with the credential of the job's source, and nothing else: GitHub's with the
+connection's access token, GitLab's with the GitLab account's personal access token. Both are system secrets (`system/<name>`,
+"The vault's system scope"), sealed in the vault and set in the UI, never in `.env`; a Signal wait reads the hopper's own
+database. So no monitor source needs a credential of its own. With no GitLab account connected, a read throws, and the check
+says why (`broken`), as for a GitHub connection that is not connected.
+
+**Decisions (part 10):**
+- **The same `on:` words on GitLab.** `pr <N>` names the merge request. A word of its own (`mr`) would be a second name for one
+  thing in the wait language.
+- **A note by a person is a review.** GitLab has no review object in its free tier; a merge request's discussion is its
+  review. GitLab's approval lines carry the approvals, which its approvals API gives with no time.
+- **No separate monitor credential.** A source a monitor reads is a job source the user connected; a second token for the same
+  forge would be a second secret to rotate for no new reach.
+
+**Persisted state (part 10).** None changes: a GitLab monitor's mark has the same fields as GitHub's. No migration.
+
+Verification: `test/gitlab/monitors.test.ts` (over a fake GitLab on loopback: a merge request with no change wakes no job, a new
+approval wakes it once, failed checks and the merge wake it; one the number names none of; an issue's new comment, label and
+close; a branch's pipeline, skipped and allowed-to-fail jobs; a branch gone; the deployments' new one, in progress and failed; each
+read with the account's token; no account connected, the read throws).
 
 ## Security controls (issue #3176, part 1, 2026-12-03)
 
