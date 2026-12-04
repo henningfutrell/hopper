@@ -13,6 +13,7 @@ import testExecutor from './executor/test/index.ts';
 import githubAccount from './job-source/github-account/index.ts';
 import gitlabAccount from './job-source/gitlab-account/index.ts';
 import signedWebhook from './job-source/signed-webhook/index.ts';
+import uiAudit from './job-source/ui-audit/index.ts';
 import client from './machine-source/client/index.ts';
 import container from './machine-source/container/index.ts';
 import kubernetesCluster from './machine-source/kubernetes-cluster/index.ts';
@@ -35,6 +36,6 @@ import memoryHttp from './memory-backend/http/index.ts';
 import type { PluginDefinition } from './sdk.ts';
 
 export const BUILTIN_PLUGINS: readonly PluginDefinition[] = [
-  gateRouter, passThrough, priority, oldestFirst, newestFirst, claudeCli, anthropicApi, herdrClaude, cursorAgent, codex, opencode, omp, claude, testExecutor, command, kubernetes, githubAccount, gitlabAccount, signedWebhook, local, ssh, container, client, kubernetesCluster, claudePlan, claudeAnalytics, commandUsage, grokbotRoutine,
+  gateRouter, passThrough, priority, oldestFirst, newestFirst, claudeCli, anthropicApi, herdrClaude, cursorAgent, codex, opencode, omp, claude, testExecutor, command, kubernetes, githubAccount, gitlabAccount, signedWebhook, uiAudit, local, ssh, container, client, kubernetesCluster, claudePlan, claudeAnalytics, commandUsage, grokbotRoutine,
   hashicorpVault, onePassword, bitwarden, memoryDatabase, memoryHttp,
 ];

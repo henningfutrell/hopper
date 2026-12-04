@@ -475,6 +475,7 @@
         "monitor_settings.changed",
         "ui_audit.changed",
         "ui_audit.slice_recorded",
+        "ui_audit.finding_written",
         "workflow.begun",
         "workflow.aborted",
         "workflow.definition_saved",
