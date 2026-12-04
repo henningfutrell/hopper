@@ -53,7 +53,7 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/minor-decisions/` | decider calls through Jev first (issue #550, "Decider calls"): Jev at its seam (`jev.ts`, `jev_pick.py`: one TypeSafe Choice, or several in one call, through `typesafe_sdk`), the service — each point's settings, the pick and whether it is applied, the comparison with what was decided after it, the override, the view (`service.ts`) —, the risk call on a level's answer (`risk.ts`, issue #679), a call's ceiling (`deadline.ts`), what makes a decision consequential and which of it are the guards (`guard.ts`, over the question risk rules), the view from the events (`view.ts`), the user's TypeSafe API key — checked, kept in the vault's system scope, imported once from the variable (`typesafe-key.ts`, issue #657); all but `jev.ts`, `service.ts`, `risk.ts` and `typesafe-key.ts` pure. Its ports (`JevChooser`, `JevFirst`, `QuestionRisk`) are in `src/domain/minor-decisions.ts`; the question pipeline (the risk call, `QuestionRisk`) and the failure assessor (`src/failures/jev.ts`) ask it | engine, http, store, plugins, executors, decider |
 | `src/completion-reviews/` | the model review of a completion review (issue #2846 part 3, "Completion reviews"): the sweep that asks the model the settings name for each kept review with none, under the daily cost cap, and keeps its answer with the review; its model, Claude through the `claude` CLI (`model.ts`, composed by the user runtime alone) | engine, http, executors, decider; plugins but `claude-print.ts` |
 | `src/room-watcher/` | the waiting room watcher's runs (issue #3026 part 2, "The waiting room watcher: its runs"): the service that ends the last run — the acts of its answer judged and kept through the engine's `recordWatcherRun` — and starts the next on an event or the sweep, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); what starts a run, its brief and the acts read back are `src/domain/room-watcher-run.ts` | http, executors, decider, plugins, sources |
-| `src/conductors/` | the conductors' turns (issue #3177, "Conductors"): the service that ends a conductor's last turn — its report kept in the trail, the workers it asked for delegated (part 3) —, settles its workers' ends, records a quiet heartbeat, and starts a turn on a person's wake, a worker or a change, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); the setting, the wake decision and the brief are `src/domain/conductors.ts` | http, executors, decider, plugins, sources, engine |
+| `src/conductors/` | the conductors' turns (issue #3177, "Conductors"): the service that ends a conductor's last turn — its report kept in the trail, the workers it asked for delegated (part 3) —, settles its workers' ends, records a quiet heartbeat, and starts a turn on a person's wake, a worker or a change, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); a conductor's own memory store, learned into at a turn's end and offered to its turns only (part 6, `memory.ts`, through `src/repo-memory/`); the setting, the wake decision and the brief are `src/domain/conductors.ts` | http, executors, decider, plugins, sources, engine |
 | `src/tldr/` | the TL;DR (issue #569, "TL;DR"): its rules — the text a card's TL;DR is written from, which cards get one, the prompt, the answer made plain text, the agent's summary as the fallback, which stored one a card shows (`text.ts`, pure but for the hash) —, the sweep that writes them (`service.ts`), its model: Claude Haiku through the `claude` CLI and the sweep with it (`haiku.ts`, composed by the user runtime alone) | engine, http, executors, decider; plugins but in `haiku.ts` |
 | `src/fencing/` | tool-less fencing (issue #3176 part 2, "Tool-less fencing"): the untrusted part of a job's prompt, the step's prompt and the fenced prompt (`text.ts`, pure), the sweep that runs the step for each job fencing holds and keeps its fence on the job (`service.ts`), its model: the `claude` CLI in print mode with no tools, no MCP and no settings (`model.ts`, composed by the user runtime alone); the note a job is told when a comment ends its own wait, fenced while fencing is on (part 4, `comment.ts`); read-only triage (part 3, "Read-only triage"): the step's prompt and answer for a request card (`triage-text.ts`, pure) and the queue that runs it for the cards a person asks for (`triage.ts`); which cards, what is kept and the ranked view are `src/domain/triage.ts`; when it holds a job and which prompt the agent is given are `src/domain/fencing.ts` | engine, http, executors, decider; plugins but `claude-print.ts` |
 | `src/reliability/` | lane reliability (issue #535, "High priority everywhere"): runs read from the event log and each lane's figures over a window (`measure.ts`), the lane fault (`fault.ts`, over the failure assessor's known causes), choosing the priority lanes with hysteresis (`rank.ts`); all pure | everything but `domain/` and `failures/causes.ts` |
@@ -10203,7 +10203,7 @@ wake gap: no tight wake loop. The turn only looks; a worker it asks for passes t
 ("Watches", "Reads what it watches, minutes"); `conductor.saved` names them when it watches any, and `conductor.turn_started`
 has the new trigger `monitor`. A conductor made before this part watches nothing: no migration is needed.
 
-**Not in this part** (left for the next part of #3177): the conductor's isolated memory store on the memory plane (#3174).
+**Not in this part:** the conductor's isolated memory store on the memory plane (#3174), part 6 below.
 
 Verification: `test/domain/conductor-monitors.test.ts` (the setting's bounds; the read interval; the first read observes; the
 same state changes nothing; a meaningful change once; an object gone once; a read not whole is a problem; the wake as it comes,
@@ -10211,6 +10211,43 @@ after the wake gap, or at the heartbeat; the brief), `test/integration/conductor
 with no change start no turn, a branch that cannot be read is kept as a problem, checks that pass start one turn whose brief
 names the change, and the same state read again starts none), `test/ui/conductors-model.test.ts` and
 `test/ui/conductors-view.test.ts` (the form's new fields, their problems, the state line, and the body sent).
+
+## Conductors: isolated memory (issue #3177, part 6, 2026-12-03)
+
+Before: a conductor's turn knew only its goal, the changes since its last turn and its last five reports. What an earlier
+turn found (where the release checklist lives, which check is flaky) was lost after five turns, and the repository memory
+(issue #2847) could not hold it: its entries are offered to every job of a repository, and a conductor has no repository.
+
+**Each conductor keeps its own memory store.** The store is on the memory plane (issue #3174): the user's memory entries,
+kept by the memory backend, under the key `conductor:<its id>` in the entry's `repo` field (`conductorMemoryKey`,
+`src/domain/conductor-memory.ts`, pure). A colon is in no repository's name, so no job's repository (`memoryRepoOf`) and no
+person's added entry (`memoryEntryProblem`) can name the store. The repository memory's rules apply to it unchanged: a turn's
+entry is staged (`proposed`) until a person approves it, or, with the approval step off, its turn's grade or passed
+completion review promotes it; a quarantine of the turn's job retracts it; a person edits, disables, enables, removes or
+retracts it in Settings → Repository memory, where the store's entries show under their key.
+
+**A turn learns into its own store only.** When a turn ends finished, the service reads the `HOPPER_MEMORY` lines of its
+answer into the conductor's store (`learnConductorMemory`, `src/conductors/memory.ts`, through `learnInto` of
+`src/repo-memory/`), in the transaction that records the end. Its `HOPPER_MEMORY_WRONG` lines flag only its own store's
+entries. The memory lines are taken out of the report its trail keeps. A turn has no repository, so the ordinary learning of
+a finished job (`learnFromJob`) keeps nothing of it.
+
+**Only its own turns are told the store.** A turn's brief has a part `[hopper conductor memory]`: the entries offered
+(`memoryOffer`: approved, by their layer, within `maxBytes`), that no other job, no other conductor and none of its workers is
+told them, and how to keep one (`conductorMemoryText`). The offer is recorded on the turn's job as `job.memory_offered`,
+`repo` the store's key. A worker is an ordinary job: it is told its repository's memory only, and what it learns goes to its
+repository's store, staged as any job's entry.
+
+**The setting.** `memory` (absent: on) on the conductor's routes and in Settings → Conductors ("Own memory"): off, its turns
+are told no store and learn nothing. With the user's repository memory off (`on: false`), no conductor keeps or is told
+memory. `conductor.saved` has `memory: false` when it is off. A conductor made before this part keeps memory: no migration
+is needed. A conductor removed leaves its entries; no turn is told them, and a person removes them in Repository memory.
+
+Verification: `test/domain/conductor-memory.test.ts` (the key no repository names; on and off; the text) and
+`test/integration/conductor-memory.test.ts` (through the daemon: a turn's memory line is staged in its conductor's store and
+in no repository's; a conductor with memory off keeps none; after a person's approval the next turn is told the entry, recorded
+as offered, and the other conductor's turn is not; the report has no memory line), `test/ui/conductors-model.test.ts` and
+`test/ui/conductors-view.test.ts` (the form's new switch and the body sent).
 
 ## Signals: when the joined work ends (issue #3164 part 6, 2026-12-03)
 

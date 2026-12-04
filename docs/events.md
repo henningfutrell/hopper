@@ -11548,7 +11548,7 @@ Version 1 (`docs/schemas/waiting_room.watcher_run_ended.v1.json`). A run of the 
 
 ## `conductor.saved`
 
-Version 1 (`docs/schemas/conductor.saved.v1.json`). An admin made or changed a conductor (issue #3177, `POST /ui/api/conductors`, `POST /ui/api/conductors/:id`): `created` for a new one; `enabled`, whether it is on (a conductor is off until a person turns it on); `heartbeatMinutes`, how often it looks when nothing woke it; `wakeOn`, the event types that are a change for it; `wakeOnEvent`, whether a change wakes it as it comes or waits for the heartbeat; `wakeGapMinutes`, the least time between two turns a change started; `maxWorkers` and `workerRepos` (part 3), how many worker jobs it may have at work and the repositories they may open a pull request on; `wakeOnSignals` (part 4), the Signal links it watches (`kind:ref` or `kind:*`), absent when none; `wakeOnMonitors` and `monitorEveryMinutes` (part 5), the pull requests, issues, branches and deployments it watches and how often it reads them, absent when it watches none. Its goal and role are on the conductor, not in the event.
+Version 1 (`docs/schemas/conductor.saved.v1.json`). An admin made or changed a conductor (issue #3177, `POST /ui/api/conductors`, `POST /ui/api/conductors/:id`): `created` for a new one; `enabled`, whether it is on (a conductor is off until a person turns it on); `heartbeatMinutes`, how often it looks when nothing woke it; `wakeOn`, the event types that are a change for it; `wakeOnEvent`, whether a change wakes it as it comes or waits for the heartbeat; `wakeGapMinutes`, the least time between two turns a change started; `maxWorkers` and `workerRepos` (part 3), how many worker jobs it may have at work and the repositories they may open a pull request on; `wakeOnSignals` (part 4), the Signal links it watches (`kind:ref` or `kind:*`), absent when none; `wakeOnMonitors` and `monitorEveryMinutes` (part 5), the pull requests, issues, branches and deployments it watches and how often it reads them, absent when it watches none; `memory` (part 6) false when it keeps no memory store of its own, absent when it keeps one. Its goal and role are on the conductor, not in the event.
 
 | field | type | required |
 |---|---|---|
@@ -11566,6 +11566,7 @@ Version 1 (`docs/schemas/conductor.saved.v1.json`). An admin made or changed a c
 | `wakeOnSignals` | string[] | no |
 | `wakeOnMonitors` | string[] | no |
 | `monitorEveryMinutes` | integer | no |
+| `memory` | boolean | no |
 
 ```json
 {

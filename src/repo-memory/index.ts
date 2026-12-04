@@ -37,7 +37,11 @@ const summaryOf = (result: unknown): string | undefined => {
 export function learnFromJob(store: Store, job: Pick<Job, 'id' | 'source' | 'stamp'>, result: unknown, at: string, newId: () => string): void {
   const repo = memoryRepoOf(job.source?.repo);
   const text = summaryOf(result);
-  if (!repo || text === undefined) return;
+  if (repo && text !== undefined) learnInto(store, repo, job, text, at, newId);
+}
+
+/** What job `job` learned from `text` into the store `repo`: a repository's, or a conductor's own (issue #3177 part 6), as `learnFromJob` says. */
+export function learnInto(store: Store, repo: string, job: Pick<Job, 'id' | 'source' | 'stamp'>, text: string, at: string, newId: () => string): void {
   const setting = memoryFor(readMemorySettings(store), repo);
   if (!setting.on || (job.stamp?.level === 'quarantined' && readMemorySettings(store).retractOnQuarantine)) return;
   const layers = memoryLayersFor(readMemorySettings(store), repo);
@@ -119,12 +123,17 @@ export function offerMemory(store: Store, job: Pick<Job, 'id' | 'source'>, now: 
   const setting = memoryFor(settings, repo);
   if (!setting.on) return '';
   const offer = memoryOffer(store.memoryEntries.list(repo), settings, now);
-  const ids = offer.entries.map((e) => e.id);
-  const last = store.events.recent(1, ['job.memory_offered'], job.id)[0]?.data as { entries?: string[]; left?: number } | undefined;
-  if (last === undefined ? ids.length > 0 : (last.entries ?? []).join() !== ids.join() || (last.left ?? 0) !== offer.left) {
-    store.events.append({ type: 'job.memory_offered', jobId: job.id, data: { repo, entries: ids, left: offer.left } });
-  }
+  recordOffer(store, job.id, repo, offer);
   return memoryText(job.source!.repo!, offer, setting.approval) + memoryKindsText(memoryLayersFor(settings, repo));
+}
+
+/** Record the entries of store `repo` job `jobId` is offered as `job.memory_offered`, only when they changed since its last start. */
+export function recordOffer(store: Pick<Store, 'events'>, jobId: string, repo: string, offer: { entries: MemoryEntry[]; left: number }): void {
+  const ids = offer.entries.map((e) => e.id);
+  const last = store.events.recent(1, ['job.memory_offered'], jobId)[0]?.data as { entries?: string[]; left?: number } | undefined;
+  if (last === undefined ? ids.length > 0 : (last.entries ?? []).join() !== ids.join() || (last.left ?? 0) !== offer.left) {
+    store.events.append({ type: 'job.memory_offered', jobId, data: { repo, entries: ids, left: offer.left } });
+  }
 }
 
 /**
