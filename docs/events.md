@@ -10929,7 +10929,7 @@ Version 1 (`docs/schemas/ui_audit.changed.v1.json`). An admin set the UI audit l
 
 ## `ui_audit.slice_recorded`
 
-Version 1 (`docs/schemas/ui_audit.slice_recorded.v1.json`). An audit slice's report was kept (issue #3232 part 3, `POST /ui/api/ui-audit/slices`): the UI graph of `target` now holds its visits. `visited`, the visits kept; `discovered`, the new UI states its links named; `changed`, the states whose controls changed; `skipped`, the visits off the target's origin, not kept; `findings`, the UI findings it found; `newFindings`, those kept as a new Signal (the rest were kept before). `by` is who sent it. Never a URL, a page or a finding's text: the Signals hold them.
+Version 1 (`docs/schemas/ui_audit.slice_recorded.v1.json`). An audit slice's report was kept (issue #3232 part 3, `POST /ui/api/ui-audit/slices`): the UI graph of `target` now holds its visits. `visited`, the visits kept; `discovered`, the new UI states its links named; `changed`, the states whose controls changed; `skipped`, the visits off the target's origin, not kept; `findings`, the UI findings it found; `newFindings`, those kept as a new Signal (the rest were kept before). `deploy` (part 5), only for a target that names a deploy monitor: `first`, its first deploy mark was taken; `same`, no deploy; `changed`, a new deploy, which marked every UI state changed before the visits; `unread`, the monitor could not read it, and nothing changed. `by` is who sent it. Never a URL, a page or a finding's text: the Signals hold them.
 
 | field | type | required |
 |---|---|---|
@@ -10941,6 +10941,7 @@ Version 1 (`docs/schemas/ui_audit.slice_recorded.v1.json`). An audit slice's rep
 | `skipped` | integer | yes |
 | `findings` | integer | yes |
 | `newFindings` | integer | yes |
+| `deploy` | `first` \| `same` \| `changed` \| `unread` | no |
 
 ```json
 {
@@ -10951,7 +10952,8 @@ Version 1 (`docs/schemas/ui_audit.slice_recorded.v1.json`). An audit slice's rep
   "changed": 1,
   "skipped": 0,
   "findings": 2,
-  "newFindings": 1
+  "newFindings": 1,
+  "deploy": "same"
 }
 ```
 

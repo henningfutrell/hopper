@@ -11,7 +11,7 @@ export interface UiAuditView { settings: UiAuditSettings; coverage: UiCoverage[]
 export const isUiAuditView = (v: unknown): v is UiAuditView =>
   typeof v === 'object' && v !== null && Array.isArray((v as UiAuditView).settings?.targets) && Array.isArray((v as UiAuditView).coverage);
 
-export const UI_AUDIT_NOTE = 'The UI audit loop walks each target app a slice at a time, in a sandbox box, and keeps a graph of its pages. It never deletes, pays, sends or changes permissions. A login is named by its vault item only. With no target, nothing runs.';
+export const UI_AUDIT_NOTE = 'The UI audit loop walks each target app a slice at a time, in a sandbox box, and keeps a graph of its pages. It never deletes, pays, sends or changes permissions. A login is named by its vault item only. The deploy monitor of a target (a monitor plugin) marks every page changed after a deploy, so the next slices walk them first. With no target, nothing runs.';
 
 /** The targets as the text a person edits: JSON, two spaces. */
 export const formatTargets = (s: UiAuditSettings): string => JSON.stringify(s.targets, null, 2);

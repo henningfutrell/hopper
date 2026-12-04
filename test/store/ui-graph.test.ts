@@ -22,7 +22,12 @@ describe('the UI graph in the database', () => {
     expect(again.uiGraph.states('app').map((s) => [s.id, s.visits])).toEqual([['/', 0], ['/jobs', 3]]);
     expect(again.uiGraph.transitions('app')).toEqual([{ target: 'app', from: '/', to: '/jobs', action: { verb: 'follow', selector: 'a#jobs' }, at: '2026-12-04T02:00:00.000Z' }]);
     expect(again.uiGraph.targets()).toEqual(['app', 'other']);
+    again.uiGraph.putDeploy('app', 'f1', '2026-12-04T01:00:00.000Z');
+    again.uiGraph.putDeploy('app', 'f2', '2026-12-04T02:00:00.000Z');
+    expect(again.uiGraph.deploy('app')).toEqual({ fingerprint: 'f2', seenAt: '2026-12-04T02:00:00.000Z' });
+    expect(again.uiGraph.deploy('other')).toBeUndefined();
     again.uiGraph.drop('app');
+    expect(again.uiGraph.deploy('app')).toBeUndefined();
     expect(again.uiGraph.states('app')).toEqual([]);
     expect(again.uiGraph.transitions('app')).toEqual([]);
     expect(again.uiGraph.states('other')).toHaveLength(1);

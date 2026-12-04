@@ -30,6 +30,11 @@ export interface UiAuditTarget {
   slowMs: number;
   /** The vault item that holds its login, handed to the box at its run only. */
   login?: { vaultItem: string };
+  /**
+   * Where its deploy fingerprint comes from (part 5): a `monitor` plugin instance and the target it reads (#3175, #3231). A
+   * new fingerprint is a deploy, which marks every UI state changed. Absent: no deploy is seen, only each page's fingerprint.
+   */
+  deploy?: { monitor: string; target: string };
 }
 
 export interface UiAuditSettings { on: boolean; drivers: { puppeteer: boolean; selenium: boolean }; targets: UiAuditTarget[] }
@@ -39,6 +44,8 @@ type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Obj : {});
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const VAULT_ITEM = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/;
+/** A monitor plugin instance's name, as the plugins config names it. */
+const MONITOR = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 /** A whole number in [min, max], `fallback` when unset; an error text otherwise. */
 function int(v: unknown, field: string, min: number, max: number, fallback: number): number | string {
@@ -88,10 +95,18 @@ function targetOf(raw: unknown, drivers: UiAuditSettings['drivers']): UiAuditTar
     if (Object.keys(l).some((k) => k !== 'vaultItem') || typeof l.vaultItem !== 'string' || !VAULT_ITEM.test(l.vaultItem)) return bad('login names only its vaultItem');
     login = { vaultItem: l.vaultItem };
   }
+  let deploy: UiAuditTarget['deploy'];
+  if (t.deploy !== undefined) {
+    const d = obj(t.deploy);
+    const ok = Object.keys(d).every((k) => k === 'monitor' || k === 'target') && typeof d.monitor === 'string' && MONITOR.test(d.monitor)
+      && typeof d.target === 'string' && d.target.trim() !== '' && d.target.length <= 500;
+    if (!ok) return bad('deploy names only its monitor (a monitor plugin instance) and its target (1 to 500 characters)');
+    deploy = { monitor: d.monitor as string, target: d.target as string };
+  }
   return {
     name, baseUrl, on: t.on !== false, everyMinutes: everyMinutes!, budget: { seconds: seconds!, steps: steps!, depth: depth! },
     checks: [...new Set(checks)], driver, allow: allow!, deny: deny!, allowOrigins: allowOrigins as string[], slowMs: slowMs!,
-    ...(login ? { login } : {}),
+    ...(login ? { login } : {}), ...(deploy ? { deploy } : {}),
   };
 }
 

@@ -85,8 +85,12 @@ export interface UiGraphRepository {
   transitions(target: string): UiTransition[];
   /** The targets that hold a graph, by name. */
   targets(): string[];
-  /** Remove a target's graph: its states and transitions. */
+  /** Remove a target's graph: its states, transitions and deploy mark. */
   drop(target: string): void;
+  /** The target's kept deploy mark (part 5): the fingerprint of its last deploy, and when it was seen. */
+  deploy(target: string): { fingerprint: string; seenAt: string } | undefined;
+  /** Keep the target's deploy mark, replacing the one before. */
+  putDeploy(target: string, fingerprint: string, at: string): void;
 }
 
 const ID_SEGMENT = /^(\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{24,})$/i;
