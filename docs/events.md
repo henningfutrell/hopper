@@ -766,7 +766,7 @@ Version 1 (`docs/schemas/plugin.installed.v1.json`). A plugin was installed from
 | field | type | required |
 |---|---|---|
 | `id` | string | yes |
-| `role` | `router` \| `queue-sorter` \| `escalation-level` \| `executor` \| `job-source` \| `machine-source` \| `usage-source` \| `notifier` \| `vault-backend` \| `memory-backend` \| `monitor` \| `browser-driver` \| `gateway` | yes |
+| `role` | `router` \| `queue-sorter` \| `escalation-level` \| `executor` \| `job-source` \| `machine-source` \| `usage-source` \| `notifier` \| `vault-backend` \| `memory-backend` \| `monitor` \| `browser-driver` \| `gateway` \| `policy` | yes |
 | `commit` | string | yes |
 
 ```json
@@ -11281,6 +11281,28 @@ Version 1 (`docs/schemas/job.a2a_refused.v1.json`). The A2A provenance gateway (
   "act": "session_send",
   "level": "screened",
   "targetLevel": "trusted"
+}
+```
+
+## `job.policy_forbidden`
+
+Version 1 (`docs/schemas/job.policy_forbidden.v1.json`). The policy hook (issue #3176 part 19, the `policyHook` security control on) forbade this running job's act after the hopper's own checks let it: `point`, the decision point — `a2a`, an act on another job of its user (`action` `session_send`, `park` or `pick-up`; `resource`, the target job), or `mcp-relay`, a call to an MCP server through the hopper's relay (`action` `mcp.call`; `resource`, the server's name in the MCP registry). `policy`, the policy plugin instance that forbade it, or that could not decide (it cannot run, threw, did not answer in 5 s, or answered out of bounds); absent, no policy plugin decides that point. `reason`, why. The job got the refusal, and nothing reached the target or the server. Recorded once per job, point, action, resource and message while the hopper runs, and at most 50 times for one job. Shows on the job's timeline.
+
+| field | type | required |
+|---|---|---|
+| `point` | `a2a` \| `mcp-relay` | yes |
+| `action` | string | yes |
+| `resource` | string | yes |
+| `policy` | string | no |
+| `reason` | string | yes |
+
+```json
+{
+  "point": "a2a",
+  "action": "session_send",
+  "resource": "job-2",
+  "policy": "rules",
+  "reason": "policy rules forbids it: rule 1"
 }
 ```
 

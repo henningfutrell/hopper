@@ -20,7 +20,8 @@
         "memory-backend",
         "monitor",
         "browser-driver",
-        "gateway"
+        "gateway",
+        "policy"
       ]
     },
     "commit": {

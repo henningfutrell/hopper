@@ -11,7 +11,7 @@ import type { BuiltExecutor } from './executor-slot.ts';
 import type { BuiltJobSource } from './source-slots.ts';
 import type { ConfiguredBackend } from '../domain/vault.ts';
 import type { MemoryBackend } from '../domain/repo-memory.ts';
-import type { BrowserDriver } from '../domain/ui-audit-graph.ts'; import type { GatewayRequest } from '../domain/plugin-gateways.ts'; import type { GatewayPass } from './gateway-slot.ts'; import type { UiDriverId } from '../domain/ui-audit-settings.ts';
+import type { BrowserDriver } from '../domain/ui-audit-graph.ts'; import type { GatewayRequest } from '../domain/plugin-gateways.ts'; import type { GatewayPass } from './gateway-slot.ts'; import type { PolicyOutcome, PolicyRequest } from '../domain/plugin-policies.ts'; import type { UiDriverId } from '../domain/ui-audit-settings.ts';
 import type { DetectionKit, ExecutorContext, UsageSourceContext, JobSourceContext, MachineSourceContext, PluginDefinition, PluginLogger, QueueSorter, Router } from './sdk.ts';
 
 export interface PluginHostOptions {
@@ -115,6 +115,8 @@ export interface PluginHost {
    * (indexes) stay. Undefined: none configured. Throws — fails closed — when one cannot run, throws, hangs or answers out of bounds.
    */
   inspectGateways(request: GatewayRequest, keep: ReadonlySet<number>): Promise<GatewayPass | undefined>;
+  /** `request` through each policy that decides its point, in config order (issue #3176 part 19): the first forbid wins; forbidden too when none decides it or one cannot (fails closed). */
+  decidePolicy(request: PolicyRequest): Promise<PolicyOutcome>;
   /** Start every notifier with the event feed; one whose start throws is dropped with its reason. Once; a notifier built later starts with this feed. */
   startNotifiers(events: NotifierEvents): void;
   /** Stop every started notifier, awaiting in-flight work; none is started after. Once; never throws. */

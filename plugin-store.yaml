@@ -56,3 +56,7 @@ plugins:
     role: gateway
     describe: Takes out each line of untrusted text that holds a phrase of its list
     path: examples/plugins/gateway/deny-list
+  - id: policy-rules
+    role: policy
+    describe: Permits or forbids a job's act by the first of its rules that matches
+    path: examples/plugins/policy/policy-rules
