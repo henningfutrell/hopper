@@ -10904,6 +10904,34 @@ Version 1 (`docs/schemas/ui_audit.changed.v1.json`). An admin set the UI audit l
 }
 ```
 
+## `ui_audit.slice_recorded`
+
+Version 1 (`docs/schemas/ui_audit.slice_recorded.v1.json`). An audit slice's report was kept (issue #3232 part 3, `POST /ui/api/ui-audit/slices`): the UI graph of `target` now holds its visits. `visited`, the visits kept; `discovered`, the new UI states its links named; `changed`, the states whose controls changed; `skipped`, the visits off the target's origin, not kept; `findings`, the UI findings it found; `newFindings`, those kept as a new Signal (the rest were kept before). `by` is who sent it. Never a URL, a page or a finding's text: the Signals hold them.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `target` | string | yes |
+| `visited` | integer | yes |
+| `discovered` | integer | yes |
+| `changed` | integer | yes |
+| `skipped` | integer | yes |
+| `findings` | integer | yes |
+| `newFindings` | integer | yes |
+
+```json
+{
+  "by": "Pat",
+  "target": "shop",
+  "visited": 12,
+  "discovered": 3,
+  "changed": 1,
+  "skipped": 0,
+  "findings": 2,
+  "newFindings": 1
+}
+```
+
 ## `workflow.begun`
 
 Version 1 (`docs/schemas/workflow.begun.v1.json`). A person began a workflow instance (issue #3178, `POST /ui/api/workflows`): `id`, its saga; `key`, the user's id, `/`, the begin's key; `name`, `kind` (`pipeline` or `judge-verify`) and `version`, the workflow version it pinned. `by` is who. A second begin with the same key answers the first instance and records this again, with the version that instance pinned. Never the definition or the input: GET /api/workflows/:id reads the instance.

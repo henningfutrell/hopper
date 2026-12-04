@@ -68,6 +68,7 @@ export function UiAuditPanel() {
                   <li key={r.route} className="flex items-center gap-3 px-2 py-1">
                     <code className="min-w-0 flex-1 truncate" title={r.title}>{r.route}</code>
                     {r.changed && <span className="text-amber-600">changed</span>}
+                    {r.findings !== undefined && <span className="text-red-600">{r.findings} {r.findings === 1 ? 'finding' : 'findings'}</span>}
                     <span className="w-20 text-right text-muted-foreground">{r.visits} visits</span>
                     <span className="w-20 text-right text-muted-foreground">{ago(r.lastVisitedAt, now)}</span>
                   </li>

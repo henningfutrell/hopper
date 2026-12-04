@@ -1,0 +1,1 @@
+- An admin can now pin the tools of a tool server jobs use: when a tool's description or inputs change from what the admin pinned, jobs no longer see the tool, and the hopper refuses its calls.

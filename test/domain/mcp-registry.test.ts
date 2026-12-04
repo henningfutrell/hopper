@@ -7,6 +7,7 @@ const registry: McpRegistrySettings = {
   servers: { docs: { type: 'http', url: 'https://mcp.example/docs' }, fs: { type: 'stdio', command: 'mcp-fs', args: ['--read-only'] }, tickets: { type: 'sse', url: 'https://mcp.example/sse' } },
   all: ['docs'], orgs: { octo: ['docs', 'tickets'] }, repos: { 'octo/tools': ['fs'] }, machines: { box: [] },
 };
+const OFF = { mcpRegistry: false, toolPinning: false }, REGISTRY = { mcpRegistry: true, toolPinning: false };
 
 describe('allowedMcpServers', () => {
   it('allows no server when no scope names a list', () => {
@@ -44,17 +45,48 @@ describe('the registry as kept', () => {
 
 describe('a job\'s MCP config', () => {
   it('is nothing while the control is off', () => {
-    expect(jobMcpConfig(false, registry, { repo: 'octo/tools' })).toEqual({ files: {}, paths: {} });
+    expect(jobMcpConfig(OFF, registry, { repo: 'octo/tools' })).toEqual({ files: {}, paths: {}, pinning: false });
   });
 
   it('is the allowed servers\' definitions while it is on, in Claude Code\'s form', () => {
-    const c = jobMcpConfig(true, registry, { repo: 'octo/tools' });
+    const c = jobMcpConfig(REGISTRY, registry, { repo: 'octo/tools' });
     expect(c.paths).toEqual({ [MCP_CONFIG_VARIABLE]: MCP_CONFIG_FILE });
     expect(JSON.parse(c.files[MCP_CONFIG_FILE]!)).toEqual({ mcpServers: { fs: { type: 'stdio', command: 'mcp-fs', args: ['--read-only'] } } });
   });
 
   it('is an empty config while it is on and no server is allowed: the agent gets no MCP server', () => {
-    expect(JSON.parse(jobMcpConfig(true, NO_MCP_REGISTRY, {}).files[MCP_CONFIG_FILE]!)).toEqual({ mcpServers: {} });
+    expect(JSON.parse(jobMcpConfig(REGISTRY, NO_MCP_REGISTRY, {}).files[MCP_CONFIG_FILE]!)).toEqual({ mcpServers: {} });
     expect(mcpConfigOf(registry, [])).toEqual({ mcpServers: {} });
+  });
+});
+
+// Part 8: MCP tool pinning. Each local server runs behind the pin gateway with its pins; a remote one is left out.
+describe('a job\'s MCP config with tool pinning on', () => {
+  const PIN = 'a'.repeat(64);
+  const pinned: McpRegistrySettings = { ...registry, servers: { ...registry.servers, fs: { type: 'stdio', command: 'mcp-fs', args: ['--read-only'], pins: { read: PIN } } }, orgs: { octo: ['docs', 'fs'] } };
+
+  it('puts each allowed local server behind the gateway with its pins, and leaves out a remote one', () => {
+    const c = jobMcpConfig({ mcpRegistry: true, toolPinning: true }, pinned, { repo: 'octo/site' });
+    expect(c.pinning).toBe(true);
+    const fs = JSON.parse(c.files[MCP_CONFIG_FILE]!).mcpServers;
+    expect(Object.keys(fs)).toEqual(['fs']);
+    expect(fs.fs.command).toBe('sh');
+    expect(fs.fs.args.slice(2)).toEqual(['hopper-mcp-pin', 'fs', JSON.stringify({ read: PIN }), 'mcp-fs', '--read-only']);
+    expect(fs.fs.args[1]).toContain('$HOPPER_MCP_CONFIG');
+  });
+
+  it('gives a local server with no pins an empty pin list: the gateway refuses each of its tools', () => {
+    const c = jobMcpConfig({ mcpRegistry: true, toolPinning: true }, registry, { repo: 'octo/tools' });
+    expect(JSON.parse(c.files[MCP_CONFIG_FILE]!).mcpServers.fs.args[4]).toBe('{}');
+  });
+
+  it('gives no server while the registry is off: no definition is the hopper\'s to pin', () => {
+    const c = jobMcpConfig({ mcpRegistry: false, toolPinning: true }, pinned, { repo: 'octo/site' });
+    expect(c.paths).toEqual({ [MCP_CONFIG_VARIABLE]: MCP_CONFIG_FILE });
+    expect(JSON.parse(c.files[MCP_CONFIG_FILE]!)).toEqual({ mcpServers: {} });
+  });
+
+  it('never gives the agent the pins in a server\'s own definition while pinning is off', () => {
+    expect(JSON.parse(jobMcpConfig(REGISTRY, pinned, { repo: 'octo/site' }).files[MCP_CONFIG_FILE]!).mcpServers.fs).toEqual({ type: 'stdio', command: 'mcp-fs', args: ['--read-only'] });
   });
 });
