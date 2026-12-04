@@ -4,7 +4,7 @@
 // wait only moves the mark. An alarm that a signal source delivers (fired or cleared) is such a Signal. Pure.
 import { describe, expect, it } from 'vitest';
 import type { IntakeSignal } from '../../src/domain/signals.ts';
-import { signalFingerprintOf, signalMonitorOutcome } from '../../src/domain/signal-monitors.ts';
+import { signalFingerprintOf, signalMakesDue, signalMonitorOutcome } from '../../src/domain/signal-monitors.ts';
 import { afterCheck, conditionKey, conditionOf, isMonitor, MAX_EVERY_MS, newCheck, SIGNAL_MAX_EVERY_MS } from '../../src/domain/wait-checks.ts';
 import { waitOnLabel, waitOnOf } from '../../src/domain/wait-on.ts';
 import type { Job } from '../../src/domain/types.ts';
@@ -83,5 +83,32 @@ describe('a wait on a Signal, as the job names it', () => {
     for (let i = 0; i < 10; i++) c = afterCheck(c, 'no new Signal', T0 + i * 60_000).check;
     expect(c.everyMs).toBe(SIGNAL_MAX_EVERY_MS);
     expect(SIGNAL_MAX_EVERY_MS).toBeLessThan(MAX_EVERY_MS);
+  });
+});
+
+describe('the fast path: a new Signal makes the check of a wait on its link due (issue #3175 part 6)', () => {
+  const job = (o: { link?: typeof LINK; nextMs?: number; status?: Job['status']; check?: false } = {}): Pick<Job, 'status' | 'wait'> => {
+    const condition = { kind: 'signal_received' as const, link: o.link ?? LINK };
+    return {
+      status: o.status ?? 'waiting_on',
+      wait: {
+        for: 'the alarm', since: at(T0), on: { kind: 'signal', link: o.link ?? LINK },
+        ...(o.check === false ? {} : { check: { condition, nextCheckAt: at(o.nextMs ?? T0 + 300_000), everyMs: 300_000, attempts: 1, deadline: at(T0 + 86_400_000) } }),
+      },
+    };
+  };
+
+  it('is due for a waiting job whose check waits on a link the Signal names, and is not due yet', () => {
+    expect(signalMakesDue(job(), signal('sig_n', T0 + 1000), T0 + 1000)).toBe(true);
+    // The store reads a link with no white space in its ref, so the fast path does too.
+    expect(signalMakesDue(job(), signal('sig_n', T0 + 1000, { links: [{ kind: 'incident', ref: 'pd- 42' }] }), T0 + 1000)).toBe(true);
+  });
+
+  it('is not due for another link, another kind, a check due already, no check yet, or a job not waiting', () => {
+    expect(signalMakesDue(job({ link: { kind: 'incident', ref: 'pd-7' } }), signal('sig_n', T0), T0)).toBe(false);
+    expect(signalMakesDue(job({ link: { kind: 'service', ref: 'pd-42' } as unknown as typeof LINK }), signal('sig_n', T0), T0)).toBe(false);
+    expect(signalMakesDue(job({ nextMs: T0 }), signal('sig_n', T0), T0)).toBe(false);
+    expect(signalMakesDue(job({ check: false }), signal('sig_n', T0), T0)).toBe(false);
+    expect(signalMakesDue(job({ status: 'queued' }), signal('sig_n', T0), T0)).toBe(false);
   });
 });
