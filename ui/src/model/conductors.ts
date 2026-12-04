@@ -8,19 +8,26 @@ import { ago } from './format.ts';
 const HEARTBEAT = { min: 5, max: 10_080 };
 const WAKE_GAP = { min: 1, max: 1_440 };
 const MAX_WAKE_ON = 50;
+const WORKERS = { min: 0, max: 5 };
+const WORKER_WAIT = { min: 1, max: 168 };
+const MAX_WORKER_REPOS = 20;
+const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 /** A conductor as a person edits it: the numbers and the event types as text. */
 export interface ConductorDraft {
   name: string; role: string; goal: string; enabled: boolean; heartbeatMinutes: string; wakeOn: string; wakeOnEvent: boolean;
   wakeGapMinutes: string; harness: string; model: string;
+  /** Part 3: its delegated workers — how many at work at once, the repositories they may open a pull request on, the wait in hours. */
+  maxWorkers: string; workerRepos: string; workerWaitHours: string;
 }
 
 /** A new conductor: off until a person turns it on, with the usual heartbeat (60) and wake gap (5). */
-export const NEW_CONDUCTOR: ConductorDraft = { name: '', role: '', goal: '', enabled: false, heartbeatMinutes: '60', wakeOn: '', wakeOnEvent: true, wakeGapMinutes: '5', harness: '', model: '' };
+export const NEW_CONDUCTOR: ConductorDraft = { name: '', role: '', goal: '', enabled: false, heartbeatMinutes: '60', wakeOn: '', wakeOnEvent: true, wakeGapMinutes: '5', harness: '', model: '', maxWorkers: '0', workerRepos: '', workerWaitHours: '24' };
 
 export const conductorDraftOf = (c: ConductorInput): ConductorDraft => ({
   name: c.name, role: c.role, goal: c.goal, enabled: c.enabled, heartbeatMinutes: String(c.heartbeatMinutes), wakeOn: c.wakeOn.join(', '),
   wakeOnEvent: c.wakeOnEvent, wakeGapMinutes: String(c.wakeGapMinutes), harness: c.harness ?? '', model: c.model ?? '',
+  maxWorkers: String(c.maxWorkers ?? 0), workerRepos: (c.workerRepos ?? []).join(', '), workerWaitHours: String(c.workerWaitHours ?? 24),
 });
 
 const minutes = (text: string, b: { min: number; max: number }): number | undefined => {
@@ -47,11 +54,24 @@ export function conductorInputOf(d: ConductorDraft, known: readonly string[]): {
   if (wakeOn.some((t) => t.startsWith('conductor.'))) return { ok: false, error: 'A conductor event wakes no conductor.' };
   const unknown = wakeOn.find((t) => !known.includes(t));
   if (unknown) return { ok: false, error: `${unknown} is no event type.` };
-  return { ok: true, input: { name, role, goal, enabled: d.enabled, heartbeatMinutes, wakeOn, wakeOnEvent: d.wakeOnEvent, wakeGapMinutes, ...(harness ? { harness } : {}), ...(model ? { model } : {}) } };
+  const maxWorkers = minutes(d.maxWorkers, WORKERS);
+  if (maxWorkers === undefined) return { ok: false, error: `Workers at work is a whole number from ${WORKERS.min} to ${WORKERS.max}.` };
+  const workerWaitHours = minutes(d.workerWaitHours, WORKER_WAIT);
+  if (workerWaitHours === undefined) return { ok: false, error: `The wait on a worker is a whole number of hours from ${WORKER_WAIT.min} to ${WORKER_WAIT.max}.` };
+  const workerRepos = d.workerRepos.split(/[\s,]+/).filter((r) => r !== '');
+  if (workerRepos.length > MAX_WORKER_REPOS) return { ok: false, error: `Workers may open pull requests on at most ${MAX_WORKER_REPOS} repositories.` };
+  const repoTwice = workerRepos.find((r, i) => workerRepos.indexOf(r) !== i);
+  if (repoTwice) return { ok: false, error: `${repoTwice} is named twice.` };
+  const badRepo = workerRepos.find((r) => !REPO.test(r));
+  if (badRepo) return { ok: false, error: `${badRepo} is no repository (owner/name).` };
+  return { ok: true, input: {
+    name, role, goal, enabled: d.enabled, heartbeatMinutes, wakeOn, wakeOnEvent: d.wakeOnEvent, wakeGapMinutes, ...(harness ? { harness } : {}), ...(model ? { model } : {}),
+    maxWorkers, workerRepos, workerWaitHours,
+  } };
 }
 
 /** What started a turn, in words. A Record of every trigger, so one added in the daemon and not here fails the UI typecheck. */
-export const TRIGGER_TEXT: Record<ConductorTrigger, string> = { event: 'a change', heartbeat: 'the heartbeat', person: 'a person\'s wake' };
+export const TRIGGER_TEXT: Record<ConductorTrigger, string> = { event: 'a change', heartbeat: 'the heartbeat', person: 'a person\'s wake', workers: 'a worker' };
 
 /** Where a conductor stands, in one line: off, a turn at work, or parked, and a person's wake not taken yet. */
 export function conductorState(c: Conductor, now: number): string {
@@ -61,7 +81,9 @@ export function conductorState(c: Conductor, now: number): string {
   if (t && !t.endedAt) return `a turn is at work, on ${TRIGGER_TEXT[t.trigger]}, since ${ago(t.startedAt, now)}${woken}`;
   const turn = t ? `last turn ${ago(t.startedAt, now)}, on ${TRIGGER_TEXT[t.trigger]}` : 'no turn yet';
   const beat = c.lastHeartbeatAt ? ` · last quiet heartbeat ${ago(c.lastHeartbeatAt, now)}` : '';
-  return `parked · ${turn}${beat}${woken}`;
+  const atWork = (c.workers ?? []).filter((w) => !w.endedAt).length;
+  const workers = atWork ? ` · waits on ${atWork} worker${atWork === 1 ? '' : 's'}` : '';
+  return `parked · ${turn}${beat}${workers}${woken}`;
 }
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -79,7 +101,15 @@ export function trailText(e: ConductorTrailEntry): string {
       const on = TRIGGER_TEXT[d.trigger as ConductorTrigger] ?? str(d.trigger);
       return `turn started on ${on}${d.event ? ` (${str(d.event)})` : ''}${changes(d.changes)}`;
     }
-    case 'conductor.turn_ended': return d.outcome === 'failed' ? `turn failed: ${str(d.error) || 'no reason given'}` : `turn finished: ${str(d.report) || 'no report'}`;
+    case 'conductor.turn_ended': {
+      if (d.outcome === 'failed') return `turn failed: ${str(d.error) || 'no reason given'}`;
+      const asked = typeof d.delegated === 'number' ? ` · asked for ${d.delegated} worker${d.delegated === 1 ? '' : 's'}` : '';
+      const refused = Array.isArray(d.refused) && d.refused.length ? ` · refused ${d.refused.length} ask${d.refused.length === 1 ? '' : 's'}: ${d.refused.map(str).join('; ')}` : '';
+      return `turn finished: ${str(d.report) || 'no report'}${asked}${refused}`;
+    }
+    case 'conductor.delegated': return `delegated a worker: ${str(d.title)}${d.repo ? ` (${str(d.repo)})` : ''}`;
+    case 'conductor.worker_ended': return `worker ${str(d.outcome)}: ${str(d.title)}`;
+    case 'conductor.worker_overdue': return `worker past its wait: ${str(d.title)}`;
     default: return e.type;
   }
 }

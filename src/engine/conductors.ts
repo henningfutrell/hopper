@@ -8,7 +8,10 @@ import { nowIso } from './context.ts';
 import { EngineError } from './errors.ts';
 
 /** Every event of a conductor's trail. */
-export const CONDUCTOR_EVENTS: EventType[] = ['conductor.saved', 'conductor.removed', 'conductor.wake_asked', 'conductor.heartbeat', 'conductor.turn_started', 'conductor.turn_ended'];
+export const CONDUCTOR_EVENTS: EventType[] = [
+  'conductor.saved', 'conductor.removed', 'conductor.wake_asked', 'conductor.heartbeat', 'conductor.turn_started', 'conductor.turn_ended',
+  'conductor.delegated', 'conductor.worker_ended', 'conductor.worker_overdue',
+];
 /** How many of the newest conductor events a trail read looks through. */
 const TRAIL_SCAN = 1_000;
 
@@ -49,10 +52,11 @@ export function createConductorCommands(c: EngineContext): ConductorCommands {
         if (other && other.id !== id) throw new EngineError('conflict', `a conductor named ${input.name} exists already`);
         const now = nowIso(c);
         // A setting replaces the setting whole; where the conductor stands stays. Turned on now: a change before now wakes nothing.
-        const { harness: _h, model: _m, ...kept } = was ?? { createdBy: by, createdAt: now };
+        const { harness: _h, model: _m, maxWorkers: _x, workerRepos: _r, workerWaitHours: _w, ...kept } = was ?? { createdBy: by, createdAt: now };
         const next: Conductor = { ...kept, ...input, id: was?.id ?? c.idGen(), updatedAt: now, ...(input.enabled && !was?.enabled ? { enabledAt: now } : {}) } as Conductor;
         store.conductors.keep(next);
-        store.events.append({ type: 'conductor.saved', data: { by, conductorId: next.id, name: next.name, created: !was, enabled: next.enabled, heartbeatMinutes: next.heartbeatMinutes, wakeGapMinutes: next.wakeGapMinutes, wakeOn: next.wakeOn, wakeOnEvent: next.wakeOnEvent } });
+        store.events.append({ type: 'conductor.saved', data: { by, conductorId: next.id, name: next.name, created: !was, enabled: next.enabled, heartbeatMinutes: next.heartbeatMinutes, wakeGapMinutes: next.wakeGapMinutes, wakeOn: next.wakeOn, wakeOnEvent: next.wakeOnEvent,
+          ...(next.maxWorkers !== undefined ? { maxWorkers: next.maxWorkers } : {}), ...(next.workerRepos ? { workerRepos: next.workerRepos } : {}) } });
         return next;
       });
     },

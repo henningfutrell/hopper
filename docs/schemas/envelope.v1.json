@@ -506,6 +506,9 @@
         "conductor.heartbeat",
         "conductor.turn_started",
         "conductor.turn_ended",
+        "conductor.delegated",
+        "conductor.worker_ended",
+        "conductor.worker_overdue",
         "jev.mode_changed",
         "router.mode_changed"
       ]

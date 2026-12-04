@@ -1,0 +1,1 @@
+- A standing conductor can now ask for worker jobs to do work it found, waits idle while they run, and looks again when one ends. Its workers wait for acceptance as any job does, and you choose how many it may have and where they may open pull requests.

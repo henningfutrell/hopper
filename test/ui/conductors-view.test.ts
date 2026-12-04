@@ -119,6 +119,7 @@ describe('Settings → Conductors (issue #3177 part 2)', () => {
     await click(button(form, 'Save'));
     await vi.waitFor(() => expect(posted(daemon, '/ui/api/conductors').at(-1)?.body).toEqual({
       name: 'ops triage', role: 'ops', goal: 'Triage the failed jobs.', enabled: false, heartbeatMinutes: 30, wakeOn: ['job.failed', 'job.finished'], wakeOnEvent: true, wakeGapMinutes: 5,
+      maxWorkers: 0, workerRepos: [], workerWaitHours: 24,
     }));
     await vi.waitFor(() => expect(card('c2')).not.toBeNull());
   });
@@ -130,6 +131,7 @@ describe('Settings → Conductors (issue #3177 part 2)', () => {
     await click(button(card('c1')!, 'Turn on'));
     await vi.waitFor(() => expect(posted(daemon, '/ui/api/conductors/c1').at(-1)?.body).toEqual({
       name: 'release readiness', role: 'release', goal: 'Keep the release green.', enabled: true, heartbeatMinutes: 60, wakeOn: ['job.failed'], wakeOnEvent: true, wakeGapMinutes: 5,
+      maxWorkers: 0, workerRepos: [], workerWaitHours: 24,
     }));
     await vi.waitFor(() => expect(button(card('c1')!, 'Wake')).toBeDefined());
     await click(button(card('c1')!, 'Wake'));
