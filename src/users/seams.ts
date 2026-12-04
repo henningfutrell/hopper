@@ -65,7 +65,7 @@ export interface UserSeams {
    */
   watcherRuns?: false | { everyMs?: number; minGapMs?: number; lead?: (room: readonly import('../domain/waiting-room.ts').RoomEntry[]) => string }; /** How long before a workflow stage's job still at work is looked at again (issue #3178 part 2); default STAGE_CHECK_MS. */ workflowCheckMs?: number;
   /** The conductors' turns (issue #3177): `false` starts none; `everyMs`, how often the service looks (default CONDUCTOR_RUNS_EVERY_MS); `minuteMs`, a minute (a test's is shorter); `lead`, a line before each turn's brief (a test's scripted op). */
-  conductorRuns?: false | { everyMs?: number; minuteMs?: number; lead?: (c: import('../domain/conductors.ts').Conductor) => string };
+  conductorRuns?: false | { everyMs?: number; minuteMs?: number; lead?: (c: import('../domain/conductors.ts').Conductor) => string; reads?: import('../domain/monitors.ts').MonitorReads };
   /** Replaces the model review's model (issue #2846 part 3; default the `claude` CLI). */
   modelReviewWriter?: import('../domain/model-review.ts').ModelReviewWriter;
   /** Replaces tool-less fencing's step (issue #3176 part 2; default the `claude` CLI, no tools). */

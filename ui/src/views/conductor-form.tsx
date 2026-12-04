@@ -1,6 +1,6 @@
 // One conductor's form (issue #3177 part 2, design.md "Conductors: the UI"), an admin's: its name, role and goal, whether it is
 // on, its heartbeat, the event types that wake it and whether a change wakes it at once, the wake gap, and the harness and
-// model of its turns, and its delegated workers (part 3): how many at work at once, their repositories, the wait; the Signal links it watches (part 4). It sends the whole setting; the daemon checks it again.
+// model of its turns, and its delegated workers (part 3): how many at work at once, their repositories, the wait; the Signal links it watches (part 4); the pull requests, issues, branches and deployments it watches, and how often it reads them (part 5). It sends the whole setting; the daemon checks it again.
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -45,6 +45,8 @@ export function ConductorForm({ start, busy, onSave, onCancel }: { start: Conduc
       <Text label="Heartbeat minutes" value={draft.heartbeatMinutes} onChange={(v) => set({ heartbeatMinutes: v })} off={busy} width="w-24" />
       <Text label="Wakes on" value={draft.wakeOn} onChange={(v) => set({ wakeOn: v })} off={busy} placeholder="job.failed, job.pull_request_merged" width="w-96" />
       <Text label="Wakes on Signals about" value={draft.wakeOnSignals} onChange={(v) => set({ wakeOnSignals: v })} off={busy} placeholder="incident:*, service:api" width="w-96" />
+      <Text label="Watches" value={draft.wakeOnMonitors} onChange={(v) => set({ wakeOnMonitors: v })} off={busy} placeholder="pr octo/app#12, branch octo/app@main, deployment octo/app@production" width="w-96" />
+      <Text label="Reads what it watches, minutes" value={draft.monitorEveryMinutes} onChange={(v) => set({ monitorEveryMinutes: v })} off={busy} width="w-24" />
       <Toggle label="A change wakes it at once" checked={draft.wakeOnEvent} onChange={(on) => set({ wakeOnEvent: on })} off={busy} />
       <Text label="Wake gap minutes" value={draft.wakeGapMinutes} onChange={(v) => set({ wakeGapMinutes: v })} off={busy} width="w-24" />
       <Text label="Harness" value={draft.harness} onChange={(v) => set({ harness: v })} off={busy} placeholder="as the routing says" />
@@ -53,7 +55,7 @@ export function ConductorForm({ start, busy, onSave, onCancel }: { start: Conduc
       <Text label="Worker repositories" value={draft.workerRepos} onChange={(v) => set({ workerRepos: v })} off={busy} placeholder="octo/app" width="w-96" />
       <Text label="Wait on a worker, hours" value={draft.workerWaitHours} onChange={(v) => set({ workerWaitHours: v })} off={busy} width="w-24" />
       <p className="text-xs text-muted-foreground">
-        Put commas between event types (the Events page names them). A conductor event wakes no conductor. A Signal about a link it names (kind:ref, or kind:* for any of a kind) is a change too. With "a change wakes it at once" off, a
+        Put commas between event types (the Events page names them). A conductor event wakes no conductor. A Signal about a link it names (kind:ref, or kind:* for any of a kind) is a change too, and so is a meaningful change of what it watches (pr, issue, branch checks or deployment, as owner/name#N or owner/name@name; the first read only looks). With "a change wakes it at once" off, a
         change waits for the heartbeat. A heartbeat with no change starts no turn. The wake gap is the least time between two turns a change started.
         With workers at work above 0, a turn may ask for worker jobs: each is an ordinary job that a person or the queue gate accepts, and it opens a
         pull request only on a worker repository. A worker's end, or its wait passed, wakes the conductor.

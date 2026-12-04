@@ -10165,6 +10165,53 @@ vouched summary only), `test/integration/conductor-signals.test.ts` (through the
 no turn; a Signal about a watched incident starts one turn whose brief names it; `repo:*` refused with 400),
 `test/ui/conductors-model.test.ts` and `test/ui/conductors-view.test.ts` (the form's new field, its problems, and the body sent).
 
+## Conductors: monitor wakes (issue #3177, part 5, 2026-12-03)
+
+Before: a conductor woke on events, Signals, its workers, its heartbeat and a person. A release readiness conductor could not
+wake when the checks of its release branch failed or a deployment to production ended, unless it woke on every event of a
+kind, and the hopper keeps no event for a change it did not make.
+
+**A conductor names the objects it watches.** `wakeOnMonitors` (at most 20; absent: none) holds each object as a wait's
+`on:` line with its repository: `pr owner/name#N` (a pull request), `issue owner/name#N`, `branch owner/name@<branch>` (the
+checks of its tip) or `deployment owner/name@<environment>` (GitHub's deployments). An object with no repository, a
+`signal` (that is `wakeOnSignals`), an object named twice (kind and repository case ignored, `monitorKey`) and more than 20 are
+refused (`monitorWakeProblem`, `src/domain/conductor-monitors.ts`, pure; the UI checks the same). `monitorEveryMinutes` (1 to
+1440; absent: 5) is how often the hopper reads them.
+
+**A monitor's meaningful change is a change.** Before it looks at a conductor that is on, the conductor service reads each
+watched object when they are due (`monitorsDue`), outside the transaction, with the user's own GitHub connection (the direct
+source's reads, `MonitorReads`, as a direct job's monitor wait reads them). Each read goes through the wake-on-change monitor
+of its kind (#3175, `pullRequestMonitorOutcome`, `issueMonitorOutcome`, `branchMonitorOutcome`, `deploymentMonitorOutcome`):
+the hopper's fingerprint of the object is compared with the mark the conductor keeps for it (`monitorMarks`, by key). The first
+read only observes, so a conductor wakes on what changed after it began to watch. The same fingerprint changes nothing; a change
+that is not meaningful (checks started again) only moves the mark; a meaningful one is a change (`type: monitor`, `monitor
+{ watch, note }`, the note the hopper made, never an object's text). An object it saw that is gone is a change once (its mark's
+fingerprint becomes `gone`). The changes wait on the record (`monitorChanges`, the newest 40) until a turn takes them, and
+`nextWake` decides as for an event: as it comes when `wakeOnEvent` is on, no sooner than the wake gap (`trigger: monitor`,
+`event` the object's key), else at the heartbeat. A turn takes all of them, as it takes every change since the last turn, also
+a person's turn.
+
+**A read that fails changes nothing.** A throw (no GitHub connection, an outage) or an object not read whole keeps the mark,
+and its reason is kept on the record by key (`monitorProblems`); the log says it once each time the reason changes. Settings
+→ Conductors shows how many objects it cannot read. No new event is recorded: a read is no fact of the hopper's, and the
+turn's start names the object.
+
+**Bounded.** At most one read of each object every `monitorEveryMinutes`, at most 20 objects, and a turn no sooner than the
+wake gap: no tight wake loop. The turn only looks; a worker it asks for passes the queue gate as any job does.
+
+**The setting.** `wakeOnMonitors` and `monitorEveryMinutes` are on the conductor's routes and in Settings → Conductors
+("Watches", "Reads what it watches, minutes"); `conductor.saved` names them when it watches any, and `conductor.turn_started`
+has the new trigger `monitor`. A conductor made before this part watches nothing: no migration is needed.
+
+**Not in this part** (left for the next part of #3177): the conductor's isolated memory store on the memory plane (#3174).
+
+Verification: `test/domain/conductor-monitors.test.ts` (the setting's bounds; the read interval; the first read observes; the
+same state changes nothing; a meaningful change once; an object gone once; a read not whole is a problem; the wake as it comes,
+after the wake gap, or at the heartbeat; the brief), `test/integration/conductor-monitors.test.ts` (through the daemon: reads
+with no change start no turn, a branch that cannot be read is kept as a problem, checks that pass start one turn whose brief
+names the change, and the same state read again starts none), `test/ui/conductors-model.test.ts` and
+`test/ui/conductors-view.test.ts` (the form's new fields, their problems, the state line, and the body sent).
+
 ## Signals: when the joined work ends (issue #3164 part 6, 2026-12-03)
 
 Before: a joined job (part 2, part 5) stayed held in the room until a person released or unjoined it, also after the job it

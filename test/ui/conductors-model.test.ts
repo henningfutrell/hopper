@@ -20,7 +20,7 @@ describe('the conductor form', () => {
     const d = conductorDraftOf({ ...C, harness: 'claude', model: 'opus' });
     expect(d).toMatchObject({ heartbeatMinutes: '60', wakeOn: 'job.failed', harness: 'claude', model: 'opus' });
     const sent = conductorInputOf({ ...d, wakeOn: 'job.failed, job.finished', name: ' release readiness ' }, KNOWN);
-    expect(sent).toEqual({ ok: true, input: { name: 'release readiness', role: 'release', goal: 'Keep the release green.', enabled: true, heartbeatMinutes: 60, wakeOn: ['job.failed', 'job.finished'], wakeOnEvent: true, wakeGapMinutes: 5, harness: 'claude', model: 'opus', maxWorkers: 0, workerRepos: [], workerWaitHours: 24, wakeOnSignals: [] } });
+    expect(sent).toEqual({ ok: true, input: { name: 'release readiness', role: 'release', goal: 'Keep the release green.', enabled: true, heartbeatMinutes: 60, wakeOn: ['job.failed', 'job.finished'], wakeOnEvent: true, wakeGapMinutes: 5, harness: 'claude', model: 'opus', maxWorkers: 0, workerRepos: [], workerWaitHours: 24, wakeOnSignals: [], wakeOnMonitors: [], monitorEveryMinutes: 5 } });
   });
 
   it('leaves an empty harness and model unset', () => {
@@ -50,6 +50,16 @@ describe('the conductor form', () => {
     expect(error({ wakeOnSignals: 'alarm:x' })).toBe('alarm:x is no Signal link (kind:ref or kind:*).');
     expect(error({ wakeOnSignals: 'repo:*' })).toBe('repo:* watches every repository: name one repository.');
     expect(error({ wakeOnSignals: 'service:api, service:API' })).toBe('service:API is named twice.');
+    // Part 5: the objects it watches, and how often it reads them.
+    expect(error({ wakeOnMonitors: 'pr 12' })).toMatch(/^pr 12 is nothing a conductor watches/);
+    expect(error({ wakeOnMonitors: 'pr octo/app#12, PR Octo/App#12' })).toBe('PR Octo/App#12 is named twice.');
+    expect(error({ monitorEveryMinutes: '0' })).toBe('It reads what it watches every 1 to 1440 minutes, a whole number.');
+  });
+
+  it('sends the objects it watches, and reads them back (part 5)', () => {
+    const sent = conductorInputOf({ ...conductorDraftOf(C), wakeOnMonitors: 'pr octo/app#12,  branch   octo/app@main\nissue octo/app#3', monitorEveryMinutes: '10' }, KNOWN);
+    expect(sent.ok && sent.input).toMatchObject({ wakeOnMonitors: ['pr octo/app#12', 'branch octo/app@main', 'issue octo/app#3'], monitorEveryMinutes: 10 });
+    expect(conductorDraftOf({ ...C, wakeOnMonitors: ['pr octo/app#12'], monitorEveryMinutes: 10 })).toMatchObject({ wakeOnMonitors: 'pr octo/app#12', monitorEveryMinutes: '10' });
   });
 
   it('sends the Signal links it watches, and reads them back (part 4)', () => {
@@ -74,6 +84,7 @@ describe('where a conductor stands', () => {
     expect(conductorState(ended, NOW)).toBe('parked · last turn 1h ago, on a change · last quiet heartbeat 10m ago');
     expect(conductorState({ ...ended, lastTurn: { ...ended.lastTurn, endedAt: undefined } }, NOW)).toBe('a turn is at work, on a change, since 1h ago');
     expect(conductorState({ ...C, wakeAsked: { by: 'bob', at: '2026-12-03T11:59:00.000Z' } }, NOW)).toBe('parked · no turn yet · bob woke it: a turn starts at the next check');
+    expect(conductorState({ ...C, monitorProblems: { 'pr octo/app#12': 'not connected' } }, NOW)).toBe('parked · no turn yet · cannot read 1 of what it watches');
   });
 });
 
