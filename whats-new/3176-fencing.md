@@ -1,0 +1,1 @@
+- An admin can now turn on fencing for a repository: before a job starts, a step with no tools reads the issue's text and writes a short summary, and the job works from that summary instead of the raw text.
