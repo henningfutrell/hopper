@@ -257,6 +257,8 @@ describe('waitOnLinkOf (issue #1245): the job graph\'s node and the job view say
     expect(waitOnLinkOf({ kind: 'pull_request', number: 12, about: 'checks' }, 'o/r')).toEqual({ label: 'PR #12 checks to end', href: 'https://github.com/o/r/pull/12' });
     expect(waitOnLinkOf({ kind: 'question', questionId: 'q1' }, undefined)).toEqual({ label: 'a person\'s answer to question q1', href: '#question-q1' });
     expect(waitOnLinkOf(undefined, 'o/r')).toEqual({ label: 'nothing recorded' });
+    // Issue #3175 part 3: a branch's pipeline, linked to the commits of the branch.
+    expect(waitOnLinkOf({ kind: 'pipeline', branch: 'main' }, 'o/r')).toEqual({ label: 'the pipeline of branch main to change', href: 'https://github.com/o/r/commits/main' });
   });
 });
 
@@ -275,6 +277,7 @@ describe('a wait check, in words (issue #1694)', () => {
     expect(waitCheckText(check({ condition: { kind: 'pr_review_ended', repo: 'o/r', number: 8 } }), T).what).toBe('the hopper checks whether o/r#8 got a review');
     expect(waitCheckText(check({ condition: { kind: 'pr_changed', repo: 'o/r', number: 8 } }), T).what).toBe('the hopper checks whether o/r#8 changed, by its fingerprint');
     expect(waitCheckText(check({ condition: { kind: 'issue_changed', repo: 'o/r', number: 12 } }), T).what).toBe('the hopper checks whether o/r#12 changed, by its fingerprint');
+    expect(waitCheckText(check({ condition: { kind: 'pipeline_changed', repo: 'o/r', branch: 'main' } }), T).what).toBe('the hopper checks whether the pipeline of o/r@main changed, by its fingerprint');
     expect(waitCheckText(check({ condition: { kind: 'time_passed', at: '2026-10-17T12:00:00.000Z' } }), T).what).toBe('the hopper wakes it at 2026-10-17 12:00 UTC');
     expect(waitCheckText(check({ condition: { kind: 'job_ended', jobId: 'j9' }, wakeAt: '2026-10-17T12:00:00.000Z' }), T).what).toBe('the hopper checks whether job j9 ended, and wakes it at 2026-10-17 12:00 UTC');
   });

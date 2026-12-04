@@ -3,7 +3,7 @@
 // the fingerprint it woke for is recorded. A second hopper on the same database goes on from the mark the first one kept.
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { MonitoredIssue, MonitoredPullRequest } from '../../src/domain/monitors.ts';
+import type { MonitoredIssue, MonitoredPipeline, MonitoredPullRequest } from '../../src/domain/monitors.ts';
 import type { ExecutorRegistry, UserStore } from '../../src/domain/ports.ts';
 import type { Job, JobWait } from '../../src/domain/types.ts';
 import { DEADLINE_MS, MAX_EVERY_MS } from '../../src/domain/wait-checks.ts';
@@ -139,5 +139,42 @@ describe('a wake-on-change monitor on an issue (issue #3175 part 2)', () => {
     const job = waitingJob(a.store, { on: { kind: 'item', number: 12, about: 'change' } });
     await a.checks.run();
     expect(a.store.jobs.get(job.id)!.wait!.check).toMatchObject({ result: 'the job\'s source reads no issue, so the hopper cannot read octo/tools#12', brokenAt: new Date(now).toISOString() });
+  });
+});
+
+describe('a wake-on-change monitor on a pipeline (issue #3175 part 3)', () => {
+  const PIPE = 'https://github.com/octo/tools/commits/main';
+  it('stays parked while the tip and its checks are the same; the checks of a new tip ending wakes it once', async () => {
+    const url = testDatabaseUrl();
+    let pipe: MonitoredPipeline = { url: PIPE, state: 'found', head: 'a'.repeat(40), checks: [{ name: 'test', state: 'passing' }] };
+    const store = openUserStore({ url, clock, idGen: randomUUID });
+    opened.push(store);
+    const asked: string[] = [];
+    const checks = createWaitChecks({
+      store, clock, executors: noExecutors, stopping: () => false, trigger: () => {}, ownCommandGraceMs: 300_000,
+      waitReads: { async endedWatched() { return []; }, async monitoredPipeline(_job, repo, branch) { asked.push(`${repo}@${branch}`); return pipe; } },
+    }, { owner: randomUUID() });
+    const job = waitingJob(store, { for: 'the pipeline of main', on: { kind: 'pipeline', branch: 'main' }, checkLine: 'in 5m' });
+
+    await checks.run();
+    expect(store.jobs.get(job.id)!.wait!.check).toMatchObject({ condition: { kind: 'pipeline_changed', repo: 'octo/tools', branch: 'main' }, monitor: { observed: { checks: 'passing' } } });
+    pipe = { ...pipe, head: 'b'.repeat(40), checks: [{ name: 'test', state: 'pending' }] };
+    for (now = T0; now < T0 + 3 * 3600_000; now += MAX_EVERY_MS / 3) await checks.run();
+    expect(store.jobs.get(job.id)!.status).toBe('waiting_on');
+    expect(asked.every((a) => a === 'octo/tools@main')).toBe(true);
+
+    pipe = { ...pipe, checks: [{ name: 'test', state: 'failing' }] };
+    now += MAX_EVERY_MS;
+    await checks.run();
+    expect(store.jobs.get(job.id)!.status).toBe('queued');
+    expect(ended(store, job.id)[0]!.data).toMatchObject({ note: `${PIPE} changed: its checks failed at bbbbbbb: test`, check: expect.stringMatching(/^pipeline_changed:octo\/tools@main@[0-9a-f]{16}$/) });
+  });
+
+  it('a source that reads no pipeline: the check says so, and the wait is broken', async () => {
+    const url = testDatabaseUrl();
+    const a = hopper(url, () => undefined);
+    const job = waitingJob(a.store, { on: { kind: 'pipeline', branch: 'main' } });
+    await a.checks.run();
+    expect(a.store.jobs.get(job.id)!.wait!.check).toMatchObject({ result: 'the job\'s source reads no pipeline, so the hopper cannot read octo/tools@main', brokenAt: new Date(now).toISOString() });
   });
 });
