@@ -16,7 +16,7 @@ describe('the settings record', () => {
   it('missing or not valid: on, approval asked, 4 KiB, 180 days, promotion at grade 80 or a passed review', () => {
     expect(memorySettingsOf(undefined)).toEqual(MEMORY_DEFAULTS);
     expect(memorySettingsOf({ on: 'yes' })).toEqual(MEMORY_DEFAULTS);
-    expect(MEMORY_DEFAULTS).toEqual({ on: true, approval: true, maxBytes: 4096, expireDays: 180, promoteGrade: 80, promoteReview: true, repos: {} });
+    expect(MEMORY_DEFAULTS).toEqual({ on: true, approval: true, maxBytes: 4096, expireDays: 180, promoteGrade: 80, promoteReview: true, retractOnQuarantine: true, repos: {} });
   });
 
   it('per repository: the owner\'s setting, then the repository\'s, in any case', () => {
@@ -30,7 +30,7 @@ describe('the settings record', () => {
     ['text', /a map/], [{ colour: 1 }, /no repository memory setting/], [{ on: 1 }, /true or false/], [{ maxBytes: 10 }, /256 to 16384/],
     [{ expireDays: 0 }, /1 to 3650/], [{ repos: { acme: {} } }, /no repository/], [{ repos: { 'a/b': { on: 'x' } } }, /only on and approval/],
     [{ repos: { 'a/b': {}, 'A/B': {} } }, /named twice/], [{ promoteGrade: 101 }, /0 to 100/], [{ promoteGrade: 1.5 }, /0 to 100/],
-    [{ promoteReview: 'yes' }, /true or false/],
+    [{ promoteReview: 'yes' }, /true or false/], [{ retractOnQuarantine: 1 }, /retractOnQuarantine is true or false/],
   ])('%j is refused', (raw, why) => expect(memorySettingsProblem(raw)).toMatch(why));
 
   it('a full record is kept', () => {

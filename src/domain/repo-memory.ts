@@ -111,6 +111,8 @@ export interface MemorySettings extends MemoryRepoSetting {
   promoteGrade: number;
   /** With approval off: a passed completion review of its job (it finished, and names no defect) promotes a staged entry. */
   promoteReview: boolean;
+  /** A quarantine of a job retracts every entry it learned, and a job that ends quarantined keeps no memory line (issue #3174 part 5). */
+  retractOnQuarantine: boolean;
   /** The most bytes of entries one job is told. */
   maxBytes: number;
   /** Days after its last change that an entry expires: no job is offered it until a person approves it again. */
@@ -121,7 +123,7 @@ export interface MemorySettings extends MemoryRepoSetting {
   layers?: Partial<Record<MemoryLayer, MemoryLayerSetting>>;
 }
 
-export const MEMORY_DEFAULTS: MemorySettings = { on: true, approval: true, maxBytes: 4096, expireDays: 180, promoteGrade: 80, promoteReview: true, repos: {} };
+export const MEMORY_DEFAULTS: MemorySettings = { on: true, approval: true, maxBytes: 4096, expireDays: 180, promoteGrade: 80, promoteReview: true, retractOnQuarantine: true, repos: {} };
 
 /** The longest entry text, and area. */
 export const MEMORY_TEXT_MAX = 1000;
@@ -141,11 +143,11 @@ const isInt = (v: unknown, min: number, max: number): boolean => typeof v === 'n
 /** Why `raw` cannot be the settings record, or undefined. */
 export function memorySettingsProblem(raw: unknown): string | undefined {
   if (!isMap(raw)) return 'the repository memory settings are a map';
-  const known = new Set(['on', 'approval', 'maxBytes', 'expireDays', 'promoteGrade', 'promoteReview', 'repos', 'layers']);
+  const known = new Set(['on', 'approval', 'maxBytes', 'expireDays', 'promoteGrade', 'promoteReview', 'retractOnQuarantine', 'repos', 'layers']);
   const other = Object.keys(raw).find((k) => !known.has(k));
   if (other) return `${other} is no repository memory setting: ${[...known].join(', ')}`;
   if (raw.promoteGrade !== undefined && !isInt(raw.promoteGrade, 0, 100)) return 'promoteGrade is a whole number from 0 to 100';
-  for (const k of ['on', 'approval', 'promoteReview'] as const) if (raw[k] !== undefined && typeof raw[k] !== 'boolean') return `${k} is true or false`;
+  for (const k of ['on', 'approval', 'promoteReview', 'retractOnQuarantine'] as const) if (raw[k] !== undefined && typeof raw[k] !== 'boolean') return `${k} is true or false`;
   if (raw.maxBytes !== undefined && !isInt(raw.maxBytes, 256, 16384)) return 'maxBytes is a whole number from 256 to 16384';
   if (raw.expireDays !== undefined && !isInt(raw.expireDays, 1, 3650)) return 'expireDays is a whole number from 1 to 3650';
   if (raw.layers !== undefined) { const layers = memoryLayersProblem(raw.layers); if (layers) return layers; }

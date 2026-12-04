@@ -15206,7 +15206,8 @@ to its next jobs.
 - **Settings.** The config record `repo-memory` (`memorySettingsOf`): `on` (default true), `approval` (default true),
   `maxBytes` (256 to 16384, default 4096), `expireDays` (1 to 3650, default 180), and `repos` — `owner/name` or `owner/*`
   to its own `on` and `approval`, the owner's first, then the repository's; `promoteGrade` (0 to 100, default 80) and
-  `promoteReview` (default true) say what promotes a staged entry with approval off (issue #3174 part 2). Nothing a job
+  `promoteReview` (default true) say what promotes a staged entry with approval off (issue #3174 part 2);
+  `retractOnQuarantine` (default true) retracts a quarantined job's entries (part 5). Nothing a job
   wrote is offered before it is promoted: the text of an entry is told to every job of its repository, as the repository
   job rules are. No migration: a missing record is the defaults.
 - **A person's acts.** `GET /api/repo-memory?repo=` (the entries, newest change first, each with `shortId` and
@@ -15260,8 +15261,8 @@ stores) build on.
   after a confirm.
 - **Not in this part.** A job's re-learn of an entry another job or a person made only raised its confidence, so a
   retraction leaves it; a flag the retracted job wrote stays for a person. The quarantine before promotion is part 2 (below); the memory backend port and a second backend, the memory
-  layers, the isolated stores (global, org, repo, job, conductor, private), an automatic retraction and the acting identity
-  of a job's own entry are later parts of issue #3174.
+  layers, the isolated stores (global, org, repo, job, conductor, private), an automatic retraction (part 5, "Automatic
+  retraction" below) and the acting identity of a job's own entry are later parts of issue #3174.
 
 **Verification.** `test/integration/repo-memory-provenance.test.ts` (the tiers and the acting identity through the API; a
 retraction takes a job's approved entries out of the next job's offer, a job learning one again does not bring it back,
@@ -15382,6 +15383,36 @@ job offered only the layers its policy allows, still under the size cap.
 only, and a `fact` line is not kept; with layers on: a job's fact is staged and, approved at 0.5, not offered; a person's fact
 and preference are; a job's preference is not kept; an owner's setting turns a layer off for its repositories alone),
 `test/domain/memory-layers.test.ts`, `test/ui/repo-memory.test.ts`.
+
+### Automatic retraction (issue #3174 part 5, 2026-12-03)
+
+A job that is flagged later must not leave what it learned in use. The flag the hopper already has for a job is its
+quarantine (issue #655, "Trust stamps"): a person's, or the second deny at gate 2 (a person's or Jev's). Part 5 makes it a
+retraction too.
+
+- **Setting.** `retractOnQuarantine` in the `repo-memory` record, default true: the safe side, so it is on with no setting.
+  Settings → Repository memory: **A quarantine retracts its job's entries**. Read at each quarantine and each learn: no
+  restart. A build before this part reads a record with the field as not valid, and so uses the defaults (memory on,
+  approval on).
+- **At the quarantine.** The user's runtime follows `job.quarantined` (`src/users/quarantine.ts`, beside the vault grant's
+  revoke) and, after the append, retracts every entry the job learned that is not retracted yet, approved, promoted or
+  staged (`retractOnQuarantine`, `retractJobMemory` in `src/repo-memory/index.ts`): `by` `quarantine by <person>` (`quarantine`
+  for Jev's deny), reason `its job was quarantined`, one `repo_memory.retracted`. A quarantine of a job with no entry left
+  records nothing. A quarantine takes only a job that has not ended; a job learns at its end, so this reaches a job that
+  learned and then went on (Continue, a resumed run).
+- **At the end of a quarantined job.** `learnFromJob` reads the job's stamp as it is at its end (`src/engine/outcome.ts`),
+  and a job that ends quarantined keeps no memory line: it adds, learns again and flags no entry. With the setting off,
+  such a job's lines are staged for a person (`untrustedInput`, part 2), as before.
+- **The lift.** A lift of the quarantine gives no entry back: a retraction is final, as a person's. A person adds an
+  entry anew.
+- **Not in this part.** A backend kept outside the hopper, the isolated stores, the acting identity of a job's own entry
+  (a job keeps no sign-in identity of the person who started it), other flags (a culprit of a red landing batch, a failed
+  completion review) and an introspection pass are later parts of issue #3174.
+
+**Verification.** `test/integration/repo-memory-auto-retract.test.ts` (a job quarantined while it runs keeps no line and
+flags nothing; a quarantine retracts every entry of its job, approved or staged, records who, and records nothing for a job
+with none left; with the setting off nothing is retracted and the job's line is staged for a person),
+`test/domain/repo-memory.test.ts`, `test/ui/repo-memory.test.ts`, `test/ui/repo-memory-view.test.ts`.
 
 ## Decide and proceed (issue #1059, 2026-10-13)
 

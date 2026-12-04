@@ -207,6 +207,10 @@ function Settings({ view, onSaved }: { view: RepoMemoryView; onSaved: () => void
         <span className="min-w-56">A passed completion review promotes</span>
         <Switch checked={draft.promoteReview} disabled={busy || !admin} aria-label="A passed completion review promotes" onCheckedChange={(promoteReview) => setDraft({ ...draft, promoteReview })} />
       </label>
+      <label className="flex flex-wrap items-center gap-2">
+        <span className="min-w-56">A quarantine retracts its job's entries</span>
+        <Switch checked={draft.retractOnQuarantine} disabled={busy || !admin} aria-label="A quarantine retracts its job's entries" onCheckedChange={(retractOnQuarantine) => setDraft({ ...draft, retractOnQuarantine })} />
+      </label>
       {draft.layers && (
         <div data-slot="repo-memory-layers" className="space-y-1">
           <h3 className="text-sm font-medium">Layers</h3>
