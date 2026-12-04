@@ -8,13 +8,15 @@
     "repo": {
       "type": "string"
     },
+    "store": {
+      "type": "string"
+    },
     "reason": {
       "type": "string"
     }
   },
   "required": [
     "entry",
-    "repo",
     "reason"
   ],
   "additionalProperties": false

@@ -30,7 +30,8 @@ describe('a conductor\'s memory store (issue #3177 part 6)', () => {
     expect(text).toContain('[hopper conductor memory]');
     expect(text).toContain('- 0123abcd (convention) Release notes live in the release issue.');
     expect(text).toContain('(2 more entries do not fit.)');
-    expect(text).toContain('No other job and no other conductor is told them');
+    expect(text).toContain('told to no other job and no other conductor');
+    expect(text).toContain('from the global store and from private stores that name you');
     expect(text).toContain('HOPPER_MEMORY <kind>: <text>');
     expect(text).toContain('convention, fix');
     expect(conductorMemoryText({ entries: [], left: 0 }, true, 'convention, fix')).toContain('keeps no memory entry of yours yet');

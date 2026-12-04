@@ -8,6 +8,9 @@
     "repo": {
       "type": "string"
     },
+    "store": {
+      "type": "string"
+    },
     "kind": {
       "type": "string",
       "enum": [
@@ -43,7 +46,6 @@
   },
   "required": [
     "entry",
-    "repo",
     "kind",
     "text",
     "state",

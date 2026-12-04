@@ -5,6 +5,15 @@
     "repo": {
       "type": "string"
     },
+    "conductor": {
+      "type": "string"
+    },
+    "stores": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "entries": {
       "type": "array",
       "items": {
@@ -18,7 +27,6 @@
     }
   },
   "required": [
-    "repo",
     "entries",
     "left"
   ],
