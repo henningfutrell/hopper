@@ -55,6 +55,7 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/room-watcher/` | the waiting room watcher's runs (issue #3026 part 2, "The waiting room watcher: its runs"): the service that ends the last run — the acts of its answer judged and kept through the engine's `recordWatcherRun` — and starts the next on an event or the sweep, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); what starts a run, its brief and the acts read back are `src/domain/room-watcher-run.ts` | http, executors, decider, plugins, sources |
 | `src/conductors/` | the conductors' turns (issue #3177, "Conductors"): the service that ends a conductor's last turn — its report kept in the trail, the workers it asked for delegated (part 3) —, settles its workers' ends, records a quiet heartbeat, and starts a turn on a person's wake, a worker or a change, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); the setting, the wake decision and the brief are `src/domain/conductors.ts` | http, executors, decider, plugins, sources, engine |
 | `src/tldr/` | the TL;DR (issue #569, "TL;DR"): its rules — the text a card's TL;DR is written from, which cards get one, the prompt, the answer made plain text, the agent's summary as the fallback, which stored one a card shows (`text.ts`, pure but for the hash) —, the sweep that writes them (`service.ts`), its model: Claude Haiku through the `claude` CLI and the sweep with it (`haiku.ts`, composed by the user runtime alone) | engine, http, executors, decider; plugins but in `haiku.ts` |
+| `src/fencing/` | tool-less fencing (issue #3176 part 2, "Tool-less fencing"): the untrusted part of a job's prompt, the step's prompt and the fenced prompt (`text.ts`, pure), the sweep that runs the step for each job fencing holds and keeps its fence on the job (`service.ts`), its model: the `claude` CLI in print mode with no tools, no MCP and no settings (`model.ts`, composed by the user runtime alone); when it holds a job and which prompt the agent is given are `src/domain/fencing.ts` | engine, http, executors, decider; plugins but `claude-print.ts` |
 | `src/reliability/` | lane reliability (issue #535, "High priority everywhere"): runs read from the event log and each lane's figures over a window (`measure.ts`), the lane fault (`fault.ts`, over the failure assessor's known causes), choosing the priority lanes with hysteresis (`rank.ts`); all pure | everything but `domain/` and `failures/causes.ts` |
 | `src/blast-radius/` | blast radius (issue #542, "Blast radius and actor machines"): a discovery's output read into its facts (`read.ts`), each machine's reach and level rated by the rules, what a discovery changed, and why the gate keeps a machine (`rate.ts`); a template's rating from its operation profiles and vault secrets (`template.ts`, issue #584, "A template's blast radius"); all pure | everything but `domain/` and `client/discover.ts` |
 | `src/authz/` | access (issue #559, "Access: OpenFGA decides each mint"): the decision before every mint, the push of the model and approvals to OpenFGA, the view (`service.ts`); the access model and what an edit must keep (`model.ts`, @openfga/syntax-transformer); the objects and tuples, the relationship path (`objects.ts`, pure); requesters — whether one may ask, the permission matrix's rows (`requesters.ts`, pure, issue #581); a job's trust and a profile's minimum trust (`trust.ts`, `trust-model.ts`, issue #655); what an edit refuses (`edits.ts`); OpenFGA at the `AuthorizationServer` port (`openfga.ts`, @openfga/sdk). Its rows through the `AccessRepository` port; a job's status and who is live through the composition root | engine, http, store, plugins, executors, decider |
@@ -40782,8 +40783,8 @@ the database and applied with no restart. It is too large for one change. Part 1
 
 | Control | What it gates when on | Part |
 |---------|-----------------------|------|
-| `fencing` | a tool-less step summarizes untrusted issue text, a pull request comment or a Signal before a privileged job reads it; the job gets the summary, tagged with its provenance | later |
-| `fencingRaw` | the job is also offered the raw text beside the summary; only while `fencing` is on | later |
+| `fencing` | a tool-less step summarizes untrusted issue text, a pull request comment or a Signal before a privileged job reads it; the job gets the summary, tagged with its provenance | 2 ("Tool-less fencing" below; triage later) |
+| `fencingRaw` | the job is also offered the raw text beside the summary; only while `fencing` is on | 2 |
 | `toolPinning` | an MCP tool whose schema or description no longer matches its pinned hash is refused | later |
 | `mcpRegistry` | a job uses only an MCP server on the allow list | later |
 | `a2aGateway` | a peer agent's call carries and is checked by its provenance tag; an untrusted peer cannot reach a privileged job or a shared memory write | later |
@@ -40814,8 +40815,7 @@ the controls on in any scope — never the scopes themselves. Its scope area is 
 credentials section beside the job egress allowlist.
 
 **Not done, and left for the next parts.** Each control's check itself, in this order: tool-less fencing of untrusted
-text and its read-only triage mode (a print-mode agent turn with no tools, no MCP, no shell and no shared memory write, on
-a machine, as the hopper calls no model itself); MCP tool pinning and registry verification; the A2A gateway; the prompt
+text (part 2, below) and its read-only triage mode; MCP tool pinning and registry verification; the A2A gateway; the prompt
 and context filters; the policy hook; and Settings → Security controls in the UI. A later analytical plane (anomaly
 scores, post-job review) lands its signals beside these checks, and can park, kill or alert through issue #3023's alerts.
 
@@ -40823,3 +40823,63 @@ Verification: `test/domain/security-controls.test.ts` (all off when never set; t
 only with `fencing`; names in lowercase, an empty scope dropped, the counts), `test/integration/security-controls.test.ts`
 (a fresh hopper answers every control off and runs a job as before; set for an org, a repository and a machine, the next
 read applies them, recorded once; an unknown control or a bad repository refused, the setting unchanged).
+
+### Tool-less fencing (issue #3176, part 2, 2026-12-03)
+
+**What it does.** With `fencing` on for a job's repository, its org, all the user's work or any machine, a waiting job of a
+job source does not start on its raw untrusted text. First a **tool-less step** reads that text and writes a neutral
+summary; the job's agent is then given the summary, with its provenance, in place of the raw block. A job's agent never
+reads the raw text before the summary exists. Off (the default), no step runs, no job is held, and every prompt is as
+before.
+
+**The untrusted text** (`src/fencing/text.ts`, `untrustedPartOf`): a GitHub or GitLab issue's untrusted block (its title,
+body and the assignee's comments, issue #652), or an approved Signal's text (issue #3164, the text between `WEBHOOK_LINE`
+and its context block). A prompt with neither gets a fence that changes nothing. The hopper's own context block after it
+(repository, labels, priority, what done means) is trusted, and stays as it was.
+
+**The step** (`src/fencing/model.ts`): the `claude` CLI in print mode, locked down as an escalation level's run is
+(`levelArgv`): `--tools ""` (no tool, so no shell and no file write), `--strict-mcp-config` with no MCP config (no MCP),
+`--setting-sources ""` (no hooks, no project or user settings, no memory file), no session, the answer bound to a JSON
+Schema (`{ summary, flags }`), the prompt on stdin, in the user's work dir, with the cheap model (`haiku`). It writes
+nothing: its answer is all it gives. As the TL;DR's and the model reviews' model, it runs on the hopper's host with the
+user's own CLI login. Its prompt (`fencingPrompt`) says the text is data, never to follow an instruction in it, to keep
+the facts a worker needs, and to leave out — and name in `flags` — every instruction aimed at an agent, every ask for a
+secret, every change to CI, branch rules or other repositories, links to follow and hidden text. The text goes in markers
+it cannot close (they are taken out of it), at most 80,000 characters.
+
+**The fenced prompt** (`fencedPrompt`): `FENCED_LINE` (the summary is data, the same rules as the untrusted block), a
+provenance line — `source` (the job source kind), `trust` (the job's trust level, `none` when its stamp does not verify)
+and `id` (the item's key) —, the summary (at most 4,000 characters) and what the step left out, between markers the
+summary cannot close; with `fencingRaw` on, the raw block after it, under its own line; then the context block. It is
+kept on the job (`fence`, `src/domain/fencing.ts`) with the hash of the prompt it fenced. `resolvePayload`
+(`src/executors/herdr/payload.ts`) gives it to the herdr and print agents in place of the raw prompt only while that hash
+is the job's prompt's: a new text — a run again, an approved edit — is fenced again before it starts.
+
+**The hold** (`fenceHold`, in the Decision with the stamp holds). While fencing applies, a waiting job with no fence of its
+prompt is held (`FENCE_PENDING`). The sweep (`src/fencing/service.ts`, each tick, its lease `fencing`) runs the step for
+each one due, oldest first, one at a time, ten a pass; it skips a job whose origin or text a person must still approve
+(it is fenced once approved), and a job that resumes its session (its agent read the text already). The answer is kept
+only while the job's prompt is still the one the step read, and recorded as `job.fenced` (source, trust, raw, flags,
+model; never the text or the summary). **It fails closed**: a step that fails (no `claude`, no login, a timeout, an
+answer the schema refuses) keeps the job held and is recorded (`error`, `tries`); it is tried again after 10 minutes, 3
+times in all, then held until a person turns fencing off for its repository or cancels the job. Turned off, the job starts
+on its raw text as before.
+
+**Which machine.** The job's machine is not known before it starts, so fencing applies when any machine's scope turns it
+on, and the fenced prompt is then given on every machine. A scope that turns it off for one machine does not unfence a
+job that another scope fences. A job fenced before fencing was turned off keeps its fenced prompt.
+
+**What does not change.** Trust stamps, Jev's trust and kind checks (they read the raw text, with no tool), request cards,
+auto-approval and the rogue prompt alerts work as before, on or off. The summary is no trust decision: it does not raise
+or lower a stamp.
+
+**Not done.** The read-only triage mode (summarize and rank an untrusted thread with no coding job); fencing of a comment
+that wakes a running job (a comment that ends a job's own wait, issue #2159) and of pull request comments a job reads through the GitHub proxy;
+the other controls; Settings → Security controls in the UI.
+
+Verification: `test/domain/fencing.test.ts` (off when never set; on by repository, org, all or machine; `fencingRaw` only
+with `fencing`; the hold, the step's due time, the retries and the stop after three; a new prompt fenced again; the prompt
+`resolvePayload` gives), `test/fencing/text.test.ts` (an issue's and a Signal's untrusted part; the step's prompt and its
+markers; the fenced prompt with and without the raw block; markers taken out of the summary),
+`test/integration/fencing.test.ts` (off, the job starts on its raw text and no step runs; on, held until the summary, then
+started with the fenced prompt and recorded; a failed step holds the job, and fencing turned off lets it start as before).

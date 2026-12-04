@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { posix } from 'node:path';
 import { JOBS_DIR, sourceItemOf, type Job, type MachineSnapshot } from '../../domain/types.ts';
 import { gitlabCloneUrl, isGitLabItem } from '../../domain/gitlab-account.ts';
+import { agentPromptOf } from '../../domain/fencing.ts';
 
 export const DEFAULT_TIMEOUT_MS = 3600000;
 
@@ -82,9 +83,10 @@ export function mappedWorkTree(workTrees: Record<string, string> | undefined, re
  * directory; the hopper makes the machine's trees when missing. A path set for one machine never reaches another.
  * It keeps its `~`: workTreeOn resolves it on the lane's machine. `repo`: the job's GitHub repository, if
  * any: fetched or cloned in a work tree that is no repository (job-worktree.ts); or a GitLab job's project (issue #1448 part
- * 3), cloned from `repoUrl`, its URL on its GitLab.
+ * 3), cloned from `repoUrl`, its URL on its GitLab. The prompt is the fenced one when tool-less fencing fenced this prompt
+ * (issue #3176 part 2, src/domain/fencing.ts).
  */
-export function resolvePayload(job: Pick<Job, 'spec' | 'source' | 'forkOf' | 'followOn'>, machine: Pick<MachineSnapshot, 'id' | 'workTree' | 'workTrees'>): ClaudeJobPayload {
+export function resolvePayload(job: Pick<Job, 'spec' | 'source' | 'forkOf' | 'followOn' | 'fence'>, machine: Pick<MachineSnapshot, 'id' | 'workTree' | 'workTrees'>): ClaudeJobPayload {
   // A fork (issue #548), or a follow-on queued before issue #859, works in its parent's repository.
   const source = sourceItemOf(job);
   const p = job.spec.payload as { prompt: string; cwd?: string; model?: string; env?: Record<string, string>; timeoutMs?: number };
@@ -92,7 +94,7 @@ export function resolvePayload(job: Pick<Job, 'spec' | 'source' | 'forkOf' | 'fo
   const repoUrl = isGitLabItem(source) && source?.url ? gitlabCloneUrl(source.url) : undefined;
   const repo = source?.repo && (source.kind.startsWith('github') || repoUrl) ? source.repo : undefined;
   return {
-    prompt: p.prompt,
+    prompt: agentPromptOf(job, p.prompt),
     cwd: own ?? mappedWorkTree(machine.workTrees, repo) ?? machine.workTree ?? JOBS_DIR,
     ...(own === undefined ? { makeWorkTree: true } : {}),
     model: p.model,

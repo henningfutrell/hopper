@@ -12,6 +12,7 @@ import type { PlacementPicks } from './lane-calls.ts';
 import type { TrustChecks } from './trust-checks.ts';
 import { KIND_CHECK_PENDING, type KindChecks } from './kind-checks.ts';
 import { CHECK_PENDING } from '../domain/trust-stamp.ts';
+import { fenceHold } from '../domain/fencing.ts';
 import { avoidLanesOf } from './lane-health.ts';
 import { releaseLane } from './outcome.ts';
 import { autoAccept } from './queue-gate.ts';
@@ -54,8 +55,10 @@ async function gather(c: EngineContext, trigger: string, cleanupDue: () => Clean
     // Jev's trust check (issue #655 part 4) and kind check: asked after this Decision's transaction; active, a job waits for them.
     const checking = checks.trust.of(waiting);
     const kindChecking = checks.kind.of(waiting);
+    // Tool-less fencing (issue #3176 part 2): while `fencing` is on, a job waits for the summary of its untrusted text.
+    const controls = c.store.settings.getSecurityControls();
     const stampHeld = waiting.flatMap((j) => {
-      const reason = c.store.jobs.stampHold(j, brakeOf(strictness, j.source)) ?? (checking(j) ? CHECK_PENDING : kindChecking(j) ? KIND_CHECK_PENDING : undefined);
+      const reason = c.store.jobs.stampHold(j, brakeOf(strictness, j.source)) ?? (checking(j) ? CHECK_PENDING : kindChecking(j) ? KIND_CHECK_PENDING : fenceHold(controls, j));
       return reason ? [{ jobId: j.id, reason }] : [];
     });
     return {
