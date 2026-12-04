@@ -4,6 +4,7 @@
 // handled untrusted input (a request card or a Signal a person approved) waits for a person whatever the settings, and
 // such a job does not make an entry in use more confident.
 import { afterEach, describe, expect, it } from 'vitest';
+import { DEFAULT_COMPLETION_REVIEW } from '../../src/domain/completion-review.ts';
 import type { Executor } from '../../src/domain/ports.ts';
 import type { MemoryEntry, RepoMemoryView } from '../../src/domain/repo-memory.ts';
 import { createCompletionReviews } from '../../src/engine/completion-reviews.ts';
@@ -77,23 +78,27 @@ describe('repository memory: quarantine before promotion (issue #3174 part 2)', 
     expect((await runJob(a, 'acme/app')).told).toContain('Run the gates first.');
   });
 
-  it('a grade below promoteGrade leaves it staged; a passed completion review promotes it', async () => {
-    const { a } = await start({ approval: false, promoteGrade: 100 });
-    a.user().store.settings.setCompletionReview({ ...(await import('../../src/domain/completion-review.ts')).DEFAULT_COMPLETION_REVIEW, outcomes: ['finished'], minRunMinutes: 0 });
-    const learnt = await runJob(a, 'acme/app', 'HOPPER_MEMORY fix src/store: Close the cursor.');
-    keepGrades(a.user().store, new Date());
-    expect(a.user().store.grades.get(learnt.jobId)!.auto.score).toBeLessThan(100);
-    expect(await only(a, 'acme/app')).toMatchObject({ state: 'proposed' });
-
+  it('a passed completion review promotes it only with promoteReview on (a grade below promoteGrade: test/domain)', async () => {
+    const { a, token } = await start({ approval: false, promoteReview: false });
+    a.user().store.settings.setCompletionReview({ ...DEFAULT_COMPLETION_REVIEW, outcomes: ['finished'], minRunMinutes: 0 });
+    const first = await runJob(a, 'acme/app', 'HOPPER_MEMORY fix src/store: Close the cursor.');
     createCompletionReviews(a.user().store)(new Date(Date.now() + 120_000));
-    const entry = await only(a, 'acme/app');
+    expect((await view(a, `?job=${first.jobId}`)).entries[0]).toMatchObject({ state: 'proposed' });
+    expect(await promoted(a)).toEqual([]);
+
+    const saved = await a.ui('/ui/api/repo-memory/settings', { settings: { approval: false }, version: (await view(a)).version }, { token });
+    expect(saved.status).toBe(200);
+    const second = await runJob(a, 'acme/app', 'HOPPER_MEMORY convention: Name the event in the past tense.');
+    createCompletionReviews(a.user().store)(new Date(Date.now() + 120_000));
+    const [entry] = (await view(a, `?job=${second.jobId}`)).entries;
     expect(entry).toMatchObject({ state: 'approved', trust: 'reviewed', promotion: { by: 'completion review' } });
-    expect(await promoted(a)).toContainEqual({ job: learnt.jobId, entries: [entry.id], repos: ['acme/app'], by: 'completion review' });
+    expect(await promoted(a)).toEqual([{ job: second.jobId, entries: [entry!.id], repos: ['acme/app'], by: 'completion review' }]);
+    expect((await view(a, `?job=${first.jobId}`)).entries[0]).toMatchObject({ state: 'proposed' });
   });
 
   it('with approval on (the default), no grade or review promotes it: a person does', async () => {
     const { a, token } = await start();
-    a.user().store.settings.setCompletionReview({ ...(await import('../../src/domain/completion-review.ts')).DEFAULT_COMPLETION_REVIEW, outcomes: ['finished'], minRunMinutes: 0 });
+    a.user().store.settings.setCompletionReview({ ...DEFAULT_COMPLETION_REVIEW, outcomes: ['finished'], minRunMinutes: 0 });
     await runJob(a, 'acme/app', 'HOPPER_MEMORY convention: Run the gates first.');
     keepGrades(a.user().store, new Date());
     createCompletionReviews(a.user().store)(new Date(Date.now() + 120_000));

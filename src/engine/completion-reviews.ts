@@ -6,11 +6,13 @@
 // names a hopper defect (issue #2846 part 2) makes a bug-report recommendation of its signature, in the same transaction: a
 // new signature waits for a person (`completion_review.recommended`), a known one — open, approved or dismissed — counts the
 // job, and is never recommended again. Each kept review is an event (`completion_review.kept`), so the grade pass grades
-// the job again with it (issue #2846 part 3), and the model review sweep (src/completion-reviews/) may review it after.
+// the job again with it (issue #2846 part 3), and the model review sweep (src/completion-reviews/) may review it after. A
+// passed review promotes the job's staged memory entries (issue #3174 part 2).
 import { completionReviewOf, completionReviewSettingsOf, shouldReview, type CompletionReview } from '../domain/completion-review.ts';
 import type { UserStore } from '../domain/store.ts';
 import { jobTokenView } from '../domain/token-usage.ts'; import { bookOfStore } from './usage-pricing.ts';
 import { TERMINAL_STATUSES, type Job } from '../domain/types.ts';
+import { promoteVetted } from '../repo-memory/index.ts';
 
 export const COMPLETION_REVIEWS_EVERY_MS = 60_000;
 /** How far back the pass looks for ended jobs. */
@@ -56,6 +58,8 @@ export function createCompletionReviews(store: UserStore): CompletionReviewPass 
       store.tx(() => {
         store.completionReviews.keep(review);
         store.events.append({ type: 'completion_review.kept', jobId: job.id, data: { outcome: review.outcome, waste: review.waste.map((w) => w.kind), suggestions: review.suggestions.map((s) => s.area) } });
+        // A passed review (it finished, and names no defect) promotes the job's staged memory entries (issue #3174 part 2).
+        if (review.outcome === 'finished' && !review.defect) promoteVetted(store, [{ jobId: job.id, by: 'completion review' }], review.reviewedAt);
         if (!review.defect) return;
         const { created } = store.reviewRecommendations.recommend({ ...review.defect, jobId: job.id, at: review.reviewedAt });
         if (created) store.events.append({ type: 'completion_review.recommended', jobId: job.id, data: { signature: review.defect.signature, title: review.defect.title } });

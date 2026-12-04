@@ -155,13 +155,12 @@ describe('the quarantine before promotion (issue #3174 part 2)', () => {
   const stamp = (level: 'untrusted' | 'approved' | 'trusted' | 'quarantined') => ({ v: 1 as const, level, reasons: [], by: 'intake' as const, at: NOW.toISOString(), mac: 'm' });
 
   it('a job handled untrusted input: an approved request card or Signal, no source, or a stamp below approved', () => {
-    expect(memoryUntrustedJob({ source: { kind: 'github', key: 'k', origin: 'trusted' } })).toBe(false);
-    expect(memoryUntrustedJob({ source: { kind: 'manual', key: 'k' } })).toBe(false);
-    expect(memoryUntrustedJob({ source: { kind: 'manual', key: 'k' }, stamp: stamp('approved') })).toBe(false);
-    expect(memoryUntrustedJob({ source: { kind: 'github', key: 'k', origin: 'approved' } })).toBe(true);
-    expect(memoryUntrustedJob({ source: { kind: 'signed-webhook', key: 'k', origin: 'approved' } })).toBe(true);
-    expect(memoryUntrustedJob({ source: { kind: 'github', key: 'k', origin: 'trusted' }, stamp: stamp('untrusted') })).toBe(true);
-    expect(memoryUntrustedJob({ source: { kind: 'github', key: 'k', origin: 'trusted' }, stamp: stamp('quarantined') })).toBe(true);
+    expect(memoryUntrustedJob({ source: { origin: 'trusted' } })).toBe(false);
+    expect(memoryUntrustedJob({ source: {} })).toBe(false);
+    expect(memoryUntrustedJob({ source: {}, stamp: stamp('approved') })).toBe(false);
+    expect(memoryUntrustedJob({ source: { origin: 'approved' } })).toBe(true);
+    expect(memoryUntrustedJob({ source: { origin: 'trusted' }, stamp: stamp('untrusted') })).toBe(true);
+    expect(memoryUntrustedJob({ source: { origin: 'trusted' }, stamp: stamp('quarantined') })).toBe(true);
     expect(memoryUntrustedJob({})).toBe(true);
   });
 

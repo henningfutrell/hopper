@@ -14913,11 +14913,11 @@ to its next jobs.
 - **Learned from a finished job.** A job writes memory lines first in its final message:
   `HOPPER_MEMORY convention: <text>`, `HOPPER_MEMORY fix src/store: <text>` (a path after the kind gives the area), and
   `HOPPER_MEMORY_WRONG <short id>: <why>` for an entry that is wrong now; at most 5. When the job ends finished
-  (`recordOutcome`), the hopper reads them from its result (`learnFromJob`), masked first: a new entry is `proposed` while
-  the repository's setting asks for approval (the default), else `approved`, with confidence 0.5
+  (`recordOutcome`), the hopper reads them from its result (`learnFromJob`), masked first: a new entry is `proposed` —
+  staged until it is promoted ("Quarantine before promotion" below, issue #3174 part 2) —, with confidence 0.5
   (`repo_memory.learned`). The same entry again — one repository, kind and area, the same text but for case and spaces —
   is not added twice: it is 0.1 more confident (at most 0.9) and its age is renewed (`again`). A disabled or flagged
-  entry is not learned again. A wrong line flags an approved or proposed entry (`repo_memory.flagged`): no job is offered
+  entry is not learned again, and a job that handled untrusted input learns no entry again. A wrong line flags an approved or proposed entry (`repo_memory.flagged`): no job is offered
   it until a person approves or edits it. The lines go first because an executor keeps only the start of a final message
   as its summary (2000 characters in print mode, 4000 in a herdr pane). A line the terminal wrapped is joined again up to
   a blank line, a list item or another `HOPPER_` line. A job of no repository, or of one with memory off, learns nothing.
@@ -14933,8 +14933,9 @@ to its next jobs.
   wrong flags it, as above.
 - **Settings.** The config record `repo-memory` (`memorySettingsOf`): `on` (default true), `approval` (default true),
   `maxBytes` (256 to 16384, default 4096), `expireDays` (1 to 3650, default 180), and `repos` — `owner/name` or `owner/*`
-  to its own `on` and `approval`, the owner's first, then the repository's. With approval asked, nothing a job wrote is
-  offered before a person approved it: the text of an entry is told to every job of its repository, as the repository
+  to its own `on` and `approval`, the owner's first, then the repository's; `promoteGrade` (0 to 100, default 80) and
+  `promoteReview` (default true) say what promotes a staged entry with approval off (issue #3174 part 2). Nothing a job
+  wrote is offered before it is promoted: the text of an entry is told to every job of its repository, as the repository
   job rules are. No migration: a missing record is the defaults.
 - **A person's acts.** `GET /api/repo-memory?repo=` (the entries, newest change first, each with `shortId` and
   `expired`, and the settings with their version); `POST /ui/api/repo-memory` — `add` (approved at once, confidence 1),
@@ -14966,7 +14967,7 @@ gives each entry its provenance and a rollback by job, which the later parts (qu
 stores) build on.
 
 - **Trust tier.** Each memory entry keeps `trust`: `person` (a person added it), `reviewed` (a job learned it and a
-  person approved or edited it), or `job` (a job's raw output that no person approved: with approval off, an approved
+  person approved or edited it, or a memory promotion promoted it, part 2), or `job` (a job's raw output that no person approved: with approval off, an approved
   entry can still be `job`). A person's approval or edit of a job's entry makes it `reviewed`; a person's entry stays
   `person`. An entry kept before the tier is read with the tier `memoryTrustOf` gives it — no job: `person`; approved and
   changed last by a person: `reviewed`; else `job` — so no migration: the store reads it so (`src/store/repo-memories.ts`),
@@ -14986,8 +14987,7 @@ stores) build on.
   retracted. The UI shows each entry's trust tier and a retraction's reason, and **Retract job** on an entry a job learned,
   after a confirm.
 - **Not in this part.** A job's re-learn of an entry another job or a person made only raised its confidence, so a
-  retraction leaves it; a flag the retracted job wrote stays for a person. The quarantine before promotion (a job-scoped
-  staging tier that review, grading or a person promotes), the memory backend port and a second backend, the memory
+  retraction leaves it; a flag the retracted job wrote stays for a person. The quarantine before promotion is part 2 (below); the memory backend port and a second backend, the memory
   layers, the isolated stores (global, org, repo, job, conductor, private), an automatic retraction and the acting identity
   of a job's own entry are later parts of issue #3174.
 
@@ -14995,6 +14995,46 @@ stores) build on.
 retraction takes a job's approved entries out of the next job's offer, a job learning one again does not bring it back,
 and it is recorded), `test/domain/repo-memory.test.ts` (an entry kept before the tier), `test/cli-operator-memory.test.ts`,
 `test/ui/repo-memory.test.ts`, `test/ui/repo-memory-view.test.ts` (Retract job).
+
+### Quarantine before promotion (issue #3174 part 2, 2026-12-03)
+
+Owner requirement: a job's raw output is not shared memory until something vetted it, and a job that read untrusted text
+does not write into shared memory. Before, with the approval step off, an entry a job learned was offered to the next job at
+once.
+
+- **Staging tier.** Each entry a job learns is `proposed`: staged with its job (`sourceJobId`), offered to no job, the job
+  itself included. `GET /api/repo-memory?job=<id>` lists one job's staged entries. A staged entry is promoted to
+  `approved` in one of two ways: a person's approval (as before; it makes it `reviewed`), or a **memory promotion**.
+- **Memory promotion** (`promoteVetted`, `src/repo-memory/index.ts`). Only with the repository's approval step off
+  (`memoryFor`, so `owner/*` and `owner/name` turn it off for some repositories only). Two vetting signals:
+  - the grade pass (issue #2845, `src/engine/grades.ts`): a finished job whose automatic grade changed and reaches
+    `promoteGrade` (default 80);
+  - the completion review pass (issue #2846, `src/engine/completion-reviews.ts`): a kept review of a job that finished and
+    names no defect, while `promoteReview` is on (default true). The review settings decide which jobs are reviewed.
+  Each promotes, in the pass's own transaction, every staged entry of its job: `approved`, trust `reviewed`, `by` the
+  signal (`grade`, `completion review`), and `promotion` (`by`, `score` for a grade, `at`). One `repo_memory.promoted`
+  per job records it (the job, the entries, their repositories, the signal, the score). A later lower grade does not take
+  an entry back: a person retracts the job's entries ("Provenance and rollback" above).
+- **Untrusted input** (`memoryUntrustedJob`, `src/domain/repo-memory.ts`). A job handled untrusted input when its work came
+  from a request card or a Signal a person approved (`source.origin` `approved`, issue #652, issue #3164), when it has no
+  source, or when its trust stamp's level is below `approved` (an edit, a deny or a quarantine lowered it, issue #655).
+  Its new entries are staged with `untrustedInput`; no promotion takes them, whatever the settings: only a person
+  approves one. It learns no entry again, so it makes no entry in use more confident. Its wrong lines still flag an entry:
+  a flag only takes an entry out of the offer until a person looks.
+- **Defaults stay conservative.** `approval` stays on by default: nothing is promoted with no person until an admin turns
+  it off. An entry that was `approved` before this part stays approved: no migration. The settings are read at each pass
+  and each job start, so a change applies with no restart.
+- **In the UI.** Settings → Repository memory: a `proposed` entry shows as **Staged**, one of untrusted input says so, and a
+  promoted one names its signal and score; the settings form has **Promotion grade** and **A passed completion review
+  promotes**. The trust tier `reviewed` reads **Reviewed** (a person or a signal).
+- **Not in this part.** An introspection pass as a third signal, the memory backend port, the memory layers, the isolated
+  stores, and an automatic retraction are later parts of issue #3174.
+
+**Verification.** `test/integration/repo-memory-quarantine.test.ts` (approval off: staged, then promoted by the grade pass
+and told to the next job; a passed completion review promotes only with `promoteReview`; approval on: no signal promotes, a
+person does; a job of untrusted input stays staged and makes no entry more confident), `test/domain/repo-memory.test.ts`
+(`memoryUntrustedJob`, `memoryPromotes`, the settings), `test/integration/repo-memory.test.ts`, `test/ui/repo-memory.test.ts`,
+`test/ui/repo-memory-view.test.ts`.
 
 ## Decide and proceed (issue #1059, 2026-10-13)
 
