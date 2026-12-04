@@ -1,0 +1,1 @@
+- The UI audit now runs by itself: at each app's set time it walks a part of the app in a browser that runs in a sandbox box or on Kubernetes, and Settings shows how its last walk went.

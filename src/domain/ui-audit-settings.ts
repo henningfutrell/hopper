@@ -1,7 +1,9 @@
 // The UI audit settings (issue #3232, design.md "UI audit loop"): the loop on or off, which browser drivers an admin turned on
 // (Playwright always; Puppeteer and Selenium off until chosen), and each **UI audit target** — its name, base URL, cadence,
 // audit slice budget, checks, driver, safe-action lists and the vault item of its login. No target, no run: the loop is
-// off until a target is set. A setting holds no secret: a login is named by its vault item only. Pure.
+// off until a target is set. A setting holds no secret: a login is named by its vault item only. Part 6: where its browser
+// runs, a box the hopper starts or a browser server on Kubernetes (`server`). Pure.
+import { endpointProblem } from './plugin-browser-drivers.ts';
 
 export type UiDriverId = 'playwright' | 'puppeteer' | 'selenium';
 export const UI_DRIVERS: readonly UiDriverId[] = ['playwright', 'puppeteer', 'selenium'];
@@ -35,6 +37,13 @@ export interface UiAuditTarget {
    * new fingerprint is a deploy, which marks every UI state changed. Absent: no deploy is seen, only each page's fingerprint.
    */
   deploy?: { monitor: string; target: string };
+  /**
+   * Where its browser runs (part 6). `endpoint` alone: a browser server on Kubernetes (or another place that is not the
+   * hopper's host) the hopper reaches there. With `template` and `command`: the hopper starts a need box of that approved
+   * template that runs `command`, a browser server that listens at `endpoint` inside the box, on 127.0.0.1 with its port.
+   * Absent: no audit slice of it runs.
+   */
+  server?: { endpoint: string; template?: string; command?: string };
 }
 
 export interface UiAuditSettings { on: boolean; drivers: { puppeteer: boolean; selenium: boolean }; targets: UiAuditTarget[] }
@@ -46,6 +55,25 @@ const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const VAULT_ITEM = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/;
 /** A monitor plugin instance's name, as the plugins config names it. */
 const MONITOR = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+/** A template's name, as the vault names it (`TEMPLATE_NAME`, src/domain/access.ts). */
+const TEMPLATE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+const LOOPBACK = ['127.0.0.1', 'localhost'];
+
+/** The target's browser server as set, or why it cannot be (part 6). */
+function serverOf(raw: unknown): UiAuditTarget['server'] | string {
+  const v = obj(raw);
+  if (Object.keys(v).some((k) => k !== 'endpoint' && k !== 'template' && k !== 'command')) return 'server names only its endpoint, and for a box its template and command';
+  if (typeof v.endpoint !== 'string') return 'server names its endpoint';
+  const bad = endpointProblem(v.endpoint);
+  if (bad) return `server endpoint: ${bad}`;
+  if (v.template === undefined && v.command === undefined) return { endpoint: v.endpoint };
+  if (typeof v.template !== 'string' || !TEMPLATE.test(v.template)) return 'server template must be a template\'s name: lower-case letters, digits, ., _ or -';
+  if (typeof v.command !== 'string' || v.command.trim() === '' || v.command.length > 2000) return 'server command must be the browser server\'s command, 1 to 2000 characters';
+  const u = new URL(v.endpoint);
+  if (!LOOPBACK.includes(u.hostname)) return 'server endpoint: a box\'s browser server listens inside the box, on 127.0.0.1';
+  if (u.port === '') return 'server endpoint: name the port the browser server listens on in the box';
+  return { endpoint: v.endpoint, template: v.template, command: v.command.trim() };
+}
 
 /** A whole number in [min, max], `fallback` when unset; an error text otherwise. */
 function int(v: unknown, field: string, min: number, max: number, fallback: number): number | string {
@@ -103,10 +131,16 @@ function targetOf(raw: unknown, drivers: UiAuditSettings['drivers']): UiAuditTar
     if (!ok) return bad('deploy names only its monitor (a monitor plugin instance) and its target (1 to 500 characters)');
     deploy = { monitor: d.monitor as string, target: d.target as string };
   }
+  let server: UiAuditTarget['server'];
+  if (t.server !== undefined) {
+    const sv = serverOf(t.server);
+    if (typeof sv === 'string') return bad(sv);
+    server = sv;
+  }
   return {
     name, baseUrl, on: t.on !== false, everyMinutes: everyMinutes!, budget: { seconds: seconds!, steps: steps!, depth: depth! },
     checks: [...new Set(checks)], driver, allow: allow!, deny: deny!, allowOrigins: allowOrigins as string[], slowMs: slowMs!,
-    ...(login ? { login } : {}), ...(deploy ? { deploy } : {}),
+    ...(login ? { login } : {}), ...(deploy ? { deploy } : {}), ...(server ? { server } : {}),
   };
 }
 

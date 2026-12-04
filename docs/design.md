@@ -83,7 +83,7 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/help/` | the help book (issue #782, "Help"): the help pages under `help/` read, ordered by the contents page, rendered, their problems, and the help skill's answer (`book.ts`) | engine, store, plugins, executors, decider |
 | `src/windows-steps/` | Windows sandbox steps (issue #731, "Windows sandbox steps"): a step's scripts on the host, encoded for PowerShell (`powershell.ts`, pure), the host over ssh and scp (`ssh-host.ts`), one user's steps — checked, kept in the database and run by their `windows-step` saga (`step-saga.ts`, issue #1611), one at a time per Windows host by the step's **host lease**, stopped at the timeout, recorded, the host's scratch swept after each, results kept an hour (`service.ts`); a box step is a need step (`src/sandbox/need-steps.ts`, issue #1349), the `windows-hosts` record read and written (`hosts.ts`), `hopper-step` and its help (`script.ts`); the host, a step's request and a step kept are `src/domain/windows-steps.ts`, the seams `WindowsStepHost` and `WindowsStepRepository` (`src/store/windows-steps.ts`), the routes `src/http/job-step.ts` and `src/http/ui/windows-hosts.ts` | engine, http, store, plugins, decider |
 | `src/step-schedules/` | step schedules (issue #2716, "Step schedules"): one user's schedules of a box step run with no job — saved, granted the vault, run now, removed, each run claimed in the database once per due time and run by its `scheduled-run` saga in a need box of its template through the sandbox module, its output kept masked (`service.ts`, `saga.ts`); the folder of a repository at its default branch, read with the user's own connection (`github.ts`); the schedules, the runs and the due times are `src/domain/step-schedules.ts`, the rows `src/store/step-schedules.ts` (tenant migration 100), the routes `src/http/ui/step-schedules.ts`, the CLI `src/cli-operator-schedule.ts` | engine, http, store, plugins, decider |
-| `src/ui-audit/` | the UI audit loop's moving parts (issue #3232 part 5, "UI audit loop"): the explorer of an audit slice (`explorer.ts`: the frontier walked through the browser driver port only, the safe-action guard asked before each action) and the keeping of a slice (`slices.ts`: the deploy check through a monitor plugin's read it is given, then the visits folded into the UI graph and the findings kept as Signals, in one transaction), shared by `POST /ui/api/ui-audit/slices` and the runner | engine internals (uses the narrow `signalReceived` it is given), http, plugins (gets a monitor read and a browser driver as functions), decider |
+| `src/ui-audit/` | the UI audit loop's moving parts (issue #3232 parts 5 and 6, "UI audit loop"): the explorer of an audit slice (`explorer.ts`: the frontier walked through the browser driver port only, the safe-action guard asked before each action), the keeping of a slice (`slices.ts`: the deploy check through a monitor plugin's read it is given, then the visits folded into the UI graph and the findings kept as Signals, in one transaction), shared by `POST /ui/api/ui-audit/slices` and the runner, the runner (`runner.ts`: each due target's slice claimed in the database, its browser server started, a session opened through the browser driver it is given) and the browser box (`browser-box.ts`: a need box through the sandbox module's `needStep` it is given, reached through a pipe into it) | engine internals (uses the narrow `signalReceived` it is given), http, plugins (gets a monitor read and a browser driver as functions), decider |
 | `src/skills/` | skills (issue #582, "Skills: what the hopper can set up for a box"): the baked-in skills, the catalog, a link's text and a skill's credential (`catalog.ts`, pure; issue #583), `hopper-skill` (`script.ts`), the broker (`broker.ts`), the built-in library skills a job may also load by name (`work`, and `orchestrate`, its alias, issue #2145), the skill library's own files and version, and the check of a repository's own copy a job says it follows (`library.ts`, issue #1909) —, a request a job waits on — its watch opened, asked again when the vault changes or the job subscribes (`waits.ts`, issue #613); a template request, its needs, its name and the read policy's and the auto-approve policy's approval (`template-request.ts`, issues #716, #1001); needs read from plain words (`needs-in-words.ts`, issue #708); the bastion ask (`bastion-skill.ts`, issue #2146); a job's token through `src/github-proxy/token.ts`, Access's decision and a box's template through its route, `src/http/job-skill.ts` | engine, http, store, plugins, executors, decider |
 | `src/run-skills/` | run skills (issue #472, "Run skills"): each run skill's plain files (`file-issue/`: `instructions.md`, `template.md`), its load and its id — a content hash, as a client release's — and the check that its files are the ones its id names (`index.ts`); the constraints of a drafted issue, one list for the skill's text and the hopper's check, the draft scope they are checked against, the masks of a draft and of its context, and the size limits (`constraints.ts`, pure, issue #475); the file-issue prompt and the answer it must give (`file-issue.ts`, pure); a file-issue run: any provider's turn, its request checked against the draft scope, its answer checked in the form asked for, masked and checked against the constraints, and the user's `claude` in print mode (`draft.ts`). Not `src/skills/` (what the hopper sets up for a box) | engine, http, store, executors, decider |
 | `src/skill-library/` | the skill library (issue #1911, "The skill library"): the built-in library skills' files (`built-in/<name>/`, each a `SKILL.md` and the files beside it) and their load, named by a content id as a run skill's; the user's skills over their store; create, edit, duplicate and remove, the work skill settings' change, each with its event; and a job's work skill and its conditional skills (issue #1924, "Conditional skills"), chosen at its first start and kept, and their done criteria for the done check, with the deletes the job's approved text allows (`index.ts`); the skills a job's work skill requires, chosen and kept with it (`index.ts`); a skill imported from a folder of a GitHub repository and refreshed (`import.ts`), read with the user's own connection (`github.ts`, the `@octokit/request` binding). Its pure rules are `src/domain/skill-library.ts`. Not `src/skills/` (what the hopper sets up for a box), not `src/run-skills/` | engine, http, store, executors, decider |
@@ -10603,7 +10603,7 @@ stays as it was. A provider's Signal is untrusted as any delivery: it waits for 
 body signature: a header token); Slack and Teams threads, meeting transcripts and MCP-backed sources; a joined job's item
 in the item saga (#1891, #1892).
 
-## UI audit loop (issue #3232, parts 1–5, 2026-12-04)
+## UI audit loop (issue #3232, parts 1–6, 2026-12-04)
 
 Before: the hopper had no model of an app's UI and nothing that walked one. Wake-on-change monitors (issue #3175) fingerprint
 an outside object, the issue graph tracks issues, and Playwright is only a job box constraint (#506) and a docs screenshot
@@ -10756,11 +10756,43 @@ its cadence walks the frontier again — new routes first, then what changed, th
 - **One click more per visit, no fills.** A fill needs a value, and the driver port takes none; a click in turn over the
   visits tries every harmless control without a long slice on one page.
 
-**Left for later parts.** The runner: each due target's slice on the hopper's scheduler — a browser server in a box (the
-step schedule path, #2716) or on Kubernetes, never on the hopper's host, with a short `TMPDIR` for Chromium (#506) and the
-login read from the vault just in time —, its session opened through `PluginHost.browserDriver` (#3231 part 3), the slice
-made by the explorer above and kept by `recordSlice`; and a Playwright browser driver with its box image, then Puppeteer
-and Selenium behind their switches.
+**Part 6: the runner, and the browser server.**
+
+- **The runner** (`createUiAuditRunner`, `src/ui-audit/runner.ts`), one per user, started and stopped with the user's
+  runtime. Each minute it reads the settings fresh (#356) and, for each target that is due (`runDue`: the loop and the target
+  on, its cadence passed since its last start, and no run of it going), claims the run in the database first: table
+  `ui_graph_runs` (tenant migration 126), one row per target, taken only while its newest run is still the one this hopper
+  read (`claimRun`), so of two hoppers on one user's schema only one runs a slice. A run with no end is taken for one a
+  stopped hopper left only after the target's time budget and 10 minutes. Then it starts the target's browser server, opens
+  one session through the plugin host's `browserDriver` (a server still starting is asked again, 15 times, 2 s apart),
+  lets the explorer walk, closes the session, stops the server, and keeps the slice with `recordSlice` (by `ui-audit`).
+  The run's end says why: the explorer's reason, `failed` with the problem (no browser driver plugin of the target's
+  driver, a server that cannot start), or `stopped` (the hopper stopped: nothing is kept, and the next slice walks again).
+  A target with no `server` runs no slice; the log says so once. The loop never ends because a slice found nothing new.
+- **Where the browser runs: the target's `server`.** `{ endpoint }`: a browser server on Kubernetes (or another place that
+  is not the hopper's host) that the hopper reaches there. `{ template, command, endpoint }`: a **browser box**
+  (`createBrowserServers`, `src/ui-audit/browser-box.ts`) — a need box of that template through the sandbox module
+  (`needStep`, as a step schedule's run), only when the template is ready for runs of `ui-audit:<target>` (`templateWait`)
+  and holds nothing the vault mints; its command is `command` with `TMPDIR=/tmp`, so Chromium's Unix socket paths stay
+  short (#506). The server listens at `endpoint` inside the box, on 127.0.0.1. The hopper holds a port on 127.0.0.1 of its
+  own and joins each connection of the browser driver to the server through a command it starts in the box for that
+  connection (the bastion's `relayCommand`, issue #2146), so the box publishes no port. The box ends with the slice; it
+  lives at most the slice's time budget and 15 minutes. A hopper with no container runtime beside it (one on Kubernetes)
+  starts no browser box: there a target names a server on Kubernetes.
+- **Visibility.** `GET /api/ui-audit` answers each target's `lastRun` (when it started and ended, why it ended, its visits
+  and its problem), and Settings → UI audit shows it as one line under the target's coverage.
+
+**Decisions (part 6):**
+- **A claim row, not a saga.** A slice is bounded and kept only at its end, so a slice a stopped hopper left is simply run
+  again after its time budget; a saga would carry no state worth resuming.
+- **The browser box publishes no port.** A pipe into the box per connection reaches a server on 127.0.0.1 there, as a
+  bastion's relay does, so nothing else on the machine or the network reaches the browser.
+- **No vault secret goes into a browser box yet.** The driver port takes no value to fill, so a login has no use in this
+  part; the target's `login` stays named only.
+
+**Left for later parts.** A Playwright browser driver plugin with its box image (a browser server that answers UI
+observations), then Puppeteer and Selenium behind their switches; the target's login, read from the vault just in time
+for its box.
 
 ## Config in the database: no config files (issue #198, 2026-10-05)
 

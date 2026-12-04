@@ -1,7 +1,7 @@
 // Settings → UI audit in the UI (issue #3232 part 2), pure: the targets as JSON and back, the refusal of text it cannot read,
 // and one target's coverage as one line.
 import { describe, expect, it } from 'vitest';
-import { coverageLine, formatTargets, isUiAuditView, parseTargets } from '../../ui/src/model/ui-audit.ts';
+import { coverageLine, formatTargets, isUiAuditView, parseTargets, runLine } from '../../ui/src/model/ui-audit.ts';
 import { DEFAULT_UI_AUDIT_SETTINGS } from '../../src/domain/ui-audit-settings.ts';
 import type { UiCoverage } from '../../src/domain/ui-audit-coverage.ts';
 
@@ -24,6 +24,15 @@ describe('the UI audit panel', () => {
     expect(coverageLine(coverage({ states: 5, visited: 3, changed: 1, frontier: ['/a', '/b', '/c', '/d'] })))
       .toBe('shop: 3 of 5 pages visited, 1 changed; next: /a, /b, /c');
     expect(coverageLine(coverage({ states: 2, visited: 2, findings: 1, frontier: ['/'] }))).toBe('shop: 2 of 2 pages visited, 1 open finding; next: /');
+  });
+
+  it('says how the last audit slice ran (part 6)', () => {
+    expect(runLine(coverage())).toBe('No audit slice has run yet');
+    expect(runLine(coverage({ lastRun: { startedAt: '2026-12-04T10:00:00.000Z' } }))).toBe('An audit slice runs since 2026-12-04T10:00:00.000Z');
+    expect(runLine(coverage({ lastRun: { startedAt: '2026-12-04T10:00:00.000Z', endedAt: '2026-12-04T10:05:00.000Z', stopped: 'steps', visits: 50 } })))
+      .toBe('Last audit slice: 50 visits, ended at its step budget');
+    expect(runLine(coverage({ lastRun: { startedAt: 't', endedAt: 't', stopped: 'failed', visits: 0, problem: 'template browser is not there' } })))
+      .toBe('Last audit slice failed: template browser is not there');
   });
 
   it('refuses an answer without its settings', () => {
