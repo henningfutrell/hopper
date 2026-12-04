@@ -2,14 +2,16 @@
 // `hopper`, the hopper's own (part 3): signed with a secret the hopper made, its body a `signalDelivery`. `sentry` and
 // `pagerduty`, the observability and incident alerts: each provider signs with a secret it made, in its own header, and
 // sends its own JSON, which is read here into a delivery — its idempotency key, title, text, entity links (the service,
-// the incident) and labels — or skipped (a resolve, a ping: nothing to work on). A new format is one more entry here and
-// in `SIGNAL_FORMATS`; the route, the Signals, the waiting room and its watcher do not change. Pure.
+// the incident) and labels — or skipped (a resolve, a ping: nothing to work on). `cloudwatch` and `dynatrace` (part 9)
+// cannot sign a body: each sends the secret the hopper made as is, in `x-hopper-token` (an EventBridge API destination's
+// API key; a Dynatrace webhook's custom header). A new format is one more entry here and in `SIGNAL_FORMATS`; the route,
+// the Signals, the waiting room and its watcher do not change. Pure.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { signalDelivery, signalSignatureHolds, SIGNAL_SIGNATURE_HEADER, SIGNAL_TEXT_MAX, type SignalDelivery } from './signal-webhook.ts';
 import type { SignalLink } from './signals.ts';
 
-export type SignalFormatId = 'hopper' | 'sentry' | 'pagerduty';
-export const SIGNAL_FORMATS: readonly SignalFormatId[] = ['hopper', 'sentry', 'pagerduty'];
+export type SignalFormatId = 'hopper' | 'sentry' | 'pagerduty' | 'cloudwatch' | 'dynatrace';
+export const SIGNAL_FORMATS: readonly SignalFormatId[] = ['hopper', 'sentry', 'pagerduty', 'cloudwatch', 'dynatrace'];
 
 /** What a delivery's body comes to: a delivery to keep, a skip (with why: answered 200, nothing kept), or an error (400). */
 export type FormatRead = { delivery: SignalDelivery } | { skip: string } | { error: string };
@@ -134,6 +136,59 @@ const pagerduty: SignalFormat = {
   },
 };
 
-const BY_ID: Record<SignalFormatId, SignalFormat> = { hopper, sentry, pagerduty };
+/** Part 9: the header that carries a token format's secret as is. */
+export const SIGNAL_TOKEN_HEADER = 'x-hopper-token';
+const tokenHolds = (secret: string, _body: Buffer, token: string | undefined): boolean => token !== undefined && token.trim() !== '' && same(token.trim(), secret);
+
+/**
+ * CloudWatch alarms through an EventBridge rule and API destination (its connection's API key: name `x-hopper-token`,
+ * value the hopper's secret). The event `CloudWatch Alarm State Change`: kept when its state is `ALARM`, once per event id
+ * (EventBridge sends a retry with the same id).
+ */
+const cloudwatch: SignalFormat = {
+  id: 'cloudwatch', header: SIGNAL_TOKEN_HEADER, secretFrom: 'hopper', signed: tokenHolds,
+  read(json) {
+    const event = obj(json), id = str(event.id), type = str(event['detail-type']);
+    if (!id) return { error: 'id: missing (an EventBridge event)' };
+    if (str(event.source) !== 'aws.cloudwatch' || type !== 'CloudWatch Alarm State Change') return { skip: `an EventBridge ${type ?? 'event'}: not a CloudWatch alarm` };
+    const detail = obj(event.detail), name = str(detail.alarmName), state = obj(detail.state), value = str(state.value);
+    if (!name || !value) return { error: 'detail.alarmName and detail.state.value: missing' };
+    if (value !== 'ALARM') return { skip: `a CloudWatch alarm to ${value}: nothing to work on` };
+    const region = str(event.region), account = str(event.account), config = obj(detail.configuration), description = str(config.description);
+    const metrics = Array.isArray(config.metrics) ? config.metrics : [], namespace = str(obj(obj(obj(metrics[0]).metricStat).metric).namespace);
+    const url = region && /^[a-z0-9-]+$/.test(region) ? `https://${region}.console.aws.amazon.com/cloudwatch/home?region=${region}#alarmsV2:alarm/${encodeURIComponent(name)}` : undefined;
+    return delivery({
+      id: idOf('alarm', id), title: `CloudWatch alarm ${name}${description ? `: ${description}` : ''}`, ...(url ? { url } : {}),
+      lines: [`A CloudWatch alarm went to ALARM: ${name}.`, description, str(state.reason) && `reason: ${str(state.reason)}`, region && `region: ${region}`, namespace && `namespace: ${namespace}`, url && `link: ${url}`],
+      links: [{ kind: 'incident', ref: `cloudwatch:${[account, region, name].filter(Boolean).join(':')}` }],
+      labels: ['cloudwatch', region && `region:${region}`, namespace && `namespace:${namespace.toLowerCase()}`],
+    });
+  },
+};
+
+/**
+ * Dynatrace problems through its custom webhook integration (a custom header `x-hopper-token`, the hopper's secret; a
+ * custom payload of its placeholders: `PID`, `ProblemID`, `State`, `ProblemTitle`, `ProblemURL`, `ProblemSeverity`,
+ * `ProblemImpact`, `ImpactedEntityNames`, `ProblemDetailsText`). Kept while `OPEN`, once per problem: an update of an open
+ * problem is the kept Signal.
+ */
+const dynatrace: SignalFormat = {
+  id: 'dynatrace', header: SIGNAL_TOKEN_HEADER, secretFrom: 'hopper', signed: tokenHolds,
+  read(json) {
+    const p = obj(json), pid = str(p.PID), state = str(p.State);
+    if (!pid || !state) return { error: 'PID and State: missing (the Dynatrace payload\'s {PID} and {State})' };
+    if (state !== 'OPEN') return { skip: `a Dynatrace problem ${state}: nothing to work on` };
+    const title = str(p.ProblemTitle) ?? 'a problem', number = str(p.ProblemID), url = httpUrl(p.ProblemURL);
+    const severity = str(p.ProblemSeverity), impact = str(p.ProblemImpact), entities = (str(p.ImpactedEntityNames) ?? '').split(',').map((e) => e.trim()).filter(Boolean).slice(0, 5);
+    return delivery({
+      id: idOf('problem', pid), title: `Dynatrace ${number ? `P-${number}` : 'problem'}: ${title}`, ...(url ? { url } : {}),
+      lines: [`A Dynatrace problem is open: ${title}.`, str(p.ProblemDetailsText), entities.length ? `impacted: ${entities.join(', ')}` : undefined, severity && `severity: ${severity}`, impact && `impact: ${impact}`, url && `link: ${url}`],
+      links: [...entities.map((e): SignalLink => ({ kind: 'service', ref: e })), { kind: 'incident', ref: `dynatrace:${pid}` }],
+      labels: ['dynatrace', severity && `severity:${severity.toLowerCase()}`, impact && `impact:${impact.toLowerCase()}`],
+    });
+  },
+};
+
+const BY_ID: Record<SignalFormatId, SignalFormat> = { hopper, sentry, pagerduty, cloudwatch, dynatrace };
 
 export const signalFormat = (id: SignalFormatId): SignalFormat => BY_ID[id];
