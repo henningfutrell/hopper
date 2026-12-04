@@ -15,7 +15,7 @@ Short guide for authors. The contract is `docs/design.md` "Plugin contract"; the
   or select it (a one-instance role), then set its options in the instance form. Every option is
   edited there, command-bearing ones too. An instance is `{ "name": <instance>, "plugin": <id>,
   "options": { … } }` in the role's section (`router`, `queueSorter`, `escalationLevels`,
-  `executors`, `jobSources`, `machines`, `usageSources`, `notifiers`, `vaultBackends`, `memoryBackend`). Every change applies when it is
+  `executors`, `jobSources`, `machines`, `usageSources`, `notifiers`, `vaultBackends`, `memoryBackend`, `monitors`). Every change applies when it is
   saved, without a restart; the escalation levels are a list in order, lowest first.
 
 ## From the plugin store
@@ -79,6 +79,13 @@ the directory into the plugin dir and change it.
   `list(repo?)`, `get(id)`, `put(entry)`, `remove(id)`, synchronously, each entry kept whole. Its `ctx.memoryDatabase` is
   the hopper's own database store, the built-in `database`. A backend kept elsewhere loads its copy in `create` and answers
   from it. A throw is answered by the database for that call (shown in `/api/plugins` `memoryBackend.fallback`).
+- A **monitor** (issue #3231 part 2, design.md "The monitor role", `examples/plugins/monitor/http-status/`) reads one target
+  for a job that waits with `on: monitor <instance> <target>`. `watch(target)` answers `{ fields, url?, ended? }`: `fields`
+  are at most 32 short values (a string of at most 200 characters, a finite number, a boolean or null) — never a secret, and
+  a hash of long text, never the text —; `ended` says, in a few words, that the target is gone or done. The hopper makes the
+  fingerprint and wakes the job when a field changes or the target ended. An optional `check(target)` refuses a target before
+  any read. A throw, or no answer in 30 s, is a broken check, tried again later. Read only what the options name: a target
+  is the job's text, so never fetch a URL a job names as it is.
 
 ## Secrets
 

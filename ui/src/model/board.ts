@@ -80,6 +80,7 @@ export function waitOnLinkOf(on: WaitOn | undefined, ownRepo: string | undefined
     case 'branch': return with_(`the checks of ${on.repo ? `${on.repo}@` : 'branch '}${on.branch} to change`, repo ? `https://github.com/${repo}/commits/${on.branch}` : undefined);
     case 'deployment': return with_(`the deployments ${on.repo ? `of ${on.repo} to` : 'to environment'} ${on.environment} to change`, repo ? `https://github.com/${repo}/deployments/${encodeURIComponent(on.environment)}` : undefined);
     case 'signal': return { label: `a new Signal about ${on.link.kind}:${on.link.ref}` };
+    case 'monitor': return { label: `${on.target} to change (monitor ${on.monitor})` };
     case 'job': return { label: `job ${on.jobId}`, href: jobHref(on.jobId) };
     case 'question': return { label: `a person's answer to question ${on.questionId}`, href: `#question-${encodeURIComponent(on.questionId)}` };
     case 'approval': return { label: `${on.of} approval` };

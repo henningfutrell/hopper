@@ -101,6 +101,8 @@ export interface PluginHost {
   vaultBackends(): ConfiguredBackend[];
   /** Live: where the memory entries are kept now (issue #3174 part 3), the database answering for a backend that cannot run or throws. */
   readonly memoryBackend: MemoryBackend;
+  /** What monitor plugin `name` reads of `target` now (issue #3231 part 2), unchecked; undefined: none of that name is configured. Throws when it cannot read it. */
+  watchMonitor(name: string, target: string): Promise<unknown>;
   /** Start every notifier with the event feed; one whose start throws is dropped with its reason. Once; a notifier built later starts with this feed. */
   startNotifiers(events: NotifierEvents): void;
   /** Stop every started notifier, awaiting in-flight work; none is started after. Once; never throws. */

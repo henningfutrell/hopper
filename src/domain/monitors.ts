@@ -15,6 +15,7 @@ import type { ChecksState } from './pull-requests.ts';
 import type { WaitedReview } from './wait-checks.ts';
 import type { DeploymentObserved, MonitoredDeployment } from './deployment-monitors.ts';
 import type { SignalObserved } from './signal-monitors.ts';
+import type { PluginObserved } from './plugin-monitors.ts';
 import { change, changeOutcome, ENDED, type MonitorChange } from './monitor-changes.ts';
 
 /** What a monitor watches. Part 1: a pull request; part 2: an issue; part 3: a branch's checks; part 4: the deployments to an environment; part 5: the Signals about one entity link. */
@@ -52,7 +53,7 @@ export interface MonitorMark {
   observedAt: string;
 }
 
-type Observed = PullRequestObserved | IssueObserved | BranchObserved | DeploymentObserved | SignalObserved;
+type Observed = PullRequestObserved | IssueObserved | BranchObserved | DeploymentObserved | SignalObserved | PluginObserved;
 const isPullRequestObserved = (o: Observed | undefined): o is PullRequestObserved => o !== undefined && 'draft' in o;
 const isIssueObserved = (o: Observed | undefined): o is IssueObserved => o !== undefined && 'text' in o;
 const isBranchObserved = (o: Observed | undefined): o is BranchObserved => o !== undefined && 'failing' in o;

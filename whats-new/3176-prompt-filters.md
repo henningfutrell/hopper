@@ -1,0 +1,1 @@
+- An admin can now turn on prompt filters for a repository: before a job starts, the hopper takes hidden text and lines that try to give the agent new instructions or ask for secrets out of the issue's text.

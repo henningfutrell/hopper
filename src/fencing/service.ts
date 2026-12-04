@@ -2,13 +2,16 @@
 // fencing holds and that is due (`fenceDue`) gets the tool-less step, one at a time, and its result is kept on the job
 // (`fence`) and recorded (`job.fenced`). The step's answer is written only while the job's prompt is still the one it read.
 // A prompt with no untrusted text gets a fence that changes nothing. Its lease: on two hosts on one database, only its
-// holder runs the step. The security controls are read at each pass, so a change applies with no restart.
+// holder runs the step. The security controls are read at each pass, so a change applies with no restart. With the prompt
+// filters on (part 9), the untrusted text is filtered first: the step reads the filtered text, or, with fencing off, the
+// filtered text is the job's prompt and no step runs.
 import type { Clock } from '../domain/ports.ts';
 import type { UserStore } from '../domain/store.ts';
-import { fenceDue, fenceKeyOf, fencingRawOn, type Fence, type FenceWriter } from '../domain/fencing.ts';
+import { fenceDue, fenceKeyOf, fencingOn, fencingRawOn, type Fence, type FenceProvenance, type FenceWriter } from '../domain/fencing.ts';
+import { promptFilterLine, promptFiltersOn } from '../domain/prompt-filters.ts';
 import { soleLease, type SweepLease } from '../domain/leases.ts';
 import type { Job } from '../domain/types.ts';
-import { fencedPrompt, fencingPrompt, untrustedPartOf } from './text.ts';
+import { fencedPrompt, fencingPrompt, filteredPrompt, filterUntrustedPart, untrustedPartOf } from './text.ts';
 
 /** How long one step may take. */
 export const FENCE_TIMEOUT_MS = 120_000;
@@ -58,8 +61,23 @@ export function createFencings(o: FencingsOptions): Fencings {
       if (keep(job.id, of, () => ({ of, at: at() }))) o.fenced?.();
       return;
     }
+    const controls = store.settings.getSecurityControls();
+    const repo = job.source?.repo;
+    const provenanceOf = (cur: Job): FenceProvenance => ({ source: cur.source?.kind ?? 'unknown', trust: store.jobs.trustLevel(cur) ?? 'none', id: cur.source?.key ?? cur.id });
+    // The prompt filters (part 9) run first; with fencing off, their text is the job's prompt.
+    const filtered = promptFiltersOn(controls, repo) ? filterUntrustedPart(part) : undefined;
+    const hits = filtered?.hits ?? [];
+    if (!fencingOn(controls, repo)) {
+      if (!filtered) return;
+      const written = keep(job.id, of, (cur) => ({
+        of, at: at(), provenance: provenanceOf(cur), filtered: hits, filtersOnly: true, ...(hits.length ? { prompt: filteredPrompt(filtered.part, hits) } : {}),
+      }), hits.length ? (_cur, f) => ({ source: f.provenance!.source, trust: f.provenance!.trust, filtered: hits }) : undefined);
+      if (written) o.fenced?.();
+      return;
+    }
+    const input = filtered?.part ?? part;
     const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(FENCE_TIMEOUT_MS)]);
-    const answer = await o.writer(fencingPrompt(part.untrusted), signal).catch((e: unknown) => ({ error: (e as Error).message }));
+    const answer = await o.writer(fencingPrompt(input.untrusted), signal).catch((e: unknown) => ({ error: (e as Error).message }));
     if (abort.signal.aborted) return;
     if ('error' in answer) {
       const error = answer.error.slice(0, 300);
@@ -69,14 +87,15 @@ export function createFencings(o: FencingsOptions): Fencings {
       o.fenced?.();
       return;
     }
-    const raw = fencingRawOn(store.settings.getSecurityControls(), job.source?.repo);
+    const raw = fencingRawOn(controls, repo);
     const written = keep(job.id, of, (cur) => {
-      const provenance = { source: cur.source?.kind ?? 'unknown', trust: store.jobs.trustLevel(cur) ?? 'none' as const, id: cur.source?.key ?? cur.id };
+      const provenance = provenanceOf(cur);
+      const fenced = fencedPrompt({ summary: answer.summary, flags: answer.flags, provenance, part: input, raw });
       return {
-        of, at: at(), provenance, raw, flags: answer.flags.length, ...(answer.model ? { model: answer.model } : {}),
-        prompt: fencedPrompt({ summary: answer.summary, flags: answer.flags, provenance, part, raw }),
+        of, at: at(), provenance, raw, flags: answer.flags.length, ...(answer.model ? { model: answer.model } : {}), ...(filtered ? { filtered: hits } : {}),
+        prompt: hits.length ? `${promptFilterLine(hits)}\n${fenced}` : fenced,
       };
-    }, (_cur, f) => ({ source: f.provenance!.source, trust: f.provenance!.trust, raw, flags: f.flags, ...(f.model ? { model: f.model } : {}) }));
+    }, (_cur, f) => ({ source: f.provenance!.source, trust: f.provenance!.trust, raw, flags: f.flags, ...(f.model ? { model: f.model } : {}), ...(hits.length ? { filtered: hits } : {}) }));
     if (written) o.fenced?.();
   }
 
