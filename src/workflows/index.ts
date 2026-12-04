@@ -7,6 +7,7 @@ import { checkWorkflowDefinition, pinOf, waitingStageKeys, workflowView, WORKFLO
 import type { SagaCoordinator } from '../sagas/coordinator.ts';
 
 export { jobStageRunner, JOB_STAGE_RUNNER, VERDICT_LINE, type JobStageRunnerOptions } from './job-runner.ts';
+export { sessionStageRunner, SESSION_STAGE_RUNNER, type SessionStageRunnerOptions, type StageSent } from './session-runner.ts';
 export { workflowSaga, STAGE_CHECK_MS, WORKFLOW_STEP_ATTEMPTS, type WorkflowSagaOptions } from './saga.ts';
 
 /**
