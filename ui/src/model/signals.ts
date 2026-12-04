@@ -26,7 +26,7 @@ export const linkParam = (l: SignalLink): string => `${l.kind}:${l.ref}`;
 export interface SignalWebhookView {
   source: string; path: string; header: string;
   /** Part 8: the format of its deliveries, and who makes its secret (absent: the hopper's own). */
-  format?: 'hopper' | 'sentry' | 'pagerduty'; secretFrom?: 'hopper' | 'provider';
+  format?: 'hopper' | 'sentry' | 'pagerduty' | 'cloudwatch' | 'dynatrace'; secretFrom?: 'hopper' | 'provider';
   secret: { set: boolean; setBy?: string; setAt?: string; last4?: string };
 }
 
@@ -35,6 +35,8 @@ export const FORMAT_NAMES: Record<NonNullable<SignalWebhookView['format']>, { na
   hopper: { name: 'The hopper\'s own JSON', signature: 'sha256=<HMAC-SHA256 of the body>' },
   sentry: { name: 'Sentry alerts', signature: '<HMAC-SHA256 of the body, hex>' },
   pagerduty: { name: 'PagerDuty incidents', signature: 'v1=<HMAC-SHA256 of the body>' },
+  cloudwatch: { name: 'CloudWatch alarms (EventBridge)', signature: '<the signing secret, as the API destination\'s API key>' },
+  dynatrace: { name: 'Dynatrace problems', signature: '<the signing secret, as a custom header>' },
 };
 
 /** One group of related Signals: the shared link, its Signals, its jobs that wait in the room, and the join a person can make. */
