@@ -7,6 +7,8 @@ export default {
   id: 'fixed-machine',
   role: 'machine-source',
   describe: 'One machine running every registered executor on a fixed number of lanes',
+  version: '1.0.0', // the plugin's own version, shown in the UI
+  contract: 1, // the plugin contract it is written for (design.md "One plugin model")
   options: (z) => z.object({ lanes: z.number().int().min(0).default(1) }),
   async detect() { return { status: 'available' }; },
   create(ctx, options) {

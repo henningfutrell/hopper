@@ -13,6 +13,7 @@ import { createPluginHost, type PluginHost, type PluginHostOptions } from '../..
 import type { DetectionKit, PluginDefinition } from '../../src/plugins/sdk.ts';
 import { waitFor } from '../support/wait.ts';
 import { PLUGINS } from '../../src/plugins/plugins-config.ts';
+import { PLUGIN_CONTRACT } from '../../src/domain/plugins.ts';
 import { useTempConfig } from '../support/config.ts';
 import { ALWAYS_PROCEED_DIR, fakeKit, fixedClock, useTempDirs, writePlugin } from './support.ts';
 
@@ -239,6 +240,20 @@ describe('custom plugins through the host', () => {
     expect(byId.get('listing')!.choices).toEqual({ tag: [{ value: 'v9', label: 'From the system' }] });
     expect(byId.get('throwing-choices')!.choices).toBeUndefined();
     expect(byId.get('tagging')!.choices).toBeUndefined();
+  });
+
+  it('report: each plugin\'s version and contract (issue #3231): a built-in runs this hopper\'s contract; a custom one what it declares, or compatibility mode', async () => {
+    const pluginDir = temp();
+    cpSync(ALWAYS_PROCEED_DIR, join(pluginDir, 'always-proceed'), { recursive: true });
+    writePlugin(pluginDir, 'versioned', `export default { id: 'versioned', role: 'router', describe: 'x', version: '2.0.1', contract: ${PLUGIN_CONTRACT}, async detect() { return { status: 'available' }; }, create() {} };\n`, 'index.js');
+    const { host } = start({ pluginDir });
+    await host.start();
+    const byId = new Map(host.report().plugins.map((p) => [p.id, p]));
+    expect(byId.get('pass-through')).toMatchObject({ contract: PLUGIN_CONTRACT, compatibility: { status: 'current' } });
+    expect(byId.get('pass-through')!.version).toBeUndefined();
+    expect(byId.get('versioned')).toMatchObject({ version: '2.0.1', contract: PLUGIN_CONTRACT, compatibility: { status: 'current' } });
+    expect(byId.get('always-proceed')).toMatchObject({ compatibility: { status: 'compatibility', reason: expect.stringMatching(/no contract/) } });
+    expect(byId.get('always-proceed')!.contract).toBeUndefined();
   });
 
   it('a plugin whose detect throws is reported unavailable', async () => {

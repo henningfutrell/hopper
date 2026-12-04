@@ -175,3 +175,19 @@ export function toggleEdit(report: PluginsReport, p: ShippedPlugin): Extract<Plu
     ? { action: 'remove', role: p.role, name: p.instances[0]!, version }
     : { action: 'add', role: p.role, plugin: p.id, name: p.id, version };
 }
+
+/**
+ * A custom plugin as the Plugins view lists it (issue #3231): the version its instances run, and whether this hopper runs
+ * its contract as it is (`contract N`) or in compatibility mode (`reason` says why). A plugin it cannot run is refused,
+ * shown with the load errors.
+ */
+export interface CustomPlugin { id: string; role: Role; path?: string; version: string; mode: string; tone: 'ok' | 'warn'; reason?: string }
+
+export function customPlugins(report: PluginsReport): CustomPlugin[] {
+  return report.plugins.filter((p) => !p.builtin).map((p) => {
+    const base = { id: p.id, role: p.role, ...(p.path ? { path: p.path } : {}), version: p.version ?? 'no version' };
+    return p.compatibility.status === 'current'
+      ? { ...base, mode: `contract ${p.contract}`, tone: 'ok' as const }
+      : { ...base, mode: 'compatibility mode', tone: 'warn' as const, reason: p.compatibility.reason };
+  });
+}

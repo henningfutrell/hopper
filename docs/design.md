@@ -3494,6 +3494,81 @@ export default {
 - A plugin can import only `node:` builtins unless it ships its own `node_modules` in its
   directory.
 
+### One plugin model (issue #3231, part 1, 2026-12-04)
+
+**The problem.** New work hangs more kinds of plugin off this core: signal sources (#3164), wake-on-change monitors
+(#3175), security gateways (#3176) and a browser driver for the UI audit loop (#3232). Each could invent its own
+registration, config and lifecycle. Then the hopper has four plugin systems. This section is the one model. It extends
+"Plugin contract" above; it is not a second system.
+
+**The contract.** Every kind of plugin, old and new, is a `PluginDefinition` (`src/plugins/sdk.ts`): `id`, `role`,
+`describe`, `version`, `contract`, `options`, `detect`, `create`, and the optional hooks of its role. A new kind of plugin
+is a new **role**, never a side registration path. A new role adds, in the same change:
+- its name to `Role` and `ROLES` (`src/domain/plugins.ts`);
+- its port to `RoleInstance`, and what it learns to `RoleContext` (`src/plugins/sdk.ts`);
+- its section of the plugins config and its slot in the plugin host (`src/plugins/*-slot.ts`), live as every role is
+  (issue #356);
+- its status in `GET /api/plugins` and its block in the Plugins view;
+- one example under `examples/plugins/<role>/`, which `npm run plugin:check` loads;
+- its glossary entry, and its row in the roles table ("Roles, plugins, instances").
+
+**Versioning** (part 1). `contract` is the **plugin contract version** the plugin is written for: `1` now
+(`PLUGIN_CONTRACT`, `src/domain/plugins.ts`). `version` is the plugin's own version, 1-64 characters with no spaces.
+- A contract newer than this hopper's, or older than the oldest it runs (`OLDEST_PLUGIN_CONTRACT`), is **refused** at load
+  and at a plugin store install, with the reason in `GET /api/plugins` `errors` and on the Plugin store card. A
+  refused plugin never loads.
+- A plugin that declares no contract runs in **compatibility mode**, as the oldest contract. So does one that declares an
+  older contract this hopper still runs. `GET /api/plugins` `plugins[].compatibility` says which (`current`, or
+  `compatibility` with its reason), and the Plugins view's **Custom plugins** card shows it with the version.
+- A built-in plugin is the hopper's own code: it runs this hopper's contract and declares no version of its own.
+- `plugins[].version` is the version the instances of that plugin run: the code the daemon loaded. A store install
+  installed again since start shows `restartPending` ("Plugin store") until the daemon loads it.
+- A change to `PluginDefinition` or to a role's port that a plugin written for the last contract cannot run adds one to
+  `PLUGIN_CONTRACT`. While the old contract can still run, `OLDEST_PLUGIN_CONTRACT` stays, and the host adapts it.
+
+**The lifecycle**, the same for every role:
+
+| Step | What the hopper does |
+|------|----------------------|
+| start | At start and at each change of the plugins config, the host parses each instance's options, runs `detect`, then `create`. |
+| live apply | An unchanged instance is kept. A changed one is built again and the old one stopped (`stop()`, where its port has one). No restart (issue #356). |
+| disable | An instance removed from the plugins config, or turned off by its own `enabled` option, is stopped. Other instances run on. |
+| unload | A store install, or a plugin in the plugin dir, leaves the catalogue at the next rescan after its directory is removed. A store install is not removed while the plugins config names it. |
+| failure | Options that do not parse, a `detect` that throws or says unavailable, or a `create` that throws: that instance only cannot run. A list role shows it with `active: null` and the reason; a one-instance role falls back to its built-in (`router` → `pass-through`, `queue-sorter` → `priority`, `memory-backend` → `database`) with `fallback` and the reason. The daemon stays up and the other plugins keep running. |
+
+`detect` stays cheap: no paid model call, no GUI binary.
+
+**Config and knobs.** Every instance's options are in the plugins config (a config record in the database), edited in
+the Plugins view or through `POST /ui/api/plugins`. A secret the hopper owns for a plugin is in the vault, opened when it
+is used. A credential the hopper is given comes from the runtime, as "Secrets" says; no option is set only in a file. A new
+role has no instance in the built-in plugins config, or one that does what the hopper did before the role existed. So a
+solo hopper runs jobs with no monitor, gateway or browser driver configured.
+
+**Discovery.** Built-in plugins, plugins in the plugin dir and plugin store installs are in one catalogue:
+`GET /api/plugins` `plugins[]`, which the Plugins view reads. A new role is in `roles` and has its own section there.
+
+**Isolation.** Each instance has its own `scratchDir`. A plugin reads no host-only state: no person's login session, no
+local browser profile, no file outside its scratch dir and the database. Work that needs a browser or a sandbox runs in a
+job box or on Kubernetes, as the rest of the hopper does.
+
+**Where each kind sits.**
+
+| Kind | Role | State |
+|------|------|-------|
+| routers, queue sorters, escalation levels, executors, notifiers, usage sources | their own roles | on the model |
+| machine attach: `local`, `ssh`, `client`, `container`, `kubernetes-cluster` | `machine-source` | on the model |
+| vault backends (#585) | `vault-backend` | on the model |
+| memory backends (#3174), built-in `database` | `memory-backend` | on the model |
+| signal sources (#3164): `github-account`, `gitlab-account`, `signed-webhook` | `job-source` | on the model: see below |
+| wake-on-change monitors (#3175) | `monitor` | later part |
+| security gateways (#3176) | `gateway` | later part |
+| the browser driver of the UI audit loop (#3232) | `browser-driver` | later part |
+
+**A signal source stays a `job-source`** (decision). A job source already lists Signals: forge issues and merge requests
+are Signals of their own kinds, and `signed-webhook` keeps webhook deliveries as Signals through
+`JobSourceContext.signals`. A separate `signal-source` role would split one port in two, and operators would see a second
+list of the same sources. A new signal source is one more job-source plugin that lists Signals.
+
 ### Where plugins live, and loading
 
 - Built-in: `src/plugins/<role>/<id>/index.ts`, listed in `src/plugins/builtin.ts`.

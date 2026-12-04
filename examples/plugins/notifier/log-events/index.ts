@@ -7,6 +7,8 @@ export default {
   id: 'log-events',
   role: 'notifier',
   describe: 'Logs every event of the listed types',
+  version: '1.0.0', // the plugin's own version, shown in the UI
+  contract: 1, // the plugin contract it is written for (design.md "One plugin model")
   options: (z) => z.object({ types: z.array(z.string()).default(['question.escalated']) }),
   async detect() { return { status: 'available' }; },
   create(ctx, options) {

@@ -7,6 +7,8 @@ export default {
   id: 'echo-executor',
   role: 'executor',
   describe: "Finishes every job at once with its prompt as the result",
+  version: '1.0.0', // the plugin's own version, shown in the UI
+  contract: 1, // the plugin contract it is written for (design.md "One plugin model")
   options: (z) => z.object({ prefix: z.string().default('') }),
   async detect() { return { status: 'available' }; },
   create(ctx, options) {
