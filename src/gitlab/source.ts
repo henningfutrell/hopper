@@ -34,6 +34,7 @@ import type { LabelSink } from '../sources/github/report.ts';
 import { reportLabels } from '../sources/github/item-labels.ts';
 import { mergeRequestHold } from './done-criteria.ts';
 import { gitlabLedger } from './ledger.ts';
+import { monitoredGitLabBranch, monitoredGitLabDeployment, monitoredGitLabIssue, monitoredMergeRequest } from './monitors.ts';
 import { groupOf } from '../sources/github/discover.ts';
 import type { JobAllowedDeletes, JobDoneCriteria } from '../sources/github/done-criteria.ts';
 
@@ -82,7 +83,7 @@ const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCas
 const quoted = (s: string): string => `"${s.replace(/["\\$`]/g, (c) => `\\${c}`)}"`;
 
 /** The GitLab line (issue #1448 part 3): where the issue is, what goes through the hopper, and what does not. */
-export const gitlabLine = (baseUrl: string): string => `gitlab: this issue and its project are on GitLab at ${baseUrl}, not on GitHub. sh "$HOPPER_GH" acts only on GitHub: do not use it for this job. git fetch and git push to ${baseUrl} go through the hopper by themselves, with the GitLab account the hopper holds: this machine holds no GitLab token. Never log in to GitLab yourself, and do not read GitLab's API or pages: the hopper does not take those for a job yet`;
+export const gitlabLine = (baseUrl: string): string => `gitlab: this issue and its project are on GitLab at ${baseUrl}, not on GitHub. sh "$HOPPER_GH" acts only on GitHub: do not use it for this job. git fetch and git push to ${baseUrl} go through the hopper by themselves, with the GitLab account the hopper holds: this machine holds no GitLab token. Never log in to GitLab yourself, and do not read GitLab's API or pages: the hopper does not take those for a job yet. A wait on pr <number> (a merge request of this project, by its number), issue <number>, branch <name> or deployment <environment> is read on GitLab, in this project`;
 
 /** What done means for a GitLab job (issue #1448 part 3): its merge request, opened with git's push options as it pushes. */
 export function gitlabDoneLine(iid: number, defaultBranch: string | undefined, title: string): string {
@@ -147,6 +148,12 @@ export function createGitLabSource(o: GitLabSourceOptions): JobSource {
     const s = o.account.status();
     return s.state === 'connected' && project !== '' && (o.yoloMode?.(`${s.baseUrl}/${project}`) ?? false);
   };
+
+  /** A monitor's read with the account and its GitLab's URL. */
+  const monitorRead = <T>(read: (a: GitLabApi, baseUrl: string) => Promise<T>): Promise<T> => o.account.act((a) => {
+    const s = o.account.status();
+    return read(a, 'baseUrl' in s ? s.baseUrl : '');
+  });
 
   const priorityOf = (labels: readonly string[]): { priority: number; reason: string } => {
     const hit = Object.entries(priorities).filter(([l]) => labels.includes(l)).sort((a, b) => b[1] - a[1])[0];
@@ -289,6 +296,11 @@ export function createGitLabSource(o: GitLabSourceOptions): JobSource {
     follow: (job, act, at) => o.account.act((a) => followMergeRequest({
       api: a, yolo: yolo(job.source?.repo ?? ''), now: clock.now().getTime(), hold: async (m) => o.deliveryHold?.(job.id) ?? mergeRequestHold(a, job, m, done), labels: labelRows('follow'),
     }, job, act, at)),
+    // A wake-on-change monitor's reads (issue #3175 part 10), with the account's token; none connected: they throw.
+    monitoredPullRequest: (project, iid) => monitorRead((a, base) => monitoredMergeRequest(a, base, project, iid)),
+    monitoredIssue: (project, iid) => monitorRead((a, base) => monitoredGitLabIssue(a, base, project, iid)),
+    monitoredBranch: (project, branch) => monitorRead((a, base) => monitoredGitLabBranch(a, base, project, branch)),
+    monitoredDeployment: (project, environment) => monitorRead((a, base) => monitoredGitLabDeployment(a, base, project, environment)),
     flushOutbox: () => outbox.flush(send),
     releaseOutbox: outbox.release,
     async report(r) {

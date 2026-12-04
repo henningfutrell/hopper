@@ -46,7 +46,18 @@ export interface GitLabApi {
   mergeRequestFiles(project: string, iid: number): Promise<{ files: string[]; cut: boolean }>;
   /** When commit `sha` of `project` was committed; undefined: GitLab did not say. */
   commitTime(project: string, sha: string): Promise<string | undefined>;
+  /** Issue #3175 part 10: every note of an issue or a merge request, GitLab's own lines too (`system`), each by id and time. */
+  notes(project: string, of: 'issues' | 'merge_requests', iid: number): Promise<GitLabNoteAt[]>;
+  /** A branch's tip commit; undefined: GitLab knows no such branch. */
+  branchTip(project: string, branch: string): Promise<string | undefined>;
+  /** The statuses of commit `sha`: each pipeline job's, by its name. */
+  commitStatuses(project: string, sha: string): Promise<{ name: string; status: string; allowFailure: boolean }[]>;
+  /** The newest deployment to `environment`; undefined: none yet. */
+  latestDeployment(project: string, environment: string): Promise<{ id: number; sha: string; status: string } | undefined>;
 }
+
+/** A note of an issue or a merge request: its id, its text, whether it is GitLab's own line, and when it was made. */
+export interface GitLabNoteAt { id: number; body: string; system: boolean; createdAt: string }
 
 /**
  * A merge request as the hopper judges a GitLab job by (issue #1642). `pipeline`: its head pipeline's status (`success`,
@@ -228,6 +239,24 @@ export function createGitLabApi(o: { baseUrl: string; token: string; fetch?: typ
     async commitTime(project, sha) {
       const c = await ok(`/projects/${encodeURIComponent(project)}/repository/commits/${encodeURIComponent(sha)}`) as Json | undefined;
       return str(c?.committed_date) || undefined;
+    },
+    async notes(project, of, iid) {
+      const list = await pages(`/projects/${encodeURIComponent(project)}/${of}/${iid}/notes?sort=asc&order_by=created_at`);
+      return list.map((n) => ({ id: Number(n.id), body: str(n.body), system: n.system === true, createdAt: str(n.created_at) }));
+    },
+    async branchTip(project, branch) {
+      const b = await ok(`/projects/${encodeURIComponent(project)}/repository/branches/${encodeURIComponent(branch)}`)
+        .catch((e: unknown) => { if (e instanceof GitLabNotFound) return undefined; throw e; }) as Json | undefined;
+      return str((b?.commit as Json | undefined)?.id) || undefined;
+    },
+    async commitStatuses(project, sha) {
+      const list = await pages(`/projects/${encodeURIComponent(project)}/repository/commits/${encodeURIComponent(sha)}/statuses`);
+      return list.map((s) => ({ name: str(s.name), status: str(s.status), allowFailure: s.allow_failure === true }));
+    },
+    async latestDeployment(project, environment) {
+      const list = await ok(`/projects/${encodeURIComponent(project)}/deployments?environment=${encodeURIComponent(environment)}&order_by=id&sort=desc&per_page=1`);
+      const d = Array.isArray(list) ? list[0] as Json | undefined : undefined;
+      return d && typeof d.id === 'number' ? { id: d.id, sha: str(d.sha), status: str(d.status) } : undefined;
     },
   };
 }

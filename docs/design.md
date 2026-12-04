@@ -10424,7 +10424,7 @@ stays as it was. A provider's Signal is untrusted as any delivery: it waits for 
 body signature: a header token); Slack and Teams threads, meeting transcripts and MCP-backed sources; a joined job's item
 in the item saga (#1891, #1892).
 
-## UI audit loop (issue #3232, part 1, 2026-12-04)
+## UI audit loop (issue #3232, parts 1–2, 2026-12-04)
 
 Before: the hopper had no model of an app's UI and nothing that walked one. Wake-on-change monitors (issue #3175) fingerprint
 an outside object, the issue graph tracks issues, and Playwright is only a job box constraint (#506) and a docs screenshot
@@ -10479,13 +10479,29 @@ its cadence walks the frontier again — new routes first, then what changed, th
   states by target and id, one transition per target, from-state and action, the newest replacing it. A later slice
   resumes the frontier from them after a restart of the hopper or of its box; nothing lives in a host file.
 
-**Left for later parts.** The settings key, its routes (`GET /api/ui-audit`, `POST /ui/api/ui-audit`) and their live apply
-(#356); the runner: each due target's slice as a box step on the step schedule path (#2716), in a box or on Kubernetes,
+**Part 2: the settings, their routes, and the coverage list.**
+
+- **The settings key** `uiAudit` (`src/store/ui-audit-settings-store.ts`): kept as `parseUiAuditSettings` answered it, so a
+  read needs no check; the defaults (the loop on, no target, Playwright only) when never set. A target's login is named by
+  its vault item only, so the setting holds no secret.
+- **`GET /api/ui-audit`** answers the settings and each target's **coverage** (`uiCoverageOf`,
+  `src/domain/ui-audit-coverage.ts`): its UI states as a compact list by route (issue #2353) — depth, visits, last visit,
+  changed — at most 500 with the rest counted, how many were visited and changed, the newest visit, and the **frontier** of
+  its next audit slice, best first (the root while the graph is empty). Read fresh at each request.
+- **`POST /ui/api/ui-audit`** (admin): the whole setting, checked by `parseUiAuditSettings` — 400 for a bad URL, a value out
+  of range, a target named twice, a driver that is off, or a login with more than its vault item. Recorded as
+  `ui_audit.changed` (names, on and off, the drivers; never a URL, a list or a login). The runner reads the setting at each
+  slice, so a change applies with no restart (#356). A target removed keeps its UI graph: the graph is the user's state, and
+  the same name again resumes it.
+- **Settings → UI audit** in the UI: the loop and the Puppeteer and Selenium switches, the targets as JSON the daemon checks,
+  and each target's coverage as one line and its routes as a compact list. The scope area `ui-audit` is in Intake.
+
+**Left for later parts.** The runner: each due target's slice as a box step on the step schedule path (#2716), in a box or on Kubernetes,
 never on the hopper's host, with a short `TMPDIR` for Chromium (#506), its login read from the vault just in time; the
 explorer in the box and the `browser-driver` plugin role (#3231) with Playwright, then Puppeteer and Selenium; recording the
 findings as Signals and the issue each approved one becomes — deduplicated against open and closed issues, a bug report's
-body with a System line only (#475); a deploy fingerprint that marks the graph changed (#3175); and the compact coverage list
-in the UI (#2353): routes and states, last visit, open findings, the frontier.
+body with a System line only (#475), and the open findings beside each route in the coverage list; and a deploy fingerprint
+that marks the graph changed (#3175).
 
 ## Config in the database: no config files (issue #198, 2026-10-05)
 
@@ -15431,7 +15447,8 @@ to its next jobs.
   `maxBytes` (256 to 16384, default 4096), `expireDays` (1 to 3650, default 180), and `repos` — `owner/name` or `owner/*`
   to its own `on` and `approval`, the owner's first, then the repository's; `promoteGrade` (0 to 100, default 80) and
   `promoteReview` (default true) say what promotes a staged entry with approval off (issue #3174 part 2);
-  `retractOnQuarantine` (default true) retracts a quarantined job's entries (part 5). Nothing a job
+  `retractOnQuarantine` (default true) retracts a quarantined job's entries (part 5); `promoteCorroborations` (0 to 10,
+  default 0) and `retractOnCulprit` (default true) are part 8 ("The job's acting identity, culprits and introspection"). Nothing a job
   wrote is offered before it is promoted: the text of an entry is told to every job of its repository, as the repository
   job rules are. No migration: a missing record is the defaults.
 - **A person's acts.** `GET /api/repo-memory?repo=` (the entries, newest change first, each with `shortId` and
@@ -15734,6 +15751,47 @@ jobs; a private store only to the readers the settings name, and a conductor's s
 its own store and the global store, never another conductor's, and its lines staged in its own store; a job's line staged
 in its repository's store and moved by a person to an org store), `test/domain/memory-stores.test.ts`,
 `test/cli-operator-memory.test.ts`, `test/ui/repo-memory.test.ts`, `test/ui/repo-memory-view.test.ts`.
+
+### The job's acting identity, culprits and introspection (issue #3174 part 8, 2026-12-04)
+
+The last part of issue #3174 closes what parts 1, 2 and 5 left: the acting identity of a job's own entry, a second flag that
+retracts, and a third signal that promotes.
+
+- **The job's acting identity** (`jobIdentity` on a memory entry). A job keeps no sign-in identity of its own: it runs for
+  its hopper user. The one person a job's work comes from is the person who approved its request card (issue #652). The
+  approval route keeps the realm and the realm's stable id they signed in with on `source.request_approved` (`identity`,
+  none for no sign-in), and each entry a job of that item learns (`origin` `approved`) keeps the newest such identity as
+  `jobIdentity` (`jobIdentityOf`, `src/repo-memory/index.ts`). A job of a trusted origin was started by no person's act, so
+  its entries keep none. `actingIdentity` stays the identity of the person who acted on the entry last; `jobIdentity` does
+  not change when a person acts. An approval made before this part named no identity: its job's entries keep none. A
+  Signal rule's or auto-approval's card names no person, so none.
+- **A culprit retracts** (`retractOnCulprit`, default true: the safe side, as `retractOnQuarantine`). A landing batch's
+  culprit is a job's merged pull request that it reverted (`landing_batch.revert_opened`, `reverted`) or filed a fix issue
+  for (`landing_batch.culprit`, `fix_filed`), within the grade settings' `revertWindowDays` of its merge — the facts the
+  job's grade already reads ("Grades"). The grade pass, in its own transaction, after the promotion, retracts every entry of
+  each job whose new grade holds such a fact, approved, promoted or staged (`retractCulprits`): `by` `landing batch
+  culprit`, reason `its pull request was a landing batch's culprit`, one `repo_memory.retracted` per job with an entry
+  left. A grade done again retracts nothing more. Settings → Repository memory: **A landing batch's culprit retracts its
+  job's entries**.
+- **The introspection** (`promoteCorroborations`, 0 to 10, default 0: off). As a job learns a staged entry again, the
+  memory looks back at it: it counts the later jobs of the same store that learned it again on their own
+  (`repo_memory.learned` with `again`, none the job that learned it first). A job of untrusted input learns no entry again
+  (part 2), so it counts for none. At `promoteCorroborations` or more, with the repository's approval off and the entry not
+  of untrusted input (`memoryPromotes`), the entry is promoted in the learn's transaction: `approved`, `reviewed`, `by`
+  `introspection`, `promotion` `{ by: 'introspection', jobs }`, one `repo_memory.promoted` (`job` the job that learned it
+  first, `jobs`). Settings → Repository memory: **Corroborations**. The default keeps it off: approval stays the default
+  for promotion, and a grade or a passed review stays the signal an admin turns on first.
+- **No migration.** The new settings fields are read with their defaults; a build before reads a record with them as not
+  valid, so as the defaults (memory on, approval on). `jobIdentity` is a new optional field of the entry, kept whole by
+  every backend.
+- **In the UI.** An entry of an approved job names who approved it ("Its job was approved by <subject> (<realm>)"); an
+  entry the introspection promoted says how many later jobs learned it again.
+
+**Verification.** `test/integration/repo-memory-signals.test.ts` (an approved card's job keeps the approver's identity, a
+trusted one keeps none; a reverted culprit and a fix issue retract the job's entries, promoted too, and the setting off
+retracts none; two later jobs promote a staged entry, an untrusted job counts for none, and the default promotes nothing),
+`test/integration/intake-origin.test.ts` (the approval names the identity), `test/domain/repo-memory.test.ts`,
+`test/ui/repo-memory.test.ts`, `test/ui/repo-memory-view.test.ts`.
 
 ## Decide and proceed (issue #1059, 2026-10-13)
 
@@ -41395,7 +41453,7 @@ and agents: the setting for all the work as a form, and a text line for each sco
 - **The change predicate is not a setting yet.** Each kind's predicate names its changes in words; a setting of them needs each
   change named as a key first. It is a later part.
 
-**Not built (later parts of issue #3175).** GitLab monitors; and the vault credentials of a source the monitor reads. A
+**Built in later parts of issue #3175.** GitLab monitors, and where the credentials of a source the monitor reads are, are part 10 (below). A
 monitor that makes a Signal (issue #3164) is part 9 (below). A standing monitor that wakes a conductor is issue #3177 part 5 ("Conductors:
 monitor wakes"). The change predicate is a setting since part 8 (below).
 
@@ -41506,6 +41564,49 @@ none for a wait on a Signal; the setting's default, layers and normal form), `te
 (against the real database: a change keeps one Signal, a job that waits on its link wakes at the next pass, the same state
 keeps no second; off, none), `test/integration/monitor-settings.test.ts` (through the daemon: set, read back with `from`, a
 value not a boolean refused), `test/ui/monitor-settings.test.ts` (the `signals:` words and the summary).
+
+**Part 10: monitors on GitLab, and where their credentials are (2026-12-04).** Parts 1 to 4 read GitHub only. Now the GitLab
+source (issue #1448) reads them too (`src/gitlab/monitors.ts`), so a GitLab job's wait on its project's objects is a monitor as a
+GitHub job's is. The reads give the same shapes as GitHub's, so the same fingerprints, changes and settings (parts 1 to 9) test
+them:
+- **A merge request** (`on: pr <N> change`, `N` its number in the project): its state (`opened` and `locked` are open), draft,
+  merge conflicts, head pipeline (`checksOf`, as the follow reads it), the time of its head commit, and while it is open its
+  **reviews**: each note by a person is a review with comments; GitLab's own lines "approved this merge request", "unapproved
+  this merge request" and "requested changes" are an approval, a dismissal and a request for changes. Other lines of GitLab's
+  are no review.
+- **An issue** (`on: issue <N> change`): its state, title, description, labels, assignees, and while it is open its comments
+  (the notes by people), by id and time only. GitLab says no reason for a close.
+- **A branch's pipeline** (`on: branch <name>`): its tip commit and the statuses of that commit, each pipeline job's, as the
+  done criteria read a job's status (`jobState`). A skipped job is no check; a failed job allowed to fail passes, as GitLab's
+  pipeline does.
+- **The deployments to an environment** (`on: deployment <environment>`): the newest one, its commit and its status, in the
+  words the deployment monitor knows: `created` is queued and `blocked` waits (neither wakes the job), `running` is in
+  progress, `success` succeeded, `failed` failed; `canceled` and any other is `other`.
+
+A GitLab job names them as a GitHub job does, with no repository: the condition takes the job's project. Its prompt says so
+(`gitlabLine`). A project in a subgroup (`group/sub/project`) cannot be named on an `on:` line with its repository, only as the
+job's own.
+
+**Credentials in the vault.** A monitor reads with the credential of the job's source, and nothing else: GitHub's with the
+connection's access token, GitLab's with the GitLab account's personal access token. Both are system secrets (`system/<name>`,
+"The vault's system scope"), sealed in the vault and set in the UI, never in `.env`; a Signal wait reads the hopper's own
+database. So no monitor source needs a credential of its own. With no GitLab account connected, a read throws, and the check
+says why (`broken`), as for a GitHub connection that is not connected.
+
+**Decisions (part 10):**
+- **The same `on:` words on GitLab.** `pr <N>` names the merge request. A word of its own (`mr`) would be a second name for one
+  thing in the wait language.
+- **A note by a person is a review.** GitLab has no review object in its free tier; a merge request's discussion is its
+  review. GitLab's approval lines carry the approvals, which its approvals API gives with no time.
+- **No separate monitor credential.** A source a monitor reads is a job source the user connected; a second token for the same
+  forge would be a second secret to rotate for no new reach.
+
+**Persisted state (part 10).** None changes: a GitLab monitor's mark has the same fields as GitHub's. No migration.
+
+Verification: `test/gitlab/monitors.test.ts` (over a fake GitLab on loopback: a merge request with no change wakes no job, a new
+approval wakes it once, failed checks and the merge wake it; one the number names none of; an issue's new comment, label and
+close; a branch's pipeline, skipped and allowed-to-fail jobs; a branch gone; the deployments' new one, in progress and failed; each
+read with the account's token; no account connected, the read throws).
 
 ## Security controls (issue #3176, part 1, 2026-12-03)
 

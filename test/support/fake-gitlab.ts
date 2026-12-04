@@ -8,6 +8,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { gitBackend } from './fake-git.ts';
+import { monitorFacts, type FakeGitLabBranch, type FakeGitLabDeployment } from './fake-gitlab-monitors.ts';
 
 export interface FakeGitLabUser { id: number; username: string; email: string; emails?: { email: string; confirmed?: boolean }[]; projects: string[]; mayReadEmails?: boolean }
 /**
@@ -18,6 +19,8 @@ export interface FakeGitLabUser { id: number; username: string; email: string; e
 export interface FakeGitLabIssue {
   project: string; iid: number; title: string; description?: string; author: string; assignees?: string[]; labels: string[]; state?: 'opened' | 'closed';
   labelledBy?: string; assignedBy?: string; editedBy?: string[]; highBy?: string;
+  /** Its comments (notes by people), each by id and time (issue #3175 part 10); absent: one comment with no time. */
+  comments?: { id: number; at: string }[];
 }
 
 /**
@@ -53,6 +56,9 @@ export interface FakeGitLab {
   ids: Map<string, number>;
   /** A project's default branch (default `main`). */
   defaultBranches: Map<string, string>;
+  /** Branches and deployments a wake-on-change monitor reads (issue #3175 part 10). */
+  branches: FakeGitLabBranch[];
+  deployments: FakeGitLabDeployment[];
   /** Items per page (default 100). */
   perPage?: number;
   close(): Promise<void>;
@@ -60,7 +66,7 @@ export interface FakeGitLab {
 
 /** `gitRoot`: the bare repositories `<root>/<project>.git` its git serves, by git's own `git-http-backend`; absent: no git. */
 export async function createFakeGitLab(o: { issues?: FakeGitLabIssue[]; gitRoot?: string } = {}): Promise<FakeGitLab> {
-  const fake: Omit<FakeGitLab, 'url' | 'close'> = { tokens: new Map(), refused: new Set(), issues: [...(o.issues ?? [])], mergeRequests: [], failing: new Set(), failingWrites: new Set(), requests: [], gitRequests: [], ids: new Map(), defaultBranches: new Map() };
+  const fake: Omit<FakeGitLab, 'url' | 'close'> = { tokens: new Map(), refused: new Set(), issues: [...(o.issues ?? [])], mergeRequests: [], failing: new Set(), failingWrites: new Set(), requests: [], gitRequests: [], ids: new Map(), defaultBranches: new Map(), branches: [], deployments: [] };
   const idOf = (username: string): number => [...fake.tokens.values()].find((u) => u.username === username)?.id ?? fake.ids.get(username) ?? 900;
   const person = (username: string) => ({ id: idOf(username), username });
   const send = (res: ServerResponse, status: number, body: unknown, next?: string) => {
@@ -141,6 +147,7 @@ export async function createFakeGitLab(o: { issues?: FakeGitLabIssue[]; gitRoot?
       return send(res, 200, { path_with_namespace: project, default_branch: fake.defaultBranches.get(project) ?? 'main' });
     }
     if (doneFacts(res, url, user.projects)) return;
+    if (monitorFacts(fake, url, user.projects, (status, b) => send(res, status, b))) return;
     const mr = /^\/api\/v4\/projects\/([^/]+)\/merge_requests\/(\d+)(\/merge)?$/.exec(url.pathname);
     if (mr) {
       const project = decodeURIComponent(mr[1]!), iid = Number(mr[2]);
@@ -166,7 +173,7 @@ export async function createFakeGitLab(o: { issues?: FakeGitLabIssue[]; gitRoot?
       if (of[3] === '/notes') {
         const assigned = (issue.assignees ?? []).length ? [{ id: 1, system: true, body: `assigned to ${(issue.assignees ?? []).map((a) => `@${a}`).join(' and ')}`, author: person(issue.assignedBy ?? issue.author) }] : [];
         const edits = (issue.editedBy ?? []).map((who, i) => ({ id: 10 + i, system: true, body: 'changed the description', author: person(who) }));
-        return paged(res, url, [...assigned, { id: 5, system: false, body: 'a comment', author: person(issue.author) }, ...edits]);
+        return paged(res, url, [...assigned, ...(issue.comments ?? [{ id: 5, at: '' }]).map((c) => ({ id: c.id, system: false, body: 'a comment', author: person(issue.author), ...(c.at ? { created_at: c.at } : {}) })), ...edits]);
       }
       if (of[3] === '/closed_by') {
         return paged(res, url, fake.mergeRequests.filter((x) => x.project === project && x.closes.includes(iid)).map((x) => mergeRequestJson(x, false)));

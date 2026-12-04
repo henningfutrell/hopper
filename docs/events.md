@@ -1926,7 +1926,7 @@ Version 1 (`docs/schemas/source.issues_assigned.v1.json`). The user assigned the
 
 ## `source.request_approved`
 
-Version 1 (`docs/schemas/source.request_approved.v1.json`). A person approved a request card (issue #652): an issue not of a trusted origin — `actors` says who wrote, labelled and assigned it (on GitLab also who edited its title or description, `edited`, issue #1642), and whether each is a trusted actor —, whose title and body hash as `hash`. Its text is the item's snapshot (`approved`): the next sync takes it, and its job runs that text. `person` and `via`: who approved it. Never the text.
+Version 1 (`docs/schemas/source.request_approved.v1.json`). A person approved a request card (issue #652): an issue not of a trusted origin — `actors` says who wrote, labelled and assigned it (on GitLab also who edited its title or description, `edited`, issue #1642), and whether each is a trusted actor —, whose title and body hash as `hash`. Its text is the item's snapshot (`approved`): the next sync takes it, and its job runs that text. `person` and `via`: who approved it; `identity`: the realm and subject they signed in with (issue #3174 part 8), which the memory entries of its job keep. Never the text.
 
 | field | type | required |
 |---|---|---|
@@ -1936,6 +1936,7 @@ Version 1 (`docs/schemas/source.request_approved.v1.json`). A person approved a 
 | `author` | string | yes |
 | `person` | string | no |
 | `via` | `ui` \| `cli` \| `api` | no |
+| `identity` | object | no |
 | `actors` | object[] | yes |
 
 ```json
@@ -1946,6 +1947,10 @@ Version 1 (`docs/schemas/source.request_approved.v1.json`). A person approved a 
   "author": "stranger",
   "person": "octocat",
   "via": "ui",
+  "identity": {
+    "realm": "corp",
+    "subject": "octocat-1"
+  },
   "actors": [
     {
       "role": "author",
@@ -9881,7 +9886,7 @@ Version 1 (`docs/schemas/repo_memory.changed.v1.json`). A person added, edited, 
 
 ## `repo_memory.retracted`
 
-Version 1 (`docs/schemas/repo_memory.retracted.v1.json`). A person retracted every memory entry job `job` learned (issue #3174), from the UI, the API or `hopper memory retract`, or its quarantine did (part 5, while the settings' `retractOnQuarantine` is on: `by` `quarantine by <person>`, or `quarantine`, recorded only when it had an entry left): each of `entries`, of `repos`, approved or not, is `retracted` — no job is offered it, and a job learning it again does not bring it back. `entries` is empty when the job had none left.
+Version 1 (`docs/schemas/repo_memory.retracted.v1.json`). A person retracted every memory entry job `job` learned (issue #3174), from the UI, the API or `hopper memory retract`, or its quarantine did (part 5, while the settings' `retractOnQuarantine` is on: `by` `quarantine by <person>`, or `quarantine`, recorded only when it had an entry left), or a landing batch found its merged pull request the culprit (part 8, while `retractOnCulprit` is on: `by` `landing batch culprit`, recorded only when it had an entry left): each of `entries`, of `repos`, approved or not, is `retracted` — no job is offered it, and a job learning it again does not bring it back. `entries` is empty when the job had none left.
 
 | field | type | required |
 |---|---|---|
@@ -9908,7 +9913,7 @@ Version 1 (`docs/schemas/repo_memory.retracted.v1.json`). A person retracted eve
 
 ## `repo_memory.promoted`
 
-Version 1 (`docs/schemas/repo_memory.promoted.v1.json`). A vetting of job `job` promoted its staged memory entries (issue #3174 part 2): with the repository's approval step off, its automatic grade (`by: grade`, `score` at the settings' `promoteGrade` or above) or its passed completion review (`by: completion review`: it finished, and names no defect). Each of `entries`, of `repos`, is now `approved` and `reviewed`, and offered to the next job of its repository. An entry of a job that handled untrusted input is never promoted so: a person approves it.
+Version 1 (`docs/schemas/repo_memory.promoted.v1.json`). A vetting of job `job` promoted its staged memory entries (issue #3174 part 2): with the repository's approval step off, its automatic grade (`by: grade`, `score` at the settings' `promoteGrade` or above) its passed completion review (`by: completion review`: it finished, and names no defect), or the introspection (part 8, `by: introspection`: `jobs` later jobs of the same store learned the entry again, at the settings' `promoteCorroborations` or more; `job` is the job that learned it first). Each of `entries`, of `repos`, is now `approved` and `reviewed`, and offered to the next job of its repository. An entry of a job that handled untrusted input is never promoted so: a person approves it.
 
 | field | type | required |
 |---|---|---|
@@ -9916,8 +9921,9 @@ Version 1 (`docs/schemas/repo_memory.promoted.v1.json`). A vetting of job `job` 
 | `entries` | string[] | yes |
 | `repos` | string[] | yes |
 | `stores` | string[] | no |
-| `by` | `grade` \| `completion review` | yes |
+| `by` | `grade` \| `completion review` \| `introspection` | yes |
 | `score` | number | no |
+| `jobs` | integer | no |
 
 ```json
 {
@@ -10865,6 +10871,35 @@ Version 1 (`docs/schemas/monitor_settings.changed.v1.json`). An admin set the wa
   ],
   "narrowed": [
     "pull_request"
+  ]
+}
+```
+
+## `ui_audit.changed`
+
+Version 1 (`docs/schemas/ui_audit.changed.v1.json`). An admin set the UI audit loop's settings (issue #3232 part 2, `POST /ui/api/ui-audit`): `on`, the loop on or off; `targets`, the names of the UI audit targets; `off`, the targets turned off; `drivers`, the browser drivers turned on (`playwright` always). `by` is who. Never a target's URL, lists or login: GET /api/ui-audit answers them.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `on` | boolean | yes |
+| `targets` | string[] | yes |
+| `off` | string[] | yes |
+| `drivers` | `playwright` \| `puppeteer` \| `selenium`[] | yes |
+
+```json
+{
+  "by": "Pat",
+  "on": true,
+  "targets": [
+    "shop",
+    "docs"
+  ],
+  "off": [
+    "docs"
+  ],
+  "drivers": [
+    "playwright"
   ]
 }
 ```

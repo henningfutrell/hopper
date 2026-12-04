@@ -26,6 +26,22 @@
         "api"
       ]
     },
+    "identity": {
+      "type": "object",
+      "properties": {
+        "realm": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "realm",
+        "subject"
+      ],
+      "additionalProperties": false
+    },
     "actors": {
       "type": "array",
       "items": {
