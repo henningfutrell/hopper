@@ -40081,3 +40081,64 @@ first, then part 5's; none for a job's own call, a person with no realm or no to
 `test/integration/ssh-certificate-real.test.ts` (a real sshd: the line opkssh prints lets the certificate in, and the log
 names the person; a machine that trusts only the CA lets part 5's certificate in after it), `test/ui/realm-opkssh.test.ts`
 (the switch).
+
+## Wake-on-change monitors (issue #3175, part 1, 2026-12-03)
+
+**The problem.** A wait on an outside object used `recheck` (issue #2335): at its check-in, the hopper woke the job to look
+again, also when nothing changed. Each wake costs an agent turn and a lane. A wait on a pull request's checks or review is
+tested on that one thing only. No wait said "wake me when this pull request changes in a way that matters".
+
+**The monitor.** A **wake-on-change monitor** is a wait check (see "Wait checks") whose condition tests an outside object by
+its **fingerprint** (`src/domain/monitors.ts`):
+- **What it observes** (`PullRequestObserved`): the pull request's state, draft, merge conflicts, checks (the rollup, or
+  `none`), its last push, the count of its reviews and the newest review's state.
+- **Its fingerprint** (`fingerprintOf`): a SHA-256 hash of those fields in a fixed order, its first 16 hex digits. The
+  hopper makes it; no model judges it. The same state gives the same fingerprint.
+- **Its mark** (`wait.check.monitor`: `fingerprint`, `observed`, `observedAt`): kept with the check in the job, so any hopper
+  on the same database goes on from it.
+- **The change predicate** (`meaningfulChanges`): a new review, checks that flipped to passed or failed, new commits, merge
+  conflicts that came, a draft made or marked ready, merged or closed. Checks that start again after a push and merge
+  conflicts that went are changes too, but not meaningful: the mark moves, and the job stays parked.
+- **What it wakes**: the job whose wait it is. The wait ends (`job.wait_ended { by: hopper }`), the job is queued again and
+  told what changed. `check` on the event is `pr_changed:<repo>#<number>@<fingerprint>`: the fingerprint it woke the job for.
+
+**A job names it** with `on: pr <number> change` (or `pr <owner>/<name>#<number> change`) after `HOPPER_WAITING`; the wait
+rule says so (`WAIT_LINE`). `PullRequestWait` gains `change`; only an `on:` line names it, so a `for:` line about "the changes
+asked" reads as before. Its condition is `pr_changed`.
+
+**The check.** The wait sweeper (`src/engine/wait-checks.ts`) tests it as any other condition, under the same lease. Its
+first check is at once, to take the mark; then a minute, the time between doubling to 30 minutes. The job's source reads the
+pull request (`JobSource.monitoredPullRequest`; GitHub: `monitoredPullRequest`, `src/sources/github/watched.ts`, the
+pull request by its number and, while it is open, its reviews). Then (`pullRequestMonitorOutcome`):
+- the same fingerprint as the mark: not met, the mark stays;
+- a meaningful change: met, once;
+- another change: not met, the mark moves;
+- the first check with no mark: it takes the mark, and is met only when the pull request ended or a review came after the
+  wait began;
+- no pull request of that number: met, and the job names the right one;
+- its checks or reviews not readable, or the job's source reads no pull request: not met and **broken** (`brokenAt`).
+
+**The bound.** A check-in (`check: in <time>`) sets only how often it is checked: it never wakes the job by itself. A time the
+job named (`check: after <time>`, `check: at <time>`) still ends the wait at it, as for any wait. Past its deadline (a day)
+the wait is overdue once (`job.wait_overdue`) and stays parked, checked each hour; a person can end the wait.
+
+**Not these.** The herdr turn watcher (`src/executors/herdr/monitor.ts`) polls a pane during one Claude turn; the component
+watchers (issue #1077) compare the hopper's ledger with GitHub to file drift issues. Neither wakes a parked job.
+
+**Decisions:**
+- **A wait check, not a new store.** The monitor is a condition of the existing wait check, with its mark kept in it. It
+  uses the same lease, backoff, deadline, overdue and broken states, and every hopper on the database goes on from it.
+- **The fingerprint is a hash, the observed fields are kept beside it.** The hash says whether anything changed; the fields
+  say what changed, so the job is told in words and a change that is not meaningful can move the mark.
+- **No carried mark between waits.** A new wait takes its mark at its first check, at once. A review that came after the wait
+  began still counts, so nothing between the wake and the next wait is lost that the job did not already read.
+- **The change predicate is fixed in this part.** Its settings are a later part.
+
+**Not built (later parts of issue #3175).** Monitors on a pipeline, a ticket or issue, a deploy and an alarm; a monitor that
+waits on or makes a Signal (issue #3164); a standing monitor that wakes a conductor, not a job; settings in the UI, the API
+and the database — on or off, the check interval, the change predicate and the bound's action (overdue, end the wait, or stay
+parked), per org, repository and source, live (issue #356) — and the vault credentials of a source the monitor reads.
+
+**Persisted state.** `wait.check.monitor` is an optional field in the job's JSON, and `about: 'change'` a new value in
+`wait.on`: the build before keeps both. It cannot test a `pr_changed` check: it logs that the check failed at each pass,
+and the wait ends when the pull request ends, a person ends it, or a newer build checks it. No migration.

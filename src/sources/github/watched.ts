@@ -2,7 +2,8 @@
 // number is a pull request or an issue: the pull request read first, then the issue. A run is read through Actions. One
 // GitHub does not know — no such repository, item or run (issue #1691) — is `not_found`: it never ends, so the job is told.
 // One whose read throws otherwise is logged and left out: asked again at the next sync. The pull request a wait on its checks
-// (issue #1694 part 2) or its review (part 3) names is read by its number.
+// (issue #1694 part 2) or its review (part 3) names is read by its number; so is the one a wake-on-change monitor reads (issue #3175).
+import type { MonitoredPullRequest } from '../../domain/monitors.ts';
 import type { WaitedChecks, WaitedReviews } from '../../domain/wait-checks.ts';
 import { NOT_FOUND, type WatchedEnd, type WatchedRef } from '../../domain/watched-items.ts';
 import { GitHubApiError, type GitHubApi } from './api.ts';
@@ -62,4 +63,19 @@ export async function waitedReviews(api: Pick<GitHubApi, 'pullRequest' | 'pullRe
   if (!pr) return { url, state: 'not_found' };
   if (pr.state !== 'open' || !api.pullRequestReviews) return { url: pr.url, state: pr.state };
   return { url: pr.url, state: pr.state, reviews: await api.pullRequestReviews(repo, number) };
+}
+
+/**
+ * A pull request a wake-on-change monitor reads (issue #3175): its state, draft, merge conflicts, checks, last push, and while
+ * it is open its reviews (absent when GitHub's reviews are not read); `not_found` when the number names none.
+ */
+export async function monitoredPullRequest(api: Pick<GitHubApi, 'pullRequest' | 'pullRequestReviews'>, repo: string, number: number): Promise<MonitoredPullRequest> {
+  const url = `https://github.com/${repo}/pull/${number}`;
+  const pr = await api.pullRequest(repo, number).catch((e: unknown) => { if (notFound(e)) return undefined; throw e; });
+  if (!pr) return { url, state: 'not_found' };
+  const reviews = pr.state === 'open' && api.pullRequestReviews ? await api.pullRequestReviews(repo, number) : undefined;
+  return {
+    url: pr.url, state: pr.state, draft: pr.isDraft, conflicting: pr.conflicting, ...(pr.checks ? { checks: pr.checks } : {}),
+    ...(pr.headCommittedAt ? { headCommittedAt: pr.headCommittedAt } : {}), ...(reviews ? { reviews } : {}),
+  };
 }

@@ -133,6 +133,8 @@ export interface FollowsPullRequests {
   waitedChecks?(repo: string, number: number): Promise<import('./wait-checks.ts').WaitedChecks>;
   /** A pull request a job's wait on its review names (issue #1694 part 3): its state and reviews. A throw: it cannot read it now. Absent: not read. */
   waitedReviews?(repo: string, number: number): Promise<import('./wait-checks.ts').WaitedReviews>;
+  /** A pull request a wake-on-change monitor reads (issue #3175). A throw: it cannot read it now. Absent: not read. */
+  monitoredPullRequest?(repo: string, number: number): Promise<import('./monitors.ts').MonitoredPullRequest>;
 }
 
 /** A pull request a job waits on, seen ended (issue #1433): merged, or closed without a merge. */
