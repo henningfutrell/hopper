@@ -1,0 +1,1 @@
+- Intake now has a button that asks the hopper to summarize and rank the requests that wait for your approval, and shows the most urgent first. It starts no work and approves nothing.

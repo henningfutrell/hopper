@@ -42873,3 +42873,28 @@ Verification: `test/ui/security-controls.test.ts` (the scope lines and the serve
 servers as JSON, the summary, the secret line), `test/ui/security-controls-view.test.ts` (happy-dom, the whole app: every
 control off; a switch and a scope line save the whole setting; a bad line saves nothing; the registry saves its servers and
 lists; a candidate accepted, none offered for a conflict; a header secret set and never shown back).
+
+### The triage view in Intake (issue #3176, part 21, 2026-12-04)
+
+**What it shows.** Intake shows the read-only triage of part 3 ("Read-only triage") on each job source that has request
+cards: a box above the source's groups (`ui/src/views/intake-triage.tsx`, model `ui/src/model/triage.ts`). It lists the
+answers of `GET /api/triage?source=` in their order — the most urgent first, a failed step last —, each with its rank, the
+card's title as a link to the issue, the summary, why that rank, and what the step left out of the summary. A source with
+no request card shows no box. It adds no route and changes no stored state.
+
+**What a person does.** **Triage N requests** (least role operator) asks the step for the cards with no triage of their
+text as it is now, or whose step failed (`POST /ui/api/triage`: no `keys` when that is every card, else those keys, at most
+50). **Try again** on a failed step asks for that card alone. While cards wait for the step, the box says how many and reads
+the view again every 3 s; it offers no ask meanwhile. It reads the view again when the source's cards change, so a card
+approved, declined or edited leaves it.
+
+**What does not change.** The box is read only. Each request card stays in its group and waits for Approve or Decline as
+before; a `critical` rank approves nothing. No security control turns the box on or off: triage needs none (part 3).
+
+**Not done, and left for the next parts.** A Cedar plugin in the plugin store (Cedar's evaluator, `@cedar-policy/cedar-wasm`,
+or a Cedar service in a box).
+
+Verification: `test/ui/triage.test.ts` (the answer it takes, the request cards of a source, the cards not triaged, the
+rank text), `test/ui/intake-triage-view.test.ts` (happy-dom, the whole app: Triage asks for every card and the answers show
+ranked while the cards still wait in their group; Try again asks for the failed card alone; the count of cards that wait
+and no ask meanwhile; no box for a source with no request card).

@@ -37,7 +37,8 @@ const DECISION = { id: 'd1', at: '2026-10-08T10:00:00.000Z', trigger: 'tick', st
 
 export const posts: { path: string; body: unknown }[] = [];
 // What the daemon answers an intake action, and the sources it lists: a test can hold the answer and change the list.
-export const daemon: { answer: (body: { keys: string[] }) => unknown; sources: unknown[] } = { answer: () => ({ done: [], failed: {} }), sources: SOURCES };
+// `triage`: what GET /api/triage answers (issue #3176 part 21).
+export const daemon: { answer: (body: { keys: string[] }) => unknown; sources: unknown[]; triage: unknown } = { answer: () => ({ done: [], failed: {} }), sources: SOURCES, triage: { entries: [], queued: 0 } };
 function fakeDaemon() {
   const routes: Record<string, unknown> = {
     '/api/health': { ok: true, version: '0', router: 'pass-through', fallback: false, executors: [], uptimeS: 1 },
@@ -62,6 +63,7 @@ function fakeDaemon() {
       return json(path === '/ui/api/connected-accounts' ? ACCOUNTS.accounts[0] : await daemon.answer(body));
     }
     if (path === '/api/sources') return json({ sources: daemon.sources });
+    if (path === '/api/triage') return json(daemon.triage);
     return path in routes ? json(routes[path]) : new Response('{"error":"not found"}', { status: 404 });
   });
 }
@@ -97,6 +99,7 @@ export async function boot(hash: string) {
 export async function unmount(): Promise<void> {
   await act(async () => root?.unmount());
   root = undefined;
+  daemon.triage = { entries: [], queued: 0 }; // a test sets it before boot
   vi.unstubAllGlobals();
 }
 
