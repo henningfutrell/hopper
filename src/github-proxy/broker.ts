@@ -26,7 +26,7 @@
 import { randomUUID } from 'node:crypto';
 import { sourceItemOf, type Job, type JobStatus, type NewEvent } from '../domain/types.ts';
 import { isGitLabItem } from '../domain/gitlab-account.ts'; import { isDirectQuery } from '../domain/direct-jobs.ts';
-import { postKeySince, withPostKey } from '../domain/post-key.ts';
+import { postKeySince, withPostKey } from '../domain/post-key.ts'; import { isFencedRead, type FencedRead } from '../domain/fencing.ts';
 import { maskGitHubTokens } from '../secrets/mask.ts';
 import { withPushRequirementsSummary } from '../domain/push-requirements-summary.ts';
 import { ProxyGitHubError, type ProxyApi } from './api.ts';
@@ -67,8 +67,8 @@ export interface ProxyUser {
   replay?(jobId: string, key: string): ProxyReplay | undefined;
   /** When the job's request with resend key `key` was first sent, with no answer recorded (issue #1959 part 2); undefined: never. */
   sending?(jobId: string, key: string): string | undefined;
-  /** An `issue.comments` answer with its comments fenced (issue #3176 part 5, src/fencing/proxy-comments.ts); `login` acts. Absent: as read. */
-  fenceComments?(job: Job, repo: string, result: Record<string, unknown>, login: string | undefined): Promise<Record<string, unknown>>;
+  /** An `issue.comments`, `pr.reviews`, `issue.view` or `pr.view` answer with its text fenced (issue #3176 parts 5 and 6, src/fencing/proxy-reads.ts); `login` acts. Absent: as read. */
+  fenceRead?(job: Job, op: FencedRead, repo: string, result: Record<string, unknown>, login: string | undefined): Promise<Record<string, unknown>>;
 }
 
 /**
@@ -324,8 +324,8 @@ export function createGitHubProxy(o: GitHubProxyOptions): GitHubProxy {
         tellPolled(poll, result);
         return { status: 200, body: { ok: true, op: req.op, repo: req.repo, requestId, ...acting, ...result, ...prItem, ...seen, source, readAt: new Date(at).toISOString(), ...(ledger ? { ledger } : {}), ...wait, ...(poll ? { poll: poll.note } : {}) } };
       };
-      // The cache keeps what GitHub said; comments a job reads are fenced at each answer (issue #3176 part 5), with the setting as it is now.
-      const fenced = async (result: Record<string, unknown>): Promise<Record<string, unknown>> => (req.op === 'issue.comments' && user.fenceComments ? user.fenceComments(job, req.repo, result, login) : result);
+      // The cache keeps what GitHub said; the text a job reads is fenced at each answer (issue #3176 parts 5 and 6), with the setting as it is now.
+      const fenced = async (result: Record<string, unknown>): Promise<Record<string, unknown>> => (isFencedRead(req.op) && user.fenceRead ? user.fenceRead(job, req.op, req.repo, result, login) : result);
       if (read) {
         const kept = cache.get(key);
         if (kept && answersNow(req.op, kept, now(), ledgerOf(kept.result.url))) return answered(await fenced(kept.result), 'cache', kept.at);

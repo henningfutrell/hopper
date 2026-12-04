@@ -1,0 +1,1 @@
+- With fencing on, the text of an issue, a pull request or a review that a job reads from other people is now read first by a step with no tools, and the job gets a short summary instead of the raw text.

@@ -123,6 +123,6 @@ describe('tool-less fencing of the comments a job reads (issue #3176 part 5)', (
     // The job's own issue, by the user's own account, is as it is.
     expect(await t.read(['issue', 'view', '7'])).toMatchObject({ body: 'Please.' });
     expect(t.prompts).toHaveLength(3);
-    expect(t.fenced().map((e) => e.data.op)).toEqual(['issue.view', 'pr.view', 'pr.reviews']);
+    expect(t.fenced().map((e) => e.data.op).sort()).toEqual(['issue.view', 'pr.reviews', 'pr.view']);
   });
 });

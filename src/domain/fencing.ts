@@ -38,6 +38,11 @@ export type FenceAnswer = { summary: string; flags: string[]; model?: string } |
 /** The tool-less step: the prompt in, the answer out. The `claude` CLI in print mode by default; a double in tests. */
 export type FenceWriter = (prompt: string, signal: AbortSignal) => Promise<FenceAnswer>;
 
+/** The GitHub proxy reads whose text is fenced (issue #3176 parts 5 and 6, src/fencing/proxy-reads.ts), and the provenance's source of each. */
+export const FENCED_READS = { 'issue.comments': 'github comment', 'pr.reviews': 'github review', 'issue.view': 'github issue', 'pr.view': 'github pull request' } as const;
+export type FencedRead = keyof typeof FENCED_READS;
+export const isFencedRead = (op: string): op is FencedRead => Object.hasOwn(FENCED_READS, op);
+
 /** A failed step is tried again after this long, at most MAX_FENCE_TRIES times in all for one prompt. */
 export const FENCE_RETRY_MS = 10 * 60_000;
 export const MAX_FENCE_TRIES = 3;
