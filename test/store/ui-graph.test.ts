@@ -33,4 +33,26 @@ describe('the UI graph in the database', () => {
     expect(again.uiGraph.states('other')).toHaveLength(1);
     again.close();
   });
+
+  it('claims an audit slice run once per start, and keeps how it ended (part 6)', () => {
+    const store = t.open(t.url());
+    const g = store.uiGraph;
+    expect(g.run('app')).toBeUndefined();
+    expect(g.claimRun({ target: 'app', holder: 'h1', startedAt: '2026-12-04T10:00:00.000Z' }, undefined)).toBe(true);
+    // A second hopper that read no run before is too late.
+    expect(g.claimRun({ target: 'app', holder: 'h2', startedAt: '2026-12-04T10:00:01.000Z' }, undefined)).toBe(false);
+    expect(g.run('app')).toEqual({ target: 'app', holder: 'h1', startedAt: '2026-12-04T10:00:00.000Z' });
+    g.endRun('app', '2026-12-04T10:00:00.000Z', { endedAt: '2026-12-04T10:05:00.000Z', stopped: 'steps', visits: 12 });
+    expect(g.run('app')).toEqual({ target: 'app', holder: 'h1', startedAt: '2026-12-04T10:00:00.000Z', endedAt: '2026-12-04T10:05:00.000Z', stopped: 'steps', visits: 12 });
+    // The next start names the run it read: only one of two hoppers takes it.
+    expect(g.claimRun({ target: 'app', holder: 'h2', startedAt: '2026-12-04T11:00:00.000Z' }, '2026-12-04T10:00:00.000Z')).toBe(true);
+    expect(g.claimRun({ target: 'app', holder: 'h1', startedAt: '2026-12-04T11:00:00.000Z' }, '2026-12-04T10:00:00.000Z')).toBe(false);
+    expect(g.run('app')).toEqual({ target: 'app', holder: 'h2', startedAt: '2026-12-04T11:00:00.000Z' });
+    // An end for a run that is no longer the newest changes nothing.
+    g.endRun('app', '2026-12-04T10:00:00.000Z', { endedAt: '2026-12-04T11:01:00.000Z', stopped: 'failed', problem: 'late', visits: 0 });
+    expect(g.run('app')?.endedAt).toBeUndefined();
+    g.drop('app');
+    expect(g.run('app')).toBeUndefined();
+    store.close();
+  });
 });

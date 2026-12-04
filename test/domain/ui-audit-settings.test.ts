@@ -48,6 +48,22 @@ describe('UI audit settings', () => {
     expect(parseUiAuditSettings({ targets: [{ ...ok, deploy: { monitor: 'deploys', target: '/v', token: 'x' } }] })).toMatchObject({ error: expect.stringContaining('deploy') });
   });
 
+  it('names where its browser runs: a browser server on Kubernetes, or a box the hopper starts (part 6)', () => {
+    const ok = { name: 'app', baseUrl: 'https://app.example.test' };
+    expect(parseUiAuditSettings({ targets: [{ ...ok, server: { endpoint: 'ws://browser.audit.svc:3000/' } }] }))
+      .toMatchObject({ settings: { targets: [{ server: { endpoint: 'ws://browser.audit.svc:3000/' } }] } });
+    const box = { template: 'browser', command: 'node /srv/browser-service.js', endpoint: 'http://127.0.0.1:9323/' };
+    expect(parseUiAuditSettings({ targets: [{ ...ok, server: box }] })).toMatchObject({ settings: { targets: [{ server: box }] } });
+    // A box's server listens inside the box: on 127.0.0.1 with its port.
+    expect(parseUiAuditSettings({ targets: [{ ...ok, server: { ...box, endpoint: 'http://browser:9323/' } }] })).toMatchObject({ error: expect.stringContaining('127.0.0.1') });
+    expect(parseUiAuditSettings({ targets: [{ ...ok, server: { ...box, endpoint: 'http://127.0.0.1/' } }] })).toMatchObject({ error: expect.stringContaining('port') });
+    expect(parseUiAuditSettings({ targets: [{ ...ok, server: { template: 'browser', endpoint: 'http://127.0.0.1:9323/' } }] })).toMatchObject({ error: expect.stringContaining('command') });
+    expect(parseUiAuditSettings({ targets: [{ ...ok, server: { ...box, template: 'Bad Name!' } }] })).toMatchObject({ error: expect.stringContaining('template') });
+    expect(parseUiAuditSettings({ targets: [{ ...ok, server: { endpoint: 'ftp://browser/' } }] })).toMatchObject({ error: expect.stringContaining('endpoint') });
+    expect(parseUiAuditSettings({ targets: [{ ...ok, server: { endpoint: 'ws://u:p@browser:3000/' } }] })).toMatchObject({ error: expect.stringContaining('endpoint') });
+    expect(parseUiAuditSettings({ targets: [{ ...ok, server: { endpoint: 'ws://browser:3000/', image: 'x' } }] })).toMatchObject({ error: expect.stringContaining('server') });
+  });
+
   it('a target is due when on, the loop is on, and its cadence passed since its last run', () => {
     const s = parseUiAuditSettings({ targets: [{ name: 'app', baseUrl: 'https://app.example.test', everyMinutes: 30 }] });
     if (!('settings' in s)) throw new Error(s.error);
