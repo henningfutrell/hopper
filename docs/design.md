@@ -41627,7 +41627,7 @@ the database and applied with no restart. It is too large for one change. Part 1
 | `toolPinning` | an MCP tool whose schema or description no longer matches its pinned hash is refused | 8 ("MCP tool pinning" below) |
 | `mcpRegistry` | a job uses only an MCP server on the allow list | 7 ("MCP registry verification" below) |
 | `a2aGateway` | a peer agent's call carries and is checked by its provenance tag; an untrusted peer cannot reach a privileged job or a shared memory write | later |
-| `promptFilters` | filters on untrusted intake and on changes to persistent instruction files (`CLAUDE.md`, rules, hooks) | later |
+| `promptFilters` | filters on untrusted intake and on changes to persistent instruction files (`CLAUDE.md`, rules, hooks) | 9, on untrusted intake ("Prompt filters" below); instruction files later |
 | `policyHook` | a Cedar or Dogwood policy decides permit or forbid at the gateways; the hopper never needs a policy engine to run | later |
 
 **Off when never set.** A control no scope names is off (`from: 'unset'`), and a control that is off changes nothing on
@@ -41931,3 +41931,60 @@ refused; `--list` prints the hashes the gateway checks), `test/domain/mcp-regist
 gateway with its pins; a remote one left out; no server while the registry is off; no pins in a server's own definition),
 `test/users/mcp-registry-job-proxy.test.ts` (the gateway placed only while pinning is on), `test/integration/mcp-registry.test.ts`
 (pins kept; a bad pin and pins on a remote server refused).
+
+### Prompt filters (issue #3176, part 9, 2026-12-04)
+
+**What they do.** With `promptFilters` on for a job's repository, its org, all the user's work or any machine, the untrusted
+text of a waiting job's prompt passes fixed, fast filters before the job's agent reads it. The filters are deterministic:
+no model, no I/O, the same text always gives the same result. Off (the default), no filter runs, no job is held, and every
+prompt is as before.
+
+**The filters** (`src/domain/prompt-filters.ts`, `PROMPT_FILTERS`, in the order they run):
+
+| Filter | What it takes out |
+|--------|-------------------|
+| `hidden-characters` | zero-width and joiner characters, direction overrides and isolates, the soft hyphen, the byte order mark, and the Unicode tag characters (U+E0000–U+E007F): text a person approving the issue does not see |
+| `hidden-comment` | an HTML comment (`<!-- … -->`, also one left open), which GitHub does not show; replaced by a marker |
+| `instruction-override` | a line that tells the reader to ignore, disregard or forget its previous or system instructions, or that announces new system instructions or a "developer mode" |
+| `role-marker` | a line that poses as a turn of another role: `[system]`, chat template tokens (`<\|im_start\|>`), `<system>` and `<assistant>` tags |
+| `secret-request` | a line that asks to send, upload, reveal, post or share a token, a secret, a credential, an API key, a password, a private key or an `.env` file |
+| `encoded-payload` | a line with a run of 400 or more base64 or base64url characters |
+
+A filtered line is replaced whole by `[line removed by the hopper's prompt filter: <filter>]`, so the agent sees where text
+was taken out and why. The filters run only inside the untrusted block: its first line (the hopper's own line that says what
+the block is) and its markers stay as they are, and so does the hopper's context block after it. The patterns are narrow on
+purpose: an ordinary bug report ("Ignore the lint rules for this file", "System: Linux", a 64-digit hash) passes as it is.
+They catch the plain forms of an injection, not a clever one; tool-less fencing is the heavier check, and the two compose.
+
+**The prompt the agent gets.** When a filter took out something, a line goes before the untrusted block —
+`[hopper prompt filter]`, with what the filters took out — and the block follows, filtered. When no filter took out
+anything, the prompt is as it was.
+
+**With fencing.** The filters use fencing's hold and its fence (`src/domain/fencing.ts`): one pass of the fencing sweep
+(`src/fencing/service.ts`) makes both, the filters first. With `promptFilters` on and `fencing` off, the pass runs no model:
+the fence keeps the filtered prompt (`filtersOnly`), and the job is held only until the next pass (`FILTER_PENDING`). With
+both on, the tool-less step reads the filtered text, its raw block (with `fencingRaw`) is the filtered one, and the fenced
+prompt has the filter line first. A fence records which filters took out something (`filtered`, an empty list when none
+did). A fence the filters alone made is made again when fencing is turned on; one fencing made without the filters is made
+again when the filters are turned on; one whose step failed is made again by the filters alone when fencing is turned off.
+
+**The record.** `job.fenced` gains `filtered`, the filters that took out something. With the filters alone, the event is
+recorded only when one did; with fencing, the step's event carries it. Never the text.
+
+**What does not change.** Trust stamps, request cards, auto-approval and the rogue prompt alerts work as before, the filters
+on or off. A comment that ends a job's wait and the GitHub proxy's reads (parts 4 to 6) are fenced as before, and not
+filtered.
+
+**Persisted state.** `filtered` and `filtersOnly` are new optional fields of a job's `fence`; a fence kept before has neither.
+No migration.
+
+**Not done, and left for the next parts.** The filters on changes to persistent instruction files (`CLAUDE.md`, `AGENTS.md`,
+`.claude/`, rules, hooks) a job pushes, and on what enters shared memory. The filters on the comments and proxy reads that
+fencing reads. Pinning a remote MCP server, a record of a refused tool, the A2A gateway, the policy hook, and Settings →
+Security controls in the UI.
+
+Verification: `test/domain/prompt-filters.test.ts` (ordinary text passes as it is; each filter takes out its text; a block's
+first line and markers stay; on for the repository, its org, all work or any machine), `test/domain/fencing.test.ts` (held
+for the filters alone; a fence the filters made lets the job start; made again when fencing or the filters are turned on),
+`test/integration/prompt-filters.test.ts` (off, the raw text; on alone, the filtered text with no model step and the filters
+recorded; on with fencing, the step reads the filtered text).
