@@ -69,6 +69,36 @@
         ],
         "additionalProperties": false
       }
+    },
+    "filtered": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "filters": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "hidden-characters",
+                "hidden-comment",
+                "instruction-override",
+                "role-marker",
+                "secret-request",
+                "encoded-payload"
+              ]
+            }
+          }
+        },
+        "required": [
+          "path",
+          "filters"
+        ],
+        "additionalProperties": false
+      }
     }
   },
   "required": [

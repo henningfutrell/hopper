@@ -5380,7 +5380,7 @@ Version 1 (`docs/schemas/github_proxy.done.v1.json`). The hopper did a GitHub op
 
 ## `github_proxy.refused`
 
-Version 1 (`docs/schemas/github_proxy.refused.v1.json`). The hopper refused a GitHub operation a running job asked for (issue #563), and told the job `reason`: a request it does not take, a repository it does not work on, a rate limit, or no GitHub connection of the job's user; for a git push (issue #652), a push to another repository than the job's own (or, with Contribution on, its user's fork of it, issue #429), to one its user cannot push to, or to its default or a release branch, a tag or a delete; or a push the **shrink guard** refused (issue #1096): it brings in the default branch and empties or shrinks files the branch's own change does not, named in `shrunk` (`path`, its lines `from` — on the base branch, or `against: head` before the push — and `to`). Fields as `github_proxy.done`; `op` and `repo` when the request named them, and a push's `refs` when it was read.
+Version 1 (`docs/schemas/github_proxy.refused.v1.json`). The hopper refused a GitHub operation a running job asked for (issue #563), and told the job `reason`: a request it does not take, a repository it does not work on, a rate limit, or no GitHub connection of the job's user; for a git push (issue #652), a push to another repository than the job's own (or, with Contribution on, its user's fork of it, issue #429), to one its user cannot push to, or to its default or a release branch, a tag or a delete; or a push the **shrink guard** refused (issue #1096): it brings in the default branch and empties or shrinks files the branch's own change does not, named in `shrunk` (`path`, its lines `from` — on the base branch, or `against: head` before the push — and `to`). Or a push the **prompt filters** refused (issue #3176 part 10): it adds lines to persistent instruction files that a filter takes out, named in `filtered` (each file's `path` and its `filters`, never the text). Fields as `github_proxy.done`; `op` and `repo` when the request named them, and a push's `refs` when it was read.
 
 | field | type | required |
 |---|---|---|
@@ -5395,6 +5395,7 @@ Version 1 (`docs/schemas/github_proxy.refused.v1.json`). The hopper refused a Gi
 | `refs` | string[] | no |
 | `reason` | string | yes |
 | `shrunk` | object[] | no |
+| `filtered` | object[] | no |
 
 ```json
 {

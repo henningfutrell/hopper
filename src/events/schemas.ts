@@ -10,7 +10,7 @@ import { ARTIFACT_EVENT_SCHEMAS } from './artifact-schemas.ts'; import { JOB_EGR
 import { PROXY_OPS } from '../github-proxy/policy.ts';
 import { ITEM_EVENT_SCHEMAS, TLDR_EVENT_SCHEMAS } from './card-text.ts';
 import { INTAKE_EVENT_SCHEMAS } from './intake-schemas.ts'; import { WORK_ITEM_EVENT_SCHEMAS } from './work-item-schemas.ts';
-import { LANE_TUNING_EVENT_SCHEMAS } from './lane-tuning-schemas.ts'; import { MODEL_CHOICES, MODEL_ROUTING_RECORDED } from '../domain/model-routing.ts';
+import { LANE_TUNING_EVENT_SCHEMAS } from './lane-tuning-schemas.ts'; import { MODEL_CHOICES, MODEL_ROUTING_RECORDED } from '../domain/model-routing.ts'; import { PROMPT_FILTERS } from '../domain/prompt-filters.ts';
 import { THREAD_ASK_EVENT_SCHEMAS } from './thread-ask-schemas.ts'; import { GITLAB_EVENT_SCHEMAS } from './gitlab-schemas.ts'; import { NOTE_EVENT_SCHEMAS } from './note-schemas.ts'; import { TRUST_EVENT_SCHEMAS } from './trust-schemas.ts'; import { ISSUE_DRAFT_EVENT_SCHEMAS } from './issue-draft-schemas.ts'; import { TERMINAL_EVENT_SCHEMAS } from './terminal-schemas.ts'; import { CHANGE_KIND_EVENT_SCHEMAS, changeKinds } from './change-kind-schemas.ts';
 import { advice, adviceAction, answerHold, bugReportEvents, contributionEvents, pointedJobEvents, githubWatchEvents, driftEvents, holdPlan, infraPlanEvents, apiGrantEvents, routingPolicyEvents, issueLineageEvents, waitOn, waitPlan, jobSourceRef, jobSpec, jobStatus, specFromConfig, lanePlan, rateLimiterEvents, repoChecksEvents, startPlan, stateBackend, taskCount, vaultGrantEvents, windowsStepEvents, sandboxRequestEvents, landingBatchEvents } from './parts.ts';
 
@@ -378,7 +378,7 @@ export const EVENT_SCHEMAS = {
     strict({ ...proxyAsked, op: z.enum(['repo.view', 'repo.fork', 'run.list']), repo: z.string(), url: z.string(), fork: z.string().optional(), source: answerSource.optional() }),
   ]),
   // A push the shrink guard refused (issue #1096): the files it would empty or shrink.
-  'github_proxy.refused': strict({ ...proxyAsked, op: z.string().optional(), repo: z.string().optional(), refs: z.array(z.string()).optional(), reason: z.string(), shrunk: z.array(strict({ path: z.string(), from: z.number().int(), to: z.number().int(), against: z.enum(['base', 'head']) })).optional() }),
+  'github_proxy.refused': strict({ ...proxyAsked, op: z.string().optional(), repo: z.string().optional(), refs: z.array(z.string()).optional(), reason: z.string(), shrunk: z.array(strict({ path: z.string(), from: z.number().int(), to: z.number().int(), against: z.enum(['base', 'head']) })).optional(), filtered: z.array(strict({ path: z.string(), filters: z.array(z.enum(PROMPT_FILTERS)) })).optional() }),
   // A write with a resend key on its way to GitHub (`sending`, issue #1959 part 2): what a send again after a crash looks for first.
   'github_proxy.failed': strict({ ...proxyAsked, op: z.union([proxyOp, z.literal('git.push')]), repo: z.string(), refs: z.array(z.string()).optional(), error: z.string() }), 'github_proxy.sending': strict({ ...proxyAsked, op: z.enum(['issue.create', 'issue.comment', 'pr.create']), repo: z.string(), number: z.number().int().optional(), key: z.string() }),
   // Skills (issue #582): what a running job asked the hopper to set up, and the answer. On the job's timeline;
