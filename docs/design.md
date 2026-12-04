@@ -10633,6 +10633,38 @@ certificate to fetch, no egress from the hopper and no subscription to confirm. 
 a person who sees one delivery can send another. It is the most these senders give; each delivery is still an
 untrusted, pending Signal that waits for a person or a Signal rule, and a replay of one is the kept Signal.
 
+## Signals: chat formats, Slack and Teams (issue #3164 part 10, 2026-12-04)
+
+Before: a signed webhook took alerts (parts 8 and 9), but no chat. A Slack thread or a Teams channel where a person asks
+for work became nothing the waiting room could see.
+
+**Two chat formats.** Two more **Signal formats**, each signed by the provider with a secret it made, which an admin sets
+(`set`, part 8):
+
+| Format | Sender | Signature | Kept | Skipped |
+|--------|--------|-----------|------|---------|
+| `slack` | A Slack app's Events API, its request URL the webhook's path; events `app_mention` and `message.im` | `x-slack-signature: v0=<hex>`, the HMAC-SHA256 of `v0:<x-slack-request-timestamp>:<body>` under the app's signing secret; refused when the timestamp is more than five minutes from now | a mention of the app, a direct message to it; once per `event_id` (Slack retries with the same) | a bot's message, an edit or other subtype, a message in a channel that does not name the app, any other event |
+| `teams` | A Teams outgoing webhook, its callback URL the webhook's path | `authorization: HMAC <base64>`, the HMAC-SHA256 of the body under its security token (base64, as Teams shows it) | a message that names the webhook, once per message id | any other activity |
+
+Slack's URL check (`url_verification`) is answered with its challenge and keeps nothing: a `FormatRead` may now be an
+`answer`. Teams shows the hopper's answer in the channel: a format may now `acknowledge` a kept delivery, answered 200, a
+fixed text that says a person approves it in Intake (or that the hopper keeps it already) and names no person.
+
+**What a chat format reads.** The title is the message's first line, the app's own mention taken out, a link by its label.
+The text is the message, each link as its label and its URL, and a line that names the channel and the thread. The
+**entity links**: the thread (`thread:slack:<team>/<channel>/<thread ts>`, `thread:teams:<conversation id>`), so each
+message of one thread is one group; and the links of the http URLs in the text (a pull request, an issue, a merge
+request), so a chat thread about a pull request groups with that pull request's Signals and the watcher can join their
+jobs (part 2). The labels: `slack` and `channel:<id>`, or `teams`. The sender's id and name are not kept: another
+person's mention reads `@someone`.
+
+**Decisions.** Only a message that names the app is kept, not every message of a channel the app is in: a channel is
+talk, and a mention is the ask. Slack's timestamp window is Slack's own (five minutes); a replay inside it is the kept
+Signal. A chat Signal is untrusted as any delivery: it waits for a person or a Signal rule. The hopper answers Teams but
+posts nothing to Slack: Slack takes no answer text on an event, and a post would need a bot token the hopper does not hold.
+
+**Left for later parts.** Meeting transcripts and MCP-backed sources; a joined job's item in the item saga (#1891, #1892).
+
 ## UI audit loop (issue #3232, parts 1–9, 2026-12-04)
 
 Before: the hopper had no model of an app's UI and nothing that walked one. Wake-on-change monitors (issue #3175) fingerprint
