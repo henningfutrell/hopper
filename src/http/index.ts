@@ -108,6 +108,8 @@ export interface ServerOptions {
   tenants: Tenants;
   /** Where each job's push is kept as a saga before it reaches GitHub (issue #1806). Absent: kept nowhere. */
   gitPushes?: GitPushes;
+  /** Workflow instances (issue #3178 part 3): GET /api/workflows, POST /ui/api/workflows. Absent: those routes answer 503. */
+  workflows?: import('../workflows/index.ts').Workflows;
   /** The plugin store (the instance's): GET /api/plugin-store, POST /ui/api/plugin-store. */
   pluginStore: PluginStoreView;
   /** Self-update (the instance's): GET /api/update, POST /ui/api/update. */
@@ -302,7 +304,7 @@ export function createServer(o: ServerOptions): FastifyInstance {
   artifactLibRoutes(app, join(o.uiDir, 'artifact-lib'));
   registerUiRoutes(app, {
     ...tenant, tenants: o.tenants, instance: o.instance, ...(o.events ? { events: o.events } : {}), sessions, grants, proofs, scopeRegistry: routeScopeRegistry(), signIn: o.signIn, realms, localAccounts, passkeys, pluginStore: o.pluginStore, port: o.port, lan: o.lan, clock: o.clock, caller: o.caller ?? ((req) => req.ip),
-    updater: o.updater, instanceAdmin, access: o.access, playground: o.playground, artifacts: artifactEdge, masterKey: o.masterKey, rateLimiter: o.rateLimiter, remoteAccess: o.remoteAccess, githubDeliveries: o.githubDeliveries, solrCredentials: o.solrCredentials, allowedHosts: o.allowedHosts, telemetrySettings: o.telemetrySettings, sourceEmailMatch: o.sourceEmailMatch, infraApplies: o.infraApplies, cloudLink: o.cloudLink, displayName: o.displayName, hostLink: o.instance.settings, wsl: o.wsl,
+    updater: o.updater, instanceAdmin, access: o.access, playground: o.playground, artifacts: artifactEdge, masterKey: o.masterKey, rateLimiter: o.rateLimiter, remoteAccess: o.remoteAccess, githubDeliveries: o.githubDeliveries, solrCredentials: o.solrCredentials, allowedHosts: o.allowedHosts, telemetrySettings: o.telemetrySettings, sourceEmailMatch: o.sourceEmailMatch, infraApplies: o.infraApplies, cloudLink: o.cloudLink, displayName: o.displayName, hostLink: o.instance.settings, wsl: o.wsl, ...(o.workflows ? { workflows: o.workflows } : {}),
   });
   return app;
 }

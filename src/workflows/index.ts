@@ -24,3 +24,22 @@ export function workflowInstance(repo: Pick<SagaRepository, 'get'>, id: string):
   const s = repo.get(id);
   return s?.kind === WORKFLOW_SAGA ? workflowView(s) : undefined;
 }
+
+/** The workflow instances (part 3): begin one, read one, list a user's that have not ended, abort one. */
+export interface Workflows {
+  begin(o: Parameters<typeof beginWorkflow>[1]): Saga;
+  instance(id: string): WorkflowInstanceView | undefined;
+  /** The user's instances not ended, oldest first. */
+  open(userId: string): WorkflowInstanceView[];
+  /** Asks the saga coordinator to abort the instance: each stage that started is cancelled. Whether it was asked. */
+  abort(id: string, reason: string): boolean;
+}
+
+export function createWorkflows(o: { sagas: Pick<SagaCoordinator, 'begin' | 'abort'>; repo: Pick<SagaRepository, 'get' | 'open'> }): Workflows {
+  return {
+    begin: (b) => beginWorkflow(o.sagas, b),
+    instance: (id) => workflowInstance(o.repo, id),
+    open: (userId) => o.repo.open().filter((s) => s.kind === WORKFLOW_SAGA && s.userId === userId).map(workflowView),
+    abort: (id, reason) => o.repo.get(id)?.kind === WORKFLOW_SAGA && o.sagas.abort(id, reason),
+  };
+}

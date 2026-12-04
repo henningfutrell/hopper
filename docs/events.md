@@ -10760,6 +10760,68 @@ Version 1 (`docs/schemas/security_controls.changed.v1.json`). An admin set the u
 }
 ```
 
+## `workflow.begun`
+
+Version 1 (`docs/schemas/workflow.begun.v1.json`). A person began a workflow instance (issue #3178, `POST /ui/api/workflows`): `id`, its saga; `key`, the user's id, `/`, the begin's key; `name`, `kind` (`pipeline` or `judge-verify`) and `version`, the workflow version it pinned. `by` is who. A second begin with the same key answers the first instance and records this again, with the version that instance pinned. Never the definition or the input: GET /api/workflows/:id reads the instance.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `id` | string | yes |
+| `key` | string | yes |
+| `name` | string | yes |
+| `version` | string | yes |
+| `kind` | `pipeline` \| `judge-verify` | yes |
+
+```json
+{
+  "by": "Pat",
+  "id": "5d0c1a7e-0000-4000-8000-000000000001",
+  "key": "admin/release-42",
+  "name": "release",
+  "kind": "pipeline",
+  "version": "3f2a9c0d1e4b5a67"
+}
+```
+
+## `workflow.aborted`
+
+Version 1 (`docs/schemas/workflow.aborted.v1.json`). A person aborted a workflow instance (issue #3178, `POST /ui/api/workflows/:id/abort`): its saga compensates, and cancels each stage that started, newest first. `id`, `key`, `name` and `version` as `workflow.begun`. `by` is who.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `id` | string | yes |
+| `key` | string | yes |
+| `name` | string | yes |
+| `version` | string | yes |
+
+```json
+{
+  "by": "Pat",
+  "id": "5d0c1a7e-0000-4000-8000-000000000001",
+  "key": "admin/release-42",
+  "name": "release",
+  "version": "3f2a9c0d1e4b5a67"
+}
+```
+
+## `workflows.changed`
+
+Version 1 (`docs/schemas/workflows.changed.v1.json`). An admin turned workflows on or off (issue #3178, `POST /ui/api/workflows/settings`): `enabled`, whether a person may begin a workflow instance. Off ends no instance that runs. `by` is who. It applies at the next begin, with no restart.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `enabled` | boolean | yes |
+
+```json
+{
+  "by": "Pat",
+  "enabled": true
+}
+```
+
 ## `push_requirements.evaluated`
 
 Version 1 (`docs/schemas/push_requirements.evaluated.v1.json`). A running job evaluated the push requirements of a commit in its work tree (issue #2555), with `sh "$HOPPER_REQUIREMENTS" check`: `repo`, `branch`, its `base` and the commit, `head`. `requirements`: each requirement that applied (`passed` or `failed`, each check with its command `run`, its `exit`, its `thresholds` and the values it `measured`, and a failed one's `problem`) and each one it skipped, with the `reason`; `level`: where it came from (`default`, `repo`, `path`, `job`). `passed`: every requirement that applied passed. The git proxy takes a push of that commit only after a passing one, where requirements apply. Never a check's output.

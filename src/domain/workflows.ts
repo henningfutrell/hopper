@@ -12,6 +12,10 @@ import type { Saga, SagaStepState, SagaState } from './sagas.ts';
 /** The saga kind of a workflow instance. */
 export const WORKFLOW_SAGA = 'workflow';
 
+/** The user's workflow setting (part 3): no instance begins through a route while it is off, as it is when never set. */
+export interface WorkflowSettings { enabled: boolean }
+export const NO_WORKFLOWS: WorkflowSettings = { enabled: false };
+
 /** One stage of a workflow: its name, the stage runner that does it, and that runner's input. */
 export interface WorkflowStage { name: string; runner: string; input?: Record<string, unknown> }
 
