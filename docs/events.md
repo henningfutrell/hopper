@@ -10994,6 +10994,40 @@ Version 1 (`docs/schemas/job.room_held.v1.json`). A person held a waiting job th
 }
 ```
 
+## `job.room_joined`
+
+Version 1 (`docs/schemas/job.room_joined.v1.json`). A person joined a job in the waiting room into the job `into` (issue #3164 part 5, `POST /ui/api/waiting-room/join`): related triggers are one work item, so the job waits held in the room, joined, and does not run as a job of its own until a person releases it or unjoins it. `into` is in the room or at work, and is not itself joined. `reason`: the person's, when they gave one. `by` is who. The watcher's join is `waiting_room.watcher_acted` with kind `join`.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `into` | string | yes |
+| `reason` | string | no |
+
+```json
+{
+  "by": "Pat",
+  "into": "7d3c1e52-0000-4000-8000-000000000001",
+  "reason": "the same incident"
+}
+```
+
+## `job.room_unjoined`
+
+Version 1 (`docs/schemas/job.room_unjoined.v1.json`). A person ended the join of a job in the waiting room (issue #3164 part 5, `POST /ui/api/waiting-room/unjoin`), a person's or the watcher's: it waits in the room again as anything else holds it. `into` is the job it was joined into. `by` is who.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `into` | string | yes |
+
+```json
+{
+  "by": "Pat",
+  "into": "7d3c1e52-0000-4000-8000-000000000001"
+}
+```
+
 ## `job.room_returned`
 
 Version 1 (`docs/schemas/job.room_returned.v1.json`). A wait tag was added to the issue of an accepted job that has not started, as a sync read it (issue #3025 part 3): the job is no longer accepted and waits in the waiting room again, until the tag comes off or a person releases it. `label` is the wait tag, as the issue carries it.

@@ -5,7 +5,9 @@
 // the room order (Up, Down, Top) and a view of the dependent chains; Release and Hold on a row, and on the rows ticked,
 // with Reject. Release accepts a job onto the active queue; Hold keeps it here until a person releases it. The waiting room
 // watcher (issue #3026 part 3, views/room-watcher.tsx): each row's newest act and its trail, and the room log under the room.
-import { ArrowUp, ArrowUpToLine, ArrowDown, Check, Hourglass, Pause, Settings2, X } from 'lucide-react';
+// A person's join (issue #3164 part 5): the rows ticked after the first join the first, in the room order, so related
+// triggers are one work item; a joined row names the job it joined and has Unjoin.
+import { ArrowUp, ArrowUpToLine, ArrowDown, Check, Combine, Hourglass, Pause, Settings2, Split, X } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
 import { Confirm } from '@/components/confirm';
@@ -34,9 +36,9 @@ const KIND_CLS: Record<RoomKind, string> = {
 const STATES: readonly RoomState[] = ['ready', 'blocked'];
 
 /** One row: tick, title, repository and number, the reason, priority, age, and the row's acts. */
-function Row({ r, chains, ticked, onTick, canOperate, now, onMove, onAct, watcher }: {
+function Row({ r, chains, ticked, onTick, canOperate, now, onMove, onAct, joinedTo, watcher }: {
   r: ChainRow; chains: boolean; ticked: boolean; onTick: () => void; canOperate: boolean; now: number;
-  onMove: (to: 'up' | 'down' | 'top') => void; onAct: (verb: 'release' | 'hold', ids: string[]) => void;
+  onMove: (to: 'up' | 'down' | 'top') => void; onAct: (verb: 'release' | 'hold' | 'unjoin', ids: string[]) => void; joinedTo?: string;
   watcher: { acts: RoomWatcherView['acts']; open: boolean; onToggle: () => void; onAnswer: AnswerAct };
 }) {
   const j = r.job;
@@ -53,6 +55,7 @@ function Row({ r, chains, ticked, onTick, canOperate, now, onMove, onAct, watche
           <span data-room-reason className={cn('mr-1 rounded border px-1', KIND_CLS[j.kind])}>{ROOM_KIND_LABEL[j.kind]}{j.on.length ? `: ${j.on.join(', ')}` : ''}</span>
           {j.ready ? 'ready' : 'not ready'} · priority {j.priority}{j.level ? ` (${j.level})` : ''} · <span title={j.queuedAt}>queued {ago(j.queuedAt, now)}</span>
           {j.source ? ` · ${j.source}` : ''}{chains && r.after.length ? ` · after ${r.after.join(', ')}` : ''}
+          {j.joinedInto && <> · <a data-room-joined href={`#job/${j.joinedInto}`} className="hover:underline">joined into {joinedTo ?? j.joinedInto.slice(0, 8)}</a></>}
         </span>
       </span>
       {canOperate && (
@@ -64,6 +67,7 @@ function Row({ r, chains, ticked, onTick, canOperate, now, onMove, onAct, watche
           </>}
           <Button size="xs" variant="outline" title={j.ready ? 'Release it onto the active queue' : 'Release it early, before what it waits on ends. This is recorded.'} onClick={() => onAct('release', [j.jobId])}><Check />Release</Button>
           {j.kind !== 'held' && <Button size="xs" variant="ghost" title="Hold it here until a person releases it" onClick={() => onAct('hold', [j.jobId])}><Pause />Hold</Button>}
+          {j.joinedInto && <Button size="xs" variant="ghost" title="End the join: it waits here again as a job of its own" onClick={() => onAct('unjoin', [j.jobId])}><Split />Unjoin</Button>}
         </span>
       )}
       <RowWatcher j={j} trail={actsOfJob(watcher.acts, j.jobId)} open={watcher.open} onToggle={watcher.onToggle} now={now} canOperate={canOperate} onAnswer={watcher.onAnswer} />
@@ -71,13 +75,14 @@ function Row({ r, chains, ticked, onTick, canOperate, now, onMove, onAct, watche
   );
 }
 
-/** The acts on the rows ticked: Release, Hold, Reject. */
-function Bulk({ ids, onAct, onReject, onClear }: { ids: string[]; onAct: (verb: 'release' | 'hold', ids: string[]) => void; onReject: (ids: string[]) => void; onClear: () => void }) {
+/** The acts on the rows ticked: Release, Hold, Join into the first (two or more), Reject. */
+function Bulk({ ids, onAct, onJoin, onReject, onClear }: { ids: string[]; onAct: (verb: 'release' | 'hold', ids: string[]) => void; onJoin: (ids: string[]) => void; onReject: (ids: string[]) => void; onClear: () => void }) {
   return (
     <div data-room-bulk className="flex flex-wrap items-center gap-2 border-b px-3 py-2 text-xs">
       <span className="font-medium">{ids.length} selected</span>
       <Button size="xs" variant="outline" onClick={() => onAct('release', ids)}><Check />Release</Button>
       <Button size="xs" variant="outline" onClick={() => onAct('hold', ids)}><Pause />Hold</Button>
+      {ids.length > 1 && <Button size="xs" variant="outline" title="Related work: the other jobs join the first one in the room order, and wait here held until it is done or a person unjoins them" onClick={() => onJoin(ids)}><Combine />Join into the first</Button>}
       <Confirm title={`Reject ${ids.length} job${ids.length === 1 ? '' : 's'}?`} description="Each job ends rejected. It is kept, and it never runs. Its issue is left as it is." action="Reject" onConfirm={() => onReject(ids)}>
         <Button size="xs" variant="outline"><X />Reject</Button>
       </Confirm>
@@ -107,7 +112,9 @@ export function WaitingRoom() {
   const rows: ChainRow[] = chains ? chainsOf(shown) : shown.map((job) => ({ job, depth: 0, after: [] }));
   const selected = shown.map((j) => j.jobId).filter((id) => ticked.has(id));
   const done = async (ok: boolean) => { if (ok) { setTicked(new Set()); await load().catch(() => {}); } };
-  const onAct = (verb: 'release' | 'hold', ids: string[]) => void act(`/ui/api/waiting-room/${verb}`, { jobIds: ids }, verb === 'release' ? `Released ${ids.length}` : `Held ${ids.length}`).then(done);
+  const onAct = (verb: 'release' | 'hold' | 'unjoin', ids: string[]) => void act(`/ui/api/waiting-room/${verb}`, { jobIds: ids }, verb === 'release' ? `Released ${ids.length}` : verb === 'hold' ? `Held ${ids.length}` : `Unjoined ${ids.length}`).then(done);
+  const onJoin = ([into, ...ids]: string[]) => void act('/ui/api/waiting-room/join', { jobIds: ids, into }, `Joined ${ids.length}`).then(done);
+  const titleOf = (id: string) => jobs.find((j) => j.jobId === id)?.title;
   const onReject = async (ids: string[]) => {
     let ok = true;
     for (const id of ids) ok = (await act(`/ui/api/jobs/${id}/reject`, {})) && ok;
@@ -141,13 +148,13 @@ export function WaitingRoom() {
             </Button>
           )}
         </div>
-        {canOperate && selected.length > 0 && <Bulk ids={selected} onAct={onAct} onReject={(ids) => void onReject(ids)} onClear={() => setTicked(new Set())} />}
+        {canOperate && selected.length > 0 && <Bulk ids={selected} onAct={onAct} onJoin={onJoin} onReject={(ids) => void onReject(ids)} onClear={() => setTicked(new Set())} />}
         {view === null && <p className="px-3 py-2 text-muted-foreground">Loading…</p>}
         {view !== null && jobs.length === 0 && <div className="p-3"><Empty>The waiting room is empty. New jobs wait here before they take a lane.</Empty></div>}
         {jobs.length > 0 && shown.length === 0 && <div className="p-3"><Empty>No job in the waiting room matches these filters.</Empty></div>}
         {rows.length > 0 && (
           <ul className="divide-y">
-            {rows.map((r) => <Row key={r.job.jobId} r={r} chains={chains} ticked={ticked.has(r.job.jobId)} onTick={() => tick(r.job.jobId)} canOperate={canOperate} now={now} onMove={(to) => onMove(r.job.jobId, to)} onAct={onAct}
+            {rows.map((r) => <Row key={r.job.jobId} r={r} chains={chains} ticked={ticked.has(r.job.jobId)} onTick={() => tick(r.job.jobId)} canOperate={canOperate} now={now} onMove={(to) => onMove(r.job.jobId, to)} onAct={onAct} joinedTo={r.job.joinedInto ? titleOf(r.job.joinedInto) : undefined}
               watcher={{ acts: watcher?.acts ?? [], open: trails.has(r.job.jobId), onToggle: () => toggleTrail(r.job.jobId), onAnswer }} />)}
           </ul>
         )}
