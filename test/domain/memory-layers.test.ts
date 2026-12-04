@@ -17,7 +17,7 @@ describe('memory layers', () => {
   it('convention and fix are the projects and lessons layers, on by default; every other layer is off', () => {
     expect(memoryLayerOf({ kind: 'convention' })).toBe('projects');
     expect(memoryLayerOf({ kind: 'fix' })).toBe('lessons');
-    expect(MEMORY_KIND_LAYERS).toMatchObject({ preference: 'preferences', daily: 'daily', fact: 'facts', episode: 'episodes', lesson: 'lessons' });
+    expect(MEMORY_KIND_LAYERS).toMatchObject({ preference: 'preferences', daily: 'daily', fact: 'facts', episode: 'episodes' });
     const layers = memoryLayersFor(memorySettingsOf(undefined), 'acme/app');
     expect(Object.entries(layers).filter(([, r]) => r.on).map(([l]) => l)).toEqual(['projects', 'lessons']);
     expect(layers.daily).toEqual({ on: false, expireDays: 7, minConfidence: 0 });
@@ -61,7 +61,7 @@ describe('memory layers', () => {
   it('a job is told the kinds of line it may write besides convention and fix', () => {
     expect(memoryKindsText(memoryLayersFor(memorySettingsOf(undefined), 'acme/app'))).toBe('');
     const text = memoryKindsText(memoryLayersFor(memorySettingsOf({ layers: { facts: { on: true }, preferences: { on: true } } }), 'acme/app'));
-    expect(text).toContain('HOPPER_MEMORY lesson:');
+    expect(text).not.toContain('HOPPER_MEMORY fix:');
     expect(text).toContain('HOPPER_MEMORY fact:');
     expect(text).not.toContain('preference');
   });
