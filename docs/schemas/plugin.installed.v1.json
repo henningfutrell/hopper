@@ -17,7 +17,8 @@
         "usage-source",
         "notifier",
         "vault-backend",
-        "memory-backend"
+        "memory-backend",
+        "monitor"
       ]
     },
     "commit": {

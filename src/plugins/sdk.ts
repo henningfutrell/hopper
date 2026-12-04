@@ -10,6 +10,7 @@ import type {
 } from '../domain/ports.ts';
 import type { VaultBackend } from '../domain/vault.ts';
 import type { MemoryBackend } from '../domain/repo-memory.ts';
+import type { Monitor, MonitorField, MonitorObservation } from '../domain/plugin-monitors.ts';
 import type { HarnessAdapter } from '../domain/usage-events.ts';
 import type { CollectedCall, UsageCollected, UsageCollector } from '../domain/usage-collectors.ts';
 import type { CommandBoxes } from '../domain/sandboxes.ts';
@@ -27,7 +28,7 @@ import type { GitLabAccount } from '../gitlab/account.ts';
 export type {
   CollectedCall, UsageCollected, UsageCollector, HarnessAdapter, Advice, AdviceAction, AnswerRequest, AttachedMachine, Clock, ConnectedAccountTokens, Detection, DomainEvent, EscalationLevel, ExecutionContext, LevelReply,
   ExecutionOutcome, Executor, InfraPlanNotice, Job, JobSource, MachineSnapshot, MachineSource, Notifier, NotifierActionResult, NotifierEvents, PreSortReject, Question, QuestionAttempt, QueueEntry, RaisedBy,
-  QueueSorter, ReviewReply, ReviewRequest, Role, Router, SourceItem, SourceReport, SourceSignal, ToolSignIn, UsageReading, UsageSource, VaultBackend, MemoryBackend,
+  QueueSorter, ReviewReply, ReviewRequest, Role, Router, SourceItem, SourceReport, SourceSignal, ToolSignIn, UsageReading, UsageSource, VaultBackend, MemoryBackend, Monitor, MonitorField, MonitorObservation,
 };
 
 /** What `detect` may use. Cheap; never a paid model call; never runs a GUI binary. */
@@ -114,6 +115,7 @@ export interface RoleInstance {
   notifier: Notifier;
   'vault-backend': VaultBackend;
   'memory-backend': MemoryBackend;
+  monitor: Monitor;
 }
 
 /**
@@ -131,6 +133,7 @@ export interface RoleContext {
   notifier: object;
   'vault-backend': object;
   'memory-backend': MemoryBackendContext;
+  monitor: object;
 }
 
 /**

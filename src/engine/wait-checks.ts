@@ -20,6 +20,7 @@ import type { Clock, ExecutorRegistry, UserStore } from '../domain/ports.ts';
 import { issueMonitorOutcome, branchMonitorOutcome, pullRequestMonitorOutcome, type MonitoredIssue, type MonitoredBranch, type MonitoredPullRequest } from '../domain/monitors.ts';
 import { deploymentMonitorOutcome, type MonitoredDeployment } from '../domain/deployment-monitors.ts';
 import { signalMonitorOutcome } from '../domain/signal-monitors.ts';
+import { pluginMonitorOutcome } from '../domain/plugin-monitors.ts';
 import { monitorSignalOf, type MonitorWake } from '../domain/monitor-signals.ts';
 import { TERMINAL_STATUSES, type Job } from '../domain/types.ts';
 import { afterCheck, checkEndedNote, checksOutcome, commandOutcome, conditionKey, conditionOf, newCheck, recheckOutcome, refLabel, reviewOutcome, type CheckOutcome, type WaitCheck, type WaitCondition, type WaitedChecks, type WaitedReviews } from '../domain/wait-checks.ts';
@@ -46,6 +47,8 @@ export interface WaitReads {
   monitoredBranch?(job: Job, repo: string, branch: string): Promise<MonitoredBranch | undefined>;
   /** The deployments to an environment a wake-on-change monitor reads (issue #3175 part 4): the newest one and its newest status. */
   monitoredDeployment?(job: Job, repo: string, environment: string): Promise<MonitoredDeployment | undefined>;
+  /** What a monitor plugin instance reads of a target (issue #3231 part 2): its answer, unchecked; undefined: no such instance runs. */
+  monitorPlugin?(job: Job, monitor: string, target: string): Promise<unknown>;
 }
 
 export interface WaitCheckDeps {
@@ -181,6 +184,15 @@ export function createWaitChecks(c: WaitCheckDeps, o: { owner?: string } = {}): 
       }
       case 'signal_received':
         return signalMonitorOutcome(store.signals.list({ link: cond.link, limit: 1 })[0], cond.link, check.monitor, Date.parse(job.wait!.since), nowMs());
+      case 'plugin_changed': {
+        const cannot = (why: string): CheckOutcome => ({ met: false, result: `the hopper cannot read ${cond.target} through monitor ${cond.monitor} now: ${why}`, broken: true });
+        try {
+          const answer = await c.waitReads?.monitorPlugin?.(job, cond.monitor, cond.target);
+          return answer === undefined ? cannot(`no monitor ${cond.monitor} runs`) : pluginMonitorOutcome(cond.monitor, cond.target, answer, check.monitor, nowMs());
+        } catch (e) {
+          return cannot((e as Error).message);
+        }
+      }
       case 'time_passed':
         return nowMs() >= Date.parse(cond.at) ? { met: true, note: `the time you named passed (${iso(nowMs())})` } : { met: false, result: `it waits until ${cond.at}` };
       case 'recheck':

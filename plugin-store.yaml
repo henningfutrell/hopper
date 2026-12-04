@@ -44,3 +44,7 @@ plugins:
     role: vault-backend
     describe: Reads vault secrets from runtime variables
     path: examples/plugins/vault-backend/env-backend
+  - id: http-status
+    role: monitor
+    describe: Watches the status code and body of a page under a base URL
+    path: examples/plugins/monitor/http-status

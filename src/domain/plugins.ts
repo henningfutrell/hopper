@@ -4,8 +4,8 @@ import type { MachineNote } from './machine-pick.ts';
 export type { MachineNote } from './machine-pick.ts';
 
 /** A slot the engine calls through one port. Each slice adds the roles it builds. */
-export type Role = 'router' | 'queue-sorter' | 'escalation-level' | 'executor' | 'job-source' | 'machine-source' | 'usage-source' | 'notifier' | 'vault-backend' | 'memory-backend';
-export const ROLES: readonly Role[] = ['router', 'queue-sorter', 'escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend', 'memory-backend'];
+export type Role = 'router' | 'queue-sorter' | 'escalation-level' | 'executor' | 'job-source' | 'machine-source' | 'usage-source' | 'notifier' | 'vault-backend' | 'memory-backend' | 'monitor';
+export const ROLES: readonly Role[] = ['router', 'queue-sorter', 'escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend', 'memory-backend', 'monitor'];
 
 /**
  * The plugin contract version (issue #3231, design.md "One plugin model"): the version of `PluginDefinition` and of every
@@ -129,8 +129,8 @@ export type SelectableRole = 'router' | 'queue-sorter' | 'memory-backend';
 export const SELECTABLE_ROLES: readonly SelectableRole[] = ['router', 'queue-sorter', 'memory-backend'];
 
 /** The roles with 0..n instances (executors: 1..n), each added or removed from the UI under its own name. */
-export type ListRole = 'escalation-level' | 'executor' | 'job-source' | 'machine-source' | 'usage-source' | 'notifier' | 'vault-backend';
-export const LIST_ROLES: readonly ListRole[] = ['escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend'];
+export type ListRole = 'escalation-level' | 'executor' | 'job-source' | 'machine-source' | 'usage-source' | 'notifier' | 'vault-backend' | 'monitor';
+export const LIST_ROLES: readonly ListRole[] = ['escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend', 'monitor'];
 
 /** The queue order (DecisionInputs.queueOrder): the waiting jobs as the queue sorter ordered them, and which instance did. */
 export interface QueueOrder {
@@ -220,6 +220,8 @@ export interface PluginsReport {
   notifiers: { instances: NotifierStatus[] };
   /** Where vault secrets may be kept outside the hopper (issue #585): 0..n, live. */
   vaultBackends: { instances: InstanceStatus[] };
+  /** The monitor plugins a job's wait reads a target through (issue #3231 part 2, `on: monitor <instance> <target>`): 0..n, live; none by default. */
+  monitors: { instances: InstanceStatus[] };
   plugins: {
     id: string; role: Role; describe: string; builtin: boolean; path?: string;
     /** The plugin's own version, as it declares it (issue #3231): the code its instances run. Absent: none declared; a built-in runs this hopper's. */

@@ -42,12 +42,13 @@ const SECTIONS: Record<Role, { key: string; many: boolean }> = {
   notifier: { key: 'notifiers', many: true },
   'vault-backend': { key: 'vaultBackends', many: true },
   'memory-backend': { key: 'memoryBackend', many: false },
+  monitor: { key: 'monitors', many: true },
 };
 
 /** What the plugins config (or the built-in instances) names now, section by section. */
 export interface Configured {
   router?: InstanceSpec; queueSorter: InstanceSpec; escalationLevels: InstanceSpec[]; executors: InstanceSpec[];
-  jobSources: InstanceSpec[]; machines: InstanceSpec[]; usageSources: InstanceSpec[]; notifiers: InstanceSpec[]; vaultBackends: InstanceSpec[]; memoryBackend: InstanceSpec;
+  jobSources: InstanceSpec[]; machines: InstanceSpec[]; usageSources: InstanceSpec[]; notifiers: InstanceSpec[]; vaultBackends: InstanceSpec[]; memoryBackend: InstanceSpec; monitors: InstanceSpec[];
   /** `routing`, in order; absent: none. */
   routing: RoutingRule[];
   /** `machineDefaults`; absent: none set. */
@@ -69,6 +70,7 @@ export function configuredInstances(c: Configured, detectedRouter: InstanceSpec)
     ...c.notifiers.map((instance) => ({ role: 'notifier' as const, instance })),
     ...c.vaultBackends.map((instance) => ({ role: 'vault-backend' as const, instance })),
     { role: 'memory-backend', instance: c.memoryBackend },
+    ...c.monitors.map((instance) => ({ role: 'monitor' as const, instance })),
   ];
 }
 
