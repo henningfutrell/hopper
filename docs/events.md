@@ -11411,7 +11411,7 @@ Version 1 (`docs/schemas/waiting_room.watcher_run_ended.v1.json`). A run of the 
 
 ## `conductor.saved`
 
-Version 1 (`docs/schemas/conductor.saved.v1.json`). An admin made or changed a conductor (issue #3177, `POST /ui/api/conductors`, `POST /ui/api/conductors/:id`): `created` for a new one; `enabled`, whether it is on (a conductor is off until a person turns it on); `heartbeatMinutes`, how often it looks when nothing woke it; `wakeOn`, the event types that are a change for it; `wakeOnEvent`, whether a change wakes it as it comes or waits for the heartbeat; `wakeGapMinutes`, the least time between two turns a change started. Its goal and role are on the conductor, not in the event.
+Version 1 (`docs/schemas/conductor.saved.v1.json`). An admin made or changed a conductor (issue #3177, `POST /ui/api/conductors`, `POST /ui/api/conductors/:id`): `created` for a new one; `enabled`, whether it is on (a conductor is off until a person turns it on); `heartbeatMinutes`, how often it looks when nothing woke it; `wakeOn`, the event types that are a change for it; `wakeOnEvent`, whether a change wakes it as it comes or waits for the heartbeat; `wakeGapMinutes`, the least time between two turns a change started; `maxWorkers` and `workerRepos` (part 3), how many worker jobs it may have at work and the repositories they may open a pull request on. Its goal and role are on the conductor, not in the event.
 
 | field | type | required |
 |---|---|---|
@@ -11424,6 +11424,8 @@ Version 1 (`docs/schemas/conductor.saved.v1.json`). An admin made or changed a c
 | `wakeGapMinutes` | integer | yes |
 | `wakeOn` | string[] | yes |
 | `wakeOnEvent` | boolean | yes |
+| `maxWorkers` | integer | no |
+| `workerRepos` | string[] | no |
 
 ```json
 {
@@ -11492,12 +11494,12 @@ Version 1 (`docs/schemas/conductor.heartbeat.v1.json`). A conductor's heartbeat 
 
 ## `conductor.turn_started`
 
-Version 1 (`docs/schemas/conductor.turn_started.v1.json`). The hopper started a conductor's turn (issue #3177), on the turn's job: a look-only direct query labelled `hopper:conductor`, accepted at once. `trigger` `event` (a change as it came, `event` its type), `heartbeat` (the heartbeat saw changes) or `person` (a person's wake); `changes`, how many changes since its last turn its brief lists.
+Version 1 (`docs/schemas/conductor.turn_started.v1.json`). The hopper started a conductor's turn (issue #3177), on the turn's job: a look-only direct query labelled `hopper:conductor`, accepted at once. `trigger` `event` (a change as it came, `event` its type), `heartbeat` (the heartbeat saw changes) `person` (a person's wake) or `workers` (part 3: a worker job of its ended, or passed its wait); `changes`, how many changes since its last turn its brief lists.
 
 | field | type | required |
 |---|---|---|
 | `conductorId` | string | yes |
-| `trigger` | `heartbeat` \| `event` \| `person` | yes |
+| `trigger` | `heartbeat` \| `event` \| `person` \| `workers` | yes |
 | `event` | string | no |
 | `changes` | integer | yes |
 
@@ -11512,7 +11514,7 @@ Version 1 (`docs/schemas/conductor.turn_started.v1.json`). The hopper started a 
 
 ## `conductor.turn_ended`
 
-Version 1 (`docs/schemas/conductor.turn_ended.v1.json`). A conductor's turn ended (issue #3177), on the turn's job: `outcome` `finished`, with `report`, the start of its answer (at most 2000 characters), or `failed`, with `error`. The conductor is parked again.
+Version 1 (`docs/schemas/conductor.turn_ended.v1.json`). A conductor's turn ended (issue #3177), on the turn's job: `outcome` `finished`, with `report`, the start of its answer (at most 2000 characters), or `failed`, with `error`. The conductor is parked again. Part 3: `delegated`, how many worker jobs the answer asked for and the hopper made (each `conductor.delegated`); `refused`, why each other ask was refused (not JSON, no title or brief, a repository the conductor does not allow, no room).
 
 | field | type | required |
 |---|---|---|
@@ -11520,11 +11522,71 @@ Version 1 (`docs/schemas/conductor.turn_ended.v1.json`). A conductor's turn ende
 | `outcome` | `finished` \| `failed` | yes |
 | `report` | string | no |
 | `error` | string | no |
+| `delegated` | integer | no |
+| `refused` | string[] | no |
 
 ```json
 {
   "conductorId": "5e7a0c11-0000-4000-8000-000000000001",
   "outcome": "finished",
   "report": "octo/app#41 merged; the release branch is green. Nothing blocks the release."
+}
+```
+
+## `conductor.delegated`
+
+Version 1 (`docs/schemas/conductor.delegated.v1.json`). A conductor's turn asked for a worker job and the hopper made it (issue #3177 part 3), on the worker's job: an ordinary direct job labelled `hopper:conductor-worker`, through the queue gate as any job (the conductor never accepts it), stamped as made by the turn's job `turnJobId` (at most its level, never `owner`). `title`; `repo`, the repository it may open a pull request on, one the conductor allows; `waitUntil`, when it is overdue. Its end wakes the conductor's next turn.
+
+| field | type | required |
+|---|---|---|
+| `conductorId` | string | yes |
+| `title` | string | yes |
+| `turnJobId` | string | yes |
+| `waitUntil` | string | yes |
+| `repo` | string | no |
+
+```json
+{
+  "conductorId": "5e7a0c11-0000-4000-8000-000000000001",
+  "title": "Fix the flaky release check",
+  "turnJobId": "5e7a0c11-0000-4000-8000-0000000000a1",
+  "waitUntil": "2026-12-04T10:00:00.000Z",
+  "repo": "octo/app"
+}
+```
+
+## `conductor.worker_ended`
+
+Version 1 (`docs/schemas/conductor.worker_ended.v1.json`). A conductor's worker job ended (issue #3177 part 3), on the worker's job: `outcome` `finished`, `failed` or `cancelled`. The conductor takes a turn on it (`trigger: workers`), no sooner than the wake gap; its brief has the worker's result.
+
+| field | type | required |
+|---|---|---|
+| `conductorId` | string | yes |
+| `title` | string | yes |
+| `outcome` | `finished` \| `failed` \| `cancelled` | yes |
+
+```json
+{
+  "conductorId": "5e7a0c11-0000-4000-8000-000000000001",
+  "title": "Fix the flaky release check",
+  "outcome": "finished"
+}
+```
+
+## `conductor.worker_overdue`
+
+Version 1 (`docs/schemas/conductor.worker_overdue.v1.json`). A conductor's worker job was still at work at `waitUntil` (issue #3177 part 3), on the worker's job: once; the conductor takes a turn on it (`trigger: workers`), and still takes one when the worker ends.
+
+| field | type | required |
+|---|---|---|
+| `conductorId` | string | yes |
+| `title` | string | yes |
+| `waitUntil` | string | yes |
+
+```json
+{
+  "conductorId": "5e7a0c11-0000-4000-8000-000000000001",
+  "title": "Fix the flaky release check",
+  "waitUntil": "2026-12-04T10:00:00.000Z"
 }
 ```

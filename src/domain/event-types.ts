@@ -51,7 +51,7 @@ export const EVENT_TYPES = [
   'push_requirements.evaluated', 'delivery_settings.changed', 'push_requirements.defaults_changed', 'delivery_expedite.changed', 'delivery_gate.cleared', 'delivery_track.no_deploy_marked', 'delivery_track.deploy_expected', 'delivery_track.held', 'delivery_track.released', 'push_requirements.summarized', 'push_requirements.ci_missed',
   'job.room_released', 'job.room_held', 'job.room_joined', 'job.room_unjoined', 'job.room_join_ended', 'job.room_returned', 'job.dependency_ended', 'waiting_room.changed', 'waiting_room.signal_rules_changed', 'waiting_room.ordered',
   'waiting_room.watcher_changed', 'waiting_room.watcher_acted', 'waiting_room.watcher_act_settled', 'waiting_room.watcher_run_started', 'waiting_room.watcher_run_ended',
-  'conductor.saved', 'conductor.removed', 'conductor.wake_asked', 'conductor.heartbeat', 'conductor.turn_started', 'conductor.turn_ended',
+  'conductor.saved', 'conductor.removed', 'conductor.wake_asked', 'conductor.heartbeat', 'conductor.turn_started', 'conductor.turn_ended', 'conductor.delegated', 'conductor.worker_ended', 'conductor.worker_overdue',
 ] as const;
 export type EventType = typeof EVENT_TYPES[number];
 
@@ -110,5 +110,5 @@ export const EVENT_SCHEMA_VERSIONS: Readonly<Record<EventType, number>> = {
   'hopper.event_loop_stalled': 1, 'job.egress_denied': 1, 'job_egress.ask_answered': 1, 'job_egress.changed': 1, 'security_controls.changed': 1, 'workflow.begun': 1, 'workflow.aborted': 1, 'workflows.changed': 1,
   'push_requirements.evaluated': 1, 'delivery_settings.changed': 1, 'push_requirements.defaults_changed': 1, 'delivery_expedite.changed': 1, 'delivery_gate.cleared': 1, 'delivery_track.no_deploy_marked': 1, 'delivery_track.deploy_expected': 1, 'delivery_track.held': 1, 'delivery_track.released': 1, 'push_requirements.summarized': 1, 'push_requirements.ci_missed': 1,
   'job.room_released': 1, 'job.room_held': 1, 'job.room_joined': 1, 'job.room_unjoined': 1, 'job.room_join_ended': 1, 'job.room_returned': 1, 'job.dependency_ended': 1, 'waiting_room.changed': 1, 'waiting_room.signal_rules_changed': 1, 'waiting_room.ordered': 1, 'waiting_room.watcher_changed': 1, 'waiting_room.watcher_acted': 1, 'waiting_room.watcher_act_settled': 1, 'waiting_room.watcher_run_started': 1, 'waiting_room.watcher_run_ended': 1,
-  'conductor.saved': 1, 'conductor.removed': 1, 'conductor.wake_asked': 1, 'conductor.heartbeat': 1, 'conductor.turn_started': 1, 'conductor.turn_ended': 1,
+  'conductor.saved': 1, 'conductor.removed': 1, 'conductor.wake_asked': 1, 'conductor.heartbeat': 1, 'conductor.turn_started': 1, 'conductor.turn_ended': 1, 'conductor.delegated': 1, 'conductor.worker_ended': 1, 'conductor.worker_overdue': 1,
 };

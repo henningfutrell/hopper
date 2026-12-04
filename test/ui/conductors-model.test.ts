@@ -20,7 +20,7 @@ describe('the conductor form', () => {
     const d = conductorDraftOf({ ...C, harness: 'claude', model: 'opus' });
     expect(d).toMatchObject({ heartbeatMinutes: '60', wakeOn: 'job.failed', harness: 'claude', model: 'opus' });
     const sent = conductorInputOf({ ...d, wakeOn: 'job.failed, job.finished', name: ' release readiness ' }, KNOWN);
-    expect(sent).toEqual({ ok: true, input: { name: 'release readiness', role: 'release', goal: 'Keep the release green.', enabled: true, heartbeatMinutes: 60, wakeOn: ['job.failed', 'job.finished'], wakeOnEvent: true, wakeGapMinutes: 5, harness: 'claude', model: 'opus' } });
+    expect(sent).toEqual({ ok: true, input: { name: 'release readiness', role: 'release', goal: 'Keep the release green.', enabled: true, heartbeatMinutes: 60, wakeOn: ['job.failed', 'job.finished'], wakeOnEvent: true, wakeGapMinutes: 5, harness: 'claude', model: 'opus', maxWorkers: 0, workerRepos: [], workerWaitHours: 24 } });
   });
 
   it('leaves an empty harness and model unset', () => {
@@ -41,6 +41,17 @@ describe('the conductor form', () => {
     expect(error({ wakeOn: 'job.failed, job.failed' })).toBe('job.failed is named twice.');
     expect(error({ wakeOn: 'job.nothing' })).toBe('job.nothing is no event type.');
     expect(error({ wakeOn: 'conductor.heartbeat' })).toBe('A conductor event wakes no conductor.');
+    // Part 3: the delegated workers.
+    expect(error({ maxWorkers: '6' })).toBe('Workers at work is a whole number from 0 to 5.');
+    expect(error({ workerWaitHours: '0' })).toBe('The wait on a worker is a whole number of hours from 1 to 168.');
+    expect(error({ workerRepos: 'octo' })).toBe('octo is no repository (owner/name).');
+    expect(error({ workerRepos: 'octo/app, octo/app' })).toBe('octo/app is named twice.');
+  });
+
+  it('sends the delegated workers, and reads them back (part 3)', () => {
+    const sent = conductorInputOf({ ...conductorDraftOf(C), maxWorkers: '2', workerRepos: 'octo/app octo/web', workerWaitHours: '48' }, KNOWN);
+    expect(sent.ok && sent.input).toMatchObject({ maxWorkers: 2, workerRepos: ['octo/app', 'octo/web'], workerWaitHours: 48 });
+    expect(conductorDraftOf({ ...C, maxWorkers: 2, workerRepos: ['octo/app'], workerWaitHours: 48 })).toMatchObject({ maxWorkers: '2', workerRepos: 'octo/app', workerWaitHours: '48' });
   });
 });
 
@@ -48,6 +59,7 @@ describe('where a conductor stands', () => {
   it('is off, parked, at work, or woken', () => {
     expect(conductorState({ ...C, enabled: false }, NOW)).toBe('off');
     expect(conductorState(C, NOW)).toBe('parked · no turn yet');
+    expect(conductorState({ ...C, workers: [{ jobId: 'w', title: 'x', turnJobId: 't', startedAt: C.createdAt, waitUntil: C.createdAt }] }, NOW)).toBe('parked · no turn yet · waits on 1 worker');
     const ended = { ...C, lastTurn: { jobId: 'j1', trigger: 'event' as const, startedAt: '2026-12-03T11:00:00.000Z', endedAt: '2026-12-03T11:02:00.000Z' }, lastHeartbeatAt: '2026-12-03T11:50:00.000Z' };
     expect(conductorState(ended, NOW)).toBe('parked · last turn 1h ago, on a change · last quiet heartbeat 10m ago');
     expect(conductorState({ ...ended, lastTurn: { ...ended.lastTurn, endedAt: undefined } }, NOW)).toBe('a turn is at work, on a change, since 1h ago');
@@ -61,6 +73,10 @@ describe('the trail in plain words', () => {
     expect(trailText({ type: 'conductor.saved', at, data: { by: 'alice', created: true, enabled: false } })).toBe('alice made it, off');
     expect(trailText({ type: 'conductor.saved', at, data: { by: 'alice', created: false, enabled: true } })).toBe('alice changed it, on');
     expect(trailText({ type: 'conductor.wake_asked', at, data: { by: 'bob' } })).toBe('bob woke it');
+    expect(trailText({ type: 'conductor.turn_ended', at, data: { outcome: 'finished', report: 'Red.', delegated: 1, refused: ['no room'] } })).toBe('turn finished: Red. · asked for 1 worker · refused 1 ask: no room');
+    expect(trailText({ type: 'conductor.delegated', at, data: { title: 'Fix it', repo: 'octo/app' } })).toBe('delegated a worker: Fix it (octo/app)');
+    expect(trailText({ type: 'conductor.worker_ended', at, data: { title: 'Fix it', outcome: 'finished' } })).toBe('worker finished: Fix it');
+    expect(trailText({ type: 'conductor.worker_overdue', at, data: { title: 'Fix it' } })).toBe('worker past its wait: Fix it');
     expect(trailText({ type: 'conductor.heartbeat', at, data: {} })).toBe('quiet heartbeat: no change, no turn');
     expect(trailText({ type: 'conductor.turn_started', at, jobId: 'j1', data: { trigger: 'event', event: 'job.failed', changes: 2 } })).toBe('turn started on a change (job.failed), 2 changes');
     expect(trailText({ type: 'conductor.turn_started', at, jobId: 'j1', data: { trigger: 'person', changes: 1 } })).toBe('turn started on a person\'s wake, 1 change');

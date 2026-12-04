@@ -1,6 +1,6 @@
 // One conductor's form (issue #3177 part 2, design.md "Conductors: the UI"), an admin's: its name, role and goal, whether it is
 // on, its heartbeat, the event types that wake it and whether a change wakes it at once, the wake gap, and the harness and
-// model of its turns. It sends the whole setting; the daemon checks it again.
+// model of its turns, and its delegated workers (part 3): how many at work at once, their repositories, the wait. It sends the whole setting; the daemon checks it again.
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -48,9 +48,14 @@ export function ConductorForm({ start, busy, onSave, onCancel }: { start: Conduc
       <Text label="Wake gap minutes" value={draft.wakeGapMinutes} onChange={(v) => set({ wakeGapMinutes: v })} off={busy} width="w-24" />
       <Text label="Harness" value={draft.harness} onChange={(v) => set({ harness: v })} off={busy} placeholder="as the routing says" />
       <Text label="Model" value={draft.model} onChange={(v) => set({ model: v })} off={busy} placeholder="as the routing says" />
+      <Text label="Workers at work" value={draft.maxWorkers} onChange={(v) => set({ maxWorkers: v })} off={busy} width="w-24" />
+      <Text label="Worker repositories" value={draft.workerRepos} onChange={(v) => set({ workerRepos: v })} off={busy} placeholder="octo/app" width="w-96" />
+      <Text label="Wait on a worker, hours" value={draft.workerWaitHours} onChange={(v) => set({ workerWaitHours: v })} off={busy} width="w-24" />
       <p className="text-xs text-muted-foreground">
         Put commas between event types (the Events page names them). A conductor event wakes no conductor. With "a change wakes it at once" off, a
         change waits for the heartbeat. A heartbeat with no change starts no turn. The wake gap is the least time between two turns a change started.
+        With workers at work above 0, a turn may ask for worker jobs: each is an ordinary job that a person or the queue gate accepts, and it opens a
+        pull request only on a worker repository. A worker's end, or its wait passed, wakes the conductor.
       </p>
       {!checked.ok && <p role="alert" className="text-xs text-destructive">{checked.error}</p>}
       <div className="flex gap-2">

@@ -213,6 +213,17 @@ export function createJobRepository(c: StoreContext, onStamped: (jobId: string, 
         return { ...cur, stamp: quarantinedStamp(key, { ...cur, stamp }, c.clock.now().toISOString()) };
       }), from);
     },
+    stampAsChild(id, parent) {
+      const key = stampKey;
+      if (!key) return get(id)!;
+      let from: TrustLevel | undefined;
+      return told(write(id, (cur) => {
+        from = verifiedLevel(key, cur);
+        const of = verifiedLevel(key, parent);
+        const level = of === undefined ? 'untrusted' : lowest(childLevel(of), from ?? 'untrusted');
+        return { ...cur, stamp: signStamp(key, cur, { level, reasons: [`parent:${parent.id}`], by: 'job', at: c.clock.now().toISOString() }) };
+      }), from);
+    },
     stampHold(job, brake) {
       return stampKey ? stampHold(stampKey, job, brake) : undefined;
     },

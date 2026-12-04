@@ -53,7 +53,7 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/minor-decisions/` | decider calls through Jev first (issue #550, "Decider calls"): Jev at its seam (`jev.ts`, `jev_pick.py`: one TypeSafe Choice, or several in one call, through `typesafe_sdk`), the service — each point's settings, the pick and whether it is applied, the comparison with what was decided after it, the override, the view (`service.ts`) —, the risk call on a level's answer (`risk.ts`, issue #679), a call's ceiling (`deadline.ts`), what makes a decision consequential and which of it are the guards (`guard.ts`, over the question risk rules), the view from the events (`view.ts`), the user's TypeSafe API key — checked, kept in the vault's system scope, imported once from the variable (`typesafe-key.ts`, issue #657); all but `jev.ts`, `service.ts`, `risk.ts` and `typesafe-key.ts` pure. Its ports (`JevChooser`, `JevFirst`, `QuestionRisk`) are in `src/domain/minor-decisions.ts`; the question pipeline (the risk call, `QuestionRisk`) and the failure assessor (`src/failures/jev.ts`) ask it | engine, http, store, plugins, executors, decider |
 | `src/completion-reviews/` | the model review of a completion review (issue #2846 part 3, "Completion reviews"): the sweep that asks the model the settings name for each kept review with none, under the daily cost cap, and keeps its answer with the review; its model, Claude through the `claude` CLI (`model.ts`, composed by the user runtime alone) | engine, http, executors, decider; plugins but `claude-print.ts` |
 | `src/room-watcher/` | the waiting room watcher's runs (issue #3026 part 2, "The waiting room watcher: its runs"): the service that ends the last run — the acts of its answer judged and kept through the engine's `recordWatcherRun` — and starts the next on an event or the sweep, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); what starts a run, its brief and the acts read back are `src/domain/room-watcher-run.ts` | http, executors, decider, plugins, sources |
-| `src/conductors/` | the conductors' turns (issue #3177, "Conductors"): the service that ends a conductor's last turn — its report kept in the trail —, records a quiet heartbeat, and starts a turn on a person's wake or a change, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); the setting, the wake decision and the brief are `src/domain/conductors.ts` | http, executors, decider, plugins, sources, engine |
+| `src/conductors/` | the conductors' turns (issue #3177, "Conductors"): the service that ends a conductor's last turn — its report kept in the trail, the workers it asked for delegated (part 3) —, settles its workers' ends, records a quiet heartbeat, and starts a turn on a person's wake, a worker or a change, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); the setting, the wake decision and the brief are `src/domain/conductors.ts` | http, executors, decider, plugins, sources, engine |
 | `src/tldr/` | the TL;DR (issue #569, "TL;DR"): its rules — the text a card's TL;DR is written from, which cards get one, the prompt, the answer made plain text, the agent's summary as the fallback, which stored one a card shows (`text.ts`, pure but for the hash) —, the sweep that writes them (`service.ts`), its model: Claude Haiku through the `claude` CLI and the sweep with it (`haiku.ts`, composed by the user runtime alone) | engine, http, executors, decider; plugins but in `haiku.ts` |
 | `src/reliability/` | lane reliability (issue #535, "High priority everywhere"): runs read from the event log and each lane's figures over a window (`measure.ts`), the lane fault (`fault.ts`, over the failure assessor's known causes), choosing the priority lanes with hysteresis (`rank.ts`); all pure | everything but `domain/` and `failures/causes.ts` |
 | `src/blast-radius/` | blast radius (issue #542, "Blast radius and actor machines"): a discovery's output read into its facts (`read.ts`), each machine's reach and level rated by the rules, what a discovery changed, and why the gate keeps a machine (`rate.ts`); a template's rating from its operation profiles and vault secrets (`template.ts`, issue #584, "A template's blast radius"); all pure | everything but `domain/` and `client/discover.ts` |
@@ -10042,9 +10042,7 @@ at the next check. The test app's conductors look at a seam's pace (`AppSeams.co
 with no goal a person writes; a conductor is a role a person defines. A **missed heartbeat** (#1569) is the liveness of a
 running job's machine link; a **conductor heartbeat** is when a parked conductor looks for changes. Neither reuses the other.
 
-**Not in this part** (left for the next parts of #3177): **delegated workers** — a turn that asks for ordinary hopper jobs
-(trust-stamped as made by a job, `childLevel` capped at the conductor's ceiling, through intake and the waiting room) and parks
-on them with the wait-check model, to resume when they end; the conductor's own **isolated memory store** on the memory plane;
+**Not in this part** (left for the next parts of #3177): **delegated workers** (part 3, "Conductors: delegated workers"); the conductor's own **isolated memory store** on the memory plane;
 wakes from Signals (#3164) and wake-on-change monitors beyond event types; and the conductors' page in the UI.
 
 Verification: `test/domain/conductors.test.ts` (the setting's bounds; parked while off and before the heartbeat; a quiet
@@ -10084,6 +10082,48 @@ Verification: `test/ui/conductors-model.test.ts` (the form's draft and the setti
 conductor stands; each trail entry in words), `test/ui/conductors-view.test.ts` (the whole app in happy-dom against a fake
 daemon: the list; an admin makes one, off, with the setting sent whole; turns one on, a person wakes it, Trail lists its events
 with a turn's job; removes one after a confirmation; an operator gets no make, change or remove).
+
+## Conductors: delegated workers (issue #3177, part 3, 2026-12-03)
+
+Before: a conductor's turn only looked and reported. Work it found had to be started by a person.
+
+**A turn asks for workers on lines of its answer.** When a conductor's `maxWorkers` is above 0, its brief says how: one line
+per worker, `HOPPER_DELEGATE {"title", "brief", "repo"?}`, how many more it may ask for now, and the repositories a worker may
+open a pull request on (`workerRepos`). When the turn ends finished, the service reads those lines (`delegationsOf`, pure) and
+keeps the rest of the answer as the report. An ask is refused — named in `conductor.turn_ended { refused }` — when it is not a
+JSON object, has no title or brief, names a repository the conductor does not allow, or has no room: a conductor has at most
+`maxWorkers` workers at work. A failed turn delegates nothing.
+
+**A worker is an ordinary job, and no way around intake or trust.** Each ask becomes a direct job (`DirectJobs.submit`, by
+`conductor <name>`, `via: api`), labelled `hopper:conductor-worker`, with no authorization and no vault grant, on the
+conductor's harness and model. Unlike a turn, the conductor does not accept it: it waits at the queue gate (and in the waiting
+room) as any new job does, for the pre-sort or a person. Its trust stamp is a job's (`stampAsChild`, `by: job`,
+`parent:<turn's job>`): at most its own level and `childLevel` of the turn's verified level, so never `owner` and never above
+the conductor's ceiling (its turn's level); `untrusted` when the turn's stamp does not verify. `conductor.delegated` records it
+on the worker's job, with its turn and `waitUntil` (`workerWaitHours`, 1 to 168, the usual 24, after its start).
+
+**The conductor waits parked.** Its workers are on its record (`Conductor.workers`), so a stop or a move to another host loses
+nothing. Each check, before the wake decision, the service settles them: a worker whose job ended (or is gone) records
+`conductor.worker_ended { outcome }` and keeps its result (at most 1000 characters); one still at work past `waitUntil`
+records `conductor.worker_overdue`, once. Either wakes the next turn (`trigger: workers`), no sooner than the wake gap, with no
+turn at work; its brief lists every worker and its result or state. That turn's start takes the ended workers off the record
+(the trail keeps them) and marks an overdue one told; its later end wakes the conductor again. A worker's own events are no
+change for the conductor. Nothing of the conductor runs while it waits: the wake is the service's check of the record, as for a
+heartbeat. A turn runs on any eligible machine, as any job does.
+
+**The setting.** `maxWorkers` (0 to 5; absent: 0, it delegates nothing), `workerRepos` (at most 20 `owner/name`; absent: none,
+a worker opens no pull request), `workerWaitHours`. All three are on the conductor's routes and in Settings → Conductors
+("Workers at work", "Worker repositories", "Wait on a worker, hours"); a conductor made before this part delegates nothing.
+`conductor.saved` names `maxWorkers` and `workerRepos`.
+
+**Not in this part** (left for the next parts of #3177): the conductor's isolated memory store on the memory plane, and wakes
+from Signals (#3164) and wake-on-change monitors beyond event types.
+
+Verification: `test/domain/conductor-workers.test.ts` (the bounds; the asks read and refused; the room; the wake on a worker
+that ended or passed its wait, once and after the wake gap; the brief), `test/integration/conductor-workers.test.ts` (through
+the daemon: a person's wake, a turn that asks for one worker, the worker a direct job the conductor did not accept, stamped as
+the turn's child at no higher level, its end recorded and a turn on it whose brief has its result, the record emptied),
+`test/ui/conductors-model.test.ts` (the form's new fields and their problems; the state line; the new trail entries).
 
 ## Signals: when the joined work ends (issue #3164 part 6, 2026-12-03)
 
