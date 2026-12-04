@@ -54,6 +54,7 @@ describe('the wait marker', () => {
     expect(turn.wait).toEqual({ for: 'the deploy window', on: 'outside: gated: the deploy window', check: 'after 2h' });
     expect(outcomeOf('Waiting.\nHOPPER_WAITING\nfor: the checks\non: pr 8 checks\ncheck: in 10m', 'm', 'c')).toEqual({ kind: 'wait', wait: { for: 'the checks', on: 'pr 8 checks', check: 'in 10m' } });
     expect(WAIT_LINE).toContain('check: in <time>');
+    expect(WAIT_LINE).toContain('pr <number> change');
     expect(WAIT_LINE).toContain('check: after <time>');
   });
 

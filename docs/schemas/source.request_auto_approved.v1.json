@@ -21,7 +21,8 @@
         "reopened",
         "author",
         "app",
-        "high-label"
+        "high-label",
+        "signal-rule"
       ]
     },
     "actor": {

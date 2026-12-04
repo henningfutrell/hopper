@@ -92,6 +92,7 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/vault/` | the vault (issue #558, "The vault"): its secrets and templates (`service.ts`), its key provider chosen — the master key or a KMS (`keys.ts`, `kms.ts`, issue #586) —, where it runs: in the hopper or in a container of its own (`index.ts`, `vault.ts`, `remote.ts`, `server.ts`, `main.ts`, `wire.ts`); whose ask a box's ask is (`box.ts`); the values of the secrets it delivered to a job, a checkpoint scrubbed of them (`delivered.ts`, issue #1957); minting through Access and the minting adapters, STS and the Kubernetes API (`mint.ts`, `minter.ts`, issue #580), EKS sign-in (`eks.ts`, issue #854), the mint test (`mint-test.ts`), the action grants and the asks of jobs for an AWS action (`action-grants.ts`, issue #2206, pure in `src/domain/action-grants.ts`); the system scope, the hopper's own secrets: its one way in (`system.ts`, issues #657, #658), a job's ask for one refused (`system-read.ts`) and its view and audit trail (`system-view.ts`). Its rows through the `VaultRepository` port; the attached machines and the job's token through the composition root | engine, http, plugins, decider, executors |
 | `src/sandbox/` | the sandbox module (issues #603, #708, #1349, "Sandboxes are burned after each step"): the one owner of the life of the sandboxes the hopper starts — the sandbox requests jobs make (`requests.ts`, issue #991), the need steps and box steps, each in a need box of its own (`need-steps.ts`, `need-box.ts`, issues #1007, #1349), a job's bastion, the one need box that outlives a step, and the relay's pipe into it and `hopper-relay` (`bastion.ts`, `bastions.ts`, `box-pipe.ts`, `relay-script.ts`, issue #2146), each kept in the database and run by its `need-step` saga (`need-step-saga.ts`, issue #1568), the sweep that burns a need box that outlives its step and the sandbox runs ledger it writes (`service.ts`, issue #1349), the burn pass that burns each box an older build launched, with its sandbox record (`burn-launched.ts`, issue #1349), the read-only check (`check.ts`), the image a box runs (`box-image.ts`), the default limits (`params.ts`); the removal of the leftover box builds beside the hopper (`leftover-builds.ts`, issue #1120); the sandbox flags, built once for every way a box is made (`flags.ts`); the `ContainerRuntime` port's adapters — rootless Podman's libpod API (`podman.ts`) and the Docker Engine API (`docker.ts`), each over its socket (`socket-http.ts`), with the archive call both share (`copy-in.ts`, issue #1004) and the image calls (`images.ts`, issue #1120), and a client target's own runtime through its client (`remote.ts`), and a Podman host's over ssh `podman system dial-stdio` (`podman-host.ts`, its record `podman-hosts.ts`, its status from libpod `/info` `podman-host-status.ts`, issue #2272) — and the one place a box is placed and its runtime selected (`runtime.ts`), with the settings that select it (`settings.ts`, part of the daemon's settings in `src/config.ts`). The records through the `SandboxRepository` port, the sandbox runs through `SandboxRunRepository` (`src/domain/sandbox-runs.ts`), the sandbox steps through `NeedStepRepository` (`src/domain/need-steps.ts`); the machines and the users through the composition root | engine, http, store, plugins, decider, executors, vault |
 | `src/sagas/` | sagas (issue #1524, "Sagas: work that survives a stop"): the coordinator (`coordinator.ts`) that drives each saga a step at a time under its lease, records each step before the next, takes the sagas due at start and every 5 s, and compensates on an abort or a step past its tries; the **kill points** a test of the crash harness ends the process at, off in a deploy (`kill-points.ts`, issue #1954, "The crash harness"); the kinds this build drives and the lease owner of this process (`index.ts`); the **sweep leases** of this process, renewed every 10 s with its host lease and released at its stop (`leases.ts`, issue #1627, "Sweep leases: one host per sweep"). The saga, its states and its pure transitions are `src/domain/sagas.ts`; its rows through `SagaRepository` (`src/store/sagas.ts`) | engine, http, store, plugins, decider, executors, sandbox, sources |
+| `src/workflows/` | workflows (issue #3178, "Workflows: pipeline and judge-and-verify"): the `workflow` saga kind (`saga.ts`), whose steps come from the **workflow definition** an instance pinned, each step asking the **stage runners** of its stages by their **stage keys** and waiting with `SagaStepWaiting` while a stage runs; an instance begun and read back with its pinned **workflow version** (`index.ts`). The definitions, versions, steps, stage keys, verdicts and the stage runner port are `src/domain/workflows.ts`; the saga, its lease and its compensation are `src/sagas/` | engine, http, store, plugins, decider, executors, sandbox, sources |
 | `src/kubernetes/` | job pods (issue #1283, "Job pods on Kubernetes"): the Kubernetes API as job pods use it — pods in one namespace, the service account's token and CA (`api.ts`) —, a job pod's manifest (`pod-spec.ts`, pure), and a job pod's life: started with a one-time join line, waited on until it joined, deleted with its machine (`job-pods.ts`) | engine, store, plugins, executors, http, decider |
 | `src/stack-resources/` | stack resources (issue #947, "Stack resources"): the container meter (`containers.ts`: every container of the hopper's compose project and each of its sandbox boxes, read through the runtime socket's Docker-compatible API), the remote box meter (`remote.ts`: the boxes on each client target, the container meter through that machine's remote runtime, and on each Podman host in use over its ssh stream, issue #2272), the OpenFGA meter (`openfga.ts`: OpenFGA's checks from its own metrics endpoint), the Solr meter (`solr.ts`: the search index's queries and index from Solr's own metrics API), the one read that joins it with the store's Postgres reading (`index.ts`, `meterFor`), and the stack recorder (`history.ts`, "Stack resources over time", over the `StackHistoryRepository` port) | engine, http, store, plugins |
 | `src/search/` | search (issue #945, "Search"): the Solr adapter at the `SearchIndex` seam (`solr.ts`: the hopper's schema, put into the core at each start; update, select with highlights and facets, suggest, count, over Solr's JSON API), a job, an artifact, an infra plan, an issue or a pull request as a **search document**, masked (`document.ts`, pure), and each user's search (`index.ts`: the pending index updates written from job events and issue graph reads, the backfill, the search and suggest with each hit decided by Access); the types and the port are `src/domain/search.ts` | engine, http, plugins, decider, sources |
@@ -9872,6 +9873,123 @@ its key (`direct:<id>`) and its repository link. Their URL is the hopper's own, 
 secret sealed in the vault), each off until configured; trust gating and promotion rules for an external Signal, with
 `RoomScope` overrides, applied live; a person's own join from the waiting room; a joined job's item in the item saga
 (#1891, #1892); and the UI (the Signals and their groups in the waiting room).
+
+## Signals: signed webhooks (issue #3164 part 3, 2026-12-03)
+
+Before: every Signal came from a forge issue, a merge request or a direct job. No other service could hand the hopper a work
+trigger, and the AGENTS.md rule "the hopper pulls" kept it that way.
+
+**A signed webhook is a signal source.** The plugin `signed-webhook` (`src/plugins/job-source/signed-webhook/`) is a job
+source: an instance is added to the plugins config like any job source (`jobSources`, by Settings → Plugins or the plugins
+route), live (issue #356), and is off until it is added and its secret is made. Options: `enabled`, `pollSeconds` (60),
+`executor`, `model`. A new adapter of this kind is one more plugin: the waiting room and its watcher read only Signals and
+jobs, so neither changes.
+
+**Its signing secret** is a system secret of the user's vault, `signal-webhook.<source>.signing-secret` (kind
+`signal-webhook`). An admin makes it through `POST /ui/api/waiting-room/signal-webhooks` (`{ source, action: make | remove }`):
+32 random bytes, answered once; a second make rotates it. `GET /api/waiting-room/signal-webhooks` shows each instance, where
+to send, the header and the secret's metadata, never its value. It stays in the hopper (no vault backend): the hopper makes it.
+
+**A delivery** is `POST /signals/webhook/<source>`, off `/api/` and with no session: the signature is its check
+(`x-hopper-signature-256: sha256=<hex>`, the HMAC-SHA256 of the body as sent, compared in constant time). Its JSON body
+(`signalDelivery`, `src/domain/signal-webhook.ts`): `id` (the sender's idempotency key, printable ASCII), `title`, `body`
+(at most 60 000 characters), `url`, `links` (each **entity link** `{ kind, ref }`), `labels`, `repo` (`owner/name`, where a
+pull request may go) and `priority` (0 to 100, default 50). The route asks each user with a running source of that name
+and a secret in turn; the one whose secret the signature holds under keeps it (`src/users/signal-webhooks.ts`). Answers:
+202 kept; 200 the same `id` again (`replayed`: the unique key `signed-webhook:<source>:<id>` makes it a no-op on any hopper
+of the database, after a restart too); 400 no JSON or no delivery; 401 a wrong or missing signature; 404 no such source,
+or no secret; 415 not JSON. It records nothing else and carries no job.
+
+**The Signal waits for a person.** It is kept `trust: pending`, with its text and repository in its payload (no item holds
+them before its job), its links from `repo`, `url` and `links`, and `hot` or `wait` by the room's labels for its source
+(`RoomScope` overrides apply). At each sync its source lists each pending Signal in Intake as a request card
+(`source.request_opened`, once per text), with Approve and Decline through the Intake route (`POST /ui/api/sources/<source>/intake`,
+Access `item#can_accept_text`, the hash of the text shown). Approve keeps the text as the item's snapshot
+(`source.request_approved`), sets the Signal `approved`, and the sync that follows at once offers it: its one job, of
+origin `approved`, runs that text after a line that says it is data from an external trigger, and lands in the waiting room
+as any job does — its labels (`hopper:hot`, `hopper:wait`) decide there. Decline sets it `declined`
+(`source.request_declined`): no job. Auto-approval never approves a signed webhook's card: its source records no actors.
+An approved Signal is offered once; Run again gives it back.
+
+**Decisions.** A delivery never makes a job by itself: an external trigger is untrusted until a person reads it (the issue
+asks that it be gated). The adapter is a job source, not a new plugin role: the intake, request cards, Approve, the room
+and the work-item ledger then apply with no new seam. A trusted rule that approves a webhook's Signal by itself is left to a
+later part, with the trust and promotion rules.
+
+**Left for later parts.** Slack and Teams threads, alerts (CloudWatch, Dynatrace, Sentry, PagerDuty), meeting transcripts and
+MCP-backed sources; trust and promotion rules for an external Signal, with `RoomScope` overrides; a person's own join; a
+joined job's item in the item saga (#1891, #1892); and the UI (the Signals, their groups and the signed webhooks).
+
+## Signals: rules (issue #3164 part 4, 2026-12-03)
+
+Before: a signed webhook's Signal became a job only by a person's Approve, and a Signal took the waiting room's fast path
+only when it carried a hot label. The issue asks that a trusted rule may allow an external Signal, and that configured
+promotion rules may give an urgent Signal the hot fast path, with org, repository and source overrides.
+
+**A Signal rule** (`SignalRule`, `src/domain/signal-rules.ts`) is the user's own: `{ name, scope?, target?, labels?, links?,
+minPriority?, approve, hot }`. `scope` and `target` say where it applies, as the waiting room's `RoomScope`: an
+organisation (`org`), a repository (`repo`, `owner/name`) or a signal source by its name (`source`); absent, every Signal.
+The repository of a Signal is its payload's, else its first repository link. Each condition given must hold: `labels`, the
+Signal carries one (case ignored); `links`, it names an entity of one of these kinds; `minPriority`, its priority is this or
+more. Of the rules that match, a source's is read first, then a repository's, an organisation's, every Signal's, then the
+order kept (`signalRuleFor`).
+
+**Set by an admin, applied live.** `GET /api/waiting-room/signal-rules` and `POST /ui/api/waiting-room/signal-rules` (the
+whole list, the admin role, under the `waiting-room` scope area). A user setting (`signalRules`), recorded as
+`waiting_room.signal_rules_changed` (counts only). The rules apply at the next sync and to the next delivery, with no restart;
+a job made already keeps what it got. 400 for a rule that does nothing, a scope with no target, two rules of one name, and
+a rule that approves with no scope and no condition: that rule would let any sender start jobs.
+
+**`approve`.** At each sync, the signed webhook source approves each pending Signal an approve rule matches, in place of a
+person: the text is kept as the item's snapshot, as a person's Approve keeps it, and `source.request_auto_approved` names
+the rule (`rule: signal-rule`, `actor`: the rule's name). The Signal is `approved`, and the same sync offers its one job, of
+origin `approved`. A declined Signal is never approved again. A forge issue is not touched: its trust stays with the trusted
+actors and auto-approval (#652, #1268), which a rule cannot widen.
+
+**`hot`.** At intake (`recordSignal`, in the transaction that makes the job), a hot rule that matches the kept Signal marks
+the job `roomHot: <rule name>`: the waiting room lets it go as it does a job with the hot tag. A wait tag still wins
+(`roomHoldOf`: "tagged hopper:wait (it wins over Signal rule …)"). The Signal's own `hot` is set too, at a delivery (the rule
+read then) and at intake for a new key. It applies to the Signal of any source, a forge issue's too: it is the same fast path
+the hot label gives, and a person's Release, hold and undo are unchanged.
+
+**Decisions.** The rules are their own setting, not a field of the waiting room setting: the waiting room's form sends the
+whole setting, and a separate one keeps each form from dropping the other's field. A rule approves only a signed webhook's
+Signal: a forge issue keeps its own trust rules, and AGENTS.md names the one exception. The approval reuses the auto-approval
+event with a new rule kind, so Intake and the history read it as they read an auto-approval. A hot rule is kept on the job
+(`roomHot`), not added as a label: a sync would take a label off again, and a forge issue would get a label nobody put on.
+
+**Left for later parts.** Slack and Teams threads, alerts (CloudWatch, Dynatrace, Sentry, PagerDuty), meeting transcripts and
+MCP-backed sources; a person's own join; a joined job's item in the item saga (#1891, #1892); and the UI (the Signals, their
+groups, the signed webhooks and the Signal rules).
+
+## Signals: a person's join (issue #3164 part 5, 2026-12-03)
+
+Before: only the waiting room watcher, at `auto-reorder`, could join related jobs into one work item (part 2). The issue asks
+that related Signals be grouped "by the watcher (when autonomy allows) or by a person".
+
+**A person joins jobs.** `POST /ui/api/waiting-room/join` (`{ jobIds, into, reason? }`, the operator role, under the
+`waiting-room` scope area): each job in the room joins the job `into`, in the room or at work. It is kept as the watcher's
+join is, `roomFlag { kind: join, into, by, reason }` with no act id, so the room holds the job `held` ("joined into job … by
+<who>: <reason>") and the watcher never promotes it. Recorded as `job.room_joined` on each job. The room read names the job a
+job is joined into (`joinedInto`). The waiting room view: tick two or more rows, then **Join into the first** (the first in
+the room order holds the work); a joined row names that job and has **Unjoin**.
+
+**A person unjoins jobs.** `POST /ui/api/waiting-room/unjoin` (`{ jobIds }`, operator) ends the join of each, a person's or
+the watcher's: the job waits in the room again as anything else holds it. Recorded as `job.room_unjoined`, with the job it
+was joined into. A Release ends a join too, as before; the undo of the watcher's act ends only the watcher's.
+
+**No chains, for the watcher too** (`joinBlocked`, `src/engine/room-joins.ts`): `into` must be in the room or at work and
+not itself joined, and a job that others are joined into joins nothing. One check serves both paths, so the watcher's join is
+now also skipped for a job others are joined into. A person's join is all or nothing: 400 when `into` is one of the jobs,
+404 for an unknown job, 409 for any other rule, and then no job is joined.
+
+**Decisions.** A person's join reuses the job's `roomFlag`, not a new field: the room, its hold reason and the watcher read
+one join, whoever made it. Its act id is absent, so the undo of a watcher act never ends a person's join. The joins are their
+own file (`room-joins.ts`): the waiting room's commands are near the module budget.
+
+**Left for later parts.** Slack and Teams threads, alerts (CloudWatch, Dynatrace, Sentry, PagerDuty), meeting transcripts and
+MCP-backed sources; a joined job's item in the item saga (#1891, #1892), and what a joined job does when the job it joined
+ends; and the UI for the Signals, their groups, the signed webhooks and the Signal rules.
 
 ## Config in the database: no config files (issue #198, 2026-10-05)
 
@@ -39964,3 +40082,151 @@ first, then part 5's; none for a job's own call, a person with no realm or no to
 `test/integration/ssh-certificate-real.test.ts` (a real sshd: the line opkssh prints lets the certificate in, and the log
 names the person; a machine that trusts only the CA lets part 5's certificate in after it), `test/ui/realm-opkssh.test.ts`
 (the switch).
+
+## Workflows: pipeline and judge-and-verify (issue #3178, part 1, 2026-12-03)
+
+**The problem.** Work of several jobs had one shape: a job loads the work skill, files required children with fan-out
+keys, and waits on their issues (issue #1909, "Skills that require others, and the built-in orchestrate skill"). Only the
+agent knew the shape. The engine could not tell a pipeline from a fan-out, could not record a judge's decision, and could
+not say which version of the shape a run used.
+
+**The substrate stays.** A workflow is not a second queue. It is a saga kind (`workflow`) on the saga coordinator ("Sagas:
+work that survives a stop", issue #1524): its lease, its tries and backoff, its compensation, the database clock of its
+lease (issue #1954) and its resume on another host are the saga's. Skill-based fan-out (#1909) is not changed: a job that
+files required children with fan-out keys and waits on them works as before, with no workflow definition.
+
+**A workflow definition** (`WorkflowDefinition`, `src/domain/workflows.ts`) is one of two kinds:
+- **Pipeline** (`pipeline`): its stages in order, 1 to 20. A stage starts only when the stage before it ended. It gets the
+  begin's input and the result of the stage before it (`previous`).
+- **Judge-and-verify** (`judge-verify`): 1 to 10 worker stages and one judge stage, at most `maxRounds` rounds (1 to 5,
+  default 3). Each round, every worker starts at once; when each ended, the judge starts with their results (`workers`,
+  by name) and the verdicts before. The judge's result holds its **judge verdict**: `accept`, `reject` or `again`, and an
+  optional note. `accept` and `reject` end the instance (`outcome` `accepted`, `rejected`); `again` runs the next round,
+  or, past the last round, ends it `rounds_exhausted`. Each verdict is kept on the instance, with its round.
+
+Each stage names its **stage runner** (`runner`) and that runner's `input`. Names are lower-case letters, digits and `-`.
+
+**The workflow version** is the first 16 hex digits of the SHA-256 of the definition's canonical JSON (its keys sorted), so
+a changed definition is a new version, and the order of its keys does not matter.
+
+**A workflow instance** is one `workflow` saga (`beginWorkflow`, `src/workflows/index.ts`). Its data pins the definition
+and version it began with (`workflow`), with the begin's input. Its saga steps come from the pinned definition
+(`SagaDefinition.stepsOf`, a new optional field of the coordinator): `stage:<name>` for each stage of a pipeline;
+`round-<n>:workers` and `round-<n>:judge` for each round of a judge-and-verify. So a definition changed after the begin
+never moves an instance that runs. One instance per key: a second begin with the same key answers the first, with the
+version it pinned then. `workflowInstance` reads it as a person sees it (`WorkflowInstanceView`): its name, kind, version,
+state, steps, verdicts and outcome.
+
+**A stage runner** (`WorkflowStageRunner`, a port in `src/domain/workflows.ts`) is the kind of work a stage is. It is a
+plugin point: each module that can do a stage gives a runner by its name (`workflowSaga({ runner })`). `advance` gets the
+stage, its input and its **stage key**, starts the stage's work the first time it is asked for that key, and answers
+`running` (with when to look again) or `ended` with a result. `cancel`, when the runner has one, undoes the stage's work on
+a compensation, idempotent too.
+
+**The stage key** (`stageKey`) is `wf-` and 32 hex digits from the saga's id, the saga step and the stage: the same at each
+try, on each host and after each restart; different in each round. It has the form of a fan-out key (#1909), so a runner
+that files a required child can use it as that child's key, and a replay files nothing twice.
+
+**Waiting is not failing.** A step whose stage still runs throws `SagaStepWaiting` (`src/sagas/coordinator.ts`): the
+coordinator writes the step's next look (`tryWaits`, `src/domain/sagas.ts`) and counts no failed try. The lease is not
+held while a stage runs, so a stop or another host changes nothing: the next host asks the runner again with the same key.
+A runner that fails is tried again on the saga's backoff, about a week of tries (`WORKFLOW_STEP_ATTEMPTS`, as the
+`job-run` saga's), then the instance compensates: each stage that started is cancelled, newest first.
+
+**Knobs.** No workflow instance begins until a caller begins one: this part adds no route, no setting and no runner, and
+the kind is not given to the coordinator in `src/main.ts` yet. An instance of it begun by a later build waits for a hopper
+that knows the kind, as any saga kind does.
+
+**Decisions:**
+- **A saga kind, not a new table.** The saga row already holds the pinned definition, the steps, the lease and the abort.
+  A workflow table beside it would be the second queue the issue rules out.
+- **The definition is pinned whole in the instance's data**, not only its version: no store of old versions is needed to
+  run or to show an instance that began before a change.
+- **Steps from the data (`stepsOf`), not one saga kind per definition.** The coordinator finds a step by its name in the
+  steps the saga's own data gives, so the steps never change under an instance.
+- **Rounds are steps made at the begin**, two per round up to `maxRounds`; a round after the judge decided does nothing. The
+  saga's step list never grows, so the saga's record and its tests stay as they are.
+- **The judge is a stage, its verdict the hopper's record.** A judge stage that gives no verdict fails its step, as any
+  failed stage does.
+- **Stages are not job waits.** A stage is looked at by its runner, not by a job's wait check (issue #1694): there is no
+  job of the workflow to hold a wait. A runner whose stage is a job or an issue reads it as a wait check's condition does.
+
+**Not built (later parts of issue #3178).**
+- The stage runners themselves: a stage as a job, and as a required child issue with its stage key as the fan-out key
+  (#1909's path, a request card a person approves); with them, the kind given to the coordinator in `src/main.ts`.
+- Saved workflow definitions, and the routes, API, CLI and UI to save one, begin an instance, read it, and see on a job
+  the workflow and version its stage ran in; the setting that turns workflows on.
+- **`session_send`**: a message from one job, conductor or workflow step to another session, running or parked, appended
+  once per idempotency key, delivered when the target runs or is woken for it, under a knob; untrusted Signal text through
+  the fencing control.
+- **Generation fencing** for a delayed `session_send` or a stale workflow step after a newer generation moved on.
+
+**Verification:** `test/domain/workflows.test.ts` (what a definition may hold, its version whatever the key order and new
+when it changes, the steps, the stage keys, the verdicts and outcomes); `test/workflows/workflows.test.ts` (the real
+database and saga coordinator, the stage runner faked at its port: a pipeline of three stages runs in order, each with the
+result before; stopped mid-way, another host goes on from the last stage that ended, and no stage starts twice;
+an instance keeps its version and a second begin answers it; judge-and-verify fans out, records each verdict, runs another
+round with new stage keys, and starts nothing after it accepted; reject and rounds exhausted; an abort cancels each stage
+that started, newest first; a step that waits counts no failed try). `test/integration/orchestrate-fan-out.test.ts` still
+passes unchanged.
+
+## Wake-on-change monitors (issue #3175, part 1, 2026-12-03)
+
+**The problem.** A wait on an outside object used `recheck` (issue #2335): at its check-in, the hopper woke the job to look
+again, also when nothing changed. Each wake costs an agent turn and a lane. A wait on a pull request's checks or review is
+tested on that one thing only. No wait said "wake me when this pull request changes in a way that matters".
+
+**The monitor.** A **wake-on-change monitor** is a wait check (see "Wait checks") whose condition tests an outside object by
+its **fingerprint** (`src/domain/monitors.ts`):
+- **What it observes** (`PullRequestObserved`): the pull request's state, draft, merge conflicts, checks (the rollup, or
+  `none`), its last push, the count of its reviews and the newest review's state.
+- **Its fingerprint** (`fingerprintOf`): a SHA-256 hash of those fields in a fixed order, its first 16 hex digits. The
+  hopper makes it; no model judges it. The same state gives the same fingerprint.
+- **Its mark** (`wait.check.monitor`: `fingerprint`, `observed`, `observedAt`): kept with the check in the job, so any hopper
+  on the same database goes on from it.
+- **The change predicate** (`meaningfulChanges`): a new review, checks that flipped to passed or failed, new commits, merge
+  conflicts that came, a draft made or marked ready, merged or closed. Checks that start again after a push and merge
+  conflicts that went are changes too, but not meaningful: the mark moves, and the job stays parked.
+- **What it wakes**: the job whose wait it is. The wait ends (`job.wait_ended { by: hopper }`), the job is queued again and
+  told what changed. `check` on the event is `pr_changed:<repo>#<number>@<fingerprint>`: the fingerprint it woke the job for.
+
+**A job names it** with `on: pr <number> change` (or `pr <owner>/<name>#<number> change`) after `HOPPER_WAITING`; the wait
+rule says so (`WAIT_LINE`). `PullRequestWait` gains `change`; only an `on:` line names it, so a `for:` line about "the changes
+asked" reads as before. Its condition is `pr_changed`.
+
+**The check.** The wait sweeper (`src/engine/wait-checks.ts`) tests it as any other condition, under the same lease. Its
+first check is at once, to take the mark; then a minute, the time between doubling to 30 minutes. The job's source reads the
+pull request (`JobSource.monitoredPullRequest`; GitHub: `monitoredPullRequest`, `src/sources/github/watched.ts`, the
+pull request by its number and, while it is open, its reviews). Then (`pullRequestMonitorOutcome`):
+- the same fingerprint as the mark: not met, the mark stays;
+- a meaningful change: met, once;
+- another change: not met, the mark moves;
+- the first check with no mark: it takes the mark, and is met only when the pull request ended or a review came after the
+  wait began;
+- no pull request of that number: met, and the job names the right one;
+- its checks or reviews not readable, or the job's source reads no pull request: not met and **broken** (`brokenAt`).
+
+**The bound.** A check-in (`check: in <time>`) sets only how often it is checked: it never wakes the job by itself. A time the
+job named (`check: after <time>`, `check: at <time>`) still ends the wait at it, as for any wait. Past its deadline (a day)
+the wait is overdue once (`job.wait_overdue`) and stays parked, checked each hour; a person can end the wait.
+
+**Not these.** The herdr turn watcher (`src/executors/herdr/monitor.ts`) polls a pane during one Claude turn; the component
+watchers (issue #1077) compare the hopper's ledger with GitHub to file drift issues. Neither wakes a parked job.
+
+**Decisions:**
+- **A wait check, not a new store.** The monitor is a condition of the existing wait check, with its mark kept in it. It
+  uses the same lease, backoff, deadline, overdue and broken states, and every hopper on the database goes on from it.
+- **The fingerprint is a hash, the observed fields are kept beside it.** The hash says whether anything changed; the fields
+  say what changed, so the job is told in words and a change that is not meaningful can move the mark.
+- **No carried mark between waits.** A new wait takes its mark at its first check, at once. A review that came after the wait
+  began still counts, so nothing between the wake and the next wait is lost that the job did not already read.
+- **The change predicate is fixed in this part.** Its settings are a later part.
+
+**Not built (later parts of issue #3175).** Monitors on a pipeline, a ticket or issue, a deploy and an alarm; a monitor that
+waits on or makes a Signal (issue #3164); a standing monitor that wakes a conductor, not a job; settings in the UI, the API
+and the database — on or off, the check interval, the change predicate and the bound's action (overdue, end the wait, or stay
+parked), per org, repository and source, live (issue #356) — and the vault credentials of a source the monitor reads.
+
+**Persisted state.** `wait.check.monitor` is an optional field in the job's JSON, and `about: 'change'` a new value in
+`wait.on`: the build before keeps both. It cannot test a `pr_changed` check: it logs that the check failed at each pass,
+and the wait ends when the pull request ends, a person ends it, or a newer build checks it. No migration.

@@ -64,6 +64,7 @@ export type SystemSecretName =
   | `connected-account.${ConnectedAccountKey}.${'access-token' | 'refresh-token'}`
   | 'gitlab-account.access-token'
   | `webhook.${string}.signing-secret`
+  | `signal-webhook.${string}.signing-secret`
   | `sign-in.${string}.${string}`;
 const SYSTEM_PREFIX = 'system/';
 /** The vault row's name of a system secret. */
@@ -102,11 +103,11 @@ export interface SharedSecretView {
 }
 
 /** The kinds of system secret, by what the hopper keeps them for. */
-export type SystemSecretKind = 'typesafe' | 'artifact' | 'connected-account' | 'webhook' | 'sign-in' | 'remote-access' | 'github-webhook' | 'cloud-link' | 'claude-analytics' | 'solr' | 'acting-person' | 'idp-refresh' | 'opkssh';
+export type SystemSecretKind = 'typesafe' | 'artifact' | 'connected-account' | 'webhook' | 'sign-in' | 'remote-access' | 'github-webhook' | 'cloud-link' | 'claude-analytics' | 'solr' | 'acting-person' | 'idp-refresh' | 'opkssh' | 'signal-webhook';
 export const systemSecretKind = (name: string): SystemSecretKind =>
   name.startsWith('connected-account.') ? 'connected-account' : name.startsWith('webhook.') ? 'webhook' : name.startsWith('sign-in.') ? 'sign-in'
     : name.startsWith('remote-access.') ? 'remote-access' : name === 'github-webhook-secret' ? 'github-webhook' : name === 'artifact-content-key' ? 'artifact'
-      : name.startsWith('cloud-link.') ? 'cloud-link' : name === 'claude-analytics-key' ? 'claude-analytics' : name === 'solr-credentials' ? 'solr' : name.startsWith('acting-person.') ? 'acting-person' : name.startsWith('idp-refresh.') ? 'idp-refresh' : name.startsWith('opkssh.') ? 'opkssh' : 'typesafe';
+      : name.startsWith('cloud-link.') ? 'cloud-link' : name === 'claude-analytics-key' ? 'claude-analytics' : name === 'solr-credentials' ? 'solr' : name.startsWith('acting-person.') ? 'acting-person' : name.startsWith('idp-refresh.') ? 'idp-refresh' : name.startsWith('opkssh.') ? 'opkssh' : name.startsWith('signal-webhook.') ? 'signal-webhook' : 'typesafe';
 
 /**
  * Why a system secret may not be kept in a vault backend (issue #658, requirement 6), or undefined when it may. The

@@ -24,7 +24,8 @@
               "enum": [
                 "checks",
                 "merge",
-                "review"
+                "review",
+                "change"
               ]
             }
           },

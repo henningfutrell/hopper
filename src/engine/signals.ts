@@ -1,17 +1,29 @@
 // Signals (issue #3164, design.md "Signals"): intake records each item a source offers as a Signal, once per dedupe key, in the
 // transaction that makes its job, and lists the job on it. The read answers the Signals and the groups that share a link.
+// The Signal rules (part 4): a hot rule that applies to the kept Signal gives its job the waiting room's fast path.
 import type { JobSourceRef } from '../domain/types.ts';
 import { signalGroupsOf, signalOfItem, type IntakeSignal, type SignalGroup, type SignalLink } from '../domain/signals.ts';
+import { DEFAULT_SIGNAL_RULES, signalRuleFor, type SignalRules } from '../domain/signal-rules.ts';
 import { effectiveRoom } from '../domain/waiting-room.ts';
 import type { EngineContext } from './context.ts';
 import { nowIso } from './context.ts';
 import { waitingRoomOf } from './waiting-room.ts';
 
-/** Keep the Signal of an item at intake (a no-op for a key kept already), and list `jobId` on it. Inside the caller's tx. */
+/** The user's Signal rules: the setting, else none. */
+export const signalRulesOf = (c: Pick<EngineContext, 'store'>): SignalRules => c.store.settings.getSignalRules() ?? DEFAULT_SIGNAL_RULES;
+
+/**
+ * Keep the Signal of an item at intake (a no-op for a key kept already), and list `jobId` on it; a hot rule that applies to the
+ * kept Signal marks the job (`roomHot`). Inside the caller's tx.
+ */
 export function recordSignal(c: EngineContext, ref: JobSourceRef, priority: number, jobId: string): void {
   const draft = signalOfItem(ref, priority, effectiveRoom(waitingRoomOf(c), { source: ref }));
-  c.store.signals.record(draft, `sig_${c.idGen()}`, nowIso(c));
+  const { rules } = signalRulesOf(c);
+  const { signal } = c.store.signals.record({ ...draft, hot: draft.hot || signalRuleFor(rules, draft, 'hot') !== undefined }, `sig_${c.idGen()}`, nowIso(c));
   c.store.signals.linkJob(ref.key, jobId);
+  // The kept Signal, not the item: a delivery's Signal (part 3) keeps links and labels its item does not carry.
+  const hot = signalRuleFor(rules, signal, 'hot');
+  if (hot) c.store.jobs.update(jobId, { roomHot: hot.name });
 }
 
 export interface SignalsView { signals: IntakeSignal[]; groups: SignalGroup[] }
@@ -19,6 +31,10 @@ export interface SignalsView { signals: IntakeSignal[]; groups: SignalGroup[] }
 export interface SignalCommands {
   /** The Signals, newest first (at most `limit`, default 100; with `link`, those that name it), and their groups. */
   signalsView(q?: { link?: SignalLink; limit?: number }): SignalsView;
+  /** The Signal rules (part 4), and the default (none). */
+  signalRulesView(): SignalRules & { defaults: SignalRules };
+  /** Set the Signal rules (part 4): they apply at the next sync and to the next delivery. Recorded as `signal_rules.changed`. */
+  setSignalRules(rules: SignalRules, by: string): SignalRules;
 }
 
 export function createSignalCommands(c: EngineContext): SignalCommands {
@@ -26,6 +42,15 @@ export function createSignalCommands(c: EngineContext): SignalCommands {
     signalsView(q = {}) {
       const signals = c.store.signals.list(q);
       return { signals, groups: signalGroupsOf([...signals].reverse()) };
+    },
+    signalRulesView: () => ({ ...signalRulesOf(c), defaults: DEFAULT_SIGNAL_RULES }),
+    setSignalRules(rules, by) {
+      c.store.tx(() => {
+        c.store.settings.setSignalRules(rules);
+        c.store.events.append({ type: 'waiting_room.signal_rules_changed', data: { by, rules: rules.rules.length, approve: rules.rules.filter((r) => r.approve).length, hot: rules.rules.filter((r) => r.hot).length } });
+      });
+      c.trigger('waiting_room.signal_rules_changed');
+      return rules;
     },
   };
 }

@@ -24,7 +24,7 @@ import { connectedAccountsRoutes } from './connected-accounts.ts';
 import { installHostGuard } from './host-guard.ts';
 import { classifyRequest, peerList, type Lan } from './reach.ts';
 import { tunnelAgentRoutes, type RemoteAccess } from './remote-access.ts';
-import { githubDeliveryRoutes, type GitHubDeliveries } from './github-deliveries.ts';
+import { githubDeliveryRoutes, type GitHubDeliveries } from './github-deliveries.ts'; import { signalWebhookRoutes } from './signal-webhooks.ts';
 import { installTunnelEdge } from './tunnel.ts';
 import { jobRoutes } from './jobs.ts'; import { tokenLedgerRoutes } from './token-ledger.ts'; import { financialsRoutes } from './financials.ts'; import { usageEventRoutes } from './usage-events.ts'; import { usageStatsRoutes } from './usage-stats.ts'; import { usageMetricsRoutes } from './usage-metrics.ts'; import { deliveryForecastRoutes } from './delivery-forecast.ts'; import { deliveryLedgerRoutes } from './delivery-ledger.ts'; import { deliveryTrackRoutes } from './delivery-tracks.ts';
 import { jobGitHubRoutes } from './job-github.ts';
@@ -278,7 +278,7 @@ export function createServer(o: ServerOptions): FastifyInstance {
   // A client target reads the keys it checks an acting person token with (issue #3149).
   actingPersonKeyRoutes(app, { jwks: o.actingPersonKeys ?? (async () => ({ keys: [] })) });
   // GitHub, or a relay in front, sends its deliveries (issue #1079), signed with the GitHub webhook secret.
-  githubDeliveryRoutes(app, { deliveries: o.githubDeliveries });
+  githubDeliveryRoutes(app, { deliveries: o.githubDeliveries }); signalWebhookRoutes(app, { tenants: o.tenants }); // a signed webhook's deliveries (issue #3164 part 3)
   // The tunnel service asks for its settings (issue #880), with its preshared key; never through the tunnel.
   const peers = peerList(o.lan.peers);
   tunnelAgentRoutes(app, { remoteAccess: o.remoteAccess, isPublic: (req) => {

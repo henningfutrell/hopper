@@ -2,7 +2,7 @@
 // its number: its state, its checks and its last push; a number that names no pull request is `not_found`.
 import { describe, expect, it } from 'vitest';
 import { GitHubApiError, type NumberedPullRequest } from '../../src/sources/github/api.ts';
-import { waitedChecks, waitedReviews } from '../../src/sources/github/watched.ts';
+import { monitoredPullRequest, waitedChecks, waitedReviews } from '../../src/sources/github/watched.ts';
 
 const PR: NumberedPullRequest = { url: 'https://github.com/octo/tools/pull/8', createdAt: '2026-10-17T09:00:00Z', isDraft: false, conflicting: false, state: 'open', checks: 'pending', headCommittedAt: '2026-10-17T09:30:00Z' };
 
@@ -29,5 +29,20 @@ describe('a pull request\'s reviews, as the GitHub source reads them (waitedRevi
     expect(await waitedReviews({ pullRequest: async () => undefined, pullRequestReviews: async () => reviews }, 'octo/tools', 8)).toEqual({ url: 'https://github.com/octo/tools/pull/8', state: 'not_found' });
     expect(await waitedReviews({ pullRequest: async () => PR }, 'octo/tools', 8)).toEqual({ url: PR.url, state: 'open' });
     await expect(waitedReviews({ pullRequest: async () => PR, pullRequestReviews: async () => { throw new GitHubApiError('rate limited', false, 429); } }, 'octo/tools', 8)).rejects.toThrow('rate limited');
+  });
+});
+
+describe('a pull request a wake-on-change monitor reads (monitoredPullRequest, issue #3175)', () => {
+  const reviews = [{ state: 'commented', submittedAt: '2026-10-17T10:05:00Z' }];
+  it('its state, draft, merge conflicts, checks, last push and reviews', async () => {
+    expect(await monitoredPullRequest({ pullRequest: async () => ({ ...PR, isDraft: true, conflicting: true }), pullRequestReviews: async () => reviews }, 'octo/tools', 8)).toEqual({
+      url: PR.url, state: 'open', draft: true, conflicting: true, checks: 'pending', headCommittedAt: '2026-10-17T09:30:00Z', reviews,
+    });
+  });
+
+  it('a number that is no pull request: not_found; an ended one is not asked for its reviews', async () => {
+    expect(await monitoredPullRequest({ pullRequest: async () => undefined, pullRequestReviews: async () => reviews }, 'octo/tools', 8)).toEqual({ url: 'https://github.com/octo/tools/pull/8', state: 'not_found' });
+    expect(await monitoredPullRequest({ pullRequest: async () => ({ ...PR, state: 'merged' }), pullRequestReviews: async () => { throw new Error('not asked'); } }, 'octo/tools', 8)).toMatchObject({ state: 'merged' });
+    expect(await monitoredPullRequest({ pullRequest: async () => PR }, 'octo/tools', 8)).not.toHaveProperty('reviews');
   });
 });

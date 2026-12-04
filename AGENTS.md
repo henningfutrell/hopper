@@ -117,7 +117,11 @@ Acknowledge before working here: you have read this file, `docs/design.md`, and
   secret the hopper's admin makes through the UI session), only GitHub's `issues` events, makes the repository it names due
   at the sources whose job repository it is, so they list it again at a sync soon after; it changes no job, question,
   webhook or setting, only records the delivery and, for an issue closed or reopened that is a work item, that close or
-  reopen (issue #1067), which moves the item in the work-item ledger. The hopper still pulls: a delivery never carries a job. The tunnel
+  reopen (issue #1067), which moves the item in the work-item ledger. The hopper still pulls: a delivery never carries a job. A signed webhook's
+  delivery (issue #3164 part 3, `docs/design.md` "Signals: signed webhooks"): `POST /signals/webhook/<source>`, signed with that
+  user's `signed-webhook` job source's signing secret (HMAC-SHA256, a system secret of the user's vault an admin makes through the
+  UI session, shown once), keeps the delivery as a pending **Signal**, once per its id; it changes no job, question, webhook or
+  setting, and carries no job: the source lists the Signal as a request card, and only a person's Approve, or a Signal rule that approves, makes its job. The tunnel
   services' ask (issues #880, #968, `docs/design.md` "Remote access"): `GET /tunnel/agent`, with the preshared key the
   compose stack makes in memory (`HOPPER_TUNNEL_KEY`), never as a public request, answers the tunnel token the hopper
   minted (and for ngrok the remote access URL) to the service of the tunnel provider that is on; it changes no job,
@@ -169,7 +173,7 @@ Acknowledge before working here: you have read this file, `docs/design.md`, and
   a job writes no comment command (the GitHub proxy refuses it); any other is a request card a person approves, and
   its job runs the approved text. A GitLab issue (issue #1448, `docs/design.md` "Jobs through GitLab") becomes a job only when
   the user's GitLab account — Access decides (`intake#can_start_jobs`, a `gitlab_account` by its GitLab and user id) — wrote,
-  labelled and assigned it, and nobody else edited its title or description; any other is a request card a person approves, as on GitHub, and its job runs the approved text (issue #1642). Approve is a person's act through the UI session, never a job's. One exception, the
+  labelled and assigned it, and nobody else edited its title or description; any other is a request card a person approves, as on GitHub, and its job runs the approved text (issue #1642). A signed webhook's Signal (issue #3164 part 3) is never of a trusted origin: it is a request card a person approves, and auto-approval never approves it — but a **Signal rule** that approves (issue #3164 part 4, `docs/design.md` "Signals: rules"), the user's own setting an admin made, with a scope or a condition, approves a pending one it matches, recorded as `source.request_auto_approved` by that rule; a rule approves no forge issue. Approve is a person's act through the UI session, never a job's. One exception, the
   user's own setting: **auto-approval** (issue #1268, `docs/design.md` "Auto-approval", on by default) approves a card a
   trusted actor reopened, wrote or labelled `hopper:high`, or a listed app wrote, and records it as an approval; a card a
   job filed, that someone else edited, or that a person took into Intake still waits; a GitLab card only when a trusted actor wrote it or labelled it `hopper:high` (issue #1642). The origin gates the job,
@@ -221,7 +225,7 @@ hopper's note naming the job and the request by id only, and gets no label or as
   "The vault's system scope"): the GitHub connection's access and refresh tokens, the GitLab account's personal access token (issue #1448), each webhook signing secret, each
   user's TypeSafe API key and Claude Analytics API key (issue #2966) in that user's vault, the refresh token of each person who signs in through an OIDC realm with its token exchange on (issue #3149 part 7) in their user's vault, each sign-in realm's `clientSecret` or `bindPassword` (set in the UI or
   from the `HOPPER_SIGN_IN_*` environment), the Solr credentials when the runtime gives none (issue #2990, set in Settings → Search) and remote access's — each tunnel provider's credential and the tunnel token the hopper
-  minted with it (issues #880, #968, set in Settings → Remote access, never in `.env`) — and the GitHub webhook secret (issue #1079, made in Settings → GitHub webhook) in the instance's vault — rows named `system/<name>`, sealed, written only
+  minted with it (issues #880, #968, set in Settings → Remote access, never in `.env`) — and the GitHub webhook secret (issue #1079, made in Settings → GitHub webhook) in the instance's vault, each signed webhook's signing secret (issue #3164 part 3) in its user's vault — rows named `system/<name>`, sealed, written only
   through `SystemSecrets.keep` (src/vault/system.ts), each set, replace, rotation, removal, move and read an event with no
   value, shown with its audit trail on Vault, and never given to a job, a machine or a box: OpenFGA
   (`system_secret#can_read`) denies them, and the vault refuses them whatever it answers. One kind is answered by a route: the

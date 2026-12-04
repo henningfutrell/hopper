@@ -31,6 +31,14 @@ export function createSignalRepository(c: StoreContext): SignalRepository {
       c.db.run('UPDATE signals SET body = ? WHERE key = ?', JSON.stringify({ ...s, jobIds: [...s.jobIds, jobId] }), key);
     },
     byKey,
+    // One signal source's Signals (part 3): its keys start with its kind and name.
+    withPrefix(prefix, limit = 500) {
+      return c.db.all('SELECT body FROM signals WHERE starts_with(key, ?) ORDER BY received_at, id LIMIT ?', prefix, limit).map((r) => parse<IntakeSignal>(r.body));
+    },
+    setTrust(key, trust) {
+      const s = byKey(key);
+      if (s && s.trust !== trust) c.db.run('UPDATE signals SET body = ? WHERE key = ?', JSON.stringify({ ...s, trust }), key);
+    },
     list({ link, limit = 100 } = {}) {
       const rows = link === undefined
         ? c.db.all('SELECT body FROM signals ORDER BY received_at DESC, id DESC LIMIT ?', limit)

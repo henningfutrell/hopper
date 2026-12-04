@@ -140,6 +140,13 @@ export function stepCompensated(s: Saga, step: string, at: string): Saga {
 }
 
 /**
+ * The step's work goes on and is not done yet (issue #3178: a workflow stage whose job still runs): it is looked at again
+ * at `until`. Not a failure: the try is not counted against its attempts, and no error is kept.
+ */
+export const tryWaits = (s: Saga, step: string, until: string, at: string): Saga =>
+  ({ ...s, steps: withStep(s, step, (t) => ({ ...t, attempts: Math.max(0, t.attempts - 1) })), nextAt: until, updatedAt: at });
+
+/**
  * A try failed. Under its attempts it is tried again after the backoff; past them a do turns the saga to compensating,
  * and a compensation ends it failed, for a person.
  */

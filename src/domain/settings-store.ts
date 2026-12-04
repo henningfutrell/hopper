@@ -60,6 +60,8 @@ export interface UserSettingsRepository {
   getWaitingRoom(): WaitingRoomSettings | undefined; setWaitingRoom(room: WaitingRoomSettings): void;
   /** The waiting room watcher (issue #3026); undefined until a person sets it. */
   getRoomWatcher(): import('./room-watcher.ts').RoomWatcherSettings | undefined; setRoomWatcher(watcher: import('./room-watcher.ts').RoomWatcherSettings): void;
+  /** The Signal rules (issue #3164 part 4); undefined until a person sets them. */
+  getSignalRules(): import('./signal-rules.ts').SignalRules | undefined; setSignalRules(rules: import('./signal-rules.ts').SignalRules): void;
   getGradeSettings(): GradeSettings; setGradeSettings(s: GradeSettings): void; getGradedWith(): string | undefined; setGradedWith(part: string): void;
   getMemoryAlert(): MemoryAlert | undefined;
   setMemoryAlert(alert: MemoryAlert | null): void;

@@ -4,7 +4,7 @@
 // the saga and goes on from its last committed step. A step that started and was not recorded done runs again with the
 // same idempotency key (`stepKey`): its receiver must do it once. Every pass takes the sagas due (start, then each
 // PASS_MS), so a saga a stopped hopper left goes on without anyone asking.
-import { compensate, nextOf, newSaga, stepCompensated, stepDone, stepKey, tryFailed, tryStarts, type Saga, type SagaRepository } from '../domain/sagas.ts';
+import { compensate, nextOf, newSaga, stepCompensated, stepDone, stepKey, tryFailed, tryStarts, tryWaits, type Saga, type SagaRepository } from '../domain/sagas.ts';
 import { killPoint, sagaKillPoint } from './kill-points.ts';
 
 /** What a step's do and compensation get. */
@@ -28,8 +28,20 @@ export interface SagaStepDefinition {
   attempts?: number;
 }
 
-/** A kind of saga: its steps in order. */
-export interface SagaDefinition { kind: string; steps: readonly SagaStepDefinition[] }
+/**
+ * A kind of saga: its steps in order. `stepsOf`, when there is one, gives the steps of one saga from its data (issue
+ * #3178: a workflow instance's steps are those of the definition it pinned); it must give the same steps for the same data.
+ */
+export interface SagaDefinition { kind: string; steps: readonly SagaStepDefinition[]; stepsOf?(data: Record<string, unknown>): readonly SagaStepDefinition[] }
+
+/**
+ * Thrown by a step whose work goes on and is not done yet (issue #3178): the coordinator looks at it again after `ms`,
+ * and counts no failed try.
+ */
+export class SagaStepWaiting extends Error {
+  readonly ms: number;
+  constructor(ms: number, reason = 'not done yet') { super(reason); this.ms = ms; }
+}
 
 /** How often the coordinator takes the sagas due. */
 export const PASS_MS = 5_000;
@@ -71,6 +83,7 @@ export interface SagaCoordinator {
 }
 
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+const stepsOf = (d: SagaDefinition, data: Record<string, unknown>): readonly SagaStepDefinition[] => d.stepsOf?.(data) ?? d.steps;
 
 /**
  * The step's promise, or its abort, whichever comes first: a step that does not heed its signal holds no stop, abort or
@@ -111,7 +124,7 @@ export function createSagaCoordinator(o: SagaCoordinatorOptions): SagaCoordinato
       const next = nextOf(s);
       if (next.act === 'end') { o.repo.release(id, o.owner); return s; }
       if (Date.parse(s.nextAt) > o.clock.now().getTime()) { o.repo.release(id, o.owner); return s; }
-      const step = def.steps.find((t) => t.name === next.step);
+      const step = stepsOf(def, s.data).find((t) => t.name === next.step);
       s = tryStarts(s, next.step, now());
       if (!o.repo.save(s, o.owner)) return lost(s);
       killPoint(sagaKillPoint(s.kind, next.step, next.act === 'do' ? 'before-do' : 'before-compensate'));
@@ -134,8 +147,11 @@ export function createSagaCoordinator(o: SagaCoordinatorOptions): SagaCoordinato
       } catch (e) {
         // A stop is no failure: the try was counted, and the next host runs it again with the same key.
         if (stopping) { clearInterval(renew); o.repo.release(id, o.owner); return s; }
-        s = tryFailed(s, next.step, messageOf(e), now(), step?.attempts);
-        o.logger.warn(`hopper: saga ${s.kind} ${id}: ${next.act === 'do' ? 'step' : 'compensation of'} ${next.step} failed: ${messageOf(e)}`);
+        if (e instanceof SagaStepWaiting && next.act === 'do') s = tryWaits(s, next.step, new Date(o.clock.now().getTime() + e.ms).toISOString(), now());
+        else {
+          s = tryFailed(s, next.step, messageOf(e), now(), step?.attempts);
+          o.logger.warn(`hopper: saga ${s.kind} ${id}: ${next.act === 'do' ? 'step' : 'compensation of'} ${next.step} failed: ${messageOf(e)}`);
+        }
       } finally {
         clearInterval(renew);
         delete held.step;
@@ -175,7 +191,7 @@ export function createSagaCoordinator(o: SagaCoordinatorOptions): SagaCoordinato
     begin(kind, key, data, b = {}) {
       const def = defs.get(kind);
       if (!def) throw new Error(`no saga kind ${kind}`);
-      const s = o.repo.begin(newSaga({ id: o.idGen(), kind, key, ...(b.userId !== undefined ? { userId: b.userId } : {}), steps: def.steps.map((t) => t.name), data, at: now() }));
+      const s = o.repo.begin(newSaga({ id: o.idGen(), kind, key, ...(b.userId !== undefined ? { userId: b.userId } : {}), steps: stepsOf(def, data).map((t) => t.name), data, at: now() }));
       queueMicrotask(() => { if (!stopping) kick(s.id); });
       return s;
     },
