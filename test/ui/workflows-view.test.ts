@@ -110,10 +110,9 @@ const type = async (el: HTMLInputElement | HTMLTextAreaElement, value: string) =
   });
 };
 const click = async (b: HTMLButtonElement | undefined) => { expect(b).toBeDefined(); await act(async () => { b!.click(); }); };
-const confirm = async () => {
-  await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).not.toBeNull());
-  const dialog = document.querySelector('[role="alertdialog"]')!;
-  await click([...dialog.querySelectorAll('button')].find((b) => b.textContent?.trim() !== 'Cancel') as HTMLButtonElement);
+const confirm = async (action: string) => {
+  await vi.waitFor(() => expect(button(document, action)).toBeDefined());
+  await click(button(document, action));
 };
 
 afterEach(() => {
@@ -187,12 +186,12 @@ describe('Settings → Workflows (issue #3178 part 7)', () => {
     await vi.waitFor(() => expect(instance('saga-1')).not.toBeNull());
     expect(button(instance('saga-0')!, 'Abort')).toBeUndefined();
     await click(button(instance('saga-1')!, 'Abort'));
-    await confirm();
+    await confirm('Abort workflow');
     await vi.waitFor(() => expect(posted(daemon, '/ui/api/workflows/saga-1/abort')).toHaveLength(1));
     await vi.waitFor(() => expect(instance('saga-1')!.textContent).toContain('compensated'));
 
     await click(button(definition('ship')!, 'Remove'));
-    await confirm();
+    await confirm('Remove workflow');
     await vi.waitFor(() => expect(posted(daemon, '/ui/api/workflows/definitions/ship/remove')).toHaveLength(1));
     await vi.waitFor(() => expect(definition('ship')).toBeNull());
   });

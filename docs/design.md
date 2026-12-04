@@ -40538,7 +40538,7 @@ first, then part 5's; none for a job's own call, a person with no realm or no to
 names the person; a machine that trusts only the CA lets part 5's certificate in after it), `test/ui/realm-opkssh.test.ts`
 (the switch).
 
-## Workflows: pipeline and judge-and-verify (issue #3178, parts 1–6, 2026-12-03)
+## Workflows: pipeline and judge-and-verify (issue #3178, parts 1–7, 2026-12-03)
 
 **The problem.** Work of several jobs had one shape: a job loads the work skill, files required children with fan-out
 keys, and waits on their issues (issue #1909, "Skills that require others, and the built-in orchestrate skill"). Only the
@@ -40761,12 +40761,35 @@ Decisions of part 6:
   starts.
 - **The begin's definition stays.** A begin may still send the definition whole, with nothing saved.
 
-**Not built (later parts of issue #3178).**
-- A stage runner of a required child issue with its stage key as the fan-out key (#1909's path, a request card a person
-  approves).
-- The CLI and the UI to save a definition, to begin an instance and read it, and to send a session message.
-- A stage runner that sends a session message by itself; a fence of a stale workflow stage beyond the saga's own lease and
-  stage key.
+**Settings → Workflows (part 7).** The UI of the routes above (`#settings/workflows`, in the group Jobs and agents;
+`ui/src/views/workflows.tsx`, its forms `ui/src/views/workflow-forms.tsx`, its words `ui/src/model/workflows.ts`). It only
+shows what the daemon answers and sends what a person typed; the daemon checks each call again.
+- **The setting.** Workflows, session messages and wakes by a message, each on or off. An admin turns each one on or off
+  (`POST /ui/api/workflows/settings`, one field at a time); another person reads where each stands.
+- **Saved definitions.** Each name with its newest version and its count of versions. Save a definition opens a JSON field
+  that says at once when the text is no JSON object. Versions lists every kept version. Begin takes a key, a version (else
+  the newest) and the input (a JSON object), and begins the instance by the name (`workflow: { name, version }`). Remove
+  asks first.
+- **Instances.** Those that run, then those that ended (newest first), each with its name, kind, the version it pinned, its
+  key, its state and outcome, its steps (`build`, `round 2 judge`) and its judge's verdicts with their notes. Abort, on one
+  that runs, asks first, then moves it to the ended ones as the daemon answers it.
+- **Send a session message.** The job, the message key, the text and Wake the job (only while wakes by a message are on).
+  The answer says when the key was used before and why a job was not woken.
+- An operator saves, begins, aborts and sends; only an admin changes the setting, as the routes say.
+
+**The fence of a stale stage.** No fence beyond the saga's own is needed. The saga's write is fenced by its lease: the
+store writes a saga only `WHERE lease_owner` is the host that writes (`src/store/sagas.ts`), so a host whose lease ended,
+and another host took, writes no step. The work a stale step started is keyed by its stage key, so the new holder asks for
+the same work and starts nothing twice. A delayed session message is fenced by its generation (part 4).
+
+Decisions of part 7:
+- **One section in Settings**, beside Conductors, not a page of its own: the setting, the definitions, the instances and the
+  send are one person's view of one feature.
+- **The definition is typed as JSON.** A form for each stage kind would hide the stage runners' `input`, which is open.
+- **This part closes issue #3178.** What the issue asks is built: the versioned pipeline and judge-and-verify, their pin
+  and its version on the job, `session_send` with its generation fence, the knobs in the UI, the API and the database.
+  The rest is a follow-up issue: a stage runner of a required child issue with its stage key as the fan-out key (#1909's
+  path, a request card a person approves), the CLI, and a stage runner that sends a session message by itself.
 
 **Verification:** `test/domain/workflows.test.ts` (what a definition may hold, its version whatever the key order and new
 when it changes, the steps, the stage keys, the verdicts and outcomes); `test/workflows/workflows.test.ts` (the real
@@ -40794,7 +40817,10 @@ pipeline of two job stages still runs to done in seconds); `test/integration/wor
 listed once at its newest version and read with both versions, newest first; the same definition again a replay with no new
 version; a begin by name pins the newest version, a begin that names a version pins that one; a begin of a name not saved
 refused with 404, of both a definition and a name or of neither with 400; a removal removes every version, and an instance
-begun from it keeps its version).
+begun from it keeps its version). Part 7: `test/ui/workflows-model.test.ts` (a JSON object read, or why not; a step, a
+state and a verdict in words); `test/ui/workflows-view.test.ts` (the whole UI against a fake daemon: each instance with its
+version, steps and verdicts; an admin turns each setting on; a definition saved, its versions read, and an instance begun
+by its name; an abort and a removal, each asked first; a session message sent; an operator changes no setting).
 
 ## Wake-on-change monitors (issue #3175, part 1, 2026-12-03)
 

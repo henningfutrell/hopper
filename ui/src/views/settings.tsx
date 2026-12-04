@@ -43,9 +43,9 @@ import { Clusters } from '@/views/clusters';
 import { YoloMode } from '@/views/yolo-mode';
 import { LandingBatches } from '@/views/landing-batches'; import { DeliverySettings } from '@/views/delivery-settings'; import { DeliveryForecasts } from '@/views/delivery-forecasts';
 import { IntakeActors } from '@/views/intake-actors';
-import { CloudLink } from '@/views/cloud-link'; import { WaitingRoomSettingsView } from '@/views/waiting-room-settings'; import { Conductors } from '@/views/conductors';
+import { CloudLink } from '@/views/cloud-link'; import { WaitingRoomSettingsView } from '@/views/waiting-room-settings'; import { Conductors } from '@/views/conductors'; import { Workflows } from '@/views/workflows';
 
-const SECTIONS = ['version', 'version-history', 'questions', 'decider', 'token-budget', 'financials', 'usage-pull', 'usage-alerts', 'usage-events', 'usage-pricing', 'usage-projects', 'model-routing', 'routing-policy', 'preemption', 'completion-review', 'grades', 'conductors', 'thread-ask', 'tldr', 'job-rules', 'repo-memory', 'windows-hosts', 'podman-hosts', 'intake', 'waiting-room', 'yolo-mode', 'landing-batches', 'delivery', 'github-rate-limit', 'github-webhook', 'search', 'remote-access', 'allowed-hosts', 'job-egress', 'telemetry', 'host-link', 'cloud-link', 'head-branches', 'contribution', 'shrink-guard', 'push-requirements', 'github-watches', 'component-watchers', 'artifacts', 'routing', 'webhooks', 'clusters', 'sign-in'] as const;
+const SECTIONS = ['version', 'version-history', 'questions', 'decider', 'token-budget', 'financials', 'usage-pull', 'usage-alerts', 'usage-events', 'usage-pricing', 'usage-projects', 'model-routing', 'routing-policy', 'preemption', 'completion-review', 'grades', 'conductors', 'workflows', 'thread-ask', 'tldr', 'job-rules', 'repo-memory', 'windows-hosts', 'podman-hosts', 'intake', 'waiting-room', 'yolo-mode', 'landing-batches', 'delivery', 'github-rate-limit', 'github-webhook', 'search', 'remote-access', 'allowed-hosts', 'job-egress', 'telemetry', 'host-link', 'cloud-link', 'head-branches', 'contribution', 'shrink-guard', 'push-requirements', 'github-watches', 'component-watchers', 'artifacts', 'routing', 'webhooks', 'clusters', 'sign-in'] as const;
 type Section = (typeof SECTIONS)[number];
 const ITEMS: Record<Section, { label: string; icon: LucideIcon; view: () => React.ReactNode }> = {
   version: { label: 'Version', icon: Info, view: Version },
@@ -55,7 +55,7 @@ const ITEMS: Record<Section, { label: string; icon: LucideIcon; view: () => Reac
   'token-budget': { label: 'Token budget', icon: Coins, view: TokenBudget }, financials: { label: 'Financials', icon: Landmark, view: FinancialsSettingsView }, 'usage-pull': { label: 'Usage pull', icon: DatabaseZap, view: UsagePullSettingsView }, 'usage-alerts': { label: 'Usage alerts', icon: BellRing, view: UsageAlertsSettings }, 'usage-events': { label: 'Usage events', icon: Activity, view: UsageEventSettingsView }, 'usage-pricing': { label: 'Prices and billing', icon: Coins, view: UsagePricingSettings }, 'usage-projects': { label: 'Usage projects', icon: FolderKanban, view: UsageProjectsSettings }, 'model-routing': { label: 'Model routing', icon: Split, view: ModelRouting }, 'routing-policy': { label: 'Routing policy', icon: Route, view: RoutingPolicy },
   preemption: { label: 'Preemption', icon: ArrowUpFromLine, view: Preemption },
   'completion-review': { label: 'Completion reviews', icon: ClipboardCheck, view: CompletionReviewSettingsView },
-  grades: { label: 'Grades', icon: Award, view: GradeSettingsView }, conductors: { label: 'Conductors', icon: Workflow, view: Conductors },
+  grades: { label: 'Grades', icon: Award, view: GradeSettingsView }, conductors: { label: 'Conductors', icon: Workflow, view: Conductors }, workflows: { label: 'Workflows', icon: GitBranch, view: Workflows },
   'thread-ask': { label: 'Issue thread', icon: MessagesSquare, view: ThreadAsk },
   tldr: { label: 'TL;DR', icon: TextQuote, view: TldrSettings },
   'job-rules': { label: 'Job rules', icon: ListChecks, view: JobRules },
@@ -101,7 +101,7 @@ function Version() {
 /** The sections' links in groups (issues #2353, #2373): each group folds by its title, kept per browser; a folded group still
  * shows the link of the section open now. Every section is in one group, and no group holds one section only. */
 const GROUPS = [
-  { id: 'jobs', label: 'Jobs and agents', sections: ['token-budget', 'financials', 'usage-pull', 'usage-alerts', 'usage-events', 'usage-pricing', 'usage-projects', 'model-routing', 'routing-policy', 'preemption', 'completion-review', 'grades', 'conductors', 'job-rules', 'repo-memory', 'routing', 'windows-hosts', 'podman-hosts', 'clusters', 'artifacts'] },
+  { id: 'jobs', label: 'Jobs and agents', sections: ['token-budget', 'financials', 'usage-pull', 'usage-alerts', 'usage-events', 'usage-pricing', 'usage-projects', 'model-routing', 'routing-policy', 'preemption', 'completion-review', 'grades', 'conductors', 'workflows', 'job-rules', 'repo-memory', 'routing', 'windows-hosts', 'podman-hosts', 'clusters', 'artifacts'] },
   { id: 'intake', label: 'Intake', sections: ['intake', 'waiting-room', 'questions', 'decider', 'thread-ask', 'tldr'] },
   { id: 'github', label: 'GitHub', sections: ['yolo-mode', 'landing-batches', 'delivery', 'github-rate-limit', 'github-webhook', 'head-branches', 'contribution', 'shrink-guard', 'push-requirements', 'github-watches', 'component-watchers'] },
   { id: 'security', label: 'Security and access', sections: ['sign-in', 'allowed-hosts', 'job-egress', 'remote-access'] },
