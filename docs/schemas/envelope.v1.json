@@ -473,6 +473,8 @@
         "security_controls.changed",
         "workflow.begun",
         "workflow.aborted",
+        "workflow.definition_saved",
+        "workflow.definition_removed",
         "workflows.changed",
         "job.fenced",
         "source.request_triaged",
