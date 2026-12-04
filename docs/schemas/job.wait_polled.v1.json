@@ -165,6 +165,26 @@
           "properties": {
             "kind": {
               "type": "string",
+              "const": "branch"
+            },
+            "repo": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "branch"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
               "const": "outside"
             },
             "what": {

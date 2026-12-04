@@ -2,7 +2,7 @@
 // its number: its state, its checks and its last push; a number that names no pull request is `not_found`.
 import { describe, expect, it } from 'vitest';
 import { GitHubApiError, type NumberedPullRequest } from '../../src/sources/github/api.ts';
-import { monitoredIssue, monitoredPipeline, monitoredPullRequest, waitedChecks, waitedReviews } from '../../src/sources/github/watched.ts';
+import { monitoredIssue, monitoredBranch, monitoredPullRequest, waitedChecks, waitedReviews } from '../../src/sources/github/watched.ts';
 
 const PR: NumberedPullRequest = { url: 'https://github.com/octo/tools/pull/8', createdAt: '2026-10-17T09:00:00Z', isDraft: false, conflicting: false, state: 'open', checks: 'pending', headCommittedAt: '2026-10-17T09:30:00Z' };
 
@@ -64,20 +64,20 @@ describe('an issue a wake-on-change monitor reads (monitoredIssue, issue #3175 p
   });
 });
 
-describe('a pipeline a wake-on-change monitor reads (monitoredPipeline, issue #3175 part 3)', () => {
+describe('a branch a wake-on-change monitor reads (monitoredBranch, issue #3175 part 3)', () => {
   const facts = { tip: 'c'.repeat(40), protected: true, openHeads: 0, openBases: 0 };
   const runs = [{ name: 'test', state: 'failing' as const, text: 'the output' }];
   it('the tip of the branch and the name and state of each check of that commit, with no output text', async () => {
     const asked: string[] = [];
-    expect(await monitoredPipeline({ branchFacts: async () => facts, checkRuns: async (_repo, ref) => { asked.push(ref); return runs; } }, 'octo/tools', 'release/2')).toEqual({
+    expect(await monitoredBranch({ branchFacts: async () => facts, checkRuns: async (_repo, ref) => { asked.push(ref); return runs; } }, 'octo/tools', 'release/2')).toEqual({
       url: 'https://github.com/octo/tools/commits/release/2', state: 'found', head: facts.tip, checks: [{ name: 'test', state: 'failing' }],
     });
     expect(asked).toEqual([facts.tip]);
   });
 
   it('a branch GitHub does not know: not_found; a connection that reads no branch or checks throws; so does another error', async () => {
-    expect(await monitoredPipeline({ branchFacts: async () => undefined, checkRuns: async () => runs }, 'octo/tools', 'gone')).toEqual({ url: 'https://github.com/octo/tools/commits/gone', state: 'not_found' });
-    await expect(monitoredPipeline({ branchFacts: async () => facts }, 'octo/tools', 'main')).rejects.toThrow('reads no branch or checks');
-    await expect(monitoredPipeline({ branchFacts: async () => facts, checkRuns: async () => { throw new GitHubApiError('rate limited', false, 429); } }, 'octo/tools', 'main')).rejects.toThrow('rate limited');
+    expect(await monitoredBranch({ branchFacts: async () => undefined, checkRuns: async () => runs }, 'octo/tools', 'gone')).toEqual({ url: 'https://github.com/octo/tools/commits/gone', state: 'not_found' });
+    await expect(monitoredBranch({ branchFacts: async () => facts }, 'octo/tools', 'main')).rejects.toThrow('reads no branch or checks');
+    await expect(monitoredBranch({ branchFacts: async () => facts, checkRuns: async () => { throw new GitHubApiError('rate limited', false, 429); } }, 'octo/tools', 'main')).rejects.toThrow('rate limited');
   });
 });
