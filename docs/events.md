@@ -10933,6 +10933,30 @@ Version 1 (`docs/schemas/ui_audit.slice_recorded.v1.json`). An audit slice's rep
 }
 ```
 
+## `ui_audit.finding_written`
+
+Version 1 (`docs/schemas/ui_audit.finding_written.v1.json`). A person approved a UI finding's request card, and the `ui-audit` job source `source` wrote it as an issue (issue #3232 part 4): `key`, the finding key; `repo`, the repository; `number` and `url`, the issue. `existing`: an issue, open or closed, already held the finding's marker, and none was filed. A filed issue has the source's label and is assigned to the connected account, so the account's job source takes it.
+
+| field | type | required |
+|---|---|---|
+| `source` | string | yes |
+| `key` | string | yes |
+| `repo` | string | yes |
+| `number` | integer | yes |
+| `url` | string | yes |
+| `existing` | boolean | yes |
+
+```json
+{
+  "source": "ui-findings",
+  "key": "ui-audit:shop:console-error:/cart:0123456789abcdef",
+  "repo": "octo/shop",
+  "number": 42,
+  "url": "https://github.com/octo/shop/issues/42",
+  "existing": false
+}
+```
+
 ## `workflow.begun`
 
 Version 1 (`docs/schemas/workflow.begun.v1.json`). A person began a workflow instance (issue #3178, `POST /ui/api/workflows`): `id`, its saga; `key`, the user's id, `/`, the begin's key; `name`, `kind` (`pipeline` or `judge-verify`) and `version`, the workflow version it pinned. `by` is who. A second begin with the same key answers the first instance and records this again, with the version that instance pinned. Never the definition or the input: GET /api/workflows/:id reads the instance.

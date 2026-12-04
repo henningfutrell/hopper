@@ -1800,7 +1800,7 @@ remains. The only mutations are the owner's actions in the local UI, behind a UI
 
 | dir | owns | must not import |
 |-----|------|-----------------|
-| `src/sources/` | `JobSource` adapters (`github`), the GitHub API port + `gh` CLI adapter + in-memory fake, its pass reads (`github/pass-reads.ts`, issue #822: one read per sync pass), intake from the listing cache (`github/listing.ts`) and its listed reads (`github/listed-reads.ts`, issue #985), the GitHub outbox of a source (`github/outbox.ts`, issue #1238: the rows an intake action, a hand-off resolution, Merge now, Close PR and each give-back keep, sent in batches, coalesced), the label mirror (`github/label-mirror.ts`, issue #1891: each listed issue's end labels against its work item's state, `github/item-labels.ts`, pure) and when the sync loop sends it (`outbox-flush.ts`) and batched GraphQL reads (`github/app/graphql-batch.ts`, issue #822; `github/app/graphql-pulls.ts` and `github/followed-batch.ts`, issue #985: the in-motion cycle's), the sync loop, its slots (`sync-slots.ts`, the sources followed live, issue #356), its signals (`sync-signals.ts`), its follow rounds (`follow-rounds.ts`, issue #985: the in-motion cycle, and a sync at once after a merge), its Run again half (`rerun.ts`, issues #362, #354), what it gives the host for an item's snapshot (`item-text.ts`, issue #662: the source's renderer, who edited the item) and its after-done half (`after-done.ts`, issue #579: a finished job's pull request followed, a job failed for want of a merge judged again; `strays.ts`, issue #1143 part 4: the housekeeping of pull requests no job follows; `waiting-pull-requests.ts`, issue #1143 reopened: a waiting job woken when a pull request of its item gets merge conflicts), its closed-as-complete rule (`closed-as-complete.ts`, issue #1067: a failed job whose item the work-item ledger holds closed as complete is finished; the source's read is ledger input), the failed checks' logs a `fix_checks` tend quotes (`github/check-logs.ts`, issue #993: read once per run, through the port); since slice 4 the GitHub sources' option schemas (`config.ts`, was the `sources.yaml` loader) and their factories (`compose.ts`), reached through the job-source plugins | engine internals (uses the narrow `SourceHost` it is given), http, plugins |
+| `src/sources/` | `JobSource` adapters (`github`), the GitHub API port + `gh` CLI adapter + in-memory fake, its pass reads (`github/pass-reads.ts`, issue #822: one read per sync pass), intake from the listing cache (`github/listing.ts`) and its listed reads (`github/listed-reads.ts`, issue #985), the GitHub outbox of a source (`github/outbox.ts`, issue #1238: the rows an intake action, a hand-off resolution, Merge now, Close PR and each give-back keep, sent in batches, coalesced), the label mirror (`github/label-mirror.ts`, issue #1891: each listed issue's end labels against its work item's state, `github/item-labels.ts`, pure) and when the sync loop sends it (`outbox-flush.ts`) and batched GraphQL reads (`github/app/graphql-batch.ts`, issue #822; `github/app/graphql-pulls.ts` and `github/followed-batch.ts`, issue #985: the in-motion cycle's), the sync loop, its slots (`sync-slots.ts`, the sources followed live, issue #356), its signals (`sync-signals.ts`), its follow rounds (`follow-rounds.ts`, issue #985: the in-motion cycle, and a sync at once after a merge), its Run again half (`rerun.ts`, issues #362, #354), what it gives the host for an item's snapshot (`item-text.ts`, issue #662: the source's renderer, who edited the item) and its after-done half (`after-done.ts`, issue #579: a finished job's pull request followed, a job failed for want of a merge judged again; `strays.ts`, issue #1143 part 4: the housekeeping of pull requests no job follows; `waiting-pull-requests.ts`, issue #1143 reopened: a waiting job woken when a pull request of its item gets merge conflicts), its closed-as-complete rule (`closed-as-complete.ts`, issue #1067: a failed job whose item the work-item ledger holds closed as complete is finished; the source's read is ledger input), the failed checks' logs a `fix_checks` tend quotes (`github/check-logs.ts`, issue #993: read once per run, through the port); the `ui-audit` source and the GitHub reads and writes of its findings' issues (`ui-audit.ts`, `ui-audit-github.ts`, issue #3232 part 4); since slice 4 the GitHub sources' option schemas (`config.ts`, was the `sources.yaml` loader) and their factories (`compose.ts`), reached through the job-source plugins | engine internals (uses the narrow `SourceHost` it is given), http, plugins |
 | `src/events/` | versioned payload schemas (zod) per event type, the envelope, JSON Schema export | everything but `domain/` and `zod` |
 | `src/http/ui/` | UI session: login codes, session cookie, CSRF, origin/host guard, the UI-only mutation routes | engine internals beyond the engine's public commands |
 
@@ -3560,7 +3560,7 @@ job box or on Kubernetes, as the rest of the hopper does.
 | machine attach: `local`, `ssh`, `client`, `container`, `kubernetes-cluster` | `machine-source` | on the model |
 | vault backends (#585) | `vault-backend` | on the model |
 | memory backends (#3174), built-in `database` | `memory-backend` | on the model |
-| signal sources (#3164): `github-account`, `gitlab-account`, `signed-webhook` | `job-source` | on the model: see below |
+| signal sources (#3164): `github-account`, `gitlab-account`, `signed-webhook`, `ui-audit` (#3232) | `job-source` | on the model: see below |
 | wake-on-change monitors (#3175): the five built-in kinds (pull request, issue, branch, deployment, Signal) | hopper-side checks | on the model: see "The monitor role" |
 | monitors of any other target | `monitor` | on the model (part 2) |
 | security gateways (#3176) | `gateway` | later part |
@@ -10570,12 +10570,35 @@ its cadence walks the frontier again — new routes first, then what changed, th
   state its finding key names (`ui-audit:<target>:<check>:<state>:<hash>`; the state may hold `:`). The coverage answers
   `findings` in all and beside each route; Settings → UI audit shows them, and its one line says how many are open.
 
+**Part 4: the `ui-audit` job source, and each approved finding as an issue.**
+
+- **The plugin `ui-audit`** (`src/plugins/job-source/ui-audit/`, `src/sources/ui-audit.ts`) is a job source on the plugin
+  model (#3231): a signal source stays a `job-source`. Off until an instance is added to the plugins config. Its options:
+  `repo` (`owner/name`, required), the repository each approved finding is written on; `label` (default `hopper`), the label
+  each issue gets; `account` (default `github`), which connected GitHub account writes the issues; `targets` (default: every
+  target), the UI audit targets whose findings it lists.
+- **Findings are request cards.** At each sync it lists its targets' UI findings (`withPrefix('ui-audit:')`): a pending one
+  as a request card (`source.request_opened`, once per text), a declined one as declined; an approved one is written and is
+  not shown. It makes no job of its own: it offers no item.
+- **Approve writes one issue** (`src/domain/ui-audit-issues.ts`, pure; `src/sources/ui-audit-github.ts`). A person's Approve
+  first looks for an issue of `repo`, open or closed, whose body holds the finding's **marker** — an HTML comment line with 16
+  hex characters of the SHA-256 of the finding key, found by search (no `is:open`) and proved by the whole line. When there is
+  one, it is the finding's and none is filed (`existing`). Else it files one through the connected account: the approved
+  title, a body of the finding's text, a `### System` section of one line — `UI audit target: <name>`, no URL, host or
+  machine detail (#475) —, a fixed note that names no person, and the marker; masked (`maskAddresses`, `maskGitHubTokens`,
+  `maskKeys`); labelled `label` and `ui-audit`, assigned to the account. The account wrote, labelled and assigned it, so
+  the account's own job source takes it as any other issue of a trusted origin, and the waiting room holds its job.
+- **Only what GitHub took is approved.** The Signal moves to `approved` (and `source.request_approved`) only after the issue
+  is filed or found; a GitHub failure, or no connected account, answers the card's failure and leaves it waiting, so Approve
+  again retries. Recorded as `ui_audit.finding_written` (the source, the finding key, the repository, the issue, `existing`).
+  Decline writes nothing to GitHub and marks the Signal declined.
+- **Not in this part:** a Signal rule that approves does not write a finding's issue: a finding is written only by a
+  person's Approve.
+
 **Left for later parts.** The runner: each due target's slice as a box step on the step schedule path (#2716), in a box or on
 Kubernetes, never on the hopper's host, with a short `TMPDIR` for Chromium (#506), its login read from the vault just in
 time, sending its report as above; the explorer in the box and the `browser-driver` plugin role (#3231) with Playwright, then
-Puppeteer and Selenium; a `ui-audit` job source that lists the findings' Signals in Intake as request cards, and the issue each
-approved one becomes — deduplicated against open and closed issues, a bug report's body with a System line only (#475); and
-a deploy fingerprint that marks the graph changed (#3175).
+Puppeteer and Selenium; and a deploy fingerprint that marks the graph changed (#3175).
 
 ## Config in the database: no config files (issue #198, 2026-10-05)
 
