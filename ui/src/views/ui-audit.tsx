@@ -11,7 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useNow } from '@/hooks/use-now';
 import { get, post, RoleRefused, SessionRejected } from '@/lib/api';
 import { ago } from '@/model/format';
-import { coverageLine, formatTargets, isUiAuditView, parseTargets, UI_AUDIT_NOTE, type UiAuditView } from '@/model/ui-audit';
+import { coverageLine, runLine, formatTargets, isUiAuditView, parseTargets, UI_AUDIT_NOTE, type UiAuditView } from '@/model/ui-audit';
 import { useHopper } from '@/store';
 
 /** Read when shown; an answer without its settings is refused, never read as the defaults. */
@@ -62,6 +62,7 @@ export function UiAuditPanel() {
         {view.coverage.map((c) => (
           <section key={c.target} data-slot="ui-audit-coverage" className="space-y-1">
             <h3 className="font-medium">{coverageLine(c)}</h3>
+            <p data-slot="ui-audit-run" className="text-xs text-muted-foreground">{runLine(c)}</p>
             {c.routes.length > 0 && (
               <ul className="divide-y rounded-md border text-xs">
                 {c.routes.map((r) => (

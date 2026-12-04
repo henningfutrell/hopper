@@ -91,6 +91,24 @@ export interface UiGraphRepository {
   deploy(target: string): { fingerprint: string; seenAt: string } | undefined;
   /** Keep the target's deploy mark, replacing the one before. */
   putDeploy(target: string, fingerprint: string, at: string): void;
+  /** The target's newest audit slice run (part 6): which hopper took it, when, and how it ended. */
+  run(target: string): UiAuditRun | undefined;
+  /**
+   * Take the target's next run: true only when the newest run is still the one started at `prev` (undefined: none), so of two
+   * hoppers that read the same run only one takes the next.
+   */
+  claimRun(run: { target: string; holder: string; startedAt: string }, prev: string | undefined): boolean;
+  /** How the run started at `startedAt` ended; nothing when a newer run took its place. */
+  endRun(target: string, startedAt: string, end: Omit<UiAuditRun, 'target' | 'holder' | 'startedAt'>): void;
+}
+
+/**
+ * One audit slice run of a target (part 6), as its runner claimed and ended it: `stopped`, why its slice ended (the explorer's
+ * reason, `failed` when it could not run, `stopped` when the hopper stopped), `visits`, how many it kept; `problem`, why it failed.
+ */
+export interface UiAuditRun {
+  target: string; holder: string; startedAt: string;
+  endedAt?: string; stopped?: string; visits?: number; problem?: string;
 }
 
 const ID_SEGMENT = /^(\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{24,})$/i;
