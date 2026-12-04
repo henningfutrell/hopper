@@ -471,6 +471,7 @@
         "job_egress.ask_answered",
         "job_egress.changed",
         "security_controls.changed",
+        "monitor_settings.changed",
         "workflow.begun",
         "workflow.aborted",
         "workflow.definition_saved",
