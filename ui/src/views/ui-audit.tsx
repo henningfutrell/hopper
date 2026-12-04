@@ -1,6 +1,7 @@
 // Settings → UI audit (issue #3232 part 2), an admin's: the UI audit loop on or off, the Puppeteer and Selenium drivers, and
 // the targets as JSON the daemon checks; and each target's coverage as a compact list of its routes (issue #2353): visits,
-// last visit, changed, and the frontier of its next audit slice. Saved to the daemon, with no restart.
+// last visit, changed, and the frontier of its next audit slice. Saved to the daemon, with no restart. Part 9: each target's
+// login, granted or revoked by a person here.
 import { Info, Radar } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -11,7 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useNow } from '@/hooks/use-now';
 import { get, post, RoleRefused, SessionRejected } from '@/lib/api';
 import { ago } from '@/model/format';
-import { coverageLine, runLine, formatTargets, isUiAuditView, parseTargets, UI_AUDIT_NOTE, type UiAuditView } from '@/model/ui-audit';
+import { coverageLine, loginLine, runLine, formatTargets, isUiAuditView, parseTargets, UI_AUDIT_NOTE, type UiAuditView } from '@/model/ui-audit';
 import { useHopper } from '@/store';
 
 /** Read when shown; an answer without its settings is refused, never read as the defaults. */
@@ -22,11 +23,11 @@ export function UiAuditPanel() {
   const now = useNow();
   const show = (v: UiAuditView) => { setView(v); setText(formatTargets(v.settings)); };
   useEffect(() => { get<unknown>('/api/ui-audit').then((v) => { if (isUiAuditView(v)) show(v); }, () => {}); }, []);
-  const save = async (next: unknown) => {
+  const save = async (next: unknown, path = '/ui/api/ui-audit', done = 'UI audit settings saved') => {
     setBusy(true);
     try {
-      show(await post<UiAuditView>('/ui/api/ui-audit', next));
-      toast.success('UI audit settings saved');
+      show(await post<UiAuditView>(path, next));
+      toast.success(done);
     } catch (e) {
       if (e instanceof SessionRejected) useHopper.setState({ authed: false, user: null });
       toast.error(e instanceof RoleRefused ? 'Only an admin changes the UI audit loop' : (e as Error).message);
@@ -53,12 +54,21 @@ export function UiAuditPanel() {
         </div>
         <label className="block space-y-1">
           <span className="font-medium">Targets</span>
-          <span className="block text-xs text-muted-foreground">A JSON list, for example <code>{'[{ "name": "shop", "baseUrl": "https://shop.example.test", "everyMinutes": 60, "deny": ["archive"], "login": { "vaultItem": "shop/login" }, "deploy": { "monitor": "deploys", "target": "/version.json" } }]'}</code>. Defaults fill in the rest.</span>
+          <span className="block text-xs text-muted-foreground">A JSON list, for example <code>{'[{ "name": "shop", "baseUrl": "https://shop.example.test", "everyMinutes": 60, "deny": ["archive"], "login": { "vaultItem": "SHOP_LOGIN" }, "deploy": { "monitor": "deploys", "target": "/version.json" } }]'}</code>. Defaults fill in the rest.</span>
           <Textarea aria-label="Targets" rows={8} value={text} disabled={busy} onChange={(e) => setText(e.target.value)} className="font-mono text-xs" />
         </label>
         {'error' in parsed && <p role="alert" className="text-xs text-destructive">{parsed.error}</p>}
         <Button size="sm" disabled={busy || 'error' in parsed || text === formatTargets(settings)}
           onClick={() => { if (!('error' in parsed)) void save({ ...settings, targets: parsed.targets }); }}>Save the targets</Button>
+        {(view.logins ?? []).map((l) => (
+          <p key={l.target} data-slot="ui-audit-login" className="flex items-center gap-3 text-xs">
+            <span className="min-w-0 flex-1">{loginLine(l)}</span>
+            <Button size="sm" variant="outline" disabled={busy}
+              onClick={() => void save({ target: l.target, action: l.grant ? 'revoke' : 'grant' }, '/ui/api/ui-audit/login-grants', l.grant ? 'Login grant revoked' : 'Login granted')}>
+              {l.grant ? 'Revoke' : 'Grant'}
+            </Button>
+          </p>
+        ))}
         {view.coverage.map((c) => (
           <section key={c.target} data-slot="ui-audit-coverage" className="space-y-1">
             <h3 className="font-medium">{coverageLine(c)}</h3>

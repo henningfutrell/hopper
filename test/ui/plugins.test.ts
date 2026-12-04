@@ -72,7 +72,7 @@ describe('instanceState', () => {
     machines: { instances: [{ instance: { name: 'local', plugin: 'local' }, detection: { status: 'available' }, active: 'local' }] },
     usageSources: { instances: [] },
     notifiers: { instances: [] },
-    vaultBackends: { instances: [] }, monitors: { instances: [] }, browserDrivers: { instances: [] }, gateways: { instances: [] },
+    vaultBackends: { instances: [] }, monitors: { instances: [] }, browserDrivers: { instances: [] }, gateways: { instances: [] }, policies: { instances: [] },
   } as unknown as PluginsReport;
 
   it('a live role: active, or the fallback answering', () => {

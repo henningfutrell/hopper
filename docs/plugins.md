@@ -15,7 +15,7 @@ Short guide for authors. The contract is `docs/design.md` "Plugin contract"; the
   or select it (a one-instance role), then set its options in the instance form. Every option is
   edited there, command-bearing ones too. An instance is `{ "name": <instance>, "plugin": <id>,
   "options": { … } }` in the role's section (`router`, `queueSorter`, `escalationLevels`,
-  `executors`, `jobSources`, `machines`, `usageSources`, `notifiers`, `vaultBackends`, `memoryBackend`, `monitors`, `browserDrivers`, `gateways`). Every change applies when it is
+  `executors`, `jobSources`, `machines`, `usageSources`, `notifiers`, `vaultBackends`, `memoryBackend`, `monitors`, `browserDrivers`, `gateways`, `policies`). Every change applies when it is
   saved, without a restart; the escalation levels are a list in order, lowest first.
 
 ## From the plugin store
@@ -89,7 +89,9 @@ the directory into the plugin dir and change it.
 - A **browser driver** (issue #3231 part 3, design.md "The browser-driver role", `examples/plugins/browser-driver/json-browser/`)
   is how the UI audit loop reaches a browser. `browser` says which kind of browser server it speaks to (`playwright`,
   `puppeteer`, `selenium`); `connect(endpoint)` opens one session on the server at `endpoint` and answers a `BrowserDriver`
-  (`open(url)`, `act(action)`, `close()`), each of `open` and `act` answering a `UiObservation`. Never start a browser in the
+  (`open(url)`, `act(action)`, `close()`, and the optional `fillSecret(selector, value)`, issue #3232 part 9), each of `open`
+  and `act` answering a `UiObservation`. `fillSecret` types a target's login into one field: never log or keep the value. A
+  driver without it runs only targets with no login. Never start a browser in the
   plugin: the server runs in a box or on Kubernetes, and its caller names the endpoint. The hopper checks each answer (at most
   1000 controls a page, no page text but the title) and ends a call after 60 s.
   The built-in `playwright` driver (issue #3232 part 7, `src/plugins/browser-driver/playwright/`) connects Playwright's own
@@ -103,6 +105,13 @@ the directory into the plugin dir and change it.
   digits and `-`). The hopper replaces each with a marker that names your instance and the label; you cannot rewrite text.
   `boundaries` says which boundaries you judge (absent: `intake`). A throw, an answer out of bounds, or no answer in 30 s
   holds the job: the gateway fails closed. Run a guard model in a box or on Kubernetes, never in the plugin's process.
+- A **policy** (issue #3176 part 19, design.md "The policy hook", `examples/plugins/policy/policy-rules/`) permits or forbids
+  a job's act at a decision point, while the `policyHook` security control is on: `a2a` (a job's session message, park or
+  pick-up of another job) and `mcp-relay` (a job's call to an MCP server through the relay). `decide(request)` gets Cedar's
+  shape — `principal`, `action`, `resource`, `context` — and answers `{ decision: 'permit' | 'forbid', reason? }` (reason at
+  most 200 characters). `points` says which points you decide (absent: all). The hopper's own checks run first; you can only
+  forbid more. A throw, an answer out of bounds, or no answer in 5 s forbids the act. Run a Cedar or Dogwood engine in the
+  plugin, or call one in a box.
 
 ## Secrets
 

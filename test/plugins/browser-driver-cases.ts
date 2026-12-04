@@ -6,6 +6,8 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { BrowserDriver } from '../../src/domain/ui-audit-graph.ts';
+import { parseUiAuditSettings } from '../../src/domain/ui-audit-settings.ts';
+import { logIn } from '../../src/ui-audit/login.ts';
 
 const PAGES: Record<string, string> = {
   '/': `<html lang="en"><head><title>Home</title></head><body>
@@ -18,7 +20,14 @@ const PAGES: Record<string, string> = {
     <script>console.error('boom'); fetch('/api/broken');</script>
   </body></html>`,
   '/jobs': '<html lang="en"><head><title>Jobs</title></head><body><a href="/">Home</a></body></html>',
+  // Part 9: a login form; the session cookie it sets opens `/account`.
+  '/login': `<html lang="en"><head><title>Sign in</title></head><body>
+    <form id="login" method="post" action="/session"><label for="user">Email</label><input id="user" type="email" name="user">
+    <label for="pass">Password</label><input id="pass" type="password" name="pass"><button>Sign in</button></form>
+  </body></html>`,
 };
+/** The login the login page takes (part 9). */
+const USER = 'qa@example.test', PASSWORD = 'pw-test-only-1';
 
 export interface DriverCases {
   /** The driver's name, for the describe line. */
@@ -40,6 +49,21 @@ export function browserDriverCases(c: DriverCases): void {
     app = createServer((req, res) => {
       const path = (req.url ?? '/').split('?')[0]!;
       if (path === '/api/broken') { res.writeHead(500).end(); return; }
+      if (path === '/session' && req.method === 'POST') {
+        let body = '';
+        req.on('data', (c: Buffer) => { body += c.toString(); });
+        req.on('end', () => {
+          const f = new URLSearchParams(body);
+          if (f.get('user') === USER && f.get('pass') === PASSWORD) res.writeHead(303, { location: '/account', 'set-cookie': 'session=ok; Path=/; HttpOnly' }).end();
+          else res.writeHead(303, { location: '/login' }).end();
+        });
+        return;
+      }
+      if (path === '/account') {
+        const in_ = (req.headers.cookie ?? '').includes('session=ok');
+        res.writeHead(in_ ? 200 : 401, { 'content-type': 'text/html' }).end(`<html lang="en"><head><title>${in_ ? 'Account' : 'Signed out'}</title></head><body></body></html>`);
+        return;
+      }
       const body = PAGES[path];
       res.writeHead(body ? 200 : 404, { 'content-type': 'text/html' }).end(body ?? '<html><title>Not found</title></html>');
     });
@@ -90,6 +114,28 @@ export function browserDriverCases(c: DriverCases): void {
         expect(sent.url).toMatch(new RegExp(`^${base}/jobs\\?q=`));
       } finally {
         await d.close();
+      }
+    }, 60_000);
+
+    it('fills a login form with fillSecret, and the session it opens stays in the browser (part 9)', async (ctx) => {
+      if (skip) return ctx.skip();
+      const parsed = parseUiAuditSettings({ targets: [{ name: 'app', baseUrl: base, login: { vaultItem: 'APP_LOGIN' } }] });
+      if ('error' in parsed) throw new Error(parsed.error);
+      const t = parsed.settings.targets[0]!;
+      const d = await c.session();
+      try {
+        await expect(logIn(d, t, { username: USER, password: 'not-the-password' })).rejects.toThrow(/did not go through/);
+        await logIn(d, t, { username: USER, password: PASSWORD });
+        expect(await d.open(`${base}/account`)).toMatchObject({ status: 200, title: 'Account' });
+      } finally {
+        await d.close();
+      }
+      // A new session holds no cookie of the one before.
+      const fresh = await c.session();
+      try {
+        expect(await fresh.open(`${base}/account`)).toMatchObject({ status: 401 });
+      } finally {
+        await fresh.close();
       }
     }, 60_000);
 

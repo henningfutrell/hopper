@@ -8,14 +8,17 @@
 //                    `mcp-session-id` and body. No other header goes either way, and no redirect is followed.
 //
 // 401 the token is no job's, or its job is not at work; 409 the `mcpRegistry` security control is off for the job's work;
-// 403 the registry does not allow the server for the job's work, or it is no server with secrets; 503 a secret is not set or
+// 403 the registry does not allow the server for the job's work, or it is no server with secrets, or, while the `policyHook`
+// security control is on for the job's work (issue #3176 part 19), the policy plugins forbid the call; 503 a secret is not set or
 // cannot be opened; 502 the server did not answer, or redirected. It changes no job, question, webhook or setting; the vault
 // records the read of each secret (`vault.secret_read`, at most hourly for one secret).
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { JOB_MCP_PATH, MCP_RELAY_TOKEN_HEADER, MCP_SERVER_NAME, mayUseMcpServer } from '../domain/mcp-registry.ts';
+import { mcpCallContext } from '../domain/plugin-policies.ts';
 import { securityControlOnForWork } from '../domain/security-controls.ts';
 import type { JobStatus } from '../domain/types.ts';
 import { parseProxyToken } from '../github-proxy/token.ts';
+import { jobEntity, policyRefusal } from './job-policy.ts';
 import type { Tenants } from './tenants.ts';
 
 const AT_WORK: readonly JobStatus[] = ['running', 'waiting_answer', 'waiting_on'];
@@ -44,11 +47,15 @@ export function jobMcpRoutes(app: FastifyInstance, o: { tenants: Tenants }): voi
       const registry = t.store.settings.getMcpRegistry();
       const def = MCP_SERVER_NAME.test(server) && Object.hasOwn(registry.servers, server) ? registry.servers[server] : undefined;
       if (!def || def.type !== 'http' || !def.headers?.length || !mayUseMcpServer(registry, server, at)) return say(403, `the MCP registry gives job ${job.id} no server ${server} with secrets.`);
+      const body = Buffer.isBuffer(req.body) && req.body.length > 0 ? new Uint8Array(req.body) : undefined;
+      if (securityControlOnForWork(t.store.settings.getSecurityControls(), 'policyHook', at)) {
+        const forbidden = await policyRefusal(t, job.id, { point: 'mcp-relay', principal: jobEntity(t, job), action: 'mcp.call', resource: { type: 'McpServer', id: server }, context: mcpCallContext(req.method, body) });
+        if (forbidden) return say(403, forbidden);
+      }
       const secrets = t.mcpSecrets.headers(registry, server);
       if ('missing' in secrets) return say(503, `the secret of header ${secrets.missing} of server ${server}: ${secrets.why}. An admin sets it in the MCP registry.`);
       const headers: Record<string, string> = {};
       for (const h of SENT) { const v = req.headers[h]; if (typeof v === 'string') headers[h] = v; }
-      const body = Buffer.isBuffer(req.body) && req.body.length > 0 ? new Uint8Array(req.body) : undefined;
       const abort = new AbortController();
       req.raw.on('close', () => { if (!reply.raw.writableFinished) abort.abort(); });
       let answer: Response;

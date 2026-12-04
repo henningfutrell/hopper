@@ -42,7 +42,7 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/users/` | users (issue #158): one user's runtime (`runtime.ts`, every part of theirs composed over their user store), the runtimes of every user (`runtimes.ts`: start, add, stop, instance events fanned out), a user's environment (`env.ts`: secret prefix, CLI config dirs, user work dir), a user's Jev and TypeSafe API key (`typesafe-key.ts`, issue #657), what a user's `claude-analytics` usage source reads with — the analytics key and the Claude accounts —, and the key's view, set and remove, checked once at the source's `baseUrl` (`analytics-key.ts`, issue #2966), a user's container-target commands, each in a command box through the sandbox module (`command-boxes.ts`, issue #865), a user's GitHub App private key, answered to the app source by its old variable's name (`github-app-key.ts`, issue #1243), the GitHub Apps installed on the organizations a user's GitHub connection knows, for the app source's setup card (`installed-apps.ts`, issue #1243), a user's system secrets at start and the move of the old copies (`system-secrets.ts`, issue #658), the instance's system secrets and the sign-in config over them (`instance-secrets.ts`), identity → user (`identities.ts`: link or provision), the leftover default admin account folded into the first GitHub admin's user at start (`leftover-admin.ts`, issue #265), a user's job sources split for the sync loop at start and on each change (`job-sources.ts`, issue #356), the doubles a runtime takes at its seams in tests (`seams.ts`), a user's link key and their client targets reached down their links (`link.ts`, issue #308), a user's ssh auth with the acting person ssh certificate of each connection (`ssh-auth.ts`, issue #3149 part 5) and a person's OpenPubkey ssh certificate first (part 9), a machine leaving and a lane pod retired (`machine-leave.ts`, issue #1284), a user's side of the GitHub proxy (`github-proxy.ts`, issue #563), what a quarantine takes back — the job's steps and its item's vault grant (`quarantine.ts`, issue #655 part 6), a user's job stream with the types each part registers, and the user's artifacts that emit on it (`job-stream.ts`, issues #613, #624), a user's executors as the plugins config has them now (`executors.ts`), a machine's lanes set as an edit of the machine sets them, for an applied lane recommendation (`machine-lanes.ts`, issue #688), the master key rotation composed — the store's transaction, then every part on the new key (`master-key-rotation.ts`, issue #659), a user's connected accounts as the runtime makes them (`connected-accounts.ts`) and a job source for each further GitHub account (`further-sources.ts`, issue #1448), the MCP registry's server secrets, which the MCP relay opens (`mcp-secrets.ts`, issue #3176 part 15) | http, decider |
 | `src/webhooks/` | signing, dispatcher, retry/backoff, a subscription's signing secret — a system secret in the user's vault (issue #658), or the runtime variable of one from before (`secrets.ts`, issue #451) —, the UI edit of the subscriptions and their secrets (`edit.ts`, rows in the store) | engine, http, decider |
 | `src/outbound/` | the outbound guard — one per process: each destination's rate limit, dedupe and circuit — and each user's `Outbound`, which writes the user's send log (issue #1014, "Outbound sends"); the dedupe keys, hashed, through `OutboundKeyRepository` in the database (issue #1627); the arithmetic and the types are `src/domain/outbound.ts` | engine, http, store, plugins, decider, webhooks |
-| `src/plugins/` | the plugin SDK (`sdk.ts`, imported by authors as `hopper/plugin`), built-in list (`builtin.ts`), custom loader, detection kit, the plugins config (`plugins-config.ts`) + watch, the host's contract (`host-types.ts`), the role slots (`router-slot.ts` with the shared `instantiate`, `queue-sorter-slot.ts`, `level-slot.ts`, `executor-slot.ts`, `source-slots.ts` for job, machine and usage sources and vault backends, `notifier-slot.ts`, `memory-backend-slot.ts`, `monitor-slot.ts`, `browser-driver-slot.ts`, `gateway-slot.ts`), attaching an ssh target as an `ssh` machine instance (`attached-edit.ts`; `attached-slot.ts` wires it into the host), the plugins-file migration and the built-in instances (`migrate.ts`), the locked-down `claude -p` runner the claude plugins share (`claude-print.ts`), `expand-home.ts`; built-in plugins under `<role>/<id>/` (`router/jev-router/` holds the Jev shim; `escalation-level/claude-cli/` holds its prompt, `escalation-level/anthropic-api/` asks the Claude API with the same prompt; `executor/herdr-claude/`, `executor/cursor-agent/`, `executor/command/` and `executor/test/` wrap the adapters in `src/executors/`; `job-source/github-app/` and `job-source/github-account/` build the GitHub sources of `src/sources/`; `machine-source/local/` wraps `src/machines/`; `machine-source/ssh/`, `machine-source/container/`, `machine-source/client/` are the attached machines, reached through the context's `target` (issue #74); `usage-source/claude-plan/` reads Claude subscription usage and the Claude account from the claude CLI (parser); `usage-source/command-usage/` reads any agent framework's usage and account from a command that prints them as JSON; `usage-source/polled.ts` the background refresh both share, `usage-source/run.ts` their command runner; `notifier/grokbot-routine/` is the Grok Bot routine webhook — the routine from the runtime, the notifier, its payloads, its deliveries kept in memory when the feed gives no store; `vault-backend/hashicorp-vault/`, `vault-backend/1password/`, `vault-backend/bitwarden/` the vault backends (issue #585), `vault-backend/credential.ts` their token from the runtime; `memory-backend/database/` the memory backend of the user's database (issue #3174 part 3); `browser-driver/playwright/`, `browser-driver/puppeteer/` and `browser-driver/selenium/` the UI audit loop's browser drivers, `browser-driver/observe-dom.ts` the page reader they run in the browser and `browser-driver/session-log.ts` what a session keeps between calls (issue #3232 parts 7 and 8); `queue-sorter/priority/`, `queue-sorter/oldest-first/`, `queue-sorter/newest-first/` the built-in queue sorters); the routing rules as configured, their report and UI edit (`routing-config.ts`); the plugin store (`plugin-store.ts` the service, `plugin-store-catalogue.ts` its catalogue, `plugin-store-git.ts` its git mirror — "Plugin store") | engine, http, store, decider, questions |
+| `src/plugins/` | the plugin SDK (`sdk.ts`, imported by authors as `hopper/plugin`), built-in list (`builtin.ts`), custom loader, detection kit, the plugins config (`plugins-config.ts`) + watch, the host's contract (`host-types.ts`), the role slots (`router-slot.ts` with the shared `instantiate`, `queue-sorter-slot.ts`, `level-slot.ts`, `executor-slot.ts`, `source-slots.ts` for job, machine and usage sources and vault backends, `notifier-slot.ts`, `memory-backend-slot.ts`, `monitor-slot.ts`, `browser-driver-slot.ts`, `gateway-slot.ts`, `policy-slot.ts`), attaching an ssh target as an `ssh` machine instance (`attached-edit.ts`; `attached-slot.ts` wires it into the host), the plugins-file migration and the built-in instances (`migrate.ts`), the locked-down `claude -p` runner the claude plugins share (`claude-print.ts`), `expand-home.ts`; built-in plugins under `<role>/<id>/` (`router/jev-router/` holds the Jev shim; `escalation-level/claude-cli/` holds its prompt, `escalation-level/anthropic-api/` asks the Claude API with the same prompt; `executor/herdr-claude/`, `executor/cursor-agent/`, `executor/command/` and `executor/test/` wrap the adapters in `src/executors/`; `job-source/github-app/` and `job-source/github-account/` build the GitHub sources of `src/sources/`; `machine-source/local/` wraps `src/machines/`; `machine-source/ssh/`, `machine-source/container/`, `machine-source/client/` are the attached machines, reached through the context's `target` (issue #74); `usage-source/claude-plan/` reads Claude subscription usage and the Claude account from the claude CLI (parser); `usage-source/command-usage/` reads any agent framework's usage and account from a command that prints them as JSON; `usage-source/polled.ts` the background refresh both share, `usage-source/run.ts` their command runner; `notifier/grokbot-routine/` is the Grok Bot routine webhook — the routine from the runtime, the notifier, its payloads, its deliveries kept in memory when the feed gives no store; `vault-backend/hashicorp-vault/`, `vault-backend/1password/`, `vault-backend/bitwarden/` the vault backends (issue #585), `vault-backend/credential.ts` their token from the runtime; `memory-backend/database/` the memory backend of the user's database (issue #3174 part 3); `browser-driver/playwright/`, `browser-driver/puppeteer/` and `browser-driver/selenium/` the UI audit loop's browser drivers, `browser-driver/observe-dom.ts` the page reader they run in the browser and `browser-driver/session-log.ts` what a session keeps between calls (issue #3232 parts 7 and 8); `queue-sorter/priority/`, `queue-sorter/oldest-first/`, `queue-sorter/newest-first/` the built-in queue sorters); the routing rules as configured, their report and UI edit (`routing-config.ts`); the plugin store (`plugin-store.ts` the service, `plugin-store-catalogue.ts` its catalogue, `plugin-store-git.ts` its git mirror — "Plugin store") | engine, http, store, decider, questions |
 | `src/executors/` | `Executor` adapters (`test`, `herdr/`, `command.ts` — a job's body run on its machine through its connection, `print-agent.ts` — an agent CLI in print mode there, `mcp-config.ts` — a job's agent held to the MCP registry's servers while it is on (issue #3176 part 7), Cursor's agent (issue #142), codex, opencode and omp (issue #307), each CLI's call and reading in `print-agents.ts`, the use each prints in `print-usage.ts`, issue #3019) and the registry; reached through the executor plugins. The connections and their target authentication ("Target authentication"): `ssh.ts` (key-only ssh to pinned host keys), `ssh-key.ts` (the hopper's own ssh key, kept in the user's store, issue #293), `ssh-certificate.ts` (the acting person ssh CA and the certificate of each connection, issue #3149 part 5), `opkssh-certificate.ts` (a person's OpenPubkey ssh certificate, issue #3149 part 9), `client.ts` (a client target's tunnel, signed calls); `env.ts` the scrubbed child environment; `kubernetes.ts` the kubernetes executor — herdr-claude on each job's own pod (issue #1283, "Job pods on Kubernetes"), its pane given the user's Claude setup token (issue #1287) | engine, http, store, plugins |
 | `src/client/` | the hopper client ("Client targets", "Joining a machine"), installed on a client target as plain files: `server.ts` (signed `POST /herdr`, `/release`, `/load`, `/claude`, `/level`, `/reap`, `/survey`, `/credential`, `/work-tree`, `/discover` over HTTP/2 on its link), `reap.ts` (the reap and the survey scripts, issues #401, #410, #1103; shared with `src/executors/machine-shell.ts`), `reap-use.ts` (what a job used as its reap reads it: its scope's, issue #2498, and its heap aborts, the reports of its Node processes whose heap ran out, issue #2722), `leftovers.ts` (the leftovers listing and a leftover's removal, `POST /leftovers` and `POST /leftover-remove`, issue #1116; shared with `src/executors/machine-shell.ts`), `prune.ts` (the storage prune, `POST /prune`, issue #2494; shared with `src/executors/machine-shell.ts`), `trim.ts` (the trim, fstrim on the home's filesystem, `POST /trim`, issue #2494; shared with `src/executors/machine-shell.ts`), `caches.ts` (the cache clear, `POST /caches`, issue #2494; shared with `src/executors/machine-shell.ts`), `job-runtime.ts` (the job's container runtime: its set-up, the guards `podman`, `docker` and `systemd-run`, and its part of the reap and the survey, issue #1295; shared with `src/executors/herdr/start.ts` and `src/executors/print-agent.ts`), `job-sandbox.ts` (the job's sandbox: bubblewrap around Claude, its runner and its `claude`, issue #1295; shared with `src/executors/herdr/start-isolation.ts` and `src/executors/print-agent.ts`), `discover.ts` (the discovery script and the curated AWS actions and kubectl checks it asks, issue #542), `credential.ts` (a running job's credential file, issue #441), `level.ts` (an escalation level's locked-down claude run, its argv and its call; shared with `src/plugins/claude-print.ts`, issue #482), `work-tree.ts` (making a machine's work tree, shared with this machine's source, issue #361), `spawn.ts` (a fixed script's argv run with no `env` program, issues #691, #1348), `herdr-session.ts` (a Windows client's own herdr session: Git Bash as its panes' shell, its server started when none runs, issue #2802), `cluster.ts` (whether it runs in a Kubernetes pod, and the pod's limits, issue #1289), `resources.ts` (the machine's CPU, memory and swap meter, shared with this machine's source, issue #560), `job-processes.ts` (each job's processes' memory from `/proc`, or from `ps` on macOS, where no scope holds them, issue #2737), `dial.ts` (its dial-in to the hopper's URL), `door.ts` (the client door, issue #695), `reach.ts` (the reach check, `POST /reach`, issue #695), `runtime.ts` (the remote runtime's end, `POST /runtime`: the hopper's container runtime calls on this machine's own Podman or Docker, checked, issue #708), `join.ts` (joining with a join line), `leave.ts` (leaving the hopper, a lane pod's drain, issue #1284), `link.ts` (the link keys and the client token they give; shared with the hopper), `release.ts` (the client release: its files, its manifest and id, checking and installing one — "Client releases"), `infra-credentials.ts` (the infra credentials a machine's job user holds — folders and files in its home, a git credential helper, token variables: this machine's and the client's read, the ssh probe's command and its reading, a client's answer checked; shared with `src/machines/`, issues #1128 part 7, #1248), `turn.ts` (a print-mode agent's turn, `POST /turn`, issue #865), `sign-in.ts` (a tool's sign-in, `POST /sign-in`: `claude auth login` with its stdin open, its URL read, the pasted code written to it; shared with the claude-plan usage source, issue #1128), `main.ts`; `signature.ts` (the token's HMAC, shared with `src/executors/client.ts`), `acting-person.ts` (the acting person token's check and the machine's gate, issue #3149; shared with `src/auth/acting-person.ts`), `idp-token.ts` (the trusted issuers and the check of an identity provider token, issue #3149 part 6), `local-user.ts` (the map of each person to a local user, issue #3149 part 8) | everything in `src/` outside `src/client/` |
 | `src/machines/` | `MachineSource` adapters: `local` (reached through the `local` machine-source plugin), attached machines (`createAttachedMachines`, following the plugins config; ssh probe and the check that herdr is found there by name (`REMOTE_PATH`, issue #311) through the herdr CLI client's ssh argv; a container target is online while a command box can start, issue #865), the detected ssh targets (`ssh-config.ts`) and which of them is this machine (`this-machine.ts`, issue #275), a machine's disk (`disk.ts`) and its CPU, memory and swap (`resources.ts`: the ssh probe's reading and a client's answer checked, issue #560), the resource recorder (`history.ts`, issue #560, over the `MachineHistoryRepository` port) and the disk gauges (`disk-gauges.ts`, issue #2494), the disk defaults applied to a machine (`disk-defaults.ts`, issue #2494, pure), keeping each ssh target on the hopper's own herdr (`herdr-owned.ts`, pure; `herdr-owned-ssh.ts`, over ssh; issue #741), keeping each client target on the hopper's client release (`client-release.ts`) and the bridge for a client with a fixed file list (`client-bridge.ts`, issue #545), the links of the machines dialled in (`links.ts`) and their join codes (`join-code.ts`, issue #308), the lane pool key and the keys the hopper issues (`lane-pool.ts`, issues #1284, #1454), `combineMachineSources` | engine, http, store, plugins |
@@ -83,7 +83,7 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/help/` | the help book (issue #782, "Help"): the help pages under `help/` read, ordered by the contents page, rendered, their problems, and the help skill's answer (`book.ts`) | engine, store, plugins, executors, decider |
 | `src/windows-steps/` | Windows sandbox steps (issue #731, "Windows sandbox steps"): a step's scripts on the host, encoded for PowerShell (`powershell.ts`, pure), the host over ssh and scp (`ssh-host.ts`), one user's steps — checked, kept in the database and run by their `windows-step` saga (`step-saga.ts`, issue #1611), one at a time per Windows host by the step's **host lease**, stopped at the timeout, recorded, the host's scratch swept after each, results kept an hour (`service.ts`); a box step is a need step (`src/sandbox/need-steps.ts`, issue #1349), the `windows-hosts` record read and written (`hosts.ts`), `hopper-step` and its help (`script.ts`); the host, a step's request and a step kept are `src/domain/windows-steps.ts`, the seams `WindowsStepHost` and `WindowsStepRepository` (`src/store/windows-steps.ts`), the routes `src/http/job-step.ts` and `src/http/ui/windows-hosts.ts` | engine, http, store, plugins, decider |
 | `src/step-schedules/` | step schedules (issue #2716, "Step schedules"): one user's schedules of a box step run with no job — saved, granted the vault, run now, removed, each run claimed in the database once per due time and run by its `scheduled-run` saga in a need box of its template through the sandbox module, its output kept masked (`service.ts`, `saga.ts`); the folder of a repository at its default branch, read with the user's own connection (`github.ts`); the schedules, the runs and the due times are `src/domain/step-schedules.ts`, the rows `src/store/step-schedules.ts` (tenant migration 100), the routes `src/http/ui/step-schedules.ts`, the CLI `src/cli-operator-schedule.ts` | engine, http, store, plugins, decider |
-| `src/ui-audit/` | the UI audit loop's moving parts (issue #3232 parts 5 and 6, "UI audit loop"): the explorer of an audit slice (`explorer.ts`: the frontier walked through the browser driver port only, the safe-action guard asked before each action), the keeping of a slice (`slices.ts`: the deploy check through a monitor plugin's read it is given, then the visits folded into the UI graph and the findings kept as Signals, in one transaction), shared by `POST /ui/api/ui-audit/slices` and the runner, the runner (`runner.ts`: each due target's slice claimed in the database, its browser server started, a session opened through the browser driver it is given) and the browser box (`browser-box.ts`: a need box through the sandbox module's `needStep` it is given, reached through a pipe into it) | engine internals (uses the narrow `signalReceived` it is given), http, plugins (gets a monitor read and a browser driver as functions), decider |
+| `src/ui-audit/` | the UI audit loop's moving parts (issue #3232 parts 5, 6 and 9, "UI audit loop"): the login step (`login.ts`: the target's login read from the vault it is given under a login grant, then filled through the browser driver port), the explorer of an audit slice (`explorer.ts`: the frontier walked through the browser driver port only, the safe-action guard asked before each action), the keeping of a slice (`slices.ts`: the deploy check through a monitor plugin's read it is given, then the visits folded into the UI graph and the findings kept as Signals, in one transaction), shared by `POST /ui/api/ui-audit/slices` and the runner, the runner (`runner.ts`: each due target's slice claimed in the database, its browser server started, a session opened through the browser driver it is given) and the browser box (`browser-box.ts`: a need box through the sandbox module's `needStep` it is given, reached through a pipe into it) | engine internals (uses the narrow `signalReceived` it is given), http, plugins (gets a monitor read and a browser driver as functions), decider |
 | `src/skills/` | skills (issue #582, "Skills: what the hopper can set up for a box"): the baked-in skills, the catalog, a link's text and a skill's credential (`catalog.ts`, pure; issue #583), `hopper-skill` (`script.ts`), the broker (`broker.ts`), the built-in library skills a job may also load by name (`work`, and `orchestrate`, its alias, issue #2145), the skill library's own files and version, and the check of a repository's own copy a job says it follows (`library.ts`, issue #1909) —, a request a job waits on — its watch opened, asked again when the vault changes or the job subscribes (`waits.ts`, issue #613); a template request, its needs, its name and the read policy's and the auto-approve policy's approval (`template-request.ts`, issues #716, #1001); needs read from plain words (`needs-in-words.ts`, issue #708); the bastion ask (`bastion-skill.ts`, issue #2146); a job's token through `src/github-proxy/token.ts`, Access's decision and a box's template through its route, `src/http/job-skill.ts` | engine, http, store, plugins, executors, decider |
 | `src/run-skills/` | run skills (issue #472, "Run skills"): each run skill's plain files (`file-issue/`: `instructions.md`, `template.md`), its load and its id — a content hash, as a client release's — and the check that its files are the ones its id names (`index.ts`); the constraints of a drafted issue, one list for the skill's text and the hopper's check, the draft scope they are checked against, the masks of a draft and of its context, and the size limits (`constraints.ts`, pure, issue #475); the file-issue prompt and the answer it must give (`file-issue.ts`, pure); a file-issue run: any provider's turn, its request checked against the draft scope, its answer checked in the form asked for, masked and checked against the constraints, and the user's `claude` in print mode (`draft.ts`). Not `src/skills/` (what the hopper sets up for a box) | engine, http, store, executors, decider |
 | `src/skill-library/` | the skill library (issue #1911, "The skill library"): the built-in library skills' files (`built-in/<name>/`, each a `SKILL.md` and the files beside it) and their load, named by a content id as a run skill's; the user's skills over their store; create, edit, duplicate and remove, the work skill settings' change, each with its event; and a job's work skill and its conditional skills (issue #1924, "Conditional skills"), chosen at its first start and kept, and their done criteria for the done check, with the deletes the job's approved text allows (`index.ts`); the skills a job's work skill requires, chosen and kept with it (`index.ts`); a skill imported from a folder of a GitHub repository and refreshed (`import.ts`), read with the user's own connection (`github.ts`, the `@octokit/request` binding). Its pure rules are `src/domain/skill-library.ts`. Not `src/skills/` (what the hopper sets up for a box), not `src/run-skills/` | engine, http, store, executors, decider |
@@ -3295,6 +3295,7 @@ A **role** is a slot the engine calls through one port. A **plugin** implements 
 | `monitor` | `Monitor { name; check?(target); watch(target) → { fields, url?, ended? } }` (issue #3231 part 2, "The monitor role") | 0..n | none; `examples/plugins/monitor/http-status` | live |
 | `browser-driver` | `BrowserDriverPlugin { name; browser; connect(endpoint) → BrowserDriver }` (issue #3231 part 3, "The browser-driver role") | 0..n | none; `examples/plugins/browser-driver/json-browser` | live |
 | `gateway` | `Gateway { name; boundaries?; inspect(request) → GatewayVerdict }` (issue #3231 part 4, "The gateway role") | 0..n | none; `examples/plugins/gateway/deny-list` | live |
+| `policy` | `Policy { name; points?; decide(request) → PolicyDecision }` (issue #3176 part 19, "The policy hook") | 0..n | none; `examples/plugins/policy/policy-rules` | live |
 
 A new agent CLI (codex, cursor-agent, opencode, hermes — all present on the hopper host) is a new
 `executor` plugin; nothing is generic over CLIs.
@@ -3568,6 +3569,7 @@ job box or on Kubernetes, as the rest of the hopper does.
 | monitors of any other target | `monitor` | on the model (part 2) |
 | the security controls' own checks (#3176): fencing, prompt filters, MCP registry and pinning | hopper-side controls | on the model: see "The gateway role" |
 | security gateways of any other kind (#3176) | `gateway` | on the model (part 4): see "The gateway role" |
+| the policy hook (#3176): a Cedar or Dogwood engine, or rules of the admin's own | `policy` | on the model (#3176 part 19): see "The policy hook" |
 | the browser driver of the UI audit loop (#3232) | `browser-driver` | on the model (part 3): see "The browser-driver role" |
 
 **A signal source stays a `job-source`** (decision). A job source already lists Signals: forge issues and merge requests
@@ -3631,7 +3633,7 @@ stays, woken once on a change, a monitor not configured or throwing is a broken 
 ### The browser-driver role (issue #3231, part 3, 2026-12-04)
 
 **The problem.** The UI audit loop (issue #3232, "UI audit loop") drives a browser through the `BrowserDriver` port
-(`open`, `act`, `close`, each answering a UI observation): Playwright by default, Puppeteer and Selenium each off until an
+(`open`, `act`, `close`, each answering a UI observation; and `fillSecret`, optional, a login's field, issue #3232 part 9): Playwright by default, Puppeteer and Selenium each off until an
 admin turns it on. Without a role, each driver would need its own registration and config, and nothing would keep a driver
 from starting a browser on the hopper's host.
 
@@ -3646,7 +3648,7 @@ from starting a browser on the hopper's host.
 **A driver never starts a browser.** The browser server runs in a box or on Kubernetes (a Playwright or Puppeteer server, a
 Chrome DevTools endpoint, a WebDriver hub), as "Isolation" above says. Its caller — the UI audit loop's runner, a later part
 of #3232 — starts it and names its endpoint. The host takes only a ws, wss, http or https URL of at most 500 characters with
-no user or password (`endpointProblem`); a login goes to the box from the vault, never in the endpoint.
+no user or password (`endpointProblem`); a login comes from the vault and goes to the browser through `fillSecret` (part 9), never in the endpoint.
 
 **The session the host hands out** (`PluginHost.browserDriver(browser, endpoint)`, `connectThrough`,
 `src/plugins/browser-driver-slot.ts`):
@@ -10604,7 +10606,7 @@ stays as it was. A provider's Signal is untrusted as any delivery: it waits for 
 body signature: a header token); Slack and Teams threads, meeting transcripts and MCP-backed sources; a joined job's item
 in the item saga (#1891, #1892).
 
-## UI audit loop (issue #3232, parts 1–8, 2026-12-04)
+## UI audit loop (issue #3232, parts 1–9, 2026-12-04)
 
 Before: the hopper had no model of an app's UI and nothing that walked one. Wake-on-change monitors (issue #3175) fingerprint
 an outside object, the issue graph tracks issues, and Playwright is only a job box constraint (#506) and a docs screenshot
@@ -10881,8 +10883,50 @@ its cadence walks the frontier again — new routes first, then what changed, th
   more closely, but not every WebDriver server speaks it yet; resource timing works on every Chromium and Firefox one. The
   cost: a request with no answer is not a failed request, only a console error, and only on Chromium.
 
-**Left for later parts.** The target's login, read from the vault just in time for its box (the explorer then fills a login
-form the guard allows).
+**Part 9: the target's login, from the vault.**
+
+- **A target's login is a vault secret of the user's** and the path of its login page: `login: { vaultItem, route }`
+  (`route` from `/`, `/login` when not set). The secret holds the login as JSON, `{ "username"?, "password" }`. No setting,
+  event, visit or log holds the value. `vaultItem` is named as the vault names a user's secret (`VAULT_SECRET_NAME`): no
+  `system/` or `shared/` secret, which the vault never gives out.
+- **A person's login grant** (`POST /ui/api/ui-audit/login-grants`, admin, `{ target, action: grant | revoke }`). The vault
+  gives the login to a slice only under it, as a step schedule's runs get their secrets only under a schedule grant. Access
+  decides first (OpenFGA `vault_grant#can_grant`, the key `ui-audit-login:<target>`); a delegate approver gives none. A grant
+  covers where the login goes: the vault secret, the login page, the target's URL, its driver and its browser server
+  (`loginScopeOf`, `src/domain/ui-audit-login.ts`). A save that changes one of them takes the grant back with no write: the
+  grant no longer matches, and a person grants it again. The grants are a settings key of their own (`uiAuditLoginGrants`),
+  so a save of the settings never writes one. `ui_audit.login_granted`, `ui_audit.login_revoked`.
+- **Read just in time.** The runner reads the login before it starts the browser server (`login`, `loginSecret`,
+  `src/ui-audit/login.ts`): through the vault's step delivery, `{ name, host: ui-audit:<target>, uiAudit: <target> }`, which
+  records `vault.step_delivered` (with `uiAudit`, never the value) and the secret's last use. No grant, no secret, or a value
+  that is no login ends the run failed with the reason, before any box starts; the reason never quotes the value.
+- **The login step** (`logIn`). Once the session is open, before the explorer walks: open the login page; take the form of
+  its first password field and the last text or email field before it (`loginFormOf`); ask the guard
+  (`guardLoginSubmit`: the destructive words and the target's deny list win, and the form goes only to the target's origin
+  or one `allowOrigins` names, a sign-in service); fill each field through the driver's **`fillSecret`**; send the form;
+  and check that the page after it shows no password field and no status of 400 or more. Else the run ends failed:
+  `its login <vaultItem>: the login did not go through`.
+- **`fillSecret` is a new, optional method of the `BrowserDriver` port.** It types a value into one field and answers
+  nothing; the driver never logs or keeps it. The three built-ins implement it with their library's own fill. A third-party
+  driver without it still runs targets with no login; a target with a login fails on it with the reason. The host's session
+  wrapper times it and says a driver's error without its text, which may hold the value.
+- **The session stays in the browser.** Cookies and tokens of the login are in the browser's context, in the box or on
+  Kubernetes; the session ends with the slice, and a box ends with it. Nothing of it reaches the hopper's host or database.
+  The explorer never logs out: `logout`, `log out` and `sign out` are destructive words.
+
+**Decisions (part 9):**
+- **A grant of its own, not the settings save.** An admin saves the settings; a vault secret goes out only after a decision
+  Access takes for that secret, as for a job or a step schedule. Keeping the grant out of the settings record also means no
+  client can send one in a settings save.
+- **The grant covers where the login goes, not the cadence or the lists.** A new endpoint or URL could send the password
+  elsewhere, so it needs a new grant; a new budget or deny word cannot.
+- **The form is found, not configured.** A password field and its form are enough on the login pages of most apps; a
+  `route` names the page. Selectors per field would be more settings for each target. A page whose login is not a form
+  (a script that posts the fields) is not served now.
+- **The hopper reads the value and sends it to the browser through the driver's connection**, never as a file in the box:
+  the browser in the box fills the form, and the page cannot read a file. The value is in the hopper's memory only while
+  the login step runs.
+- **`fillSecret` is optional on the port**, so the plugin contract does not change for drivers that never log in.
 
 ## Config in the database: no config files (issue #198, 2026-10-05)
 
@@ -42009,7 +42053,7 @@ the database and applied with no restart. It is too large for one change. Part 1
 | `mcpRegistry` | a job uses only an MCP server on the allow list | 7 ("MCP registry verification" below); a server's secrets, 15 ("MCP server secrets" below) |
 | `a2aGateway` | a peer agent's call carries and is checked by its provenance tag; an untrusted peer cannot reach a privileged job or a shared memory write | 18 ("The A2A provenance gateway" below) |
 | `promptFilters` | filters on untrusted intake and on changes to persistent instruction files (`CLAUDE.md`, rules, hooks) | 9, on untrusted intake ("Prompt filters" below); 10, on a job's push to instruction files ("Prompt filters on instruction files" below); 11, on what enters shared memory ("Prompt filters on shared memory" below); 12, on the comments and proxy reads fencing reads ("Prompt filters on fenced reads" below) |
-| `policyHook` | a Cedar or Dogwood policy decides permit or forbid at the gateways; the hopper never needs a policy engine to run | later |
+| `policyHook` | a Cedar or Dogwood policy decides permit or forbid at the gateways; the hopper never needs a policy engine to run | 19 ("The policy hook" below) |
 
 **Off when never set.** A control no scope names is off (`from: 'unset'`), and a control that is off changes nothing on
 the path it would gate: that path runs as it did before the issue. Trust stamps, request cards and the rogue prompt alerts
@@ -42713,7 +42757,7 @@ before. A person's session message (UI session or API token) is no peer call and
 request cards and the rogue prompt alerts work as before either way. Persisted state: `JobNote.provenance` is a new optional
 field of the job's notes; older notes have none and read as before. No migration.
 
-**Not done, and left for the next parts.** The policy hook (Cedar or Dogwood), and Settings → Security controls in the UI
+**Not done, and left for the next parts.** The policy hook (Cedar or Dogwood, part 19 below), and Settings → Security controls in the UI
 (with the MCP registry, its pins, the pin candidates, the server secrets) and the triage view on the request cards.
 
 Verification: `test/domain/a2a-gateway.test.ts` (the rule: the same or a lower level passes; a lower sender, a quarantined
@@ -42721,3 +42765,136 @@ sender and a stamp that does not verify are refused; the tag; a peer's input), `
 (through the daemon: off, a lower job's message goes through with no tag; on, it is refused, recorded and not queued, and once
 its trust is approved again the message goes through with its tag and the target reads the tag; on, a lower job's park is
 refused and recorded; a job that got a peer's message learns its memory line as of untrusted input only while the gateway is on).
+
+### The policy hook (issue #3176, part 19, 2026-12-04)
+
+**The problem.** The issue asks for an optional policy-engine hook: Cedar rules, and later Dogwood's `temporal` and
+`guardrails` blocks, decide permit or forbid at the gateways. The hopper must never need a policy engine to run.
+
+**The hook is a plugin role, `policy`** (a list role, 0..n instances, on the one plugin model; north star). Its port
+(`Policy`, `src/domain/plugin-policies.ts`, exported by `hopper/plugin` with `PolicyRequest`, `PolicyDecision`,
+`PolicyEntity` and `PolicyPoint`):
+- `decide(request)` answers a `PolicyDecision`: `{ decision: 'permit' | 'forbid', reason? }`, the reason at most 200
+  characters.
+- `points`, optional: the decision points it decides. Absent: all. A point it does not name is not given to it.
+- The context adds nothing (`RoleContext['policy']` is `object`).
+
+**The request has Cedar's shape** (`PolicyRequest`): `principal`, `action`, `resource` and `context`, so a plugin that runs
+Cedar maps it one to one (`Job::"<id>"`, `Action::"<action>"`, `McpServer::"<name>"`). A job entity carries its id, its
+verified trust level (`none` when its stamp does not verify), its repository and its machine; an MCP server is its name in
+the MCP registry.
+
+**The decision points** (`POLICY_POINTS`):
+
+| Point | Where | `action` | `resource` | `context` |
+|-------|-------|----------|------------|-----------|
+| `a2a` | a running job's act on another job of its user: `POST /job/session-send`, `POST /job/park` ("The A2A provenance gateway") | `session_send`, `park`, `pick-up` | the target job | session_send: `wake` |
+| `mcp-relay` | a running job's call to an MCP server through the relay, `/job/mcp/<server>` ("MCP server secrets") | `mcp.call` | the server | `httpMethod`; the JSON-RPC `method` (`batch` for a batch) and the `tool` of a `tools/call`, when the message says them |
+
+**When it is asked.** While the `policyHook` security control is on for the work — the target's work at `a2a`, as the A2A
+gateway reads it; the job's work at `mcp-relay` —, after the hopper's own checks let the act. Each instance that decides the
+point is asked in config order (`PluginHost.decidePolicy`, `src/plugins/policy-slot.ts`); the first forbid wins.
+
+**A policy only forbids more.** The hopper's own checks (the A2A gateway, the MCP registry) run first and are never skipped:
+a policy cannot permit what they refuse. So a policy plugin cannot widen what a job can do.
+
+**It fails closed.** With the control on, the act is forbidden when no instance decides the point (none configured, or none
+that names it), or one that would cannot run, throws, answers out of bounds or does not answer in 5 s
+(`DECIDE_TIMEOUT_MS`: the check is on the act's own path, so it stays short). An admin who turns the control on asked for a
+policy to decide; a missing one is no permit.
+
+**A forbid** answers the job as its route refuses (session_send and park: 409; the relay: 403), puts nothing on the target
+or the server, and is recorded on the job as `job.policy_forbidden` (`point`, `action`, `resource`, `policy` — the instance,
+absent when none could decide —, `reason`), once per job, point, action, resource and message while the hopper runs, at most
+50 times for one job (`src/http/job-policy.ts`).
+
+**Off (the default).** No policy is asked, and every point runs as before, whatever the plugins config names. Trust
+stamps, request cards, the A2A gateway and the rogue prompt alerts work as before either way.
+
+**Cedar and Dogwood.** The hopper ships no engine. The example `examples/plugins/policy/policy-rules` (in the plugin store
+catalogue) decides by the first of an admin's rules that matches (`point`, `action`, `resource`, `tool`, `principalBelow`
+a trust level), else `otherwise`. A Cedar plugin runs Cedar's evaluator (the `@cedar-policy/cedar-wasm` package, or a Cedar
+service in a box) on the request; a Dogwood plugin embeds or hardens its open-source interpreter. Either is a plugin the
+admin installs, never a dependency of the hopper.
+
+**Decisions (part 19):**
+- **A plugin role, not a built-in engine.** The hopper must run with no policy engine, and the north star is a plugin
+  architecture. A role keeps Cedar and Dogwood out of the hopper's dependencies and lets an admin bring either.
+- **Two points first: `a2a` and `mcp-relay`.** They are the synchronous acts a job makes through the hopper on another
+  agent or tool. Fencing, the filters and pinning act on text or on tool lists, not on a job's act; points for them are
+  added to `POLICY_POINTS` with their caller when a policy needs them.
+- **Forbid only.** A policy that could permit what the hopper refuses would make a plugin the weakest check.
+- **On with no policy forbids.** As the MCP registry with no list gives no server: the control's meaning does not change
+  with the plugins config.
+- **The introspection plane's signals are not in the request yet.** The plane (anomaly scores, post-job review) is not
+  built; when it is, its signals for the job go into `context`.
+
+**Persisted state (part 19).** The plugins config gets an optional `policies` section, never written to a fresh store's
+config, so a build from before reads a config with no policy as before; a config that names one is refused by that build,
+which then keeps its built-in instances, as with `gateways`. No migration.
+
+**Not done, and left for the next parts.** Settings → Security controls in the UI (with the MCP registry, its pins, the pin
+candidates, the server secrets) and the triage view on the request cards. A Cedar plugin in the plugin store.
+
+Verification: `test/plugins/policies.test.ts` (the role in the report, none by default and then every act forbidden, an
+instance added and removed through the plugins edit, one that cannot run forbids, the first forbid wins, a point a policy does
+not decide, a throw, an answer out of bounds, a hang; a decision's bounds; the context of an MCP message),
+`test/integration/policy-hook.test.ts` (the daemon: off, a forbidding policy is not asked; on, a forbidden send is refused,
+not queued, and recorded once; on with no policy, the send is refused; on, a forbidden park; on, a forbidden MCP tool call
+never reaches the server, and another call does), `npm run plugin:check` (the example).
+
+### Settings → Security controls (issue #3176, part 20, 2026-12-04)
+
+An admin sets every control and the MCP registry in the UI, at Settings → Security controls (in the group Security and
+access, `#settings/security-controls`). Through the routes parts 1, 7, 15 and 17 added; the UI adds no route.
+
+- **The controls** (`ui/src/views/security-controls.tsx`, `ui/src/model/security-controls.ts`): each control for all the
+  work as a switch, off until an admin turns it on (a switch turned off drops the control from `all`, so it is unset, not
+  `false`); `fencingRaw` only with `fencing`. Each scope of its own as a text line: `org octo on:fencing`,
+  `repo octo/tools on:mcpRegistry off:fencing`, `machine <id> on:policyHook`. A line the UI cannot read is named with its
+  reason, and nothing is saved. One line says what applies to all the work. A check answers, for a repository and a
+  machine, each control and the scope it comes from (`GET /api/security-controls?repo=&machine=`).
+- **The MCP registry** (`ui/src/views/mcp-registry.tsx`): the servers as one JSON object (the hopper checks each definition
+  when it saves them), and the servers each scope allows as a text line: `all docs`, `org octo docs search`,
+  `repo octo/tools` (a scope with no name after it allows no server). Then the **pin candidates**, by server: Accept for one
+  tool, or Accept all with one hash for a server; a tool seen with more than one hash shows as a conflict, with no Accept.
+  Then each Streamable HTTP server's **header secrets**: set or removed, shown only as set, by whom, when and its last four.
+- Every change is an admin's; a person of a lower role sees the settings, with the fields and buttons off.
+
+**Decisions (part 20):**
+- **Scopes as text lines, as Settings → Monitors.** A list of scopes with seven controls each is a long form; a line each is
+  short to read and to change, and the model reads it back and names a bad line.
+- **The servers as JSON.** A definition has three shapes and nested pins; the route's own check is the one source of truth.
+- **The UI reads the candidates once, at open.** They change only as jobs run; an accept answers the new list.
+
+**Not done, and left for the next parts.** The triage view on the request cards. A Cedar plugin in the plugin store.
+
+Verification: `test/ui/security-controls.test.ts` (the scope lines and the server lists both ways, a bad line named, the
+servers as JSON, the summary, the secret line), `test/ui/security-controls-view.test.ts` (happy-dom, the whole app: every
+control off; a switch and a scope line save the whole setting; a bad line saves nothing; the registry saves its servers and
+lists; a candidate accepted, none offered for a conflict; a header secret set and never shown back).
+
+### The triage view in Intake (issue #3176, part 21, 2026-12-04)
+
+**What it shows.** Intake shows the read-only triage of part 3 ("Read-only triage") on each job source that has request
+cards: a box above the source's groups (`ui/src/views/intake-triage.tsx`, model `ui/src/model/triage.ts`). It lists the
+answers of `GET /api/triage?source=` in their order — the most urgent first, a failed step last —, each with its rank, the
+card's title as a link to the issue, the summary, why that rank, and what the step left out of the summary. A source with
+no request card shows no box. It adds no route and changes no stored state.
+
+**What a person does.** **Triage N requests** (least role operator) asks the step for the cards with no triage of their
+text as it is now, or whose step failed (`POST /ui/api/triage`: no `keys` when that is every card, else those keys, at most
+50). **Try again** on a failed step asks for that card alone. While cards wait for the step, the box says how many and reads
+the view again every 3 s; it offers no ask meanwhile. It reads the view again when the source's cards change, so a card
+approved, declined or edited leaves it.
+
+**What does not change.** The box is read only. Each request card stays in its group and waits for Approve or Decline as
+before; a `critical` rank approves nothing. No security control turns the box on or off: triage needs none (part 3).
+
+**Not done, and left for the next parts.** A Cedar plugin in the plugin store (Cedar's evaluator, `@cedar-policy/cedar-wasm`,
+or a Cedar service in a box).
+
+Verification: `test/ui/triage.test.ts` (the answer it takes, the request cards of a source, the cards not triaged, the
+rank text), `test/ui/intake-triage-view.test.ts` (happy-dom, the whole app: Triage asks for every card and the answers show
+ranked while the cards still wait in their group; Try again asks for the failed card alone; the count of cards that wait
+and no ask meanwhile; no box for a source with no request card).

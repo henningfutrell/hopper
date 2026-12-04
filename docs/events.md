@@ -766,7 +766,7 @@ Version 1 (`docs/schemas/plugin.installed.v1.json`). A plugin was installed from
 | field | type | required |
 |---|---|---|
 | `id` | string | yes |
-| `role` | `router` \| `queue-sorter` \| `escalation-level` \| `executor` \| `job-source` \| `machine-source` \| `usage-source` \| `notifier` \| `vault-backend` \| `memory-backend` \| `monitor` \| `browser-driver` \| `gateway` | yes |
+| `role` | `router` \| `queue-sorter` \| `escalation-level` \| `executor` \| `job-source` \| `machine-source` \| `usage-source` \| `notifier` \| `vault-backend` \| `memory-backend` \| `monitor` \| `browser-driver` \| `gateway` \| `policy` | yes |
 | `commit` | string | yes |
 
 ```json
@@ -8988,7 +8988,7 @@ Version 1 (`docs/schemas/step.refused.v1.json`). A running job asked for a sandb
 
 ## `vault.step_delivered`
 
-Version 1 (`docs/schemas/vault.step_delivered.v1.json`). A vault secret was given to a running job's Windows sandbox step (issue #731): on the step's ssh connection to the Windows `host`, into the step's environment only, never to the job, a file or an argument. Or to its box step (issue #1875): `host` the need box, the secret copied into it as a file, never into its environment or to the job. The secret's name, the host and the job; never the value. `backend`: the vault backend it was read from, when it is kept in one.
+Version 1 (`docs/schemas/vault.step_delivered.v1.json`). A vault secret was given to a running job's Windows sandbox step (issue #731): on the step's ssh connection to the Windows `host`, into the step's environment only, never to the job, a file or an argument. Or to its box step (issue #1875): `host` the need box, the secret copied into it as a file, never into its environment or to the job. The secret's name, the host and the job; never the value. `backend`: the vault backend it was read from, when it is kept in one. A step schedule's run names its `schedule` in place of a job (issue #2716), and a UI audit target's audit slice its target, `uiAudit` (issue #3232 part 9): the login it fills in its browser session, under a person's login grant.
 
 | field | type | required |
 |---|---|---|
@@ -8996,6 +8996,7 @@ Version 1 (`docs/schemas/vault.step_delivered.v1.json`). A vault secret was give
 | `host` | string | yes |
 | `job` | string | no |
 | `schedule` | string | no |
+| `uiAudit` | string | no |
 | `backend` | string | no |
 
 ```json
@@ -9016,6 +9017,7 @@ Version 1 (`docs/schemas/vault.step_refused.v1.json`). A running job's Windows s
 | `host` | string | yes |
 | `job` | string | no |
 | `schedule` | string | no |
+| `uiAudit` | string | no |
 | `backend` | string | no |
 | `reason` | string | yes |
 
@@ -10982,6 +10984,40 @@ Version 1 (`docs/schemas/ui_audit.finding_written.v1.json`). A person approved a
 }
 ```
 
+## `ui_audit.login_granted`
+
+Version 1 (`docs/schemas/ui_audit.login_granted.v1.json`). A person granted the UI audit target `target` its login (issue #3232 part 9, `POST /ui/api/ui-audit/login-grants`), after Access: its audit slices may read the vault secret `vaultItem` and log in with it in their browser session. The grant covers the target's login, URL, driver and browser server as they are now; a save that changes one of them takes it back. `by` is who. Never the value: `vault.step_delivered` records each read.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `target` | string | yes |
+| `vaultItem` | string | yes |
+
+```json
+{
+  "by": "Pat",
+  "target": "shop",
+  "vaultItem": "SHOP_LOGIN"
+}
+```
+
+## `ui_audit.login_revoked`
+
+Version 1 (`docs/schemas/ui_audit.login_revoked.v1.json`). A person took back the login grant of the UI audit target `target` (issue #3232 part 9): its audit slices no longer read its login. `by` is who.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `target` | string | yes |
+
+```json
+{
+  "by": "Pat",
+  "target": "shop"
+}
+```
+
 ## `workflow.begun`
 
 Version 1 (`docs/schemas/workflow.begun.v1.json`). A person began a workflow instance (issue #3178, `POST /ui/api/workflows`): `id`, its saga; `key`, the user's id, `/`, the begin's key; `name`, `kind` (`pipeline` or `judge-verify`) and `version`, the workflow version it pinned. `by` is who. A second begin with the same key answers the first instance and records this again, with the version that instance pinned. Never the definition or the input: GET /api/workflows/:id reads the instance.
@@ -11245,6 +11281,28 @@ Version 1 (`docs/schemas/job.a2a_refused.v1.json`). The A2A provenance gateway (
   "act": "session_send",
   "level": "screened",
   "targetLevel": "trusted"
+}
+```
+
+## `job.policy_forbidden`
+
+Version 1 (`docs/schemas/job.policy_forbidden.v1.json`). The policy hook (issue #3176 part 19, the `policyHook` security control on) forbade this running job's act after the hopper's own checks let it: `point`, the decision point — `a2a`, an act on another job of its user (`action` `session_send`, `park` or `pick-up`; `resource`, the target job), or `mcp-relay`, a call to an MCP server through the hopper's relay (`action` `mcp.call`; `resource`, the server's name in the MCP registry). `policy`, the policy plugin instance that forbade it, or that could not decide (it cannot run, threw, did not answer in 5 s, or answered out of bounds); absent, no policy plugin decides that point. `reason`, why. The job got the refusal, and nothing reached the target or the server. Recorded once per job, point, action, resource and message while the hopper runs, and at most 50 times for one job. Shows on the job's timeline.
+
+| field | type | required |
+|---|---|---|
+| `point` | `a2a` \| `mcp-relay` | yes |
+| `action` | string | yes |
+| `resource` | string | yes |
+| `policy` | string | no |
+| `reason` | string | yes |
+
+```json
+{
+  "point": "a2a",
+  "action": "session_send",
+  "resource": "job-2",
+  "policy": "rules",
+  "reason": "policy rules forbids it: rule 1"
 }
 ```
 

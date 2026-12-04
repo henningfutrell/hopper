@@ -156,6 +156,12 @@ export async function seleniumSession(driver: WebDriver, o: SessionOptions): Pro
       await loaded();
       return observe(started);
     },
+    // Part 9: a login's field. The value goes to the page only: never logged, never in an observation.
+    async fillSecret(selector: string, value: string) {
+      const el = await driver.wait(until.elementLocated(By.css(selector)), o.timeoutMs);
+      await el.clear();
+      await el.sendKeys(value);
+    },
     close: () => driver.quit(),
   };
 }

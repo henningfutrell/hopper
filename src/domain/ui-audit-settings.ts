@@ -4,6 +4,7 @@
 // off until a target is set. A setting holds no secret: a login is named by its vault item only. Part 6: where its browser
 // runs, a box the hopper starts or a browser server on Kubernetes (`server`). Pure.
 import { endpointProblem } from './plugin-browser-drivers.ts';
+import { VAULT_SECRET_NAME } from './vault.ts';
 
 export type UiDriverId = 'playwright' | 'puppeteer' | 'selenium';
 export const UI_DRIVERS: readonly UiDriverId[] = ['playwright', 'puppeteer', 'selenium'];
@@ -30,8 +31,11 @@ export interface UiAuditTarget {
   allowOrigins: string[];
   /** A visit slower than this is a slow state. */
   slowMs: number;
-  /** The vault item that holds its login, handed to the box at its run only. */
-  login?: { vaultItem: string };
+  /**
+   * The vault secret of the user's that holds its login, read for a slice only under a person's login grant (part 9,
+   * `src/domain/ui-audit-login.ts`), and `route`, the path of its login page under `baseUrl` (absent: `/login`).
+   */
+  login?: { vaultItem: string; route?: string };
   /**
    * Where its deploy fingerprint comes from (part 5): a `monitor` plugin instance and the target it reads (#3175, #3231). A
    * new fingerprint is a deploy, which marks every UI state changed. Absent: no deploy is seen, only each page's fingerprint.
@@ -52,7 +56,8 @@ export const DEFAULT_UI_AUDIT_SETTINGS: UiAuditSettings = { on: true, drivers: {
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Obj : {});
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
-const VAULT_ITEM = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/;
+/** A login page's path: from `/`, at most 200 characters, no query or fragment. */
+const LOGIN_ROUTE = /^\/[A-Za-z0-9._~/-]{0,199}$/;
 /** A monitor plugin instance's name, as the plugins config names it. */
 const MONITOR = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 /** A template's name, as the vault names it (`TEMPLATE_NAME`, src/domain/access.ts). */
@@ -120,8 +125,11 @@ function targetOf(raw: unknown, drivers: UiAuditSettings['drivers']): UiAuditTar
   let login: UiAuditTarget['login'];
   if (t.login !== undefined) {
     const l = obj(t.login);
-    if (Object.keys(l).some((k) => k !== 'vaultItem') || typeof l.vaultItem !== 'string' || !VAULT_ITEM.test(l.vaultItem)) return bad('login names only its vaultItem');
-    login = { vaultItem: l.vaultItem };
+    if (Object.keys(l).some((k) => k !== 'vaultItem' && k !== 'route') || typeof l.vaultItem !== 'string' || !VAULT_SECRET_NAME.test(l.vaultItem)) {
+      return bad('login names only its vaultItem (a vault secret of yours: a letter, then letters, digits, _, . or -) and its route');
+    }
+    if (l.route !== undefined && (typeof l.route !== 'string' || !LOGIN_ROUTE.test(l.route))) return bad('login route must be the login page\'s path, from /, with no query');
+    login = { vaultItem: l.vaultItem, ...(l.route !== undefined ? { route: l.route as string } : {}) };
   }
   let deploy: UiAuditTarget['deploy'];
   if (t.deploy !== undefined) {

@@ -100,6 +100,10 @@ export function puppeteerSession(page: Page, o: SessionOptions): BrowserDriver {
       await settle();
       return observe(started);
     },
+    // Part 9: a login's field. The value goes to the page only: never logged, never in an observation.
+    async fillSecret(selector: string, value: string) {
+      await page.locator(selector).setTimeout(o.timeoutMs).fill(value);
+    },
     close: () => o.close(),
   };
 }

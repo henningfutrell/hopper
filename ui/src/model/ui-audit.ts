@@ -1,17 +1,21 @@
 // The UI audit loop as the UI shows it (issue #3232 parts 2–3, 6), in Settings → UI audit: the targets as JSON a person edits and
 // the daemon checks, and each target's coverage as one line and a compact list of its routes (issue #2353), with the
-// open UI findings beside each route, and how its last audit slice ran (part 6). Pure.
+// open UI findings beside each route, and how its last audit slice ran (part 6), and each target's login and its grant (part
+// 9). Pure.
 import type { UiCoverage } from '../../../src/domain/ui-audit-coverage.ts';
 import type { UiAuditSettings } from '../../../src/domain/ui-audit-settings.ts';
 
-/** `GET /api/ui-audit` and the answer of its POST. */
-export interface UiAuditView { settings: UiAuditSettings; coverage: UiCoverage[] }
+/** A target's login as the view says it (part 9): its vault secret, its login page, and a person's grant while it holds. */
+export interface UiLoginView { target: string; vaultItem: string; route: string; grant?: { by: string; at: string } }
+
+/** `GET /api/ui-audit` and the answer of its POSTs. */
+export interface UiAuditView { settings: UiAuditSettings; coverage: UiCoverage[]; logins?: UiLoginView[] }
 
 /** Whether `v` is that answer: a fake answers `{}` for a route it does not know. */
 export const isUiAuditView = (v: unknown): v is UiAuditView =>
   typeof v === 'object' && v !== null && Array.isArray((v as UiAuditView).settings?.targets) && Array.isArray((v as UiAuditView).coverage);
 
-export const UI_AUDIT_NOTE = 'The UI audit loop walks each target app a slice at a time, in a sandbox box, and keeps a graph of its pages. Its browser runs in a box the hopper starts, or on Kubernetes (the server of the target), never on the host of the hopper; a browser driver plugin reaches it. It never deletes, pays, sends or changes permissions. A login is named by its vault item only. The deploy monitor of a target (a monitor plugin) marks every page changed after a deploy, so the next slices walk them first. With no target, nothing runs.';
+export const UI_AUDIT_NOTE = 'The UI audit loop walks each target app a slice at a time, in a sandbox box, and keeps a graph of its pages. Its browser runs in a box the hopper starts, or on Kubernetes (the server of the target), never on the host of the hopper; a browser driver plugin reaches it. It never deletes, pays, sends or changes permissions. A login is named by its vault secret only, and a slice reads it only after a person grants the target its login; a change of where the login goes takes the grant back. The deploy monitor of a target (a monitor plugin) marks every page changed after a deploy, so the next slices walk them first. With no target, nothing runs.';
 
 /** The targets as the text a person edits: JSON, two spaces. */
 export const formatTargets = (s: UiAuditSettings): string => JSON.stringify(s.targets, null, 2);
@@ -23,6 +27,10 @@ export function parseTargets(text: string): { targets: unknown[] } | { error: st
   try { v = JSON.parse(text); } catch { return { error: 'The targets are not JSON' }; }
   return Array.isArray(v) ? { targets: v } : { error: 'The targets are a JSON list: [ { "name": …, "baseUrl": … } ]' };
 }
+
+/** A target's login and its grant, in one line (part 9). */
+export const loginLine = (l: UiLoginView): string =>
+  `Login of ${l.target}: vault secret ${l.vaultItem} at ${l.route} · ${l.grant ? `granted by ${l.grant.by}` : 'not granted: no slice logs in'}`;
 
 /** One target's coverage in one line. */
 export function coverageLine(c: UiCoverage): string {

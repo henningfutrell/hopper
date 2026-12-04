@@ -9,11 +9,13 @@
 // says why (issue #1125): paused (and still shown), its last sync failed, or a job repository GitHub did not answer for. The
 // GitHub connection's source that cannot run is shown with its error (issue #1377), never left out. A source whose waiting
 // issues are of more than one repository filters them by repository (issue #1463); Assign all assigns the issues shown.
-// Above the sources, the waiting jobs a trust stamp holds (issue #655, IntakeTrust), when there are any.
+// Above the sources, the waiting jobs a trust stamp holds (issue #655, IntakeTrust), when there are any. A source with request
+// cards shows their read-only triage above its groups (issue #3176 part 21, IntakeTriage).
 import { Hand, Inbox } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { IntakeGroups } from '@/components/intake-groups';
+import { IntakeTriage } from './intake-triage';
 import { IntakeTrust } from './intake-trust';
 import { Empty, Panel } from '@/components/panel';
 import { declined, inIntake, inProgress, intakeOf, intakeTrouble, repoOf, reposOf, waiting } from '@/model/intake';
@@ -67,6 +69,7 @@ function SourceIntake({ s }: { s: SourceStatus }) {
             </Button>
           )}
         </div>
+        <IntakeTriage source={s.name} items={all} />
         <IntakeGroups items={all} source={s.name} repo={repo} />
       </div>
     </Panel>

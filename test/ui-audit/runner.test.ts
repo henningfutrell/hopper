@@ -11,6 +11,8 @@
 //   Scenario: no browser driver plugin, or a server that cannot start, ends the run failed with its reason
 //   Scenario: a run a stopped hopper left is taken again only after its budget and a grace time
 //   Scenario: the hopper stops: the slice that runs is stopped, and its server too
+//   Scenario: a target with a login reads it first, then logs in through the session before the explorer walks (part 9);
+//     with no login read, no server starts
 import { describe, expect, it } from 'vitest';
 import type { BrowserDriver, UiAuditRun, UiObservation, UiState } from '../../src/domain/ui-audit-graph.ts';
 import { parseUiAuditSettings, type UiAuditSettings, type UiAuditTarget } from '../../src/domain/ui-audit-settings.ts';
@@ -153,5 +155,40 @@ describe('the runner of the UI audit loop', () => {
     await ticking;
     expect(h.calls).toContain('server stopped');
     expect(h.kept).toEqual([]);
+  });
+
+  it('logs in to a target with a login before the explorer walks; with no login read, starts no server (part 9)', async () => {
+    const LOGIN = { ...APP, login: { vaultItem: 'APP_LOGIN' } };
+    const form = [
+      { selector: 'form#in', kind: 'form' as const, name: 'in', method: 'post', enabled: true },
+      { selector: '#pw', kind: 'input' as const, type: 'password', name: 'Password', enabled: true },
+    ];
+    const calls: string[] = [];
+    const driver: BrowserDriver = {
+      async open(url) { calls.push(`open ${url}`); return new URL(url).pathname === '/login' ? { ...page('/'), url, elements: form } : page(new URL(url).pathname); },
+      async act(a) { calls.push(`${a.verb} ${a.selector}`); return page('/jobs'); },
+      async fillSecret(selector, value) { calls.push(`fillSecret ${selector} ${value === 'pw-1' ? 'the password' : 'another value'}`); },
+      async close() { calls.push('close'); },
+    };
+    const asked: string[] = [];
+    const h = harness(settingsOf([LOGIN]), { connect: async () => driver, async login(t) { asked.push(t.name); return { value: '{"password":"pw-1"}' }; } });
+    await h.runner.tick();
+    expect(asked).toEqual(['app']);
+    expect(calls.slice(0, 4)).toEqual([`open ${BASE}/login`, 'fillSecret #pw the password', 'submit form#in', `open ${BASE}`]);
+    expect(h.graph.runs.get('app')).toMatchObject({ stopped: 'frontier' });
+    expect(JSON.stringify(h.kept)).not.toContain('pw-1');
+
+    const refused = harness(settingsOf([LOGIN]), { login: async () => ({ refused: 'target app has no login grant' }) });
+    await refused.runner.tick();
+    expect(refused.calls).toEqual([]);
+    expect(refused.graph.runs.get('app')).toMatchObject({ stopped: 'failed', problem: 'its login APP_LOGIN: target app has no login grant' });
+    const none = harness(settingsOf([LOGIN]));
+    await none.runner.tick();
+    expect(none.graph.runs.get('app')).toMatchObject({ stopped: 'failed', problem: expect.stringContaining('reads no login') });
+
+    const bad = harness(settingsOf([LOGIN]), { login: async () => ({ value: 'pw-1' }) });
+    await bad.runner.tick();
+    expect(bad.graph.runs.get('app')?.problem).toMatch(/^its login APP_LOGIN: /);
+    expect(bad.graph.runs.get('app')?.problem).not.toContain('pw-1');
   });
 });
