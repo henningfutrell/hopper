@@ -6,7 +6,8 @@
 // with Reject. Release accepts a job onto the active queue; Hold keeps it here until a person releases it. The waiting room
 // watcher (issue #3026 part 3, views/room-watcher.tsx): each row's newest act and its trail, and the room log under the room.
 // A person's join (issue #3164 part 5): the rows ticked after the first join the first, in the room order, so related
-// triggers are one work item; a joined row names the job it joined and has Unjoin.
+// triggers are one work item; a joined row names the job it joined and has Unjoin. The Signals (part 7, views/signals.tsx):
+// each work trigger and the groups of related ones, under the room.
 import { ArrowUp, ArrowUpToLine, ArrowDown, Check, Combine, Hourglass, Pause, Settings2, Split, X } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
@@ -25,6 +26,7 @@ import { act, useHopper } from '@/store';
 import { useCanAdmin, useCanOperate } from '@/store/selectors';
 import { Filter } from '@/views/jobs-filters';
 import { RoomLog, RowWatcher, type AnswerAct } from '@/views/room-watcher';
+import { Signals } from '@/views/signals';
 import { actsOfJob } from '@/model/room-watcher';
 import type { RoomWatcherView } from '../../../src/domain/room-watcher.ts';
 import type { RoomEntry, WaitingRoomView } from '../../../src/domain/waiting-room.ts';
@@ -159,6 +161,7 @@ export function WaitingRoom() {
           </ul>
         )}
       </Panel>
+      <Signals room={jobs} canOperate={canOperate} now={now} onJoined={() => void load().catch(() => {})} />
       {watcher && (watcher.acts.length > 0 || watcher.runs.length > 0) && <RoomLog acts={watcher.acts} runs={watcher.runs} jobs={jobs} now={now} canOperate={canOperate} onAnswer={onAnswer} />}
     </div>
   );

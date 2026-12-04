@@ -14,6 +14,7 @@ import type { CrossReference } from './cross-references.ts';
 import type { CensusFacts } from './untracked-pull-requests.ts';
 import { actionsJobOf } from './check-logs.ts';
 import type { ChangeClass, ChangeKind } from './change-kinds.ts';
+import type { MonitorReads } from './monitors.ts';
 
 /** A person's act on a followed pull request (issue #677): Merge now, or Close PR without a merge. */
 export const PULL_REQUEST_ACTS = ['merge', 'close'] as const;
@@ -28,7 +29,8 @@ export type ChecksState = 'passing' | 'pending' | 'failing' | 'unknown';
 /** Why a done job is not done, from its source; undefined when it is. A throw: the source could not tell. */
 type NotComplete = (job: Job) => Promise<string | undefined>;
 
-export interface FollowsPullRequests {
+/** What a job's source reads for its jobs' waits, and its jobs' pull requests (a wake-on-change monitor's reads: `MonitorReads`, issue #3175). */
+export interface FollowsPullRequests extends MonitorReads {
   /**
    * The URL of the job's own pull request that ships part of its item, open and ready for review or merged; undefined:
    * none. Asked when a done job is not complete: a part ends the run partly done, not failed. Absent: no parts.
@@ -133,8 +135,6 @@ export interface FollowsPullRequests {
   waitedChecks?(repo: string, number: number): Promise<import('./wait-checks.ts').WaitedChecks>;
   /** A pull request a job's wait on its review names (issue #1694 part 3): its state and reviews. A throw: it cannot read it now. Absent: not read. */
   waitedReviews?(repo: string, number: number): Promise<import('./wait-checks.ts').WaitedReviews>;
-  /** A pull request a wake-on-change monitor reads (issue #3175). A throw: it cannot read it now. Absent: not read. */
-  monitoredPullRequest?(repo: string, number: number): Promise<import('./monitors.ts').MonitoredPullRequest>;
 }
 
 /** A pull request a job waits on, seen ended (issue #1433): merged, or closed without a merge. */

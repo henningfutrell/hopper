@@ -37,7 +37,7 @@ import { createKindChecks } from './kind-checks.ts';
 
 import { EngineError } from './errors.ts';
 import { createMissedWakes, wakeOn } from './wait.ts';
-import { createWaitChecks } from './wait-checks.ts'; import { createDependencyChecks, createWaitingRoomCommands, DEPENDENCY_CHECK_TICKS, type WaitingRoomCommands } from './waiting-room.ts'; import { createRoomWatcherCommands, type RoomWatcherCommands } from './room-watcher.ts'; import { createSignalCommands, type SignalCommands } from './signals.ts'; import { createRoomJoinCommands, type RoomJoinCommands } from './room-joins.ts';
+import { createWaitChecks } from './wait-checks.ts'; import { createDependencyChecks, createWaitingRoomCommands, DEPENDENCY_CHECK_TICKS, type WaitingRoomCommands } from './waiting-room.ts'; import { createRoomWatcherCommands, type RoomWatcherCommands } from './room-watcher.ts'; import { createSignalCommands, type SignalCommands } from './signals.ts'; import { createJoinEnds, createRoomJoinCommands, type RoomJoinCommands } from './room-joins.ts';
 export { EngineError };
 export type { EngineOptions } from './context.ts';
 export type { MachineView, QueueView } from './queries.ts';
@@ -67,7 +67,7 @@ const TRIGGERS: ReadonlySet<EventType> = new Set<EventType>([
   ...REVIEW_KINDS.flatMap((k) => (['submitted', 'revision_requested', 'accepted'] as const).map((s) => `${REVIEW_SECTIONS[k].prefix}.${s}` as EventType)),
   'machine.discovered', 'blast_radius.settings_changed', 'vault.approved', 'vault.revoked', 'job.gate_passed', 'job.forked',
   'template.saved', 'template.removed', 'template.profile_approved', 'template.checked', 'template.check_requested', 'vault.secret_set', 'vault.secret_removed',
-  'lanes.applied', 'lanes.undone', 'job.room_released', 'job.room_held', 'job.room_joined', 'job.room_unjoined', 'job.room_returned', 'job.dependency_ended', 'waiting_room.changed',
+  'lanes.applied', 'lanes.undone', 'job.room_released', 'job.room_held', 'job.room_joined', 'job.room_unjoined', 'job.room_join_ended', 'job.room_returned', 'job.dependency_ended', 'waiting_room.changed',
 ]);
 
 export interface Engine extends Commands, QueueGateCommands, WaitingRoomCommands, RoomJoinCommands, RoomWatcherCommands, SignalCommands, UsageLimitCommands, Queries, AnswerHandlers, ReviewHandlers {
@@ -206,7 +206,7 @@ export function createEngine(o: EngineOptions): Engine {
   // Issue #1694: each job's own wait gets its wait check, tested on each tick when due.
   const waitChecks = createWaitChecks(c);
   // Issue #3025: the issues the waiting room's jobs depend on, read at most once a minute.
-  const dependencyChecks = createDependencyChecks(c, o.tickMs * DEPENDENCY_CHECK_TICKS);
+  const dependencyChecks = createDependencyChecks(c, o.tickMs * DEPENDENCY_CHECK_TICKS), joinEnds = createJoinEnds(c, o.tickMs * DEPENDENCY_CHECK_TICKS);
   const wakeMissed = (): void => {
     if (!passes.held('missedWakes')) return;
     try {
@@ -312,7 +312,8 @@ export function createEngine(o: EngineOptions): Engine {
         if (passes.held('classifier')) classifier.sweep();
         if (passes.held('paneAnswers')) void paneAnswers.sweep();
         void waitChecks.run();
-        if (passes.held('dependencyHolds')) void dependencyChecks.run().catch((e: unknown) => console.error('hopper: the dependency pass failed', e));
+        // The join-end pass (issue #3164 part 6) runs with the dependency pass: both garden the waiting room.
+        if (passes.held('dependencyHolds')) { joinEnds.run(); void dependencyChecks.run().catch((e: unknown) => console.error('hopper: the dependency pass failed', e)); }
         // Each host tries again the cleanups it deferred; a host that takes the cleanups lease does every one owed.
         cleanups.retry();
         void resumeIfHeld();

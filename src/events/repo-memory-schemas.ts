@@ -1,5 +1,6 @@
 // Repository memory's events (issue #2847, design.md "Repository memory"): an entry a job learned or found wrong, a
-// person's act on one, and the entries a job was offered as it started. Part of EVENT_SCHEMAS (schemas.ts), with their
+// person's act on one, a person's retraction of every entry of one job (issue #3174), the promotion of a vetted job's staged
+// entries (issue #3174 part 2), and the entries a job was offered as it started. Part of EVENT_SCHEMAS (schemas.ts), with their
 // docs (docs.ts) and examples (examples.ts).
 import { z } from 'zod';
 
@@ -15,14 +16,20 @@ export const REPO_MEMORY_EVENT_SCHEMAS = {
   'repo_memory.changed': strict({
     entry: z.string(), repo: z.string(), change: z.enum(['added', 'edited', 'approved', 'disabled', 'enabled', 'removed']), by: z.string(),
   }),
+  'repo_memory.retracted': strict({ job: z.string(), entries: z.array(z.string()), repos: z.array(z.string()), by: z.string(), reason: z.string().optional() }),
+  'repo_memory.promoted': strict({
+    job: z.string(), entries: z.array(z.string()), repos: z.array(z.string()), by: z.enum(['grade', 'completion review']), score: z.number().min(0).max(100).optional(),
+  }),
   'job.memory_offered': strict({ repo: z.string(), entries: z.array(z.string()), left: z.number().int().min(0) }),
 } as const;
 
 /** Their part of the event reference (docs.ts). */
 export const REPO_MEMORY_EVENT_DOCS = {
-  'repo_memory.learned': 'A finished job wrote a memory line (issue #2847): `HOPPER_MEMORY <kind>[ <area>]: <text>` in its final message. A new entry is `proposed` while the repository\'s setting asks a person to approve it, else `approved`; `again`: the repository had the same entry, and it is now more `confident` and its age renewed.',
+  'repo_memory.learned': 'A finished job wrote a memory line (issue #2847): `HOPPER_MEMORY <kind>[ <area>]: <text>` in its final message. A new entry is `proposed`: staged, offered to no job, until a person or a vetting of its job promotes it (issue #3174 part 2); `approved` only for an entry learned again; `again`: the repository had the same entry, and it is now more `confident` and its age renewed.',
   'repo_memory.flagged': 'A finished job wrote `HOPPER_MEMORY_WRONG <id>: <reason>` (issue #2847): the entry is `flagged`, and no job is offered it until a person approves or edits it.',
   'repo_memory.changed': 'A person added, edited, approved, disabled, enabled or removed a memory entry (issue #2847), from the UI, the API or `hopper memory`. The next job of the repository gets the change.',
+  'repo_memory.retracted': 'A person retracted every memory entry job `job` learned (issue #3174), from the UI, the API or `hopper memory retract`: each of `entries`, of `repos`, approved or not, is `retracted` — no job is offered it, and a job learning it again does not bring it back. `entries` is empty when the job had none left.',
+  'repo_memory.promoted': 'A vetting of job `job` promoted its staged memory entries (issue #3174 part 2): with the repository\'s approval step off, its automatic grade (`by: grade`, `score` at the settings\' `promoteGrade` or above) or its passed completion review (`by: completion review`: it finished, and names no defect). Each of `entries`, of `repos`, is now `approved` and `reviewed`, and offered to the next job of its repository. An entry of a job that handled untrusted input is never promoted so: a person approves it.',
   'job.memory_offered': 'The memory entries of its repository this job was told as it started (issue #2847), by id, the most confident first; `left`: the approved ones that did not fit in the settings\' `maxBytes`. Recorded again at a later start only when they changed.',
 } as const;
 
@@ -33,5 +40,7 @@ export const REPO_MEMORY_EVENT_EXAMPLES = {
   'repo_memory.learned': { entry: ENTRY, repo: 'acme/app', kind: 'convention', text: 'Run `npm run check` before a push: it runs the type check, the lint and the tests.', state: 'proposed', confidence: 0.5, again: false },
   'repo_memory.flagged': { entry: ENTRY, repo: 'acme/app', reason: 'npm run check no longer runs the tests; npm test does.' },
   'repo_memory.changed': { entry: ENTRY, repo: 'acme/app', change: 'approved', by: 'Pat' },
+  'repo_memory.retracted': { job: 'job-1', entries: [ENTRY], repos: ['acme/app'], by: 'Pat', reason: 'It read an untrusted issue.' },
+  'repo_memory.promoted': { job: 'job-1', entries: [ENTRY], repos: ['acme/app'], by: 'grade', score: 86 },
   'job.memory_offered': { repo: 'acme/app', entries: [ENTRY], left: 0 },
 } as const;

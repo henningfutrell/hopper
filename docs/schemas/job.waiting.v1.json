@@ -73,6 +73,10 @@
               "type": "integer",
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
+            },
+            "about": {
+              "type": "string",
+              "const": "change"
             }
           },
           "required": [
@@ -159,6 +163,26 @@
           },
           "required": [
             "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "branch"
+            },
+            "repo": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "branch"
           ],
           "additionalProperties": false
         },

@@ -9768,7 +9768,7 @@ Version 1 (`docs/schemas/usage_collector.failed.v1.json`). A collect of a usage 
 
 ## `repo_memory.learned`
 
-Version 1 (`docs/schemas/repo_memory.learned.v1.json`). A finished job wrote a memory line (issue #2847): `HOPPER_MEMORY <kind>[ <area>]: <text>` in its final message. A new entry is `proposed` while the repository's setting asks a person to approve it, else `approved`; `again`: the repository had the same entry, and it is now more `confident` and its age renewed.
+Version 1 (`docs/schemas/repo_memory.learned.v1.json`). A finished job wrote a memory line (issue #2847): `HOPPER_MEMORY <kind>[ <area>]: <text>` in its final message. A new entry is `proposed`: staged, offered to no job, until a person or a vetting of its job promotes it (issue #3174 part 2); `approved` only for an entry learned again; `again`: the repository had the same entry, and it is now more `confident` and its age renewed.
 
 | field | type | required |
 |---|---|---|
@@ -9828,6 +9828,58 @@ Version 1 (`docs/schemas/repo_memory.changed.v1.json`). A person added, edited, 
   "repo": "acme/app",
   "change": "approved",
   "by": "Pat"
+}
+```
+
+## `repo_memory.retracted`
+
+Version 1 (`docs/schemas/repo_memory.retracted.v1.json`). A person retracted every memory entry job `job` learned (issue #3174), from the UI, the API or `hopper memory retract`: each of `entries`, of `repos`, approved or not, is `retracted` — no job is offered it, and a job learning it again does not bring it back. `entries` is empty when the job had none left.
+
+| field | type | required |
+|---|---|---|
+| `job` | string | yes |
+| `entries` | string[] | yes |
+| `repos` | string[] | yes |
+| `by` | string | yes |
+| `reason` | string | no |
+
+```json
+{
+  "job": "job-1",
+  "entries": [
+    "5b0e2c7a-0000-4000-8000-000000002847"
+  ],
+  "repos": [
+    "acme/app"
+  ],
+  "by": "Pat",
+  "reason": "It read an untrusted issue."
+}
+```
+
+## `repo_memory.promoted`
+
+Version 1 (`docs/schemas/repo_memory.promoted.v1.json`). A vetting of job `job` promoted its staged memory entries (issue #3174 part 2): with the repository's approval step off, its automatic grade (`by: grade`, `score` at the settings' `promoteGrade` or above) or its passed completion review (`by: completion review`: it finished, and names no defect). Each of `entries`, of `repos`, is now `approved` and `reviewed`, and offered to the next job of its repository. An entry of a job that handled untrusted input is never promoted so: a person approves it.
+
+| field | type | required |
+|---|---|---|
+| `job` | string | yes |
+| `entries` | string[] | yes |
+| `repos` | string[] | yes |
+| `by` | `grade` \| `completion review` | yes |
+| `score` | number | no |
+
+```json
+{
+  "job": "job-1",
+  "entries": [
+    "5b0e2c7a-0000-4000-8000-000000002847"
+  ],
+  "repos": [
+    "acme/app"
+  ],
+  "by": "grade",
+  "score": 86
 }
 ```
 
@@ -10683,6 +10735,31 @@ Version 1 (`docs/schemas/job_egress.changed.v1.json`). An admin set the user's j
 }
 ```
 
+## `security_controls.changed`
+
+Version 1 (`docs/schemas/security_controls.changed.v1.json`). An admin set the user's security controls (issue #3176, `POST /ui/api/security-controls`): `orgs`, `repos` and `machines`, how many of each scope set a control of their own; `on`, the controls on in any scope (`fencing`, `fencingRaw`, `toolPinning`, `mcpRegistry`, `a2aGateway`, `promptFilters`, `policyHook`). `by` is who. Never the scopes themselves: GET /api/security-controls reads them. It applies at the next use, with no restart.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `orgs` | integer | yes |
+| `repos` | integer | yes |
+| `machines` | integer | yes |
+| `on` | `fencing` \| `fencingRaw` \| `toolPinning` \| `mcpRegistry` \| `a2aGateway` \| `promptFilters` \| `policyHook`[] | yes |
+
+```json
+{
+  "by": "Pat",
+  "orgs": 1,
+  "repos": 2,
+  "machines": 0,
+  "on": [
+    "fencing",
+    "toolPinning"
+  ]
+}
+```
+
 ## `push_requirements.evaluated`
 
 Version 1 (`docs/schemas/push_requirements.evaluated.v1.json`). A running job evaluated the push requirements of a commit in its work tree (issue #2555), with `sh "$HOPPER_REQUIREMENTS" check`: `repo`, `branch`, its `base` and the commit, `head`. `requirements`: each requirement that applied (`passed` or `failed`, each check with its command `run`, its `exit`, its `thresholds` and the values it `measured`, and a failed one's `problem`) and each one it skipped, with the `reason`; `level`: where it came from (`default`, `repo`, `path`, `job`). `passed`: every requirement that applied passed. The git proxy takes a push of that commit only after a passing one, where requirements apply. Never a check's output.
@@ -11025,6 +11102,24 @@ Version 1 (`docs/schemas/job.room_unjoined.v1.json`). A person ended the join of
 {
   "by": "Pat",
   "into": "7d3c1e52-0000-4000-8000-000000000001"
+}
+```
+
+## `job.room_join_ended`
+
+Version 1 (`docs/schemas/job.room_join_ended.v1.json`). The job `into`, which a job in the waiting room was joined into, ended (issue #3164 part 6, the join-end pass, at most once a minute): `status` is how it ended (`gone`: it no longer exists). `outcome` `finished` — it finished, so the joined job is done with that work and ends finished too (`job.finished`, its source told as for any finished job) — or `unjoined` — it failed, was cancelled, was rejected or is gone, so the joined job waits in the room again as anything else holds it.
+
+| field | type | required |
+|---|---|---|
+| `into` | string | yes |
+| `status` | `finished` \| `failed` \| `cancelled` \| `rejected` \| `gone` | yes |
+| `outcome` | `finished` \| `unjoined` | yes |
+
+```json
+{
+  "into": "7d3c1e52-0000-4000-8000-000000000001",
+  "status": "finished",
+  "outcome": "finished"
 }
 ```
 

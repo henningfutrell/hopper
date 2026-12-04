@@ -9991,6 +9991,60 @@ own file (`room-joins.ts`): the waiting room's commands are near the module budg
 MCP-backed sources; a joined job's item in the item saga (#1891, #1892), and what a joined job does when the job it joined
 ends; and the UI for the Signals, their groups, the signed webhooks and the Signal rules.
 
+## Signals: when the joined work ends (issue #3164 part 6, 2026-12-03)
+
+Before: a joined job (part 2, part 5) stayed held in the room until a person released or unjoined it, also after the job it
+joined had ended. Related triggers were one work item while the work ran, and two again after it.
+
+**The join-end pass** (`createJoinEnds`, `src/engine/room-joins.ts`) runs with the dependency pass, under its pass lease, at
+most once a minute. It reads the jobs in the room joined into another job; for each whose `into` ended or is gone:
+
+- `into` **finished**: the joined job is done with that work. It ends `finished`, its result `done with job <into>, which it
+  was joined into`, and `job.finished` is recorded, so its source is told as for any finished job (on GitHub, the end label
+  of a finished job, with the pull request of `into` when that closes or names its issue too, else `no_pr`).
+- `into` **failed, was cancelled, was rejected or is gone**: the joined job is unjoined. It waits in the room again as anything
+  else holds it, so a person, or the watcher, decides it again.
+
+Both are recorded as `job.room_join_ended { into, status, outcome }` (`status`: how `into` ended, `gone`; `outcome`:
+`finished` or `unjoined`). The pass reads no forge and starts no agent. A job joined into a job still in the room or at
+work, or released onto the queue, keeps its join.
+
+**Decisions.** A joined job ends `finished`, not `cancelled`: its trigger was handled by the work it joined, and a cancel
+reads as work not done (on GitHub, the cancel's labels; a manual source offers a cancelled item again). A person who sees
+that the join was wrong runs the job again, as for any finished job. Only `finished` takes joined jobs along; any other end
+gives each its own chance, because the work it was joined into did not happen. The pass is its own (not part of the
+dependency pass, which needs the forge reads), at the same rate, so it adds no statement per engine tick.
+
+**Left for later parts.** Slack and Teams threads, alerts (CloudWatch, Dynatrace, Sentry, PagerDuty), meeting transcripts and
+MCP-backed sources; a joined job's item in the item saga (#1891, #1892); and the UI for the Signals, their groups, the signed
+webhooks and the Signal rules.
+
+## Signals: the UI (issue #3164 part 7, 2026-12-03)
+
+Before: the Signals, their groups, the signed webhooks and the Signal rules had API routes (parts 1, 3, 4) and no UI.
+
+- **Jobs → Waiting room, under the room: the Signals panel** (`ui/src/views/signals.tsx`). Each Signal, newest first (at
+  most 100): its summary (a link to its URL), its trust (`trusted`, `approved by a person`, `waits for a person`, `origin
+  not judged`, `declined`), its hot and wait tags, its signal source (`sourceType · source`), priority, author, age, its
+  entity links and the jobs it made. A link reads only the Signals that name it (`GET /api/waiting-room/signals?link=`);
+  Show all reads them all again.
+- **The groups of related Signals** (Signal correlation), above the list: each shared link, its Signals and how many of
+  their jobs wait in the room. **Join in the room**, an operator's, joins the group's jobs in the room into one, as a
+  person's join (part 5, `POST /ui/api/waiting-room/join`, reason `related: <link>`): into the job others of the group are
+  joined into already, else the first in the room order; a job joined already joins nothing again. It shows only when two
+  or more of the group's jobs wait in the room, not joined (`groupRows`, `ui/src/model/signals.ts`).
+- **Settings → Waiting room: the Signals panel** (`ui/src/views/signal-settings.tsx`), an admin's. Each signed webhook:
+  its URL, the signature header, and its signing secret's metadata; Make secret (shown once), Rotate secret, and Remove
+  secret after a confirm. The Signal rules: each rule's name, scope and target, labels, link kinds, least priority,
+  approve and hot; saved whole. The form checks what the daemon checks (`rulesOf`) before it sends; the daemon checks again.
+
+**Decisions.** The Signals are a panel of the waiting room, not a tab of their own: a person reads them beside the jobs
+they made, and the join acts on the room. The group's join uses the person's join route, so it is recorded and undone as
+that one (`job.room_joined`, Unjoin). No new route or event.
+
+**Left for later parts.** Slack and Teams threads, alerts (CloudWatch, Dynatrace, Sentry, PagerDuty), meeting transcripts and
+MCP-backed sources; a joined job's item in the item saga (#1891, #1892).
+
 ## Config in the database: no config files (issue #198, 2026-10-05)
 
 Owner direction: the hopper does not do files for config — no YAML and no other config file. Config lives
@@ -14913,11 +14967,11 @@ to its next jobs.
 - **Learned from a finished job.** A job writes memory lines first in its final message:
   `HOPPER_MEMORY convention: <text>`, `HOPPER_MEMORY fix src/store: <text>` (a path after the kind gives the area), and
   `HOPPER_MEMORY_WRONG <short id>: <why>` for an entry that is wrong now; at most 5. When the job ends finished
-  (`recordOutcome`), the hopper reads them from its result (`learnFromJob`), masked first: a new entry is `proposed` while
-  the repository's setting asks for approval (the default), else `approved`, with confidence 0.5
+  (`recordOutcome`), the hopper reads them from its result (`learnFromJob`), masked first: a new entry is `proposed` —
+  staged until it is promoted ("Quarantine before promotion" below, issue #3174 part 2) —, with confidence 0.5
   (`repo_memory.learned`). The same entry again — one repository, kind and area, the same text but for case and spaces —
   is not added twice: it is 0.1 more confident (at most 0.9) and its age is renewed (`again`). A disabled or flagged
-  entry is not learned again. A wrong line flags an approved or proposed entry (`repo_memory.flagged`): no job is offered
+  entry is not learned again, and a job that handled untrusted input learns no entry again. A wrong line flags an approved or proposed entry (`repo_memory.flagged`): no job is offered
   it until a person approves or edits it. The lines go first because an executor keeps only the start of a final message
   as its summary (2000 characters in print mode, 4000 in a herdr pane). A line the terminal wrapped is joined again up to
   a blank line, a list item or another `HOPPER_` line. A job of no repository, or of one with memory off, learns nothing.
@@ -14933,8 +14987,9 @@ to its next jobs.
   wrong flags it, as above.
 - **Settings.** The config record `repo-memory` (`memorySettingsOf`): `on` (default true), `approval` (default true),
   `maxBytes` (256 to 16384, default 4096), `expireDays` (1 to 3650, default 180), and `repos` — `owner/name` or `owner/*`
-  to its own `on` and `approval`, the owner's first, then the repository's. With approval asked, nothing a job wrote is
-  offered before a person approved it: the text of an entry is told to every job of its repository, as the repository
+  to its own `on` and `approval`, the owner's first, then the repository's; `promoteGrade` (0 to 100, default 80) and
+  `promoteReview` (default true) say what promotes a staged entry with approval off (issue #3174 part 2). Nothing a job
+  wrote is offered before it is promoted: the text of an entry is told to every job of its repository, as the repository
   job rules are. No migration: a missing record is the defaults.
 - **A person's acts.** `GET /api/repo-memory?repo=` (the entries, newest change first, each with `shortId` and
   `expired`, and the settings with their version); `POST /ui/api/repo-memory` — `add` (approved at once, confidence 1),
@@ -14958,6 +15013,82 @@ to its next jobs.
 person approved is offered to the next job of the same repository and not of another; an edit, a flag, a disable and a
 removal reach the next job; the settings), `test/cli-operator-memory.test.ts`; the UI: `test/ui/repo-memory.test.ts` (the model) and `test/ui/repo-memory-view.test.ts`
 (the view in the whole app: each act posts and the entries are read again; the filter; the settings; a reader).
+
+### Provenance and rollback (issue #3174 part 1, 2026-12-03)
+
+Owner requirement: shared memory that one job cannot poison. Issue #3174 asks for a pluggable, layered memory plane; part 1
+gives each entry its provenance and a rollback by job, which the later parts (quarantine, backends, layers, isolated
+stores) build on.
+
+- **Trust tier.** Each memory entry keeps `trust`: `person` (a person added it), `reviewed` (a job learned it and a
+  person approved or edited it, or a memory promotion promoted it, part 2), or `job` (a job's raw output that no person approved: with approval off, an approved
+  entry can still be `job`). A person's approval or edit of a job's entry makes it `reviewed`; a person's entry stays
+  `person`. An entry kept before the tier is read with the tier `memoryTrustOf` gives it — no job: `person`; approved and
+  changed last by a person: `reviewed`; else `job` — so no migration: the store reads it so (`src/store/repo-memories.ts`),
+  and the build before reads the new fields as none.
+- **Acting identity.** Each person's act on an entry (add, edit, approve, disable, enable, retract) keeps
+  `actingIdentity`: the realm and the realm's stable id of the person the UI session or API token signed in (an OIDC
+  realm's `sub`; issue #3149's realm is the org), beside `by`, the name it is recorded by. No sign-in (`none`) keeps none.
+  A job's learning keeps the identity a person gave last. The entry's repository, its job (`sourceJobId`), its confidence
+  and its times stay as they were.
+- **Retract by job.** `POST /ui/api/repo-memory` `{ action: 'retract', jobId, reason? }` (admin, as every act;
+  `hopper memory retract --job <id> [--reason <text>]`) takes every entry that job learned (`sourceJobId`) out of use,
+  approved or not: each becomes `retracted`, with `retraction` (the job, who, when, why). No job is offered a retracted
+  entry; a later job that learns the same text does not bring it back (as a disabled one); it is not approved, enabled,
+  disabled or edited again (409), only removed — a person adds it anew. One `repo_memory.retracted` records the act (the
+  job, the entries, their repositories, who, why), also when the job had none left, so the audit trail shows every
+  retraction. `GET /api/repo-memory?job=<id>` (`hopper memory list --job <id>`) traces what a job learned before it is
+  retracted. The UI shows each entry's trust tier and a retraction's reason, and **Retract job** on an entry a job learned,
+  after a confirm.
+- **Not in this part.** A job's re-learn of an entry another job or a person made only raised its confidence, so a
+  retraction leaves it; a flag the retracted job wrote stays for a person. The quarantine before promotion is part 2 (below); the memory backend port and a second backend, the memory
+  layers, the isolated stores (global, org, repo, job, conductor, private), an automatic retraction and the acting identity
+  of a job's own entry are later parts of issue #3174.
+
+**Verification.** `test/integration/repo-memory-provenance.test.ts` (the tiers and the acting identity through the API; a
+retraction takes a job's approved entries out of the next job's offer, a job learning one again does not bring it back,
+and it is recorded), `test/domain/repo-memory.test.ts` (an entry kept before the tier), `test/cli-operator-memory.test.ts`,
+`test/ui/repo-memory.test.ts`, `test/ui/repo-memory-view.test.ts` (Retract job).
+
+### Quarantine before promotion (issue #3174 part 2, 2026-12-03)
+
+Owner requirement: a job's raw output is not shared memory until something vetted it, and a job that read untrusted text
+does not write into shared memory. Before, with the approval step off, an entry a job learned was offered to the next job at
+once.
+
+- **Staging tier.** Each entry a job learns is `proposed`: staged with its job (`sourceJobId`), offered to no job, the job
+  itself included. `GET /api/repo-memory?job=<id>` lists one job's staged entries. A staged entry is promoted to
+  `approved` in one of two ways: a person's approval (as before; it makes it `reviewed`), or a **memory promotion**.
+- **Memory promotion** (`promoteVetted`, `src/repo-memory/index.ts`). Only with the repository's approval step off
+  (`memoryFor`, so `owner/*` and `owner/name` turn it off for some repositories only). Two vetting signals:
+  - the grade pass (issue #2845, `src/engine/grades.ts`): a finished job whose automatic grade changed and reaches
+    `promoteGrade` (default 80);
+  - the completion review pass (issue #2846, `src/engine/completion-reviews.ts`): a kept review of a job that finished and
+    names no defect, while `promoteReview` is on (default true). The review settings decide which jobs are reviewed.
+  Each promotes, in the pass's own transaction, every staged entry of its job: `approved`, trust `reviewed`, `by` the
+  signal (`grade`, `completion review`), and `promotion` (`by`, `score` for a grade, `at`). One `repo_memory.promoted`
+  per job records it (the job, the entries, their repositories, the signal, the score). A later lower grade does not take
+  an entry back: a person retracts the job's entries ("Provenance and rollback" above).
+- **Untrusted input** (`memoryUntrustedJob`, `src/domain/repo-memory.ts`). A job handled untrusted input when its work came
+  from a request card or a Signal a person approved (`source.origin` `approved`, issue #652, issue #3164), when it has no
+  source, or when its trust stamp's level is below `approved` (an edit, a deny or a quarantine lowered it, issue #655).
+  Its new entries are staged with `untrustedInput`; no promotion takes them, whatever the settings: only a person
+  approves one. It learns no entry again, so it makes no entry in use more confident. Its wrong lines still flag an entry:
+  a flag only takes an entry out of the offer until a person looks.
+- **Defaults stay conservative.** `approval` stays on by default: nothing is promoted with no person until an admin turns
+  it off. An entry that was `approved` before this part stays approved: no migration. The settings are read at each pass
+  and each job start, so a change applies with no restart.
+- **In the UI.** Settings → Repository memory: a `proposed` entry shows as **Staged**, one of untrusted input says so, and a
+  promoted one names its signal and score; the settings form has **Promotion grade** and **A passed completion review
+  promotes**. The trust tier `reviewed` reads **Reviewed** (a person or a signal).
+- **Not in this part.** An introspection pass as a third signal, the memory backend port, the memory layers, the isolated
+  stores, and an automatic retraction are later parts of issue #3174.
+
+**Verification.** `test/integration/repo-memory-quarantine.test.ts` (approval off: staged, then promoted by the grade pass
+and told to the next job; a passed completion review promotes only with `promoteReview`; approval on: no signal promotes, a
+person does; a job of untrusted input stays staged and makes no entry more confident), `test/domain/repo-memory.test.ts`
+(`memoryUntrustedJob`, `memoryPromotes`, the settings), `test/integration/repo-memory.test.ts`, `test/ui/repo-memory.test.ts`,
+`test/ui/repo-memory-view.test.ts`.
 
 ## Decide and proceed (issue #1059, 2026-10-13)
 
@@ -40083,7 +40214,7 @@ first, then part 5's; none for a job's own call, a person with no realm or no to
 names the person; a machine that trusts only the CA lets part 5's certificate in after it), `test/ui/realm-opkssh.test.ts`
 (the switch).
 
-## Workflows: pipeline and judge-and-verify (issue #3178, part 1, 2026-12-03)
+## Workflows: pipeline and judge-and-verify (issue #3178, parts 1–2, 2026-12-03)
 
 **The problem.** Work of several jobs had one shape: a job loads the work skill, files required children with fan-out
 keys, and waits on their issues (issue #1909, "Skills that require others, and the built-in orchestrate skill"). Only the
@@ -40133,9 +40264,36 @@ held while a stage runs, so a stop or another host changes nothing: the next hos
 A runner that fails is tried again on the saga's backoff, about a week of tries (`WORKFLOW_STEP_ATTEMPTS`, as the
 `job-run` saga's), then the instance compensates: each stage that started is cancelled, newest first.
 
-**Knobs.** No workflow instance begins until a caller begins one: this part adds no route, no setting and no runner, and
-the kind is not given to the coordinator in `src/main.ts` yet. An instance of it begun by a later build waits for a hopper
-that knows the kind, as any saga kind does.
+**Knobs.** No workflow instance begins until a caller begins one. There is no route and no setting yet (a later part), so
+nothing begins one on a running hopper: part 2 gives the kind to the coordinator in `src/main.ts`, with the `job` stage
+runner, and `App.workflows` begins and reads an instance for the code that will.
+
+**Stages done as jobs (part 2).** The `job` stage runner (`jobStageRunner`, `src/workflows/job-runner.ts`; each user's
+runtime gives it as `workflowStages`) does a stage as a **direct job** ("Direct jobs", issue #901) of the person who began
+the instance (`by`, kept in the instance's data at its begin). The direct job's id is the stage key: the first ask submits
+it, each ask after reads its job, and a key that has a direct job submits nothing. So a restart, a try again or another
+host never makes a second job, and the job goes through the same gates as any direct job: the queue gate, the routing rules,
+the vault (it authorizes nothing, so no vault grant). Its input: `brief` (needed), `title`, `labels`, `repo`, `executor`,
+`priority`, read by the runner; the rest of the stage's input — the begin's input, `previous`, or the round, the `workers`'
+results and the verdicts before — goes into the brief as the **workflow context**, JSON, at most 20,000 characters.
+- **The version on the job.** The job's title ends `(workflow <name> <version>)`, and its brief has a line with the
+  workflow, the version, the instance's key and the stage. A person sees which version a job ran in on the job itself.
+- **The judge's verdict.** A judge stage's brief (a stage given `workers`) tells its job to end its report with a **verdict
+  line**: `HOPPER_VERDICT accept|reject|again`, then a note. The runner reads the job's result: its `verdict` field, else
+  the last verdict line in its text. A judge's job that ended with none fails the step, as part 1 says.
+- **A job that did not finish** (failed, rejected, cancelled) is a stage `failed` for good (`StageProgress`). The workflow
+  saga throws `SagaStepGaveUp` (`src/sagas/coordinator.ts`): the coordinator compensates the instance at once, with no try
+  again, since a try again would read the same ended job. An instance no person began makes no job: its stage fails so too.
+- **Compensation** cancels the stage's job when it has not ended.
+- **Looked at again** each minute (`STAGE_CHECK_MS`; the seam `workflowCheckMs` in tests), and the coordinator's pass (5 s,
+  the seam `sagaPassMs` in tests). No event of the job's end wakes the instance yet: a minute's lag per stage is the cost.
+
+Decisions of part 2:
+- **A direct job, not an issue**, for the first runner: it needs no GitHub, keeps the brief private, and the direct job's
+  own id is the stage key, so no new table. A stage as a required child issue (#1909's path) is a later runner.
+- **The person who began the instance submits its jobs**, as if they submitted each one: the instance holds no authority of
+  its own. A stage asks for no authorization; one that needs the vault is a later change.
+- **A failed job ends the instance**, not a week of tries: the job's end does not change on a try again.
 
 **Decisions:**
 - **A saga kind, not a new table.** The saga row already holds the pinned definition, the steps, the lease and the abort.
@@ -40152,8 +40310,8 @@ that knows the kind, as any saga kind does.
   job of the workflow to hold a wait. A runner whose stage is a job or an issue reads it as a wait check's condition does.
 
 **Not built (later parts of issue #3178).**
-- The stage runners themselves: a stage as a job, and as a required child issue with its stage key as the fan-out key
-  (#1909's path, a request card a person approves); with them, the kind given to the coordinator in `src/main.ts`.
+- A stage runner of a required child issue with its stage key as the fan-out key (#1909's path, a request card a person
+  approves). An event of the end of a stage's job that wakes its instance at once.
 - Saved workflow definitions, and the routes, API, CLI and UI to save one, begin an instance, read it, and see on a job
   the workflow and version its stage ran in; the setting that turns workflows on.
 - **`session_send`**: a message from one job, conductor or workflow step to another session, running or parked, appended
@@ -40168,7 +40326,11 @@ result before; stopped mid-way, another host goes on from the last stage that en
 an instance keeps its version and a second begin answers it; judge-and-verify fans out, records each verdict, runs another
 round with new stage keys, and starts nothing after it accepted; reject and rounds exhausted; an abort cancels each stage
 that started, newest first; a step that waits counts no failed try). `test/integration/orchestrate-fan-out.test.ts` still
-passes unchanged.
+passes unchanged. Part 2: `test/integration/workflow-jobs.test.ts` (the real daemon, store and saga coordinator, jobs on the scripted
+executor: a pipeline of two stages done as jobs runs in order, the second reads the first's result, each job's title and
+brief name the workflow and version; judge-and-verify takes the verdict line of its judge's job and ends accepted with no
+job of round 2; a stage whose job fails compensates at once and the next stage makes no job; an instance no person began
+makes no job).
 
 ## Wake-on-change monitors (issue #3175, part 1, 2026-12-03)
 
@@ -40222,11 +40384,104 @@ watchers (issue #1077) compare the hopper's ledger with GitHub to file drift iss
   began still counts, so nothing between the wake and the next wait is lost that the job did not already read.
 - **The change predicate is fixed in this part.** Its settings are a later part.
 
-**Not built (later parts of issue #3175).** Monitors on a pipeline, a ticket or issue, a deploy and an alarm; a monitor that
+**Part 2: an issue (2026-12-03).** A job names `on: issue <number> change` (or `issue <owner>/<name>#<number> change`).
+`WaitOn`'s `item` gains `about: 'change'`, and its condition is `issue_changed` (`isMonitor`: checked at once, as
+`pr_changed`). The job's source reads the issue (`JobSource.monitoredIssue`; GitHub: `monitoredIssue`,
+`src/sources/github/watched.ts`, the issue by its number and, while it is open, its comments by id and time only). Then
+(`issueMonitorOutcome`, `src/domain/monitors.ts`):
+- **What it observes** (`IssueObserved`): its state and why it was closed, its labels and its assignees (sorted), the count of
+  its comments and the id of the newest, and `text`, a hash of its title and body. The mark keeps no title, body or comment
+  text.
+- **The change predicate** (`issueChanges`): closed; new comments; a label added or removed; a new assignee; its title or body
+  edited. A comment deleted or an assignee removed only moves the mark.
+- The first check with no mark is met only when the issue is closed or got a comment after the wait began. An issue GitHub
+  does not know ends the wait, and the job names the right one. Its comments not readable, or a source that reads no issue:
+  broken. `check` on `job.wait_ended` is `issue_changed:<repo>#<number>@<fingerprint>`.
+- The issue's close also ends the wait as a watched item does (issue #1508): the close is a meaningful change, so both say
+  the same.
+
+**Part 3: a branch's checks (2026-12-03).** A job names `on: branch <name>` (or `branch <owner>/<repo>@<name>`; `checks` or
+`change` after it or not), for example the checks of `main` after a merge, or of a release branch. `WaitOn` gains `branch`
+(`repo`, `branch`), and its condition is `branch_changed` (`isMonitor`, keyed `branch_changed:<repo>@<branch>`). The job's
+source reads the branch (`JobSource.monitoredBranch`; GitHub: `monitoredBranch`, `src/sources/github/watched.ts`): its tip
+(`branchFacts`), then the name and state of each check of that commit (`checkRuns`: its check runs, the newest run of each,
+and its commit statuses), never their output. Then (`branchMonitorOutcome`, `src/domain/monitors.ts`):
+- **What it observes** (`BranchObserved`): the tip commit, the combined state of its checks (`none`, `pending`, `passing`,
+  `failing`; a check the hopper cannot tell counts as running), and the names of the checks that failed (sorted).
+- **The change predicate** (`branchChanges`): the checks of the tip ended (passed or failed) where they had not, the checks
+  of a new tip ended, or more checks failed. A new tip whose checks run or have not started, or checks that start again,
+  only move the mark. The job is told the short commit and the checks that failed.
+- **The first check only takes its mark**, even when the checks ended: checks that ended before the wait cannot be told from
+  checks that ended after it, and the job read them before it waited. A branch GitHub does not know ends the wait. Its tip
+  or its checks not readable, or a source that reads no branch: broken. `check` on `job.wait_ended` is
+  `branch_changed:<repo>@<branch>@<fingerprint>`.
+- **Why the checks of the tip, not workflow runs.** The checks of a commit are what the hopper reads already for a pull
+  request (issue #1244); they hold the check runs of every app and the commit statuses, so a CI that is not GitHub Actions
+  counts too, and so does a deploy that reports its progress as a check or a status.
+- **Not a "pipeline".** In this glossary a **pipeline** is a workflow definition (issue #3178). The issue's "pipeline or
+  checks" monitor is named for what it reads: a branch's checks.
+
+**Not built (later parts of issue #3175).** Monitors on a deploy (GitHub's deployments) and an alarm; a monitor that
 waits on or makes a Signal (issue #3164); a standing monitor that wakes a conductor, not a job; settings in the UI, the API
 and the database — on or off, the check interval, the change predicate and the bound's action (overdue, end the wait, or stay
 parked), per org, repository and source, live (issue #356) — and the vault credentials of a source the monitor reads.
 
 **Persisted state.** `wait.check.monitor` is an optional field in the job's JSON, and `about: 'change'` a new value in
-`wait.on`: the build before keeps both. It cannot test a `pr_changed` check: it logs that the check failed at each pass,
-and the wait ends when the pull request ends, a person ends it, or a newer build checks it. No migration.
+`wait.on` (part 2: `about: 'change'` on an `item`; part 3: the new kind `branch`): the build before keeps them. It cannot test a `pr_changed`, an `issue_changed` or a `branch_changed` check: it logs that the check failed at each pass,
+and the wait ends when the pull request or the issue ends, a person ends it, or a newer build checks it. No migration.
+
+## Security controls (issue #3176, part 1, 2026-12-03)
+
+**The problem.** The hopper stamps trust at intake ("Trust stamps", issue #655), makes an untrusted origin a request card
+(issue #652) and raises a rogue prompt alert after the fact (issue #3023). It does not fence untrusted text before a
+privileged job reads it, and it does not pin or verify the tools a job reaches through MCP or another agent. The issue asks
+for both, as inline checks: tool-less fencing of untrusted text with a read-only triage mode, MCP tool pinning, MCP
+registry verification, an A2A provenance gateway, prompt and context filters, and an optional Cedar or Dogwood policy hook.
+Every one is configurable and can be turned off, off for a solo hopper, opted into per org, repository or machine, kept in
+the database and applied with no restart. It is too large for one change. Part 1 builds the setting every control reads.
+
+**The controls** (`src/domain/security-controls.ts`, pure, `SECURITY_CONTROLS`), each a boolean:
+
+| Control | What it gates when on | Part |
+|---------|-----------------------|------|
+| `fencing` | a tool-less step summarizes untrusted issue text, a pull request comment or a Signal before a privileged job reads it; the job gets the summary, tagged with its provenance | later |
+| `fencingRaw` | the job is also offered the raw text beside the summary; only while `fencing` is on | later |
+| `toolPinning` | an MCP tool whose schema or description no longer matches its pinned hash is refused | later |
+| `mcpRegistry` | a job uses only an MCP server on the allow list | later |
+| `a2aGateway` | a peer agent's call carries and is checked by its provenance tag; an untrusted peer cannot reach a privileged job or a shared memory write | later |
+| `promptFilters` | filters on untrusted intake and on changes to persistent instruction files (`CLAUDE.md`, rules, hooks) | later |
+| `policyHook` | a Cedar or Dogwood policy decides permit or forbid at the gateways; the hopper never needs a policy engine to run | later |
+
+**Off when never set.** A control no scope names is off (`from: 'unset'`), and a control that is off changes nothing on
+the path it would gate: that path runs as it did before the issue. Trust stamps, request cards and the rogue prompt alerts
+keep working whatever the controls say: the controls add checks, and take none away.
+
+**The scopes.** The user's setting, kept in the database (the settings key `securityControls`,
+`src/store/security-controls-settings.ts`), never in a file: `all` (all the user's work), `orgs` (the owner part of
+`owner/name`), `repos` (`owner/name`) and `machines` (a machine id). Each scope sets some controls on (`true`) or off
+(`false`), and leaves the others to a wider scope. For work of a repository on a machine, each control takes the most
+specific scope that names it: the machine, then the repository, then its org, then all (`effectiveSecurityControls`).
+Orgs and repositories are kept in lowercase; a scope that sets no control is dropped. The setting is read at each use, so
+a change applies with no restart (issue #356).
+
+The most specific scope wins in both ways, so a repository can turn off a control its org turned on. That is a choice of
+the user's own admin, the only role that changes the setting; a rule that one way always wins would need an exception
+for the first repository that needs it the other way.
+
+**The routes** (`src/http/ui/security-controls.ts`). `GET /api/security-controls?repo=&machine=` answers
+`{ controls, effective }`: the setting, and each control as it applies to that work, with the scope it came from.
+`POST /ui/api/security-controls`, least role admin, takes the whole setting, refuses (400) a control the hopper does not
+know or a scope name it cannot read, and records `security_controls.changed` with who, how many scopes of each kind and
+the controls on in any scope — never the scopes themselves. Its scope area is `security-controls`, in the Vault and
+credentials section beside the job egress allowlist.
+
+**Not done, and left for the next parts.** Each control's check itself, in this order: tool-less fencing of untrusted
+text and its read-only triage mode (a print-mode agent turn with no tools, no MCP, no shell and no shared memory write, on
+a machine, as the hopper calls no model itself); MCP tool pinning and registry verification; the A2A gateway; the prompt
+and context filters; the policy hook; and Settings → Security controls in the UI. A later analytical plane (anomaly
+scores, post-job review) lands its signals beside these checks, and can park, kill or alert through issue #3023's alerts.
+
+Verification: `test/domain/security-controls.test.ts` (all off when never set; the most specific scope wins; `fencingRaw`
+only with `fencing`; names in lowercase, an empty scope dropped, the counts), `test/integration/security-controls.test.ts`
+(a fresh hopper answers every control off and runs a job as before; set for an org, a repository and a machine, the next
+read applies them, recorded once; an unknown control or a bad repository refused, the setting unchanged).

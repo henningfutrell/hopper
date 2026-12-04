@@ -19,6 +19,9 @@ describe('what a wait waits on (issue #1245)', () => {
     ['pr Some-Org/infra.code#79 checks', { kind: 'pull_request', repo: 'Some-Org/infra.code', number: 79, about: 'checks' }],
     ['job 1a2b3c', { kind: 'job', jobId: '1a2b3c' }],
     ['issue #45', { kind: 'item', number: 45 }],
+    // Issue #3175 part 2: a wake-on-change monitor on the issue.
+    ['issue 45 change', { kind: 'item', number: 45, about: 'change' }],
+    ['issue o/r#45 any change', { kind: 'item', repo: 'o/r', number: 45, about: 'change' }],
     ['question q-7', { kind: 'question', questionId: 'q-7' }],
     ['sandbox approval', { kind: 'approval', of: 'sandbox' }],
     ['template approval', { kind: 'approval', of: 'template' }],
@@ -76,6 +79,7 @@ describe('what a wait waits on (issue #1245)', () => {
     expect(waitOnLabel({ kind: 'pull_request', number: 12, about: 'merge' })).toBe('PR #12 to merge');
     expect(waitOnLabel({ kind: 'pull_request', repo: 'o/r', number: 12, about: 'checks' })).toBe('o/r#12 checks to end');
     expect(waitOnLabel({ kind: 'pull_request', number: 12, about: 'change' })).toBe('PR #12 to change');
+    expect(waitOnLabel({ kind: 'item', number: 12, about: 'change' })).toBe('issue #12 to change');
   });
 
   it('an outside wait says why a person acts (issue #1510): the repository is not managed, or the step is gated; else it is flagged', () => {

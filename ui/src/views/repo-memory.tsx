@@ -1,7 +1,8 @@
 // Repository memory (issue #2847, design.md "Repository memory"), in Settings: the memory entries jobs learned of each
-// repository — a person views, edits, approves, disables, enables and removes them, and adds their own — and the settings.
+// repository — a person views, edits, approves, disables, enables and removes them, retracts every entry of one job (issue
+// #3174), and adds their own — and the settings.
 // Each act posts to POST /ui/api/repo-memory; the next job of the repository gets the change. An admin's; a reader sees them.
-import { Brain, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Brain, Pencil, Plus, Trash2, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Confirm } from '@/components/confirm';
@@ -12,15 +13,16 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { get, post, RoleRefused, SessionRejected } from '@/lib/api';
 import {
-  isMemoryRepo, KIND_NAMES, memoryActs, memoryEditPatch, memoryOffered, memoryRepos, memorySettingsDraft, memorySettingsOfDraft, memorySummary,
-  STATE_NAMES, type MemoryAct, type MemoryEntryDraft, type MemorySettingsDraft,
+  isMemoryRepo, KIND_NAMES, memoryActs, memoryEditPatch, memoryOffered, memoryPromotionText, memoryRepos, memoryRetractable, memorySettingsDraft, memorySettingsOfDraft,
+  memorySummary, STATE_NAMES, TRUST_NAMES, type MemoryAct, type MemoryEntryDraft, type MemorySettingsDraft,
 } from '@/model/repo-memory';
-import type { MemoryEntryView, MemoryKind, MemoryState, RepoMemoryView } from '@/model/wire';
+import type { MemoryEntryView, MemoryKind, MemoryState, MemoryTrust, RepoMemoryView } from '@/model/wire';
 import { useHopper } from '@/store';
 import { useCanAdmin } from '@/store/selectors';
 
 const FIELD = 'h-8 rounded-md border bg-transparent px-2 text-sm';
-const STATE_TONES: Record<MemoryState, Tone> = { proposed: 'question', approved: 'ok', disabled: 'muted', flagged: 'warn' };
+const STATE_TONES: Record<MemoryState, Tone> = { proposed: 'question', approved: 'ok', disabled: 'muted', flagged: 'warn', retracted: 'muted' };
+const TRUST_TONES: Record<MemoryTrust, Tone> = { person: 'ok', reviewed: 'ok', job: 'warn' };
 const ACT_NAMES: Record<MemoryAct, string> = { approve: 'Approve', disable: 'Disable', enable: 'Enable' };
 const ACT_DONE: Record<MemoryAct, string> = { approve: 'Entry approved', disable: 'Entry disabled', enable: 'Entry enabled' };
 
@@ -82,12 +84,19 @@ function Entry({ e, admin, onChanged }: { e: MemoryEntryView; admin: boolean; on
     setBusy(false);
     if (ok) onChanged();
   };
+  const retract = async () => {
+    setBusy(true);
+    const ok = await send('/ui/api/repo-memory', { action: 'retract', jobId: e.sourceJobId }, 'Every entry of the job retracted');
+    setBusy(false);
+    if (ok) onChanged();
+  };
   return (
     <li data-slot="memory-entry" data-entry={e.shortId} className="space-y-1.5 rounded-md border p-2 text-sm">
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="font-mono text-muted-foreground">{e.shortId}</span>
         <StatusBadge status={e.kind} label={KIND_NAMES[e.kind]} tone="muted" />
         <StatusBadge status={e.state} label={STATE_NAMES[e.state]} tone={STATE_TONES[e.state]} />
+        <StatusBadge status={e.trust} label={TRUST_NAMES[e.trust]} tone={TRUST_TONES[e.trust]} />
         {e.expired && <StatusBadge status="expired" label="Expired" tone="warn" title="Too old: no job is offered it until a person approves it again" />}
         {e.area && <span className="font-mono">{e.area}</span>}
         <span className="text-muted-foreground">confidence {Math.round(e.confidence * 100)}%</span>
@@ -99,11 +108,18 @@ function Entry({ e, admin, onChanged }: { e: MemoryEntryView; admin: boolean; on
       {editing ? <EntryEditor e={e} onDone={(changed) => { setEditing(false); if (changed) onChanged(); }} /> : (
         <p data-slot="memory-text" className={memoryOffered(e) ? '' : 'text-muted-foreground'}>{e.text}</p>
       )}
+      {memoryPromotionText(e) && <p data-slot="memory-promotion" className="text-xs text-muted-foreground">{memoryPromotionText(e)}</p>}
+      {e.retraction && <p className="text-xs text-muted-foreground">Retracted by {e.retraction.by} with every entry of its job{e.retraction.reason ? `: ${e.retraction.reason}` : ''}</p>}
       {e.flag && <p className="text-xs text-warn">Job <a href={`#job/${e.flag.jobId}`} className="font-mono underline">{e.flag.jobId.slice(0, 8)}</a> said it is wrong: {e.flag.reason}</p>}
       {admin && !editing && (
         <div className="flex flex-wrap gap-1.5">
           {memoryActs(e).map((a) => <Button key={a} size="sm" variant={a === 'approve' ? 'default' : 'outline'} disabled={busy} onClick={() => void act(a)}>{ACT_NAMES[a]}</Button>)}
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => setEditing(true)}><Pencil /> Edit</Button>
+          {e.state !== 'retracted' && <Button size="sm" variant="outline" disabled={busy} onClick={() => setEditing(true)}><Pencil /> Edit</Button>}
+          {memoryRetractable(e) && (
+            <Confirm title="Retract every entry of this job?" description="Every entry the job learned, approved or not, is retracted: no job is offered it again, and a job that learns it again does not bring it back." action="Retract" onConfirm={() => void retract()}>
+              <Button size="sm" variant="outline" disabled={busy}><Undo2 /> Retract job</Button>
+            </Confirm>
+          )}
           <Confirm title="Remove this entry?" description="No job of the repository is offered it again. Disable keeps it for later." action="Remove" onConfirm={() => void act('remove')}>
             <Button size="sm" variant="ghost" aria-label="Remove" disabled={busy}><Trash2 /></Button>
           </Confirm>
@@ -174,6 +190,15 @@ function Settings({ view, onSaved }: { view: RepoMemoryView; onSaved: () => void
         <span className="min-w-56">Expiry</span>
         <Input className="h-8 w-24" inputMode="numeric" aria-label="Expiry" disabled={busy || !admin} value={draft.expireDays} onChange={(e) => setDraft({ ...draft, expireDays: e.target.value })} />
         <span className="text-xs text-muted-foreground">days after its last change</span>
+      </label>
+      <label className="flex flex-wrap items-center gap-2">
+        <span className="min-w-56">Promotion grade</span>
+        <Input className="h-8 w-24" inputMode="numeric" aria-label="Promotion grade" disabled={busy || !admin} value={draft.promoteGrade} onChange={(e) => setDraft({ ...draft, promoteGrade: e.target.value })} />
+        <span className="text-xs text-muted-foreground">with approval off: the least grade of its job that promotes a staged entry</span>
+      </label>
+      <label className="flex flex-wrap items-center gap-2">
+        <span className="min-w-56">A passed completion review promotes</span>
+        <Switch checked={draft.promoteReview} disabled={busy || !admin} aria-label="A passed completion review promotes" onCheckedChange={(promoteReview) => setDraft({ ...draft, promoteReview })} />
       </label>
       {draft.repos.map((r, i) => (
         <div key={i} data-slot="repo-memory-repo" className="flex flex-wrap items-center gap-2">

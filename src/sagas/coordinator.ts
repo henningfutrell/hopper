@@ -43,6 +43,12 @@ export class SagaStepWaiting extends Error {
   constructor(ms: number, reason = 'not done yet') { super(reason); this.ms = ms; }
 }
 
+/**
+ * Thrown by a step whose work failed for good (issue #3178 part 2: a workflow stage's job failed): no try again changes
+ * it, so the saga compensates at once, with no more tries.
+ */
+export class SagaStepGaveUp extends Error {}
+
 /** How often the coordinator takes the sagas due. */
 export const PASS_MS = 5_000;
 /** How long a lease holds without a renewal: the most a stopped host keeps a saga from the others. */
@@ -149,7 +155,7 @@ export function createSagaCoordinator(o: SagaCoordinatorOptions): SagaCoordinato
         if (stopping) { clearInterval(renew); o.repo.release(id, o.owner); return s; }
         if (e instanceof SagaStepWaiting && next.act === 'do') s = tryWaits(s, next.step, new Date(o.clock.now().getTime() + e.ms).toISOString(), now());
         else {
-          s = tryFailed(s, next.step, messageOf(e), now(), step?.attempts);
+          s = tryFailed(s, next.step, messageOf(e), now(), e instanceof SagaStepGaveUp && next.act === 'do' ? 0 : step?.attempts);
           o.logger.warn(`hopper: saga ${s.kind} ${id}: ${next.act === 'do' ? 'step' : 'compensation of'} ${next.step} failed: ${messageOf(e)}`);
         }
       } finally {

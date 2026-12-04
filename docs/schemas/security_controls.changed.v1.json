@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "by": {
+      "type": "string"
+    },
+    "orgs": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "repos": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "machines": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "on": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "fencing",
+          "fencingRaw",
+          "toolPinning",
+          "mcpRegistry",
+          "a2aGateway",
+          "promptFilters",
+          "policyHook"
+        ]
+      }
+    }
+  },
+  "required": [
+    "by",
+    "orgs",
+    "repos",
+    "machines",
+    "on"
+  ],
+  "additionalProperties": false
+}

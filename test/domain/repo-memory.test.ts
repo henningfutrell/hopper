@@ -3,20 +3,20 @@
 import { describe, expect, it } from 'vitest';
 import {
   MEMORY_DEFAULTS, memoryEntryProblem, memoryExpired, memoryFor, memoryLinesOf, memoryOffer, memoryRepoOf, memorySettingsOf,
-  memorySettingsProblem, memoryShortId, memoryText, sameMemory, type MemoryEntry,
+  memoryPromotes, memorySettingsProblem, memoryShortId, memoryText, memoryTrustOf, memoryUntrustedJob, sameMemory, type MemoryEntry,
 } from '../../src/domain/repo-memory.ts';
 
 const NOW = new Date('2026-10-26T12:00:00.000Z');
 const entry = (over: Partial<MemoryEntry> = {}): MemoryEntry => ({
   id: '11111111-2222-4333-8444-555555555555', repo: 'acme/app', kind: 'convention', text: 'Run npm run check.', state: 'approved',
-  confidence: 0.5, createdAt: '2026-10-20T00:00:00.000Z', updatedAt: '2026-10-20T00:00:00.000Z', by: 'Pat', ...over,
+  confidence: 0.5, trust: 'person', createdAt: '2026-10-20T00:00:00.000Z', updatedAt: '2026-10-20T00:00:00.000Z', by: 'Pat', ...over,
 });
 
 describe('the settings record', () => {
-  it('missing or not valid: on, approval asked, 4 KiB, 180 days', () => {
+  it('missing or not valid: on, approval asked, 4 KiB, 180 days, promotion at grade 80 or a passed review', () => {
     expect(memorySettingsOf(undefined)).toEqual(MEMORY_DEFAULTS);
     expect(memorySettingsOf({ on: 'yes' })).toEqual(MEMORY_DEFAULTS);
-    expect(MEMORY_DEFAULTS).toEqual({ on: true, approval: true, maxBytes: 4096, expireDays: 180, repos: {} });
+    expect(MEMORY_DEFAULTS).toEqual({ on: true, approval: true, maxBytes: 4096, expireDays: 180, promoteGrade: 80, promoteReview: true, repos: {} });
   });
 
   it('per repository: the owner\'s setting, then the repository\'s, in any case', () => {
@@ -29,11 +29,12 @@ describe('the settings record', () => {
   it.each([
     ['text', /a map/], [{ colour: 1 }, /no repository memory setting/], [{ on: 1 }, /true or false/], [{ maxBytes: 10 }, /256 to 16384/],
     [{ expireDays: 0 }, /1 to 3650/], [{ repos: { acme: {} } }, /no repository/], [{ repos: { 'a/b': { on: 'x' } } }, /only on and approval/],
-    [{ repos: { 'a/b': {}, 'A/B': {} } }, /named twice/],
+    [{ repos: { 'a/b': {}, 'A/B': {} } }, /named twice/], [{ promoteGrade: 101 }, /0 to 100/], [{ promoteGrade: 1.5 }, /0 to 100/],
+    [{ promoteReview: 'yes' }, /true or false/],
   ])('%j is refused', (raw, why) => expect(memorySettingsProblem(raw)).toMatch(why));
 
   it('a full record is kept', () => {
-    expect(memorySettingsProblem({ on: true, approval: false, maxBytes: 2048, expireDays: 30, repos: { 'acme/*': { approval: true } } })).toBeUndefined();
+    expect(memorySettingsProblem({ on: true, approval: false, maxBytes: 2048, expireDays: 30, promoteGrade: 0, promoteReview: false, repos: { 'acme/*': { approval: true } } })).toBeUndefined();
   });
 });
 
@@ -130,5 +131,50 @@ describe('what a job is offered', () => {
 
   it('the text a job is told is not read back as memory lines', () => {
     expect(memoryLinesOf(memoryText('acme/app', { entries: [entry()], left: 0 }, false))).toEqual([]);
+  });
+});
+
+describe('the trust tier (issue #3174)', () => {
+  it('an entry kept before it: a person\'s, one a person approved, else a job\'s', () => {
+    const { trust: _t, ...old } = entry();
+    expect(memoryTrustOf(old)).toBe('person');
+    expect(memoryTrustOf({ ...old, sourceJobId: 'j1', by: 'Pat' })).toBe('reviewed');
+    expect(memoryTrustOf({ ...old, sourceJobId: 'j1', by: 'job j1' })).toBe('job');
+    expect(memoryTrustOf({ ...old, sourceJobId: 'j1', state: 'proposed', by: 'job j1' })).toBe('job');
+    expect(memoryTrustOf({ ...old, sourceJobId: 'j1', state: 'flagged', by: 'job j2' })).toBe('job');
+    expect(memoryTrustOf({ ...old, trust: 'job' })).toBe('job');
+  });
+
+  it('a retracted entry is never offered', () => {
+    const offer = memoryOffer([entry({ state: 'retracted', retraction: { jobId: 'j1', by: 'Pat', at: NOW.toISOString() } })], MEMORY_DEFAULTS, NOW);
+    expect(offer).toEqual({ entries: [], left: 0 });
+  });
+});
+
+describe('the quarantine before promotion (issue #3174 part 2)', () => {
+  const stamp = (level: 'untrusted' | 'approved' | 'trusted' | 'quarantined') => ({ v: 1 as const, level, reasons: [], by: 'intake' as const, at: NOW.toISOString(), mac: 'm' });
+
+  it('a job handled untrusted input: an approved request card or Signal, no source, or a stamp below approved', () => {
+    expect(memoryUntrustedJob({ source: { origin: 'trusted' } })).toBe(false);
+    expect(memoryUntrustedJob({ source: {} })).toBe(false);
+    expect(memoryUntrustedJob({ source: {}, stamp: stamp('approved') })).toBe(false);
+    expect(memoryUntrustedJob({ source: { origin: 'approved' } })).toBe(true);
+    expect(memoryUntrustedJob({ source: { origin: 'trusted' }, stamp: stamp('untrusted') })).toBe(true);
+    expect(memoryUntrustedJob({ source: { origin: 'trusted' }, stamp: stamp('quarantined') })).toBe(true);
+    expect(memoryUntrustedJob({})).toBe(true);
+  });
+
+  it('a staged entry is promoted by its job\'s grade or passed review only with approval off, and never one of untrusted input', () => {
+    const staged = entry({ state: 'proposed', trust: 'job', sourceJobId: 'j1', by: 'job j1' });
+    const off = memorySettingsOf({ approval: false });
+    expect(memoryPromotes(staged, off, { by: 'grade', score: 80 })).toBe(true);
+    expect(memoryPromotes(staged, off, { by: 'grade', score: 79 })).toBe(false);
+    expect(memoryPromotes(staged, off, { by: 'completion review' })).toBe(true);
+    expect(memoryPromotes(staged, memorySettingsOf({ approval: false, promoteReview: false }), { by: 'completion review' })).toBe(false);
+    expect(memoryPromotes(staged, MEMORY_DEFAULTS, { by: 'grade', score: 100 })).toBe(false);
+    expect(memoryPromotes(staged, memorySettingsOf({ repos: { 'acme/*': { approval: false } } }), { by: 'grade', score: 90 })).toBe(true);
+    expect(memoryPromotes(staged, memorySettingsOf({ approval: false, repos: { 'acme/app': { on: false } } }), { by: 'grade', score: 90 })).toBe(false);
+    expect(memoryPromotes({ ...staged, untrustedInput: true }, off, { by: 'grade', score: 100 })).toBe(false);
+    for (const state of ['approved', 'disabled', 'flagged', 'retracted'] as const) expect(memoryPromotes({ ...staged, state }, off, { by: 'grade', score: 100 })).toBe(false);
   });
 });

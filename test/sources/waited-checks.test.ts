@@ -2,7 +2,7 @@
 // its number: its state, its checks and its last push; a number that names no pull request is `not_found`.
 import { describe, expect, it } from 'vitest';
 import { GitHubApiError, type NumberedPullRequest } from '../../src/sources/github/api.ts';
-import { monitoredPullRequest, waitedChecks, waitedReviews } from '../../src/sources/github/watched.ts';
+import { monitoredIssue, monitoredBranch, monitoredPullRequest, waitedChecks, waitedReviews } from '../../src/sources/github/watched.ts';
 
 const PR: NumberedPullRequest = { url: 'https://github.com/octo/tools/pull/8', createdAt: '2026-10-17T09:00:00Z', isDraft: false, conflicting: false, state: 'open', checks: 'pending', headCommittedAt: '2026-10-17T09:30:00Z' };
 
@@ -44,5 +44,40 @@ describe('a pull request a wake-on-change monitor reads (monitoredPullRequest, i
     expect(await monitoredPullRequest({ pullRequest: async () => undefined, pullRequestReviews: async () => reviews }, 'octo/tools', 8)).toEqual({ url: 'https://github.com/octo/tools/pull/8', state: 'not_found' });
     expect(await monitoredPullRequest({ pullRequest: async () => ({ ...PR, state: 'merged' }), pullRequestReviews: async () => { throw new Error('not asked'); } }, 'octo/tools', 8)).toMatchObject({ state: 'merged' });
     expect(await monitoredPullRequest({ pullRequest: async () => PR }, 'octo/tools', 8)).not.toHaveProperty('reviews');
+  });
+});
+
+describe('an issue a wake-on-change monitor reads (monitoredIssue, issue #3175 part 2)', () => {
+  const issue = { repo: 'octo/tools', number: 12, url: 'https://github.com/octo/tools/issues/12', title: 'A bug', body: 'It breaks.', author: 'a', assignees: ['b'], labels: ['bug'], state: 'open' as const, updatedAt: '2026-10-17T09:00:00Z' };
+  const comments = [{ id: 5, author: 'c', body: 'x', createdAt: '2026-10-17T10:00:00Z', url: 'u' }];
+  it('its state, title, body, labels, assignees and comments (ids and times only)', async () => {
+    expect(await monitoredIssue({ getIssue: async () => issue, listComments: async () => comments }, 'octo/tools', 12)).toEqual({
+      url: issue.url, state: 'open', title: 'A bug', body: 'It breaks.', labels: ['bug'], assignees: ['b'], comments: [{ id: 5, createdAt: '2026-10-17T10:00:00Z' }],
+    });
+  });
+
+  it('a number GitHub does not know: not_found; a closed one is not asked for its comments; another error is thrown', async () => {
+    const gone = async () => { throw new GitHubApiError('Not Found', true, 404); };
+    expect(await monitoredIssue({ getIssue: gone, listComments: async () => comments }, 'octo/tools', 12)).toEqual({ url: 'https://github.com/octo/tools/issues/12', state: 'not_found' });
+    expect(await monitoredIssue({ getIssue: async () => ({ ...issue, state: 'closed', stateReason: 'not_planned' }), listComments: async () => { throw new Error('not asked'); } }, 'octo/tools', 12)).toMatchObject({ state: 'closed', stateReason: 'not_planned' });
+    await expect(monitoredIssue({ getIssue: async () => { throw new GitHubApiError('rate limited', false, 429); }, listComments: async () => comments }, 'octo/tools', 12)).rejects.toThrow('rate limited');
+  });
+});
+
+describe('a branch a wake-on-change monitor reads (monitoredBranch, issue #3175 part 3)', () => {
+  const facts = { tip: 'c'.repeat(40), protected: true, openHeads: 0, openBases: 0 };
+  const runs = [{ name: 'test', state: 'failing' as const, text: 'the output' }];
+  it('the tip of the branch and the name and state of each check of that commit, with no output text', async () => {
+    const asked: string[] = [];
+    expect(await monitoredBranch({ branchFacts: async () => facts, checkRuns: async (_repo, ref) => { asked.push(ref); return runs; } }, 'octo/tools', 'release/2')).toEqual({
+      url: 'https://github.com/octo/tools/commits/release/2', state: 'found', head: facts.tip, checks: [{ name: 'test', state: 'failing' }],
+    });
+    expect(asked).toEqual([facts.tip]);
+  });
+
+  it('a branch GitHub does not know: not_found; a connection that reads no branch or checks throws; so does another error', async () => {
+    expect(await monitoredBranch({ branchFacts: async () => undefined, checkRuns: async () => runs }, 'octo/tools', 'gone')).toEqual({ url: 'https://github.com/octo/tools/commits/gone', state: 'not_found' });
+    await expect(monitoredBranch({ branchFacts: async () => facts }, 'octo/tools', 'main')).rejects.toThrow('reads no branch or checks');
+    await expect(monitoredBranch({ branchFacts: async () => facts, checkRuns: async () => { throw new GitHubApiError('rate limited', false, 429); } }, 'octo/tools', 'main')).rejects.toThrow('rate limited');
   });
 });

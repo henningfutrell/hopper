@@ -99,13 +99,15 @@ export const waitPlan = strict({ jobId: z.string(), reason: z.string() });
 export const waitOn = z.discriminatedUnion('kind', [
   strict({ kind: z.literal('pull_request'), repo: z.string().optional(), number: z.number().int(), about: z.enum(['checks', 'merge', 'review', 'change']) }),
   strict({ kind: z.literal('job'), jobId: z.string() }),
-  strict({ kind: z.literal('item'), repo: z.string().optional(), number: z.number().int() }),
+  strict({ kind: z.literal('item'), repo: z.string().optional(), number: z.number().int(), about: z.literal('change').optional() }),
   strict({ kind: z.literal('question'), questionId: z.string() }),
   strict({ kind: z.literal('approval'), of: z.enum(['sandbox', 'template']) }),
   strict({ kind: z.literal('grant') }),
   // Additive (issue #2205): a person's approval of an infra plan.
   strict({ kind: z.literal('plan'), planId: z.string() }),
   strict({ kind: z.literal('own_command') }),
+  // Additive (issue #3175 part 3): a branch's checks, by a wake-on-change monitor.
+  strict({ kind: z.literal('branch'), repo: z.string().optional(), branch: z.string() }),
   // Additive (issue #1510): why a person acts; absent, the job did not say.
   strict({ kind: z.literal('outside'), what: z.string(), why: z.enum(['not_managed', 'gated']).optional() }),
 ]);

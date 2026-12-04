@@ -2,8 +2,9 @@
 // number is a pull request or an issue: the pull request read first, then the issue. A run is read through Actions. One
 // GitHub does not know — no such repository, item or run (issue #1691) — is `not_found`: it never ends, so the job is told.
 // One whose read throws otherwise is logged and left out: asked again at the next sync. The pull request a wait on its checks
-// (issue #1694 part 2) or its review (part 3) names is read by its number; so is the one a wake-on-change monitor reads (issue #3175).
-import type { MonitoredPullRequest } from '../../domain/monitors.ts';
+// (issue #1694 part 2) or its review (part 3) names is read by its number; so is the one a wake-on-change monitor reads (issue #3175),
+// and the issue one reads (part 2); a branch one reads, its tip and the checks of that commit (part 3).
+import type { MonitoredIssue, MonitoredBranch, MonitoredPullRequest } from '../../domain/monitors.ts';
 import type { WaitedChecks, WaitedReviews } from '../../domain/wait-checks.ts';
 import { NOT_FOUND, type WatchedEnd, type WatchedRef } from '../../domain/watched-items.ts';
 import { GitHubApiError, type GitHubApi } from './api.ts';
@@ -78,4 +79,32 @@ export async function monitoredPullRequest(api: Pick<GitHubApi, 'pullRequest' | 
     url: pr.url, state: pr.state, draft: pr.isDraft, conflicting: pr.conflicting, ...(pr.checks ? { checks: pr.checks } : {}),
     ...(pr.headCommittedAt ? { headCommittedAt: pr.headCommittedAt } : {}), ...(reviews ? { reviews } : {}),
   };
+}
+
+/**
+ * An issue a wake-on-change monitor reads (issue #3175 part 2): its state, why it was closed, title, body, labels and assignees,
+ * and while it is open its comments, by id and time only; `not_found` when GitHub knows no such issue.
+ */
+export async function monitoredIssue(api: Pick<GitHubApi, 'getIssue' | 'listComments'>, repo: string, number: number): Promise<MonitoredIssue> {
+  const issue = await api.getIssue(repo, number).catch((e: unknown) => { if (notFound(e)) return undefined; throw e; });
+  if (!issue) return { url: `https://github.com/${repo}/issues/${number}`, state: 'not_found' };
+  const comments = issue.state === 'open' ? (await api.listComments(repo, number)).map((c) => ({ id: c.id, createdAt: c.createdAt })) : undefined;
+  return {
+    url: issue.url, state: issue.state, ...(issue.stateReason ? { stateReason: issue.stateReason } : {}), title: issue.title, body: issue.body,
+    labels: issue.labels, assignees: issue.assignees, ...(comments ? { comments } : {}),
+  };
+}
+
+/**
+ * A branch a wake-on-change monitor reads (issue #3175 part 3): the branch's tip, then the name and state of each
+ * check of that commit, never their output; `not_found` when GitHub knows no such branch. A connection that reads no branch
+ * or no checks throws, so the check says why.
+ */
+export async function monitoredBranch(api: Pick<GitHubApi, 'branchFacts' | 'checkRuns'>, repo: string, branch: string): Promise<MonitoredBranch> {
+  const url = `https://github.com/${repo}/commits/${branch}`;
+  if (!api.branchFacts || !api.checkRuns) throw new GitHubApiError('this GitHub connection reads no branch or checks', true);
+  const facts = await api.branchFacts(repo, branch);
+  if (!facts) return { url, state: 'not_found' };
+  const checks = (await api.checkRuns(repo, facts.tip)).map((c) => ({ name: c.name, state: c.state }));
+  return { url, state: 'found', head: facts.tip, checks };
 }

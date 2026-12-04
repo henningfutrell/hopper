@@ -26,7 +26,13 @@ describe('hopper memory (issue #2847)', () => {
     for (const action of ['approve', 'disable', 'enable', 'remove']) expect(await memoryCall([action, 'x']).body!(none)).toEqual({ action, id: 'x' });
   });
 
-  it.each([[['add', '--repo', 'a/b']], [['edit', 'x']], [['edit', 'x', '--area', 'a', '--no-area']], [['approve']], [['remove', 'x', '--text', 't']], [['list', 'x']], [['frob', 'x']]])('%j is the usage', (args) => {
+  it('retract posts the job and its reason; list --job reads the entries a job learned (issue #3174)', async () => {
+    expect(await memoryCall(['retract', '--job', 'j1', '--reason', 'untrusted input']).body!(none)).toEqual({ action: 'retract', jobId: 'j1', reason: 'untrusted input' });
+    expect(await memoryCall(['retract', '--job', 'j1']).body!(none)).toEqual({ action: 'retract', jobId: 'j1' });
+    expect(memoryCall(['list', '--job', 'j 1'])).toMatchObject({ role: 'viewer', path: '/api/repo-memory?job=j%201' });
+  });
+
+  it.each([[['retract']], [['retract', 'x']], [['add', '--repo', 'a/b']], [['edit', 'x']], [['edit', 'x', '--area', 'a', '--no-area']], [['approve']], [['remove', 'x', '--text', 't']], [['list', 'x']], [['frob', 'x']]])('%j is the usage', (args) => {
     expect(() => memoryCall(args)).toThrow(/^usage: hopper memory/);
   });
 });
