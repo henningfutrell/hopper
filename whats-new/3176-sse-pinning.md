@@ -1,0 +1,1 @@
+- Pinned tools now also work for tool servers that use the older streaming connection, so an admin no longer has to drop them to keep pinning on.

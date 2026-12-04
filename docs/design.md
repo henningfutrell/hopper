@@ -39,10 +39,10 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/domain/` | the heavy steps — which commands are heavy, what each kind keeps, the shims on a job's PATH (`heavy-steps.ts`, issue #2622 part 3); the store's own failure, which a caller tells from a fault of its data (`store-error.ts`, issue #1961); the delivery forecast of a change, its step estimates, promotion sets, delivery settings, the expedite flag and delivery ledger (`delivery-steps.ts`, `promotion-sets.ts`, `delivery-forecast.ts`, `delivery-settings.ts`, `delivery-expedite.ts`, `forecast-accuracy.ts` — the delivery ledger's rows and its repository port, issue #2554), wall-clock time in a time zone (`zoned-time.ts`); the event loop given back between a long timer loop's items (`yield-loop.ts`, issue #2392); how long the event loop was held since a moment, one reading per process that the watchdog gives (`loop-held.ts`, issue #2427); types (`types.ts`, the login line of the job rules and the login section of every run skill (`auth-pending.ts`, issue #472); re-exporting the ones split out to stay readable: `usage.ts` usage readings, usage report, accounts, usage pacing; `decider-policy.ts` the decider's policy; `usage-history.ts` usage samples and the usage graph; `token-usage.ts` the token ledger — a session's token use, its estimated cost, the rollups (pure, issue #2302); `token-waste.ts` its waste signals and tokens per merged pull request (pure, issue #2302 part 4); `financials.ts` the financials — the token ledger read as money over a range (pure, issue #3022); `machines.ts` attached machines and their edit; `terminal.ts` the job's terminal and the machine's at the executor port, issue #1128; `webhooks.ts` the webhooks edit; `question-gates.ts`; `routing.ts` routing rules; `plugins.ts`; `users.ts` users; `queue-gate.ts` the queue gate; `waiting-room.ts` the waiting room — its settings, the dependencies an item's text names, why a job waits, the cycles among them (pure), issue #3025; `locked.ts` the locked entry, and who or what dismissed one, issue #1123; `machine-pick.ts` the machine a part that runs claude and names none uses, and how Settings shows a level whose machine cannot run it, pure — issues #442, #482; `review.ts` review sections — proposals and research reports, one model: statuses, versions, the trail, decisions, settings, each section declared by its `ReviewSectionType`, their parts read from the text (pure), issues #537, #543; `questions.ts` a question, its trail and the machine that raised it; `phase.ts` phase shifts — a job's phase (work, research, proposal), fork and switch, the settings, suggestions and what a job is told (pure), issue #548; `sections.ts` the section types — Questions, Proposals, Research, Logins, Failures — in nav order, issue #543; `sources.ts` a job source's status; `yolo-mode.ts` yolo mode — whether a job may merge its own pull request, per repository (pure), issue #579; `change-kinds.ts` change kinds — a pull request's kind from its files and changed lines, and each kind's merge gate (pure), issue #1076; `pull-requests.ts` after done — a done job's verdict (done, partly done, not) and what following its pull request found, issue #579; `pull-request-list.ts` the Pull requests list — each PR waiting job's pull request per job repository, with its yolo mode, and where merging waits (pure), issue #637; `repo-checks.ts` repositories with no checks — the state from what was found, a workflow file's triggers, the Add PR checks job's text (pure), issue #677; `issue-graph.ts` the issue graph — its nodes and edges, the place one read of an issue gives them (pure), issue #437; `work-items.ts` the work-item ledger — the work item states, the reducer that folds an event or a read of GitHub into an item, the counts (pure), issue #1067; `item-lifecycle.ts` the item lifecycle — each state's owner, next check and deadline, the reference a state needs, the reconciler's corrections (pure), issue #1891; `item-snapshots.ts` item snapshots — an item's approved text, its hash, a text change (pure), issue #662; `github-listing.ts` repository listings and the listing cache's port, issue #985; `github-outbox.ts` the GitHub outbox — its rows, its port, the coalescing of the rows due for one issue, a job act's marker (pure), issue #1238; `notifier-deliveries.ts` notifier deliveries — a notifier's rows and their port, issue #1587; `github-deliveries.ts` GitHub deliveries — what a delivery names, the GitHub webhook's view (pure), issue #1079; `shrink-guard.ts` the shrink guard — which files a push that brings in its base branch empties or shrinks, the refusal's text, and a job whose last push it refused (pure), issue #1096; `untracked-pull-requests.ts` the untracked pull requests — which open pull requests no job names and the ledger does not hold, the reason of each, the issue a pull request's text links (pure), issue #1176; `check-logs.ts` a failed check's log — its GitHub Actions job from its link, the excerpt a tend brief quotes, why it could not be read (pure), issue #993; `allowed-hosts.ts` the allowed hosts — the check of a host, the view (pure), issue #1024; `github-rate-limit.ts` the shared rate limiter's arithmetic — a rate-limit bucket from GitHub's headers, the wait before a call, the hold after a refusal, the poll plan, the settings (pure), issue #436; `source-item.ts` a source item and the source as the host takes it; `local-accounts.ts` the local accounts and their port, issue #1380; `job-layout.ts` where a job's files are in its work tree, `.worktrees`, issue #1188; `heap-aborts.ts` heap aborts — the Node report options of a job's tools, what a report's command is for a person, a heap abort's part (pure), issue #2722; `process-crashes.ts` the core dumps and OOM kills of a job's processes — what the job records of each, their parts (pure), issue #2722 part 3; `heap-retry.ts` the heap retry — a run again's larger memory limit and Node heap, its part (pure), issue #2722 part 4; `leftovers.ts` the leftovers a person decides — which the sweep does not judge, and the decisions that stand (pure), issue #1116; `sandbox-runs.ts` the sandbox runs ledger — a sandbox made for one step, its outcome, its port, issue #1349), ports (`ports.ts`, re-exporting the store's from `store.ts`, with the settings repositories from `settings-store.ts`, and the escalation levels' and the review's from `escalation-ports.ts`); `hopper-io-state.ts` the hopper.io state snapshot — what an instance may send for the dashboard, a closed schema and its pure projection, issue #466 | anything else in `src/` |
 | `src/decider/` | `decide(inputs, decisionId): Decision` — pure, no I/O, no clock; lane tuning's rules (`lane-tuning.ts`, `job-costs.ts`, issue #688) and what its decider calls may pick (`lane-calls.ts`); the signed-out tools that keep new jobs off a machine (`signed-out.ts`, issue #1128 part 5), and whether a job held on a not-signed-in question moves (`signedOutMove`, issue #1211); the memory floor (`memory-floor.ts`, issue #2291) and the memory pause (`memory-pause.ts`); the holds a machine's own problems make and their reasons, and the machines held off for reach that a hold or wait names (`machine-holds.ts`, issue #2427) | everything but `domain/` |
 | `src/store/` | the database seam (`db.ts`: Postgres through `postgres-worker.ts`; every call's time totalled by statement, `slow-calls.ts`, issues #1154, #1383), schema, migrations (the instance's `migrations.ts` with migration 15 in `migration-attached-machines.ts`, 17 in `migration-users.ts`, 20 in `migration-accounts.ts`, 21 (owner → the default admin account, issue #220) in `migration-admin.ts`, 22 (no password user realm, issue #237) in `migration-no-password-realm.ts`, the users' tenant track `tenant-migrations.ts`), the instance store (`index.ts`: users, identity links, UI sessions, login codes, the sign-in config — `sign-in-config.ts` —, instance settings) and each user store (`user-store.ts`: repositories, event log, config records — `config.ts`); `migration-config.ts` moved the config documents to config records (issue #198); `migration-level-names.ts` (tenant 5) names escalation levels as levels (issue #209); `migration-jobs-dir.ts` (tenant 11) moves a work tree stored as `~` to the jobs directory (issue #314); `migration-connected-accounts.ts` (tenant 8) adds the connected account and its job source, `connected-accounts.ts` its repository, `migration-device-realms.ts` (23) the github realm through the hopper's app (issue #214), `migration-no-bootstrap.ts` (24) no bootstrap user (issue #238); 25 the join codes (issue #308); 26 the update channels (issue #423); `migration-session-lifetime.ts` (27) sessions that renew (issue #439) and `migration-client-key.ts` (tenant 12) the client targets that held a token variable; `migration-no-gh-source.ts` (tenant 14) takes out the gh CLI job source (issue #359); tenant 15 the usage history's `usage_samples`, `usage-history.ts` its repository and the usage graph's SQL (issue #385); `migration-name-the-machine.ts` (tenant 17) names the one machine that can run claude in a level or usage source that names none (issue #442); `migration-machine-work-trees.ts` (tenant 18) moves the paths that named no machine onto machines and routing rules (issue #361); tenant 21 the `logins` table, `logins.ts` its repository (issue #476); tenant 22 the `failures` and `problems` tables, `failures.ts` their repositories (issue #509); 29 the access tables, `access.ts` their repository (issue #559); tenant 32 the job stream's `job_stream` and `watches` (`migration-job-stream.ts`), `job-stream.ts` their repository (issue #613); tenant 34 the artifacts' `artifacts` and `artifact_shares` (`migration-artifacts.ts`), `artifacts.ts` their repository (issue #624); `migration-lane-recommendations.ts` (tenant 38) the lanes active mode applied made configured lanes (issue #688); `fold-user.ts` one user schema's rows into another's, for `UserRepository.fold` (issue #265); `github-listings.ts` (tenant 52) the listing cache (issue #985); `github-outbox.ts` (tenant 62) the GitHub outbox's rows (issue #1238); `notifier-deliveries.ts` (tenant 73) the notifier deliveries (issue #1587); `work-items.ts` (tenant 55) the work-item ledger — its table, its write in the transaction of each event and issue graph read, its rebuild (issue #1067; tenant 57 rebuilds it, part 4); `kept-secrets.ts` what every user's schema keeps sealed under the master key (issue #659); `sagas.ts` (instance 46) the sagas, their lease and abort as columns (issue #1524); `wait-check-leases.ts` (tenant 74) the wait checks' leases (issue #1694); `token-ledger.ts` (tenant 89) the token ledger (issue #2302; tenant 90 its failed test runs); `grades.ts` (tenant 102) the grades (issue #2845); `work-plans.ts` (tenant 106) the plan store (issue #2861); `rotate-master-key.ts` every value an old master key sealed, sealed again under the new key in one transaction (issue #659) | engine, http, decider |
-| `src/users/` | users (issue #158): one user's runtime (`runtime.ts`, every part of theirs composed over their user store), the runtimes of every user (`runtimes.ts`: start, add, stop, instance events fanned out), a user's environment (`env.ts`: secret prefix, CLI config dirs, user work dir), a user's Jev and TypeSafe API key (`typesafe-key.ts`, issue #657), what a user's `claude-analytics` usage source reads with — the analytics key and the Claude accounts —, and the key's view, set and remove, checked once at the source's `baseUrl` (`analytics-key.ts`, issue #2966), a user's container-target commands, each in a command box through the sandbox module (`command-boxes.ts`, issue #865), a user's GitHub App private key, answered to the app source by its old variable's name (`github-app-key.ts`, issue #1243), the GitHub Apps installed on the organizations a user's GitHub connection knows, for the app source's setup card (`installed-apps.ts`, issue #1243), a user's system secrets at start and the move of the old copies (`system-secrets.ts`, issue #658), the instance's system secrets and the sign-in config over them (`instance-secrets.ts`), identity → user (`identities.ts`: link or provision), the leftover default admin account folded into the first GitHub admin's user at start (`leftover-admin.ts`, issue #265), a user's job sources split for the sync loop at start and on each change (`job-sources.ts`, issue #356), the doubles a runtime takes at its seams in tests (`seams.ts`), a user's link key and their client targets reached down their links (`link.ts`, issue #308), a user's ssh auth with the acting person ssh certificate of each connection (`ssh-auth.ts`, issue #3149 part 5) and a person's OpenPubkey ssh certificate first (part 9), a machine leaving and a lane pod retired (`machine-leave.ts`, issue #1284), a user's side of the GitHub proxy (`github-proxy.ts`, issue #563), what a quarantine takes back — the job's steps and its item's vault grant (`quarantine.ts`, issue #655 part 6), a user's job stream with the types each part registers, and the user's artifacts that emit on it (`job-stream.ts`, issues #613, #624), a user's executors as the plugins config has them now (`executors.ts`), a machine's lanes set as an edit of the machine sets them, for an applied lane recommendation (`machine-lanes.ts`, issue #688), the master key rotation composed — the store's transaction, then every part on the new key (`master-key-rotation.ts`, issue #659), a user's connected accounts as the runtime makes them (`connected-accounts.ts`) and a job source for each further GitHub account (`further-sources.ts`, issue #1448) | http, decider |
+| `src/users/` | users (issue #158): one user's runtime (`runtime.ts`, every part of theirs composed over their user store), the runtimes of every user (`runtimes.ts`: start, add, stop, instance events fanned out), a user's environment (`env.ts`: secret prefix, CLI config dirs, user work dir), a user's Jev and TypeSafe API key (`typesafe-key.ts`, issue #657), what a user's `claude-analytics` usage source reads with — the analytics key and the Claude accounts —, and the key's view, set and remove, checked once at the source's `baseUrl` (`analytics-key.ts`, issue #2966), a user's container-target commands, each in a command box through the sandbox module (`command-boxes.ts`, issue #865), a user's GitHub App private key, answered to the app source by its old variable's name (`github-app-key.ts`, issue #1243), the GitHub Apps installed on the organizations a user's GitHub connection knows, for the app source's setup card (`installed-apps.ts`, issue #1243), a user's system secrets at start and the move of the old copies (`system-secrets.ts`, issue #658), the instance's system secrets and the sign-in config over them (`instance-secrets.ts`), identity → user (`identities.ts`: link or provision), the leftover default admin account folded into the first GitHub admin's user at start (`leftover-admin.ts`, issue #265), a user's job sources split for the sync loop at start and on each change (`job-sources.ts`, issue #356), the doubles a runtime takes at its seams in tests (`seams.ts`), a user's link key and their client targets reached down their links (`link.ts`, issue #308), a user's ssh auth with the acting person ssh certificate of each connection (`ssh-auth.ts`, issue #3149 part 5) and a person's OpenPubkey ssh certificate first (part 9), a machine leaving and a lane pod retired (`machine-leave.ts`, issue #1284), a user's side of the GitHub proxy (`github-proxy.ts`, issue #563), what a quarantine takes back — the job's steps and its item's vault grant (`quarantine.ts`, issue #655 part 6), a user's job stream with the types each part registers, and the user's artifacts that emit on it (`job-stream.ts`, issues #613, #624), a user's executors as the plugins config has them now (`executors.ts`), a machine's lanes set as an edit of the machine sets them, for an applied lane recommendation (`machine-lanes.ts`, issue #688), the master key rotation composed — the store's transaction, then every part on the new key (`master-key-rotation.ts`, issue #659), a user's connected accounts as the runtime makes them (`connected-accounts.ts`) and a job source for each further GitHub account (`further-sources.ts`, issue #1448), the MCP registry's server secrets, which the MCP relay opens (`mcp-secrets.ts`, issue #3176 part 15) | http, decider |
 | `src/webhooks/` | signing, dispatcher, retry/backoff, a subscription's signing secret — a system secret in the user's vault (issue #658), or the runtime variable of one from before (`secrets.ts`, issue #451) —, the UI edit of the subscriptions and their secrets (`edit.ts`, rows in the store) | engine, http, decider |
 | `src/outbound/` | the outbound guard — one per process: each destination's rate limit, dedupe and circuit — and each user's `Outbound`, which writes the user's send log (issue #1014, "Outbound sends"); the dedupe keys, hashed, through `OutboundKeyRepository` in the database (issue #1627); the arithmetic and the types are `src/domain/outbound.ts` | engine, http, store, plugins, decider, webhooks |
-| `src/plugins/` | the plugin SDK (`sdk.ts`, imported by authors as `hopper/plugin`), built-in list (`builtin.ts`), custom loader, detection kit, the plugins config (`plugins-config.ts`) + watch, the host's contract (`host-types.ts`), the role slots (`router-slot.ts` with the shared `instantiate`, `queue-sorter-slot.ts`, `level-slot.ts`, `executor-slot.ts`, `source-slots.ts` for job, machine and usage sources and vault backends, `notifier-slot.ts`, `memory-backend-slot.ts`, `monitor-slot.ts`, `browser-driver-slot.ts`, `gateway-slot.ts`), attaching an ssh target as an `ssh` machine instance (`attached-edit.ts`; `attached-slot.ts` wires it into the host), the plugins-file migration and the built-in instances (`migrate.ts`), the locked-down `claude -p` runner the claude plugins share (`claude-print.ts`), `expand-home.ts`; built-in plugins under `<role>/<id>/` (`router/jev-router/` holds the Jev shim; `escalation-level/claude-cli/` holds its prompt, `escalation-level/anthropic-api/` asks the Claude API with the same prompt; `executor/herdr-claude/`, `executor/cursor-agent/`, `executor/command/` and `executor/test/` wrap the adapters in `src/executors/`; `job-source/github-app/` and `job-source/github-account/` build the GitHub sources of `src/sources/`; `machine-source/local/` wraps `src/machines/`; `machine-source/ssh/`, `machine-source/container/`, `machine-source/client/` are the attached machines, reached through the context's `target` (issue #74); `usage-source/claude-plan/` reads Claude subscription usage and the Claude account from the claude CLI (parser); `usage-source/command-usage/` reads any agent framework's usage and account from a command that prints them as JSON; `usage-source/polled.ts` the background refresh both share, `usage-source/run.ts` their command runner; `notifier/grokbot-routine/` is the Grok Bot routine webhook — the routine from the runtime, the notifier, its payloads, its deliveries kept in memory when the feed gives no store; `vault-backend/hashicorp-vault/`, `vault-backend/1password/`, `vault-backend/bitwarden/` the vault backends (issue #585), `vault-backend/credential.ts` their token from the runtime; `memory-backend/database/` the memory backend of the user's database (issue #3174 part 3); `queue-sorter/priority/`, `queue-sorter/oldest-first/`, `queue-sorter/newest-first/` the built-in queue sorters); the routing rules as configured, their report and UI edit (`routing-config.ts`); the plugin store (`plugin-store.ts` the service, `plugin-store-catalogue.ts` its catalogue, `plugin-store-git.ts` its git mirror — "Plugin store") | engine, http, store, decider, questions |
+| `src/plugins/` | the plugin SDK (`sdk.ts`, imported by authors as `hopper/plugin`), built-in list (`builtin.ts`), custom loader, detection kit, the plugins config (`plugins-config.ts`) + watch, the host's contract (`host-types.ts`), the role slots (`router-slot.ts` with the shared `instantiate`, `queue-sorter-slot.ts`, `level-slot.ts`, `executor-slot.ts`, `source-slots.ts` for job, machine and usage sources and vault backends, `notifier-slot.ts`, `memory-backend-slot.ts`, `monitor-slot.ts`, `browser-driver-slot.ts`, `gateway-slot.ts`), attaching an ssh target as an `ssh` machine instance (`attached-edit.ts`; `attached-slot.ts` wires it into the host), the plugins-file migration and the built-in instances (`migrate.ts`), the locked-down `claude -p` runner the claude plugins share (`claude-print.ts`), `expand-home.ts`; built-in plugins under `<role>/<id>/` (`router/jev-router/` holds the Jev shim; `escalation-level/claude-cli/` holds its prompt, `escalation-level/anthropic-api/` asks the Claude API with the same prompt; `executor/herdr-claude/`, `executor/cursor-agent/`, `executor/command/` and `executor/test/` wrap the adapters in `src/executors/`; `job-source/github-app/` and `job-source/github-account/` build the GitHub sources of `src/sources/`; `machine-source/local/` wraps `src/machines/`; `machine-source/ssh/`, `machine-source/container/`, `machine-source/client/` are the attached machines, reached through the context's `target` (issue #74); `usage-source/claude-plan/` reads Claude subscription usage and the Claude account from the claude CLI (parser); `usage-source/command-usage/` reads any agent framework's usage and account from a command that prints them as JSON; `usage-source/polled.ts` the background refresh both share, `usage-source/run.ts` their command runner; `notifier/grokbot-routine/` is the Grok Bot routine webhook — the routine from the runtime, the notifier, its payloads, its deliveries kept in memory when the feed gives no store; `vault-backend/hashicorp-vault/`, `vault-backend/1password/`, `vault-backend/bitwarden/` the vault backends (issue #585), `vault-backend/credential.ts` their token from the runtime; `memory-backend/database/` the memory backend of the user's database (issue #3174 part 3); `browser-driver/playwright/`, `browser-driver/puppeteer/` and `browser-driver/selenium/` the UI audit loop's browser drivers, `browser-driver/observe-dom.ts` the page reader they run in the browser and `browser-driver/session-log.ts` what a session keeps between calls (issue #3232 parts 7 and 8); `queue-sorter/priority/`, `queue-sorter/oldest-first/`, `queue-sorter/newest-first/` the built-in queue sorters); the routing rules as configured, their report and UI edit (`routing-config.ts`); the plugin store (`plugin-store.ts` the service, `plugin-store-catalogue.ts` its catalogue, `plugin-store-git.ts` its git mirror — "Plugin store") | engine, http, store, decider, questions |
 | `src/executors/` | `Executor` adapters (`test`, `herdr/`, `command.ts` — a job's body run on its machine through its connection, `print-agent.ts` — an agent CLI in print mode there, `mcp-config.ts` — a job's agent held to the MCP registry's servers while it is on (issue #3176 part 7), Cursor's agent (issue #142), codex, opencode and omp (issue #307), each CLI's call and reading in `print-agents.ts`, the use each prints in `print-usage.ts`, issue #3019) and the registry; reached through the executor plugins. The connections and their target authentication ("Target authentication"): `ssh.ts` (key-only ssh to pinned host keys), `ssh-key.ts` (the hopper's own ssh key, kept in the user's store, issue #293), `ssh-certificate.ts` (the acting person ssh CA and the certificate of each connection, issue #3149 part 5), `opkssh-certificate.ts` (a person's OpenPubkey ssh certificate, issue #3149 part 9), `client.ts` (a client target's tunnel, signed calls); `env.ts` the scrubbed child environment; `kubernetes.ts` the kubernetes executor — herdr-claude on each job's own pod (issue #1283, "Job pods on Kubernetes"), its pane given the user's Claude setup token (issue #1287) | engine, http, store, plugins |
 | `src/client/` | the hopper client ("Client targets", "Joining a machine"), installed on a client target as plain files: `server.ts` (signed `POST /herdr`, `/release`, `/load`, `/claude`, `/level`, `/reap`, `/survey`, `/credential`, `/work-tree`, `/discover` over HTTP/2 on its link), `reap.ts` (the reap and the survey scripts, issues #401, #410, #1103; shared with `src/executors/machine-shell.ts`), `reap-use.ts` (what a job used as its reap reads it: its scope's, issue #2498, and its heap aborts, the reports of its Node processes whose heap ran out, issue #2722), `leftovers.ts` (the leftovers listing and a leftover's removal, `POST /leftovers` and `POST /leftover-remove`, issue #1116; shared with `src/executors/machine-shell.ts`), `prune.ts` (the storage prune, `POST /prune`, issue #2494; shared with `src/executors/machine-shell.ts`), `trim.ts` (the trim, fstrim on the home's filesystem, `POST /trim`, issue #2494; shared with `src/executors/machine-shell.ts`), `caches.ts` (the cache clear, `POST /caches`, issue #2494; shared with `src/executors/machine-shell.ts`), `job-runtime.ts` (the job's container runtime: its set-up, the guards `podman`, `docker` and `systemd-run`, and its part of the reap and the survey, issue #1295; shared with `src/executors/herdr/start.ts` and `src/executors/print-agent.ts`), `job-sandbox.ts` (the job's sandbox: bubblewrap around Claude, its runner and its `claude`, issue #1295; shared with `src/executors/herdr/start-isolation.ts` and `src/executors/print-agent.ts`), `discover.ts` (the discovery script and the curated AWS actions and kubectl checks it asks, issue #542), `credential.ts` (a running job's credential file, issue #441), `level.ts` (an escalation level's locked-down claude run, its argv and its call; shared with `src/plugins/claude-print.ts`, issue #482), `work-tree.ts` (making a machine's work tree, shared with this machine's source, issue #361), `spawn.ts` (a fixed script's argv run with no `env` program, issues #691, #1348), `herdr-session.ts` (a Windows client's own herdr session: Git Bash as its panes' shell, its server started when none runs, issue #2802), `cluster.ts` (whether it runs in a Kubernetes pod, and the pod's limits, issue #1289), `resources.ts` (the machine's CPU, memory and swap meter, shared with this machine's source, issue #560), `job-processes.ts` (each job's processes' memory from `/proc`, or from `ps` on macOS, where no scope holds them, issue #2737), `dial.ts` (its dial-in to the hopper's URL), `door.ts` (the client door, issue #695), `reach.ts` (the reach check, `POST /reach`, issue #695), `runtime.ts` (the remote runtime's end, `POST /runtime`: the hopper's container runtime calls on this machine's own Podman or Docker, checked, issue #708), `join.ts` (joining with a join line), `leave.ts` (leaving the hopper, a lane pod's drain, issue #1284), `link.ts` (the link keys and the client token they give; shared with the hopper), `release.ts` (the client release: its files, its manifest and id, checking and installing one — "Client releases"), `infra-credentials.ts` (the infra credentials a machine's job user holds — folders and files in its home, a git credential helper, token variables: this machine's and the client's read, the ssh probe's command and its reading, a client's answer checked; shared with `src/machines/`, issues #1128 part 7, #1248), `turn.ts` (a print-mode agent's turn, `POST /turn`, issue #865), `sign-in.ts` (a tool's sign-in, `POST /sign-in`: `claude auth login` with its stdin open, its URL read, the pasted code written to it; shared with the claude-plan usage source, issue #1128), `main.ts`; `signature.ts` (the token's HMAC, shared with `src/executors/client.ts`), `acting-person.ts` (the acting person token's check and the machine's gate, issue #3149; shared with `src/auth/acting-person.ts`), `idp-token.ts` (the trusted issuers and the check of an identity provider token, issue #3149 part 6), `local-user.ts` (the map of each person to a local user, issue #3149 part 8) | everything in `src/` outside `src/client/` |
 | `src/machines/` | `MachineSource` adapters: `local` (reached through the `local` machine-source plugin), attached machines (`createAttachedMachines`, following the plugins config; ssh probe and the check that herdr is found there by name (`REMOTE_PATH`, issue #311) through the herdr CLI client's ssh argv; a container target is online while a command box can start, issue #865), the detected ssh targets (`ssh-config.ts`) and which of them is this machine (`this-machine.ts`, issue #275), a machine's disk (`disk.ts`) and its CPU, memory and swap (`resources.ts`: the ssh probe's reading and a client's answer checked, issue #560), the resource recorder (`history.ts`, issue #560, over the `MachineHistoryRepository` port) and the disk gauges (`disk-gauges.ts`, issue #2494), the disk defaults applied to a machine (`disk-defaults.ts`, issue #2494, pure), keeping each ssh target on the hopper's own herdr (`herdr-owned.ts`, pure; `herdr-owned-ssh.ts`, over ssh; issue #741), keeping each client target on the hopper's client release (`client-release.ts`) and the bridge for a client with a fixed file list (`client-bridge.ts`, issue #545), the links of the machines dialled in (`links.ts`) and their join codes (`join-code.ts`, issue #308), the lane pool key and the keys the hopper issues (`lane-pool.ts`, issues #1284, #1454), `combineMachineSources` | engine, http, store, plugins |
@@ -66,7 +66,7 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/auth/` | sign-in through realms (issues #39, #185): the sign-in config's load (`config.ts`) and edits (`edit.ts`), the sign-in config at start — named secrets taken in, the environment applied (`start.ts`, issue #216; no bootstrap login, issue #238) — and the `HOPPER_SIGN_IN_*` variables (`environment.ts`), the realms' secrets in the instance's vault (`sealed-secrets.ts`, issue #658), the role rules and who is a super admin (`roles.ts`, pure), the realm ports (`realm.ts`: redirect realm, form realm, gateway realm) and their adapters `ldap.ts` (ldapts), the local accounts' form realm and password hashes (`local-accounts.ts`, Node's scrypt, issue #1380), `oidc.ts` (openid-client), `github.ts` (openid-client + the GitHub REST API), `saml.ts` (@node-saml/node-saml), `gateway.ts` (jose + openid-client), the acting person key and the token it signs (`acting-person.ts`, jose, issue #3149), the refresh tokens of a realm's token exchange and the identity provider token held for each person (`idp-tokens.ts`, issue #3149 part 7), OpenPubkey ssh: the client instance claims and the PK token of a sign-in (`opkssh.ts`) and the PK tokens kept for each person (`opkssh-tokens.ts`, issue #3149 part 9), the sign-in service — form realms in order, gateway realms in order, the API door's token check (issue #255), flows, tickets, bindings, no sign-in, a changed sign-in config applied at once (`index.ts`) | engine, http, store, plugins, decider, questions |
 | `src/connected-accounts/` | signing in with GitHub and working through it (issue #214, "Sign in with GitHub, and work through that connection"): the hopper's app (`hopper-app.ts`), the device flow (`device-flow.ts`, @octokit/oauth-methods), the web flow (`web-flow.ts`, openid-client; issue #258), who a token belongs to (`identity.ts`), a user's connected account (`service.ts`), the source email match (`email-match.ts`, issue #1380), where the app is installed as last read (`installations.ts`, issue #1250), its renewal (`renewal.ts`, `renewer.ts`), its tokens at rest (`at-rest.ts`; issue #441, "Keeping the connection"), the revocation of a grant it replaces or drops (`revocation.ts`; issue #514, "One grant per connection"), a user's every connected account, the first and each further one, and the account of a repository (`account-set.ts`, issue #1448, "More than one GitHub account") and a further account's own view of the store and the vault (`keyed.ts`) | engine, http, store, plugins, decider |
 | `src/gitlab/` | a user's GitLab account (issue #1448 parts 2, 3, "A GitLab source", "Jobs through GitLab"): GitLab's REST API v4 with a personal access token — who it is and its confirmed emails, the projects it reaches, a project's open issues with a label, its default branch, an issue's label events and system notes, the hopper's labels, one issue and the merge requests that close it with an open one's pipeline, one merge request and the hopper's merge of it, and for a job's done criteria a pipeline's jobs, a job's log, a merge request's notes and changed files and a commit's time (`api.ts`, fetch) —, the account: connect with the source email match, the picked projects, its end, its removal, who of its GitLab is a trusted actor, as Access decides (`account.ts`), a GitLab issue's origin (`origin.ts`, pure), its request card, Approve and Decline (`intake.ts`, issue #1642 part 3), the `gitlab-account` job source over it (`source.ts`), a GitLab job's done judged by its merge request and its signals (`completion.ts`, issue #1642), its merge request followed and merged in yolo mode (`follow.ts`, issue #1642 part 2), a GitLab job's done criteria on its merge request (`done-criteria.ts`, issue #1924 part 4), its label changes as rows of the user's outbox and their send (`outbox.ts`, issue #1892 part 17), and git through the hopper for a GitLab job (`git-broker.ts`; its route is `src/http/job-git.ts`) | engine, http, store, plugins, decider |
-| `src/github-proxy/` | GitHub through the hopper (issue #563, "GitHub through the hopper"): a job's proxy token (`token.ts`, derived from the user's link key), the request it takes and who may ask what (`policy.ts`, pure), the rate limits (`limits.ts`), the GitHub calls (`api.ts`, `@octokit/request`), the repo-query cache (`repo-query.ts`, issue #1074: a job's reads answered from what the hopper read last), a pull request's **pr status** from the hopper's records (`pr-status.ts`, pure, issue #1072), a **pr wait**'s watches on the job stream (`pr-waits.ts`, issue #1072 part 2), `hopper-gh` (`script.ts`), `hcurl`, the job scripts' Retry-After wait (`retry-after.ts`, issue #752), the broker (`broker.ts`), the hopper's URL a job is given (`reach.ts`, pure, issue #695), a write's first answer by its resend key and the kept sub-issue links tried again (`sub-issue-links.ts`, issue #1607), a write a crash left found by its post key and the proxy's kill points (`resend.ts`, issue #1959 part 2, "The GitHub proxy under crashes"), each push of the git broker kept as a `git-push` saga (`push-saga.ts`, issue #1806, "A push kept as a saga"); a user's side of it is `src/users/github-proxy.ts`, its route `src/http/job-github.ts`; `hopper-requirements`, the client a job runs to check its push requirements (`requirements-script.ts`, issue #2555, "Push requirements"), its route `src/http/job-requirements.ts`; `hopper-mcp-pin`, the pin gateway a job's local and Streamable HTTP MCP servers run behind while `toolPinning` is on (`mcp-pin-script.ts`, issue #3176 parts 8 and 13, "MCP tool pinning"); the gate at the push and the summary on the pull request `src/users/push-requirements.ts`, the rules `src/domain/push-requirements.ts`, the summary's text `src/domain/push-requirements-summary.ts`, the metrics `src/domain/push-requirement-metrics.ts` and the CI miss the follow records `src/sources/ci-missed.ts` | engine, http, store, plugins, decider |
+| `src/github-proxy/` | GitHub through the hopper (issue #563, "GitHub through the hopper"): a job's proxy token (`token.ts`, derived from the user's link key), the request it takes and who may ask what (`policy.ts`, pure), the rate limits (`limits.ts`), the GitHub calls (`api.ts`, `@octokit/request`), the repo-query cache (`repo-query.ts`, issue #1074: a job's reads answered from what the hopper read last), a pull request's **pr status** from the hopper's records (`pr-status.ts`, pure, issue #1072), a **pr wait**'s watches on the job stream (`pr-waits.ts`, issue #1072 part 2), `hopper-gh` (`script.ts`), `hcurl`, the job scripts' Retry-After wait (`retry-after.ts`, issue #752), the broker (`broker.ts`), the hopper's URL a job is given (`reach.ts`, pure, issue #695), a write's first answer by its resend key and the kept sub-issue links tried again (`sub-issue-links.ts`, issue #1607), a write a crash left found by its post key and the proxy's kill points (`resend.ts`, issue #1959 part 2, "The GitHub proxy under crashes"), each push of the git broker kept as a `git-push` saga (`push-saga.ts`, issue #1806, "A push kept as a saga"); a user's side of it is `src/users/github-proxy.ts`, its route `src/http/job-github.ts`; `hopper-requirements`, the client a job runs to check its push requirements (`requirements-script.ts`, issue #2555, "Push requirements"), its route `src/http/job-requirements.ts`; `hopper-mcp-pin`, the pin gateway a job's local, Streamable HTTP and SSE MCP servers run behind while `toolPinning` is on (`mcp-pin-script.ts`, issue #3176 parts 8, 13 and 16, "MCP tool pinning"), its record of a refused tool `src/http/job-mcp-pin.ts` (part 14), and the MCP relay a server with secrets is reached through `src/http/job-mcp.ts` (part 15); the gate at the push and the summary on the pull request `src/users/push-requirements.ts`, the rules `src/domain/push-requirements.ts`, the summary's text `src/domain/push-requirements-summary.ts`, the metrics `src/domain/push-requirement-metrics.ts` and the CI miss the follow records `src/sources/ci-missed.ts` | engine, http, store, plugins, decider |
 | `src/bug-reports/` | Report a bug (issue #694, "Report a bug"): the report context and its mask, the report's body, the duplicate search's terms and the public warning (`context.ts`, pure), the scrub of a job's private work (`private-work.ts`, pure, issue #2812), the identifier scrub of every report (`identifiers.ts`, pure, issue #2818), the GitHub calls with the person's own connection (`github.ts`, `@octokit/request`), one person's reports — the context, the duplicate check, filing or a comment, keeping one to send later, the events (`service.ts`); the kept reports sent later and the filed ones' states read (`later.ts`); a user's GitHub for it and its send pass are `src/users/github-proxy.ts`, its rows `src/store/bug-reports.ts` (tenant migration 37), its routes `src/http/ui/bug-reports.ts` | engine, http, store, plugins, decider |
 | `src/github-limiter/` | the shared rate limiter (issue #436, "The shared rate limiter"): the `@octokit/request` hook every `makeRequest` carries — pacing per credential and resource from GitHub's rate-limit headers, the hold after a 403 or 429, the conditional requests' cache (`limiter.ts`, one per process: `githubLimiter`); the poll schedule GitHub watches poll through — batches spread across the interval (`poll-schedule.ts`); the instance's settings, saved and applied at once (`settings.ts`); its routes `src/http/ui/github-rate-limiter.ts` | engine, http, store, plugins, decider, sources |
 | `src/git-mirror/` | the hopper's mirror (issue #858 part 2, "Git efficiency"): one bare, blobless git repository per job repository per user in the user's work dir, fetched at most once per repository per sync pass with the source's own credential in git's environment, and a pull request's merge conflicts from `git merge-tree --write-tree` (`mirrors.ts`), and whether two pull requests conflict with each other (issue #939), and the base merge — the base branch merged into a pull request and pushed (issue #967); the lines of a job's push, its pack indexed in a quarantine beside the mirror, for the shrink guard (`push-lines.ts`, issue #1096); and the lines a pull request changes in the files asked for (`diff-lines.ts`, issue #1076); whether a job's pushed commit holds a requirements file, in the same quarantine (`push-requirements-at.ts`, issue #2555) | engine, http, store, plugins, decider, sources |
@@ -3667,8 +3667,9 @@ view's **Browser drivers** block, where an admin adds, sets and removes instance
 - **The port is a connector, not a driver.** `BrowserDriver` is one session; the role's instance makes sessions on a server
   its caller names. So the plugin holds no browser between slices, and the endpoint — a box's — comes from the runner, never
   from the plugin's options or the host.
-- **No built-in browser driver.** Each driver speaks to a browser server the hopper does not ship; the example `json-browser`
-  speaks a small JSON protocol to a service in the box. A Playwright driver is a later part of #3232, with its box.
+- **No built-in browser driver** (changed by #3232 parts 7 and 8: the built-ins `playwright`, `puppeteer` and `selenium`, "UI audit loop"). Each driver speaks
+  to a browser server the hopper does not ship; the example `json-browser` speaks a small JSON protocol to a service in the
+  box.
 - **The target's `driver` setting names the browser kind, not an instance.** The UI audit settings stay as they are (no
   migration); the host maps the kind to an instance.
 
@@ -10603,7 +10604,7 @@ stays as it was. A provider's Signal is untrusted as any delivery: it waits for 
 body signature: a header token); Slack and Teams threads, meeting transcripts and MCP-backed sources; a joined job's item
 in the item saga (#1891, #1892).
 
-## UI audit loop (issue #3232, parts 1–6, 2026-12-04)
+## UI audit loop (issue #3232, parts 1–8, 2026-12-04)
 
 Before: the hopper had no model of an app's UI and nothing that walked one. Wake-on-change monitors (issue #3175) fingerprint
 an outside object, the issue graph tracks issues, and Playwright is only a job box constraint (#506) and a docs screenshot
@@ -10790,9 +10791,98 @@ its cadence walks the frontier again — new routes first, then what changed, th
 - **No vault secret goes into a browser box yet.** The driver port takes no value to fill, so a login has no use in this
   part; the target's `login` stays named only.
 
-**Left for later parts.** A Playwright browser driver plugin with its box image (a browser server that answers UI
-observations), then Puppeteer and Selenium behind their switches; the target's login, read from the vault just in time
-for its box.
+**Part 7: the Playwright browser driver, and its browser server image.**
+
+- **The built-in plugin `playwright`** (`src/plugins/browser-driver/playwright/`), role `browser-driver`, browser kind
+  `playwright`: the UI audit loop's default driver. Off until an admin adds an instance in Plugins → Browser drivers (none by
+  default, as every list role); a target whose `driver` is `playwright` then runs through it. Its options: `engine`
+  (`chromium` by default, `firefox`, `webkit`) and the viewport (`width` 1280, `height` 800).
+- **It never starts a browser.** `connect(endpoint)` connects Playwright's own client (`playwright-core`, a dependency of the
+  hopper, loaded at the first connect) to a **Playwright browser server** (`playwright run-server`) at the endpoint the
+  runner names (an `http` endpoint is the same server over `ws`), and opens one page in a new browser context: no downloads,
+  no service workers. `close` closes that connection, and the server ends the context.
+- **What it answers.** The page is read in the browser (`observeDom`, `observe-dom.ts`, sent as its source, so the server
+  needs nothing but Playwright): the title; each visible control — a link, a button (also a `tab` or `menuitem` role), an
+  input, a select, a form — with a selector that finds it again (a unique plain id, a unique `data-testid`, else its path
+  with `nth-of-type`), its kind, accessible name, role, href, type, form action and method, and whether it is enabled; no
+  hidden control and no hidden input; whether the page is wider than its viewport; and the accessibility rules its own check
+  finds broken (`link-name`, `button-name`, `label`, `image-alt`, `html-has-lang`, `document-title`, by axe's rule names).
+  The session adds the URL, the status of the last document of the main frame, the load time, and the console errors, page
+  errors and failed requests (no answer, or 400 and above) since the call before. A page that does not load answers status 0
+  at the URL asked, with the reason as a console error: a finding, not a driver failure. Every bound is the hopper's
+  (`UI_OBSERVATION`): at most 1000 controls, 100 errors, 200 failed requests, 200 rules.
+- **Actions.** `follow` and `click` click the control; `fill` types the fixed text `hopper ui audit`; `select` picks the
+  first other option that has a value; `submit` asks the form to submit itself, as a person's submit button does. The
+  driver takes what the explorer asks; the safe-action guard in the hopper decides what that is. After each action it waits
+  for the page to load and settle (at most 2 s of network quiet). A dialog is dismissed — a `confirm` before a destructive
+  act answers no —, a new window is closed and a download cancelled, so none holds the page. A navigation or an action ends
+  at 30 s, below the slot's 60 s, so the driver says why.
+- **Its browser server image** (`scripts/browser-server/Dockerfile`, published by the image workflow as
+  `ghcr.io/henningfutrell/hopper:browser-playwright` following stable, `browser-playwright-<branch>` and
+  `browser-playwright-sha-<commit>`): Microsoft's Playwright image of the same version, with its browsers and their system
+  packages, and Playwright's CLI of that version; its command `playwright-core run-server --port 9323 --host 127.0.0.1`,
+  `TMPDIR=/tmp` (#506), as the user `pwuser`. A client and a server of other Playwright versions do not connect, so the
+  version is pinned in three places kept the same by a test: `playwright-core` in `package.json`, `PLAYWRIGHT_VERSION` and the
+  image. A target's `server` names a template of that image, that command, and `ws://127.0.0.1:9323/`; on Kubernetes, the
+  same image as a pod the hopper reaches.
+
+**Decisions (part 7):**
+- **Playwright's own client and server, not a protocol of the hopper's.** The Playwright server is an established,
+  maintained part of Playwright, so the box needs no code of the hopper's, and the explorer, the guard and the page reader
+  stay in the hopper's process. The cost is a version pin: an update of Playwright updates the image with it.
+- **The accessibility check is the driver's own small set, not axe.** It needs nothing injected into the page; axe can be a
+  later driver option.
+- **A built-in, but no instance by default.** As every list role, the plugins config names its instances; an admin adds the
+  `playwright` instance in Plugins → Browser drivers. A fresh store's config does not change.
+
+**Part 8: the Puppeteer and Selenium browser drivers.**
+
+- **Two more built-in plugins of the role `browser-driver`**, the alternatives the settings already switch: `puppeteer`
+  (`src/plugins/browser-driver/puppeteer/`, browser kind `puppeteer`) and `selenium` (`src/plugins/browser-driver/selenium/`,
+  browser kind `selenium`). A target names one as its `driver` only while an admin turned that driver on in Settings → UI
+  audit (`drivers.puppeteer`, `drivers.selenium`, off by default); then an admin adds its instance in Plugins → Browser
+  drivers, as for `playwright`. The explorer, the guard, the runner and the settings do not change: each driver answers the
+  same `BrowserDriver` port, and one set of test cases (`test/plugins/browser-driver-cases.ts`) runs against all three on a
+  real browser server.
+- **The page reader is shared.** `observeDom` moved to `src/plugins/browser-driver/observe-dom.ts`; each driver sends it to
+  the browser as its source. The errors and failed requests a session keeps between two calls, and the fixed fill text, are
+  in `session-log.ts`.
+- **puppeteer** connects Puppeteer's own client (`puppeteer-core`, pinned, loaded at the first connect) to a **Chrome
+  DevTools endpoint**: a Chrome or Chromium started with `--remote-debugging-port` in a browser box, or on Kubernetes. An
+  `http` endpoint is reached by the browser URL it answers (`/json/version`), a `ws` endpoint as it is. Each session is one
+  page in a new browser context that takes no download, with service workers bypassed; `close` closes that context and
+  disconnects, and leaves the browser to its server. Options: `width`, `height`. It answers what `playwright` answers, from
+  the same DevTools events.
+- **selenium** asks a **WebDriver server** (a Selenium hub or node, or a ChromeDriver) at an `http` or `https` endpoint,
+  through Selenium's own client (`selenium-webdriver`, pinned, loaded at the first connect), for one new session, and ends it
+  at `close`. Options: `browserName` (`chrome` by default, `firefox`, `MicrosoftEdge`), `width`, `height`, `headless` (on by
+  default; off for a node with a virtual display). Its capabilities dismiss each dialog (`unhandledPromptBehavior`), and for
+  Chrome and Edge block every download and keep the browser log. WebDriver has no network events, so:
+  - the status of the document and the failed requests (400 and above) come from the page's own resource timing
+    (`requestsOf`, read in the page; the count read so far stays on the window, so a new document starts from none). A
+    request with no answer has no status there: Chrome logs it as a console error.
+  - the console and page errors come from the browser log (level `SEVERE`), each one's source cut off (`consoleTextOf`).
+    Firefox keeps no browser log for WebDriver, so a Firefox session answers no console errors.
+  - a page that does not load is Chrome's own error page, which WebDriver does not report: status 0 is a page that did not
+    load, at the URL asked, with the reason as a console error, as the other drivers answer it.
+  - after an action it waits 300 ms for a navigation to start, closes each new window, and waits for the document to load.
+- **Their browser servers are not images of the hopper's.** A Chrome DevTools endpoint is any Chromium with
+  `--remote-debugging-port` (the `browser-playwright` image holds one); a WebDriver server is Selenium's own images
+  (`selenium/standalone-chrome` and the like). A target's `server` names the approved template, its command and the
+  endpoint, as for `playwright`.
+
+**Decisions (part 8):**
+- **Each library's own client, as for Playwright.** `puppeteer-core` and `selenium-webdriver` are established and
+  maintained; the hopper writes no CDP or WebDriver code. Both are pinned exactly. Neither must match its server's version as
+  Playwright's must: CDP and W3C WebDriver take other versions, so no image test pins them.
+- **No browser server image for them.** Chrome DevTools endpoints and Selenium's images exist; another image of the hopper's
+  would be one more image to keep up to date for an option that is off by default.
+- **Selenium reads statuses in the page, not through WebDriver BiDi.** BiDi's network events would match the other drivers
+  more closely, but not every WebDriver server speaks it yet; resource timing works on every Chromium and Firefox one. The
+  cost: a request with no answer is not a failed request, only a console error, and only on Chromium.
+
+**Left for later parts.** The target's login, read from the vault just in time for its box (the explorer then fills a login
+form the guard allows).
 
 ## Config in the database: no config files (issue #198, 2026-10-05)
 
@@ -41915,8 +42005,8 @@ the database and applied with no restart. It is too large for one change. Part 1
 |---------|-----------------------|------|
 | `fencing` | a tool-less step summarizes untrusted issue text, a pull request comment or a Signal before a privileged job reads it; the job gets the summary, tagged with its provenance | 2 ("Tool-less fencing" below); its read-only triage, 3 ("Read-only triage") |
 | `fencingRaw` | the job is also offered the raw text beside the summary; only while `fencing` is on | 2 |
-| `toolPinning` | an MCP tool whose schema or description no longer matches its pinned hash is refused | 8, 13 ("MCP tool pinning" below) |
-| `mcpRegistry` | a job uses only an MCP server on the allow list | 7 ("MCP registry verification" below) |
+| `toolPinning` | an MCP tool whose schema or description no longer matches its pinned hash is refused | 8, 13, 14 ("MCP tool pinning" below) |
+| `mcpRegistry` | a job uses only an MCP server on the allow list | 7 ("MCP registry verification" below); a server's secrets, 15 ("MCP server secrets" below) |
 | `a2aGateway` | a peer agent's call carries and is checked by its provenance tag; an untrusted peer cannot reach a privileged job or a shared memory write | later |
 | `promptFilters` | filters on untrusted intake and on changes to persistent instruction files (`CLAUDE.md`, rules, hooks) | 9, on untrusted intake ("Prompt filters" below); 10, on a job's push to instruction files ("Prompt filters on instruction files" below); 11, on what enters shared memory ("Prompt filters on shared memory" below); 12, on the comments and proxy reads fencing reads ("Prompt filters on fenced reads" below) |
 | `policyHook` | a Cedar or Dogwood policy decides permit or forbid at the gateways; the hopper never needs a policy engine to run | later |
@@ -42120,7 +42210,7 @@ default), nothing here is read, and the agent starts as it did before.
 `src/store/security-controls-settings.ts`). `servers`: each server by name (1 to 64 letters, digits, `_` or `-`), defined
 once — `{ type: 'stdio', command, args }`, a command the job's machine runs, or `{ type: 'http' | 'sse', url }`, a remote
 server. No variables and no headers: the registry holds no secret (a server that needs one waits for the vault, a later
-part). The lists: `all`, `orgs`, `repos` and `machines`, each the names that scope allows. For work of a repository on a
+part; part 15 names its headers and keeps their values as system secrets: "MCP server secrets" below). The lists: `all`, `orgs`, `repos` and `machines`, each the names that scope allows. For work of a repository on a
 machine, the list of the most specific scope that names one wins — the machine, then the repository, then its org, then all
 (`allowedMcpServers`), as the controls themselves. No list anywhere is no server: with the control on and an empty registry,
 a job gets no MCP server at all. A list that names a server the registry does not define is refused at save.
@@ -42196,7 +42286,7 @@ passes MCP's stdio messages (one JSON-RPC message a line) both ways:
 
 **Remote servers** (`http`, `sse`) are left out of the job's config while `toolPinning` is on: the gateway runs only local
 servers, so it cannot pin a remote one, and the job fails closed. (Part 13 pins a Streamable HTTP server: "MCP tool
-pinning of remote servers" below. An `sse` server is still left out.) **With `mcpRegistry` off**, `toolPinning` on gives the
+pinning of remote servers" below. Part 16 pins an `sse` server: "MCP tool pinning of SSE servers".) **With `mcpRegistry` off**, `toolPinning` on gives the
 job an empty MCP config: no server's definition is the hopper's, so no server can be held to pins. Turn both on to use
 pinned servers.
 
@@ -42387,8 +42477,8 @@ one, so while `toolPinning` was on, part 8 left every remote server out. Part 13
 pins too, when it speaks MCP's **Streamable HTTP** transport (`type: "http"`).
 
 **The pins.** An `http` server of the registry takes `pins`, as a local one does (`McpServer`, `src/domain/mcp-registry.ts`;
-`POST /ui/api/mcp-registry` checks them the same way). An `sse` server (MCP's legacy SSE transport) takes none: a save with
-pins on one is refused.
+`POST /ui/api/mcp-registry` checks them the same way). An `sse` server (MCP's legacy SSE transport) took none here; part 16
+pins one too.
 
 **The gateway.** While `toolPinning` is on, `pinnedMcpConfigOf` gives each allowed `http` server to the agent as a local
 server: the same `sh -c` line as part 8, with the server's name, its pins as JSON, then `--url` and the server's URL. The
@@ -42423,3 +42513,169 @@ and protocol version sent back, the session ended; a changed description left ou
 a redirect not followed; `--list --url` prints the pins), `test/domain/mcp-registry.test.ts` (an `http` server behind the
 gateway with `--url`; an `sse` one left out; no pins in the agent's own config while pinning is off),
 `test/integration/mcp-registry.test.ts` (an `http` server's pins kept; pins on an `sse` server and a bad pin refused).
+
+### A refused MCP tool on the job (issue #3176, part 14, 2026-12-04)
+
+**Why.** Parts 8 and 13 hold a job's MCP tools to their pins, but the pin gateway said what it left out or refused only on
+its stderr, which no person reads. A person who sees a job fail at a tool could not learn why, and an admin could not learn
+that a server changed a tool. Part 14 records it on the job.
+
+**The route** (`src/http/job-mcp-pin.ts`). `POST /job/mcp-pin`, with the job's proxy token (`Authorization: Bearer`), as the
+heavy-step gate asks. Its JSON: `server`, a server of the user's MCP registry; `kind`, `left_out` (the gateway left the tool
+out of `tools/list`: its hash is not its pin, or it has no pin) or `refused` (the agent called a tool the gateway did not
+list with its pin); `tool`, the tool's name, only in MCP's own form of a name (`MCP_TOOL_NAME`: letters, digits, `_`, `.`,
+`/`, `-`, at most 128); `hash`, the tool's hash. It answers `204` and records `job.mcp_tool_refused` on the job — `server`,
+`kind`, `tool`, `hash` for `left_out`, and the job's `repo` — once for each job, server, tool, kind and hash while the hopper
+runs, and at most 50 times for one job (`JOB_RECORDS`), so a job cannot fill its timeline. It answers `401` for a token that
+is no job's or a job not at work, `409` while `toolPinning` is off for the job's work (its repository and its lane's machine;
+with no lane, its repository or any machine) or for a server the registry does not define, and `400` for a bad call. It
+changes no job, question, webhook or setting.
+
+**The gateway** (`src/github-proxy/mcp-pin-script.ts`) tells the hopper once for each kind, tool and hash, with the token in
+`HOPPER_TOKEN_FILE` and the URL in `HOPPER_URL`, the variables the job's agent has and gives to its MCP servers. It does not
+wait for the answer, and it follows no redirect. With no hopper to tell — the variables not set, the token not readable,
+the hopper out of reach, or a refusal — it says so on its stderr, and holds the pins as before: the gate never depends on
+the record. A tool name not in MCP's form is told with no name, so a server's text never reaches the timeline.
+
+**What a person does.** The record shows on the job's timeline with the tool's new hash. An admin who trusts the new
+definition saves that hash as the tool's pin (`POST /ui/api/mcp-registry`); the next job's gateway passes it.
+
+**What does not change.** With `toolPinning` off, no gateway runs and nothing is recorded. Trust stamps, request cards,
+fencing and the rogue prompt alerts work as before. Persisted state: one new event type; no migration.
+
+**Not done, and left for the next parts.** A server's secrets (headers) from the vault. Pinning an `sse` server. Pins taken
+from a job's first run (trust on first use). The A2A gateway, the policy hook, and Settings → Security controls in the UI.
+
+Verification: `test/github-proxy/mcp-pin-script.test.ts` (the real client tells a stand-in hopper of a changed tool and a
+refused call, once each, with the job's token; a tool name not in MCP's form told with no name; with no hopper to tell, it
+still leaves out and refuses), `test/integration/job-mcp-pin.test.ts` (the real daemon and the gateway from the job's own
+config: one record of each, with the new hash and the repository; nothing recorded while pinning is off or for a server the
+registry does not define; a token that is no job's and a bad call refused).
+
+### MCP server secrets (issue #3176, part 15, 2026-12-04)
+
+**Why.** A remote MCP server often needs a secret: an API key or a bearer token in a header. Parts 7 and 13 kept no secret
+in the registry, so such a server could not be used while `mcpRegistry` was on. The secret must not go into the job's MCP
+config: the job's agent, and any process of the job, could read it from there. Part 15 keeps the secret with the hopper,
+and the job reaches the server through the hopper.
+
+**The registry.** A Streamable HTTP server (`type: "http"`) takes `headers`: the names of the headers it needs, never their
+values (`McpServer`, `src/domain/mcp-registry.ts`). A name is 1 to 64 letters, digits or `-`, kept in lowercase. A header
+the relay sets itself is refused at save (`mcpHeaderProblem`): `host`, `content-type`, `content-length`, `accept`,
+`mcp-session-id`, `mcp-protocol-version`, `last-event-id`, `cookie`, `x-hopper-job-token`, a `proxy-` header and the
+hop-by-hop headers. An `sse` server takes no headers.
+
+**The secrets.** Each header's value is a system secret of the user's vault, `mcp-header.<server>.<header>` (kind
+`mcp-header`, `src/users/mcp-secrets.ts`). An admin sets or removes one with `POST /ui/api/mcp-registry/secrets`
+(`{ server, header, action: "set", value }` or `action: "remove"`); 404 when the registry has no such server or it names no
+such header, 503 with no master key. The value is sealed and never answered; `GET /api/mcp-registry` answers `secrets`,
+each header's metadata (set, who set it, when, its last 4 characters). A header taken out of the registry, or a server
+removed, drops its secret at the save. A secret stays in the hopper: it may not be kept in a vault backend.
+
+**The relay** (`src/http/job-mcp.ts`). `POST`, `GET` and `DELETE /job/mcp/<server>`, with the job's proxy token in
+`x-hopper-job-token`. The hopper checks, at each request: the token is a job's at work (else 401); `mcpRegistry` is on for
+the job's work (else 409); the registry allows the server for the job's repository and machine, and it names headers (else
+403); each header's secret is set and opens (else 503). Then it sends the request to the server's URL with MCP's own
+headers (`accept`, `content-type`, `mcp-session-id`, `mcp-protocol-version`, `last-event-id`), the body and the secrets, and
+streams the answer back with only its status, `content-type`, `mcp-session-id` and `cache-control`. No other header goes
+either way, and no redirect is followed (502). The vault records the hopper's read of each secret (`vault.secret_read`, at
+most once an hour for one secret). It changes no job, question, webhook or setting.
+
+**At the job.** With `mcpRegistry` on, the job's MCP config gives such a server as `{ type: "http", url:
+"<the hopper's URL>/job/mcp/<server>", headers: { "x-hopper-job-token": <the job's proxy token> } }`: the relay and the
+token, never a secret. With `toolPinning` on too, the server runs behind the pin gateway as part 13 says, with `--relay` and
+the relay's URL in place of `--url`; the gateway reads the job's token from `HOPPER_TOKEN_FILE` at each request. A job with
+no hopper URL for its machine gets no such server.
+
+**Getting the pins** of a server with secrets: `--list --url` needs the secret, which the hopper does not give. Pin it from a
+job instead: with no pin, the gateway leaves each tool out and records its hash on the job (part 14).
+
+**What does not change.** With `mcpRegistry` off, nothing here is read: no relay is in a config, and the relay answers 409.
+A server with no headers is as in parts 7 and 13. Persisted state: `headers` is a new optional field of an `http` server in
+the `mcpRegistry` setting, and `mcp-header.*` a new kind of system secret; no migration.
+
+**Not done, and left for the next parts.** Pinning an `sse` server. Pins taken from a job's first run (trust on first use).
+The A2A gateway, the policy hook, and Settings → Security controls in the UI.
+
+Verification: `test/domain/mcp-relay.test.ts` (a server with secrets given as the relay with the job's token, left out with
+no relay, behind the gateway with `--relay`; header names kept in lowercase; reserved headers refused; who may use a server),
+`test/github-proxy/mcp-pin-remote.test.ts` (the gateway sends the job's token to the relay), `test/integration/mcp-relay.test.ts`
+(the real daemon: a secret set, never answered, and added to a job's call through the relay, the job's config holding only its
+token; a token that is no job's, a server not allowed, a secret not set and work the registry is off for refused; a reserved
+header and headers on an SSE server refused at save; a header taken out drops its secret).
+
+### MCP tool pinning of SSE servers (issue #3176, part 16, 2026-12-04)
+
+**Why.** Part 13 pins a remote server that speaks MCP's Streamable HTTP transport. A server that still speaks MCP's legacy
+**SSE** transport (`type: "sse"`) was left out of the job's config while `toolPinning` was on. Part 16 holds its tools to
+their pins too, so an admin can keep such a server with pinning on.
+
+**The pins.** An `sse` server of the registry takes `pins`, as a local or Streamable HTTP one does (`McpServer`,
+`src/domain/mcp-registry.ts`; `POST /ui/api/mcp-registry` checks them the same way). It still takes no `headers`: the relay
+of part 15 speaks Streamable HTTP only.
+
+**The gateway.** While `toolPinning` is on, `pinnedMcpConfigOf` gives each allowed `sse` server to the agent as a local
+server: the same `sh -c` line as part 8, with the server's name, its pins as JSON, then `--sse` and the server's URL. The
+gateway (`hopper-mcp-pin`, `src/github-proxy/mcp-pin-script.ts`) talks the legacy transport to the server:
+
+- It opens one `GET` event stream at the URL. The stream's first `endpoint` event names where each message goes. The
+  endpoint must be of the URL's own origin; an endpoint of another origin stops the gateway before it sends anything, so a
+  server cannot send the job's messages to another host.
+- Each message from the agent is one `POST` to the endpoint. A message the agent sends before the endpoint is known waits
+  for it. An HTTP error or a failed connection is answered to the agent as a JSON-RPC error (`-32603`) for each request.
+- The server's answers are the stream's `message` events.
+- No redirect is followed, of the stream or of a `POST`. When the stream cannot open, or ends, the gateway stops: the
+  agent sees its server end.
+- The pins hold as for a local server: a changed or unpinned tool is left out of `tools/list`, and its calls are refused
+  before they reach the server. Each one is recorded on the job as part 14 says.
+
+**Getting the pins.** `node mcp-pin.mjs --list --sse URL` prints an SSE server's tools as pins.
+
+**What does not change.** With `toolPinning` off, an `sse` server is given to the agent as its own definition (part 7), its
+pins never in it. Local and Streamable HTTP servers are pinned as in parts 8 and 13. Persisted state: `pins` is a new
+optional field of an `sse` server in the `mcpRegistry` setting; a registry saved before has none. No migration.
+
+**Not done, and left for the next parts.** Pins taken from a job's first run (trust on first use). The A2A gateway, the
+policy hook, and Settings → Security controls in the UI.
+
+Verification: `test/github-proxy/mcp-pin-sse.test.ts` (the real client in front of a legacy SSE server on loopback, started as
+the job's config starts it: a pinned tool passes, its messages posted to the endpoint and its answers read from the stream;
+a changed description left out and its call refused before the server; an endpoint of another origin and a redirect of the
+stream stop the gateway; `--list --sse` prints the pins), `test/domain/mcp-registry.test.ts` (an `sse` server behind the
+gateway with `--sse`), `test/integration/mcp-registry.test.ts` (an `sse` server's pins kept; a bad pin on one refused).
+
+### Pins on first use (issue #3176, part 17, 2026-12-04)
+
+**Why.** With `toolPinning` on, a tool with no pin is left out, so an admin must find each tool's hash before a job can use
+it (`--list`, part 8). Trust on first use takes the hash from the first run instead: a job's pin gateway already tells the
+hopper the hash of each tool it left out (part 14). Part 17 offers those hashes to an admin as **pin candidates**, and the
+admin accepts them in one act.
+
+**A job never sets a pin.** The job's report is only a record. Only an admin, through the UI session, makes a hash a pin.
+A job route changes no setting (AGENTS.md), and a job that could pin a tool could pin a definition of its own choice.
+
+**The candidates** (`src/domain/mcp-pin-candidates.ts`, pure; `GET /api/mcp-registry/pin-candidates`): the tools of the
+registry's servers with no pin that a pin gateway left out — the `left_out` records of `job.mcp_tool_refused` that name a
+tool and a hash, read from the newest 5000 records. Each candidate is `{ server, tool, hashes }`; each hash with how many
+jobs saw it (`jobs`) and when first (`firstAt`), oldest first. A tool that has a pin is never a candidate: a changed
+definition of a pinned tool is still the admin's to save with the whole registry. A server the registry no longer defines
+is dropped.
+
+**Accepting** (`POST /ui/api/mcp-registry/pins`, admin, `{ server, tools? }`): the hash of each tool named, else of every
+candidate of the server with one hash, becomes the tool's pin. The server's other pins stay. A tool seen with more than one
+hash is in conflict: the hopper does not pick one (`409`), and the admin saves the pin they trust with
+`POST /ui/api/mcp-registry`. `404`: no such server, or a tool named that is no candidate; `409` too when there is nothing to
+accept or the server would have more than 500 pins. Read and write are one transaction. Recorded as
+`mcp_registry.pins_accepted` (`by`, `server`, `tools`; never the hashes). It applies at the next start of a job.
+
+**What does not change.** With `toolPinning` off, no record is made, so there is no candidate. The first job still runs
+without the tools that have no pin: the gateway passes no unpinned tool. Persisted state: no new field; pins are the ones
+of parts 8, 13 and 16. No migration.
+
+**Not done, and left for the next parts.** The A2A gateway, the policy hook, and Settings → Security controls in the UI
+(with the MCP registry, its pins, the pin candidates and the server secrets).
+
+Verification: `test/domain/mcp-pin-candidates.test.ts` (candidates by server and tool, a pinned tool and a server not in the
+registry dropped, a conflict not accepted, the other pins kept), `test/integration/mcp-pin-candidates.test.ts` (through the
+daemon: no candidate on a fresh hopper; records of a tool with no pin listed; a conflict refused; no session refused; an
+admin's accept saves the pin, drops the candidate and records `mcp_registry.pins_accepted`).

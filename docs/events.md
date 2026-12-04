@@ -11205,6 +11205,49 @@ Version 1 (`docs/schemas/source.request_triaged.v1.json`). Read-only triage (iss
 }
 ```
 
+## `job.mcp_tool_refused`
+
+Version 1 (`docs/schemas/job.mcp_tool_refused.v1.json`). The pin gateway (issue #3176 part 14, the `toolPinning` security control on) held one of a running job's MCP tools to its pin and told the hopper (`POST /job/mcp-pin`): `server`, the MCP registry's server; `tool`, the tool's name, absent when it is no plain MCP tool name; `kind`: `left_out`, the gateway left the tool out of the server's list of tools, as its hash (`hash`, SHA-256 of its definition) is not its pin or it has no pin — an admin who trusts the new definition saves that hash as its pin (Settings → Security controls, `POST /ui/api/mcp-registry`), or, for a tool with no pin, accepts it as a pin on first use (part 17, `POST /ui/api/mcp-registry/pins`) —; `refused`, the agent called a tool the gateway did not list with its pin, and the call never reached the server. `repo`, the job's repository. Recorded once per job, server, tool, kind and hash while the hopper runs, and at most 50 times for one job. Shows on the job's timeline.
+
+| field | type | required |
+|---|---|---|
+| `server` | string | yes |
+| `kind` | `left_out` \| `refused` | yes |
+| `tool` | string | no |
+| `hash` | string | no |
+| `repo` | string | no |
+
+```json
+{
+  "server": "files",
+  "kind": "left_out",
+  "tool": "read_file",
+  "hash": "a3f1c9d2e4b5a6978877665544332211a3f1c9d2e4b5a6978877665544332211",
+  "repo": "octo/tools"
+}
+```
+
+## `mcp_registry.pins_accepted`
+
+Version 1 (`docs/schemas/mcp_registry.pins_accepted.v1.json`). An admin accepted pins on first use (issue #3176 part 17, `POST /ui/api/mcp-registry/pins`): the hashes jobs' pin gateways saw for tools of the MCP registry's server `server` that had no pin are now those tools' pins. `tools`, the tools pinned. `by` is who. Never the hashes: GET /api/mcp-registry reads them. It applies at the next start of a job, while the `toolPinning` security control is on for it.
+
+| field | type | required |
+|---|---|---|
+| `by` | string | yes |
+| `server` | string | yes |
+| `tools` | string[] | yes |
+
+```json
+{
+  "by": "Pat",
+  "server": "files",
+  "tools": [
+    "read_file",
+    "list_dir"
+  ]
+}
+```
+
 ## `push_requirements.evaluated`
 
 Version 1 (`docs/schemas/push_requirements.evaluated.v1.json`). A running job evaluated the push requirements of a commit in its work tree (issue #2555), with `sh "$HOPPER_REQUIREMENTS" check`: `repo`, `branch`, its `base` and the commit, `head`. `requirements`: each requirement that applied (`passed` or `failed`, each check with its command `run`, its `exit`, its `thresholds` and the values it `measured`, and a failed one's `problem`) and each one it skipped, with the `reason`; `level`: where it came from (`default`, `repo`, `path`, `job`). `passed`: every requirement that applied passed. The git proxy takes a push of that commit only after a passing one, where requirements apply. Never a check's output.

@@ -1,0 +1,1 @@
+- The UI audit can now drive a real browser: an admin adds the Playwright browser driver in Plugins, and the audit walks each app with it in a sandbox box.

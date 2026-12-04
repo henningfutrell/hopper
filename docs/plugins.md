@@ -92,6 +92,11 @@ the directory into the plugin dir and change it.
   (`open(url)`, `act(action)`, `close()`), each of `open` and `act` answering a `UiObservation`. Never start a browser in the
   plugin: the server runs in a box or on Kubernetes, and its caller names the endpoint. The hopper checks each answer (at most
   1000 controls a page, no page text but the title) and ends a call after 60 s.
+  The built-in `playwright` driver (issue #3232 part 7, `src/plugins/browser-driver/playwright/`) connects Playwright's own
+  client to a Playwright browser server (`scripts/browser-server/Dockerfile`) of the same version. The built-in `puppeteer`
+  driver (part 8) connects `puppeteer-core` to a Chrome DevTools endpoint, and the built-in `selenium` driver asks a WebDriver
+  server (a Selenium hub or node) for a session through `selenium-webdriver`; each is a target's driver only while an admin
+  turned it on in Settings → UI audit. All three send the same page reader (`src/plugins/browser-driver/observe-dom.ts`).
 - A **gateway** (issue #3231 part 4, design.md "The gateway role", `examples/plugins/gateway/deny-list/`) judges untrusted
   text after the hopper's prompt filters, while the `promptFilters` security control covers the job. `inspect(request)`
   answers `{ remove: [{ line, label }] }`: the lines to take out, by index from 0, each with a short label (lowercase letters,

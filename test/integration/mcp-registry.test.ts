@@ -4,7 +4,7 @@
 // Feature: MCP registry verification is configurable and off by default
 //   Scenario: a fresh hopper has no server and no list, and the control is off
 //   Scenario: an admin defines servers and allows them for all work, an org and a repository; the next read applies them
-//   Scenario: a list that names a server the registry does not define, or a server with a variable or header, is refused
+//   Scenario: a list that names a server the registry does not define, or a server with a variable or a header's value, is refused
 import { afterEach, describe, expect, it } from 'vitest';
 import type { McpAllowedFrom, McpRegistrySettings } from '../../src/domain/mcp-registry.ts';
 import type { EffectiveSecurityControls } from '../../src/domain/security-controls.ts';
@@ -33,7 +33,7 @@ const SERVERS = { docs: { type: 'http', url: 'https://mcp.example/docs' }, fs: {
 describe('the MCP registry (issue #3176 part 7)', () => {
   it('has no server and no list on a fresh hopper, and the control is off', async () => {
     const a = await boot();
-    expect(await read(a, '?repo=octo/tools&machine=local')).toEqual({ registry: { servers: {}, orgs: {}, repos: {}, machines: {} }, allowed: { servers: [], from: 'unset' } });
+    expect(await read(a, '?repo=octo/tools&machine=local')).toEqual({ registry: { servers: {}, orgs: {}, repos: {}, machines: {} }, allowed: { servers: [], from: 'unset' }, secrets: {} });
     const controls = (await a.api<{ effective: EffectiveSecurityControls }>('GET', '/api/security-controls?repo=octo/tools')).body;
     expect(controls.effective.mcpRegistry).toEqual({ on: false, from: 'unset' });
   });
@@ -52,14 +52,14 @@ describe('the MCP registry (issue #3176 part 7)', () => {
     expect(changes.map((e) => e.data)).toEqual([expect.objectContaining({ servers: 2, all: true, orgs: 1, repos: 1, machines: 0 })]);
   });
 
-  it('keeps a local server\'s tool pins (part 8) and a Streamable HTTP server\'s (part 13)', async () => {
+  it('keeps a local server\'s tool pins (part 8), a Streamable HTTP server\'s (part 13) and an SSE server\'s (part 16)', async () => {
     const a = await boot();
     const token = await a.login();
     const pins = { read: 'b'.repeat(64) };
-    const docs = { type: 'http', url: 'https://mcp.example/docs', pins };
-    const set = await a.ui<View>('/ui/api/mcp-registry', { servers: { fs: { type: 'stdio', command: 'mcp-fs', pins }, docs }, all: ['fs', 'docs'] }, { token });
+    const docs = { type: 'http', url: 'https://mcp.example/docs', pins }, tickets = { type: 'sse', url: 'https://mcp.example/sse', pins };
+    const set = await a.ui<View>('/ui/api/mcp-registry', { servers: { fs: { type: 'stdio', command: 'mcp-fs', pins }, docs, tickets }, all: ['fs', 'docs'] }, { token });
     expect(set.status).toBe(200);
-    expect((await read(a)).registry.servers).toEqual({ fs: { type: 'stdio', command: 'mcp-fs', args: [], pins }, docs });
+    expect((await read(a)).registry.servers).toEqual({ fs: { type: 'stdio', command: 'mcp-fs', args: [], pins }, docs, tickets });
   });
 
   it('refuses an unknown server in a list, a variable or a header, and a bad URL; the registry stays as it was', async () => {
@@ -71,7 +71,7 @@ describe('the MCP registry (issue #3176 part 7)', () => {
     expect((await a.ui('/ui/api/mcp-registry', { servers: { docs: { type: 'http', url: 'file:///etc/passwd' } } }, { token })).status).toBe(400);
     expect((await a.ui('/ui/api/mcp-registry', { servers: { 'bad name': { type: 'http', url: 'https://mcp.example' } } }, { token })).status).toBe(400);
     expect((await a.ui('/ui/api/mcp-registry', { servers: { fs: { type: 'stdio', command: 'mcp-fs', pins: { read: 'not-a-hash' } } } }, { token })).status).toBe(400);
-    expect((await a.ui('/ui/api/mcp-registry', { servers: { tickets: { type: 'sse', url: 'https://mcp.example', pins: { read: 'a'.repeat(64) } } } }, { token })).status).toBe(400);
+    expect((await a.ui('/ui/api/mcp-registry', { servers: { tickets: { type: 'sse', url: 'https://mcp.example', pins: { read: 'nope' } } } }, { token })).status).toBe(400);
     expect((await a.ui('/ui/api/mcp-registry', { servers: { docs: { type: 'http', url: 'https://mcp.example', pins: { read: 'nope' } } } }, { token })).status).toBe(400);
     expect((await read(a)).registry).toEqual({ servers: {}, orgs: {}, repos: {}, machines: {} });
   });

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "server": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "left_out",
+        "refused"
+      ]
+    },
+    "tool": {
+      "type": "string"
+    },
+    "hash": {
+      "type": "string"
+    },
+    "repo": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "server",
+    "kind"
+  ],
+  "additionalProperties": false
+}

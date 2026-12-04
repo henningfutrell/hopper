@@ -41,7 +41,8 @@ export const VAULT_REFERENCE_MAX = 500;
  * signs its deliveries with (issue #1079); the GitLab account's personal access token (issue #1448); the cloud link key's
  * private half (issue #467), and the key before a rotation until the new one connected (issue #2039); the Claude Analytics API key
  * the `claude-analytics` usage source reads daily usage with (issue #2966); the memory backend key a memory backend kept
- * outside the hopper sends to its remote store (issue #3174 part 7); the Solr credentials search sends to a managed Solr
+ * outside the hopper sends to its remote store (issue #3174 part 7); each header value an MCP registry server needs, which the hopper's relay adds to a job's calls
+ * (`mcp-header.<server>.<header>`, issue #3176 part 15); the Solr credentials search sends to a managed Solr
  * when the runtime gives none (issue #2990); the acting person key, which signs each acting person token a machine checks
  * (issue #3149), and the acting person ssh CA, which signs each acting person ssh certificate (issue #3149 part 5); in a
  * user's vault, the refresh token of each person who signed in through an OIDC realm with its token exchange on, which the
@@ -67,6 +68,7 @@ export type SystemSecretName =
   | 'gitlab-account.access-token'
   | `webhook.${string}.signing-secret`
   | `signal-webhook.${string}.signing-secret`
+  | `mcp-header.${string}.${string}`
   | `sign-in.${string}.${string}`;
 const SYSTEM_PREFIX = 'system/';
 /** The vault row's name of a system secret. */
@@ -105,11 +107,11 @@ export interface SharedSecretView {
 }
 
 /** The kinds of system secret, by what the hopper keeps them for. */
-export type SystemSecretKind = 'typesafe' | 'artifact' | 'connected-account' | 'webhook' | 'sign-in' | 'remote-access' | 'github-webhook' | 'cloud-link' | 'claude-analytics' | 'memory-backend' | 'solr' | 'acting-person' | 'idp-refresh' | 'opkssh' | 'signal-webhook';
+export type SystemSecretKind = 'typesafe' | 'artifact' | 'connected-account' | 'webhook' | 'sign-in' | 'remote-access' | 'github-webhook' | 'cloud-link' | 'claude-analytics' | 'memory-backend' | 'solr' | 'acting-person' | 'idp-refresh' | 'opkssh' | 'signal-webhook' | 'mcp-header';
 export const systemSecretKind = (name: string): SystemSecretKind =>
   name.startsWith('connected-account.') ? 'connected-account' : name.startsWith('webhook.') ? 'webhook' : name.startsWith('sign-in.') ? 'sign-in'
     : name.startsWith('remote-access.') ? 'remote-access' : name === 'github-webhook-secret' ? 'github-webhook' : name === 'artifact-content-key' ? 'artifact'
-      : name.startsWith('cloud-link.') ? 'cloud-link' : name === 'claude-analytics-key' ? 'claude-analytics' : name === 'memory-backend-key' ? 'memory-backend' : name === 'solr-credentials' ? 'solr' : name.startsWith('acting-person.') ? 'acting-person' : name.startsWith('idp-refresh.') ? 'idp-refresh' : name.startsWith('opkssh.') ? 'opkssh' : name.startsWith('signal-webhook.') ? 'signal-webhook' : 'typesafe';
+      : name.startsWith('cloud-link.') ? 'cloud-link' : name === 'claude-analytics-key' ? 'claude-analytics' : name === 'memory-backend-key' ? 'memory-backend' : name === 'solr-credentials' ? 'solr' : name.startsWith('acting-person.') ? 'acting-person' : name.startsWith('idp-refresh.') ? 'idp-refresh' : name.startsWith('opkssh.') ? 'opkssh' : name.startsWith('signal-webhook.') ? 'signal-webhook' : name.startsWith('mcp-header.') ? 'mcp-header' : 'typesafe';
 
 /**
  * Why a system secret may not be kept in a vault backend (issue #658, requirement 6), or undefined when it may. The
@@ -121,7 +123,7 @@ export function systemBackendRefusal(name: string): string | undefined {
   if (name === 'typesafe-api-key' || /^webhook\.[^.]+\.signing-secret$/.test(name)) return undefined;
   const kind = systemSecretKind(name);
   if (kind === 'typesafe' || kind === 'webhook') return `${name} is no system secret`;
-  if (kind === 'claude-analytics' || kind === 'memory-backend') return `${name} stays in the hopper: only the TypeSafe API key and a webhook's signing secret may be kept in a vault backend`;
+  if (kind === 'claude-analytics' || kind === 'memory-backend' || kind === 'mcp-header') return `${name} stays in the hopper: only the TypeSafe API key and a webhook's signing secret may be kept in a vault backend`;
   const why = kind === 'sign-in' || kind === 'remote-access' || kind === 'github-webhook' || kind === 'cloud-link' || kind === 'solr' || kind === 'acting-person' ?'it is the whole hopper\'s, and a vault backend is one user\'s plugin' : 'the hopper writes it itself, and a vault backend only reads';
   return `${name} stays in the hopper: ${why}`;
 }

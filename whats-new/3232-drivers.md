@@ -1,0 +1,1 @@
+- The UI audit can now also drive its browser with Puppeteer or Selenium: an admin turns either one on in Settings and adds it in Plugins.
