@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "noteId": {
+      "type": "string"
+    },
+    "key": {
+      "type": "string"
+    },
+    "person": {
+      "type": "string"
+    },
+    "via": {
+      "type": "string",
+      "enum": [
+        "ui",
+        "cli",
+        "api"
+      ]
+    },
+    "fromJob": {
+      "type": "string"
+    },
+    "generation": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "untrusted": {
+      "type": "boolean",
+      "const": true
+    },
+    "wake": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "noteId",
+    "key",
+    "person",
+    "via",
+    "wake"
+  ],
+  "additionalProperties": false
+}

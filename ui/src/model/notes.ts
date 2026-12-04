@@ -10,7 +10,8 @@ export const takesNotes = (job: Pick<Job, 'status'>): boolean => TAKES_NOTES.inc
 const VIA: Record<JobNote['via'], string> = { ui: 'in the UI', api: 'over the API', cli: 'from the operator CLI' };
 
 /** Who sent the note, and how. */
-export const noteFrom = (n: Pick<JobNote, 'by' | 'via'>): string => `${n.by}, ${VIA[n.via]}`;
+export const noteFrom = (n: Pick<JobNote, 'by' | 'via' | 'fromJob'>): string =>
+  (n.fromJob ? `job ${n.fromJob.slice(0, 8)}, by session_send` : `${n.by}, ${VIA[n.via]}`);
 
 const DELIVERED: Record<NonNullable<JobNote['delivery']>, string> = {
   start: 'delivered in its task as it started',
@@ -22,5 +23,7 @@ const DELIVERED: Record<NonNullable<JobNote['delivery']>, string> = {
 export function noteStateText(n: JobNote): string {
   if (n.state === 'delivered') return n.delivery ? DELIVERED[n.delivery] : 'delivered';
   if (n.state === 'carried') return n.carriedTo ? `carried to job ${n.carriedTo.slice(0, 8)}` : 'carried to a new job';
+  // A session message (issue #3178 part 4) is never carried: a newer job of its item moved on without it.
+  if (n.state === 'superseded') return n.supersededBy ? `superseded by job ${n.supersededBy.slice(0, 8)}: not delivered` : 'superseded: not delivered';
   return 'queued: it goes in at the next turn boundary, or when the job goes on';
 }

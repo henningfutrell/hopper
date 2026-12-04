@@ -99,6 +99,8 @@
         "job.note_added",
         "job.note_delivered",
         "job.note_carried",
+        "job.session_message_added",
+        "job.session_message_superseded",
         "job.quarantined",
         "job.unquarantined",
         "job.trust_lowered",

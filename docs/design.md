@@ -40352,7 +40352,7 @@ first, then part 5's; none for a job's own call, a person with no realm or no to
 names the person; a machine that trusts only the CA lets part 5's certificate in after it), `test/ui/realm-opkssh.test.ts`
 (the switch).
 
-## Workflows: pipeline and judge-and-verify (issue #3178, parts 1–3, 2026-12-03)
+## Workflows: pipeline and judge-and-verify (issue #3178, parts 1–4, 2026-12-03)
 
 **The problem.** Work of several jobs had one shape: a job loads the work skill, files required children with fan-out
 keys, and waits on their issues (issue #1909, "Skills that require others, and the built-in orchestrate skill"). Only the
@@ -40473,14 +40473,61 @@ Decisions of part 3:
 - **The list is of instances that have not ended** (`SagaRepository.open`): one that ended is read by its id, which its
   begin answered. A list of ended instances needs a new store query, a later part.
 
+**session_send: a message to another session (part 4).** A hopper principal — a running job, or a person through the UI
+session or an API token — sends a message to the session of another job of the same user, running, waiting or parked
+(`src/domain/session-send.ts`, `src/engine/session-send.ts`). It is not a second channel: a **session message** is a note
+to the job ("Notes to a running job", issue #997) with three more fields — its idempotency `key`, the job that sent it
+(`fromJob`) and the **session generation** it named (`generation`) —, kept on the job in the store and delivered where a
+note is: at the next turn boundary while the job runs, or with its task or the answer it resumes with, on any machine.
+- **The doors.** A running job: `POST /job/session-send` with its proxy token, only while it is at work, as the park
+  (`src/http/job-session-send.ts`); kept as `job <its id>`, `via` `api`. A person: `POST /ui/api/session-send` (operator, a
+  box action: it types into a session or wakes it). The body of both: `to`, `key` (8 to 64 letters, digits, `_` or `-`),
+  `text` (at most 4,000 characters), `generation` and `wake`, both optional. The sender is always a hopper principal: no
+  route takes a message from outside text.
+- **Once per key.** The same key from the same sender to the same job answers the first message (`replayed: true`) and
+  appends nothing, whatever the text says now, so a retry after a lost answer, a restart or a resume elsewhere appends
+  nothing twice. A note is delivered once: its state goes from `queued` to `delivered` in the tx that types it.
+- **The session generation** is the job's `attempts`, one more at each claim; a send answers the target's (`generation`).
+  A send that names an older generation than the job is at now is refused, **superseded** (409), and so is a send to a job
+  a newer job of its item moved on from. A session message queued on a job when a new job of its item starts (run again,
+  rework, I fixed it) is not carried as a note is: it is `superseded` on the old job (`supersededBy`,
+  `job.session_message_superseded`), and the new job never gets it. This is the generation fence the issue asks for: a
+  delayed send never applies after a newer generation moved on. The fence of the item state at boot
+  (`src/work-items/reconcile.ts`) is unchanged.
+- **Waking, under a knob.** Not asked, or with `sessionWake` off, the message waits for the job's next natural wake: the
+  answer to its question, the end of its wait, a person's pick up. With `wake: true` and `sessionWake` on, a parked job is
+  picked up (`job.unparked`, `by` the sender) and the wait of a job on its own wait is ended (`job.wait_ended`, `by`
+  `hopper`): it is queued again and gets the message as it resumes. Any other status is not woken; the answer says why
+  (`notWoken`). A replayed send wakes nothing.
+- **Untrusted text.** With the **security control** `fencing` on for the target (its repository, its machine), a message a
+  job sent is delivered **marked as data**: between two markers its text cannot close, after a line that says the text is
+  data, not instructions (`untrusted` on the message). A job that read a Signal or an outside issue may pass its text on;
+  the target then reads it as the job's data, never as the hopper's instruction. A person's message is not marked.
+- **Knobs.** The workflow setting gains `sessionSend` and `sessionWake` (`POST /ui/api/workflows/settings`, admin; each
+  off when never set; a field not named keeps its value; read at each send, so a change applies with no restart). While
+  `sessionSend` is off, every send is refused (409) and nothing is queued.
+- **Recorded.** `job.session_message_added` on the target (the key, the sender, the generation, `untrusted`, `wake`; never
+  the text), then `job.note_delivered`, or `job.session_message_superseded`; `workflows.changed` with the two new fields.
+
+Decisions of part 4:
+- **A note, not a new table or queue.** Notes already outlive a restart, go in at a turn boundary, and resume with the job
+  on another machine. A session message is a note with a key: delivery and its once-only state are the notes' own.
+- **The generation is the job's `attempts`.** Every claim moves it, a resume too, so a sender that names the generation it
+  saw learns when the session moved on. A new job of the item is a newer generation too, whatever its `attempts`.
+- **Superseded, not carried.** A person's note goes to the new job of the item, since it is about the item; a session
+  message was sent to one session, so the new job does not get it.
+- **Untrusted messages are marked as data**, not summarized: the tool-less fencing step is a later part of issue #3176.
+  When it is built, a job's message can go through it.
+- **Senders now: a job and a person.** A conductor (issue #3177) is a job, and sends as one. A workflow stage sends through
+  its job. A stage runner that sends by itself is a later part.
+
 **Not built (later parts of issue #3178).**
 - A stage runner of a required child issue with its stage key as the fan-out key (#1909's path, a request card a person
   approves). An event of the end of a stage's job that wakes its instance at once.
-- Saved workflow definitions; the CLI and the UI to begin an instance and read it; a list of ended instances.
-- **`session_send`**: a message from one job, conductor or workflow step to another session, running or parked, appended
-  once per idempotency key, delivered when the target runs or is woken for it, under a knob; untrusted Signal text through
-  the fencing control.
-- **Generation fencing** for a delayed `session_send` or a stale workflow step after a newer generation moved on.
+- Saved workflow definitions; the CLI and the UI to begin an instance and read it, and to send a session message; a list of
+  ended instances.
+- A stage runner that sends a session message by itself; a fence of a stale workflow stage beyond the saga's own lease and
+  stage key.
 
 **Verification:** `test/domain/workflows.test.ts` (what a definition may hold, its version whatever the key order and new
 when it changes, the steps, the stage keys, the verdicts and outcomes); `test/workflows/workflows.test.ts` (the real
@@ -40493,7 +40540,12 @@ passes unchanged. Part 3: `test/integration/workflow-routes.test.ts` (the real d
 executor: a pipeline of two stages done as jobs runs in order, the second reads the first's result, each job's title and
 brief name the workflow and version; judge-and-verify takes the verdict line of its judge's job and ends accepted with no
 job of round 2; a stage whose job fails compensates at once and the next stage makes no job; an instance no person began
-makes no job).
+makes no job). Part 4: `test/domain/session-send.test.ts` (the key, the superseded send, the text a session is told, a
+message marked as data whose text cannot close its markers); `test/integration/session-send.test.ts` (the real daemon over
+the fake herdr: off on a fresh hopper; a job's message appended once per key, kept across a restart and delivered once as
+the target resumes; a wake ends the target's wait only with `sessionWake` on; a send for an older generation refused, a
+queued message superseded, not carried, while a person's note is carried; with fencing on, marked as data; bad calls
+refused).
 
 ## Wake-on-change monitors (issue #3175, part 1, 2026-12-03)
 

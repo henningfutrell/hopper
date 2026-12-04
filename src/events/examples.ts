@@ -26,7 +26,7 @@ export const EVENT_EXAMPLES: Record<EventType, Record<string, unknown>> = {
   'job.wait_ended': { by: 'person', note: 'Write access is granted.' }, 'job.wait_overdue': { deadline: '2026-10-18T10:00:00.000Z', result: 'not ended yet: octo/tools#9' },
   'job.note_added': { noteId: 'note-1', text: 'The instance is up on port 8443.', person: 'ada', via: 'ui' }, 'job.quarantined': { was: 'trusted', person: 'ada', via: 'ui' }, 'job.unquarantined': { level: 'trusted', person: 'ada', via: 'ui' }, 'job.critical_flag_changed': { critical: true, person: 'ada', via: 'ui' }, 'job.trust_lowered': { from: 'trusted', to: 'untrusted', reason: 'jev:touches_ci', by: 'jev' }, 'job.trust_approved': { from: 'untrusted', person: 'ada', via: 'ui' }, 'intake.stamped': { level: 'trusted', reasons: ['origin:trusted'], by: 'intake', spec: '9f2c41d0b7e85a3c6d1e04f7a2b9c8d3e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0' },
   'job.note_delivered': { noteIds: ['note-1'], delivery: 'turn' },
-  'job.note_carried': { noteIds: ['note-1'], nextJobId: 'job-2' },
+  'job.note_carried': { noteIds: ['note-1'], nextJobId: 'job-2' }, 'job.session_message_added': { noteId: 'note-2', key: 'build-passed-1', person: 'job job-3', via: 'api', fromJob: 'job-3', generation: 1, wake: true }, 'job.session_message_superseded': { noteIds: ['note-2'], nextJobId: 'job-2' },
   'job.reattached': { reason: 'daemon restart' },
   'job.link_lost': { machine: 'lab', since: '2026-10-10T12:00:00.000Z', failsAt: '2026-10-10T12:02:00.000Z' },
   'job.reprioritized': { from: 50, to: 80, reason: 'project:Priority=P1' },

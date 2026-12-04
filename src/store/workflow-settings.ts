@@ -8,6 +8,6 @@ export function workflowSettings(read: (key: string) => string | undefined, writ
 } {
   return {
     getWorkflows: () => ({ ...NO_WORKFLOWS, ...(JSON.parse(read('workflows') ?? '{}') as Partial<WorkflowSettings>) }),
-    setWorkflows: ({ enabled }) => write('workflows', JSON.stringify({ enabled })),
+    setWorkflows: ({ enabled, sessionSend, sessionWake }) => write('workflows', JSON.stringify({ enabled, sessionSend, sessionWake })),
   };
 }

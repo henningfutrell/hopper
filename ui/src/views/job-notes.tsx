@@ -14,7 +14,7 @@ import { useCanOperate } from '@/store/selectors';
 
 const MAX_NOTE_CHARS = 4000;
 
-const TONE = { queued: 'text-warn', delivered: 'text-ok', carried: 'text-muted-foreground' } as const;
+const TONE = { queued: 'text-warn', delivered: 'text-ok', carried: 'text-muted-foreground', superseded: 'text-muted-foreground' } as const;
 
 export function JobNotes({ job }: { job: Job }) {
   const operate = useCanOperate();
