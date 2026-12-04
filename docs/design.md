@@ -93,7 +93,7 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/vault/` | the vault (issue #558, "The vault"): its secrets and templates (`service.ts`), its key provider chosen — the master key or a KMS (`keys.ts`, `kms.ts`, issue #586) —, where it runs: in the hopper or in a container of its own (`index.ts`, `vault.ts`, `remote.ts`, `server.ts`, `main.ts`, `wire.ts`); whose ask a box's ask is (`box.ts`); the values of the secrets it delivered to a job, a checkpoint scrubbed of them (`delivered.ts`, issue #1957); minting through Access and the minting adapters, STS and the Kubernetes API (`mint.ts`, `minter.ts`, issue #580), EKS sign-in (`eks.ts`, issue #854), the mint test (`mint-test.ts`), the action grants and the asks of jobs for an AWS action (`action-grants.ts`, issue #2206, pure in `src/domain/action-grants.ts`); the system scope, the hopper's own secrets: its one way in (`system.ts`, issues #657, #658), a job's ask for one refused (`system-read.ts`) and its view and audit trail (`system-view.ts`). Its rows through the `VaultRepository` port; the attached machines and the job's token through the composition root | engine, http, plugins, decider, executors |
 | `src/sandbox/` | the sandbox module (issues #603, #708, #1349, "Sandboxes are burned after each step"): the one owner of the life of the sandboxes the hopper starts — the sandbox requests jobs make (`requests.ts`, issue #991), the need steps and box steps, each in a need box of its own (`need-steps.ts`, `need-box.ts`, issues #1007, #1349), a job's bastion, the one need box that outlives a step, and the relay's pipe into it and `hopper-relay` (`bastion.ts`, `bastions.ts`, `box-pipe.ts`, `relay-script.ts`, issue #2146), each kept in the database and run by its `need-step` saga (`need-step-saga.ts`, issue #1568), the sweep that burns a need box that outlives its step and the sandbox runs ledger it writes (`service.ts`, issue #1349), the burn pass that burns each box an older build launched, with its sandbox record (`burn-launched.ts`, issue #1349), the read-only check (`check.ts`), the image a box runs (`box-image.ts`), the default limits (`params.ts`); the removal of the leftover box builds beside the hopper (`leftover-builds.ts`, issue #1120); the sandbox flags, built once for every way a box is made (`flags.ts`); the `ContainerRuntime` port's adapters — rootless Podman's libpod API (`podman.ts`) and the Docker Engine API (`docker.ts`), each over its socket (`socket-http.ts`), with the archive call both share (`copy-in.ts`, issue #1004) and the image calls (`images.ts`, issue #1120), and a client target's own runtime through its client (`remote.ts`), and a Podman host's over ssh `podman system dial-stdio` (`podman-host.ts`, its record `podman-hosts.ts`, its status from libpod `/info` `podman-host-status.ts`, issue #2272) — and the one place a box is placed and its runtime selected (`runtime.ts`), with the settings that select it (`settings.ts`, part of the daemon's settings in `src/config.ts`). The records through the `SandboxRepository` port, the sandbox runs through `SandboxRunRepository` (`src/domain/sandbox-runs.ts`), the sandbox steps through `NeedStepRepository` (`src/domain/need-steps.ts`); the machines and the users through the composition root | engine, http, store, plugins, decider, executors, vault |
 | `src/sagas/` | sagas (issue #1524, "Sagas: work that survives a stop"): the coordinator (`coordinator.ts`) that drives each saga a step at a time under its lease, records each step before the next, takes the sagas due at start and every 5 s, and compensates on an abort or a step past its tries; the **kill points** a test of the crash harness ends the process at, off in a deploy (`kill-points.ts`, issue #1954, "The crash harness"); the kinds this build drives and the lease owner of this process (`index.ts`); the **sweep leases** of this process, renewed every 10 s with its host lease and released at its stop (`leases.ts`, issue #1627, "Sweep leases: one host per sweep"). The saga, its states and its pure transitions are `src/domain/sagas.ts`; its rows through `SagaRepository` (`src/store/sagas.ts`) | engine, http, store, plugins, decider, executors, sandbox, sources |
-| `src/workflows/` | workflows (issue #3178, "Workflows: pipeline and judge-and-verify"): the `workflow` saga kind (`saga.ts`), whose steps come from the **workflow definition** an instance pinned, each step asking the **stage runners** of its stages by their **stage keys** and waiting with `SagaStepWaiting` while a stage runs; an instance begun and read back with its pinned **workflow version** (`index.ts`). The definitions, versions, steps, stage keys, verdicts and the stage runner port are `src/domain/workflows.ts`; the saga, its lease and its compensation are `src/sagas/` | engine, http, store, plugins, decider, executors, sandbox, sources |
+| `src/workflows/` | workflows (issue #3178, "Workflows: pipeline and judge-and-verify"): the `workflow` saga kind (`saga.ts`), whose steps come from the **workflow definition** an instance pinned, each step asking the **stage runners** of its stages by their **stage keys** and waiting with `SagaStepWaiting` while a stage runs; an instance begun, read back with its pinned **workflow version**, listed and aborted (`index.ts`, `createWorkflows`; its routes are `src/http/ui/workflows.ts`). The definitions, versions, steps, stage keys, verdicts and the stage runner port are `src/domain/workflows.ts`; the saga, its lease and its compensation are `src/sagas/` | engine, http, store, plugins, decider, executors, sandbox, sources |
 | `src/kubernetes/` | job pods (issue #1283, "Job pods on Kubernetes"): the Kubernetes API as job pods use it — pods in one namespace, the service account's token and CA (`api.ts`) —, a job pod's manifest (`pod-spec.ts`, pure), and a job pod's life: started with a one-time join line, waited on until it joined, deleted with its machine (`job-pods.ts`) | engine, store, plugins, executors, http, decider |
 | `src/stack-resources/` | stack resources (issue #947, "Stack resources"): the container meter (`containers.ts`: every container of the hopper's compose project and each of its sandbox boxes, read through the runtime socket's Docker-compatible API), the remote box meter (`remote.ts`: the boxes on each client target, the container meter through that machine's remote runtime, and on each Podman host in use over its ssh stream, issue #2272), the OpenFGA meter (`openfga.ts`: OpenFGA's checks from its own metrics endpoint), the Solr meter (`solr.ts`: the search index's queries and index from Solr's own metrics API), the one read that joins it with the store's Postgres reading (`index.ts`, `meterFor`), and the stack recorder (`history.ts`, "Stack resources over time", over the `StackHistoryRepository` port) | engine, http, store, plugins |
 | `src/search/` | search (issue #945, "Search"): the Solr adapter at the `SearchIndex` seam (`solr.ts`: the hopper's schema, put into the core at each start; update, select with highlights and facets, suggest, count, over Solr's JSON API), a job, an artifact, an infra plan, an issue or a pull request as a **search document**, masked (`document.ts`, pure), and each user's search (`index.ts`: the pending index updates written from job events and issue graph reads, the backfill, the search and suggest with each hit decided by Access); the types and the port are `src/domain/search.ts` | engine, http, plugins, decider, sources |
@@ -40352,7 +40352,7 @@ first, then part 5's; none for a job's own call, a person with no realm or no to
 names the person; a machine that trusts only the CA lets part 5's certificate in after it), `test/ui/realm-opkssh.test.ts`
 (the switch).
 
-## Workflows: pipeline and judge-and-verify (issue #3178, parts 1–2, 2026-12-03)
+## Workflows: pipeline and judge-and-verify (issue #3178, parts 1–3, 2026-12-03)
 
 **The problem.** Work of several jobs had one shape: a job loads the work skill, files required children with fan-out
 keys, and waits on their issues (issue #1909, "Skills that require others, and the built-in orchestrate skill"). Only the
@@ -40402,9 +40402,9 @@ held while a stage runs, so a stop or another host changes nothing: the next hos
 A runner that fails is tried again on the saga's backoff, about a week of tries (`WORKFLOW_STEP_ATTEMPTS`, as the
 `job-run` saga's), then the instance compensates: each stage that started is cancelled, newest first.
 
-**Knobs.** No workflow instance begins until a caller begins one. There is no route and no setting yet (a later part), so
-nothing begins one on a running hopper: part 2 gives the kind to the coordinator in `src/main.ts`, with the `job` stage
-runner, and `App.workflows` begins and reads an instance for the code that will.
+**Knobs.** No workflow instance begins until a person begins one. Part 2 gives the kind to the coordinator in
+`src/main.ts`, with the `job` stage runner; part 3 gives the routes and the workflow setting, off until an admin turns it
+on.
 
 **Stages done as jobs (part 2).** The `job` stage runner (`jobStageRunner`, `src/workflows/job-runner.ts`; each user's
 runtime gives it as `workflowStages`) does a stage as a **direct job** ("Direct jobs", issue #901) of the person who began
@@ -40447,11 +40447,36 @@ Decisions of part 2:
 - **Stages are not job waits.** A stage is looked at by its runner, not by a job's wait check (issue #1694): there is no
   job of the workflow to hold a wait. A runner whose stage is a job or an issue reads it as a wait check's condition does.
 
+**Routes and the workflow setting (part 3).** A person begins, reads, lists and aborts an instance through the API
+(`src/http/ui/workflows.ts`; `Workflows`, `createWorkflows`, `src/workflows/index.ts`, on the saga coordinator and its
+repository: no table of its own).
+- `GET /api/workflows`: the **workflow setting** and the user's instances that have not ended, oldest first.
+- `GET /api/workflows/:id`: one instance, ended or not, with the version it pinned (`WorkflowInstanceView`). 404 for an
+  instance of another user.
+- `POST /ui/api/workflows` (operator, a box action: its stages start jobs): `definition`, `key`, `input` (at most 64,000
+  characters as JSON). The saga's key is the user's id, `/`, the begin's key, so two users' keys never meet. The person who
+  begins it is the instance's `by`: the `job` stage runner submits each stage's job as theirs. A second begin with the same
+  key answers the first instance, with the version it pinned then. 409 while the setting is off; 400 for a definition that
+  is not one. Recorded as `workflow.begun` (never the definition or the input).
+- `POST /ui/api/workflows/:id/abort` (operator): the saga coordinator's abort. It compensates each stage that started,
+  the one still running too, newest first: the `job` runner cancels a job that has not ended. 409 for an instance that
+  ended. Recorded as `workflow.aborted`. Not a box action: as a job's cancel, it stops work and starts none.
+- `POST /ui/api/workflows/settings` (admin): `enabled`. Kept in the user's settings (`workflows`, off when never set);
+  read at each begin, so a change applies with no restart. Off ends no instance that runs. Recorded as `workflows.changed`.
+
+Decisions of part 3:
+- **The definition comes with the begin**, not from a store of saved definitions: the instance pins it whole, and its
+  version is its hash, so a saved copy adds no record a person needs yet. A store of named definitions is a later part,
+  when a UI picks one.
+- **The setting gates only the begin.** An instance that runs is the person's work: turning workflows off does not
+  abort it. Abort does.
+- **The list is of instances that have not ended** (`SagaRepository.open`): one that ended is read by its id, which its
+  begin answered. A list of ended instances needs a new store query, a later part.
+
 **Not built (later parts of issue #3178).**
 - A stage runner of a required child issue with its stage key as the fan-out key (#1909's path, a request card a person
   approves). An event of the end of a stage's job that wakes its instance at once.
-- Saved workflow definitions, and the routes, API, CLI and UI to save one, begin an instance, read it, and see on a job
-  the workflow and version its stage ran in; the setting that turns workflows on.
+- Saved workflow definitions; the CLI and the UI to begin an instance and read it; a list of ended instances.
 - **`session_send`**: a message from one job, conductor or workflow step to another session, running or parked, appended
   once per idempotency key, delivered when the target runs or is woken for it, under a knob; untrusted Signal text through
   the fencing control.
@@ -40464,7 +40489,7 @@ result before; stopped mid-way, another host goes on from the last stage that en
 an instance keeps its version and a second begin answers it; judge-and-verify fans out, records each verdict, runs another
 round with new stage keys, and starts nothing after it accepted; reject and rounds exhausted; an abort cancels each stage
 that started, newest first; a step that waits counts no failed try). `test/integration/orchestrate-fan-out.test.ts` still
-passes unchanged. Part 2: `test/integration/workflow-jobs.test.ts` (the real daemon, store and saga coordinator, jobs on the scripted
+passes unchanged. Part 3: `test/integration/workflow-routes.test.ts` (the real daemon and HTTP server: off on a fresh hopper and a begin refused; turned on, a pipeline begun through the route pins its version and runs to done, and the same key answers the same instance with no second job; a definition that is not one refused; an abort cancels the running stage's job and compensates). Part 2: `test/integration/workflow-jobs.test.ts` (the real daemon, store and saga coordinator, jobs on the scripted
 executor: a pipeline of two stages done as jobs runs in order, the second reads the first's result, each job's title and
 brief name the workflow and version; judge-and-verify takes the verdict line of its judge's job and ends accepted with no
 job of round 2; a stage whose job fails compensates at once and the next stage makes no job; an instance no person began

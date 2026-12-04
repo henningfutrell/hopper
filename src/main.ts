@@ -38,7 +38,7 @@ import { openInstanceSecrets } from './users/instance-secrets.ts'; import { crea
 import { podmanHostsInUse, sandboxClientsOf } from './users/sandbox-boxes.ts'; import { mintJoinCode } from './machines/join-code.ts';
 import { NO_RUNTIME, NO_RUNTIME_IN_CLUSTER, selectRuntime } from './sandbox/runtime.ts'; import { createPlayground, type Playground } from './sandbox/playground.ts'; import { createOpenFgaMeter, createRemoteBoxMeter, createSolrMeter, createStack, meterFor, openFgaMetricsUrl, type StackRecorder } from './stack-resources/index.ts';
 import { createSandboxes, hopperNetwork, ownContainer, usersTemplates, type Sandboxes } from './sandbox/service.ts'; import { createEgress } from './sandbox/egress.ts';
-import { createHostLeases, createSagas, sagaOwner } from './sagas/index.ts'; import { createGitPushes, GIT_PUSH_SAGA } from './github-proxy/index.ts'; import { createTopologyDiscoveries, topologyDiscoverySaga } from './infra-plans/topology-discovery.ts'; import { NEED_STEP_SAGA, needStepSaga } from './sandbox/need-step-saga.ts'; import { SCHEDULED_RUN_SAGA, scheduledRunSaga } from './step-schedules/saga.ts'; import { jobMoveSaga } from './engine/job-move-saga.ts'; import { JOB_MOVE_SAGA } from './engine/lost-move.ts'; import { jobRunSaga } from './engine/job-run-saga.ts'; import { JOB_RUN_SAGA } from './engine/job-run.ts'; import { sagaEnded } from './domain/sagas.ts'; import { WINDOWS_STEP_SAGA, windowsStepSaga } from './windows-steps/step-saga.ts'; import { beginWorkflow, workflowInstance, workflowSaga } from './workflows/index.ts';
+import { createHostLeases, createSagas, sagaOwner } from './sagas/index.ts'; import { createGitPushes, GIT_PUSH_SAGA } from './github-proxy/index.ts'; import { createTopologyDiscoveries, topologyDiscoverySaga } from './infra-plans/topology-discovery.ts'; import { NEED_STEP_SAGA, needStepSaga } from './sandbox/need-step-saga.ts'; import { SCHEDULED_RUN_SAGA, scheduledRunSaga } from './step-schedules/saga.ts'; import { jobMoveSaga } from './engine/job-move-saga.ts'; import { JOB_MOVE_SAGA } from './engine/lost-move.ts'; import { jobRunSaga } from './engine/job-run-saga.ts'; import { JOB_RUN_SAGA } from './engine/job-run.ts'; import { sagaEnded } from './domain/sagas.ts'; import { WINDOWS_STEP_SAGA, windowsStepSaga } from './windows-steps/step-saga.ts'; import { createWorkflows, workflowSaga, type Workflows } from './workflows/index.ts';
 import { foldLeftoverAdmin } from './users/leftover-admin.ts';
 import { observeQueueOf } from './telemetry/queue.ts'; import { NO_TELEMETRY, startProcessTelemetry, type TelemetryControl } from './telemetry/start.ts'; import { createTelemetrySettings } from './telemetry/settings.ts';
 
@@ -61,7 +61,7 @@ export interface App {
   sandboxes: Sandboxes; playground: Playground;
   /** The master key's status (issue #659): its source, the one reveal, a person's word that they saved it. The stack
    * recorder (issue #947): the stack's resources over time. */
-  masterKey: MasterKeyStatus; stackHistory: StackRecorder; /** Workflow instances (issue #3178 part 2): begin one, read one; no route yet. */ workflows: { begin(o: Parameters<typeof beginWorkflow>[1]): import('./domain/sagas.ts').Saga; instance(id: string): import('./domain/workflows.ts').WorkflowInstanceView | undefined };
+  masterKey: MasterKeyStatus; stackHistory: StackRecorder; /** Workflow instances (issue #3178): begin, read, list and abort one; the routes of part 3 use it. */ workflows: Workflows;
   /** Every user, oldest first. */
   users(): User[];
   /** A running user's parts (store, engine, sources, plugins) — for tests; throws for a user with none. */
@@ -309,10 +309,10 @@ export async function startApp(config: Config, seams: AppSeams = {}): Promise<Ap
   // indexed; the stack recorder keeps them over time.
   const solrMeter = seams.solrMeter ?? (solr ? createSolrMeter({ url: solr.url, authorization: solr.authorization }) : undefined), stack = createStack({ meter: seams.containerMeter ?? meterFor({ config, instanceId: instance.settings.instanceId(), self: ownContainer(config.localMachine) }), remote: seams.remoteBoxMeter ?? createRemoteBoxMeter({ instanceId: instance.settings.instanceId(), records: () => instance.sandboxes.list(), clients: sandboxClientsOf(runtimes), podmanHosts: podmanHostsInUse(runtimes, () => instance.sandboxRuns.open()) }), openfga: seams.openFgaMeter ?? (config.openFgaUrl ? createOpenFgaMeter({ url: openFgaMetricsUrl(config.openFgaUrl) }) : undefined), solr: solrMeter && { meter: solrMeter, pending: () => runtimes.all().reduce((n, r) => n + r.search.status().pending, 0) }, database: store.databaseStats, history: store.stackHistory, clock, logger });
   // The cloud link (issue #467) and its agent, the connection to hopper.io (issue #2039): told of each change the admin makes.
-  const cloudLinkParts = createCloudLinkParts({ settings: instance.settings, secrets: secrets.system, events: runtimes.events, now: () => clock.now(), state: { tenants: { list: () => instance.users.list(), user: (id) => runtimes.get(id) }, updater, clock }, ...(seams.cloudLink ? { target: seams.cloudLink } : {}) }), { cloudLink } = cloudLinkParts, server = createServer({
+  const workflows = createWorkflows({ sagas, repo: instance.sagas }), cloudLinkParts = createCloudLinkParts({ settings: instance.settings, secrets: secrets.system, events: runtimes.events, now: () => clock.now(), state: { tenants: { list: () => instance.users.list(), user: (id) => runtimes.get(id) }, updater, clock }, ...(seams.cloudLink ? { target: seams.cloudLink } : {}) }), { cloudLink } = cloudLinkParts, server = createServer({
     // The stack against the compose file of this version (issue #697): checked at start, and at each GET /api/update/drift.
     // The shared GitHub rate limiter (issue #436): every GitHub call of this process goes through it, with the saved settings.
-    ...(seams.modelUpstream ? { modelUpstream: seams.modelUpstream } : {}), instance, clock, version: VERSION, pluginStore, updater, gitPushes, buildDir: appDir, access, sandboxes, playground, masterKey: masterKeyStatus, rateLimiter: createRateLimiterControl({ settings: store.settings, events: runtimes.events }), stackResources: stack.resources, cluster, stackDrift: startStackDrift({ appDir, env, logger, cluster, channel: () => clusterChannelTag(updater.status()), probe: seams.update?.stackProbe ?? createStackProbe({ vaultUrl: config.vaultUrl, database: databaseHostOf(config.databaseUrl, () => { store.databaseStats.read(); return true; }) }) }),
+    ...(seams.modelUpstream ? { modelUpstream: seams.modelUpstream } : {}), instance, clock, version: VERSION, pluginStore, updater, gitPushes, workflows, buildDir: appDir, access, sandboxes, playground, masterKey: masterKeyStatus, rateLimiter: createRateLimiterControl({ settings: store.settings, events: runtimes.events }), stackResources: stack.resources, cluster, stackDrift: startStackDrift({ appDir, env, logger, cluster, channel: () => clusterChannelTag(updater.status()), probe: seams.update?.stackProbe ?? createStackProbe({ vaultUrl: config.vaultUrl, database: databaseHostOf(config.databaseUrl, () => { store.databaseStats.read(); return true; }) }) }),
     tenants: {
       user: (id) => runtimes.get(id),
       list: () => instance.users.list(),
@@ -357,7 +357,7 @@ export async function startApp(config: Config, seams: AppSeams = {}): Promise<Ap
     updater,
     access,
     sandboxes, playground,
-    masterKey: masterKeyStatus, stackHistory: stack.recorder, workflows: { begin: (o) => beginWorkflow(sagas, o), instance: (id) => workflowInstance(instance.sagas, id) },
+    masterKey: masterKeyStatus, stackHistory: stack.recorder, workflows,
     users: () => instance.users.list(),
     user(id) {
       const rt = runtimes.get(id);
