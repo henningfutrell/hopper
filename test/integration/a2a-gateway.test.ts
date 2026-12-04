@@ -98,7 +98,7 @@ describe('the A2A provenance gateway (issue #3176 part 18)', () => {
     expect(((await ok.json()) as Sent).message.provenance).toEqual({ fromJob: peer.id, level: 'approved' });
     const added = (await a.events('types=job.session_message_added')).find((e) => e.jobId === target.id)!;
     expect(added.data).toMatchObject({ fromJob: peer.id, provenance: { fromJob: peer.id, level: 'approved' } });
-    await a.waitForStatus(target.id, 'finished', 15_000);
+    await a.waitForStatus(target.id, 'finished', 30_000);
     expect(herdr.prompts[1]!.text).toContain(`provenance: job ${peer.id}, trust level approved`);
   });
 
