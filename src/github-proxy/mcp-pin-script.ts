@@ -7,7 +7,8 @@
 // is left out; a `tools/call` of a tool the gateway did not see listed with its pin is refused with an error, and never
 // reaches the server. A tool's hash: SHA-256, in hex, of the tool's definition as the server lists it (its name,
 // description, input schema and every other field), as JSON with its keys sorted. Kept in the job's credentials dir beside
-// its MCP config (HOPPER_MCP_CONFIG), a Node module with no dependency, as `hopper-heavy`'s client.
+// its MCP config (HOPPER_MCP_CONFIG), a Node module with no dependency, as `hopper-heavy`'s client. Part 14: each tool it
+// left out or refused it tells the hopper once, with the job's proxy token (`POST /job/mcp-pin`, src/http/job-mcp-pin.ts).
 //   node mcp-pin.mjs SERVER PINS COMMAND [ARGS...]   the gateway for a local server: PINS is its pins, `{ "<tool>": "<hash>" }`
 //   node mcp-pin.mjs SERVER PINS --url URL           the gateway for a remote server (Streamable HTTP)
 //   node mcp-pin.mjs --list COMMAND [ARGS...] | --list --url URL   prints the server's tools and their hashes, as pins
@@ -16,15 +17,33 @@
 export const MCP_PIN_CLIENT_FILE = 'hopper/mcp-pin.mjs';
 
 /** The client. No backtick and no dollar-brace in it: it is kept in a template string. */
-export const MCP_PIN_CLIENT = String.raw`// hopper-mcp-pin (issue #3176 parts 8 and 13): an MCP server's tools held to their pinned hashes.
+export const MCP_PIN_CLIENT = String.raw`// hopper-mcp-pin (issue #3176 parts 8, 13 and 14): an MCP server's tools held to their pinned hashes.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
 const say = (line) => process.stderr.write('hopper-mcp-pin: ' + line + '\n');
 const sorted = (v) => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v;
 const hashOf = (tool) => createHash('sha256').update(JSON.stringify(sorted(tool))).digest('hex');
 const argv = process.argv.slice(2);
+
+// Part 14: each tool left out or refused is told to the hopper once (POST /job/mcp-pin), so the job's timeline shows it.
+// With no HOPPER_URL or HOPPER_TOKEN_FILE, or a hopper that cannot be asked, it is said on stderr only: the gate holds either way.
+const told = new Set();
+function tell(server, kind, tool, hash) {
+  const base = process.env.HOPPER_URL, tokenFile = process.env.HOPPER_TOKEN_FILE;
+  const name = typeof tool === 'string' && /^[A-Za-z0-9_.\/-]{1,128}$/.test(tool) ? tool : undefined;
+  const key = JSON.stringify([kind, name ?? null, hash ?? null]);
+  if (!base || !tokenFile || told.has(key)) return;
+  told.add(key);
+  let token;
+  try { token = readFileSync(tokenFile, 'utf8').trim(); } catch (e) { say('cannot read the job token: ' + e.message); return; }
+  const body = { server, kind, ...(name ? { tool: name } : {}), ...(hash ? { hash } : {}) };
+  fetch(new URL('/job/mcp-pin', base), { method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(10000) })
+    .then(async (res) => { if (!res.ok) say('the hopper did not record it: ' + (await res.text()).trim()); else await res.body?.cancel(); })
+    .catch((e) => say('the hopper cannot be reached to record it: ' + (e.cause?.message ?? e.message)));
+}
 const lines = (input, take) => createInterface({ input }).on('line', (line) => {
   if (!line.trim()) return;
   let m;
@@ -139,6 +158,7 @@ function gate(name, pins, server) {
     if (m && m.method === 'tools/list' && m.id !== undefined) listing.add(key(m.id));
     if (m && m.method === 'tools/call' && m.id !== undefined && !verified.has(m.params?.name)) {
       say('refused a call of tool ' + JSON.stringify(m.params?.name) + ' of server ' + name + ': not listed with its pin');
+      tell(name, 'refused', m.params?.name);
       toAgent({ jsonrpc: '2.0', id: m.id, error: { code: -32602, message: 'hopper: tool ' + String(m.params?.name) + ' of server ' + name + ' is not pinned, or no longer matches its pin: refused' } });
       return undefined;
     }
@@ -151,7 +171,7 @@ function gate(name, pins, server) {
     const tools = m.result.tools.filter((tool) => {
       const hash = hashOf(tool), ok = typeof tool?.name === 'string' && Object.hasOwn(pins, tool.name) && pins[tool.name] === hash;
       if (ok) verified.add(tool.name);
-      else { verified.delete(tool?.name); say('left out tool ' + JSON.stringify(tool?.name) + ' of server ' + name + ': hash ' + hash + (Object.hasOwn(pins, tool?.name) ? ' is not its pin' : ', no pin')); }
+      else { verified.delete(tool?.name); say('left out tool ' + JSON.stringify(tool?.name) + ' of server ' + name + ': hash ' + hash + (Object.hasOwn(pins, tool?.name) ? ' is not its pin' : ', no pin')); tell(name, 'left_out', tool?.name, hash); }
       return ok;
     });
     return { ...m, result: { ...m.result, tools } };

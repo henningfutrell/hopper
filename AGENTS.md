@@ -111,7 +111,7 @@ Acknowledge before working here: you have read this file, `docs/design.md`, and
   question, webhook or setting. A running job's egress (issue #2849,
   `docs/design.md` "A job's egress allowlist"): `GET /job/egress?to=<host>:<port>`, an HTTP/1.1 upgrade with the job's proxy token, only while it is at work,
   is joined by the hopper to that host only when its user's **job egress allowlist** holds it for the job's repository — never a listed name that
-  resolves to a loopback or link-local address —; a refusal is recorded once on the job (`job.egress_denied`); it changes no job, question, webhook or setting. A machine's address check (issue #698,
+  resolves to a loopback or link-local address —; a refusal is recorded once on the job (`job.egress_denied`); it changes no job, question, webhook or setting. A running job's pin refusals (issue #3176 part 14, `docs/design.md` "A refused MCP tool on the job"): `POST /job/mcp-pin`, with the job's proxy token, only while it is at work and the `toolPinning` security control is on for its work, records a tool of a server of the user's MCP registry that the job's pin gateway left out or refused (`job.mcp_tool_refused`), once each and at most 50 for a job; it changes no job, question, webhook or setting. A machine's address check (issue #698,
   `docs/design.md` "GitHub through the hopper"): `GET /job/address` answers 204 to anyone the Host guard lets in, so an ssh
   target's probe learns which of the hopper's addresses its jobs reach; it changes and records nothing. The acting person keys
   (issue #3149, `docs/design.md` "The acting person on a machine"): `GET /.well-known/jwks.json` answers anyone the Host guard
