@@ -7,7 +7,8 @@ import type { Executor } from '../../src/domain/ports.ts';
 import type { MemoryEntry, RepoMemoryView } from '../../src/domain/repo-memory.ts';
 import type { Conductor } from '../../src/domain/conductors.ts';
 import { ADMIN_ID, type Job } from '../../src/domain/types.ts';
-import { learnFromJob, offerMemory } from '../../src/repo-memory/index.ts';
+import { learnConductorMemory, offerConductorMemory } from '../../src/conductors/memory.ts';
+import { offerMemory } from '../../src/repo-memory/index.ts';
 import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
 import { waitFor } from '../support/wait.ts';
 
@@ -112,15 +113,17 @@ describe('repository memory: isolated stores (issue #3174 part 6)', () => {
     await add(a, token, 'global', 'Global store: write short lines.');
     await add(a, token, 'acme/app', 'Repo store: run the gates.');
 
-    const turn = (id: string) => ({ id, source: { source: 'direct', labels: ['direct:query', 'hopper:conductor'] } }) as unknown as Job;
-    const first = offerMemory(store, turn('turn-1'), new Date());
+    const offer = (c: Conductor) => offerConductorMemory(store, c, new Date())!.text;
+    const first = offer(conductor('c1', 'turn-1'));
     expect(first).toContain('Conductor one: watch the release.');
     expect(first).toContain('Global store: write short lines.');
     expect(first).not.toContain('Conductor two');
     expect(first).not.toContain('Repo store');
-    expect(offerMemory(store, turn('turn-9'), new Date())).toBe('');
+    // A conductor's turn is no job of a repository: the repository memory offers it nothing.
+    const turn = (id: string) => ({ id, source: { source: 'direct', labels: ['direct:query', 'hopper:conductor'] } }) as unknown as Job;
+    expect(offerMemory(store, turn('turn-1'), new Date())).toBe('');
 
-    learnFromJob(store, turn('turn-1'), { summary: 'HOPPER_MEMORY convention: The release train leaves on Fridays.' }, new Date().toISOString(), () => 'learned-1');
+    learnConductorMemory(store, conductor('c1', 'turn-1'), turn('turn-1'), 'HOPPER_MEMORY convention: The release train leaves on Fridays.', new Date().toISOString(), () => 'learned-1');
     expect(store.memoryEntries.get('learned-1')).toMatchObject({ store: 'conductor:c1', state: 'proposed', sourceJobId: 'turn-1', trust: 'job' });
     expect(store.memoryEntries.get('learned-1')!.repo).toBeUndefined();
   });

@@ -9818,7 +9818,8 @@ Version 1 (`docs/schemas/repo_memory.learned.v1.json`). A finished job wrote a m
 | field | type | required |
 |---|---|---|
 | `entry` | string | yes |
-| `repo` | string | yes |
+| `repo` | string | no |
+| `store` | string | no |
 | `kind` | `convention` \| `fix` \| `preference` \| `daily` \| `fact` \| `episode` | yes |
 | `area` | string | no |
 | `text` | string | yes |
@@ -9845,7 +9846,8 @@ Version 1 (`docs/schemas/repo_memory.flagged.v1.json`). A finished job wrote `HO
 | field | type | required |
 |---|---|---|
 | `entry` | string | yes |
-| `repo` | string | yes |
+| `repo` | string | no |
+| `store` | string | no |
 | `reason` | string | yes |
 
 ```json
@@ -9863,7 +9865,8 @@ Version 1 (`docs/schemas/repo_memory.changed.v1.json`). A person added, edited, 
 | field | type | required |
 |---|---|---|
 | `entry` | string | yes |
-| `repo` | string | yes |
+| `repo` | string | no |
+| `store` | string | no |
 | `change` | `added` \| `edited` \| `approved` \| `disabled` \| `enabled` \| `removed` | yes |
 | `by` | string | yes |
 
@@ -9885,6 +9888,7 @@ Version 1 (`docs/schemas/repo_memory.retracted.v1.json`). A person retracted eve
 | `job` | string | yes |
 | `entries` | string[] | yes |
 | `repos` | string[] | yes |
+| `stores` | string[] | no |
 | `by` | string | yes |
 | `reason` | string | no |
 
@@ -9911,6 +9915,7 @@ Version 1 (`docs/schemas/repo_memory.promoted.v1.json`). A vetting of job `job` 
 | `job` | string | yes |
 | `entries` | string[] | yes |
 | `repos` | string[] | yes |
+| `stores` | string[] | no |
 | `by` | `grade` \| `completion review` | yes |
 | `score` | number | no |
 
@@ -9930,17 +9935,24 @@ Version 1 (`docs/schemas/repo_memory.promoted.v1.json`). A vetting of job `job` 
 
 ## `job.memory_offered`
 
-Version 1 (`docs/schemas/job.memory_offered.v1.json`). The memory entries of its repository this job was told as it started (issue #2847), by id, the most confident first; `left`: the approved ones that did not fit in the settings' `maxBytes`. Recorded again at a later start only when they changed.
+Version 1 (`docs/schemas/job.memory_offered.v1.json`). The memory entries of its repository this job was told as it started (issue #2847), by id, the most confident first; `left`: the approved ones that did not fit in the settings' `maxBytes`. Recorded again at a later start only when they changed. Issue #3174 part 6: `stores`, the memory stores it read (its repository's, its org's, the global store and each private store whose readers name it); a conductor's turn names `conductor` (its id) in place of `repo`.
 
 | field | type | required |
 |---|---|---|
-| `repo` | string | yes |
+| `repo` | string | no |
+| `conductor` | string | no |
+| `stores` | string[] | no |
 | `entries` | string[] | yes |
 | `left` | integer | yes |
 
 ```json
 {
   "repo": "acme/app",
+  "stores": [
+    "acme/app",
+    "org:acme",
+    "global"
+  ],
   "entries": [
     "5b0e2c7a-0000-4000-8000-000000002847"
   ],

@@ -1,54 +1,31 @@
 // Repository memory (issue #2847, design.md "Repository memory"), in Settings: the memory entries jobs learned of each
 // repository — a person views, edits, approves, disables, enables and removes them, retracts every entry of one job (issue
-// #3174), and adds their own — and the settings, with each memory layer's own (issue #3174 part 4).
+// #3174), and adds their own to any memory store — and the settings, with each memory layer's own (issue #3174 part 4) and
+// the private stores' readers (issue #3174 part 6). The add form and the private stores are ./repo-memory-parts.tsx.
 // Each act posts to POST /ui/api/repo-memory; the next job of the repository gets the change. An admin's; a reader sees them.
 import { Brain, Pencil, Plus, Trash2, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { toast } from 'sonner';
 import { Confirm } from '@/components/confirm';
 import { Empty, Panel } from '@/components/panel';
 import { StatusBadge, type Tone } from '@/components/status';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
-import { get, post, RoleRefused, SessionRejected } from '@/lib/api';
+import { get } from '@/lib/api';
 import {
-  isMemoryRepo, KIND_NAMES, LAYER_KINDS, LAYER_NAMES, LAYERS, memoryActs, memoryLayersOn, memoryEditPatch, memoryOffered, memoryPromotionText, memoryRepos, memoryRetractable, memorySettingsDraft, memorySettingsOfDraft,
-  memorySummary, STATE_NAMES, TRUST_NAMES, type MemoryAct, type MemoryEntryDraft, type MemorySettingsDraft,
+  KIND_NAMES, LAYER_KINDS, LAYER_NAMES, LAYERS, memoryActs, memoryLayersOn, memoryEditPatch, memoryOffered, memoryPromotionText, memoryRetractable, memorySettingsDraft, memorySettingsOfDraft,
+  memoryStoreOf, memoryStores, memorySummary, STATE_NAMES, TRUST_NAMES, type MemoryAct, type MemoryEntryDraft, type MemorySettingsDraft,
 } from '@/model/repo-memory';
-import type { MemoryEntryView, MemoryKind, MemoryLayer, MemoryState, MemoryTrust, RepoMemoryView } from '@/model/wire';
-import { useHopper } from '@/store';
+import type { MemoryEntryView, MemoryLayer, MemoryState, MemoryTrust, RepoMemoryView } from '@/model/wire';
 import { useCanAdmin } from '@/store/selectors';
-
-const FIELD = 'h-8 rounded-md border bg-transparent px-2 text-sm';
+import { AddEntry, FIELD, KindSelect, PrivateStores, send, StoreInput } from './repo-memory-parts';
 const STATE_TONES: Record<MemoryState, Tone> = { proposed: 'question', approved: 'ok', disabled: 'muted', flagged: 'warn', retracted: 'muted' };
 const TRUST_TONES: Record<MemoryTrust, Tone> = { person: 'ok', reviewed: 'ok', job: 'warn' };
 const ACT_NAMES: Record<MemoryAct, string> = { approve: 'Approve', disable: 'Disable', enable: 'Enable' };
 const ACT_DONE: Record<MemoryAct, string> = { approve: 'Entry approved', disable: 'Entry disabled', enable: 'Entry enabled' };
 
-/** A post; a refusal is a toast. Answers whether it went through. */
-async function send(path: string, body: unknown, done: string): Promise<boolean> {
-  try {
-    await post(path, body);
-    toast.success(`${done}; the next job of the repository gets the change`);
-    return true;
-  } catch (e) {
-    if (e instanceof SessionRejected) useHopper.setState({ authed: false, user: null });
-    toast.error(e instanceof RoleRefused ? 'Only an admin changes the repository memory' : (e as Error).message);
-    return false;
-  }
-}
-
-function KindSelect({ value, onChange, disabled }: { value: MemoryKind; onChange: (k: MemoryKind) => void; disabled: boolean }) {
-  return (
-    <select aria-label="Kind" className={FIELD} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as MemoryKind)}>
-      {(Object.keys(KIND_NAMES) as MemoryKind[]).map((k) => <option key={k} value={k}>{KIND_NAMES[k]}</option>)}
-    </select>
-  );
-}
-
 function EntryEditor({ e, onDone }: { e: MemoryEntryView; onDone: (changed: boolean) => void }) {
-  const [draft, setDraft] = useState<MemoryEntryDraft>({ kind: e.kind, area: e.area ?? '', text: e.text });
+  const [draft, setDraft] = useState<MemoryEntryDraft>({ kind: e.kind, area: e.area ?? '', text: e.text, store: memoryStoreOf(e) });
   const [busy, setBusy] = useState(false);
   const checked = memoryEditPatch(e, draft);
   const save = async () => {
@@ -61,6 +38,7 @@ function EntryEditor({ e, onDone }: { e: MemoryEntryView; onDone: (changed: bool
   return (
     <div data-slot="memory-entry-editor" className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
+        <StoreInput value={draft.store ?? ''} disabled={busy} onChange={(store) => setDraft({ ...draft, store })} />
         <KindSelect value={draft.kind} disabled={busy} onChange={(kind) => setDraft({ ...draft, kind })} />
         <Input name="area" aria-label="Area" className="h-8 w-56 font-mono text-xs" placeholder="area: a path, or empty" value={draft.area} disabled={busy}
           onChange={(ev) => setDraft({ ...draft, area: ev.target.value })} />
@@ -95,6 +73,7 @@ function Entry({ e, admin, onChanged }: { e: MemoryEntryView; admin: boolean; on
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="font-mono text-muted-foreground">{e.shortId}</span>
         <StatusBadge status={e.kind} label={KIND_NAMES[e.kind]} tone="muted" />
+        {e.store && <StatusBadge status="store" label={e.store} tone="muted" title="The memory store it is in" />}
         <StatusBadge status={e.state} label={STATE_NAMES[e.state]} tone={STATE_TONES[e.state]} />
         <StatusBadge status={e.trust} label={TRUST_NAMES[e.trust]} tone={TRUST_TONES[e.trust]} />
         {e.expired && <StatusBadge status="expired" label="Expired" tone="warn" title="Too old: no job is offered it until a person approves it again" />}
@@ -126,33 +105,6 @@ function Entry({ e, admin, onChanged }: { e: MemoryEntryView; admin: boolean; on
         </div>
       )}
     </li>
-  );
-}
-
-function AddEntry({ repo, onAdded }: { repo: string; onAdded: () => void }) {
-  const [draft, setDraft] = useState<MemoryEntryDraft & { repo: string }>({ repo, kind: 'convention', area: '', text: '' });
-  const [busy, setBusy] = useState(false);
-  const ok = isMemoryRepo(draft.repo) && draft.text.trim() !== '';
-  const add = async () => {
-    setBusy(true);
-    const area = draft.area.trim();
-    const done = await send('/ui/api/repo-memory', { action: 'add', repo: draft.repo.trim(), kind: draft.kind, ...(area ? { area } : {}), text: draft.text.trim() }, 'Entry added');
-    setBusy(false);
-    if (done) { setDraft({ ...draft, area: '', text: '' }); onAdded(); }
-  };
-  return (
-    <div data-slot="memory-add" className="space-y-2 rounded-md border border-dashed p-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <Input name="repo" aria-label="Repository" className="h-8 w-56 font-mono text-xs" placeholder="owner/name" value={draft.repo} disabled={busy}
-          aria-invalid={draft.repo !== '' && !isMemoryRepo(draft.repo)} onChange={(e) => setDraft({ ...draft, repo: e.target.value })} />
-        <KindSelect value={draft.kind} disabled={busy} onChange={(kind) => setDraft({ ...draft, kind })} />
-        <Input name="area" aria-label="Area" className="h-8 w-56 font-mono text-xs" placeholder="area: a path, or empty" value={draft.area} disabled={busy}
-          onChange={(e) => setDraft({ ...draft, area: e.target.value })} />
-      </div>
-      <Input name="text" aria-label="Text" className="h-8 text-sm" placeholder="One line every job of the repository is told" value={draft.text} disabled={busy}
-        onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
-      <Button size="sm" variant="outline" disabled={busy || !ok} onClick={() => void add()}><Plus /> Add an entry</Button>
-    </div>
   );
 }
 
@@ -242,6 +194,7 @@ function Settings({ view, onSaved }: { view: RepoMemoryView; onSaved: () => void
           {admin && <Button size="sm" variant="ghost" aria-label="Remove the repository setting" disabled={busy} onClick={() => setDraft({ ...draft, repos: draft.repos.filter((_, j) => j !== i) })}><Trash2 /></Button>}
         </div>
       ))}
+      <PrivateStores rows={draft.stores} disabled={busy} admin={admin} onChange={(stores) => setDraft({ ...draft, stores })} />
       {!checked.ok && <p role="alert" className="text-xs text-destructive">{checked.error}</p>}
       {admin && (
         <div className="flex flex-wrap gap-2">
@@ -265,8 +218,8 @@ export function RepoMemory() {
     }, (e: Error) => setError(e.message));
   }, []);
   useEffect(load, [load]);
-  const repos = view ? memoryRepos(view.entries) : [];
-  const shown = view ? view.entries.filter((e) => repo === '' || e.repo === repo) : [];
+  const stores = view ? memoryStores(view.entries) : [];
+  const shown = view ? view.entries.filter((e) => repo === '' || memoryStoreOf(e) === repo) : [];
   return (
     <div data-slot="repo-memory" className="space-y-4">
       <Panel title="Repository memory" icon={Brain} count={view?.entries.length} bodyClassName="space-y-4">
@@ -281,15 +234,15 @@ export function RepoMemory() {
             <section className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-sm font-medium">Entries</h3>
-                <select aria-label="Repository" className={FIELD} value={repo} onChange={(e) => setRepo(e.target.value)}>
-                  <option value="">Every repository</option>
-                  {repos.map((r) => <option key={r} value={r}>{r}</option>)}
+                <select aria-label="Store" className={FIELD} value={repo} onChange={(e) => setRepo(e.target.value)}>
+                  <option value="">Every store</option>
+                  {stores.map((r) => <option key={r} value={r}>{r}</option>)}
                 </select>
               </div>
               {shown.length === 0 ? <Empty>No entry yet. A finished job of a repository proposes them.</Empty> : (
                 <ul className="space-y-2">{shown.map((e) => <Entry key={`${e.id}:${e.updatedAt}:${e.state}`} e={e} admin={admin} onChanged={load} />)}</ul>
               )}
-              {admin && <AddEntry key={repo} repo={repo} onAdded={load} />}
+              {admin && <AddEntry key={repo} store={repo} onAdded={load} />}
             </section>
           </>
         ) : <Empty>{error ?? 'loading…'}</Empty>}

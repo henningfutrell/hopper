@@ -1,7 +1,7 @@
 // A conductor's isolated memory (issue #3177 part 6, design.md "Conductors: isolated memory"): each conductor keeps its own
-// memory store on the memory plane (issue #3174), beside the repositories' stores. Its entries are memory entries whose key
-// (the field `repo`) is `conductor:<its id>`: no job's repository (`owner/name`) and no person's entry can name it, so they are
-// offered only to that conductor's own turns, never to another job or to another conductor. Its turns learn into it from the
+// memory store on the memory plane (issue #3174), beside the repositories' stores. Its entries are memory entries in the store
+// `conductor:<its id>` (issue #3174 part 6, src/domain/memory-stores.ts): no job's repository (`owner/name`) names it, so they
+// are offered only to that conductor's own turns, never to another job or to another conductor. Its turns learn into it from the
 // memory lines of their answers, staged and promoted as any job's entry is. Pure: the key, and what a turn is told.
 import { MEMORY_LINES_MAX, memoryShortId, type MemoryEntry, type MemorySettings } from './repo-memory.ts';
 
@@ -30,7 +30,7 @@ export function conductorMemoryText(offer: { entries: MemoryEntry[]; left: numbe
     ].join('\n');
   return [
     head,
-    'This memory store is your own. No other job and no other conductor is told them, and your workers are not either.',
+    'Your own memory store is told to no other job and no other conductor, and not to your workers either. The entries above can also come from the global store and from private stores that name you as a reader.',
     `To keep what a later turn of yours needs, add one line to your answer: HOPPER_MEMORY <kind>: <text>, a kind of ${kinds}. When an entry above is wrong now, write HOPPER_MEMORY_WRONG <its id>: <why>. At most ${MEMORY_LINES_MAX} lines; never a secret, a person's name or a machine detail.`,
   ].join('\n');
 }

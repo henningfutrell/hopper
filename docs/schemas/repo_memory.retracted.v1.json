@@ -17,6 +17,12 @@
         "type": "string"
       }
     },
+    "stores": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "by": {
       "type": "string"
     },

@@ -16,7 +16,8 @@ export default {
     const entries = new Map<string, Entry>();
     const newestFirst = (a: Entry, b: Entry) => b.updatedAt.localeCompare(a.updatedAt);
     return {
-      list: (repo?: string) => [...entries.values()].filter((e) => repo === undefined || e.repo === repo).sort(newestFirst),
+      // A memory store's key: a repository's `owner/name`, else the entry's `store` (`org:<owner>`, `global`, ...).
+      list: (store?: string) => [...entries.values()].filter((e) => store === undefined || (e.store ?? e.repo) === store).sort(newestFirst),
       get: (id: string) => entries.get(id),
       put(e: Entry) {
         entries.set(e.id, e);

@@ -7,21 +7,25 @@ import { MEMORY_KINDS } from '../domain/memory-layers.ts';
 
 const strict = z.strictObject;
 const kind = z.enum(MEMORY_KINDS);
+/** Where an entry is (issue #3174 part 6): its repository's store (`repo`), or another memory store (`store`). */
+const where = { repo: z.string().optional(), store: z.string().optional() };
+/** The stores of the entries of one act: `repos` the repositories', `stores` the others' (issue #3174 part 6). */
+const wheres = { repos: z.array(z.string()), stores: z.array(z.string()).optional() };
 
 export const REPO_MEMORY_EVENT_SCHEMAS = {
   'repo_memory.learned': strict({
-    entry: z.string(), repo: z.string(), kind, area: z.string().optional(), text: z.string(),
+    entry: z.string(), ...where, kind, area: z.string().optional(), text: z.string(),
     state: z.enum(['proposed', 'approved']), confidence: z.number().min(0).max(1), again: z.boolean(),
   }),
-  'repo_memory.flagged': strict({ entry: z.string(), repo: z.string(), reason: z.string() }),
+  'repo_memory.flagged': strict({ entry: z.string(), ...where, reason: z.string() }),
   'repo_memory.changed': strict({
-    entry: z.string(), repo: z.string(), change: z.enum(['added', 'edited', 'approved', 'disabled', 'enabled', 'removed']), by: z.string(),
+    entry: z.string(), ...where, change: z.enum(['added', 'edited', 'approved', 'disabled', 'enabled', 'removed']), by: z.string(),
   }),
-  'repo_memory.retracted': strict({ job: z.string(), entries: z.array(z.string()), repos: z.array(z.string()), by: z.string(), reason: z.string().optional() }),
+  'repo_memory.retracted': strict({ job: z.string(), entries: z.array(z.string()), ...wheres, by: z.string(), reason: z.string().optional() }),
   'repo_memory.promoted': strict({
-    job: z.string(), entries: z.array(z.string()), repos: z.array(z.string()), by: z.enum(['grade', 'completion review']), score: z.number().min(0).max(100).optional(),
+    job: z.string(), entries: z.array(z.string()), ...wheres, by: z.enum(['grade', 'completion review']), score: z.number().min(0).max(100).optional(),
   }),
-  'job.memory_offered': strict({ repo: z.string(), entries: z.array(z.string()), left: z.number().int().min(0) }),
+  'job.memory_offered': strict({ repo: z.string().optional(), conductor: z.string().optional(), stores: z.array(z.string()).optional(), entries: z.array(z.string()), left: z.number().int().min(0) }),
 } as const;
 
 /** Their part of the event reference (docs.ts). */
@@ -31,7 +35,7 @@ export const REPO_MEMORY_EVENT_DOCS = {
   'repo_memory.changed': 'A person added, edited, approved, disabled, enabled or removed a memory entry (issue #2847), from the UI, the API or `hopper memory`. The next job of the repository gets the change.',
   'repo_memory.retracted': 'A person retracted every memory entry job `job` learned (issue #3174), from the UI, the API or `hopper memory retract`, or its quarantine did (part 5, while the settings\' `retractOnQuarantine` is on: `by` `quarantine by <person>`, or `quarantine`, recorded only when it had an entry left): each of `entries`, of `repos`, approved or not, is `retracted` — no job is offered it, and a job learning it again does not bring it back. `entries` is empty when the job had none left.',
   'repo_memory.promoted': 'A vetting of job `job` promoted its staged memory entries (issue #3174 part 2): with the repository\'s approval step off, its automatic grade (`by: grade`, `score` at the settings\' `promoteGrade` or above) or its passed completion review (`by: completion review`: it finished, and names no defect). Each of `entries`, of `repos`, is now `approved` and `reviewed`, and offered to the next job of its repository. An entry of a job that handled untrusted input is never promoted so: a person approves it.',
-  'job.memory_offered': 'The memory entries of its repository this job was told as it started (issue #2847), by id, the most confident first; `left`: the approved ones that did not fit in the settings\' `maxBytes`. Recorded again at a later start only when they changed.',
+  'job.memory_offered': 'The memory entries of its repository this job was told as it started (issue #2847), by id, the most confident first; `left`: the approved ones that did not fit in the settings\' `maxBytes`. Recorded again at a later start only when they changed. Issue #3174 part 6: `stores`, the memory stores it read (its repository\'s, its org\'s, the global store and each private store whose readers name it); a conductor\'s turn names `conductor` (its id) in place of `repo`.',
 } as const;
 
 const ENTRY = '5b0e2c7a-0000-4000-8000-000000002847';
@@ -43,5 +47,5 @@ export const REPO_MEMORY_EVENT_EXAMPLES = {
   'repo_memory.changed': { entry: ENTRY, repo: 'acme/app', change: 'approved', by: 'Pat' },
   'repo_memory.retracted': { job: 'job-1', entries: [ENTRY], repos: ['acme/app'], by: 'Pat', reason: 'It read an untrusted issue.' },
   'repo_memory.promoted': { job: 'job-1', entries: [ENTRY], repos: ['acme/app'], by: 'grade', score: 86 },
-  'job.memory_offered': { repo: 'acme/app', entries: [ENTRY], left: 0 },
+  'job.memory_offered': { repo: 'acme/app', stores: ['acme/app', 'org:acme', 'global'], entries: [ENTRY], left: 0 },
 } as const;

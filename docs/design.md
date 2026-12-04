@@ -60,7 +60,7 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/blast-radius/` | blast radius (issue #542, "Blast radius and actor machines"): a discovery's output read into its facts (`read.ts`), each machine's reach and level rated by the rules, what a discovery changed, and why the gate keeps a machine (`rate.ts`); a template's rating from its operation profiles and vault secrets (`template.ts`, issue #584, "A template's blast radius"); all pure | everything but `domain/` and `client/discover.ts` |
 | `src/authz/` | access (issue #559, "Access: OpenFGA decides each mint"): the decision before every mint, the push of the model and approvals to OpenFGA, the view (`service.ts`); the access model and what an edit must keep (`model.ts`, @openfga/syntax-transformer); the objects and tuples, the relationship path (`objects.ts`, pure); requesters — whether one may ask, the permission matrix's rows (`requesters.ts`, pure, issue #581); a job's trust and a profile's minimum trust (`trust.ts`, `trust-model.ts`, issue #655); what an edit refuses (`edits.ts`); OpenFGA at the `AuthorizationServer` port (`openfga.ts`, @openfga/sdk). Its rows through the `AccessRepository` port; a job's status and who is live through the composition root | engine, http, store, plugins, executors, decider |
 | `src/job-rules/` | the job rules (issue #172): the config record `job-rules`, the repository job rules (`repo-job-rules`, issue #1472), the default job rules, the fixed lines of the footer (work tree, protocol), their read, view and edit — no I/O but the config records port | everything but `domain/` |
-| `src/repo-memory/` | repository memory (issue #2847, "Repository memory"): a finished job's memory lines learned as memory entries of its repository, the entries offered to each job of it as it starts and recorded as `job.memory_offered`, a person's acts on them and the settings record `repo-memory` (`index.ts`); the pure rules — the settings read, the memory lines read, the offer and its text — are `src/domain/repo-memory.ts`, the table `src/store/repo-memories.ts` — no I/O but the user's store | everything but `domain/`, `secrets/mask.ts` |
+| `src/repo-memory/` | repository memory (issue #2847, "Repository memory"): a finished job's memory lines learned as memory entries of its repository, the entries offered to each job of it as it starts and recorded as `job.memory_offered`, a person's acts on them and the settings record `repo-memory` (`index.ts`); the pure rules — the settings read, the memory lines read, the offer and its text — are `src/domain/repo-memory.ts`, the memory stores and who reads each `src/domain/memory-stores.ts` (issue #3174 part 6), the table `src/store/repo-memories.ts` — no I/O but the user's store | everything but `domain/`, `secrets/mask.ts` |
 | `src/routing/` | routing rules: the plugins config's `routing` schema and the pure matching applied at intake (`routeItem`) — no I/O (issue #18) | everything but `domain/` |
 | `src/engine/` | the loop: gather → decide → apply (the queue sorter asked while gathering, `queue-order.ts`; the queue gate — auto-accept before each Decision, accept, reject, the user order — `queue-gate.ts`; the waiting room in front of auto-accept, its release and hold, the dependency pass — `waiting-room.ts`, issue #3025); job lifecycle; parking (`park.ts`) and auto-park on each tick (`auto-park.ts`, issue #650); routing at intake (`source-host.ts`); restart recovery; a job's credential files on its machine, kept current at each renewal (`credentials.ts`, issue #441); the check before a nudge (`nudge-check.ts`, issue #627); item snapshots at intake — record, compare, hold, keep the original, accept the new text (`item-snapshots.ts`, issue #662); the decider calls of lane tuning, Jev first for a machine's lanes and a waiting job's machine (`lane-calls.ts`, issue #688); the job's terminal — a running job's pane read and typed into through its executor, its sessions and their events (`terminal.ts`, issue #1128); the machine's terminal — the panes of the hopper's herdr session on a machine, listed, read and typed into through the first of its executors that reaches it, on the same sessions (`machine-terminal.ts`, issue #1128); a job's checkpoint scrubbed of secrets in a worker thread of its own, off the event loop (`checkpoint-scrub.ts`, `checkpoint-scrub-worker.ts`, issue #1154); the signed-out move — a job held on a not-signed-in question goes on at a signed-in machine (`signed-out-move.ts`, issue #1211); the busy-machine move — a job resuming on a full machine goes on at one with room after a short wait (`busy-move.ts`, issue #1977); the delivery ledger pass and the delivery forecasts' reads of the store (`delivery-ledger.ts`, `delivery-reads.ts`, issue #2554); the no-way move — a job resuming elsewhere, or reopening in a new pane, that gets no way to the hopper on its machine goes back to the queue for another, and a run that failed with no way to the hopper resumes elsewhere from a checkpoint taken at its end (`no-way-move.ts`, issues #2355, #2427); the lost-machine move — a running job whose machine was lost resumes there or elsewhere, and the `job-move` saga kind that ends the agent it left (`lost-move.ts`, `job-move-saga.ts`, issue #1569); the job leases — a claimed or running job held by the hopper that drives it, renewed while it runs, a job whose lease ended taken over by any hopper on the database, and a person's act on a job another hopper drives relayed to it (`leases.ts`, issue #1662); each pass over every job or machine on the holder of its sweep lease (`pass-leases.ts`, issue #1662); a claim's run as the `job-run` saga kind, its steps done by the runner on whichever hopper holds the saga (`job-run.ts`, `run-step.ts`, `job-run-saga.ts`, issue #1662); a run again's heap retry at its start, its scope's larger memory limit (`heap-retry.ts`, issue #2722 part 4); the metered peaks — the most memory each job's machine's meter said it held, the cleanup's peak where the reap read none (`job-peaks.ts`, issue #2737) | http |
 | `src/auth/` | sign-in through realms (issues #39, #185): the sign-in config's load (`config.ts`) and edits (`edit.ts`), the sign-in config at start — named secrets taken in, the environment applied (`start.ts`, issue #216; no bootstrap login, issue #238) — and the `HOPPER_SIGN_IN_*` variables (`environment.ts`), the realms' secrets in the instance's vault (`sealed-secrets.ts`, issue #658), the role rules and who is a super admin (`roles.ts`, pure), the realm ports (`realm.ts`: redirect realm, form realm, gateway realm) and their adapters `ldap.ts` (ldapts), the local accounts' form realm and password hashes (`local-accounts.ts`, Node's scrypt, issue #1380), `oidc.ts` (openid-client), `github.ts` (openid-client + the GitHub REST API), `saml.ts` (@node-saml/node-saml), `gateway.ts` (jose + openid-client), the acting person key and the token it signs (`acting-person.ts`, jose, issue #3149), the refresh tokens of a realm's token exchange and the identity provider token held for each person (`idp-tokens.ts`, issue #3149 part 7), OpenPubkey ssh: the client instance claims and the PK token of a sign-in (`opkssh.ts`) and the PK tokens kept for each person (`opkssh-tokens.ts`, issue #3149 part 9), the sign-in service — form realms in order, gateway realms in order, the API door's token check (issue #255), flows, tickets, bindings, no sign-in, a changed sign-in config applied at once (`index.ts`) | engine, http, store, plugins, decider, questions |
@@ -10156,7 +10156,7 @@ a worker the turn asks for passes the queue gate as any job does.
 `conductor.saved` names it when it is not empty, and `conductor.turn_started` has the new trigger `signal`. A conductor made
 before this part watches no Signal: no migration is needed.
 
-**Not in this part** (left for the next parts of #3177): the conductor's isolated memory store on the memory plane, and wakes
+**Not in this part** (left for the next parts of #3177): the conductor's isolated memory store on the memory plane (now there: its turns read and stage into `conductor:<id>`, issue #3174 part 6, "Memory stores"), and wakes
 from wake-on-change monitors (#3175) on a pull request, an issue, a branch or a deployment.
 
 Verification: `test/domain/conductor-signals.test.ts` (the setting's bounds; the match by link and by kind; changes only after
@@ -10219,9 +10219,10 @@ turn found (where the release checklist lives, which check is flaky) was lost af
 (issue #2847) could not hold it: its entries are offered to every job of a repository, and a conductor has no repository.
 
 **Each conductor keeps its own memory store.** The store is on the memory plane (issue #3174): the user's memory entries,
-kept by the memory backend, under the key `conductor:<its id>` in the entry's `repo` field (`conductorMemoryKey`,
-`src/domain/conductor-memory.ts`, pure). A colon is in no repository's name, so no job's repository (`memoryRepoOf`) and no
-person's added entry (`memoryEntryProblem`) can name the store. The repository memory's rules apply to it unchanged: a turn's
+kept by the memory backend, in the memory store `conductor:<its id>` (`conductorMemoryKey`,
+`src/domain/conductor-memory.ts`, pure; the entry's `store` field, issue #3174 part 6 "Memory stores"; an entry kept before
+that part with the key in its `repo` field is read in `store`, no migration). A colon is in no repository's name, so no job's
+repository (`memoryRepoOf`) names the store; only a person puts an entry in it (`add` or `edit` with `store`). The repository memory's rules apply to it unchanged: a turn's
 entry is staged (`proposed`) until a person approves it, or, with the approval step off, its turn's grade or passed
 completion review promotes it; a quarantine of the turn's job retracts it; a person edits, disables, enables, removes or
 retracts it in Settings → Repository memory, where the store's entries show under their key.
@@ -10234,8 +10235,9 @@ a finished job (`learnFromJob`) keeps nothing of it.
 
 **Only its own turns are told the store.** A turn's brief has a part `[hopper conductor memory]`: the entries offered
 (`memoryOffer`: approved, by their layer, within `maxBytes`), that no other job, no other conductor and none of its workers is
-told them, and how to keep one (`conductorMemoryText`). The offer is recorded on the turn's job as `job.memory_offered`,
-`repo` the store's key. A worker is an ordinary job: it is told its repository's memory only, and what it learns goes to its
+told them, and how to keep one (`conductorMemoryText`). The turn also reads the global store and each private store whose
+readers name `conductor:<its id>` (issue #3174 part 6, `memoryStoresFor`), never another conductor's. The offer is recorded
+on the turn's job as `job.memory_offered`, with `conductor` (its id) and the `stores` it read. A worker is an ordinary job: it is told its repository's memory only, and what it learns goes to its
 repository's store, staged as any job's entry.
 
 **The setting.** `memory` (absent: on) on the conductor's routes and in Settings → Conductors ("Own memory"): off, its turns
@@ -15489,7 +15491,7 @@ retraction too.
   such a job's lines are staged for a person (`untrustedInput`, part 2), as before.
 - **The lift.** A lift of the quarantine gives no entry back: a retraction is final, as a person's. A person adds an
   entry anew.
-- **Not in this part.** A backend kept outside the hopper, the isolated stores, the acting identity of a job's own entry
+- **Not in this part.** A backend kept outside the hopper, the isolated stores (part 6, "Memory stores" below), the acting identity of a job's own entry
   (a job keeps no sign-in identity of the person who started it), other flags (a culprit of a red landing batch, a failed
   completion review) and an introspection pass are later parts of issue #3174.
 
@@ -15497,6 +15499,64 @@ retraction too.
 flags nothing; a quarantine retracts every entry of its job, approved or staged, records who, and records nothing for a job
 with none left; with the setting off nothing is retracted and the job's line is staged for a person),
 `test/domain/repo-memory.test.ts`, `test/ui/repo-memory.test.ts`, `test/ui/repo-memory-view.test.ts`.
+
+### Memory stores (issue #3174 part 6, 2026-12-03)
+
+Owner requirement: global, org, repository, job, conductor and private member or bot stores do not cross. A job or a
+conductor reads only the stores it is authorized for, and writes only into its own staging store. The hopper enforces it,
+not the harness's local memory files.
+
+- **The stores** (`src/domain/memory-stores.ts`, pure). Each memory entry is in exactly one **memory store**, named by its
+  key:
+
+  | Store | Key | Read by |
+  |---|---|---|
+  | a repository's | `owner/name` (the entry's `repo`; every entry kept before this part) | the jobs of that repository |
+  | an org's | `org:<owner>` | the jobs of every repository of that owner |
+  | global | `global` | every job and every conductor's turn |
+  | a conductor's | `conductor:<id>` | that conductor's turns only |
+  | a private one (a member's, a bot's) | `private:<name>` | only the readers the settings' `stores` name |
+  | a job's staging | its own store, state `proposed` (part 2) | no one, until it is promoted |
+
+  An entry of a repository's store keeps `repo`; an entry of any other store keeps `store` and no `repo`. No migration:
+  an entry kept before has `repo`, so it is in its repository's store. The memory backend keeps the store's key where it
+  kept the repository (the `memory_entries` column `repo`), and `list(store)` answers one store: a repository's key is its
+  `owner/name`, so every call made before this part reads what it read. A build before this part reads an entry of
+  another store as an entry of no repository, and offers it to no job.
+- **Reading** (`memoryStoresFor`, `offerMemory`). As a job starts, the hopper reads only its stores, in order: its
+  repository's, its owner's org store, the global store, then each private store whose readers name its repository or its
+  owner (`owner/*`). A conductor's turn reads, through its brief ("Conductors: isolated memory", `offerConductorMemory`),
+  its conductor's store, the global store and each private store whose readers name `conductor:<id>`. No other store is read: a private
+  store no reader names, and another conductor's store, are never offered. The repository's settings and its layers (part
+  4) decide the offer; a conductor's turn uses the settings with no repository. `job.memory_offered` names the `stores` it
+  read, and `conductor` in place of `repo` for a turn. An entry of no repository's store is told with its store:
+  `- <short id> (convention; org:acme) <text>`.
+- **Writing.** A job's memory lines are staged only in its own store: its repository's, or, for a conductor's turn, its
+  conductor's. They are staged and promoted as any job's (part 2), and a promotion keeps them in that store. A
+  `HOPPER_MEMORY_WRONG` line flags an entry of the job's own store only: a job does not change a shared store. Only a
+  person puts an entry in another store: `add` with `store` in place of `repo`, or `edit` with `store`, which moves an
+  entry (its trust becomes `reviewed`, and its job and provenance stay, so a retraction by job still finds it). So a job
+  that handled untrusted input cannot reach an org, global, conductor or private store.
+- **Settings.** The `repo-memory` record's `stores`: each private store (`private:<name>`) to its `readers`, each
+  `owner/name`, `owner/*` or `conductor:<id>` (at most 50 stores, 50 readers each). Absent: no private store has a reader.
+  Read at each job start: no restart. A build before this part reads a record with `stores` as not valid, so as the
+  defaults (memory on, approval on).
+- **The routes and the CLI.** `GET /api/repo-memory?store=<key>` (`hopper memory list --store <key>`) lists one store;
+  `POST /ui/api/repo-memory` `add` takes `repo` or `store`, `edit` takes `store`; `hopper memory add|edit --store <key>`.
+  The events name `store` in place of `repo` for an entry of another store; `repo_memory.retracted` and
+  `repo_memory.promoted` add `stores` beside `repos`.
+- **In the UI.** Settings → Repository memory: the filter and the add form take any store; an entry of another store shows
+  its store; the editor moves an entry to another store; **Private stores** has a row per private store and its readers.
+- **Not in this part.** A backend kept outside the hopper with its credential in the vault, the acting identity of a job's
+  own entry, other flags as retraction triggers, and an introspection pass are later parts of issue #3174. A conductor's
+  turn has no repository, so it is offered no repository's or org's store; a conductor's workers are ordinary jobs, and
+  read their repository's stores.
+
+**Verification.** `test/integration/repo-memory-stores.test.ts` (a repository, org and global store offered only to their
+jobs; a private store only to the readers the settings name, and a conductor's store to no job; a conductor's turn offered
+its own store and the global store, never another conductor's, and its lines staged in its own store; a job's line staged
+in its repository's store and moved by a person to an org store), `test/domain/memory-stores.test.ts`,
+`test/cli-operator-memory.test.ts`, `test/ui/repo-memory.test.ts`, `test/ui/repo-memory-view.test.ts`.
 
 ## Decide and proceed (issue #1059, 2026-10-13)
 

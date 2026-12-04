@@ -11,10 +11,31 @@ import {
   type MemoryEntry, type MemoryIdentity, type MemoryKind, type MemorySettings, type MemoryTrust, type MemoryVetting, type RepoMemoryView,
 } from '../domain/repo-memory.ts';
 import { memoryJobLearns, memoryKindsText, memoryLayerExpired, memoryLayersFor } from '../domain/memory-layers.ts';
+import {
+  memoryPlace, memoryScopeOf, memorySettingsRepo, memoryStoreKeyOf, memoryStoreOf, memoryStoresFor, memoryWriteStore, type MemoryReader,
+} from '../domain/memory-stores.ts';
 import type { UserStore } from '../domain/store.ts';
 import type { Job } from '../domain/types.ts';
 
 type Store = Pick<UserStore, 'memoryEntries' | 'events' | 'config' | 'tx'>;
+
+/**
+ * Who job `job` reads and writes memory as (issue #3174 part 6): a job of a repository, else none. A conductor's turn reads
+ * and writes as its conductor through the conductor's runs (src/conductors/memory.ts), not here.
+ */
+function readerOf(job: Pick<Job, 'source'>): { repo: string; name: string } | undefined {
+  const repo = memoryRepoOf(job.source?.repo);
+  return repo ? { repo, name: job.source!.repo! } : undefined;
+}
+
+/** Where entry `e` is, as its events say it (issue #3174 part 6). */
+const whereOf = (e: Pick<MemoryEntry, 'repo' | 'store'>) => (e.store ? { store: e.store } : { repo: e.repo! });
+/** Where the entries of one act are: the repositories', and the other stores'. */
+const wheresOf = (es: readonly MemoryEntry[]) => {
+  const stores = [...new Set(es.map((e) => e.store).filter((k): k is string => k !== undefined))].sort();
+  return { repos: [...new Set(es.map((e) => e.repo).filter((k): k is string => k !== undefined))].sort(), ...(stores.length ? { stores } : {}) };
+};
+const NO_STORE = 'is no memory store: write owner/name, org:<owner>, global, conductor:<id> or private:<name>';
 
 /** The settings as stored, with their defaults. */
 export const readMemorySettings = (store: Pick<UserStore, 'config'>): MemorySettings => memorySettingsOf(store.config.read(REPO_MEMORY));
@@ -35,13 +56,17 @@ const summaryOf = (result: unknown): string | undefined => {
  * nor, with `retractOnQuarantine` on, for a job that ends quarantined (issue #3174 part 5): it adds and flags no entry.
  */
 export function learnFromJob(store: Store, job: Pick<Job, 'id' | 'source' | 'stamp'>, result: unknown, at: string, newId: () => string): void {
-  const repo = memoryRepoOf(job.source?.repo);
+  const reader = readerOf(job);
   const text = summaryOf(result);
-  if (repo && text !== undefined) learnInto(store, repo, job, text, at, newId);
+  if (reader && text !== undefined) learnInto(store, memoryWriteStore(reader), job, text, at, newId);
 }
 
-/** What job `job` learned from `text` into the store `repo`: a repository's, or a conductor's own (issue #3177 part 6), as `learnFromJob` says. */
-export function learnInto(store: Store, repo: string, job: Pick<Job, 'id' | 'source' | 'stamp'>, text: string, at: string, newId: () => string): void {
+/**
+ * What job `job` learned from `text` into the store `own`, the only store it writes (issue #3174 part 6): its repository's,
+ * or its conductor's own (issue #3177 part 6, src/conductors/memory.ts), as `learnFromJob` says.
+ */
+export function learnInto(store: Store, own: string, job: Pick<Job, 'id' | 'source' | 'stamp'>, text: string, at: string, newId: () => string): void {
+  const repo = memorySettingsRepo(own);
   const setting = memoryFor(readMemorySettings(store), repo);
   if (!setting.on || (job.stamp?.level === 'quarantined' && readMemorySettings(store).retractOnQuarantine)) return;
   const layers = memoryLayersFor(readMemorySettings(store), repo);
@@ -49,7 +74,7 @@ export function learnInto(store: Store, repo: string, job: Pick<Job, 'id' | 'sou
   if (lines.length === 0) return;
   const untrusted = memoryUntrustedJob(job);
   store.tx(() => {
-    const kept = store.memoryEntries.list(repo);
+    const kept = store.memoryEntries.list(own);
     for (const line of lines) {
       if ('wrong' in line) {
         const e = kept.find((k) => memoryShortId(k.id) === line.wrong.id && (k.state === 'approved' || k.state === 'proposed'));
@@ -57,10 +82,10 @@ export function learnInto(store: Store, repo: string, job: Pick<Job, 'id' | 'sou
         const flagged: MemoryEntry = { ...e, state: 'flagged', flag: { jobId: job.id, reason: line.wrong.reason, at }, by: `job ${job.id}` };
         store.memoryEntries.put(flagged);
         Object.assign(e, flagged);
-        store.events.append({ type: 'repo_memory.flagged', jobId: job.id, data: { entry: e.id, repo, reason: line.wrong.reason } });
+        store.events.append({ type: 'repo_memory.flagged', jobId: job.id, data: { entry: e.id, ...whereOf(e), reason: line.wrong.reason } });
         continue;
       }
-      const candidate = { repo, ...line.learned };
+      const candidate = { ...memoryPlace(own), ...line.learned };
       const same = kept.find((k) => sameMemory(k, candidate));
       if (same) {
         if (untrusted || same.state === 'disabled' || same.state === 'flagged' || same.state === 'retracted') continue;
@@ -102,48 +127,59 @@ export function promoteVetted(store: Store, vetted: readonly ({ jobId: string } 
       return next;
     });
     if (promoted.length === 0) continue;
-    store.events.append({ type: 'repo_memory.promoted', jobId, data: { job: jobId, entries: promoted.map((e) => e.id), repos: [...new Set(promoted.map((e) => e.repo))].sort(), ...vetting } });
+    store.events.append({ type: 'repo_memory.promoted', jobId, data: { job: jobId, entries: promoted.map((e) => e.id), ...wheresOf(promoted), ...vetting } });
     out.push(...promoted);
   }
   return out;
 }
 
 const learnedData = (e: MemoryEntry, again: boolean) =>
-  ({ entry: e.id, repo: e.repo, kind: e.kind, ...(e.area ? { area: e.area } : {}), text: e.text, state: e.state, confidence: e.confidence, again });
+  ({ entry: e.id, ...whereOf(e), kind: e.kind, ...(e.area ? { area: e.area } : {}), text: e.text, state: e.state, confidence: e.confidence, again });
 
 /**
- * What job `job` is told of its repository's memory as it starts, '' for a job of no repository or one with memory off.
+ * What job `job` is told of the memory it may read as it starts, '' for a job of no repository, or one with memory off. It
+ * reads only the memory stores it is authorized for (issue #3174 part 6, `memoryStoresFor`): its repository's, its org's,
+ * the global store and the private stores whose readers name it. A conductor's turn is told its own (src/conductors/memory.ts).
  * The entries it is offered are recorded on its timeline as `job.memory_offered`, again only when they changed since its
  * last start.
  */
 export function offerMemory(store: Store, job: Pick<Job, 'id' | 'source'>, now: Date): string {
-  const repo = memoryRepoOf(job.source?.repo);
-  if (!repo) return '';
+  const reader = readerOf(job);
+  if (!reader) return '';
   const settings = readMemorySettings(store);
-  const setting = memoryFor(settings, repo);
+  const setting = memoryFor(settings, reader.repo);
   if (!setting.on) return '';
-  const offer = memoryOffer(store.memoryEntries.list(repo), settings, now);
-  recordOffer(store, job.id, repo, offer);
-  return memoryText(job.source!.repo!, offer, setting.approval) + memoryKindsText(memoryLayersFor(settings, repo));
+  const { stores, offer } = storesOffer(store, settings, { repo: reader.repo }, now);
+  recordOffer(store, job.id, { repo: reader.repo, stores }, offer);
+  return memoryText(reader.name, offer, setting.approval) + memoryKindsText(memoryLayersFor(settings, reader.repo));
 }
 
-/** Record the entries of store `repo` job `jobId` is offered as `job.memory_offered`, only when they changed since its last start. */
-export function recordOffer(store: Pick<Store, 'events'>, jobId: string, repo: string, offer: { entries: MemoryEntry[]; left: number }): void {
+/** The stores `reader` reads (`memoryStoresFor`) and the entries of them it is offered (`memoryOffer`). */
+export function storesOffer(store: Pick<Store, 'memoryEntries'>, settings: MemorySettings, reader: MemoryReader, now: Date): { stores: string[]; offer: { entries: MemoryEntry[]; left: number } } {
+  const stores = memoryStoresFor(settings.stores, reader);
+  return { stores, offer: memoryOffer(stores.flatMap((k) => store.memoryEntries.list(k)), settings, now, 'repo' in reader ? reader.repo : '') };
+}
+
+/**
+ * Record the entries job `jobId` is offered as `job.memory_offered`, only when they changed since its last start. `where`:
+ * its repository or its conductor, and the stores it read.
+ */
+export function recordOffer(store: Pick<Store, 'events'>, jobId: string, where: ({ repo: string } | { conductor: string }) & { stores: string[] }, offer: { entries: MemoryEntry[]; left: number }): void {
   const ids = offer.entries.map((e) => e.id);
   const last = store.events.recent(1, ['job.memory_offered'], jobId)[0]?.data as { entries?: string[]; left?: number } | undefined;
   if (last === undefined ? ids.length > 0 : (last.entries ?? []).join() !== ids.join() || (last.left ?? 0) !== offer.left) {
-    store.events.append({ type: 'job.memory_offered', jobId, data: { repo, entries: ids, left: offer.left } });
+    store.events.append({ type: 'job.memory_offered', jobId, data: { ...where, entries: ids, left: offer.left } });
   }
 }
 
 /**
- * GET /api/repo-memory: the entries of `repo` (else of every repository), only those job `job` learned when it is named
- * (issue #3174), newest change first, and the settings.
+ * GET /api/repo-memory: the entries of memory store `store` — a repository's store is its `owner/name` (issue #3174 part 6)
+ * — (else of every store), only those job `job` learned when it is named (issue #3174), newest change first, and the settings.
  */
-export function memoryView(store: Pick<UserStore, 'memoryEntries' | 'config'>, repo: string | undefined, now: Date, job?: string): RepoMemoryView {
+export function memoryView(store: Pick<UserStore, 'memoryEntries' | 'config'>, key: string | undefined, now: Date, job?: string): RepoMemoryView {
   const settings = readMemorySettings(store);
-  const entries = store.memoryEntries.list(repo?.toLowerCase()).filter((e) => job === undefined || e.sourceJobId === job)
-    .map((e) => ({ ...e, shortId: memoryShortId(e.id), expired: memoryLayerExpired(e, memoryLayersFor(settings, e.repo), now) }));
+  const entries = store.memoryEntries.list(key?.trim().toLowerCase()).filter((e) => job === undefined || e.sourceJobId === job)
+    .map((e) => ({ ...e, shortId: memoryShortId(e.id), expired: memoryLayerExpired(e, memoryLayersFor(settings, memorySettingsRepo(memoryStoreOf(e))), now) }));
   return { entries, settings, layers: memoryLayersFor(settings, ''), version: store.config.version(REPO_MEMORY) };
 }
 
@@ -159,7 +195,7 @@ export function retractJobMemory(store: Store, jobId: string, by: string, at: st
     store.memoryEntries.put(next);
     return next;
   });
-  if (retracted.length > 0 || !ifAny) store.events.append({ type: 'repo_memory.retracted', jobId, data: { job: jobId, entries: retracted.map((e) => e.id), repos: [...new Set(retracted.map((e) => e.repo))].sort(), by, ...(reason ? { reason } : {}) } });
+  if (retracted.length > 0 || !ifAny) store.events.append({ type: 'repo_memory.retracted', jobId, data: { job: jobId, entries: retracted.map((e) => e.id), ...wheresOf(retracted), by, ...(reason ? { reason } : {}) } });
   return retracted;
 }
 
@@ -178,8 +214,8 @@ export function retractOnQuarantine(store: Store, jobId: string, by: string, at:
 
 /** A person's act on the entries. */
 export type MemoryAct =
-  | { action: 'add'; repo: string; kind: MemoryKind; area?: string; text: string }
-  | { action: 'edit'; id: string; kind?: MemoryKind; area?: string | null; text?: string }
+  | { action: 'add'; repo?: string; store?: string; kind: MemoryKind; area?: string; text: string }
+  | { action: 'edit'; id: string; kind?: MemoryKind; area?: string | null; text?: string; store?: string }
   | { action: 'approve' | 'disable' | 'enable' | 'remove'; id: string }
   | { action: 'retract'; jobId: string; reason?: string };
 
@@ -202,7 +238,7 @@ const reviewed = (e: MemoryEntry): MemoryTrust => (e.trust === 'person' ? 'perso
 export function actOnMemory(store: Store, act: MemoryAct, by: string, at: string, newId: () => string, identity?: MemoryIdentity): MemoryActResult {
   return store.tx((): MemoryActResult => {
     const changed = (e: MemoryEntry, change: string): MemoryActResult => {
-      store.events.append({ type: 'repo_memory.changed', data: { entry: e.id, repo: e.repo, change, by } });
+      store.events.append({ type: 'repo_memory.changed', data: { entry: e.id, ...whereOf(e), change, by } });
       return change === 'removed' ? { removed: true } : { entry: e };
     };
     /** `e` as `by` changed it last: the identity it signed in as, or none. */
@@ -213,13 +249,15 @@ export function actOnMemory(store: Store, act: MemoryAct, by: string, at: string
     if (act.action === 'retract') return { retracted: retractJobMemory(store, act.jobId, by, at, act.reason, actedOn) };
     if (act.action === 'add') {
       const area = act.area?.replace(/\/+$/, '') || undefined;
-      const problem = memoryEntryProblem({ repo: act.repo, kind: act.kind, ...(area ? { area } : {}), text: act.text });
+      const named = act.store ?? act.repo ?? '';
+      const key = (act.store === undefined) === (act.repo === undefined) ? undefined : memoryStoreKeyOf(named);
+      if (key === undefined || (act.repo !== undefined && memoryScopeOf(key) !== 'repo')) return { status: 400, no: act.store !== undefined && act.repo !== undefined ? 'name a repository or a store, not both' : act.repo !== undefined ? `${act.repo} is no repository: write owner/name` : `${named} ${NO_STORE}` };
+      const problem = memoryEntryProblem({ kind: act.kind, ...(area ? { area } : {}), text: act.text });
       if (problem) return { status: 400, no: problem };
-      const repo = act.repo.toLowerCase();
-      const kept = store.memoryEntries.list(repo);
-      const candidate = { repo, kind: act.kind, ...(area ? { area } : {}), text: act.text.trim() };
-      if (kept.some((k) => sameMemory(k, candidate))) return { status: 409, no: `${repo} has this entry already` };
-      if (kept.length >= MEMORY_REPO_MAX) return { status: 409, no: `${repo} keeps at most ${MEMORY_REPO_MAX} entries: remove one first` };
+      const kept = store.memoryEntries.list(key);
+      const candidate = { ...memoryPlace(key), kind: act.kind, ...(area ? { area } : {}), text: act.text.trim() };
+      if (kept.some((k) => sameMemory(k, candidate))) return { status: 409, no: `${key} has this entry already` };
+      if (kept.length >= MEMORY_REPO_MAX) return { status: 409, no: `${key} keeps at most ${MEMORY_REPO_MAX} entries: remove one first` };
       const e: MemoryEntry = actedOn({ id: newId(), ...candidate, state: 'approved', confidence: 1, trust: 'person', createdAt: at, updatedAt: at, by });
       store.memoryEntries.put(e);
       return changed(e, 'added');
@@ -233,10 +271,17 @@ export function actOnMemory(store: Store, act: MemoryAct, by: string, at: string
     if (e.state === 'retracted') return { status: 409, no: `memory entry ${memoryShortId(e.id)} is retracted: add it anew` };
     if (act.action === 'edit') {
       const area = act.area === null ? undefined : act.area === undefined ? e.area : act.area.replace(/\/+$/, '') || undefined;
-      const next = { kind: act.kind ?? e.kind, ...(area ? { area } : {}), text: act.text?.trim() ?? e.text };
+      const key = act.store === undefined ? memoryStoreOf(e) : memoryStoreKeyOf(act.store);
+      if (key === undefined) return { status: 400, no: `${act.store} ${NO_STORE}` };
+      const next = { kind: act.kind ?? e.kind, ...(area ? { area } : {}), text: act.text?.trim() ?? e.text, ...memoryPlace(key) };
       const problem = memoryEntryProblem(next);
       if (problem) return { status: 400, no: problem };
-      const { area: _area, flag: _flag, ...rest } = e;
+      if (key !== memoryStoreOf(e)) {
+        const there = store.memoryEntries.list(key);
+        if (there.some((k) => sameMemory(k, next))) return { status: 409, no: `${key} has this entry already` };
+        if (there.length >= MEMORY_REPO_MAX) return { status: 409, no: `${key} keeps at most ${MEMORY_REPO_MAX} entries: remove one first` };
+      }
+      const { area: _area, flag: _flag, repo: _repo, store: _store, ...rest } = e;
       const edited: MemoryEntry = actedOn({ ...rest, ...next, state: e.state === 'flagged' ? 'approved' : e.state, trust: reviewed(e), updatedAt: at, by });
       store.memoryEntries.put(edited);
       return changed(edited, 'edited');

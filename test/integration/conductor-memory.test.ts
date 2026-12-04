@@ -55,7 +55,7 @@ describe('a conductor\'s isolated memory (issue #3177 part 6)', () => {
     const kept = store.memoryEntries.list(conductorMemoryKey(release.id));
     expect(kept).toEqual([expect.objectContaining({ kind: 'convention', text: NOTE, state: 'proposed', trust: 'job', sourceJobId: turnsOf(release.id)[0]!.jobId })]);
     expect(store.memoryEntries.list(conductorMemoryKey(ops.id))).toEqual([]);
-    expect(store.memoryEntries.list().map((e) => e.repo)).toEqual([conductorMemoryKey(release.id)]);
+    expect(store.memoryEntries.list().map((e) => [e.repo, e.store])).toEqual([[undefined, conductorMemoryKey(release.id)]]);
     // The first turn was told how to keep an entry, and that its store is its own.
     expect(briefOf(turnsOf(release.id)[0]!.jobId)).toContain('[hopper conductor memory]');
     expect(briefOf(turnsOf(ops.id)[0]!.jobId)).not.toContain('[hopper conductor memory]');
@@ -67,7 +67,7 @@ describe('a conductor\'s isolated memory (issue #3177 part 6)', () => {
     const second = turnsOf(release.id)[1]!.jobId!;
     expect(briefOf(second)).toContain(NOTE);
     expect(events(a, 'job.memory_offered').filter((e) => e.jobId === second)).toEqual([
-      expect.objectContaining({ data: { repo: conductorMemoryKey(release.id), entries: [kept[0]!.id], left: 0 } }),
+      expect.objectContaining({ data: { conductor: release.id, stores: [conductorMemoryKey(release.id), 'global'], entries: [kept[0]!.id], left: 0 } }),
     ]);
     expect(briefOf(turnsOf(ops.id)[1]!.jobId)).not.toContain(NOTE);
     // The memory lines are for the store, not for the trail.
