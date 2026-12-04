@@ -109,4 +109,9 @@ describe('a job the watcher flagged or held', () => {
   it('waits held when the watcher joined it into another job (issue #3164 part 2)', () => {
     expect(roomHoldOf({ ...job, roomFlag: { actId: 'a1', kind: 'join', into: 'j9', reason: 'the same incident' } }, DEFAULT_WAITING_ROOM)).toEqual({ kind: 'held', reason: 'waiting room: joined into job j9 by the watcher: the same incident' });
   });
+
+  it('waits held when a person joined it into another job, with or without a reason (issue #3164 part 5)', () => {
+    expect(roomHoldOf({ ...job, roomFlag: { kind: 'join', into: 'j9', by: 'Pat', reason: 'the same incident' } }, DEFAULT_WAITING_ROOM)).toEqual({ kind: 'held', reason: 'waiting room: joined into job j9 by Pat: the same incident' });
+    expect(roomHoldOf({ ...job, roomFlag: { kind: 'join', into: 'j9', by: 'Pat', reason: '' } }, DEFAULT_WAITING_ROOM)).toEqual({ kind: 'held', reason: 'waiting room: joined into job j9 by Pat' });
+  });
 });

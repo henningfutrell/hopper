@@ -11,6 +11,7 @@ import { nowIso } from './context.ts';
 import { EngineError } from './errors.ts';
 import { acceptJob, isWaiting, unacceptedJobs } from './queue-gate.ts';
 import { roomHolds } from './waiting-room.ts';
+import { inRoom, joinBlocked } from './room-joins.ts';
 
 /** How many of the newest runs the watcher read lists, for the room log (part 3). */
 const ROOM_LOG_RUNS = 20;
@@ -33,8 +34,6 @@ export interface RoomWatcherCommands {
 /** The user's watcher: the setting, else the default. */
 export const roomWatcherOf = (c: Pick<EngineContext, 'store'>): RoomWatcherSettings => c.store.settings.getRoomWatcher() ?? DEFAULT_ROOM_WATCHER;
 
-const AT_WORK: readonly Job['status'][] = ['claimed', 'running', 'waiting_answer', 'waiting_on', 'operator_led'];
-const inRoom = (j: Job | undefined): j is Job => j !== undefined && isWaiting(j) && j.accepted === false;
 const notStarted = (j: Job): boolean => isWaiting(j) && j.attempts === 0 && j.pendingAnswer === undefined && j.resumeOn === undefined;
 const refKey = (repo: string, number: number): string => `${repo.toLowerCase()}#${number}`;
 
@@ -56,9 +55,8 @@ function blockedNow(c: EngineContext, act: WatcherActInput, levelFor: (j: Job) =
   }
   if (act.kind === 'join') {
     // Issue #3164 part 2: one work item, never a chain of joins.
-    const into = c.store.jobs.get(act.into!);
-    if (!into || (!AT_WORK.includes(into.status) && !inRoom(into))) return { why: 'the job it joins is not in the waiting room or at work' };
-    if (into.roomFlag?.kind === 'join') return { why: `job ${into.id} is joined into another job` };
+    const why = joinBlocked(c, job, c.store.jobs.get(act.into!));
+    if (why) return { why };
   }
   return { level: levelFor(job), hold: roomHolds(c, unacceptedJobs(c)).get(job.id) ?? 'review' };
 }

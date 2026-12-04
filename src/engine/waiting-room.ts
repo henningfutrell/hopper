@@ -118,7 +118,7 @@ export function createWaitingRoomCommands(c: EngineContext): WaitingRoomCommands
         return {
           jobId: j.id, ...(j.source?.title ? { title: j.source.title } : {}), ...(j.source?.url ? { url: j.source.url } : {}), ...(j.source?.repo ? { repo: j.source.repo } : {}), ...(j.source?.number !== undefined ? { number: j.source.number } : {}), ...(j.source ? { source: j.source.source } : {}),
           priority: j.priority, queuedAt: j.createdAt, kind, reason: hold?.reason ?? gateReason(gate), ready: kind !== 'blocked' && kind !== 'flagged', on: hold?.on ?? [], dependsOn: j.dependsOn ?? [], ...(j.roomRank !== undefined ? { roomRank: j.roomRank } : {}),
-          ...levelField(j.priority, settings), ...(lastActs.has(j.id) ? { lastAct: lastActs.get(j.id)! } : {}),
+          ...levelField(j.priority, settings), ...(lastActs.has(j.id) ? { lastAct: lastActs.get(j.id)! } : {}), ...(j.roomFlag?.kind === 'join' && j.roomFlag.into ? { joinedInto: j.roomFlag.into } : {}),
         };
       }), settings.order);
       return { settings, defaults: DEFAULT_WAITING_ROOM, gate, jobs };

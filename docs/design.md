@@ -9961,6 +9961,35 @@ event with a new rule kind, so Intake and the history read it as they read an au
 MCP-backed sources; a person's own join; a joined job's item in the item saga (#1891, #1892); and the UI (the Signals, their
 groups, the signed webhooks and the Signal rules).
 
+## Signals: a person's join (issue #3164 part 5, 2026-12-03)
+
+Before: only the waiting room watcher, at `auto-reorder`, could join related jobs into one work item (part 2). The issue asks
+that related Signals be grouped "by the watcher (when autonomy allows) or by a person".
+
+**A person joins jobs.** `POST /ui/api/waiting-room/join` (`{ jobIds, into, reason? }`, the operator role, under the
+`waiting-room` scope area): each job in the room joins the job `into`, in the room or at work. It is kept as the watcher's
+join is, `roomFlag { kind: join, into, by, reason }` with no act id, so the room holds the job `held` ("joined into job … by
+<who>: <reason>") and the watcher never promotes it. Recorded as `job.room_joined` on each job. The room read names the job a
+job is joined into (`joinedInto`). The waiting room view: tick two or more rows, then **Join into the first** (the first in
+the room order holds the work); a joined row names that job and has **Unjoin**.
+
+**A person unjoins jobs.** `POST /ui/api/waiting-room/unjoin` (`{ jobIds }`, operator) ends the join of each, a person's or
+the watcher's: the job waits in the room again as anything else holds it. Recorded as `job.room_unjoined`, with the job it
+was joined into. A Release ends a join too, as before; the undo of the watcher's act ends only the watcher's.
+
+**No chains, for the watcher too** (`joinBlocked`, `src/engine/room-joins.ts`): `into` must be in the room or at work and
+not itself joined, and a job that others are joined into joins nothing. One check serves both paths, so the watcher's join is
+now also skipped for a job others are joined into. A person's join is all or nothing: 400 when `into` is one of the jobs,
+404 for an unknown job, 409 for any other rule, and then no job is joined.
+
+**Decisions.** A person's join reuses the job's `roomFlag`, not a new field: the room, its hold reason and the watcher read
+one join, whoever made it. Its act id is absent, so the undo of a watcher act never ends a person's join. The joins are their
+own file (`room-joins.ts`): the waiting room's commands are near the module budget.
+
+**Left for later parts.** Slack and Teams threads, alerts (CloudWatch, Dynatrace, Sentry, PagerDuty), meeting transcripts and
+MCP-backed sources; a joined job's item in the item saga (#1891, #1892), and what a joined job does when the job it joined
+ends; and the UI for the Signals, their groups, the signed webhooks and the Signal rules.
+
 ## Config in the database: no config files (issue #198, 2026-10-05)
 
 Owner direction: the hopper does not do files for config — no YAML and no other config file. Config lives
