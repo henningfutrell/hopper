@@ -35,6 +35,8 @@ export interface Fence {
    * it (none: an empty list). Absent: they did not run.
    */
   filtered?: PromptFilter[];
+  /** The gateway plugins (issue #3231 part 4) that took a line out of the untrusted text after the filters. Absent: none did. */
+  gateways?: string[];
   /** Only the prompt filters ran, not the tool-less step: `prompt` is the filtered text, with no summary. */
   filtersOnly?: true;
   /** The step failed: why, and how many times in a row for this prompt. */

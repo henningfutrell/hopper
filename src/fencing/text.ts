@@ -6,6 +6,7 @@
 import { z } from 'zod';
 import type { FenceProvenance } from '../domain/fencing.ts';
 import { filterUntrustedBlock, promptFilterLine, type PromptFilter } from '../domain/prompt-filters.ts';
+import { gatewayLine } from '../domain/plugin-gateways.ts';
 import { WEBHOOK_LINE } from '../domain/signal-webhook.ts';
 import { UNTRUSTED_END, UNTRUSTED_LINE, UNTRUSTED_START } from '../sources/github/context.ts';
 
@@ -103,6 +104,14 @@ export function filterUntrustedPart(part: UntrustedPart): { part: UntrustedPart;
   return { part: { untrusted: f.text, rest: part.rest }, hits: f.hits };
 }
 
-/** The prompt with its untrusted block filtered, and a line before it that says what the filters took out, when they took out something. */
-export const filteredPrompt = (part: UntrustedPart, hits: readonly PromptFilter[]): string =>
-  [...(hits.length ? [promptFilterLine(hits)] : []), part.untrusted, '', part.rest].join('\n');
+/** The lines of an untrusted block a gateway (issue #3231 part 4) never takes out: its first line, the hopper's own, and its markers. */
+export const keptLines = (block: string): Set<number> =>
+  new Set(block.split('\n').flatMap((l, i) => (i === 0 || l === UNTRUSTED_START || l === UNTRUSTED_END ? [i] : [])));
+
+/** The lines that go before a block the filters or the gateways changed: what took out something. */
+export const filterLines = (hits: readonly PromptFilter[], gateways: readonly string[] = []): string[] =>
+  [...(hits.length ? [promptFilterLine(hits)] : []), ...(gateways.length ? [gatewayLine(gateways)] : [])];
+
+/** The prompt with its untrusted block filtered, and lines before it that say what the filters and gateways took out, when they took out something. */
+export const filteredPrompt = (part: UntrustedPart, hits: readonly PromptFilter[], gateways: readonly string[] = []): string =>
+  [...filterLines(hits, gateways), part.untrusted, '', part.rest].join('\n');
