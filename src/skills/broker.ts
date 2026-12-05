@@ -23,6 +23,7 @@ import { templateReady } from '../domain/sandboxes-before-start.ts';
 import { helpForAgent } from '../help/book.ts';
 import { BASTION_SKILL, bastionAsk, type BastionUser } from './bastion-skill.ts'; import { DATABASE_SKILL, databaseAsk, type DatabaseUser } from './database-skill.ts';
 import { isServedSkill, repoCopyOf, servedSkill, servedText } from './library.ts';
+import { skillNameOf } from '../domain/skill-library.ts';
 
 /** What a job refused for its trust can do (issue #655 part 16): nothing it asks raises its trust. */
 const MIN_TRUST_ADVICE = 'Asking again does not change it: an admin sets the minimum trust in Users & access → Access. Find another way.';
@@ -65,6 +66,8 @@ export interface SkillUser extends Pick<BastionUser, 'bastions'>, Pick<DatabaseU
   outsideStamp?(profiles: readonly OperationProfile[], job: Job): string | undefined;
   /** The action check (issue #2206, part 2) of the AWS actions a template request's change names (`--actions`). Absent: this hopper checks none. */
   actionCheck?(needs: readonly OperationProfile[], said: readonly string[], job: Job, why?: string): Promise<TemplateActionsAnswer>;
+  /** The skills the behavior taxonomy names (issue #3294 part 3): another of `SKILL_NAMES` is off. Absent: all are on. */
+  skillsOn?(): readonly string[];
 }
 
 /** A vault secret a box may be given, as its metadata says (issue #583: the skill a person gave it for, the kind, their words). */
@@ -159,10 +162,14 @@ export function createSkillBroker(o: SkillBrokerOptions): SkillBroker {
       return { status, text: `no: ${reason}\n` };
     };
 
+    const on = user.skillsOn?.();
     if (!name) {
       record('skill.listed');
-      return { status: 200, text: catalogText() };
+      return { status: 200, text: catalogText(on) };
     }
+    // Issue #3294 part 3: a skill the behavior taxonomy leaves out is off; an alias is read as the skill it names.
+    const skillId = skillNameOf(name);
+    if (on && SKILL_NAMES.includes(skillId) && !on.includes(skillId)) return no(403, `the skill ${skillId} is off in the behavior taxonomy. An admin turns it on in Plugins → Behavior taxonomy. Find another way.`);
     // Issue #1001: a sandbox ask says why the job needs it, and for a change what the box will do: the person who
     // approves it reads both on its card.
     const told = name === TEMPLATE_SKILL || name === SANDBOX_SKILL ? aboutOf(name, why, field(body, 'plan'), field(body, 'needs')) : undefined;

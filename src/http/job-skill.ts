@@ -20,6 +20,7 @@ import type { Access } from '../authz/service.ts';
 import { createSkillBroker, createSkillWaits, SKILL_PATH, type BoxSecret, type SkillUser, type SkillWaits } from '../skills/index.ts';
 import { requestTemplate } from '../skills/template-request.ts';
 import { mintTarget } from '../domain/minting.ts';
+import { catalogIds } from '../domain/behavior-taxonomy.ts';
 import type { Tenants } from './tenants.ts';
 import { templateRequestUser } from './vault.ts';
 import { createActionSimulator } from '../vault/action-simulation.ts';
@@ -63,6 +64,7 @@ function skillUser(tenants: Tenants, id: string): SkillUser | undefined {
     bastions: parts.bastions, // issue #2146
     databases: { readDatabase: (ask) => parts.vault.readDatabase(ask, (target) => parts.bastions.relay(ask.job, target)) }, // issue #2231
     outsideStamp: (profiles, job) => parts.sandboxRequests.outside(job.id, profiles), // issue #655 part 16
+    skillsOn: () => catalogIds(parts.host.taxonomy(), 'skill'), // a skill the behavior taxonomy leaves out is off (issue #3294 part 3)
     // Issue #2206, part 2: IAM simulates the role with a read session of hopper-read, minted as topology discovery mints one.
     actionCheck: (needs, said, job, why) => checkTemplateActions({ store: parts.store, appliesOff: () => parts.needSteps.appliesOff(),
       simulator: createActionSimulator({ mint: (asset) => parts.vault.mintForDiscovery(asset) }) }, needs, said, job.id, why, new Date()),

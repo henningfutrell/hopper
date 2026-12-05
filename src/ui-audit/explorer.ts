@@ -31,6 +31,8 @@ export interface ExploreOptions {
   states: readonly UiState[];
   /** One browser session; the caller opens and closes it. */
   driver: BrowserDriver;
+  /** The harmless actions the behavior taxonomy names (issue #3294 part 3); absent: all of them. */
+  harmless?: readonly string[];
   now?: () => Date;
 }
 
@@ -49,7 +51,7 @@ export function allowedActionsOf(obs: UiObservation, base: string, policy: UiAct
 export async function exploreSlice(o: ExploreOptions): Promise<SliceExploration> {
   const { target: t } = o;
   const now = o.now ?? (() => new Date());
-  const policy: UiActionPolicy = { allow: t.allow, deny: t.deny, allowOrigins: t.allowOrigins };
+  const policy: UiActionPolicy = { allow: t.allow, deny: t.deny, allowOrigins: t.allowOrigins, ...(o.harmless ? { harmless: o.harmless } : {}) };
   const origin = new URL(t.baseUrl).origin;
   const deadline = now().getTime() + t.budget.seconds * 1000;
   const graph = new Map<string, UiState>((o.states.length > 0 ? o.states : [rootState(t.name, now().toISOString())]).map((s) => [s.id, s]));

@@ -1,7 +1,7 @@
 // The safe-action guard of the UI audit loop (issue #3232, design.md "UI audit loop"): deny wins, anything not allowed is
 // denied, and the destructive verbs stay denied whatever the allow list says.
 import { describe, expect, it } from 'vitest';
-import { guardAction, type UiActionPolicy } from '../../src/domain/ui-audit-guard.ts';
+import { guardAction, HARMLESS_ACTIONS, type UiActionPolicy } from '../../src/domain/ui-audit-guard.ts';
 import type { UiElement } from '../../src/domain/ui-audit-graph.ts';
 
 const BASE = 'https://app.example.test';
@@ -49,5 +49,20 @@ describe('the safe-action guard', () => {
   it('takes a deny list of its own on top of the defaults', () => {
     expect(guardAction('follow', link(`${BASE}/billing`, 'Billing'), BASE, { ...none, deny: ['billing'] })).toMatchObject({ allowed: false, reason: 'deny list: billing' });
     expect(guardAction('click', button('Disabled', { enabled: false }), BASE, { ...none, allow: ['disabled'] })).toMatchObject({ allowed: false, reason: 'not enabled' });
+  });
+
+  // Issue #3294 part 3: the harmless defaults are a behavior catalog; a policy's `harmless` names the ones on.
+  it('allows by default only the harmless actions the policy names; absent, all of them', () => {
+    expect(HARMLESS_ACTIONS).toContain('click:show');
+    expect(HARMLESS_ACTIONS).toContain('fill:search');
+    const input = (name: string): UiElement => ({ selector: `input[name=${name}]`, kind: 'input', name, type: 'text', enabled: true });
+    const narrow = { ...none, harmless: ['fill:search'] };
+    expect(guardAction('click', button('Show details'), BASE, narrow)).toMatchObject({ allowed: false, reason: 'not allowed' });
+    expect(guardAction('click', button('Logs', { role: 'tab' }), BASE, narrow)).toMatchObject({ allowed: false, reason: 'not allowed' });
+    expect(guardAction('click', button('Logs', { role: 'tab' }), BASE, { ...none, harmless: ['click:tab'] })).toEqual({ allowed: true });
+    expect(guardAction('fill', input('Search'), BASE, narrow)).toEqual({ allowed: true });
+    expect(guardAction('fill', input('Filter'), BASE, narrow)).toMatchObject({ allowed: false });
+    expect(guardAction('click', button('Show details'), BASE, { ...narrow, allow: ['click:show'] })).toEqual({ allowed: true });
+    expect(guardAction('click', button('Show details'), BASE, none)).toEqual({ allowed: true });
   });
 });

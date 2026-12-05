@@ -33,6 +33,11 @@ const unknownRole: PluginDefinition<'taxonomy'> = {
   ...agents, id: 'advisor-taxonomy',
   create() { return { taxonomy: () => ({ ...narrowed(), roles: [...narrowed().roles, { id: 'advisor', title: 'Advisors' }] }) }; },
 };
+/** Part 4: the default taxonomy with the router, the advisors and the queue sorter left out: those roles are off. */
+const quiet: PluginDefinition<'taxonomy'> = {
+  ...agents, id: 'quiet-taxonomy',
+  create() { return { taxonomy: () => ({ ...narrowed(), roles: narrowed().roles.filter((r) => !['router', 'advisor', 'queue-sorter'].includes(r.id)) }) }; },
+};
 const throwing: PluginDefinition<'taxonomy'> = { ...agents, id: 'throwing-taxonomy', create() { return { taxonomy: () => { throw new Error('no file'); } }; } };
 const hanging: PluginDefinition<'taxonomy'> = { ...agents, id: 'hanging-taxonomy', create() { return { taxonomy: () => new Promise<never>(() => {}) }; } };
 
@@ -42,7 +47,7 @@ function start(file?: object) {
   if (file !== undefined) config.set(PLUGINS, file);
   host = createPluginHost({
     pluginDir: join(dir, 'plugins'), config, dataDir: dir, clock: fixedClock, logger: { info() {}, warn() {} }, kit: fakeKit(),
-    builtins: [...BUILTIN_PLUGINS, agents, unknownRole, throwing, hanging], defaultExecutors: [{ name: 'test', plugin: 'test' }], intervalMs: 30,
+    builtins: [...BUILTIN_PLUGINS, agents, unknownRole, quiet, throwing, hanging], defaultExecutors: [{ name: 'test', plugin: 'test' }], intervalMs: 30,
   });
   return host;
 }
@@ -78,6 +83,26 @@ describe('the taxonomy role (issue #3294)', () => {
     await h.start();
     expect(h.report().taxonomy).toMatchObject({ instance: { name: 'mine' }, active: 'default-taxonomy', fallback: true, reason: expect.stringMatching(/refused: .*advisor/) });
     expect(h.taxonomy()).toEqual(DEFAULT_BEHAVIOR_TAXONOMY);
+  });
+
+  // Part 4: a role the taxonomy leaves out is off. No instance of it is built; a role with one slot runs its built-in stand-in.
+  // The plugins config keeps its instances, so the role runs them again when a taxonomy names it.
+  it('a role the taxonomy leaves out is off: none of its instances run, and the plugins config keeps them', async () => {
+    const h = start({ version: 1, taxonomy: { name: 'quiet', plugin: 'quiet-taxonomy' }, router: { name: 'gate', plugin: 'gate-router' }, queueSorter: { name: 'oldest', plugin: 'oldest-first' } });
+    await h.start();
+    const r = h.report();
+    expect(r.taxonomy).toMatchObject({ active: 'quiet-taxonomy', fallback: false });
+    expect(r.advisors.instances).toEqual([]);
+    expect(r.router).toMatchObject({ instance: { plugin: 'pass-through' }, active: 'pass-through' });
+    expect(r.queueSorter).toMatchObject({ instance: { plugin: 'priority' }, active: 'priority' });
+    expect(r.instances).toContainEqual({ role: 'advisor', instance: { name: 'designer', plugin: 'designer' } });
+    expect(r.instances).toContainEqual({ role: 'queue-sorter', instance: { name: 'oldest', plugin: 'oldest-first', options: {} } });
+    expect(r.instances).toContainEqual({ role: 'router', instance: { name: 'gate', plugin: 'gate-router', options: {} } });
+    expect(r.executors.instances.map((e) => e.instance.name)).toEqual(['test']);
+
+    expect((await h.edit({ action: 'select', role: 'taxonomy', plugin: 'default-taxonomy', version: h.report().config.version })).ok).toBe(true);
+    expect(h.report().advisors.instances.map((a) => a.instance.name)).toEqual(['designer']);
+    expect(h.report().queueSorter).toMatchObject({ instance: { name: 'oldest' } });
   });
 
   it('an unknown plugin, a throw or no answer in time falls back the same way', async () => {
