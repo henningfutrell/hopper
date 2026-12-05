@@ -15,7 +15,7 @@ Short guide for authors. The contract is `docs/design.md` "Plugin contract"; the
   or select it (a one-instance role), then set its options in the instance form. Every option is
   edited there, command-bearing ones too. An instance is `{ "name": <instance>, "plugin": <id>,
   "options": { … } }` in the role's section (`router`, `queueSorter`, `escalationLevels`,
-  `executors`, `jobSources`, `machines`, `usageSources`, `notifiers`, `vaultBackends`, `memoryBackend`, `monitors`, `browserDrivers`, `gateways`, `policies`, `taxonomy`, `advisors`). Every change applies when it is
+  `executors`, `jobSources`, `machines`, `usageSources`, `notifiers`, `vaultBackends`, `memoryBackend`, `monitors`, `browserDrivers`, `gateways`, `policies`, `taxonomy`, `advisors`, `uiChecks`). Every change applies when it is
   saved, without a restart; the escalation levels are a list in order, lowest first.
 
 ## From the plugin store
@@ -130,6 +130,15 @@ the directory into the plugin dir and change it.
   name (a finding can become an issue). `subjects: []` turns it off. A throw, an answer out of bounds, or no answer in 30 s
   gives no finding; the slice is kept. The built-in `designer` is the default; run a model in a box or call a service, never
   in the plugin's process.
+- A **UI check** (issue #3294 part 5, design.md "The UI check role", `examples/plugins/ui-check/title-check/`) is what the UI
+  audit loop looks for on each visit of a UI state. `inspect(visit)` gets the target, the state (`id`, `route`, `visits`,
+  `neverEnabled`, `via`), the UI observation, the target's `slowMs` and how many actions the safe-action guard allows there,
+  and answers at once `[{ detail, onFrom? }]`: at most 50, each `detail` 1–1000 characters, which the hopper scrubs to 300.
+  `onFrom: true` puts the finding on the state the visit came from (a broken link is on the page that holds it). It does no
+  I/O and answers no promise: a check that must read or ask something is an advisor. A throw or an answer out of bounds gives
+  no finding on that visit; the slice is kept. The nine mechanical checks (`console-error`, `failed-request`, `broken-link`,
+  `dead-end`, `accessibility`, `layout`, `slow-state`, `never-enabled`, `needs-role`) are bundled plugins of this role, each
+  named after its check, and the default. A target's `checks` names the instances it runs; never `advisor`.
 
 ## Secrets
 

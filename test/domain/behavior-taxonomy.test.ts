@@ -151,6 +151,14 @@ describe('the catalogs the core reads through the taxonomy', () => {
     expect(uiAuditUnder(r.settings, DEFAULT_BEHAVIOR_TAXONOMY)).toEqual(r.settings);
   });
 
+  it('a UI check of the admin\'s is not the catalog\'s: a taxonomy that leaves every bundled check out still runs it (part 5)', () => {
+    const r = parseUiAuditSettings({ targets: [{ name: 'app', baseUrl: 'https://app.example.test', checks: ['layout', 'title'] }] });
+    if ('error' in r) throw new Error(r.error);
+    const t = copy();
+    t.catalogs['ui-audit-check'] = [];
+    expect(uiAuditUnder(r.settings, t).targets[0]!.checks).toEqual(['title']);
+  });
+
   it('a change rule names the change kinds the taxonomy leaves out; with none left out it is the same rule', () => {
     const t = copy();
     t.catalogs['change-kind'] = t.catalogs['change-kind'].filter((e) => e.id !== 'docs' && e.id !== 'low_risk');

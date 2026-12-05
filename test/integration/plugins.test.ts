@@ -46,7 +46,7 @@ describe('router chosen from what is detected, no grok-bot-jev checkout', () => 
   it('GET /api/plugins: roles, the detected instance, and every plugin; a custom router that can run is chosen', async () => {
     const a = await start({ before: installAlwaysProceed });
     const body = (await a.api('GET', '/api/plugins')).body;
-    expect(body.roles).toEqual(['router', 'queue-sorter', 'escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend', 'memory-backend', 'monitor', 'browser-driver', 'gateway', 'policy', 'taxonomy', 'advisor']);
+    expect(body.roles).toEqual(['router', 'queue-sorter', 'escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend', 'memory-backend', 'monitor', 'browser-driver', 'gateway', 'policy', 'taxonomy', 'advisor', 'ui-check']);
     expect(body.config).toMatchObject({ source: 'stored' });
     expect(body.config).not.toHaveProperty('document');
     expect(body.router).toMatchObject({
@@ -55,9 +55,13 @@ describe('router chosen from what is detected, no grok-bot-jev checkout', () => 
     });
     const ids = body.plugins.map((p: { id: string; builtin: boolean }) => [p.id, p.builtin]).sort();
     expect(ids).toEqual([
-      ['1password', true], ['always-proceed', false], ['anthropic-api', true], ['bitwarden', true], ['claude', true], ['claude-analytics', true], ['claude-cli', true], ['claude-plan', true], ['client', true], ['codex', true], ['command', true], ['command-usage', true], ['container', true], ['cursor-agent', true], ['database', true], ['default-taxonomy', true], ['designer', true], ['gate-router', true], ['github-account', true], ['gitlab-account', true],
-      ['grokbot-routine', true], ['hashicorp-vault', true], ['herdr-claude', true], ['http', true], ['kubernetes', true], ['kubernetes-cluster', true], ['local', true], ['mcp-signals', true], ['newest-first', true], ['oldest-first', true], ['omp', true], ['opencode', true], ['pass-through', true], ['playwright', true], ['priority', true], ['puppeteer', true], ['selenium', true], ['signed-webhook', true], ['ssh', true],
-      ['test', true], ['ui-audit', true],
+      ['1password', true], ['accessibility', true], ['always-proceed', false], ['anthropic-api', true], ['bitwarden', true], ['broken-link', true], ['claude', true], ['claude-analytics', true],
+      ['claude-cli', true], ['claude-plan', true], ['client', true], ['codex', true], ['command', true], ['command-usage', true], ['console-error', true], ['container', true],
+      ['cursor-agent', true], ['database', true], ['dead-end', true], ['default-taxonomy', true], ['designer', true], ['failed-request', true], ['gate-router', true], ['github-account', true],
+      ['gitlab-account', true], ['grokbot-routine', true], ['hashicorp-vault', true], ['herdr-claude', true], ['http', true], ['kubernetes', true], ['kubernetes-cluster', true], ['layout', true],
+      ['local', true], ['mcp-signals', true], ['needs-role', true], ['never-enabled', true], ['newest-first', true], ['oldest-first', true], ['omp', true], ['opencode', true],
+      ['pass-through', true], ['playwright', true], ['priority', true], ['puppeteer', true], ['selenium', true], ['signed-webhook', true], ['slow-state', true], ['ssh', true], ['test', true],
+      ['ui-audit', true],
     ]);
     const gates = body.plugins.find((p: { id: string }) => p.id === 'gate-router');
     expect(gates).toMatchObject({ role: 'router', describe: expect.any(String), detection: { status: 'needs-setup' }, options: { type: 'object', properties: { jevPath: {}, python: {} } } });

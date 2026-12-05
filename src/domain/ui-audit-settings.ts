@@ -2,14 +2,14 @@
 // (Playwright always; Puppeteer and Selenium off until chosen), and each **UI audit target** — its name, base URL, cadence,
 // audit slice budget, checks, driver, safe-action lists and the vault item of its login. No target, no run: the loop is
 // off until a target is set. A setting holds no secret: a login is named by its vault item only. Part 6: where its browser
-// runs, a box the hopper starts or a browser server on Kubernetes (`server`). Issue #3293: the advisor plugins it asks. Pure.
+// runs, a box the hopper starts or a browser server on Kubernetes (`server`). Issue #3293: the advisor plugins it asks. Issue #3294 part 5: its checks are UI check plugin instances. Pure.
 import { endpointProblem } from './plugin-browser-drivers.ts';
 import { VAULT_SECRET_NAME } from './vault.ts';
 
 export type UiDriverId = 'playwright' | 'puppeteer' | 'selenium';
 export const UI_DRIVERS: readonly UiDriverId[] = ['playwright', 'puppeteer', 'selenium'];
 
-/** What a visit looks for (`findingsOf`, src/domain/ui-audit-findings.ts). */
+/** The bundled UI checks (issue #3294 part 5): each a `ui-check` plugin of that name, the checks a target runs by default. */
 export type UiAuditCheck = 'console-error' | 'failed-request' | 'broken-link' | 'dead-end' | 'accessibility' | 'layout'
   | 'slow-state' | 'never-enabled' | 'needs-role';
 export const UI_AUDIT_CHECKS: readonly UiAuditCheck[] = ['console-error', 'failed-request', 'broken-link', 'dead-end',
@@ -24,7 +24,8 @@ export interface UiAuditTarget {
   everyMinutes: number;
   /** One audit slice's bounds: seconds, states visited, and depth from the root. */
   budget: { seconds: number; steps: number; depth: number };
-  checks: UiAuditCheck[];
+  /** The `ui-check` plugin instances each visit runs, by their names in the plugins config (issue #3294 part 5). Unset: the bundled checks. */
+  checks: string[];
   driver: UiDriverId;
   allow: string[];
   deny: string[];
@@ -63,7 +64,7 @@ const obj = (v: unknown): Obj => (v !== null && typeof v === 'object' && !Array.
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** A login page's path: from `/`, at most 200 characters, no query or fragment. */
 const LOGIN_ROUTE = /^\/[A-Za-z0-9._~/-]{0,199}$/;
-/** A monitor or advisor plugin instance's name, as the plugins config names it. */
+/** A monitor, advisor or UI check plugin instance's name, as the plugins config names it. */
 const MONITOR = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 /** A template's name, as the vault names it (`TEMPLATE_NAME`, src/domain/access.ts). */
 const TEMPLATE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
@@ -118,9 +119,10 @@ function targetOf(raw: unknown, drivers: UiAuditSettings['drivers']): UiAuditTar
   if (!UI_DRIVERS.includes(driver)) return bad(`driver must be one of ${UI_DRIVERS.join(', ')}`);
   if (driver !== 'playwright' && !drivers[driver]) return bad(`the driver ${driver} is off`);
   if (t.checks !== undefined && !Array.isArray(t.checks)) return bad('checks must be a list');
-  const checks = (t.checks ?? [...UI_AUDIT_CHECKS]) as UiAuditCheck[];
-  const unknown = checks.find((c) => !UI_AUDIT_CHECKS.includes(c));
-  if (unknown !== undefined) return bad(`no such check: ${String(unknown)}`);
+  const checks = (t.checks ?? [...UI_AUDIT_CHECKS]) as unknown[];
+  const unknown = checks.find((c) => typeof c !== 'string' || !MONITOR.test(c) || c === 'advisor');
+  if (unknown !== undefined) return bad(`no such check: ${String(unknown)}; a check is a UI check plugin instance, by its name in the plugins config`);
+  if (checks.length > 50) return bad('checks names at most 50 UI checks');
   const lists = [words(t.allow, 'allow'), words(t.deny, 'deny'), words(t.allowOrigins, 'allowOrigins')];
   const listErr = lists.find((l) => typeof l === 'string');
   if (listErr !== undefined) return bad(listErr as string);
@@ -159,7 +161,7 @@ function targetOf(raw: unknown, drivers: UiAuditSettings['drivers']): UiAuditTar
   }
   return {
     name, baseUrl, on: t.on !== false, everyMinutes: everyMinutes!, budget: { seconds: seconds!, steps: steps!, depth: depth! },
-    checks: [...new Set(checks)], driver, allow: allow!, deny: deny!, allowOrigins: allowOrigins as string[], slowMs: slowMs!,
+    checks: [...new Set(checks as string[])], driver, allow: allow!, deny: deny!, allowOrigins: allowOrigins as string[], slowMs: slowMs!,
     ...(login ? { login } : {}), ...(deploy ? { deploy } : {}), ...(server ? { server } : {}), ...(advisors ? { advisors } : {}),
   };
 }

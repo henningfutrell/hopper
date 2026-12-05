@@ -23,7 +23,8 @@
         "gateway",
         "policy",
         "taxonomy",
-        "advisor"
+        "advisor",
+        "ui-check"
       ]
     },
     "commit": {
