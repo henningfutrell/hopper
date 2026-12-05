@@ -15,7 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Confirm } from '@/components/confirm';
 import { StatusBadge } from '@/components/status';
 import { post, SessionRejected } from '@/lib/api';
-import { appliedMessage, collectOptions, fieldKind, instanceState, isListRole, machineOptions, newInstance, ROLE_TITLES, shown, type Draft, type OptionSchema, type OptionsSchema } from '@/model/plugins';
+import { appliedMessage, collectOptions, fieldKind, instanceState, isListRole, machineOptions, newInstance, roleTitle, shown, type Draft, type OptionSchema, type OptionsSchema } from '@/model/plugins';
 import type { InstanceSpec, ListRole, OptionChoice, PluginsEdit, PluginsReport, Role, SelectableRole } from '@/model/wire';
 import { refreshHealth, refreshPlugins, setPlugins, useHopper } from '@/store';
 import { useCanAdmin } from '@/store/selectors';
@@ -175,7 +175,7 @@ function Picker({ role, current, report }: { role: SelectableRole; current: stri
   const choices = report.plugins.filter((p) => p.role === role);
   const use = async () => {
     setBusy(true);
-    await sendPluginsEdit({ action: 'select', role, plugin: pick, version: report.config.version }, `${ROLE_TITLES[role]}: ${pick}`);
+    await sendPluginsEdit({ action: 'select', role, plugin: pick, version: report.config.version }, `${roleTitle(report, role)}: ${pick}`);
     setBusy(false);
   };
   return (

@@ -117,6 +117,8 @@ export interface PluginHost {
   inspectGateways(request: GatewayRequest, keep: ReadonlySet<number>): Promise<GatewayPass | undefined>;
   /** `request` through each policy that decides its point, in config order (issue #3176 part 19): the first forbid wins; forbidden too when none decides it or one cannot (fails closed). */
   decidePolicy(request: PolicyRequest): Promise<PolicyOutcome>;
+  /** Live: the behavior taxonomy the hopper runs on now (issue #3294), the default standing in for one that cannot run. */
+  taxonomy(): import('../domain/behavior-taxonomy.ts').BehaviorTaxonomy;
   /** Start every notifier with the event feed; one whose start throws is dropped with its reason. Once; a notifier built later starts with this feed. */
   startNotifiers(events: NotifierEvents): void;
   /** Stop every started notifier, awaiting in-flight work; none is started after. Once; never throws. */
