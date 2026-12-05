@@ -129,3 +129,15 @@ describe('the merge gate of a kind', () => {
     expect(mergesOnReady(r, true, 'sensitive')).toBe(false);
   });
 });
+
+// Issue #3294 part 2: a change kind the behavior taxonomy leaves out is off. A file of an off kind is code: never lighter.
+describe('change kinds turned off', () => {
+  it('a file of an off kind is code, and the rule key changes so it is classified again', () => {
+    const off: ChangeRule = { ...rule, off: ['docs', 'tests'] };
+    expect(classifyChange(off, ['README.md'], {})).toMatchObject({ kind: 'code', why: ['README.md: docs path (**/*.md); docs is off in the behavior taxonomy'] });
+    expect(classifyChange(off, ['test/a.test.ts'], { 'test/a.test.ts': ['x'] })).toMatchObject({ kind: 'code' });
+    expect(classifyChange(off, ['a.css'], { 'a.css': ['b {}'] })).toMatchObject({ kind: 'low_risk' });
+    expect(classifyChange(off, ['.env'], {})).toMatchObject({ kind: 'sensitive' });
+    expect(ruleKey(off)).not.toBe(ruleKey(rule));
+  });
+});

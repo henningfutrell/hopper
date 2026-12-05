@@ -35,7 +35,7 @@ export type SignalWebhookAction = { action: 'make' | 'remove' } | { action: 'set
 /** What a delivery came to: `none`, no source of that name with a secret here; `refused`, the signature does not hold. */
 export type SignalReceipt =
   | { kind: 'none' } | { kind: 'refused'; why: string }
-  | { kind: 'taken'; status: 200 | 202 | 400 | 503; body: Record<string, unknown> };
+  | { kind: 'taken'; status: 200 | 202 | 400 | 403 | 503; body: Record<string, unknown> };
 
 export interface SignalWebhooks {
   view(): { webhooks: SignalWebhookView[]; problem?: string };
@@ -59,6 +59,8 @@ export function createSignalWebhooks(o: {
   clock: Clock;
   /** A new Signal was kept (issue #3175 part 6): the fast path of the waits on its links. */
   received?: (signal: IntakeSignal) => void;
+  /** The Signal formats the behavior taxonomy names (issue #3294 part 2): a delivery of another format is refused, 403. */
+  formatsOn?: () => readonly string[];
 }): SignalWebhooks {
   const formats = (): Map<string, SignalFormatId> => new Map(o.sources().filter((s) => s.kind === SIGNED_WEBHOOK).map((s) => {
     const f = s.detail.format as SignalFormatId | undefined;
@@ -105,6 +107,7 @@ export function createSignalWebhooks(o: {
       if (secret === undefined) return { kind: 'none' };
       const signature = header(headers, format.header);
       if (!format.signed(secret, body, signature, { headers, now: o.clock.now() })) return { kind: 'refused', why: signature === undefined ? 'no signature' : 'the signature does not hold' };
+      if (o.formatsOn && !o.formatsOn().includes(id)) return { kind: 'taken', status: 403, body: { error: `the ${id} Signal format is off in the behavior taxonomy` } };
       let json: unknown;
       try {
         json = JSON.parse(body.toString('utf8'));
