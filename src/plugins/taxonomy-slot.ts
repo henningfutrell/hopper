@@ -1,8 +1,8 @@
 // The taxonomy role's one slot (issue #3294, design.md "The behavior taxonomy"): the instance the plugins config names
 // (absent: the built-in `default-taxonomy`), whose taxonomy is read once when it is built, and checked. One that cannot run,
 // throws, does not answer in `TAXONOMY_TIMEOUT_MS`, or gives a taxonomy the checks refuse is stood in for by the default
-// taxonomy, the reason kept for /api/plugins. A caller reads only `taxonomy()`, never the plugin.
-import { DEFAULT_BEHAVIOR_TAXONOMY, taxonomyProblem, type BehaviorTaxonomy, type TaxonomyPlugin } from '../domain/behavior-taxonomy.ts';
+// taxonomy, the reason kept for /api/plugins. A catalog it leaves out is kept whole (issue #3294 part 3). A caller reads only `taxonomy()`, never the plugin.
+import { DEFAULT_BEHAVIOR_TAXONOMY, taxonomyProblem, withDefaultCatalogs, type BehaviorTaxonomy, type TaxonomyPlugin } from '../domain/behavior-taxonomy.ts';
 import type { Detection, InstanceSpec, TaxonomyStatus } from '../domain/types.ts';
 import { instantiate, type SlotDeps } from './router-slot.ts';
 
@@ -37,7 +37,7 @@ export async function buildTaxonomy(spec: InstanceSpec, deps: SlotDeps, timeoutM
     try {
       const given = await read(built.instance, timeoutMs);
       const problem = taxonomyProblem(given);
-      if (!problem) return { spec, taxonomy: structuredClone(given) as BehaviorTaxonomy, plugin: built.plugin, detection: built.detection };
+      if (!problem) return { spec, taxonomy: withDefaultCatalogs(structuredClone(given) as BehaviorTaxonomy), plugin: built.plugin, detection: built.detection };
       why = `its taxonomy is refused: ${problem}`;
     } catch (e) {
       why = `its taxonomy cannot be read: ${message(e)}`;

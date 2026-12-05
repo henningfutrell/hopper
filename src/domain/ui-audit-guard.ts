@@ -4,11 +4,16 @@
 // an in-app link, click a tab or a harmless control (show more, next, expand, …), fill a search or a filter. Every other
 // click, fill or submit needs the target's allow list, `<phrase>` for any verb or `<verb>:<phrase>` for one. A link off the
 // target's origin is followed only to an origin its allow list names. A link is a GET, so for it a destructive word counts
-// only as a whole word of its name or path (`/jobs/1/delete`, not `/posts`). Pure.
+// only as a whole word of its name or path (`/jobs/1/delete`, not `/posts`). The harmless defaults are a behavior catalog
+// (`HARMLESS_ACTIONS`, issue #3294 part 3): a policy's `harmless` names the ones on, as the behavior taxonomy gives them. The
+// destructive words are no behavior: they are the guard's floor, and no taxonomy changes them. Pure.
 import type { UiElement, UiVerb } from './ui-audit-graph.ts';
 
-/** A target's own lists: phrases, lower case, as `phrase` or `verb:phrase`; and the other origins it may follow links to. */
-export interface UiActionPolicy { allow: string[]; deny: string[]; allowOrigins: string[] }
+/**
+ * A target's own lists: phrases, lower case, as `phrase` or `verb:phrase`; and the other origins it may follow links to.
+ * `harmless`: the `HARMLESS_ACTIONS` that are on (issue #3294 part 3); absent, all of them.
+ */
+export interface UiActionPolicy { allow: string[]; deny: string[]; allowOrigins: string[]; harmless?: readonly string[] }
 export type GuardVerdict = { allowed: true } | { allowed: false; reason: string };
 
 /** Always denied, whatever a list says: what deletes, pays, sends, publishes, changes access, or ends the session. */
@@ -19,10 +24,14 @@ export const DESTRUCTIVE_WORDS: readonly string[] = [
   'install', 'uninstall', 'upload', 'deploy', 'release', 'promote', 'ban', 'block', 'logout', 'log out', 'sign out',
   'signout', 'restart', 'stop', 'kill',
 ];
-/** Harmless clicks, allowed by default: they only show more of the page. */
-const HARMLESS_CLICKS = ['show', 'more', 'less', 'next', 'previous', 'prev', 'expand', 'collapse', 'details', 'view', 'tab', 'sort', 'filter', 'menu'];
-/** Harmless fills, allowed by default: they only narrow what a page lists. */
-const HARMLESS_FILLS = ['search', 'filter', 'query', 'find', 'sort'];
+/**
+ * The harmless actions, allowed by default, as `verb:phrase`: clicks that only show more of the page (`click:tab` also
+ * takes a control of role tab), and fills that only narrow what a page lists (a `fill:` entry also covers a select).
+ */
+export const HARMLESS_ACTIONS: readonly string[] = [
+  ...['show', 'more', 'less', 'next', 'previous', 'prev', 'expand', 'collapse', 'details', 'view', 'tab', 'sort', 'filter', 'menu'].map((w) => `click:${w}`),
+  ...['search', 'filter', 'query', 'find', 'sort'].map((w) => `fill:${w}`),
+];
 const NEVER_FILLED = new Set(['password', 'file', 'hidden', 'email', 'tel']);
 
 /** What a control says it does: its name, and the path of its link or form action. Not its selector, which is markup. */
@@ -75,7 +84,8 @@ export function guardAction(verb: UiVerb, e: UiElement, base: string, policy: Ui
   if (verb === 'submit' && (e.method ?? 'get').toLowerCase() !== 'get' && !forVerb(policy.allow, verb).some((w) => holds(text, w))) {
     return { allowed: false, reason: 'not allowed' };
   }
-  const harmless = verb === 'click' ? HARMLESS_CLICKS : verb === 'fill' || verb === 'select' ? HARMLESS_FILLS : [];
-  const tab = verb === 'click' && e.role === 'tab';
+  const on = policy.harmless ?? HARMLESS_ACTIONS;
+  const harmless = verb === 'click' || verb === 'fill' ? forVerb(on, verb) : verb === 'select' ? forVerb(on, 'fill') : [];
+  const tab = verb === 'click' && e.role === 'tab' && harmless.includes('tab');
   return tab || [...harmless, ...forVerb(policy.allow, verb)].some((w) => holds(text, w)) ? { allowed: true } : { allowed: false, reason: 'not allowed' };
 }
