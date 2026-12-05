@@ -15,7 +15,7 @@ import { AddInstance, InstanceForm, PluginSelector, pluginEditsUnsaved, sendPlug
 import { SendAction } from '@/components/send-action';
 import { StatusBadge } from '@/components/status';
 import { PluginStore } from '@/views/plugin-store';
-import { customPlugins, instanceState, isListRole, isSelectable, ROLE_TITLES, shippedPlugins, toggleEdit } from '@/model/plugins';
+import { customPlugins, instanceState, isListRole, isSelectable, roleTitle, shippedPlugins, toggleEdit } from '@/model/plugins';
 import type { PluginsReport, Role } from '@/model/wire';
 import { refreshPlugins, useHopper } from '@/store';
 import { useCanAdmin } from '@/store/selectors';
@@ -30,7 +30,7 @@ const instancesLine = (names: readonly string[]) => names.length ? `${names.leng
 function LevelsSummary({ report }: { report: PluginsReport }) {
   const levels = report.instances.filter((i) => i.role === 'escalation-level').map((i) => i.instance);
   return (
-    <Panel title={ROLE_TITLES['escalation-level']} icon={Puzzle} count={levels.length || ''} bodyClassName="space-y-2" fold={foldOf('role.escalation-level')}
+    <Panel title={roleTitle(report, 'escalation-level')} icon={Puzzle} count={levels.length || ''} bodyClassName="space-y-2" fold={foldOf('role.escalation-level')}
       summary={levels.length ? `${levels.length} ${levels.length === 1 ? 'level' : 'levels'}: ${levels.map((l) => l.name).join(', ')}` : 'none: questions go straight to the owner'}
       action={<a href="#settings/questions" className="text-xs underline underline-offset-2">Edit in Question gates</a>}>
       <div data-slot="escalation-levels-summary" className="space-y-1.5 text-xs">
@@ -60,11 +60,12 @@ function RoleBlock({ role, report }: { role: Role; report: PluginsReport }) {
   if (role === 'escalation-level') return <LevelsSummary report={report} />;
   const instances = report.instances.filter((i) => i.role === role);
   return (
-    <Panel title={ROLE_TITLES[role]} icon={Puzzle} count={instances.length || ''} bodyClassName="space-y-3" fold={foldOf(`role.${role}`)}
+    <Panel title={roleTitle(report, role)} icon={Puzzle} count={instances.length || ''} bodyClassName="space-y-3" fold={foldOf(`role.${role}`)}
       summary={role === 'router' ? `${report.router.active}, ${report.router.selection}` : instancesLine(instances.map((i) => i.instance.name))}
       action={role === 'router' ? <span className="text-xs text-muted-foreground">{report.router.selection}</span> : undefined}>
       {isSelectable(role) && <PluginSelector role={role} />}
       {isListRole(role) && <AddInstance role={role} />}
+      {role === 'taxonomy' && <TaxonomyCatalogs report={report} />}
       {role === 'machine-source' && <div className="text-xs text-muted-foreground">attach an ssh machine from the Machines view; a container or client target with its script</div>}
       {instances.length
         ? instances.map((i) => (
@@ -75,6 +76,22 @@ function RoleBlock({ role, report }: { role: Role; report: PluginsReport }) {
         ))
         : <Empty>none</Empty>}
     </Panel>
+  );
+}
+
+/** The behavior catalogs of the taxonomy the hopper runs on (issue #3294): each catalog and the behaviors it names. */
+function TaxonomyCatalogs({ report }: { report: PluginsReport }) {
+  const catalogs = Object.entries(report.taxonomy?.taxonomy.catalogs ?? {});
+  if (!catalogs.length) return null;
+  return (
+    <div data-slot="taxonomy-catalogs" className="space-y-1 text-xs">
+      {catalogs.map(([c, entries]) => (
+        <div key={c} data-catalog={c} className="flex flex-wrap gap-x-2">
+          <span className="font-mono text-muted-foreground">{c}</span>
+          <span>{entries.map((e) => e.title).join(', ') || 'none'}</span>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -113,7 +130,7 @@ function ShippedPlugins({ report }: { report: PluginsReport }) {
           <div className="min-w-0 text-xs">
             <div className="flex flex-wrap items-baseline gap-x-2">
               <span className="font-mono text-sm">{p.id}</span>
-              <span className="text-muted-foreground">{ROLE_TITLES[p.role]}</span>
+              <span className="text-muted-foreground">{roleTitle(report, p.role)}</span>
             </div>
             <div className="text-muted-foreground">{p.describe}</div>
             {p.blocked && <div className="text-warn">{p.blocked}</div>}
@@ -136,7 +153,7 @@ function CustomPlugins({ report }: { report: PluginsReport }) {
           <div key={p.id} data-plugin={p.id} className="space-y-0.5 py-2 text-xs first:pt-0 last:pb-0">
             <div className="flex flex-wrap items-baseline gap-x-2">
               <span className="font-mono text-sm">{p.id}</span>
-              <span className="text-muted-foreground">{ROLE_TITLES[p.role]}</span>
+              <span className="text-muted-foreground">{roleTitle(report, p.role)}</span>
               <span className="font-mono">{p.version}</span>
               <StatusBadge status={p.mode} tone={p.tone} />
             </div>

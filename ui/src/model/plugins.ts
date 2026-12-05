@@ -74,7 +74,7 @@ const LIVE = {
   executor: 'executors', 'job-source': 'jobSources', 'machine-source': 'machines', 'usage-source': 'usageSources', notifier: 'notifiers', 'vault-backend': 'vaultBackends', monitor: 'monitors', 'browser-driver': 'browserDrivers', gateway: 'gateways', policy: 'policies',
 } as const satisfies Partial<Record<Role, keyof PluginsReport>>;
 
-export const SELECTABLE: readonly SelectableRole[] = ['router', 'queue-sorter', 'memory-backend'];
+export const SELECTABLE: readonly SelectableRole[] = ['router', 'queue-sorter', 'memory-backend', 'taxonomy'];
 export const isSelectable = (role: Role): role is SelectableRole => (SELECTABLE as readonly Role[]).includes(role);
 
 export const LIST: readonly ListRole[] = ['escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend', 'monitor', 'browser-driver', 'gateway', 'policy'];
@@ -124,7 +124,7 @@ export function instanceState(report: PluginsReport, role: Role, name: string): 
     const base = { ...(l.reason ? { reason: l.reason } : {}), detection: l.detection };
     return onMachine(l.active === null ? { tone: 'bad', label: 'cannot run', ...base } : { tone: 'ok', label: 'active', ...base }, l.machine);
   }
-  const s = role === 'router' ? report.router : role === 'memory-backend' ? report.memoryBackend : report.queueSorter;
+  const s = role === 'router' ? report.router : role === 'memory-backend' ? report.memoryBackend : role === 'taxonomy' ? report.taxonomy : report.queueSorter;
   if (s.instance.name !== name) return { tone: 'warn', label: 'applying' };
   const base = { ...(s.reason ? { reason: s.reason } : {}), ...(s.detection ? { detection: s.detection } : {}) };
   if (s.active === null) return { tone: 'bad', label: 'cannot run', ...base };
@@ -138,8 +138,12 @@ export function appliedMessage(done: string, loadedAt: string | undefined): stri
 
 export const ROLE_TITLES: Record<Role, string> = {
   router: 'Router', 'queue-sorter': 'Queue sorter', 'escalation-level': 'Escalation levels', executor: 'Executors',
-  'job-source': 'Job sources', 'machine-source': 'Machine sources', 'usage-source': 'Usage sources', notifier: 'Notifiers', 'vault-backend': 'Vault backends', 'memory-backend': 'Memory backend', monitor: 'Monitors', 'browser-driver': 'Browser drivers', gateway: 'Gateways', policy: 'Policies',
+  'job-source': 'Job sources', 'machine-source': 'Machine sources', 'usage-source': 'Usage sources', notifier: 'Notifiers', 'vault-backend': 'Vault backends', 'memory-backend': 'Memory backend', monitor: 'Monitors', 'browser-driver': 'Browser drivers', gateway: 'Gateways', policy: 'Policies', taxonomy: 'Behavior taxonomy',
 };
+
+/** A role's title (issue #3294): the behavior taxonomy's the hopper runs on, else the built-in one (a report from a build before). */
+export const roleTitle = (report: PluginsReport | undefined, role: Role): string =>
+  report?.taxonomy?.taxonomy.roles.find((r) => r.id === role)?.title ?? ROLE_TITLES[role];
 
 /**
  * A shipped plugin as the Plugins view's switch shows it (issue #142; owner decision: users never edit
@@ -161,7 +165,7 @@ export function shippedPlugins(report: PluginsReport): ShippedPlugin[] {
       : p.detection.status !== 'available'
         ? (p.detection.reason ?? p.detection.status)
         : machineOptions(p.options as OptionsSchema).length
-          ? `runs on a machine: add it under ${ROLE_TITLES[p.role]}, picking the machine`
+          ? `runs on a machine: add it under ${roleTitle(report, p.role)}, picking the machine`
           : newInstance(report, p.role, p.id, '').problem;
     return [{ id: p.id, role: p.role, describe: p.describe, enabled, instances, ...(blocked ? { blocked } : {}) }];
   });
