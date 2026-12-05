@@ -1,11 +1,11 @@
 // Issue #3293: the advisor role on the one plugin model. The built-in `designer` is the one advisor by default; an instance
-// added or removed through the plugins edit applies at once, with no restart. Advice fails open: an advisor that cannot run,
-// throws, answers out of bounds or hangs gives no advice and a problem to log, and the others advise on.
+// added or removed through the plugins edit applies at once, with no restart. An advisor fails open: one that cannot run,
+// throws, answers out of bounds or hangs gives no finding and a problem to log, and the others answer on.
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Advisor, AdvisorPersona, AdvisorSubject } from '../../src/domain/plugin-advisors.ts';
 import type { UiObservation } from '../../src/domain/ui-audit-graph.ts';
-import { adviseThrough } from '../../src/plugins/advisor-slot.ts';
+import { askThrough } from '../../src/plugins/advisor-slot.ts';
 import { BUILTIN_PLUGINS } from '../../src/plugins/builtin.ts';
 import { createPluginHost, type PluginHost } from '../../src/plugins/index.ts';
 import { PLUGINS } from '../../src/plugins/plugins-config.ts';
@@ -55,50 +55,50 @@ describe('the advisor role (issue #3293)', () => {
     expect(r.roles).toContain('advisor');
     expect(r.advisors.instances).toEqual([expect.objectContaining({ instance: { name: 'designer', plugin: 'designer' }, active: 'designer' })]);
     expect(r.plugins.find((p) => p.id === 'designer')).toMatchObject({ role: 'advisor', builtin: true });
-    const pass = await h.advise(yellow);
+    const pass = await h.askAdvisors(yellow);
     expect(pass.problems).toEqual([]);
-    expect(pass.advice).toEqual([expect.objectContaining({ advisor: 'designer', persona: expect.objectContaining({ focus: 'design' }) })]);
-    expect(pass.advice[0]!.findings.map((f) => f.rule)).toContain('avoid-colors');
+    expect(pass.answers).toEqual([expect.objectContaining({ advisor: 'designer', persona: expect.objectContaining({ focus: 'design' }) })]);
+    expect(pass.answers[0]!.findings.map((f) => f.rule)).toContain('avoid-colors');
   });
 
-  it('an instance added through the plugins edit advises at once; one removed stops; none configured gives no advice', async () => {
+  it('an instance added through the plugins edit answers at once; one removed stops; none configured gives no answer', async () => {
     const h = start({ version: 1, advisors: [] });
     await h.start();
     expect(h.report().advisors).toEqual({ instances: [] });
-    expect(await h.advise(yellow)).toEqual({ advice: [], problems: [] });
+    expect(await h.askAdvisors(yellow)).toEqual({ answers: [], problems: [] });
 
     expect((await h.edit({ action: 'add', role: 'advisor', plugin: 'one-thing', name: 'security', version: h.report().config.version })).ok).toBe(true);
-    expect((await h.advise(yellow)).advice).toEqual([{ advisor: 'security', persona, findings: [finding] }]);
+    expect((await h.askAdvisors(yellow)).answers).toEqual([{ advisor: 'security', persona, findings: [finding] }]);
     expect((await h.edit({ action: 'remove', role: 'advisor', name: 'security', version: h.report().config.version })).ok).toBe(true);
-    expect((await h.advise(yellow)).advice).toEqual([]);
+    expect((await h.askAdvisors(yellow)).answers).toEqual([]);
   });
 
-  it('advises only through the instances a target names; one that cannot run is shown and does not stop the others', async () => {
+  it('asks only the instances a target names; one that cannot run is shown and does not stop the others', async () => {
     const h = start({ version: 1, advisors: [{ name: 'designer', plugin: 'designer' }, { name: 'broken', plugin: 'broken-advisor' }, { name: 'security', plugin: 'one-thing' }] });
     await h.start();
     expect(h.report().advisors.instances[1]).toMatchObject({ active: null, reason: expect.stringContaining('no model') });
-    const all = await h.advise(yellow);
-    expect(all.advice.map((a) => a.advisor)).toEqual(['designer', 'security']);
+    const all = await h.askAdvisors(yellow);
+    expect(all.answers.map((a) => a.advisor)).toEqual(['designer', 'security']);
     expect(all.problems).toEqual([]);
-    expect((await h.advise(yellow, ['security'])).advice.map((a) => a.advisor)).toEqual(['security']);
-    expect(await h.advise(yellow, ['broken'])).toEqual({ advice: [], problems: [expect.stringMatching(/^advisor broken cannot run: .*no model/)] });
+    expect((await h.askAdvisors(yellow, ['security'])).answers.map((a) => a.advisor)).toEqual(['security']);
+    expect(await h.askAdvisors(yellow, ['broken'])).toEqual({ answers: [], problems: [expect.stringMatching(/^advisor broken cannot run: .*no model/)] });
   });
 });
 
-describe('advice through the advisors', () => {
+describe('a pass through the advisors', () => {
   const built = (name: string, a: Partial<Advisor>): Built<Advisor> => ({
     spec: { name, plugin: 'p' }, detection: { status: 'available' }, plugin: 'p', instance: { name, persona, review: async () => ({ findings: [finding] }), ...a },
   });
 
   it('skips an advisor that throws, answers out of bounds, has no persona within bounds, or hangs, and says why', async () => {
-    const pass = await adviseThrough([
+    const pass = await askThrough([
       built('throws', { review: async () => { throw new Error('model down'); } }),
       built('garbage', { review: async () => ({ findings: [{ rule: 'x' }] }) as never }),
       built('no-persona', { persona: { title: '' } as never }),
       built('hangs', { review: () => new Promise(() => {}) }),
       built('fine', {}),
     ], subject(), undefined, 50);
-    expect(pass.advice.map((a) => a.advisor)).toEqual(['fine']);
+    expect(pass.answers.map((a) => a.advisor)).toEqual(['fine']);
     expect(pass.problems).toEqual([
       expect.stringMatching(/^advisor throws: model down/),
       expect.stringMatching(/^advisor garbage answered no advisor review/),
@@ -108,7 +108,7 @@ describe('advice through the advisors', () => {
   });
 
   it('gives an advisor only the subjects it reviews, and drops one with nothing to say', async () => {
-    const pass = await adviseThrough([built('none', { subjects: [] }), built('quiet', { review: async () => ({ findings: [] }) })], subject());
-    expect(pass).toEqual({ advice: [], problems: [] });
+    const pass = await askThrough([built('none', { subjects: [] }), built('quiet', { review: async () => ({ findings: [] }) })], subject());
+    expect(pass).toEqual({ answers: [], problems: [] });
   });
 });

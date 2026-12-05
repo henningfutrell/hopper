@@ -1,5 +1,6 @@
 // What the playwright browser driver reads of a page, in the page (issue #3232 part 7, design.md "UI audit loop"): its
-// title, its controls, whether it is wider than its viewport, and the accessibility rules its own check finds broken. No
+// title, its controls, whether it is wider than its viewport, and the accessibility rules its own check finds broken; for
+// the advisors (issue #3293), its height against its viewport's and the colors it shows. No
 // page text but a control's name. The function is sent to the browser as its source (Playwright's `page.evaluate`), so it
 // uses nothing outside its own body: no import, no module constant.
 
@@ -12,6 +13,10 @@ export interface DomObservation {
   }[];
   overflowX: boolean;
   a11y: { selector: string; rule: string }[];
+  /** Issue #3293, for the advisors: the page's full height and its viewport's, and the colors it shows, most used first. */
+  pageHeight?: number;
+  viewportHeight?: number;
+  colors?: string[];
 }
 
 export function observeDom(): DomObservation {
@@ -132,10 +137,33 @@ export function observeDom(): DomObservation {
   }
   if (document.documentElement && !document.documentElement.getAttribute('lang')) flag('html', 'html-has-lang');
   if (!document.title.trim()) flag('html', 'document-title');
+  // The colors the page shows: the text color of each visible element that holds text, and each background that is not
+  // transparent, counted, most used first. Bounded: the first MAX_STYLED elements, at most MAX_COLORS colors.
+  const MAX_STYLED = 3000, MAX_COLORS = 64;
+  const counts = new Map<string, number>();
+  const hexOf = (css: string): string | undefined => {
+    const m = /^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+%?))?\s*\)$/.exec(css);
+    if (!m) return undefined;
+    const alpha = m[4] === undefined ? 1 : m[4].endsWith('%') ? Number(m[4].slice(0, -1)) / 100 : Number(m[4]);
+    if (!(alpha > 0.1)) return undefined;
+    return `#${[m[1], m[2], m[3]].map((n) => Math.min(255, Number(n)).toString(16).padStart(2, '0')).join('')}`;
+  };
+  const count = (hex: string | undefined): void => { if (hex) counts.set(hex, (counts.get(hex) ?? 0) + 1); };
+  const styled = document.body ? [document.body, ...Array.from(document.body.querySelectorAll('*')).slice(0, MAX_STYLED)] : [];
+  for (const el of styled) {
+    const style = window.getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden') continue;
+    count(hexOf(style.backgroundColor));
+    if (Array.from(el.childNodes).some((n) => n.nodeType === 3 && (n.textContent ?? '').trim() !== '')) count(hexOf(style.color));
+  }
+  const colors = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, MAX_COLORS).map(([c]) => c);
   return {
     title: clip(document.title, MAX_NAME),
     elements,
     overflowX: (document.documentElement?.scrollWidth ?? 0) > window.innerWidth,
     a11y,
+    pageHeight: Math.min(10_000_000, Math.max(document.documentElement?.scrollHeight ?? 0, document.body?.scrollHeight ?? 0)),
+    viewportHeight: Math.min(100_000, window.innerHeight),
+    colors,
   };
 }

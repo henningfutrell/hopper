@@ -39,6 +39,11 @@ export interface UiObservation {
   overflowX: boolean;
   /** Accessibility rules a check in the box (axe, or the driver's own) found broken, by the element's selector. */
   a11y: { selector: string; rule: string }[];
+  /** The page's full height and its viewport's, in CSS pixels, when the driver measured them (issue #3293, for the advisors). */
+  pageHeight?: number;
+  viewportHeight?: number;
+  /** The colors the page shows (text and backgrounds of its visible elements, `#rrggbb`), most used first, when measured (issue #3293). */
+  colors?: string[];
 }
 
 /** A UI state as kept: one route of one target. `stale`: changed since its last visit (its fingerprint, or a deploy). */

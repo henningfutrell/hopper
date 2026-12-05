@@ -15,7 +15,7 @@ Short guide for authors. The contract is `docs/design.md` "Plugin contract"; the
   or select it (a one-instance role), then set its options in the instance form. Every option is
   edited there, command-bearing ones too. An instance is `{ "name": <instance>, "plugin": <id>,
   "options": { … } }` in the role's section (`router`, `queueSorter`, `escalationLevels`,
-  `executors`, `jobSources`, `machines`, `usageSources`, `notifiers`, `vaultBackends`, `memoryBackend`, `monitors`, `browserDrivers`, `gateways`, `policies`, `taxonomy`). Every change applies when it is
+  `executors`, `jobSources`, `machines`, `usageSources`, `notifiers`, `vaultBackends`, `memoryBackend`, `monitors`, `browserDrivers`, `gateways`, `policies`, `taxonomy`, `advisors`). Every change applies when it is
   saved, without a restart; the escalation levels are a list in order, lowest first.
 
 ## From the plugin store
@@ -117,6 +117,14 @@ the directory into the plugin dir and change it.
   most 200 characters). `points` says which points you decide (absent: all). The hopper's own checks run first; you can only
   forbid more. A throw, an answer out of bounds, or no answer in 5 s forbids the act. Run a Cedar or Dogwood engine in the
   plugin, or call one in a box.
+- An **advisor** (issue #3293, design.md "The advisor role", `examples/plugins/advisor/a11y-reviewer/`) is a persona the UI
+  audit loop asks about each UI state it visits. `persona` says who it is: `title`, `focus` (`design`, `accessibility`,
+  `security`, `content`, `other`), `summary`, `references` and `profile`. `review(subject)` gets the state's route and UI
+  observation (with `pageHeight`, `viewportHeight` and `colors` when the driver measured them) and answers
+  `{ findings: [{ rule, problem, why, alternative, reframe? }] }`: at most 20, each part at most 300 characters, no person's
+  name (a finding can become an issue). `subjects: []` turns it off. A throw, an answer out of bounds, or no answer in 30 s
+  gives no finding; the slice is kept. The built-in `designer` is the default; run a model in a box or call a service, never
+  in the plugin's process.
 
 ## Secrets
 

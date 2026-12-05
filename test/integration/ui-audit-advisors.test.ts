@@ -1,9 +1,9 @@
 // Issue #3293, through the real daemon and its HTTP server: the UI audit loop asks the advisor plugins about each UI state an
-// audit slice visited, and keeps their advice as UI findings of the `advice` check — pending Signals, once per key, that show
+// audit slice visited, and keeps their findings as UI findings of the `advisor` check — pending Signals, once per key, that show
 // the problem, explain it, offer an alternative and ask for the design concept before any code.
 //
 // Feature: advisor plugins review the UI the audit loop walks
-//   Scenario: the default designer advises on a busy, yellow page; a calm page gets no advice
+//   Scenario: the default designer reports on a busy, yellow page; a calm page gets no advisor finding
 //   Scenario: a target that names no advisor gets none; advisors removed from the plugins config give none
 import { afterEach, describe, expect, it } from 'vitest';
 import { ADMIN_ID } from '../../src/domain/types.ts';
@@ -47,15 +47,15 @@ async function withTarget(a: TestApp, target: Record<string, unknown> = {}): Pro
 }
 
 describe('advisor plugins in the UI audit loop (issue #3293)', () => {
-  it('the default designer advises on a busy, yellow page, once per finding; a calm page gets no advice', async () => {
+  it('the default designer reports on a busy, yellow page, once per finding; a calm page gets no advisor finding', async () => {
     const a = await boot();
     const token = await withTarget(a);
     const r = await a.ui<{ findings: number; newFindings: number }>('/ui/api/ui-audit/slices', REPORT, { token });
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ findings: 2, newFindings: 2 });
-    const advice = a.user(ADMIN_ID).store.signals.withPrefix('ui-audit:shop:advice:');
-    expect(advice.map((s) => s.summary).sort()).toEqual(['UI audit: advice from designer on /products', 'UI audit: advice from designer on /products']);
-    const texts = advice.map((s) => s.payload.text ?? '').join('\n');
+    const found = a.user(ADMIN_ID).store.signals.withPrefix('ui-audit:shop:advisor:');
+    expect(found.map((s) => s.summary).sort()).toEqual(['UI audit: advisor designer on /products', 'UI audit: advisor designer on /products']);
+    const texts = found.map((s) => s.payload.text ?? '').join('\n');
     expect(texts).toMatch(/^Rule: compact-lists$/m);
     expect(texts).toMatch(/^Rule: avoid-colors$/m);
     expect(texts).toMatch(/^Problem: /m);
@@ -63,12 +63,12 @@ describe('advisor plugins in the UI audit loop (issue #3293)', () => {
     expect(texts).toMatch(/^Alternative: /m);
     expect(texts).toMatch(/^Concept first: /m);
     expect(texts).not.toContain('x.com');
-    expect(advice.every((s) => s.trust === 'pending')).toBe(true);
+    expect(found.every((s) => s.trust === 'pending')).toBe(true);
 
     expect((await a.ui('/ui/api/ui-audit/slices', REPORT, { token })).body).toMatchObject({ findings: 2, newFindings: 0 });
   });
 
-  it('a target that names no advisor gets no advice, and neither does a hopper whose plugins config has none', async () => {
+  it('a target that names no advisor gets no advisor finding, and neither does a hopper whose plugins config has none', async () => {
     const a = await boot();
     const token = await withTarget(a, { advisors: [] });
     expect((await a.ui('/ui/api/ui-audit/slices', REPORT, { token })).body).toMatchObject({ findings: 0 });

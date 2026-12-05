@@ -18,6 +18,8 @@ export interface BrowserDriverPlugin {
 }
 
 const text = (max: number) => z.string().max(max);
+/** The most colors an observation names. */
+export const MAX_COLORS = 64;
 const element = z.strictObject({
   selector: text(500), kind: z.enum(['link', 'button', 'input', 'select', 'form', 'other']), name: text(300), role: text(100).optional(),
   href: text(2000).optional(), type: text(50).optional(), formAction: text(2000).optional(), method: text(20).optional(), enabled: z.boolean(),
@@ -29,6 +31,9 @@ export const UI_OBSERVATION = z.strictObject({
   elements: z.array(element).max(1000), consoleErrors: z.array(text(2000)).max(100),
   failedRequests: z.array(z.strictObject({ url: text(2000), status: z.number().int().min(0).max(999) })).max(200),
   overflowX: z.boolean(), a11y: z.array(z.strictObject({ selector: text(500), rule: text(100) })).max(200),
+  // Issue #3293, for the advisors: optional, so a driver or a report that does not measure them is still an observation.
+  pageHeight: z.number().min(0).max(10_000_000).optional(), viewportHeight: z.number().min(0).max(100_000).optional(),
+  colors: z.array(z.string().regex(/^#[0-9a-f]{6}$/, 'a color is #rrggbb')).max(MAX_COLORS).optional(),
 });
 
 /** Why `o` is no UI observation the hopper keeps; undefined: it is one. */

@@ -33,12 +33,13 @@ describe('the designer advisor (issue #3293)', () => {
     expect(p.profile).toEqual(expect.arrayContaining([expect.stringMatching(/compact lists/), expect.stringMatching(/scrolling/), expect.stringMatching(/scal/), expect.stringMatching(/yellow/)]));
   });
 
-  it('a calm page gets no advice', async () => {
+  it('a calm page gets no finding', async () => {
     expect(await rules(advisor(), page())).toEqual([]);
   });
 
   it('finds a long list, a long scroll, a page wider than its viewport, too many colors, and yellow', async () => {
-    const many = ['#111111', '#222222', '#333333', '#444444', '#555555', '#666666', '#777777', '#888888', '#999999', '#aaaaaa', '#bbbbbb', '#cccccc', '#dddddd'];
+    // Thirteen tints; grays do not count against restrained styling.
+    const many = ['#2563eb', '#1d4ed8', '#3b82f6', '#16a34a', '#15803d', '#22c55e', '#dc2626', '#b91c1c', '#9333ea', '#7e22ce', '#db2777', '#be185d', '#0891b2', '#777777', '#eeeeee'];
     const r = await advisor().review({ kind: 'ui-state', target: 'app', route: '/items', observation: page({ elements: links(60), pageHeight: 4000, overflowX: true, colors: [...many, '#ffd400'] }) });
     expect(advisorReviewProblem(r)).toBeUndefined();
     expect(r.findings.map((f) => f.rule).sort()).toEqual(['avoid-colors', 'compact-lists', 'correct-scaling', 'minimal-scrolling', 'restrained-styling']);
