@@ -11,14 +11,17 @@
 //     Then only that file's lines are read, and it merges as docs
 //   Scenario: a person gate
 //     Then yolo mode on does not merge it
+//   Scenario: the change rule names a change classifier of the admin's (issue #3294 part 7)
+//     Then that classifier classifies it; one that is not there classifies it as sensitive
 import { describe, expect, it } from 'vitest';
+import { guardClassifier, unavailableClassifier, type GuardedClassifier } from '../../src/domain/plugin-change-classifiers.ts';
 import { DEFAULT_CHANGE_RULE, type ChangeRule, type ChecksState } from '../../src/domain/types.ts';
 import { REPO, jobForIssue, setup } from './fixtures/github-support.ts';
 
 const OPENED = '2026-10-02T09:50:00.000Z';
 
-async function ended(pr: { files: string[]; diff?: Record<string, string[] | 'binary'>; checks?: ChecksState }, o: { yolo?: boolean; rule?: ChangeRule } = {}) {
-  const s = setup({}, { yoloMode: () => o.yolo ?? false, ...(o.rule ? { changeRule: () => o.rule! } : {}) });
+async function ended(pr: { files: string[]; diff?: Record<string, string[] | 'binary'>; checks?: ChecksState }, o: { yolo?: boolean; rule?: ChangeRule; classifier?: (name: string) => GuardedClassifier } = {}) {
+  const s = setup({}, { yoloMode: () => o.yolo ?? false, ...(o.rule ? { changeRule: () => o.rule! } : {}), ...(o.classifier ? { changeClassifier: o.classifier } : {}) });
   s.gh.createIssue({ repo: REPO, labels: ['hopper'] });
   const opened = s.gh.openPullRequest(REPO, 1, { createdAt: OPENED, checks: pr.checks ?? 'passing', files: pr.files, ...(pr.diff ? { diff: pr.diff } : {}) });
   const base = jobForIssue(1, { status: 'finished', createdAt: '2026-10-02T09:00:00.000Z' });
@@ -84,5 +87,25 @@ describe('change kinds and the merge gate (issue #1076)', () => {
     expect(first).toMatchObject({ outcome: 'open', state: { seen: { change: { kind: 'code' } } } });
     await source.follow!({ ...job, sourceState: { source: first!.state } });
     expect(gh.calls.filter((c) => c.method === 'changedLines')).toHaveLength(1);
+  });
+});
+
+describe('a change classifier the change rule names (issue #3294 part 7)', () => {
+  const allDocs = guardClassifier('all-docs', { contentNeeded: () => [], classify: () => ({ kind: 'docs', why: ['every change is docs here'] }) });
+
+  it('classifies through the instance the rule names, and reads the lines it asks for', async () => {
+    const rule: ChangeRule = { ...DEFAULT_CHANGE_RULE, classifier: 'all-docs' };
+    const names: string[] = [];
+    const { gh, source, job } = await ended({ files: ['src/c.ts'] }, { rule, classifier: (name) => { names.push(name); return allDocs; } });
+    expect(await source.follow!(job)).toMatchObject({ outcome: 'merged', state: { seen: { change: { kind: 'docs', why: ['every change is docs here'] } } } });
+    expect(names).toEqual(['all-docs']);
+    expect(gh.calls.some((c) => c.method === 'changedLines')).toBe(false);
+  });
+
+  it('one that is not there fails closed: sensitive, and with yolo mode off nothing merges', async () => {
+    const rule: ChangeRule = { ...DEFAULT_CHANGE_RULE, classifier: 'gone' };
+    const { gh, source, job } = await ended({ files: ['README.md'] }, { rule, classifier: (name) => unavailableClassifier(name, `the change classifier ${name} is no change classifier of the plugins config`) });
+    expect(await source.follow!(job)).toMatchObject({ outcome: 'open', state: { seen: { change: { kind: 'sensitive', why: ['the change classifier gone is no change classifier of the plugins config'] } } } });
+    expect(merged(gh)).toBe(0);
   });
 });
