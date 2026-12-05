@@ -2,15 +2,17 @@
 // role, and each behavior catalog (the UI audit checks, the Signal formats, the change kinds, the router's advice actions,
 // the policy points, the gateway boundaries) with its entries. A plugin of the `taxonomy` role gives it; the bundled
 // `default-taxonomy` plugin gives `DEFAULT_BEHAVIOR_TAXONOMY`, so a new hopper has names for every role and catalog. The core
-// discovers its behaviors through it. Part 1: a taxonomy names every role and only behaviors the hopper implements
-// (`IMPLEMENTED_BEHAVIORS`); it may leave a catalog entry out, and it gives each role and entry the title people read. Pure.
-import type { ChangeKind } from './change-kinds.ts';
-import type { GatewayBoundary } from './plugin-gateways.ts';
-import type { PolicyPoint } from './plugin-policies.ts';
+// discovers its behaviors through it. A taxonomy names every role and only behaviors the hopper implements
+// (`IMPLEMENTED_BEHAVIORS`), and gives each role and entry the title people read. Part 2: a catalog entry it leaves out is off
+// where the core uses it — a UI audit check is not run, a Signal format takes no delivery, a change kind's files are code, an
+// advice action is read as `proceed_full`. It may not leave out a `REQUIRED_BEHAVIORS` entry. Pure.
+import type { ChangeKind, ChangeRule } from './change-kinds.ts';
+import { GATEWAY_BOUNDARIES, type GatewayBoundary } from './plugin-gateways.ts';
+import { POLICY_POINTS, type PolicyPoint } from './plugin-policies.ts';
 import { ROLES, type Role } from './plugins.ts';
 import type { SignalFormatId } from './signal-formats.ts';
 import type { AdviceAction } from './types.ts';
-import type { UiAuditCheck } from './ui-audit-settings.ts';
+import type { UiAuditCheck, UiAuditSettings } from './ui-audit-settings.ts';
 
 /** The behavior catalogs a taxonomy names. A later part adds a catalog here when the core reads it through the taxonomy. */
 export type BehaviorCatalog = 'ui-audit-check' | 'signal-format' | 'change-kind' | 'advice-action' | 'policy-point' | 'gateway-boundary';
@@ -58,6 +60,15 @@ const CATALOG_TITLES: { [C in BehaviorCatalog]: Record<string, string> } = {
 /** The ids of each catalog's entries the hopper implements now: a taxonomy names no other. */
 export const IMPLEMENTED_BEHAVIORS = Object.fromEntries(BEHAVIOR_CATALOGS.map((c) => [c, Object.keys(CATALOG_TITLES[c])])) as unknown as Record<BehaviorCatalog, readonly string[]>;
 
+/**
+ * The entries a taxonomy must name (part 2): a change kind that is never lighter than what was proved (`code`, `sensitive`),
+ * the advice of no router (`proceed_full`), and each security point, which its own security control turns off, not the taxonomy.
+ */
+export const REQUIRED_BEHAVIORS: Readonly<Record<BehaviorCatalog, readonly string[]>> = {
+  'ui-audit-check': [], 'signal-format': [], 'change-kind': ['code', 'sensitive'] satisfies ChangeKind[], 'advice-action': ['proceed_full'] satisfies AdviceAction[],
+  'policy-point': POLICY_POINTS, 'gateway-boundary': GATEWAY_BOUNDARIES,
+};
+
 const entries = (titles: Record<string, string>): TaxonomyEntry[] => Object.entries(titles).map(([id, title]) => ({ id, title }));
 
 /** The taxonomy the bundled `default-taxonomy` plugin gives: every role and every behavior the hopper implements. */
@@ -98,6 +109,8 @@ export function taxonomyProblem(x: unknown): string | undefined {
     if (!(c in catalogs)) return `catalogs: ${c} is left out; name it, with no entries to turn them all off`;
     const p = entriesProblem(`catalogs.${c}`, catalogs[c], IMPLEMENTED_BEHAVIORS[c]);
     if (p) return p;
+    const required = REQUIRED_BEHAVIORS[c].find((id) => !(catalogs[c] as TaxonomyEntry[]).some((e) => e.id === id));
+    if (required) return `catalogs.${c}: ${required} is required; a taxonomy cannot turn it off`;
   }
   return undefined;
 }
@@ -107,3 +120,18 @@ export const roleTitle = (t: BehaviorTaxonomy, role: Role): string => t.roles.fi
 
 /** The ids of the entries of `catalog` that `t` names, in its order. */
 export const catalogIds = (t: BehaviorTaxonomy, catalog: BehaviorCatalog): string[] => t.catalogs[catalog].map((e) => e.id);
+
+/** Whether `t` names entry `id` of `catalog`: an entry it leaves out is off. */
+export const behaviorOn = (t: BehaviorTaxonomy, catalog: BehaviorCatalog, id: string): boolean => t.catalogs[catalog].some((e) => e.id === id);
+
+/** The UI audit settings with each target's checks only those `t` names: a check it leaves out is not run. */
+export function uiAuditUnder(s: UiAuditSettings, t: BehaviorTaxonomy): UiAuditSettings {
+  if (s.targets.every((x) => x.checks.every((c) => behaviorOn(t, 'ui-audit-check', c)))) return s;
+  return { ...s, targets: s.targets.map((x) => ({ ...x, checks: x.checks.filter((c) => behaviorOn(t, 'ui-audit-check', c)) })) };
+}
+
+/** `rule` with the change kinds `t` leaves out named `off`: a file of an off kind is code. None off: `rule` itself. */
+export function changeRuleUnder(rule: ChangeRule, t: BehaviorTaxonomy): ChangeRule {
+  const off = IMPLEMENTED_BEHAVIORS['change-kind'].filter((k) => !behaviorOn(t, 'change-kind', k)) as ChangeKind[];
+  return off.length === 0 ? rule : { ...rule, off };
+}
