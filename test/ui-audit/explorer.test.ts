@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 import type { BrowserDriver, UiAction, UiElement, UiObservation, UiState } from '../../src/domain/ui-audit-graph.ts';
 import { parseUiAuditSettings, type UiAuditTarget } from '../../src/domain/ui-audit-settings.ts';
 import { foldSlice } from '../../src/domain/ui-audit-slice.ts';
+import { NO_UI_CHECKS } from '../../src/domain/plugin-ui-checks.ts';
 import { exploreSlice } from '../../src/ui-audit/explorer.ts';
 
 const BASE = 'https://app.example.test';
@@ -68,13 +69,13 @@ describe('the explorer of an audit slice (issue #3232 part 5)', () => {
     expect(r.stopped).toBe('frontier');
     expect(r.problems).toEqual([]);
     // What it saw folds into the graph as the report route folds it.
-    const fold = foldSlice(target(), [], r.visits, AT);
+    const fold = foldSlice(target(), [], r.visits, AT, NO_UI_CHECKS);
     expect(fold.states.map((s) => s.id).sort()).toEqual(['/', '/help', '/jobs', '/jobs/:id']);
     expect(b.calls).not.toContain('close');
   });
 
   it('reaches a state with an id in its route by its path, and asks the guard again before it follows', async () => {
-    const graph = foldSlice(target(), [], [{ observation: obs('/', SHOP['/']!), allowedActions: 2 }, { observation: obs('/jobs', SHOP['/jobs']!), allowedActions: 2, from: '/', action: { verb: 'follow', selector: 'a[href="/jobs"]' } }], AT).states;
+    const graph = foldSlice(target(), [], [{ observation: obs('/', SHOP['/']!), allowedActions: 2 }, { observation: obs('/jobs', SHOP['/jobs']!), allowedActions: 2, from: '/', action: { verb: 'follow', selector: 'a[href="/jobs"]' } }], AT, NO_UI_CHECKS).states;
     const done = graph.map((s): UiState => (s.id === '/jobs/:id' ? s : { ...s, visits: 5, lastVisitedAt: AT }));
     const b = fakeBrowser(SHOP);
     const r = await exploreSlice({ target: target({ budget: { steps: 2 } }), states: done, driver: b.driver, now: () => new Date(AT) });
