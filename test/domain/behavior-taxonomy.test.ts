@@ -10,7 +10,9 @@ import { UI_AUDIT_CHECKS } from '../../src/domain/ui-audit-settings.ts';
 import { SIGNAL_FORMATS } from '../../src/domain/signal-formats.ts';
 import { DEFAULT_CHANGE_RULE } from '../../src/domain/change-kinds.ts';
 import { parseUiAuditSettings } from '../../src/domain/ui-audit-settings.ts';
-import { changeRuleUnder, uiAuditUnder } from '../../src/domain/behavior-taxonomy.ts';
+import { changeRuleUnder, uiAuditUnder, withDefaultCatalogs } from '../../src/domain/behavior-taxonomy.ts';
+import { HARMLESS_ACTIONS } from '../../src/domain/ui-audit-guard.ts';
+import { SKILL_NAMES } from '../../src/skills/catalog.ts';
 
 const copy = (): BehaviorTaxonomy => structuredClone(DEFAULT_BEHAVIOR_TAXONOMY) as BehaviorTaxonomy;
 
@@ -27,6 +29,8 @@ describe('the default behavior taxonomy', () => {
     for (const c of BEHAVIOR_CATALOGS) expect(catalogIds(DEFAULT_BEHAVIOR_TAXONOMY, c)).toEqual([...IMPLEMENTED_BEHAVIORS[c]]);
     expect(IMPLEMENTED_BEHAVIORS['ui-audit-check']).toEqual(UI_AUDIT_CHECKS);
     expect(IMPLEMENTED_BEHAVIORS['signal-format']).toEqual(SIGNAL_FORMATS);
+    expect(IMPLEMENTED_BEHAVIORS.skill).toEqual(SKILL_NAMES);
+    expect(IMPLEMENTED_BEHAVIORS['ui-audit-harmless-action']).toEqual(HARMLESS_ACTIONS);
   });
 
   it('is a taxonomy the checks keep', () => {
@@ -49,9 +53,22 @@ describe('a taxonomy a plugin gives', () => {
     const noRole = copy();
     noRole.roles = noRole.roles.filter((r) => r.id !== 'router');
     expect(taxonomyProblem(noRole)).toMatch(/role router/);
+  });
+
+  // Part 3: a catalog it leaves out keeps every entry on, with its default titles, so a taxonomy written before a catalog
+  // was added runs as it did. To turn a whole catalog off, it names the catalog with no entries.
+  it('keeps a catalog it leaves out whole, with the default titles', () => {
     const noCatalog = copy() as unknown as { catalogs: Record<string, unknown> };
+    delete noCatalog.catalogs['skill'];
     delete noCatalog.catalogs['change-kind'];
-    expect(taxonomyProblem(noCatalog)).toMatch(/change-kind/);
+    expect(taxonomyProblem(noCatalog)).toBeUndefined();
+    const whole = withDefaultCatalogs(noCatalog as unknown as BehaviorTaxonomy);
+    expect(whole.catalogs.skill).toEqual(DEFAULT_BEHAVIOR_TAXONOMY.catalogs.skill);
+    expect(whole.catalogs['change-kind']).toEqual(DEFAULT_BEHAVIOR_TAXONOMY.catalogs['change-kind']);
+    const empty = copy();
+    empty.catalogs['ui-audit-harmless-action'] = [];
+    expect(taxonomyProblem(empty)).toBeUndefined();
+    expect(withDefaultCatalogs(empty).catalogs['ui-audit-harmless-action']).toEqual([]);
   });
 
   it('is refused when it names a role or a behavior the hopper does not implement, or one twice', () => {
@@ -95,9 +112,10 @@ describe('what a taxonomy turns off', () => {
   it('is refused when it leaves out a required behavior: code, sensitive, proceed, a policy point or a gateway boundary', () => {
     expect(REQUIRED_BEHAVIORS['change-kind']).toEqual(['code', 'sensitive']);
     expect(REQUIRED_BEHAVIORS['advice-action']).toEqual(['proceed_full']);
+    expect(REQUIRED_BEHAVIORS.skill).toEqual(['work']);
     expect(REQUIRED_BEHAVIORS['policy-point']).toEqual([...IMPLEMENTED_BEHAVIORS['policy-point']]);
     expect(REQUIRED_BEHAVIORS['gateway-boundary']).toEqual([...IMPLEMENTED_BEHAVIORS['gateway-boundary']]);
-    for (const [catalog, id] of [['change-kind', 'sensitive'], ['advice-action', 'proceed_full'], ['policy-point', 'a2a'], ['gateway-boundary', 'intake']] as const) {
+    for (const [catalog, id] of [['change-kind', 'sensitive'], ['advice-action', 'proceed_full'], ['policy-point', 'a2a'], ['gateway-boundary', 'intake'], ['skill', 'work']] as const) {
       const t = copy();
       t.catalogs[catalog] = t.catalogs[catalog].filter((e) => e.id !== id);
       expect(taxonomyProblem(t)).toMatch(new RegExp(`catalogs.${catalog}: ${id} is required`));

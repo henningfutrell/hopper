@@ -5,7 +5,9 @@
 // discovers its behaviors through it. A taxonomy names every role and only behaviors the hopper implements
 // (`IMPLEMENTED_BEHAVIORS`), and gives each role and entry the title people read. Part 2: a catalog entry it leaves out is off
 // where the core uses it — a UI audit check is not run, a Signal format takes no delivery, a change kind's files are code, an
-// advice action is read as `proceed_full`. It may not leave out a `REQUIRED_BEHAVIORS` entry. Pure.
+// advice action is read as `proceed_full`. It may not leave out a `REQUIRED_BEHAVIORS` entry. Part 3: the built-in skills (a
+// skill left out is not offered to a job) and the UI audit's harmless actions (one left out needs the target's allow list);
+// a catalog a taxonomy leaves out keeps every entry on (`withDefaultCatalogs`). Pure.
 import type { ChangeKind, ChangeRule } from './change-kinds.ts';
 import { GATEWAY_BOUNDARIES, type GatewayBoundary } from './plugin-gateways.ts';
 import { POLICY_POINTS, type PolicyPoint } from './plugin-policies.ts';
@@ -13,10 +15,14 @@ import { ROLES, type Role } from './plugins.ts';
 import type { SignalFormatId } from './signal-formats.ts';
 import type { AdviceAction } from './types.ts';
 import type { UiAuditCheck, UiAuditSettings } from './ui-audit-settings.ts';
+import { HARMLESS_ACTIONS } from './ui-audit-guard.ts';
 
 /** The behavior catalogs a taxonomy names. A later part adds a catalog here when the core reads it through the taxonomy. */
-export type BehaviorCatalog = 'ui-audit-check' | 'signal-format' | 'change-kind' | 'advice-action' | 'policy-point' | 'gateway-boundary';
-export const BEHAVIOR_CATALOGS: readonly BehaviorCatalog[] = ['ui-audit-check', 'signal-format', 'change-kind', 'advice-action', 'policy-point', 'gateway-boundary'];
+export type BehaviorCatalog = 'ui-audit-check' | 'signal-format' | 'change-kind' | 'advice-action' | 'policy-point' | 'gateway-boundary'
+  | 'skill' | 'ui-audit-harmless-action';
+export const BEHAVIOR_CATALOGS: readonly BehaviorCatalog[] = [
+  'ui-audit-check', 'signal-format', 'change-kind', 'advice-action', 'policy-point', 'gateway-boundary', 'skill', 'ui-audit-harmless-action',
+];
 
 /** One role or catalog entry: its id, which the core and the plugins config use, and the title people read. */
 export interface TaxonomyEntry { id: string; title: string }
@@ -55,6 +61,17 @@ const CATALOG_TITLES: { [C in BehaviorCatalog]: Record<string, string> } = {
   } satisfies Record<AdviceAction, string>,
   'policy-point': { a2a: 'A job\'s act on another job', 'mcp-relay': 'An MCP server call' } satisfies Record<PolicyPoint, string>,
   'gateway-boundary': { intake: 'Untrusted text of a job\'s prompt' } satisfies Record<GatewayBoundary, string>,
+  // The names of src/skills/catalog.ts `SKILL_NAMES`, which the domain does not import; a test keeps the two the same.
+  skill: {
+    github: 'GitHub', 'kube-diagnostics': 'Kubernetes diagnostics', 'aws-diagnostics': 'AWS diagnostics', sandbox: 'Sandbox',
+    'sandbox-template': 'Sandbox template', artifacts: 'Artifacts', 'windows-step': 'Windows steps', 'box-step': 'Box steps',
+    'need-step': 'Need steps', observability: 'Observability', database: 'Database reads', topology: 'Topology', park: 'Park',
+    help: 'Help', work: 'Work',
+  },
+  'ui-audit-harmless-action': Object.fromEntries(HARMLESS_ACTIONS.map((a) => {
+    const [verb, phrase] = a.split(':') as [string, string];
+    return [a, `${verb === 'click' ? 'Click' : 'Fill'} "${phrase}"`];
+  })),
 };
 
 /** The ids of each catalog's entries the hopper implements now: a taxonomy names no other. */
@@ -63,10 +80,11 @@ export const IMPLEMENTED_BEHAVIORS = Object.fromEntries(BEHAVIOR_CATALOGS.map((c
 /**
  * The entries a taxonomy must name (part 2): a change kind that is never lighter than what was proved (`code`, `sensitive`),
  * the advice of no router (`proceed_full`), and each security point, which its own security control turns off, not the taxonomy.
+ * Part 3: the `work` skill, which the job rules tell every job to load.
  */
 export const REQUIRED_BEHAVIORS: Readonly<Record<BehaviorCatalog, readonly string[]>> = {
   'ui-audit-check': [], 'signal-format': [], 'change-kind': ['code', 'sensitive'] satisfies ChangeKind[], 'advice-action': ['proceed_full'] satisfies AdviceAction[],
-  'policy-point': POLICY_POINTS, 'gateway-boundary': GATEWAY_BOUNDARIES,
+  'policy-point': POLICY_POINTS, 'gateway-boundary': GATEWAY_BOUNDARIES, skill: ['work'], 'ui-audit-harmless-action': [],
 };
 
 const entries = (titles: Record<string, string>): TaxonomyEntry[] => Object.entries(titles).map(([id, title]) => ({ id, title }));
@@ -106,13 +124,24 @@ export function taxonomyProblem(x: unknown): string | undefined {
   const extra = Object.keys(catalogs).find((c) => !(BEHAVIOR_CATALOGS as readonly string[]).includes(c));
   if (extra) return `catalogs: ${extra} is no behavior catalog (${BEHAVIOR_CATALOGS.join(', ')})`;
   for (const c of BEHAVIOR_CATALOGS) {
-    if (!(c in catalogs)) return `catalogs: ${c} is left out; name it, with no entries to turn them all off`;
+    if (!(c in catalogs)) continue; // kept whole (withDefaultCatalogs)
     const p = entriesProblem(`catalogs.${c}`, catalogs[c], IMPLEMENTED_BEHAVIORS[c]);
     if (p) return p;
     const required = REQUIRED_BEHAVIORS[c].find((id) => !(catalogs[c] as TaxonomyEntry[]).some((e) => e.id === id));
     if (required) return `catalogs.${c}: ${required} is required; a taxonomy cannot turn it off`;
   }
   return undefined;
+}
+
+/**
+ * `t` with each catalog it leaves out taken whole from the default taxonomy (part 3): a taxonomy written before a catalog was
+ * added runs as it did, with every entry of the new catalog on. A catalog named with no entries stays empty: all off.
+ */
+export function withDefaultCatalogs(t: BehaviorTaxonomy): BehaviorTaxonomy {
+  const given = t.catalogs as Partial<BehaviorTaxonomy['catalogs']>;
+  if (BEHAVIOR_CATALOGS.every((c) => c in given)) return t;
+  const catalogs = Object.fromEntries(BEHAVIOR_CATALOGS.map((c) => [c, given[c] ?? DEFAULT_BEHAVIOR_TAXONOMY.catalogs[c].map((e) => ({ ...e }))]));
+  return { ...t, catalogs: catalogs as BehaviorTaxonomy['catalogs'] };
 }
 
 /** The title of `role` in `t`; its id when the taxonomy does not hold it. */

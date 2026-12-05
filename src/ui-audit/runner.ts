@@ -31,6 +31,8 @@ export interface UiAuditRunnerOptions {
   /** This hopper, as a run's holder. */
   holder: string;
   settings(): UiAuditSettings;
+  /** The harmless actions the behavior taxonomy names, read at each slice (issue #3294 part 3); absent: all of them. */
+  harmless?(): readonly string[];
   graph: Pick<UiGraphRepository, 'states' | 'run' | 'claimRun' | 'endRun'>;
   /** Starts the target's browser server; throws with the reason when it cannot. */
   startServer(t: UiAuditTarget, signal: AbortSignal): Promise<BrowserServer>;
@@ -112,7 +114,7 @@ export function createUiAuditRunner(o: UiAuditRunnerOptions): UiAuditRunner {
       server = await o.startServer(t, stop.signal);
       driver = await session(t, server.endpoint);
       if (login && t.login) await logIn(driver, t, login).catch((e: unknown) => { throw new Error(`its login ${t.login!.vaultItem}: ${message(e)}`); });
-      const x = await exploreSlice({ target: t, states: o.graph.states(t.name), driver, now });
+      const x = await exploreSlice({ target: t, states: o.graph.states(t.name), driver, now, ...(o.harmless ? { harmless: o.harmless() } : {}) });
       await driver.close().catch((e: unknown) => o.log(`hopper: UI audit target ${t.name}: its browser session did not close: ${message(e)}`));
       driver = undefined;
       if (stop.signal.aborted) { end({ stopped: 'stopped', visits: 0 }); return; }

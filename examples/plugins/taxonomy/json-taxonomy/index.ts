@@ -1,5 +1,6 @@
 // A behavior taxonomy: the names of the plugin roles and of the behavior catalogs (the UI audit checks, the Signal formats,
-// the change kinds, the router's advice actions, the policy points, the gateway boundaries). The hopper reads it once when
+// the change kinds, the router's advice actions, the policy points, the gateway boundaries, the skills, the UI audit's
+// harmless actions). A catalog it leaves out keeps all its entries. The hopper reads it once when
 // the instance is built and checks it: it names every role, and only behaviors the hopper implements; it may leave a
 // catalog entry out and give each role and entry its own title. A taxonomy the check refuses is stood in for by the
 // bundled default-taxonomy, with the reason shown in Plugins. This one gives the taxonomy written in its options.

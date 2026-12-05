@@ -250,9 +250,13 @@ export function credentialText(c: SkillCredential, s: { name: string; kind?: str
   return `Vault secret: ${s.name} — ${what}${s.note ? ` (the user says: ${s.note})` : ''}${s.scope ? `; scope: ${s.scope}` : ''}.\nUse: ${(kind?.use ?? OWN_WORDS_USE).replaceAll('NAME', s.name)}`;
 }
 
-/** The catalog: one line per skill, then how to load one. Few tokens: the full text waits for a load. */
-export function catalogText(): string {
-  const lines = [...SKILLS.map((s) => `${s.name}: ${s.line}`), ...Object.entries(SERVED_LINES).map(([name, line]) => `${name}: ${line}`)];
+/**
+ * The catalog: one line per skill, then how to load one. Few tokens: the full text waits for a load. `on`: the skills the
+ * behavior taxonomy names (issue #3294 part 3); absent, all.
+ */
+export function catalogText(on?: readonly string[]): string {
+  const lines = [...SKILLS.map((s) => [s.name, s.line] as const), ...Object.entries(SERVED_LINES)]
+    .filter(([name]) => !on || on.includes(name)).map(([name, line]) => `${name}: ${line}`);
   return `${lines.join('\n')}\nLoad one: sh "$HOPPER_SKILL" NAME [ASSET]\nA credential for any other service: sh "$HOPPER_SKILL" SERVICE --credential "<what it takes>" [--why "<what for>"]\n`;
 }
 

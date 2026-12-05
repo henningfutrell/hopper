@@ -3688,7 +3688,7 @@ Verification: `test/domain/plugin-browser-drivers.test.ts` (an observation's bou
 plugins edit at once, one that cannot run beside one that runs, a session closed, an answer out of bounds, a call or a connect
 that hangs), `npm run plugin:check` (the example).
 
-### The behavior taxonomy (issue #3294, parts 1–2, 2026-12-05)
+### The behavior taxonomy (issue #3294, parts 1–3, 2026-12-05)
 
 **The problem.** The owner's principle: everything behavioral is a plugin, and the core only discovers behaviors and
 resolves them against a behavior taxonomy, which can be a plugin too. Before this part the hopper had no taxonomy. The
@@ -3703,7 +3703,7 @@ memory backend. The bundled plugin `default-taxonomy` gives `DEFAULT_BEHAVIOR_TA
 hopper implements, so a new hopper has names for all of them. An absent `taxonomy` section in the plugins config means the
 default; the section is never written to a fresh store's plugins config, so a build before this part reads it.
 
-**The checks** (`taxonomyProblem`). A taxonomy names every role once, and every catalog. It names only roles and behaviors
+**The checks** (`taxonomyProblem`). A taxonomy names every role once. It may leave a catalog out (part 3: that catalog is kept whole). It names only roles and behaviors
 the hopper implements (`IMPLEMENTED_BEHAVIORS`): a taxonomy cannot add a role or a behavior that has no code. It may leave a
 catalog entry out, and give each role and entry its own title of 1–80 characters. A role cannot be left out yet: each role
 is a slot of the core. Part 2: it cannot leave out a **required behavior** (`REQUIRED_BEHAVIORS`) either: the change kinds
@@ -3730,14 +3730,30 @@ through it where it uses the catalog, so an entry the taxonomy leaves out is **o
   reason (`createLiveRouter`).
 The policy points and gateway boundaries are required, so the taxonomy only names them.
 
-**What is left** (later parts of #3294): the catalogs that are not in it yet (the safe-action
-word lists of the UI audit, the built-in skill catalog); a taxonomy that may leave a role out, which turns that role off; and
+Part 3 adds two catalogs:
+- **`skill`**, the built-in skills a job loads through `hopper-skill` (`SKILL_NAMES` of `src/skills/catalog.ts`; the domain
+  keeps their titles, and a test keeps the two lists the same). A skill the taxonomy leaves out is not in the catalog a job
+  lists, and a load of it (or of an alias of it) is refused with 403 and its reason, recorded as `skill.refused`
+  (`skillsOn` of `src/skills/broker.ts`). The `work` skill is required: the job rules tell every job to load it. A bastion
+  is no catalog skill: it is a step of a sandbox run, which the `sandbox` skill turns off.
+- **`ui-audit-harmless-action`**, the actions the UI audit's safe-action guard allows with no allow list
+  (`HARMLESS_ACTIONS` of `src/domain/ui-audit-guard.ts`, each `verb:phrase`: `click:show`, `fill:search`, …; `click:tab`
+  also takes a control of role tab, and a `fill:` entry also a select). One the taxonomy leaves out needs the target's allow
+  list, read at each slice (`harmless` of the runner and the explorer). The **destructive words** are no catalog: they are
+  the guard's floor, which no taxonomy and no allow list lifts.
+
+A catalog a taxonomy leaves out keeps every entry on, with the default titles (`withDefaultCatalogs`, applied when the slot
+reads the taxonomy), so a taxonomy written before a catalog was added runs as it did. To turn a whole catalog off, a taxonomy
+names it with no entries.
+
+**What is left** (later parts of #3294): a taxonomy that may leave a role out, which turns that role off; and
 each catalog's behaviors moved behind the plugin interface as default bundled plugins (the advisors of #3293, the mechanical
 UI audit checks of #3232), so that a person can add, swap or turn off a behavior with no core change.
 
 Verification: `test/domain/behavior-taxonomy.test.ts` (the default taxonomy against the core's catalogs, a narrowed or
 renamed taxonomy kept, every refusal, a required behavior left out refused, the UI audit checks and the change rule under a
-narrowed taxonomy), `test/domain/change-kinds.test.ts` (an off kind's file is code), `test/plugins/router-taxonomy.test.ts`
+narrowed taxonomy, a catalog left out kept whole), `test/domain/ui-audit-guard.test.ts` (the harmless actions a policy
+names), `test/skills/skill-taxonomy.test.ts` (an off skill neither listed nor loaded), `test/domain/change-kinds.test.ts` (an off kind's file is code), `test/plugins/router-taxonomy.test.ts`
 (advice of an off action proceeds), `test/users/signal-webhooks-taxonomy.test.ts` (an off format refused with 403 after its
 signature), `test/plugins/taxonomy.test.ts` (the role in the report, the default with no section,
 a taxonomy selected through the plugins edit read at once, a refused, throwing, hanging or unknown one stood in for by the

@@ -1,0 +1,1 @@
+- A behavior taxonomy can now turn off a skill that jobs may load, or a harmless click or search the UI audit may try without asking.

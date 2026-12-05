@@ -35,7 +35,7 @@ import type { MinorDecisions, TypesafeKey } from '../minor-decisions/index.ts';
 import type { Tldrs } from '../tldr/index.ts'; import type { Triage } from '../fencing/triage.ts';
 import type { WebhooksEditor } from '../webhooks/edit.ts';
 import { HttpError } from './errors.ts';
-import { atApiDoor, requestSession } from './host-guard.ts'; import { metricsTokenDoor } from './metrics-token-door.ts';
+import type { BehaviorTaxonomy } from '../domain/behavior-taxonomy.ts'; import { atApiDoor, requestSession } from './host-guard.ts'; import { metricsTokenDoor } from './metrics-token-door.ts';
 import { apiTokenIn } from './ui/guard.ts';
 import { accessIdOf, grantActionRefusal, grantScopeRefusal, senderRefusal } from './ui/api-tokens.ts';
 import { grantLimitRefusal } from './ui/grant-limits.ts';
@@ -96,8 +96,8 @@ export interface TenantParts {
   /** Every job source's status (/api/sources, SSE source.updated). */
   registry: SourceRegistry;
   plugins: PluginsView;
-  /** The plugin host's reads a route makes (issue #3232 part 5): a monitor plugin's read of a UI audit target's deploy; the policy hook's decision at a job's act (issue #3176 part 19); and the advisors' findings on a UI state (issue #3293). */
-  host: { watchMonitor(name: string, target: string): Promise<unknown>; decidePolicy(request: PolicyRequest): Promise<PolicyOutcome>; askAdvisors(subject: AdvisorSubject, names?: readonly string[]): Promise<AdvisorPass> };
+  /** The plugin host's reads a route makes (issue #3232 part 5): a monitor plugin's read of a UI audit target's deploy; the policy hook's decision at a job's act (issue #3176 part 19); the advisors' findings on a UI state (issue #3293); and the behavior taxonomy, for the skills a job may load (issue #3294 part 3). */
+  host: { watchMonitor(name: string, target: string): Promise<unknown>; decidePolicy(request: PolicyRequest): Promise<PolicyOutcome>; askAdvisors(subject: AdvisorSubject, names?: readonly string[]): Promise<AdvisorPass>; taxonomy(): BehaviorTaxonomy };
   dispatcher: WebhookDispatcher;
   /** The usage sinks (issue #3076 part 3): Send now. */
   usageSinks: Pick<UsageSinks, 'sendNow'>;
