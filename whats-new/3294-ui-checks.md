@@ -1,0 +1,1 @@
+- The UI audit's checks are now plugins: under Plugins → UI checks you can turn one off, change it, or add a check of your own, and a target runs the checks you name.

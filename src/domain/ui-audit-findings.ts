@@ -4,16 +4,17 @@
 // of what it found with its numbers folded, so the same broken button is one finding however often it is seen. A finding is
 // a pending **Signal** of the `ui-audit` source (`uiFindingSignalOf`): it goes through Intake as a request card, as a signed
 // webhook's does. Its text is scrubbed: no query string, fragment or long token, and no page text but the control's name.
+// Issue #3294 part 5: what each check finds is a `ui-check` plugin's answer; this module keys and scrubs it.
 // Issue #3293: an advisor plugin's findings on a state are UI findings of the `advisor` check, whose Signal shows the problem,
 // explains it, offers an alternative (and a new framing), and asks for the design concept before any code. Pure.
 import { createHash } from 'node:crypto';
 import type { AdvisorAnswer, AdvisorFocus } from './plugin-advisors.ts';
 import type { UiObservation, UiState } from './ui-audit-graph.ts';
-import type { UiAuditCheck } from './ui-audit-settings.ts';
+import type { UiInspect } from './plugin-ui-checks.ts';
 import type { SignalDraft } from './signals.ts';
 
-/** What a finding is of: one of the target's checks, or an advisor plugin's finding (issue #3293). */
-export type UiFindingCheck = UiAuditCheck | 'advisor';
+/** What a finding is of: a `ui-check` plugin instance the target names (issue #3294 part 5), or `advisor`, an advisor plugin's finding (issue #3293). */
+export type UiFindingCheck = string;
 
 /** An advisor finding's own parts: the advisor instance's name, its persona's title, focus and profile, and the finding itself, each scrubbed. */
 export interface UiAdvisorFinding {
@@ -36,11 +37,8 @@ export interface UiFinding {
   advisor?: UiAdvisorFinding;
 }
 
-/** What `findingsOf` needs besides the visit: the target, its checks, its slow bound, and how many actions the guard allows here. */
-export interface FindingContext { target: string; checks: readonly UiAuditCheck[]; slowMs: number; allowedActions: number }
-
-/** A control seen disabled on this many visits, every one, is a constraint found. */
-export const NEVER_ENABLED_VISITS = 3;
+/** What `findingsOf` needs besides the visit: the target, the checks it names, its slow bound, and how many actions the guard allows here. */
+export interface FindingContext { target: string; checks: readonly string[]; slowMs: number; allowedActions: number }
 
 /** Text with no query string, fragment, long token or e-mail address, at most 300 characters. */
 export function scrub(text: string): string {
@@ -54,35 +52,26 @@ const shapeOf = (text: string): string => text.toLowerCase().replace(/-[0-9a-z]{
 const hash16 = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 16);
 const pathOf = (state: Pick<UiState, 'via'>): string | undefined => (state.via ? `${state.via.action.verb} ${state.via.action.selector} from ${state.via.from}` : undefined);
 
-export function findingsOf(state: UiState, obs: UiObservation, ctx: FindingContext): UiFinding[] {
-  const out: UiFinding[] = [];
-  const on = (c: UiAuditCheck): boolean => ctx.checks.includes(c);
-  const path = pathOf(state);
-  const add = (check: UiAuditCheck, detail: string, at: { stateId: string; route: string } = { stateId: state.id, route: state.route }): void => {
-    const d = scrub(detail);
-    const key = `ui-audit:${ctx.target}:${check}:${at.stateId}:${hash16(shapeOf(d))}`;
-    if (!out.some((f) => f.key === key)) out.push({ key, target: ctx.target, check, ...at, detail: d, ...(path ? { path } : {}) });
+/**
+ * The UI findings of one visit: what the `ui-check` plugins the target names found there (issue #3294 part 5, through
+ * `inspect`), each scrubbed and keyed, once per key. A hit `onFrom` is on the state the visit came from (a broken link).
+ */
+export function findingsOf(state: UiState, obs: UiObservation, ctx: FindingContext, inspect: UiInspect): { findings: UiFinding[]; problems: string[] } {
+  const out: UiFinding[] = [], path = pathOf(state);
+  if (ctx.checks.length === 0) return { findings: out, problems: [] };
+  const visit = {
+    target: ctx.target, observation: obs, slowMs: ctx.slowMs, allowedActions: ctx.allowedActions,
+    state: { id: state.id, route: state.route, visits: state.visits, neverEnabled: [...state.neverEnabled], ...(state.via ? { via: state.via } : {}) },
   };
-  if (obs.status === 404 || obs.status === 410) {
-    if (on('broken-link') && state.via) add('broken-link', `${state.via.action.selector} leads to ${state.route}, which answers ${obs.status}`, { stateId: state.via.from, route: state.via.from });
-    return out;
+  const { hits, problems } = inspect(visit, ctx.checks);
+  for (const h of hits) {
+    if (h.onFrom && !state.via) continue;
+    const at = h.onFrom ? { stateId: state.via!.from, route: state.via!.from } : { stateId: state.id, route: state.route };
+    const d = scrub(h.detail);
+    const key = `ui-audit:${ctx.target}:${h.check}:${at.stateId}:${hash16(shapeOf(d))}`;
+    if (!out.some((f) => f.key === key)) out.push({ key, target: ctx.target, check: h.check, ...at, detail: d, ...(path ? { path } : {}) });
   }
-  if (on('failed-request') && (obs.status >= 500 || obs.status === 0)) add('failed-request', `the page answers ${obs.status}`);
-  if (on('needs-role') && (obs.status === 401 || obs.status === 403)) add('needs-role', `the page answers ${obs.status}: the configured user lacks the role`);
-  if (on('console-error')) for (const e of obs.consoleErrors) add('console-error', e);
-  for (const r of obs.failedRequests) {
-    if (r.status === 401 || r.status === 403) { if (on('needs-role')) add('needs-role', `${r.url} answers ${r.status}`); }
-    else if (on('failed-request')) add('failed-request', `${r.url} answers ${r.status}`);
-  }
-  if (on('accessibility')) {
-    for (const a of obs.a11y) add('accessibility', `${a.rule}: ${a.selector}`);
-    for (const e of obs.elements) if ((e.kind === 'button' || e.kind === 'link') && e.name.trim() === '') add('accessibility', `a ${e.kind} with no accessible name: ${e.selector}`);
-  }
-  if (on('layout') && obs.overflowX) add('layout', 'the page is wider than its viewport');
-  if (on('slow-state') && obs.loadMs > ctx.slowMs) add('slow-state', `the page took more than ${ctx.slowMs} ms`);
-  if (on('dead-end') && ctx.allowedActions === 0) add('dead-end', 'the page offers no action the explorer may take');
-  if (on('never-enabled') && state.visits >= NEVER_ENABLED_VISITS) for (const s of state.neverEnabled) add('never-enabled', `${s} was never enabled in ${state.visits} visits`);
-  return out;
+  return { findings: out, problems };
 }
 
 /** The most profile lines an advisor finding carries. */

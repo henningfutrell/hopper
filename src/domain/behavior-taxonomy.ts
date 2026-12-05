@@ -42,7 +42,7 @@ const ROLE_TITLES: Record<Role, string> = {
   router: 'Router', 'queue-sorter': 'Queue sorter', 'escalation-level': 'Escalation levels', executor: 'Executors',
   'job-source': 'Job sources', 'machine-source': 'Machine sources', 'usage-source': 'Usage sources', notifier: 'Notifiers',
   'vault-backend': 'Vault backends', 'memory-backend': 'Memory backend', monitor: 'Monitors', 'browser-driver': 'Browser drivers',
-  gateway: 'Gateways', policy: 'Policies', taxonomy: 'Behavior taxonomy', advisor: 'Advisors',
+  gateway: 'Gateways', policy: 'Policies', taxonomy: 'Behavior taxonomy', advisor: 'Advisors', 'ui-check': 'UI checks',
 };
 
 /** Each catalog's entries the hopper implements, with their default titles. A `Record` of each id type, so none is left out. */
@@ -167,10 +167,14 @@ export const catalogIds = (t: BehaviorTaxonomy, catalog: BehaviorCatalog): strin
 /** Whether `t` names entry `id` of `catalog`: an entry it leaves out is off. */
 export const behaviorOn = (t: BehaviorTaxonomy, catalog: BehaviorCatalog, id: string): boolean => t.catalogs[catalog].some((e) => e.id === id);
 
-/** The UI audit settings with each target's checks only those `t` names: a check it leaves out is not run. */
+/**
+ * The UI audit settings with each target's checks under `t`: a bundled check it leaves out is not run. A check of another name
+ * is a UI check plugin of the admin's (part 5), which the `ui-check` role turns off, not the catalog.
+ */
 export function uiAuditUnder(s: UiAuditSettings, t: BehaviorTaxonomy): UiAuditSettings {
-  if (s.targets.every((x) => x.checks.every((c) => behaviorOn(t, 'ui-audit-check', c)))) return s;
-  return { ...s, targets: s.targets.map((x) => ({ ...x, checks: x.checks.filter((c) => behaviorOn(t, 'ui-audit-check', c)) })) };
+  const on = (c: string): boolean => !IMPLEMENTED_BEHAVIORS['ui-audit-check'].includes(c) || behaviorOn(t, 'ui-audit-check', c);
+  if (s.targets.every((x) => x.checks.every(on))) return s;
+  return { ...s, targets: s.targets.map((x) => ({ ...x, checks: x.checks.filter(on) })) };
 }
 
 /** `rule` with the change kinds `t` leaves out named `off`: a file of an off kind is code. None off: `rule` itself. */

@@ -29,5 +29,6 @@ export function specUnderRoles<C extends Configured>(spec: C, on: (role: Role) =
     gateways: list('gateway', spec.gateways),
     policies: list('policy', spec.policies),
     advisors: list('advisor', spec.advisors),
+    uiChecks: list('ui-check', spec.uiChecks),
   };
 }

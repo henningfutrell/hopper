@@ -3298,6 +3298,7 @@ A **role** is a slot the engine calls through one port. A **plugin** implements 
 | `policy` | `Policy { name; points?; decide(request) → PolicyDecision }` (issue #3176 part 19, "The policy hook") | 0..n | none; `examples/plugins/policy/policy-rules` | live |
 | `taxonomy` | `TaxonomyPlugin { taxonomy() → BehaviorTaxonomy }` (issue #3294, "The behavior taxonomy") | 1 | `default-taxonomy` (the default); `examples/plugins/taxonomy/json-taxonomy` | live |
 | `advisor` | `Advisor { name; persona; subjects?; review(subject) → AdvisorReview }` (issue #3293, "The advisor role") | 0..n | `designer` (the default); `examples/plugins/advisor/a11y-reviewer` | live |
+| `ui-check` | `UiCheck { name; inspect(visit) → UiCheckResult[] }` (issue #3294 part 5, "The UI check role") | 0..n | the nine mechanical UI audit checks (the default); `examples/plugins/ui-check/title-check` | live |
 
 A new agent CLI (codex, cursor-agent, opencode, hermes — all present on the hopper host) is a new
 `executor` plugin; nothing is generic over CLIs.
@@ -3573,6 +3574,7 @@ job box or on Kubernetes, as the rest of the hopper does.
 | security gateways of any other kind (#3176) | `gateway` | on the model (part 4): see "The gateway role" |
 | the policy hook (#3176): a Cedar or Dogwood engine, or rules of the admin's own | `policy` | on the model (#3176 part 19): see "The policy hook" |
 | advisor personas (#3293): designers, and later security, accessibility or content reviewers | `advisor` | on the model: see "The advisor role" |
+| the UI audit loop's checks (#3232): the nine mechanical checks, bundled | `ui-check` | on the model (#3294 part 5): see "The UI check role" |
 | the browser driver of the UI audit loop (#3232) | `browser-driver` | on the model (part 3): see "The browser-driver role" |
 | the names of the roles and the behavior catalogs (#3294), built-in `default-taxonomy` | `taxonomy` | on the model: see "The behavior taxonomy" |
 
@@ -3688,7 +3690,7 @@ Verification: `test/domain/plugin-browser-drivers.test.ts` (an observation's bou
 plugins edit at once, one that cannot run beside one that runs, a session closed, an answer out of bounds, a call or a connect
 that hangs), `npm run plugin:check` (the example).
 
-### The behavior taxonomy (issue #3294, parts 1–3, 2026-12-05)
+### The behavior taxonomy (issue #3294, parts 1–5, 2026-12-05)
 
 **The problem.** The owner's principle: everything behavioral is a plugin, and the core only discovers behaviors and
 resolves them against a behavior taxonomy, which can be a plugin too. Before this part the hopper had no taxonomy. The
@@ -3755,8 +3757,11 @@ lists them under the role, marked off; when a taxonomy names the role again, the
 (`REQUIRED_ROLES`): `executor`, which runs every job, and `taxonomy`, which names the rest. A role the hopper adds later is off
 under a taxonomy written before it, as a new entry of a catalog is: the taxonomy must name it to turn it on.
 
-**What is left** (later parts of #3294): each catalog's behaviors moved behind the plugin interface as default bundled plugins (the advisors of #3293, the mechanical
-UI audit checks of #3232), so that a person can add, swap or turn off a behavior with no core change.
+Part 5: the UI audit checks are plugins of the role `ui-check` ("The UI check role"), nine bundled. The catalog keeps their
+ids, and turns a bundled check off as before; a check of the admin's is the role's.
+
+**What is left** (later parts of #3294): the Signal formats and the change kinds moved behind the plugin interface as default
+bundled plugins, so that a person can add, swap or turn off one with no core change.
 
 Verification: `test/domain/behavior-taxonomy.test.ts` (the default taxonomy against the core's catalogs, a narrowed or
 renamed taxonomy kept, every refusal, a role left out off and a required role left out refused, a required behavior left out refused, the UI audit checks and the change rule under a
@@ -3930,6 +3935,73 @@ hang), `test/plugins/designer.test.ts` (each rule, its knob and its bound, a ref
 measured, the color families), `test/domain/ui-audit-settings.test.ts` (`advisors`), `test/integration/ui-audit-advisors.test.ts`
 (the daemon: findings on a busy, yellow page kept once as pending Signals; none for a target with `advisors: []` or a config
 with no advisor), `npm run plugin:check` (the example).
+
+### The UI check role (issue #3294 part 5, 2026-12-05)
+
+**The problem.** The UI audit loop's checks (issue #3232) were core code: `findingsOf` held all nine, and `UI_AUDIT_CHECKS`
+was the one list a target's `checks` could name. A check of the admin's own (a page title, a banner that must be there, a
+house style rule) needed a core change. The owner's principle (#3294): every behavior is a plugin, and the core only finds
+and runs it.
+
+**The role.** `ui-check` is a list role (0..n instances), on the one plugin model above. Its port (`UiCheck`,
+`src/domain/plugin-ui-checks.ts`, exported by `hopper/plugin`):
+- `inspect(visit)` looks at one visit of a UI state that an audit slice made: the target, the state (`id`, `route`, `visits`,
+  `neverEnabled`, `via`), the UI observation, the target's `slowMs` and how many actions the safe-action guard allows there.
+  It answers `UiCheckResult[]`: at most 50, each a `detail` of 1–1000 characters, and `onFrom: true` for a finding on the state
+  the visit came from (a broken link is on the page that holds it).
+- It answers at once and does no I/O. The slice folds into the UI graph in one transaction (`foldSlice`), and a check runs
+  inside it. A check that must read or ask something is an advisor ("The advisor role"), which the slice asks before the
+  transaction.
+- The context adds nothing (`RoleContext['ui-check']` is `object`).
+
+**What the hopper keeps of a result** (`findingsOf`, `src/domain/ui-audit-findings.ts`): the detail scrubbed (no query
+string, fragment, long token or e-mail address; at most 300 characters), and the finding key
+`ui-audit:<target>:<instance>:<state>:<hash>`, so the same problem is one finding however often it is seen. A UI finding's
+`check` is the instance's name. The slot (`checkThrough`, `src/plugins/ui-check-slot.ts`) runs the checks the target names,
+in its order, each on its own copy of the visit. A check the plugins config does not hold, one that cannot run, one that
+throws, answers a promise or answers out of bounds gives no finding on that visit, and the slice's log says why, once per
+slice; the slice is kept.
+
+**The bundled checks** (`src/plugins/ui-check/<check>/`): `console-error`, `failed-request`, `broken-link`, `dead-end`,
+`accessibility`, `layout`, `slow-state`, `never-enabled` and `needs-role`, each a built-in plugin named after its check, with
+the same rules as before this part. Each but `broken-link` finds nothing on a page that is not there (404, 410:
+`pageMissing`). `never-enabled` has one option, `visits` (default 3), the visits a control must be disabled on. The plugins
+config with no `uiChecks` section has the nine, each instance named after its check (`DEFAULT_UI_CHECKS`).
+
+**A target's `checks`** names the instances each visit runs, by their names in the plugins config: at most 50, never
+`advisor` (the advisor findings' own check). Unset, the bundled nine, as before. The behavior taxonomy still turns a bundled
+check off by its catalog `ui-audit-check` (`uiAuditUnder`, now also at `POST /ui/api/ui-audit/slices`); a check of another
+name is the admin's plugin, which the role turns off, not the catalog. A taxonomy that leaves the role `ui-check` out turns
+every check off.
+
+**Lifecycle, config, discovery.** As every list role: the `uiChecks` section of the plugins config (absent: the bundled nine;
+`[]`: none), live; one that cannot run shows `active: null` with its reason in `GET /api/plugins` `uiChecks`, and in the
+Plugins view's **UI checks** block, where an admin adds, sets and removes instances. The example
+`examples/plugins/ui-check/title-check` reports a page with no title or a title past its bound, in the plugin store catalogue.
+
+**Decisions (part 5):**
+- **One bundled plugin per check, named after it.** A target's saved `checks` names the same nine strings, so no saved
+  target changes, and an admin turns one check off, or swaps it for a plugin of their own under the same name, in Plugins.
+- **A check is synchronous and does no I/O.** The fold stays one transaction, and a check is as cheap as the code it
+  replaced. The advisors already are the asynchronous kind.
+- **A check fails open.** A finding is a suggestion for a person to approve, never a gate: a broken check must not stop the
+  loop.
+- **The catalog `ui-audit-check` keeps its nine ids.** The taxonomy names behaviors the hopper implements; a check of the
+  admin's is turned off by removing its instance or the target's name of it.
+- **A role the taxonomy names is on.** As part 4 says, a taxonomy written before this part does not name `ui-check`, so its
+  hopper runs no UI check until the taxonomy names the role. The default taxonomy names it.
+
+**Persisted state.** The plugins config gets an optional `uiChecks` section, never written to a fresh store's config, so a
+build from before reads a config with no UI check as before; a config that names one is refused by that build, which then
+keeps its built-in instances, as with `advisors`. A target's `checks` keeps its shape (a list of names); a target that names
+a check of the admin's is refused by a build from before ("no such check"), and that build keeps the UI audit settings as
+they were before the save. No migration.
+
+Verification: `test/plugins/ui-checks.test.ts` (the role in the report, the nine by default, an instance added and removed
+through the plugins edit at once, the target's order, one not configured, one that cannot run, a throw, a promise, an answer
+out of bounds), `test/domain/ui-audit-findings.test.ts` (each bundled check through the role, keys and scrubbing as before,
+`onFrom`, `never-enabled`'s option), `test/domain/ui-audit-settings.test.ts` (a target names any instance, never `advisor`),
+`test/domain/behavior-taxonomy.test.ts` (a check of the admin's is not the catalog's), `npm run plugin:check` (the example).
 
 ### Where plugins live, and loading
 
