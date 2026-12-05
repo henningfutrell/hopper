@@ -3297,6 +3297,7 @@ A **role** is a slot the engine calls through one port. A **plugin** implements 
 | `gateway` | `Gateway { name; boundaries?; inspect(request) → GatewayVerdict }` (issue #3231 part 4, "The gateway role") | 0..n | none; `examples/plugins/gateway/deny-list` | live |
 | `policy` | `Policy { name; points?; decide(request) → PolicyDecision }` (issue #3176 part 19, "The policy hook") | 0..n | none; `examples/plugins/policy/policy-rules` | live |
 | `taxonomy` | `TaxonomyPlugin { taxonomy() → BehaviorTaxonomy }` (issue #3294, "The behavior taxonomy") | 1 | `default-taxonomy` (the default); `examples/plugins/taxonomy/json-taxonomy` | live |
+| `advisor` | `Advisor { name; persona; subjects?; review(subject) → AdvisorReview }` (issue #3293, "The advisor role") | 0..n | `designer` (the default); `examples/plugins/advisor/a11y-reviewer` | live |
 
 A new agent CLI (codex, cursor-agent, opencode, hermes — all present on the hopper host) is a new
 `executor` plugin; nothing is generic over CLIs.
@@ -3571,6 +3572,7 @@ job box or on Kubernetes, as the rest of the hopper does.
 | the security controls' own checks (#3176): fencing, prompt filters, MCP registry and pinning | hopper-side controls | on the model: see "The gateway role" |
 | security gateways of any other kind (#3176) | `gateway` | on the model (part 4): see "The gateway role" |
 | the policy hook (#3176): a Cedar or Dogwood engine, or rules of the admin's own | `policy` | on the model (#3176 part 19): see "The policy hook" |
+| advisor personas (#3293): designers, and later security, accessibility or content reviewers | `advisor` | on the model: see "The advisor role" |
 | the browser driver of the UI audit loop (#3232) | `browser-driver` | on the model (part 3): see "The browser-driver role" |
 | the names of the roles and the behavior catalogs (#3294), built-in `default-taxonomy` | `taxonomy` | on the model: see "The behavior taxonomy" |
 
@@ -3792,6 +3794,103 @@ an instance added and removed through the plugins edit at once, one that cannot 
 boundary a gateway does not judge, a throw, an answer out of bounds, a hang), `test/integration/gateway-intake.test.ts` (the
 daemon: filters off, a gateway changes nothing; on, the gateway's line taken out, the job told, the fence and `job.fenced`
 name it; one that cannot run holds the job, removed the job starts), `npm run plugin:check` (the example).
+
+### The advisor role (issue #3293, 2026-12-05)
+
+**The problem.** The UI audit loop (issue #3232, "UI audit loop") found only mechanical problems: errors, broken links,
+dead ends, layout overflow. Its issue also asked for design review — show the problem, explain why it confuses, offer an
+alternative or a new framing, and agree on the design concept before any code — by a design expert advisor, a configurable
+persona with designer references and a default profile. Without a role, that persona would be audit-loop config, and the
+next reviewer (security, accessibility, content) would be a second kind of config beside it.
+
+**The role.** `advisor` is a list role (0..n instances), on the one plugin model above. Its port (`Advisor`,
+`src/domain/plugin-advisors.ts`, exported by `hopper/plugin` with `AdvisorPersona`, `AdvisorReference`, `AdvisorSubject`,
+`AdvisorFinding`, `AdvisorReview`):
+- `persona`: who the advisor is — `title`, `focus` (`design`, `accessibility`, `security`, `content` or `other`),
+  `summary`, `references` (at most 20: a name, a URL, a note) and `profile` (at most 50 lines: the rules it holds a subject
+  to). Checked against bounds (`ADVISOR_PERSONA`) at each review.
+- `review(subject)` answers **advisor findings** about one **advisor subject**: at most 20 findings, each a `rule` (1-40 lowercase letters,
+  digits and `-`), the `problem`, `why` it confuses, an `alternative`, and a `reframe` when the concept itself is wrong;
+  each part 1-300 characters (`ADVISOR_REVIEW`).
+- `subjects`, optional: the subjects it reviews (`ADVISOR_SUBJECTS`). Absent: `ui-state`. `[]`: none — the advisor stays in
+  the config and reviews nothing.
+- The context adds nothing (`RoleContext['advisor']` is `object`).
+
+**The subject: `ui-state`.** A UI state an audit slice visited, with its target, route and the UI observation of its last
+visit in the slice. Only a page that loaded (2xx or 3xx) on the target's origin is a subject. To judge design, the UI
+observation gains three optional fields, measured by the shared page reader of the built-in drivers (`observe-dom.ts`):
+`pageHeight` and `viewportHeight` (CSS pixels), and `colors`, the text and background colors of the visible elements as
+`#rrggbb`, most used first, at most 64 (`MAX_COLORS`). A driver or a report that does not measure them still sends a valid
+observation.
+
+**An advisor finding is a UI finding.** Keeping a slice (`recordSlice`, `src/ui-audit/slices.ts`) asks the advisors about each
+subject before its transaction (`PluginHost.askAdvisors`, `askThrough`, `src/plugins/advisor-slot.ts`): every advisor that
+runs, in config order, or only the instances the target's `advisors` setting names (`[]`: none). Each advisor finding is a
+UI finding of the check `advisor` (`advisorFindingsOf`, `src/domain/ui-audit-findings.ts`), keyed by the advisor, the rule and
+the problem with numbers folded, so the same finding on a page whose counts change is one. It is kept as a pending
+Signal, as every UI finding is: a request card in Intake, and, once a person approves it, one issue through the `ui-audit`
+job source (part 4). Its text shows the finding in the order the issue asked for — `Advisor:` (the instance, its persona's
+title and focus), `Rule:`, `Problem:`, `Why it confuses:`, `Alternative:`, `New framing:` when there is one, and
+`Profile:` — and ends with **Concept first**: the job writes the design concept and waits until a person accepts it, and
+changes no code before that.
+
+**An advisor fails open.** One that cannot run, has a persona out of bounds, throws, answers out of bounds or does not
+answer in 30 s (`REVIEW_TIMEOUT_MS`) gives no finding; the hopper logs why, and the slice and the other advisors' findings
+are kept. One that cannot run is a problem only when the target names it; otherwise it is shown in Plugins and skipped. Nothing
+waits on an advisor, unlike a gateway's verdict.
+
+**The built-in `designer`** (`src/plugins/advisor/designer/`) is the one advisor of the built-in plugins config, so a
+hopper with a UI audit target gets design findings with no setup. Its persona is a product designer; its references are the two
+designers the issue names (one of them for shadcn/ui's conventions: composable primitives, restrained styling, accessible
+defaults). Its profile (`rules.ts`, pure), each rule an option with a default:
+
+| rule | option (default) | finds when |
+|---|---|---|
+| `compact-lists` | `compactLists` (on), `maxListItems` (40) | the page shows more links and buttons than the bound |
+| `minimal-scrolling` | `minimalScrolling` (on), `maxScreens` (3) | the page is taller than that many viewports |
+| `correct-scaling` | `correctScaling` (on) | the page is wider than its viewport |
+| `restrained-styling` | `restrainedStyling` (on), `maxColors` (12) | the page shows more tints than the bound; grays do not count |
+| `avoid-colors` | `avoidColors` (`["yellow"]`) | the page uses a color of a family in the list (`red` … `pink`, by hue) |
+
+A page three times past a bound gets a `reframe` too: a fix would only polish a concept that is wrong. Its `title`,
+`summary` and `references` are options too, and `enabled: false` keeps the instance and turns it off. An admin changes any
+of them, adds other advisors beside it, or removes it, in Plugins → **Advisors**; the change applies at once (#356).
+
+**Lifecycle, config, discovery.** As every list role: the `advisors` section of the plugins config (absent: the built-in
+`designer`; `[]`: none), live; one that cannot run shows `active: null` with its reason in `GET /api/plugins` `advisors`,
+and in the Plugins view's **Advisors** block. The example `examples/plugins/advisor/a11y-reviewer` is an accessibility
+reviewer, in the plugin store catalogue.
+
+**Decisions:**
+- **A persona is a plugin, not audit-loop config.** The audit loop asks the role; it knows no designer. A security or
+  accessibility reviewer is one more advisor plugin, and the next caller (a pull request, a proposal) adds a
+  subject to `ADVISOR_SUBJECTS`, not a second registry.
+- **The references stay in the hopper.** They are part of the persona, in the plugins config and in `GET /api/plugins`, but
+  no finding text carries them: a finding becomes an issue, and text the hopper writes to GitHub names no person (repo law,
+  "GitHub text is neutral"). The issue carries the persona's title, focus and profile.
+- **The built-in designer judges what the driver measured; it calls no model.** The hopper keeps no model key for this, and
+  a judgment in the hopper's process stays cheap and the same each slice. The model's design work happens in the job that
+  takes the approved issue, which writes the concept first. A model-backed advisor is a plugin of its own, which runs its
+  model in a box or calls a service, as "Isolation" says.
+- **The designer is on by default; the role is the exception the model allows.** "Config and knobs" lets a new role have an
+  instance in the built-in config. The issue asks for a sensible default, and the designer does nothing until a UI audit
+  target exists. Its `correct-scaling` overlaps the `layout` check: the check says the page is broken, the advisor finding
+  says how to rethink it; a target that wants only one turns the check off or names its advisors.
+- **An advisor fails open.** Its finding is a suggestion for a person to approve, never a gate: a broken advisor must not stop the loop.
+
+**Persisted state.** The plugins config gets an optional `advisors` section, never written to a fresh store's config, so a
+build from before reads a config with no advisor as before; a config that names one is refused by that build, which then
+keeps its built-in instances, as with `monitors`. A UI audit target gains an optional `advisors`; a target kept before has
+none, and gets every advisor. The UI observation's new fields are optional and not kept. No migration.
+
+Verification: `test/domain/plugin-advisors.test.ts` (a persona's and a review's bounds, the subjects an advisor reviews,
+advisor findings as UI findings: one per advisor, rule and problem, a key stable across counts, the Signal's lines, no reference in it),
+`test/plugins/advisors.test.ts` (the role in the report, the designer by default, an instance added and removed through the
+plugins edit at once, a target's names, one that cannot run, a throw, an answer out of bounds, a persona out of bounds, a
+hang), `test/plugins/designer.test.ts` (each rule, its knob and its bound, a reframe, turned off, a page with nothing
+measured, the color families), `test/domain/ui-audit-settings.test.ts` (`advisors`), `test/integration/ui-audit-advisors.test.ts`
+(the daemon: findings on a busy, yellow page kept once as pending Signals; none for a target with `advisors: []` or a config
+with no advisor), `npm run plugin:check` (the example).
 
 ### Where plugins live, and loading
 

@@ -2,7 +2,7 @@
 // (Playwright always; Puppeteer and Selenium off until chosen), and each **UI audit target** — its name, base URL, cadence,
 // audit slice budget, checks, driver, safe-action lists and the vault item of its login. No target, no run: the loop is
 // off until a target is set. A setting holds no secret: a login is named by its vault item only. Part 6: where its browser
-// runs, a box the hopper starts or a browser server on Kubernetes (`server`). Pure.
+// runs, a box the hopper starts or a browser server on Kubernetes (`server`). Issue #3293: the advisor plugins it asks. Pure.
 import { endpointProblem } from './plugin-browser-drivers.ts';
 import { VAULT_SECRET_NAME } from './vault.ts';
 
@@ -48,6 +48,11 @@ export interface UiAuditTarget {
    * Absent: no audit slice of it runs.
    */
   server?: { endpoint: string; template?: string; command?: string };
+  /**
+   * The `advisor` plugin instances asked about each UI state its slices visit (issue #3293), by their names in the plugins
+   * config. Absent: every advisor that runs. `[]`: none.
+   */
+  advisors?: string[];
 }
 
 export interface UiAuditSettings { on: boolean; drivers: { puppeteer: boolean; selenium: boolean }; targets: UiAuditTarget[] }
@@ -58,7 +63,7 @@ const obj = (v: unknown): Obj => (v !== null && typeof v === 'object' && !Array.
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** A login page's path: from `/`, at most 200 characters, no query or fragment. */
 const LOGIN_ROUTE = /^\/[A-Za-z0-9._~/-]{0,199}$/;
-/** A monitor plugin instance's name, as the plugins config names it. */
+/** A monitor or advisor plugin instance's name, as the plugins config names it. */
 const MONITOR = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 /** A template's name, as the vault names it (`TEMPLATE_NAME`, src/domain/access.ts). */
 const TEMPLATE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
@@ -139,6 +144,13 @@ function targetOf(raw: unknown, drivers: UiAuditSettings['drivers']): UiAuditTar
     if (!ok) return bad('deploy names only its monitor (a monitor plugin instance) and its target (1 to 500 characters)');
     deploy = { monitor: d.monitor as string, target: d.target as string };
   }
+  let advisors: string[] | undefined;
+  if (t.advisors !== undefined) {
+    if (!Array.isArray(t.advisors) || t.advisors.length > 50 || !t.advisors.every((a) => typeof a === 'string' && MONITOR.test(a))) {
+      return bad('advisors must be a list of advisor plugin instances, by their names in the plugins config');
+    }
+    advisors = [...new Set(t.advisors as string[])];
+  }
   let server: UiAuditTarget['server'];
   if (t.server !== undefined) {
     const sv = serverOf(t.server);
@@ -148,7 +160,7 @@ function targetOf(raw: unknown, drivers: UiAuditSettings['drivers']): UiAuditTar
   return {
     name, baseUrl, on: t.on !== false, everyMinutes: everyMinutes!, budget: { seconds: seconds!, steps: steps!, depth: depth! },
     checks: [...new Set(checks)], driver, allow: allow!, deny: deny!, allowOrigins: allowOrigins as string[], slowMs: slowMs!,
-    ...(login ? { login } : {}), ...(deploy ? { deploy } : {}), ...(server ? { server } : {}),
+    ...(login ? { login } : {}), ...(deploy ? { deploy } : {}), ...(server ? { server } : {}), ...(advisors ? { advisors } : {}),
   };
 }
 

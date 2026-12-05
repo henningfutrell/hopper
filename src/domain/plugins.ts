@@ -4,8 +4,8 @@ import type { MachineNote } from './machine-pick.ts';
 export type { MachineNote } from './machine-pick.ts';
 
 /** A slot the engine calls through one port. Each slice adds the roles it builds. */
-export type Role = 'router' | 'queue-sorter' | 'escalation-level' | 'executor' | 'job-source' | 'machine-source' | 'usage-source' | 'notifier' | 'vault-backend' | 'memory-backend' | 'monitor' | 'browser-driver' | 'gateway' | 'policy' | 'taxonomy';
-export const ROLES: readonly Role[] = ['router', 'queue-sorter', 'escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend', 'memory-backend', 'monitor', 'browser-driver', 'gateway', 'policy', 'taxonomy'];
+export type Role = 'router' | 'queue-sorter' | 'escalation-level' | 'executor' | 'job-source' | 'machine-source' | 'usage-source' | 'notifier' | 'vault-backend' | 'memory-backend' | 'monitor' | 'browser-driver' | 'gateway' | 'policy' | 'taxonomy' | 'advisor';
+export const ROLES: readonly Role[] = ['router', 'queue-sorter', 'escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend', 'memory-backend', 'monitor', 'browser-driver', 'gateway', 'policy', 'taxonomy', 'advisor'];
 
 /**
  * The plugin contract version (issue #3231, design.md "One plugin model"): the version of `PluginDefinition` and of every
@@ -129,8 +129,8 @@ export type SelectableRole = 'router' | 'queue-sorter' | 'memory-backend' | 'tax
 export const SELECTABLE_ROLES: readonly SelectableRole[] = ['router', 'queue-sorter', 'memory-backend', 'taxonomy'];
 
 /** The roles with 0..n instances (executors: 1..n), each added or removed from the UI under its own name. */
-export type ListRole = 'escalation-level' | 'executor' | 'job-source' | 'machine-source' | 'usage-source' | 'notifier' | 'vault-backend' | 'monitor' | 'browser-driver' | 'gateway' | 'policy';
-export const LIST_ROLES: readonly ListRole[] = ['escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend', 'monitor', 'browser-driver', 'gateway', 'policy'];
+export type ListRole = 'escalation-level' | 'executor' | 'job-source' | 'machine-source' | 'usage-source' | 'notifier' | 'vault-backend' | 'monitor' | 'browser-driver' | 'gateway' | 'policy' | 'advisor';
+export const LIST_ROLES: readonly ListRole[] = ['escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend', 'monitor', 'browser-driver', 'gateway', 'policy', 'advisor'];
 
 /** The queue order (DecisionInputs.queueOrder): the waiting jobs as the queue sorter ordered them, and which instance did. */
 export interface QueueOrder {
@@ -237,6 +237,8 @@ export interface PluginsReport {
   gateways: { instances: InstanceStatus[] };
   /** The policies the policy hook asks at its decision points (issue #3176 part 19, the `policyHook` security control): 0..n, live; none by default. */
   policies: { instances: InstanceStatus[] };
+  /** The advisor personas the UI audit loop asks about each UI state (issue #3293): 0..n, live; the built-in `designer` by default. */
+  advisors: { instances: InstanceStatus[] };
   plugins: {
     id: string; role: Role; describe: string; builtin: boolean; path?: string;
     /** The plugin's own version, as it declares it (issue #3231): the code its instances run. Absent: none declared; a built-in runs this hopper's. */

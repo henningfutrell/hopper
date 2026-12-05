@@ -71,16 +71,16 @@ export function machineOptions(schema: OptionsSchema | undefined): string[] {
 
 /** The list roles' instances, by their key in GET /api/plugins: every one follows the plugins config live (issue #356). */
 const LIVE = {
-  executor: 'executors', 'job-source': 'jobSources', 'machine-source': 'machines', 'usage-source': 'usageSources', notifier: 'notifiers', 'vault-backend': 'vaultBackends', monitor: 'monitors', 'browser-driver': 'browserDrivers', gateway: 'gateways', policy: 'policies',
+  executor: 'executors', 'job-source': 'jobSources', 'machine-source': 'machines', 'usage-source': 'usageSources', notifier: 'notifiers', 'vault-backend': 'vaultBackends', monitor: 'monitors', 'browser-driver': 'browserDrivers', gateway: 'gateways', policy: 'policies', advisor: 'advisors',
 } as const satisfies Partial<Record<Role, keyof PluginsReport>>;
 
 export const SELECTABLE: readonly SelectableRole[] = ['router', 'queue-sorter', 'memory-backend', 'taxonomy'];
 export const isSelectable = (role: Role): role is SelectableRole => (SELECTABLE as readonly Role[]).includes(role);
 
-export const LIST: readonly ListRole[] = ['escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend', 'monitor', 'browser-driver', 'gateway', 'policy'];
+export const LIST: readonly ListRole[] = ['escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend', 'monitor', 'browser-driver', 'gateway', 'policy', 'advisor'];
 export const isListRole = (role: Role): role is ListRole => (LIST as readonly Role[]).includes(role);
 
-const ONE: Record<ListRole, string> = { 'escalation-level': 'an escalation level', executor: 'an executor', 'job-source': 'a job source', 'machine-source': 'a machine', 'usage-source': 'a usage source', notifier: 'a notifier', 'vault-backend': 'a vault backend', monitor: 'a monitor', 'browser-driver': 'a browser driver', gateway: 'a gateway', policy: 'a policy' };
+const ONE: Record<ListRole, string> = { 'escalation-level': 'an escalation level', executor: 'an executor', 'job-source': 'a job source', 'machine-source': 'a machine', 'usage-source': 'a usage source', notifier: 'a notifier', 'vault-backend': 'a vault backend', monitor: 'a monitor', 'browser-driver': 'a browser driver', gateway: 'a gateway', policy: 'a policy', advisor: 'an advisor' };
 
 /** The name an added instance gets — what was typed, else the plugin id — and why it cannot have it. */
 export function newInstance(report: PluginsReport, role: ListRole, plugin: string, typed: string): { name: string; problem?: string } {
@@ -138,7 +138,7 @@ export function appliedMessage(done: string, loadedAt: string | undefined): stri
 
 export const ROLE_TITLES: Record<Role, string> = {
   router: 'Router', 'queue-sorter': 'Queue sorter', 'escalation-level': 'Escalation levels', executor: 'Executors',
-  'job-source': 'Job sources', 'machine-source': 'Machine sources', 'usage-source': 'Usage sources', notifier: 'Notifiers', 'vault-backend': 'Vault backends', 'memory-backend': 'Memory backend', monitor: 'Monitors', 'browser-driver': 'Browser drivers', gateway: 'Gateways', policy: 'Policies', taxonomy: 'Behavior taxonomy',
+  'job-source': 'Job sources', 'machine-source': 'Machine sources', 'usage-source': 'Usage sources', notifier: 'Notifiers', 'vault-backend': 'Vault backends', 'memory-backend': 'Memory backend', monitor: 'Monitors', 'browser-driver': 'Browser drivers', gateway: 'Gateways', policy: 'Policies', taxonomy: 'Behavior taxonomy', advisor: 'Advisors',
 };
 
 /** A role's title (issue #3294): the behavior taxonomy's the hopper runs on, else the built-in one (a report from a build before). */

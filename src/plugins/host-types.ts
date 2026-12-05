@@ -11,7 +11,7 @@ import type { BuiltExecutor } from './executor-slot.ts';
 import type { BuiltJobSource } from './source-slots.ts';
 import type { ConfiguredBackend } from '../domain/vault.ts';
 import type { MemoryBackend } from '../domain/repo-memory.ts';
-import type { BrowserDriver } from '../domain/ui-audit-graph.ts'; import type { GatewayRequest } from '../domain/plugin-gateways.ts'; import type { GatewayPass } from './gateway-slot.ts'; import type { PolicyOutcome, PolicyRequest } from '../domain/plugin-policies.ts'; import type { UiDriverId } from '../domain/ui-audit-settings.ts';
+import type { BrowserDriver } from '../domain/ui-audit-graph.ts'; import type { GatewayRequest } from '../domain/plugin-gateways.ts'; import type { GatewayPass } from './gateway-slot.ts'; import type { PolicyOutcome, PolicyRequest } from '../domain/plugin-policies.ts'; import type { AdvisorPass, AdvisorSubject } from '../domain/plugin-advisors.ts'; import type { UiDriverId } from '../domain/ui-audit-settings.ts';
 import type { DetectionKit, ExecutorContext, UsageSourceContext, JobSourceContext, MachineSourceContext, PluginDefinition, PluginLogger, QueueSorter, Router } from './sdk.ts';
 
 export interface PluginHostOptions {
@@ -119,6 +119,8 @@ export interface PluginHost {
   decidePolicy(request: PolicyRequest): Promise<PolicyOutcome>;
   /** Live: the behavior taxonomy the hopper runs on now (issue #3294), the default standing in for one that cannot run. */
   taxonomy(): import('../domain/behavior-taxonomy.ts').BehaviorTaxonomy;
+  /** `subject` through each advisor that reviews its kind, in config order (issue #3293); only the instances `names` names, when given. Fails open: an advisor that cannot answer gives no finding and a problem. */
+  askAdvisors(subject: AdvisorSubject, names?: readonly string[]): Promise<AdvisorPass>;
   /** Start every notifier with the event feed; one whose start throws is dropped with its reason. Once; a notifier built later starts with this feed. */
   startNotifiers(events: NotifierEvents): void;
   /** Stop every started notifier, awaiting in-flight work; none is started after. Once; never throws. */
