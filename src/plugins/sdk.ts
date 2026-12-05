@@ -11,7 +11,7 @@ import type {
 import type { VaultBackend } from '../domain/vault.ts';
 import type { MemoryBackend } from '../domain/repo-memory.ts';
 import type { Monitor, MonitorField, MonitorObservation } from '../domain/plugin-monitors.ts';
-import type { BrowserDriverPlugin } from '../domain/plugin-browser-drivers.ts'; import type { Gateway, GatewayBoundary, GatewayRemoval, GatewayRequest, GatewayVerdict } from '../domain/plugin-gateways.ts'; import type { Policy, PolicyDecision, PolicyEntity, PolicyPoint, PolicyRequest } from '../domain/plugin-policies.ts'; import type { Advisor, AdvisorFinding, AdvisorFocus, AdvisorPersona, AdvisorReference, AdvisorReview, AdvisorSubject, AdvisorSubjectKind } from '../domain/plugin-advisors.ts'; import type { BehaviorTaxonomy, TaxonomyPlugin } from '../domain/behavior-taxonomy.ts'; import type { UiCheck, UiCheckResult, UiCheckState, UiCheckVisit } from '../domain/plugin-ui-checks.ts';
+import type { BrowserDriverPlugin } from '../domain/plugin-browser-drivers.ts'; import type { Gateway, GatewayBoundary, GatewayRemoval, GatewayRequest, GatewayVerdict } from '../domain/plugin-gateways.ts'; import type { Policy, PolicyDecision, PolicyEntity, PolicyPoint, PolicyRequest } from '../domain/plugin-policies.ts'; import type { Advisor, AdvisorFinding, AdvisorFocus, AdvisorPersona, AdvisorReference, AdvisorReview, AdvisorSubject, AdvisorSubjectKind } from '../domain/plugin-advisors.ts'; import type { BehaviorTaxonomy, TaxonomyPlugin } from '../domain/behavior-taxonomy.ts'; import type { UiCheck, UiCheckResult, UiCheckState, UiCheckVisit } from '../domain/plugin-ui-checks.ts'; import type { FormatRead, SignalFormatPlugin } from '../domain/plugin-signal-formats.ts'; import type { SignalDelivery } from '../domain/signal-webhook.ts';
 import type { BrowserDriver, UiAction, UiElement, UiObservation } from '../domain/ui-audit-graph.ts';
 import type { HarnessAdapter } from '../domain/usage-events.ts';
 import type { CollectedCall, UsageCollected, UsageCollector } from '../domain/usage-collectors.ts';
@@ -33,6 +33,7 @@ export type {
   QueueSorter, ReviewReply, ReviewRequest, Role, Router, SourceItem, SourceReport, SourceSignal, ToolSignIn, UsageReading, UsageSource, VaultBackend, MemoryBackend, Monitor, MonitorField, MonitorObservation, BrowserDriverPlugin, BrowserDriver, UiAction, UiElement, UiObservation, Gateway, GatewayBoundary, GatewayRemoval, GatewayRequest, GatewayVerdict, Policy, PolicyDecision, PolicyEntity, PolicyPoint, PolicyRequest, BehaviorTaxonomy, TaxonomyPlugin,
   Advisor, AdvisorFinding, AdvisorFocus, AdvisorPersona, AdvisorReference, AdvisorReview, AdvisorSubject, AdvisorSubjectKind,
   UiCheck, UiCheckResult, UiCheckState, UiCheckVisit,
+  FormatRead, SignalDelivery, SignalFormatPlugin,
 };
 
 /** What `detect` may use. Cheap; never a paid model call; never runs a GUI binary. */
@@ -126,6 +127,7 @@ export interface RoleInstance {
   taxonomy: TaxonomyPlugin;
   advisor: Advisor;
   'ui-check': UiCheck;
+  'signal-format': SignalFormatPlugin;
 }
 
 /**
@@ -150,6 +152,7 @@ export interface RoleContext {
   taxonomy: object;
   advisor: object;
   'ui-check': object;
+  'signal-format': object;
 }
 
 /**

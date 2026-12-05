@@ -15,7 +15,7 @@ Short guide for authors. The contract is `docs/design.md` "Plugin contract"; the
   or select it (a one-instance role), then set its options in the instance form. Every option is
   edited there, command-bearing ones too. An instance is `{ "name": <instance>, "plugin": <id>,
   "options": { … } }` in the role's section (`router`, `queueSorter`, `escalationLevels`,
-  `executors`, `jobSources`, `machines`, `usageSources`, `notifiers`, `vaultBackends`, `memoryBackend`, `monitors`, `browserDrivers`, `gateways`, `policies`, `taxonomy`, `advisors`, `uiChecks`). Every change applies when it is
+  `executors`, `jobSources`, `machines`, `usageSources`, `notifiers`, `vaultBackends`, `memoryBackend`, `monitors`, `browserDrivers`, `gateways`, `policies`, `taxonomy`, `advisors`, `uiChecks`, `signalFormats`). Every change applies when it is
   saved, without a restart; the escalation levels are a list in order, lowest first.
 
 ## From the plugin store
@@ -139,6 +139,15 @@ the directory into the plugin dir and change it.
   no finding on that visit; the slice is kept. The nine mechanical checks (`console-error`, `failed-request`, `broken-link`,
   `dead-end`, `accessibility`, `layout`, `slow-state`, `never-enabled`, `needs-role`) are bundled plugins of this role, each
   named after its check, and the default. A target's `checks` names the instances it runs; never `advisor`.
+- A **Signal format** (issue #3294 part 6, design.md "The Signal format role", `examples/plugins/signal-format/bearer-alert/`)
+  says how a signed webhook's deliveries are signed and what their body is. It gives `header` (lower case), `secretFrom`
+  (`hopper` or `provider`), `signed(secret, body, signature, at?)` (only `true` holds; `at` has the headers and the time now),
+  `read(json, headers, secret?)` (`{ delivery }`, `{ skip }`, `{ answer }` or `{ error }`) and, if the service shows the
+  answer, `acknowledge(kept)`. It answers at once and does no I/O. A signature check that throws or answers anything but
+  `true` does not hold; a read that throws or answers out of bounds is a 400, never a Signal. A delivery has the bounds of the
+  hopper's own JSON (`id` printable ASCII up to 200, `title` up to 300, at most 20 links and 20 labels). The nine formats
+  (`hopper`, `sentry`, `pagerduty`, `cloudwatch`, `dynatrace`, `slack`, `teams`, `zoom`, `transcript`) are bundled plugins of
+  this role, each named after its format, and the default. A `signed-webhook` job source's `format` names the instance.
 
 ## Secrets
 

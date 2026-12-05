@@ -3299,6 +3299,7 @@ A **role** is a slot the engine calls through one port. A **plugin** implements 
 | `taxonomy` | `TaxonomyPlugin { taxonomy() → BehaviorTaxonomy }` (issue #3294, "The behavior taxonomy") | 1 | `default-taxonomy` (the default); `examples/plugins/taxonomy/json-taxonomy` | live |
 | `advisor` | `Advisor { name; persona; subjects?; review(subject) → AdvisorReview }` (issue #3293, "The advisor role") | 0..n | `designer` (the default); `examples/plugins/advisor/a11y-reviewer` | live |
 | `ui-check` | `UiCheck { name; inspect(visit) → UiCheckResult[] }` (issue #3294 part 5, "The UI check role") | 0..n | the nine mechanical UI audit checks (the default); `examples/plugins/ui-check/title-check` | live |
+| `signal-format` | `SignalFormatPlugin { name; header; secretFrom; signed(…) → boolean; read(json, headers, secret?) → FormatRead; acknowledge? }` (issue #3294 part 6, "The Signal format role") | 0..n | the nine Signal formats of the signed webhooks (the default); `examples/plugins/signal-format/bearer-alert` | live |
 
 A new agent CLI (codex, cursor-agent, opencode, hermes — all present on the hopper host) is a new
 `executor` plugin; nothing is generic over CLIs.
@@ -3575,6 +3576,7 @@ job box or on Kubernetes, as the rest of the hopper does.
 | the policy hook (#3176): a Cedar or Dogwood engine, or rules of the admin's own | `policy` | on the model (#3176 part 19): see "The policy hook" |
 | advisor personas (#3293): designers, and later security, accessibility or content reviewers | `advisor` | on the model: see "The advisor role" |
 | the UI audit loop's checks (#3232): the nine mechanical checks, bundled | `ui-check` | on the model (#3294 part 5): see "The UI check role" |
+| the signed webhooks' Signal formats (#3164): the nine formats, bundled | `signal-format` | on the model (#3294 part 6): see "The Signal format role" |
 | the browser driver of the UI audit loop (#3232) | `browser-driver` | on the model (part 3): see "The browser-driver role" |
 | the names of the roles and the behavior catalogs (#3294), built-in `default-taxonomy` | `taxonomy` | on the model: see "The behavior taxonomy" |
 
@@ -3690,7 +3692,7 @@ Verification: `test/domain/plugin-browser-drivers.test.ts` (an observation's bou
 plugins edit at once, one that cannot run beside one that runs, a session closed, an answer out of bounds, a call or a connect
 that hangs), `npm run plugin:check` (the example).
 
-### The behavior taxonomy (issue #3294, parts 1–5, 2026-12-05)
+### The behavior taxonomy (issue #3294, parts 1–6, 2026-12-05)
 
 **The problem.** The owner's principle: everything behavioral is a plugin, and the core only discovers behaviors and
 resolves them against a behavior taxonomy, which can be a plugin too. Before this part the hopper had no taxonomy. The
@@ -3760,8 +3762,11 @@ under a taxonomy written before it, as a new entry of a catalog is: the taxonomy
 Part 5: the UI audit checks are plugins of the role `ui-check` ("The UI check role"), nine bundled. The catalog keeps their
 ids, and turns a bundled check off as before; a check of the admin's is the role's.
 
-**What is left** (later parts of #3294): the Signal formats and the change kinds moved behind the plugin interface as default
-bundled plugins, so that a person can add, swap or turn off one with no core change.
+Part 6: the Signal formats are plugins of the role `signal-format` ("The Signal format role"), nine bundled. The catalog
+keeps their ids, and turns a bundled format off as before; a format of the admin's is the role's.
+
+**What is left** (later parts of #3294): the change kinds moved behind the plugin interface as default bundled plugins, so
+that a person can add, swap or turn off one with no core change.
 
 Verification: `test/domain/behavior-taxonomy.test.ts` (the default taxonomy against the core's catalogs, a narrowed or
 renamed taxonomy kept, every refusal, a role left out off and a required role left out refused, a required behavior left out refused, the UI audit checks and the change rule under a
@@ -4002,6 +4007,80 @@ through the plugins edit at once, the target's order, one not configured, one th
 out of bounds), `test/domain/ui-audit-findings.test.ts` (each bundled check through the role, keys and scrubbing as before,
 `onFrom`, `never-enabled`'s option), `test/domain/ui-audit-settings.test.ts` (a target names any instance, never `advisor`),
 `test/domain/behavior-taxonomy.test.ts` (a check of the admin's is not the catalog's), `npm run plugin:check` (the example).
+
+### The Signal format role (issue #3294 part 6, 2026-12-05)
+
+**The problem.** The signed webhooks' Signal formats (issue #3164 parts 3 and 8–11) were core code: `SIGNAL_FORMATS` was
+the one list a `signed-webhook` job source's `format` could name, and the route read each delivery through `signalFormat`.
+A service the hopper has no format for (an alert tool that sends a bearer token, a house chat bot) needed a core change.
+The owner's principle (#3294): every behavior is a plugin, and the core only finds and runs it.
+
+**The role.** `signal-format` is a list role (0..n instances), on the one plugin model above. Its port
+(`SignalFormatPlugin`, `src/domain/plugin-signal-formats.ts`, exported by `hopper/plugin` with `FormatRead` and
+`SignalDelivery`):
+- `header`: the header that carries the signature or the token, an HTTP header name in lower case.
+- `secretFrom`: who makes the signing secret, `hopper` (made in the UI and shown once) or `provider` (an admin sets the one
+  the service made).
+- `signed(secret, body, signature, at?)`: whether the signature holds. `at` holds the headers and the time now, for a signed
+  timestamp that must be fresh.
+- `read(json, headers, secret?)`: the body read into `{ delivery }` (kept as a Signal), `{ skip }` (200, nothing kept),
+  `{ answer }` (200, a URL check the service asked for) or `{ error }` (400).
+- `acknowledge?(kept)`: the answer to a kept delivery when the service shows it (Teams), 200.
+- It answers at once and does no I/O: the route answers the service at once. The context adds nothing.
+
+**The guard** (`formatThrough`, `src/plugins/signal-format-slot.ts`). An instance whose header or `secretFrom` the hopper
+cannot use cannot run, with its reason. The signature check **fails closed**: a throw, a promise or any answer but `true`
+does not hold, and the delivery is refused with 401. A read that throws, answers a promise or answers out of bounds is an
+error, 400, never a kept Signal: a delivery is parsed again by the same schema as the hopper's own JSON (`signalDelivery`),
+a skip or an error is 1–1000 characters, an answer is a JSON object of at most 10000 characters. An acknowledgement that
+throws or is no object is left out. The signing secret goes to the instance in the hopper's own process only: a format is
+code an admin installed, as a vault backend is, and no job, machine or box sees it.
+
+**The bundled formats** (`src/plugins/signal-format/<format>/`): `hopper`, `sentry`, `pagerduty`, `cloudwatch`,
+`dynatrace`, `slack`, `teams`, `zoom` and `transcript`, each a built-in plugin named after its format, with the same rules as
+before this part (their code stays in `src/domain/signal-formats*.ts`, which the plugins call). The plugins config with no
+`signalFormats` section has the nine, each instance named after its format (`DEFAULT_SIGNAL_FORMATS`).
+
+**A signed webhook's `format`** names the instance its deliveries go through, by its name in the plugins config (default
+`hopper`). A source whose format the plugins config does not hold, or that cannot run, takes no delivery (503 after its
+secret is found, `the Signal format <name> of this webhook cannot run`), its view in `GET /api/waiting-room/signal-webhooks`
+has an empty `header` and a `problem`, and a secret change for it is refused (400). The behavior taxonomy still turns a
+bundled format off by its catalog `signal-format` (403 after the signature holds); a format of another name is the admin's
+plugin, which the role turns off, not the catalog. A taxonomy that leaves the role `signal-format` out turns every format
+off, so no signed webhook takes a delivery.
+
+**Lifecycle, config, discovery.** As every list role: the `signalFormats` section of the plugins config (absent: the bundled
+nine; `[]`: none), live; one that cannot run shows `active: null` with its reason in `GET /api/plugins` `signalFormats`, and
+in the Plugins view's **Signal formats** block, where an admin adds, sets and removes instances. The Signals settings show a
+format of the admin's by its name, and a webhook whose format does not run with its problem. The example
+`examples/plugins/signal-format/bearer-alert` takes an alert with a bearer token and a small JSON body, in the plugin store
+catalogue.
+
+**Decisions (part 6):**
+- **One bundled plugin per format, named after it.** A source's saved `format` names the same nine strings, so no saved
+  source changes, and an admin turns one format off, or swaps it for a plugin of their own under the same name, in Plugins.
+- **The format code stays in `src/domain/`.** The bundled plugins call it. Its tests stay as they are, and the route no
+  longer reads it: it goes through the role.
+- **A format is synchronous and does no I/O.** A service waits for the answer, and the formats it replaced were pure.
+- **A signature check fails closed, a read fails as a 400.** A broken format must never keep a delivery it did not check.
+- **The catalog `signal-format` keeps its nine ids.** As for the UI checks: a format of the admin's is turned off by its
+  instance or its role.
+- **A role the taxonomy names is on.** A taxonomy written before this part does not name `signal-format`, so its hopper takes
+  no signed webhook delivery until the taxonomy names the role (part 4's rule). The default taxonomy names it.
+
+**Persisted state.** The plugins config gets an optional `signalFormats` section, never written to a fresh store's config,
+so a build from before reads a config with no Signal format as before; a config that names one is refused by that build,
+which then keeps its built-in instances, as with `uiChecks`. A `signed-webhook` instance's `format` keeps its shape (a
+string); one that names a format of the admin's cannot run on a build from before (its option is refused), and the others
+run. No migration.
+
+Verification: `test/plugins/signal-formats.test.ts` (the role in the report, the nine by default, an instance added and
+removed through the plugins edit at once, one swapped under a bundled name, one that cannot run, a header out of bounds, a
+signature check that throws, answers a promise or a truthy value, a read that throws, answers a promise or out of bounds, an
+acknowledgement left out, the `format` option), `test/users/signal-webhooks-formats.test.ts` (a delivery through a format of
+the admin's; a format not configured or that cannot run takes none, 503), `test/users/signal-webhooks-taxonomy.test.ts`,
+`test/integration/signal-*.test.ts` (each bundled format through the real daemon, as before), `npm run plugin:check` (the
+example).
 
 ### Where plugins live, and loading
 
@@ -10820,7 +10899,7 @@ Before: a signed webhook took only the hopper's own JSON, signed with a secret t
 send its alerts as they are: it would need a relay to sign and reshape them.
 
 **A signed webhook has a format.** The `signed-webhook` plugin's option `format` (`hopper`, the default; `sentry`;
-`pagerduty`) says how its deliveries are signed and what their body is (`src/domain/signal-formats.ts`). Each format is one
+`pagerduty`) says how its deliveries are signed and what their body is (`src/domain/signal-formats.ts`; issue #3294 part 6: each a bundled plugin of the role `signal-format`, "The Signal format role"). Each format is one
 `SignalFormat`: its signature header, who makes the secret, the signature check, and a read of its JSON into a delivery,
 a skip or an error. The route, the Signals, the request cards, the Signal rules, the waiting room and its watcher do not
 change: a format makes the same delivery the hopper's own JSON is.

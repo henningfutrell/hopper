@@ -49,12 +49,13 @@ const SECTIONS: Record<Role, { key: string; many: boolean }> = {
   taxonomy: { key: 'taxonomy', many: false },
   advisor: { key: 'advisors', many: true },
   'ui-check': { key: 'uiChecks', many: true },
+  'signal-format': { key: 'signalFormats', many: true },
 };
 
 /** What the plugins config (or the built-in instances) names now, section by section. */
 export interface Configured {
   router?: InstanceSpec; queueSorter: InstanceSpec; escalationLevels: InstanceSpec[]; executors: InstanceSpec[];
-  jobSources: InstanceSpec[]; machines: InstanceSpec[]; usageSources: InstanceSpec[]; notifiers: InstanceSpec[]; vaultBackends: InstanceSpec[]; memoryBackend: InstanceSpec; monitors: InstanceSpec[]; browserDrivers: InstanceSpec[]; gateways: InstanceSpec[]; policies: InstanceSpec[]; taxonomy: InstanceSpec; advisors: InstanceSpec[]; uiChecks: InstanceSpec[];
+  jobSources: InstanceSpec[]; machines: InstanceSpec[]; usageSources: InstanceSpec[]; notifiers: InstanceSpec[]; vaultBackends: InstanceSpec[]; memoryBackend: InstanceSpec; monitors: InstanceSpec[]; browserDrivers: InstanceSpec[]; gateways: InstanceSpec[]; policies: InstanceSpec[]; taxonomy: InstanceSpec; advisors: InstanceSpec[]; uiChecks: InstanceSpec[]; signalFormats: InstanceSpec[];
   /** `routing`, in order; absent: none. */
   routing: RoutingRule[];
   /** `machineDefaults`; absent: none set. */
@@ -83,6 +84,7 @@ export function configuredInstances(c: Configured, detectedRouter: InstanceSpec)
     { role: 'taxonomy', instance: c.taxonomy },
     ...c.advisors.map((instance) => ({ role: 'advisor' as const, instance })),
     ...c.uiChecks.map((instance) => ({ role: 'ui-check' as const, instance })),
+    ...c.signalFormats.map((instance) => ({ role: 'signal-format' as const, instance })),
   ];
 }
 
