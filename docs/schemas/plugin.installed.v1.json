@@ -24,7 +24,8 @@
         "policy",
         "taxonomy",
         "advisor",
-        "ui-check"
+        "ui-check",
+        "signal-format"
       ]
     },
     "commit": {

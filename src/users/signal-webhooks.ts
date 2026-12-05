@@ -2,11 +2,13 @@
 // the user's plugins config names, its signing secret — a system secret of the user's vault, made by the hopper and
 // answered once, a second make rotates it — and each delivery, taken only when its signature holds under that secret:
 // kept as a Signal once per its id (a delivery sent again is the kept one, on any hopper of the database), pending.
-// The check is node:crypto's HMAC and timingSafeEqual, as for GitHub's deliveries (`signatureHolds`).
+// The check is node:crypto's HMAC and timingSafeEqual, as for GitHub's deliveries (`signatureHolds`). Issue #3294 part 6:
+// each source's format is a `signal-format` plugin instance, by its name, which the plugin host answers guarded (`format`).
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Clock } from '../domain/ports.ts';
 import { signalWebhookSecret, SIGNAL_WEBHOOK_PATH, SIGNED_WEBHOOK, webhookSignal, type SignalDelivery } from '../domain/signal-webhook.ts';
-import { signalFormat, SIGNAL_FORMATS, type SignalFormatId } from '../domain/signal-formats.ts';
+import { SIGNAL_FORMATS } from '../domain/signal-formats.ts';
+import type { SignalFormatPlugin } from '../domain/plugin-signal-formats.ts';
 import type { IntakeSignal } from '../domain/signals.ts';
 import type { SourceStatus } from '../domain/sources.ts';
 import type { UserStore } from '../domain/store.ts';
@@ -20,9 +22,11 @@ export interface SignalWebhookView {
   source: string;
   path: string;
   header: string;
-  /** Part 8: the format of its deliveries, and who makes its signing secret (the hopper, or the provider: an admin sets it). */
-  format: SignalFormatId;
+  /** Part 8: the format of its deliveries (issue #3294 part 6: a Signal format instance's name), and who makes its signing secret (the hopper, or the provider: an admin sets it). */
+  format: string;
   secretFrom: 'hopper' | 'provider';
+  /** Issue #3294 part 6: why its format does not run (no such instance, or one that cannot run); then `header` is empty and it takes no delivery. */
+  problem?: string;
   secret: { set: boolean; setBy?: string; setAt?: string; last4?: string };
 }
 
@@ -59,18 +63,23 @@ export function createSignalWebhooks(o: {
   clock: Clock;
   /** A new Signal was kept (issue #3175 part 6): the fast path of the waits on its links. */
   received?: (signal: IntakeSignal) => void;
-  /** The Signal formats the behavior taxonomy names (issue #3294 part 2): a delivery of another format is refused, 403. */
+  /** The Signal format plugin instance of a name (issue #3294 part 6), guarded; or why none runs. */
+  format: (name: string) => SignalFormatPlugin | { problem: string };
+  /** The Signal formats the behavior taxonomy names (issue #3294 part 2): a delivery of another bundled format is refused, 403. */
   formatsOn?: () => readonly string[];
 }): SignalWebhooks {
-  const formats = (): Map<string, SignalFormatId> => new Map(o.sources().filter((s) => s.kind === SIGNED_WEBHOOK).map((s) => {
-    const f = s.detail.format as SignalFormatId | undefined;
-    return [s.name, f && SIGNAL_FORMATS.includes(f) ? f : 'hopper'];
+  const formats = (): Map<string, string> => new Map(o.sources().filter((s) => s.kind === SIGNED_WEBHOOK).map((s) => {
+    const f = s.detail.format;
+    return [s.name, typeof f === 'string' && f !== '' ? f : 'hopper'];
   }));
   const names = (): string[] => [...formats().keys()];
+  /** A bundled format the taxonomy leaves out is off; a format of another name is the admin's, which its role turns off. */
+  const off = (name: string): boolean => o.formatsOn !== undefined && (SIGNAL_FORMATS as readonly string[]).includes(name) && !o.formatsOn().includes(name);
   const viewOf = (source: string): SignalWebhookView => {
-    const meta = o.system.meta(signalWebhookSecret(source)), format = signalFormat(formats().get(source) ?? 'hopper');
+    const meta = o.system.meta(signalWebhookSecret(source)), name = formats().get(source) ?? 'hopper', format = o.format(name);
     return {
-      source, path: `${SIGNAL_WEBHOOK_PATH}/${source}`, header: format.header, format: format.id, secretFrom: format.secretFrom,
+      source, path: `${SIGNAL_WEBHOOK_PATH}/${source}`, format: name,
+      ...('problem' in format ? { header: '', secretFrom: 'hopper' as const, problem: format.problem } : { header: format.header, secretFrom: format.secretFrom }),
       secret: meta ? { set: true, setBy: meta.setBy, setAt: meta.setAt, ...(meta.last4 ? { last4: meta.last4 } : {}) } : { set: false },
     };
   };
@@ -83,7 +92,9 @@ export function createSignalWebhooks(o: {
       const id = formats().get(source);
       if (!id) return { refused: 404, error: `no signed-webhook job source ${source}: add one to the plugins config first` };
       if (change.action === 'remove') { o.system.drop(signalWebhookSecret(source), by); return viewOf(source); }
-      const from = signalFormat(id).secretFrom;
+      const f = o.format(id);
+      if ('problem' in f) return { refused: 400, error: f.problem };
+      const from = f.secretFrom;
       if (change.action === 'make' && from === 'provider') return { refused: 400, error: `the ${id} format's signing secret is made by ${id}: set it (action set, with its value)` };
       if (change.action === 'set' && from === 'hopper') return { refused: 400, error: 'the hopper makes this signing secret: make it (action make)' };
       const problem = o.system.problem();
@@ -96,7 +107,7 @@ export function createSignalWebhooks(o: {
     receive(source, headers, body) {
       const id = formats().get(source);
       if (!id) return { kind: 'none' };
-      const format = signalFormat(id);
+      const format = o.format(id);
       let secret: string | undefined;
       try {
         secret = o.system.open(signalWebhookSecret(source), 'a signed webhook delivery');
@@ -105,9 +116,10 @@ export function createSignalWebhooks(o: {
         throw e;
       }
       if (secret === undefined) return { kind: 'none' };
+      if ('problem' in format) return { kind: 'taken', status: 503, body: { error: `the Signal format ${id} of this webhook cannot run` } };
       const signature = header(headers, format.header);
       if (!format.signed(secret, body, signature, { headers, now: o.clock.now() })) return { kind: 'refused', why: signature === undefined ? 'no signature' : 'the signature does not hold' };
-      if (o.formatsOn && !o.formatsOn().includes(id)) return { kind: 'taken', status: 403, body: { error: `the ${id} Signal format is off in the behavior taxonomy` } };
+      if (off(id)) return { kind: 'taken', status: 403, body: { error: `the ${id} Signal format is off in the behavior taxonomy` } };
       let json: unknown;
       try {
         json = JSON.parse(body.toString('utf8'));
@@ -121,7 +133,7 @@ export function createSignalWebhooks(o: {
       if ('answer' in read) return { kind: 'taken', status: 200, body: read.answer };
       const { signal, replayed } = keepDelivery(o, source, SIGNED_WEBHOOK, read.delivery);
       // Part 10: a provider that shows the answer (Teams, in the channel) gets its message, 200; part 11: Zoom wants a 200.
-      if (format.acknowledge) return { kind: 'taken', status: 200, body: { ...format.acknowledge({ replayed }), signal: signal.id, key: signal.key } };
+      if (format.acknowledge) return { kind: 'taken', status: 200, body: { ...(format.acknowledge({ replayed }) ?? {}), signal: signal.id, key: signal.key } };
       return { kind: 'taken', status: replayed ? 200 : 202, body: { signal: signal.id, key: signal.key, ...(replayed ? { replayed: true } : {}) } };
     },
   };

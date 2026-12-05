@@ -33,7 +33,7 @@ function Webhook({ w, problem, onSaved }: { w: SignalWebhookView; problem?: stri
   const [made, setMade] = useState<string | undefined>();
   const [value, setValue] = useState('');
   const url = `${window.location.origin}${w.path}`;
-  const format = FORMAT_NAMES[w.format ?? 'hopper'], provider = w.secretFrom === 'provider';
+  const format = FORMAT_NAMES[w.format ?? 'hopper'] ?? { name: w.format ?? 'hopper', signature: '<its signature>' }, provider = w.secretFrom === 'provider';
   const change = async (action: 'make' | 'set' | 'remove') => {
     setBusy(true);
     try {
@@ -57,6 +57,7 @@ function Webhook({ w, problem, onSaved }: { w: SignalWebhookView; problem?: stri
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="min-w-24 text-muted-foreground">Format</span><span>{format.name}</span>
       </div>
+      {w.problem && <p role="alert" className="text-xs text-destructive">{w.problem}. It takes no delivery: add the Signal format in Settings → Plugins, or change the source's format.</p>}
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="min-w-24 text-muted-foreground">Signature</span><code className="font-mono">{w.header}: {format.signature}</code>
       </div>
@@ -100,7 +101,7 @@ function Webhooks() {
       <p className="font-medium">Signed webhooks</p>
       <p className="text-xs text-muted-foreground">
         A service sends work to the hopper as a JSON delivery to a signed webhook. Each delivery is a Signal that waits in Intake as a request until a person,
-        or a Signal rule that approves, approves it. A delivery sent again with the same id is kept once. To add a signed webhook, add a signed-webhook job source in Settings → Plugins; its format option takes Sentry alerts, PagerDuty incidents, Slack mentions (the Events API), Teams messages (an outgoing webhook) or Zoom meeting summaries in place of the hopper's own JSON, and then you set the signing secret that service shows. For meeting notes or a transcript from any notes tool, use the transcript format and make the secret here. For CloudWatch alarms (through an EventBridge API destination) or Dynatrace problems, make the secret here and give it to that service as the header x-hopper-token.
+        or a Signal rule that approves, approves it. A delivery sent again with the same id is kept once. To add a signed webhook, add a signed-webhook job source in Settings → Plugins; its format option takes Sentry alerts, PagerDuty incidents, Slack mentions (the Events API), Teams messages (an outgoing webhook) or Zoom meeting summaries in place of the hopper's own JSON, or a Signal format of your own from Settings → Plugins → Signal formats, and then you set the signing secret that service shows. For meeting notes or a transcript from any notes tool, use the transcript format and make the secret here. For CloudWatch alarms (through an EventBridge API destination) or Dynatrace problems, make the secret here and give it to that service as the header x-hopper-token.
       </p>
       {view?.problem && <p role="alert" className="text-xs text-destructive">{view.problem}</p>}
       {view === null && <p className="text-muted-foreground">Loading…</p>}
