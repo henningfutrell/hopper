@@ -1,7 +1,7 @@
 // The plugins config: which instance fills which role (design.md "Configuration — the plugins
 // config"), the config record `plugins` in the store (design.md "Config in the database"). Read:
 // router, queueSorter, escalationLevels, executors, jobSources, machines (this machine and the
-// attached ones, issue #74), usageSources, notifiers, vaultBackends (issue #585), memoryBackend (issue #3174 part 3), monitors (issue #3231 part 2), browserDrivers (part 3), gateways (part 4), policies (issue #3176 part 19), taxonomy (issue #3294), advisors (issue #3293), uiChecks (issue #3294 part 5), signalFormats (part 6), routing, machineDefaults, escalationMachine. A UI edit (edit.ts,
+// attached ones, issue #74), usageSources, notifiers, vaultBackends (issue #585), memoryBackend (issue #3174 part 3), monitors (issue #3231 part 2), browserDrivers (part 3), gateways (part 4), policies (issue #3176 part 19), taxonomy (issue #3294), advisors (issue #3293), uiChecks (issue #3294 part 5), signalFormats (part 6), changeClassifiers (part 7), routing, machineDefaults, escalationMachine. A UI edit (edit.ts,
 // attached-edit.ts) replaces it against its version.
 import { z } from 'zod';
 import { isModelName } from '../domain/plugins.ts';
@@ -13,7 +13,7 @@ export type PluginsConfigResult =
   /** `escalationLevels: []` = no levels (questions go straight to the owner); absent = the built-in ones. */
   | {
     router?: InstanceSpec; queueSorter?: InstanceSpec; escalationLevels?: InstanceSpec[]; executors?: InstanceSpec[];
-    jobSources?: InstanceSpec[]; machines?: InstanceSpec[]; usageSources?: InstanceSpec[]; notifiers?: InstanceSpec[]; vaultBackends?: InstanceSpec[]; memoryBackend?: InstanceSpec; monitors?: InstanceSpec[]; browserDrivers?: InstanceSpec[]; gateways?: InstanceSpec[]; policies?: InstanceSpec[]; taxonomy?: InstanceSpec; advisors?: InstanceSpec[]; uiChecks?: InstanceSpec[]; signalFormats?: InstanceSpec[];
+    jobSources?: InstanceSpec[]; machines?: InstanceSpec[]; usageSources?: InstanceSpec[]; notifiers?: InstanceSpec[]; vaultBackends?: InstanceSpec[]; memoryBackend?: InstanceSpec; monitors?: InstanceSpec[]; browserDrivers?: InstanceSpec[]; gateways?: InstanceSpec[]; policies?: InstanceSpec[]; taxonomy?: InstanceSpec; advisors?: InstanceSpec[]; uiChecks?: InstanceSpec[]; signalFormats?: InstanceSpec[]; changeClassifiers?: InstanceSpec[];
     routing?: RoutingRule[]; machineDefaults?: Partial<MachineDefaults>; escalationMachine?: string; warnings: string[];
   }
   | { error: string };
@@ -73,6 +73,8 @@ const CONFIG = z.strictObject({
   uiChecks: uniqueList('uiChecks', 'a UI audit target\'s checks name a UI check by it').optional(),
   // 0..n (issue #3294 part 6); a signed-webhook job source's format names a Signal format by it. Absent: the nine bundled formats.
   signalFormats: uniqueList('signalFormats', 'a signed webhook\'s format names a Signal format by it').optional(),
+  // 0..n (issue #3294 part 7); a change rule's classifier names a change classifier by it. Absent: the bundled change-kinds.
+  changeClassifiers: uniqueList('changeClassifiers', 'a change rule\'s classifier names a change classifier by it').optional(),
   // Routing rules, in order (issue #18); absent: none.
   routing: ROUTING_RULES.optional(),
   // What a machine attached from the UI starts with (issue #142); a field left out: the ssh plugin's default.
@@ -99,7 +101,7 @@ export function loadPluginsConfig(raw: unknown): PluginsConfigResult {
   const parsed = CONFIG.safeParse(raw);
   if (!parsed.success) return { error: `the plugins config: ${pluginsConfigProblem(raw)}` };
   const warnings: string[] = [];
-  const { router, queueSorter, escalationLevels, executors, jobSources, machines, usageSources, notifiers, vaultBackends, memoryBackend, monitors, browserDrivers, gateways, policies, taxonomy, advisors, uiChecks, signalFormats, routing, machineDefaults, escalationMachine } = parsed.data;
+  const { router, queueSorter, escalationLevels, executors, jobSources, machines, usageSources, notifiers, vaultBackends, memoryBackend, monitors, browserDrivers, gateways, policies, taxonomy, advisors, uiChecks, signalFormats, changeClassifiers, routing, machineDefaults, escalationMachine } = parsed.data;
   return {
     ...(router ? { router } : {}),
     ...(queueSorter ? { queueSorter } : {}),
@@ -119,6 +121,7 @@ export function loadPluginsConfig(raw: unknown): PluginsConfigResult {
     ...(advisors ? { advisors } : {}),
     ...(uiChecks ? { uiChecks } : {}),
     ...(signalFormats ? { signalFormats } : {}),
+    ...(changeClassifiers ? { changeClassifiers } : {}),
     ...(routing ? { routing } : {}),
     ...(machineDefaults ? { machineDefaults } : {}),
     ...(escalationMachine ? { escalationMachine } : {}),

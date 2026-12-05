@@ -23,6 +23,7 @@ import type { GitHubListingRepository } from '../../domain/github-listing.ts';
 import { DEFAULT_RATE_LIMITER } from '../../domain/github-rate-limit.ts';
 import { createIntakeListing, memoryListings } from './listing.ts';
 import { listedReads } from './listed-reads.ts';
+import type { GuardedClassifier } from '../../domain/plugin-change-classifiers.ts';
 import { CONNECTED_VIA, DEFAULT_CHANGE_RULE, mergesOnReady, pullRequestRepo, TERMINAL_STATUSES, type Account, type ChangeRule } from '../../domain/types.ts';
 import type { GitHubApi, GitHubIssue } from './api.ts';
 import type { GitHubSourceConfig } from '../config.ts';
@@ -92,6 +93,8 @@ export interface GitHubSourceOptions {
    * And the change rule of a repository (issue #1076): a followed pull request's kind and its merge gate. Absent: the built-in rule.
    */
   headBranches?: (repo: string) => { on: boolean; keep: string[] }; yoloMode?: (repo: string) => boolean; landingBranch?: (repo: string) => string | undefined; changeRule?: (repo: string) => ChangeRule;
+  /** The change classifier instance a change rule names (issue #3294 part 7); absent: the built-in classification only. */
+  changeClassifier?: (name: string) => GuardedClassifier;
   /** Whether the hopper merges nothing in the repo (issue #2752): none of the job repositories, and yolo mode not named on for it. Absent: never. */
   needsMerge?: (repo: string) => boolean;
   /** The artifacts a job made (issue #673): what makes an artifact-only issue done. Absent: none. */
@@ -155,7 +158,7 @@ export function createGitHubSource(o: GitHubSourceOptions): JobSource {
   };
   const reportContext = () => ({ api, ensuredLabels, issueClosed, ...(o.needsMerge ? { needsMerge: o.needsMerge } : {}), ...(o.intake ? { holder: o.intake.holder } : {}), ...(o.openedPullRequests ? { opened: o.openedPullRequests } : {}) });
   const waitsOn: WaitsOnBatch = async (repo, n, since) => { const b = o.landingBranch?.(repo); return b !== undefined && waitsOnBatch(api, repo, b, n, o.clock.now().getTime(), since); };
-  const followContext = (): FollowContext => ({ api, ensuredLabels, clock: o.clock, ...(o.openedPullRequests ? { opened: o.openedPullRequests } : {}), batched: batch.take, ...(o.intake ? { holder: o.intake.holder } : {}), ...(o.yoloMode ? { yoloMode: o.yoloMode } : {}), ...(o.landingBranch ? { landingBranch: o.landingBranch } : {}), ...(o.changeRule ? { changeRule: o.changeRule } : {}),
+  const followContext = (): FollowContext => ({ api, ensuredLabels, clock: o.clock, ...(o.openedPullRequests ? { opened: o.openedPullRequests } : {}), batched: batch.take, ...(o.intake ? { holder: o.intake.holder } : {}), ...(o.yoloMode ? { yoloMode: o.yoloMode } : {}), ...(o.landingBranch ? { landingBranch: o.landingBranch } : {}), ...(o.changeRule ? { changeRule: o.changeRule } : {}), ...(o.changeClassifier ? { changeClassifier: o.changeClassifier } : {}),
     ...(o.doneCriteria || o.deliveryHold ? { mergeHold: async (job, repo, url) => o.deliveryHold?.(job.id) ?? doneCriteriaHold(api, job, repo, url, o.doneCriteria, o.allowedDeletes) } : {}), labels: labelRows('follow'), ...(o.intake?.workItem ? { item: o.intake.workItem } : {}) });
   /** A follow's or a report's label change (issue #1892 parts 14 and 15): outbox rows, once per end, sent in its own pass. */
   const labelRows = (act: 'follow' | 'report'): LabelSink => async (key, repo, change, tag, replaces) => {

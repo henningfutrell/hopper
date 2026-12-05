@@ -6,7 +6,9 @@
 // comment or blank (comment-only); low-risk by path (styles, images); else code. A file whose content is needed and was
 // not read is code: never lighter than what was proved. Each kind names a merge gate: `ready`, the hopper merges it once
 // it is ready with no person, yolo mode on or off; `yolo`, only with yolo mode on (the gate before kinds); `person`, only
-// a person's Merge now. Not classified — no files known, too many to name —, yolo mode decides, as before. Pure.
+// a person's Merge now. Not classified — no files known, too many to name —, yolo mode decides, as before. The
+// classification here is the bundled `change-kinds` plugin of the `change-classifier` role (issue #3294 part 7,
+// plugin-change-classifiers.ts): a rule's `classifier` may name another. Pure.
 import { posix } from 'node:path';
 
 export const CHANGE_KINDS = ['docs', 'tests', 'low_risk', 'code', 'sensitive'] as const;
@@ -32,6 +34,11 @@ export interface ChangeRule {
   merge: Record<ChangeKind, MergeGate>;
   /** The kinds the behavior taxonomy leaves out (issue #3294 part 2): a file of one is code. Never set by an admin's rule. */
   off?: ChangeKind[];
+  /**
+   * The change classifier instance that classifies its pull requests (issue #3294 part 7, plugin-change-classifiers.ts);
+   * absent: the bundled `change-kinds`, which classifies as this file says.
+   */
+  classifier?: string;
 }
 
 /** A rule's change: each list it names replaces the list; each merge gate it names replaces that gate. */

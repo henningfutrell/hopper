@@ -22,6 +22,7 @@ import { doneReported, dropReported } from '../sources/github/item-labels.ts';
 import { openedPullRequests } from '../domain/direct-jobs.ts';
 import { jobHoldWhy } from './delivery-holds.ts';
 import { changeRuleUnder, type BehaviorTaxonomy } from '../domain/behavior-taxonomy.ts';
+import type { GuardedClassifier } from '../domain/plugin-change-classifiers.ts';
 
 const EPOCH = '1970-01-01T00:00:00.000Z';
 /** How many of a job's newest proxy events say which pull requests it opened (issue #2510). */
@@ -29,7 +30,7 @@ const OPENED_READ = 1000;
 
 export function storeSourceContext(store: UserStore, otherUsersKnow: ((keys: string[]) => Set<string>) | undefined, decideActor: DecideIntakeActor | undefined,
   mirrors?: { dataDir: string; logger: { warn(line: string): void } }, graphRead?: (keys: string[]) => void, clock: () => Date = () => new Date(),
-  lease?: (name: string) => SweepLease, taxonomy?: () => BehaviorTaxonomy): Omit<JobSourceContext, 'connectedAccounts'> {
+  lease?: (name: string) => SweepLease, taxonomy?: () => BehaviorTaxonomy, changeClassifier?: (name: string) => GuardedClassifier): Omit<JobSourceContext, 'connectedAccounts'> {
   return {
     ...(mirrors ? { gitMirrors: createGitMirrors({ dir: join(mirrors.dataDir, 'git-mirrors'), log: (line) => mirrors.logger.warn(line) }) } : {}),
     knownKeys: (keys) => new Set(keys.filter((k) => store.jobs.getBySourceKey(k))),
@@ -98,7 +99,7 @@ export function storeSourceContext(store: UserStore, otherUsersKnow: ((keys: str
       promotedOpen: (key) => promotedOpen(store.workItems.get(key), (repo) => store.settings.getLandingBatches()?.repos[repo] !== undefined),
     }),
     intakeTrust: storeIntakeTrust(store, decideActor), signals: store.signals, signalRules: () => store.settings.getSignalRules()?.rules ?? [],
-    ...pullRequestSettings(store, taxonomy),
+    ...pullRequestSettings(store, taxonomy, changeClassifier),
     // Each read kept names its issues and pull requests to search (issue #945), once the store has it.
     issueGraph: {
       record: (issue, graph, readAt) => { store.issueGraph.record(issue, graph, readAt); graphRead?.(graphKeys(graph)); },
@@ -137,9 +138,10 @@ function mergedFollowOf(store: UserStore, key: string): FollowState | undefined 
 /**
  * The user's settings a followed pull request is merged and moved by: yolo mode, the landing branch, the change rule. On a
  * repository the hopper does not work on, only that repository named on in yolo mode merges (issue #1806). A change kind
- * the behavior `taxonomy` leaves out is off: its files are code (issue #3294 part 2).
+ * the behavior `taxonomy` leaves out is off: its files are code (issue #3294 part 2). A change rule's classifier is the
+ * plugin host's instance of that name (issue #3294 part 7); with no `changeClassifier`, the built-in classification only.
  */
-export const pullRequestSettings = (store: UserStore, taxonomy?: () => BehaviorTaxonomy) => ({
+export const pullRequestSettings = (store: UserStore, taxonomy?: () => BehaviorTaxonomy, changeClassifier?: (name: string) => GuardedClassifier) => ({
   yoloMode: (repo: string): boolean => yoloModeFor(store.settings.getYoloMode() ?? DEFAULT_YOLO_MODE, repo, everyJobRepository(store)),
   // The hopper merges nothing there (issue #2752): its issue gets `hopper:needs-merge`.
   needsMerge: (repo: string): boolean => needsMergeIn(store.settings.getYoloMode() ?? DEFAULT_YOLO_MODE, repo, everyJobRepository(store)),
@@ -154,4 +156,5 @@ export const pullRequestSettings = (store: UserStore, taxonomy?: () => BehaviorT
     const rule = mergeRuleFor(store.settings.getYoloMode() ?? DEFAULT_YOLO_MODE, repo, everyJobRepository(store));
     return taxonomy ? changeRuleUnder(rule, taxonomy()) : rule;
   },
+  ...(changeClassifier ? { changeClassifier } : {}),
 });

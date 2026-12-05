@@ -46,7 +46,7 @@ describe('router chosen from what is detected, no grok-bot-jev checkout', () => 
   it('GET /api/plugins: roles, the detected instance, and every plugin; a custom router that can run is chosen', async () => {
     const a = await start({ before: installAlwaysProceed });
     const body = (await a.api('GET', '/api/plugins')).body;
-    expect(body.roles).toEqual(['router', 'queue-sorter', 'escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend', 'memory-backend', 'monitor', 'browser-driver', 'gateway', 'policy', 'taxonomy', 'advisor', 'ui-check', 'signal-format']);
+    expect(body.roles).toEqual(['router', 'queue-sorter', 'escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend', 'memory-backend', 'monitor', 'browser-driver', 'gateway', 'policy', 'taxonomy', 'advisor', 'ui-check', 'signal-format', 'change-classifier']);
     expect(body.config).toMatchObject({ source: 'stored' });
     expect(body.config).not.toHaveProperty('document');
     expect(body.router).toMatchObject({
@@ -55,7 +55,7 @@ describe('router chosen from what is detected, no grok-bot-jev checkout', () => 
     });
     const ids = body.plugins.map((p: { id: string; builtin: boolean }) => [p.id, p.builtin]).sort();
     expect(ids).toEqual([
-      ['1password', true], ['accessibility', true], ['always-proceed', false], ['anthropic-api', true], ['bitwarden', true], ['broken-link', true], ['claude', true], ['claude-analytics', true],
+      ['1password', true], ['accessibility', true], ['always-proceed', false], ['anthropic-api', true], ['bitwarden', true], ['broken-link', true], ['change-kinds', true], ['claude', true], ['claude-analytics', true],
       ['claude-cli', true], ['claude-plan', true], ['client', true], ['cloudwatch', true], ['codex', true], ['command', true], ['command-usage', true], ['console-error', true],
       ['container', true], ['cursor-agent', true], ['database', true], ['dead-end', true], ['default-taxonomy', true], ['designer', true], ['dynatrace', true], ['failed-request', true],
       ['gate-router', true], ['github-account', true], ['gitlab-account', true], ['grokbot-routine', true], ['hashicorp-vault', true], ['herdr-claude', true], ['hopper', true], ['http', true],

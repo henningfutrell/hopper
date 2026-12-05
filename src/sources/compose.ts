@@ -4,6 +4,7 @@
 // the account is not connected or its sign-in expired (issue #358) — then it asks for a sign-in again; nothing falls back
 // to another credential —, or while no job repository is chosen.
 import { SourceError, type Clock, type ConnectedAccountTokens, type JobSource } from '../domain/ports.ts';
+import type { GuardedClassifier } from '../domain/plugin-change-classifiers.ts';
 import { CONNECTED_VIA, DEFAULT_CHANGE_RULE, furtherAccount, mergesOnReady, providerOfKey, type ChangeRule, type ConnectedAccountKey } from '../domain/types.ts';
 import type { DirectPullRequests } from '../domain/direct-jobs.ts';
 import { endedPullRequests, tendStartedOn } from './github/follow.ts';
@@ -58,6 +59,8 @@ export interface GitHubSourceDeps {
   landingBranch?: (repo: string) => string | undefined; headBranches?: (repo: string) => { on: boolean; keep: string[] };
   /** The change rule of a repository (issue #1076); absent: the built-in rule. */
   changeRule?: (repo: string) => ChangeRule;
+  /** The change classifier instance a change rule names (issue #3294 part 7); absent: the built-in classification only. */
+  changeClassifier?: (name: string) => GuardedClassifier;
   /** The artifacts a job made (issue #673): what makes an artifact-only issue done. */
   jobArtifacts?: JobArtifacts;
   /** The pull requests a job opened through the hopper (issue #2510): its report and follow link its own. */
@@ -119,7 +122,7 @@ export function createAccountSource(o: GitHubSourceDeps & { key: ConnectedAccoun
         source: createGitHubSource({
           name: o.name, kind, whoami: login, assignee: () => login, config, api, clock: o.clock, trust: o.trust,
           knownKeys: o.knownKeys, rerunnable: o.rerunnable, ...(o.rejections ? { rejections: o.rejections } : {}),
-          ...(o.intake ? { intake: o.intake } : {}), ...(o.yoloMode ? { yoloMode: o.yoloMode } : {}), ...(o.needsMerge ? { needsMerge: o.needsMerge } : {}), ...(o.headBranches ? { headBranches: o.headBranches } : {}), ...(o.landingBranch ? { landingBranch: o.landingBranch } : {}), ...(o.changeRule ? { changeRule: o.changeRule } : {}), ...(o.jobArtifacts ? { jobArtifacts: o.jobArtifacts } : {}), ...(o.openedPullRequests ? { openedPullRequests: o.openedPullRequests } : {}),
+          ...(o.intake ? { intake: o.intake } : {}), ...(o.yoloMode ? { yoloMode: o.yoloMode } : {}), ...(o.needsMerge ? { needsMerge: o.needsMerge } : {}), ...(o.headBranches ? { headBranches: o.headBranches } : {}), ...(o.landingBranch ? { landingBranch: o.landingBranch } : {}), ...(o.changeRule ? { changeRule: o.changeRule } : {}), ...(o.changeClassifier ? { changeClassifier: o.changeClassifier } : {}), ...(o.jobArtifacts ? { jobArtifacts: o.jobArtifacts } : {}), ...(o.openedPullRequests ? { openedPullRequests: o.openedPullRequests } : {}),
           ...(o.doneCriteria ? { doneCriteria: o.doneCriteria } : {}), ...(o.allowedDeletes ? { allowedDeletes: o.allowedDeletes } : {}), ...(o.deliveryHold ? { deliveryHold: o.deliveryHold } : {}),
           ...(o.issueGraph ? { issueGraph: o.issueGraph } : {}), ...listingOf(o), connected: () => accounts.account(provider) !== undefined,
         }),
@@ -301,14 +304,14 @@ export function createAccountSource(o: GitHubSourceDeps & { key: ConnectedAccoun
  */
 export function createDirectPullRequests(o: {
   accounts: ConnectedAccountTokens; clock: Clock; api?: GitHubApi;
-  yoloMode: (repo: string) => boolean; landingBranch: (repo: string) => string | undefined; changeRule: (repo: string) => ChangeRule;
+  yoloMode: (repo: string) => boolean; landingBranch: (repo: string) => string | undefined; changeRule: (repo: string) => ChangeRule; changeClassifier?: (name: string) => GuardedClassifier;
 }): DirectPullRequests {
   const provider = 'github';
   const token = async (): Promise<string> => {
     try { return await o.accounts.token(provider); } catch (err) { throw new GitHubApiError((err as Error).message, false); }
   };
   const api = o.api ?? checksFallback(createAccountGitHubApi({ ...o.accounts.endpoints(provider), token, renew: (refused) => o.accounts.renew(provider, refused) }), ACCOUNT_CONNECTION, () => o.clock.now().getTime());
-  const context = { api, ensuredLabels: new Set<string>(), clock: o.clock, yoloMode: o.yoloMode, landingBranch: o.landingBranch, changeRule: o.changeRule };
+  const context = { api, ensuredLabels: new Set<string>(), clock: o.clock, yoloMode: o.yoloMode, landingBranch: o.landingBranch, changeRule: o.changeRule, ...(o.changeClassifier ? { changeClassifier: o.changeClassifier } : {}) };
   const connected = (): boolean => o.accounts.account(provider) !== undefined;
   return {
     follow: (job, act) => followDirectPullRequest(context, job, act),

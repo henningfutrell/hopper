@@ -1,0 +1,1 @@
+- Change kinds are now a plugin: under Plugins → Change classifiers you can add a classifier of your own and name it in a repository's change rules, so the hopper can tell what kind of change a pull request is in your own way.
