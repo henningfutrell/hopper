@@ -80,7 +80,9 @@ the directory into the plugin dir and change it.
   the hopper's own database store, the built-in `database`. A backend kept elsewhere loads its copy in `create` and answers
   from it. A throw is answered by the database for that call (shown in `/api/plugins` `memoryBackend.fallback`).
 - A **taxonomy** (issue #3294, design.md "The behavior taxonomy", `examples/plugins/taxonomy/json-taxonomy/`) gives the
-  **behavior taxonomy**: `taxonomy()` answers `{ roles, catalogs }`, each entry `{ id, title }`. It names every role, and only
+  **behavior taxonomy**: `taxonomy()` answers `{ roles, catalogs }`, each entry `{ id, title }`. It may leave a role out, which turns that
+  role off (no instance of it runs; the router, the queue sorter and the memory backend run their built-in one), but not
+  `executor` or `taxonomy`. It names only
   roles and behaviors the hopper implements; it may leave a catalog entry out, which turns that behavior off (a UI audit check
   not run, a Signal format refused, a change kind's files read as code, an advice action read as `proceed_full`, a skill not
   offered to a job, a harmless UI audit action that then needs the target's allow list), and give each its own title. A

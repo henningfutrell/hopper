@@ -15,7 +15,7 @@ import { AddInstance, InstanceForm, PluginSelector, pluginEditsUnsaved, sendPlug
 import { SendAction } from '@/components/send-action';
 import { StatusBadge } from '@/components/status';
 import { PluginStore } from '@/views/plugin-store';
-import { customPlugins, instanceState, isListRole, isSelectable, roleTitle, shippedPlugins, toggleEdit } from '@/model/plugins';
+import { customPlugins, instanceState, isListRole, isSelectable, roleOff, roleTitle, shippedPlugins, toggleEdit } from '@/model/plugins';
 import type { PluginsReport, Role } from '@/model/wire';
 import { refreshPlugins, useHopper } from '@/store';
 import { useCanAdmin } from '@/store/selectors';
@@ -26,13 +26,20 @@ const REFRESH_MS = 15000;
 const foldOf = (block: string) => `plugins.${block}`;
 const instancesLine = (names: readonly string[]) => names.length ? `${names.length} ${names.length === 1 ? 'instance' : 'instances'}: ${names.join(', ')}` : 'none';
 
+/** A role the behavior taxonomy leaves out (issue #3294 part 4): its instances stay configured, and none runs. */
+const OFF_LINE = 'off in the behavior taxonomy';
+function RoleOffNote() {
+  return <div data-slot="role-off" className="text-xs text-muted-foreground">Off: the behavior taxonomy leaves this role out, so none of its instances run. They run again when the taxonomy names the role.</div>;
+}
+
 /** The escalation levels, read-only (issue #444): edited in Question gates alone, linked from here. */
 function LevelsSummary({ report }: { report: PluginsReport }) {
   const levels = report.instances.filter((i) => i.role === 'escalation-level').map((i) => i.instance);
   return (
     <Panel title={roleTitle(report, 'escalation-level')} icon={Puzzle} count={levels.length || ''} bodyClassName="space-y-2" fold={foldOf('role.escalation-level')}
-      summary={levels.length ? `${levels.length} ${levels.length === 1 ? 'level' : 'levels'}: ${levels.map((l) => l.name).join(', ')}` : 'none: questions go straight to the owner'}
+      summary={roleOff(report, 'escalation-level') ? OFF_LINE : levels.length ? `${levels.length} ${levels.length === 1 ? 'level' : 'levels'}: ${levels.map((l) => l.name).join(', ')}` : 'none: questions go straight to the owner'}
       action={<a href="#settings/questions" className="text-xs underline underline-offset-2">Edit in Question gates</a>}>
+      {roleOff(report, 'escalation-level') && <RoleOffNote />}
       <div data-slot="escalation-levels-summary" className="space-y-1.5 text-xs">
         {levels.length
           ? <ol className="space-y-1.5">
@@ -61,8 +68,9 @@ function RoleBlock({ role, report }: { role: Role; report: PluginsReport }) {
   const instances = report.instances.filter((i) => i.role === role);
   return (
     <Panel title={roleTitle(report, role)} icon={Puzzle} count={instances.length || ''} bodyClassName="space-y-3" fold={foldOf(`role.${role}`)}
-      summary={role === 'router' ? `${report.router.active}, ${report.router.selection}` : instancesLine(instances.map((i) => i.instance.name))}
+      summary={roleOff(report, role) ? OFF_LINE : role === 'router' ? `${report.router.active}, ${report.router.selection}` : instancesLine(instances.map((i) => i.instance.name))}
       action={role === 'router' ? <span className="text-xs text-muted-foreground">{report.router.selection}</span> : undefined}>
+      {roleOff(report, role) && <RoleOffNote />}
       {isSelectable(role) && <PluginSelector role={role} />}
       {isListRole(role) && <AddInstance role={role} />}
       {role === 'taxonomy' && <TaxonomyCatalogs report={report} />}

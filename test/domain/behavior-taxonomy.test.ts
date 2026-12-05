@@ -1,9 +1,9 @@
 // Issue #3294 part 1: the behavior taxonomy. It names the plugin roles and the behavior catalogs; the default one is bundled
-// as the `default-taxonomy` plugin. A taxonomy names every role, and only the catalog entries the hopper implements; it may
+// as the `default-taxonomy` plugin. A taxonomy names every required role (a role it leaves out is off, part 4), and only the catalog entries the hopper implements; it may
 // leave a catalog entry out, and it gives each role and entry the title people read.
 import { describe, expect, it } from 'vitest';
 import {
-  BEHAVIOR_CATALOGS, DEFAULT_BEHAVIOR_TAXONOMY, IMPLEMENTED_BEHAVIORS, REQUIRED_BEHAVIORS, behaviorOn, catalogIds, roleTitle, taxonomyProblem, type BehaviorTaxonomy,
+  BEHAVIOR_CATALOGS, DEFAULT_BEHAVIOR_TAXONOMY, IMPLEMENTED_BEHAVIORS, REQUIRED_BEHAVIORS, behaviorOn, catalogIds, REQUIRED_ROLES, roleOn, rolesOff, roleTitle, taxonomyProblem, type BehaviorTaxonomy,
 } from '../../src/domain/behavior-taxonomy.ts';
 import { ROLES } from '../../src/domain/plugins.ts';
 import { UI_AUDIT_CHECKS } from '../../src/domain/ui-audit-settings.ts';
@@ -48,11 +48,25 @@ describe('a taxonomy a plugin gives', () => {
     expect(roleTitle(t, 'executor')).toBe('Agents');
   });
 
-  it('is refused when it is no object, or leaves a role or a catalog out', () => {
+  it('is refused when it is no object, or leaves a required role out', () => {
     expect(taxonomyProblem(undefined)).toMatch(/no behavior taxonomy/);
-    const noRole = copy();
-    noRole.roles = noRole.roles.filter((r) => r.id !== 'router');
-    expect(taxonomyProblem(noRole)).toMatch(/role router/);
+    for (const role of REQUIRED_ROLES) {
+      const noRole = copy();
+      noRole.roles = noRole.roles.filter((r) => r.id !== role);
+      expect(taxonomyProblem(noRole)).toMatch(new RegExp(`role ${role} is required`));
+    }
+    expect(REQUIRED_ROLES).toEqual(['executor', 'taxonomy']);
+  });
+
+  // Part 4: a role it leaves out is off. The hopper builds no instance of it; a role with one slot runs its built-in stand-in.
+  it('may leave a role out that is not required, which turns that role off', () => {
+    const t = copy();
+    t.roles = t.roles.filter((r) => r.id !== 'router' && r.id !== 'advisor');
+    expect(taxonomyProblem(t)).toBeUndefined();
+    expect(roleOn(t, 'router')).toBe(false);
+    expect(roleOn(t, 'executor')).toBe(true);
+    expect(rolesOff(t)).toEqual(['router', 'advisor']);
+    expect(rolesOff(DEFAULT_BEHAVIOR_TAXONOMY)).toEqual([]);
   });
 
   // Part 3: a catalog it leaves out keeps every entry on, with its default titles, so a taxonomy written before a catalog

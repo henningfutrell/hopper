@@ -145,6 +145,10 @@ export const ROLE_TITLES: Record<Role, string> = {
 export const roleTitle = (report: PluginsReport | undefined, role: Role): string =>
   report?.taxonomy?.taxonomy.roles.find((r) => r.id === role)?.title ?? ROLE_TITLES[role];
 
+/** Whether the behavior taxonomy leaves `role` out (issue #3294 part 4): none of its instances run. No report yet: no. */
+export const roleOff = (report: PluginsReport | undefined, role: Role): boolean =>
+  report?.taxonomy !== undefined && !report.taxonomy.taxonomy.roles.some((r) => r.id === role);
+
 /**
  * A shipped plugin as the Plugins view's switch shows it (issue #142; owner decision: users never edit
  * the plugins config). `blocked`: why a click cannot change it here.
