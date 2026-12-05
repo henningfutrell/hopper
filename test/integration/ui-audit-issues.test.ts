@@ -51,7 +51,7 @@ async function boot() {
   apps.push(a);
   connectGitHub(a, ['octo/shop']);
   const token = await a.login();
-  expect((await a.ui('/ui/api/ui-audit', { targets: [{ name: 'shop', baseUrl: BASE }] }, { token })).status).toBe(200);
+  expect((await a.ui('/ui/api/ui-audit', { targets: [{ name: 'shop', baseUrl: BASE, advisors: [] }] }, { token })).status).toBe(200);
   expect((await a.ui('/ui/api/ui-audit/slices', REPORT, { token })).status).toBe(200);
   await a.sync();
   return { a, github, token };

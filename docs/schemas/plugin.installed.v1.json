@@ -22,7 +22,8 @@
         "browser-driver",
         "gateway",
         "policy",
-        "taxonomy"
+        "taxonomy",
+        "advisor"
       ]
     },
     "commit": {

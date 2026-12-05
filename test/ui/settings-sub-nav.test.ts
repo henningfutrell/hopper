@@ -14,7 +14,7 @@ const PLUGINS = {
   router: { instance: { name: 'pass-through', plugin: 'pass-through' }, selection: 'detected', detection: { status: 'available' }, active: 'pass-through', fallback: false },
   escalationLevels: [],
   executors: { instances: [{ instance: { name: 'test', plugin: 'test' }, detection: { status: 'available' }, active: 'test' }] },
-  jobSources: { instances: [] }, machines: { instances: [] }, usageSources: { instances: [] }, notifiers: { instances: [] }, vaultBackends: { instances: [] }, monitors: { instances: [] }, browserDrivers: { instances: [] }, gateways: { instances: [] }, policies: { instances: [] },
+  jobSources: { instances: [] }, machines: { instances: [] }, usageSources: { instances: [] }, notifiers: { instances: [] }, vaultBackends: { instances: [] }, monitors: { instances: [] }, browserDrivers: { instances: [] }, gateways: { instances: [] }, policies: { instances: [] }, advisors: { instances: [] },
   plugins: [
     { id: 'pass-through', role: 'router', describe: 'pass-through', builtin: true, detection: { status: 'available' }, options: {} },
     { id: 'test', role: 'executor', describe: 'test', builtin: true, detection: { status: 'available' }, options: {} },

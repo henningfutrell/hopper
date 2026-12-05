@@ -64,3 +64,7 @@ plugins:
     role: taxonomy
     describe: Gives the behavior taxonomy written in its options
     path: examples/plugins/taxonomy/json-taxonomy
+  - id: a11y-reviewer
+    role: advisor
+    describe: An accessibility reviewer that reports when a page asks for too many fields at once
+    path: examples/plugins/advisor/a11y-reviewer

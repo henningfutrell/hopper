@@ -11,7 +11,7 @@
 // what it may do beyond is exchange itself for an API token (issue #718, src/http/api-tokens.ts). An API token is a
 // session (src/http/ui/sessions.ts) and reads as its user, once Access allows its read (`api_token#can_view`).
 import type { DiscoverAnswer } from '../infra-plans/topology-discovery.ts';
-import type { GitLabAccount } from '../gitlab/account.ts'; import type { PolicyOutcome, PolicyRequest } from '../domain/plugin-policies.ts';
+import type { GitLabAccount } from '../gitlab/account.ts'; import type { PolicyOutcome, PolicyRequest } from '../domain/plugin-policies.ts'; import type { AdvisorPass, AdvisorSubject } from '../domain/plugin-advisors.ts';
 import type { Outbound } from '../outbound/index.ts';
 import type { SignalWebhooks } from '../users/signal-webhooks.ts';
 import type { DirectJobs } from '../direct-jobs/index.ts';
@@ -96,8 +96,8 @@ export interface TenantParts {
   /** Every job source's status (/api/sources, SSE source.updated). */
   registry: SourceRegistry;
   plugins: PluginsView;
-  /** The plugin host's reads a route makes (issue #3232 part 5): a monitor plugin's read of a UI audit target's deploy; and the policy hook's decision at a job's act (issue #3176 part 19). */
-  host: { watchMonitor(name: string, target: string): Promise<unknown>; decidePolicy(request: PolicyRequest): Promise<PolicyOutcome> };
+  /** The plugin host's reads a route makes (issue #3232 part 5): a monitor plugin's read of a UI audit target's deploy; the policy hook's decision at a job's act (issue #3176 part 19); and the advisors' findings on a UI state (issue #3293). */
+  host: { watchMonitor(name: string, target: string): Promise<unknown>; decidePolicy(request: PolicyRequest): Promise<PolicyOutcome>; askAdvisors(subject: AdvisorSubject, names?: readonly string[]): Promise<AdvisorPass> };
   dispatcher: WebhookDispatcher;
   /** The usage sinks (issue #3076 part 3): Send now. */
   usageSinks: Pick<UsageSinks, 'sendNow'>;

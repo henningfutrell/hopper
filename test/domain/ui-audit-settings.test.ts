@@ -39,6 +39,15 @@ describe('UI audit settings', () => {
     expect(parseUiAuditSettings({ targets: [{ name: 'app', baseUrl: 'https://app.example.test', login: { password: 'x' } }] })).toMatchObject({ error: expect.stringContaining('vaultItem') });
   });
 
+  it('names the advisor plugin instances it asks (issue #3293): absent, every advisor; an empty list, none', () => {
+    const ok = { name: 'app', baseUrl: 'https://app.example.test' };
+    expect(parseUiAuditSettings({ targets: [ok] })).not.toMatchObject({ settings: { targets: [{ advisors: expect.anything() }] } });
+    expect(parseUiAuditSettings({ targets: [{ ...ok, advisors: ['designer', 'a11y.review'] }] })).toMatchObject({ settings: { targets: [{ advisors: ['designer', 'a11y.review'] }] } });
+    expect(parseUiAuditSettings({ targets: [{ ...ok, advisors: [] }] })).toMatchObject({ settings: { targets: [{ advisors: [] }] } });
+    expect(parseUiAuditSettings({ targets: [{ ...ok, advisors: 'designer' }] })).toMatchObject({ error: expect.stringContaining('advisors') });
+    expect(parseUiAuditSettings({ targets: [{ ...ok, advisors: ['Bad Name!'] }] })).toMatchObject({ error: expect.stringContaining('advisors') });
+  });
+
   it('names a deploy fingerprint by a monitor plugin instance and its target (part 5)', () => {
     const ok = { name: 'app', baseUrl: 'https://app.example.test' };
     expect(parseUiAuditSettings({ targets: [{ ...ok, deploy: { monitor: 'deploys', target: '/version.json' } }] }))

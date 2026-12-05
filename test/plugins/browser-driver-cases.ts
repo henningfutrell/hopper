@@ -20,6 +20,8 @@ const PAGES: Record<string, string> = {
     <script>console.error('boom'); fetch('/api/broken');</script>
   </body></html>`,
   '/jobs': '<html lang="en"><head><title>Jobs</title></head><body><a href="/">Home</a></body></html>',
+  // Issue #3293: a page three screens tall with a yellow banner, for the advisors' measures.
+  '/tall': '<html lang="en"><head><title>Tall</title></head><body style="margin:0;background:#ffffff;color:#111111"><div style="background:#ffd400">Sale</div><div style="height:3000px">Body</div></body></html>',
   // Part 9: a login form; the session cookie it sets opens `/account`.
   '/login': `<html lang="en"><head><title>Sign in</title></head><body>
     <form id="login" method="post" action="/session"><label for="user">Email</label><input id="user" type="email" name="user">
@@ -92,6 +94,19 @@ export function browserDriverCases(c: DriverCases): void {
         const missing = await d.open(`${base}/missing`);
         expect(missing.status).toBe(404);
         expect(missing.consoleErrors.filter((e) => e === 'boom')).toEqual([]);
+      } finally {
+        await d.close();
+      }
+    }, 60_000);
+
+    it('measures the page\'s height against its viewport\'s and the colors it shows (issue #3293)', async (ctx) => {
+      if (skip) return ctx.skip();
+      const d = await c.session();
+      try {
+        const o = await d.open(`${base}/tall`);
+        expect(o.pageHeight).toBeGreaterThan(3000);
+        expect(o.viewportHeight).toBeGreaterThan(0);
+        expect(o.colors).toEqual(expect.arrayContaining(['#ffffff', '#111111', '#ffd400']));
       } finally {
         await d.close();
       }
