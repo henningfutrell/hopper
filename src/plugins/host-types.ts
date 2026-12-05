@@ -11,7 +11,7 @@ import type { BuiltExecutor } from './executor-slot.ts';
 import type { BuiltJobSource } from './source-slots.ts';
 import type { ConfiguredBackend } from '../domain/vault.ts';
 import type { MemoryBackend } from '../domain/repo-memory.ts';
-import type { BrowserDriver } from '../domain/ui-audit-graph.ts'; import type { GatewayRequest } from '../domain/plugin-gateways.ts'; import type { GatewayPass } from './gateway-slot.ts'; import type { PolicyOutcome, PolicyRequest } from '../domain/plugin-policies.ts'; import type { AdvisorPass, AdvisorSubject } from '../domain/plugin-advisors.ts'; import type { UiInspect } from '../domain/plugin-ui-checks.ts'; import type { SignalFormatPlugin } from '../domain/plugin-signal-formats.ts'; import type { UiDriverId } from '../domain/ui-audit-settings.ts';
+import type { BrowserDriver } from '../domain/ui-audit-graph.ts'; import type { GatewayRequest } from '../domain/plugin-gateways.ts'; import type { GatewayPass } from './gateway-slot.ts'; import type { PolicyOutcome, PolicyRequest } from '../domain/plugin-policies.ts'; import type { AdvisorPass, AdvisorSubject } from '../domain/plugin-advisors.ts'; import type { UiInspect } from '../domain/plugin-ui-checks.ts'; import type { SignalFormatPlugin } from '../domain/plugin-signal-formats.ts'; import type { GuardedClassifier } from '../domain/plugin-change-classifiers.ts'; import type { UiDriverId } from '../domain/ui-audit-settings.ts';
 import type { DetectionKit, ExecutorContext, UsageSourceContext, JobSourceContext, MachineSourceContext, PluginDefinition, PluginLogger, QueueSorter, Router } from './sdk.ts';
 
 export interface PluginHostOptions {
@@ -125,6 +125,8 @@ export interface PluginHost {
   inspectUiChecks: UiInspect;
   /** The Signal format the plugins config names `name`, guarded (issue #3294 part 6); or why none runs. */
   signalFormat(name: string): SignalFormatPlugin | { problem: string };
+  /** The change classifier the plugins config names `name`, guarded (issue #3294 part 7): one not there or that cannot run classifies every change as sensitive. */
+  changeClassifier(name: string): GuardedClassifier;
   /** Start every notifier with the event feed; one whose start throws is dropped with its reason. Once; a notifier built later starts with this feed. */
   startNotifiers(events: NotifierEvents): void;
   /** Stop every started notifier, awaiting in-flight work; none is started after. Once; never throws. */

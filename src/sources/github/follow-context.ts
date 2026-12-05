@@ -1,6 +1,7 @@
 // The contexts of a pull request's follow (follow.ts, direct-follow.ts): what each needs from its source.
 import type { Clock } from '../../domain/ports.ts';
 import type { ChangeRule, Job } from '../../domain/types.ts';
+import type { GuardedClassifier } from '../../domain/plugin-change-classifiers.ts';
 import type { WorkItem } from '../../domain/work-items.ts';
 import type { PullRequestState } from './api.ts';
 import type { LabelSink, ReportContext } from './report.ts';
@@ -16,6 +17,8 @@ export interface PullRequestContext extends ReportContext {
   landingBranch?: (repo: string) => string | undefined;
   /** The change rule of a repository (issue #1076); absent: the built-in rule. */
   changeRule?: (repo: string) => ChangeRule;
+  /** The change classifier instance a change rule names (issue #3294 part 7); absent: the built-in classification only. */
+  changeClassifier?: (name: string) => GuardedClassifier;
   clock?: Clock;
   /** The batch's answer for pull request `number` of `repo`, taken once (issue #985); absent or undefined: read GitHub. */
   batched?: (repo: string, number: number) => PullRequestState | undefined;

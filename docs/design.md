@@ -3300,6 +3300,7 @@ A **role** is a slot the engine calls through one port. A **plugin** implements 
 | `advisor` | `Advisor { name; persona; subjects?; review(subject) → AdvisorReview }` (issue #3293, "The advisor role") | 0..n | `designer` (the default); `examples/plugins/advisor/a11y-reviewer` | live |
 | `ui-check` | `UiCheck { name; inspect(visit) → UiCheckResult[] }` (issue #3294 part 5, "The UI check role") | 0..n | the nine mechanical UI audit checks (the default); `examples/plugins/ui-check/title-check` | live |
 | `signal-format` | `SignalFormatPlugin { name; header; secretFrom; signed(…) → boolean; read(json, headers, secret?) → FormatRead; acknowledge? }` (issue #3294 part 6, "The Signal format role") | 0..n | the nine Signal formats of the signed webhooks (the default); `examples/plugins/signal-format/bearer-alert` | live |
+| `change-classifier` | `ChangeClassifier { contentNeeded(rule, files) → string[]; classify(rule, files, lines) → { kind, why } }` (issue #3294 part 7, "The change classifier role") | 0..n | `change-kinds`, the built-in change kinds (the default); `examples/plugins/change-classifier/path-prefixes` | live |
 
 A new agent CLI (codex, cursor-agent, opencode, hermes — all present on the hopper host) is a new
 `executor` plugin; nothing is generic over CLIs.
@@ -3577,6 +3578,7 @@ job box or on Kubernetes, as the rest of the hopper does.
 | advisor personas (#3293): designers, and later security, accessibility or content reviewers | `advisor` | on the model: see "The advisor role" |
 | the UI audit loop's checks (#3232): the nine mechanical checks, bundled | `ui-check` | on the model (#3294 part 5): see "The UI check role" |
 | the signed webhooks' Signal formats (#3164): the nine formats, bundled | `signal-format` | on the model (#3294 part 6): see "The Signal format role" |
+| the change kinds of a followed pull request (#1076): the built-in classification, bundled | `change-classifier` | on the model (#3294 part 7): see "The change classifier role" |
 | the browser driver of the UI audit loop (#3232) | `browser-driver` | on the model (part 3): see "The browser-driver role" |
 | the names of the roles and the behavior catalogs (#3294), built-in `default-taxonomy` | `taxonomy` | on the model: see "The behavior taxonomy" |
 
@@ -3692,7 +3694,7 @@ Verification: `test/domain/plugin-browser-drivers.test.ts` (an observation's bou
 plugins edit at once, one that cannot run beside one that runs, a session closed, an answer out of bounds, a call or a connect
 that hangs), `npm run plugin:check` (the example).
 
-### The behavior taxonomy (issue #3294, parts 1–6, 2026-12-05)
+### The behavior taxonomy (issue #3294, parts 1–7, 2026-12-05)
 
 **The problem.** The owner's principle: everything behavioral is a plugin, and the core only discovers behaviors and
 resolves them against a behavior taxonomy, which can be a plugin too. Before this part the hopper had no taxonomy. The
@@ -3765,8 +3767,14 @@ ids, and turns a bundled check off as before; a check of the admin's is the role
 Part 6: the Signal formats are plugins of the role `signal-format` ("The Signal format role"), nine bundled. The catalog
 keeps their ids, and turns a bundled format off as before; a format of the admin's is the role's.
 
-**What is left** (later parts of #3294): the change kinds moved behind the plugin interface as default bundled plugins, so
-that a person can add, swap or turn off one with no core change.
+Part 7: the change kinds are classified by a plugin of the role `change-classifier` ("The change classifier role"), the
+built-in classification bundled as `change-kinds`. The catalog `change-kind` keeps its five ids: a kind it leaves out is
+code, whatever classifier answers it.
+
+With part 7 every catalog the issue listed is either a role whose bundled plugins are the default (the UI audit checks, the
+Signal formats, the change kinds) or a catalog the taxonomy turns entries of off (the router's advice actions, the policy
+points, the gateway boundaries, the skills, the harmless actions), and the role list itself comes from the taxonomy. The
+advisor personas are a role of their own (issue #3293).
 
 Verification: `test/domain/behavior-taxonomy.test.ts` (the default taxonomy against the core's catalogs, a narrowed or
 renamed taxonomy kept, every refusal, a role left out off and a required role left out refused, a required behavior left out refused, the UI audit checks and the change rule under a
@@ -4081,6 +4089,68 @@ acknowledgement left out, the `format` option), `test/users/signal-webhooks-form
 the admin's; a format not configured or that cannot run takes none, 503), `test/users/signal-webhooks-taxonomy.test.ts`,
 `test/integration/signal-*.test.ts` (each bundled format through the real daemon, as before), `npm run plugin:check` (the
 example).
+
+### The change classifier role (issue #3294 part 7, 2026-12-05)
+
+**The problem.** The change kinds of a followed pull request (issue #1076, "Change kinds") were core code: one
+classification, `classifyChange`, with the globs and content expressions of a change rule as its only knobs. A team whose
+repositories need another classification (a generated tree that is low risk, a monorepo whose owners file says what is
+sensitive, a classification that asks a service) needed a core change. The owner's principle (#3294): every behavior is a
+plugin, and the core only finds and runs it.
+
+**The role.** `change-classifier` is a list role (0..n instances), on the one plugin model above. Its port
+(`ChangeClassifier`, `src/domain/plugin-change-classifiers.ts`, exported by `hopper/plugin` with `ChangeVerdict`,
+`ChangedLines` and `ChangeKind`):
+- `contentNeeded(rule, files)`: the changed files whose changed lines it needs. The hopper reads them from the mirror
+  (`changedLines`), as before.
+- `classify(rule, files, lines)`: the change's kind (`docs`, `tests`, `low_risk`, `code` or `sensitive`) and why, a few lines.
+- It gets the repository's change rule, so an admin's globs and expressions reach it. It answers at once and does no I/O.
+
+**Which classifier.** A change rule's `classifier` names the instance that classifies its pull requests, by its name in the
+plugins config; absent, the bundled `change-kinds`. An admin sets it in the change rules with yolo mode, as the default or per
+repository (`{ "repos": { "owner/site": { "classifier": "prefixes" } } }`). The kind still names the merge gate by the rule's
+`merge`, so a classifier says what a change is, never how it merges.
+
+**The guard** (`guardClassifier`, `classifierThrough`, `src/plugins/change-classifier-slot.ts`). It **fails closed**: a
+classifier the plugins config does not hold, one that cannot run, a throw, a promise, no answer, or a kind the hopper does
+not know classify the change as `sensitive`, with why, never lighter than what was proved. A list of files to read that is
+no list, or a throw, reads every file; a file outside the change is not read. Why is kept to five reasons of at most 300
+characters. A kind the behavior taxonomy leaves out is `code`, as for the built-in classification. With no file known, no
+classifier is asked: yolo mode decides, as before.
+
+**The bundled classifier** (`src/plugins/change-classifier/change-kinds/`): the built-in change kinds, as "Change kinds"
+says; its code stays in `src/domain/change-kinds.ts`, which the plugin calls. The plugins config with no `changeClassifiers`
+section has it, named `change-kinds` (`DEFAULT_CHANGE_CLASSIFIERS`).
+
+**Lifecycle, config, discovery.** As every list role: the `changeClassifiers` section of the plugins config (absent: the
+bundled one; `[]`: none, and every change is sensitive), live; one that cannot run shows `active: null` with its reason in
+`GET /api/plugins` `changeClassifiers`, and in the Plugins view's **Change classifiers** block, where an admin adds, sets and
+removes instances. The example `examples/plugins/change-classifier/path-prefixes` classifies by path prefixes and reads no
+line, in the plugin store catalogue.
+
+**Decisions (part 7):**
+- **One classifier per change rule, not one plugin per kind.** The kinds of the built-in classification are not separate
+  checks: a file is sensitive by path before it is docs, docs before its content is read, and the most severe file wins. A
+  classifier owns that order whole. The kinds and their merge gates stay the hopper's: the merge gate is a security boundary,
+  and a classifier only names one of the five kinds.
+- **The change rule names the classifier.** So an admin picks it per repository, and a rule's key (`ruleKey`) changes with it,
+  so each open pull request is classified again.
+- **Fail closed to `sensitive`.** A broken classifier must never make a change lighter. `sensitive` is a required entry of the
+  taxonomy, so it is always on.
+- **A taxonomy that leaves the role out turns it off**, as part 4 says: no instance runs, so every change is `sensitive`. The
+  default taxonomy names the role.
+- **A classifier is synchronous and does no I/O.** The built-in one was pure, and the hopper reads the lines it asks for.
+
+**Persisted state.** The plugins config gets an optional `changeClassifiers` section, never written to a fresh store's config:
+a build from before reads a config with none as before, and refuses a config that names one, keeping its built-in instances,
+as with `signalFormats`. A change rule gets an optional `classifier`; a build from before ignores it and classifies with the
+built-in kinds. No migration.
+
+Verification: `test/plugins/change-classifiers.test.ts` (the role in the report, the bundled one by default and the same
+classes as `classifyChange`, an instance added and removed through the plugins edit at once, one that cannot run, no
+instance, a rule's classifier name and key, a throw, a promise, no answer or an unknown kind sensitive, why bounded, an off
+kind code, the files to read), `test/sources/github-change-kinds.test.ts` (a followed pull request through the classifier its
+rule names; one not there keeps it from a merge), `npm run plugin:check` (the example).
 
 ### Where plugins live, and loading
 
@@ -29859,6 +29929,9 @@ named, the events without the text, an unknown machine or pane, a bad input, an 
 `test/ui/machine-terminal-view.test.ts`, `test/herdr/cli-client.test.ts` (`listPanes`), `test/authz/model.test.ts`.
 
 ## Change kinds (issue #1076, 2026-10-13)
+
+(Issue #3294 part 7: this classification is the bundled plugin `change-kinds` of the role `change-classifier`, and a change
+rule's `classifier` may name another; see "The change classifier role".)
 
 The problem: every pull request got the same gate. A docs fix waited for a person as long as a change to sign-in did,
 and with yolo mode on, a change to sign-in merged as fast as a docs fix. Review needs depend on what kind of change it is.

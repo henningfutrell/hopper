@@ -76,3 +76,7 @@ plugins:
     role: signal-format
     describe: Alerts from a tool that sends a bearer token and a small JSON body
     path: examples/plugins/signal-format/bearer-alert
+  - id: path-prefixes
+    role: change-classifier
+    describe: Classifies a change by the path prefixes of its files, with no read of their lines
+    path: examples/plugins/change-classifier/path-prefixes

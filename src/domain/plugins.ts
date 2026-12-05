@@ -4,8 +4,8 @@ import type { MachineNote } from './machine-pick.ts';
 export type { MachineNote } from './machine-pick.ts';
 
 /** A slot the engine calls through one port. Each slice adds the roles it builds. */
-export type Role = 'router' | 'queue-sorter' | 'escalation-level' | 'executor' | 'job-source' | 'machine-source' | 'usage-source' | 'notifier' | 'vault-backend' | 'memory-backend' | 'monitor' | 'browser-driver' | 'gateway' | 'policy' | 'taxonomy' | 'advisor' | 'ui-check' | 'signal-format';
-export const ROLES: readonly Role[] = ['router', 'queue-sorter', 'escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend', 'memory-backend', 'monitor', 'browser-driver', 'gateway', 'policy', 'taxonomy', 'advisor', 'ui-check', 'signal-format'];
+export type Role = 'router' | 'queue-sorter' | 'escalation-level' | 'executor' | 'job-source' | 'machine-source' | 'usage-source' | 'notifier' | 'vault-backend' | 'memory-backend' | 'monitor' | 'browser-driver' | 'gateway' | 'policy' | 'taxonomy' | 'advisor' | 'ui-check' | 'signal-format' | 'change-classifier';
+export const ROLES: readonly Role[] = ['router', 'queue-sorter', 'escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend', 'memory-backend', 'monitor', 'browser-driver', 'gateway', 'policy', 'taxonomy', 'advisor', 'ui-check', 'signal-format', 'change-classifier'];
 
 /**
  * The plugin contract version (issue #3231, design.md "One plugin model"): the version of `PluginDefinition` and of every
@@ -129,8 +129,8 @@ export type SelectableRole = 'router' | 'queue-sorter' | 'memory-backend' | 'tax
 export const SELECTABLE_ROLES: readonly SelectableRole[] = ['router', 'queue-sorter', 'memory-backend', 'taxonomy'];
 
 /** The roles with 0..n instances (executors: 1..n), each added or removed from the UI under its own name. */
-export type ListRole = 'escalation-level' | 'executor' | 'job-source' | 'machine-source' | 'usage-source' | 'notifier' | 'vault-backend' | 'monitor' | 'browser-driver' | 'gateway' | 'policy' | 'advisor' | 'ui-check' | 'signal-format';
-export const LIST_ROLES: readonly ListRole[] = ['escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend', 'monitor', 'browser-driver', 'gateway', 'policy', 'advisor', 'ui-check', 'signal-format'];
+export type ListRole = 'escalation-level' | 'executor' | 'job-source' | 'machine-source' | 'usage-source' | 'notifier' | 'vault-backend' | 'monitor' | 'browser-driver' | 'gateway' | 'policy' | 'advisor' | 'ui-check' | 'signal-format' | 'change-classifier';
+export const LIST_ROLES: readonly ListRole[] = ['escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend', 'monitor', 'browser-driver', 'gateway', 'policy', 'advisor', 'ui-check', 'signal-format', 'change-classifier'];
 
 /** The queue order (DecisionInputs.queueOrder): the waiting jobs as the queue sorter ordered them, and which instance did. */
 export interface QueueOrder {
@@ -243,6 +243,8 @@ export interface PluginsReport {
   uiChecks: { instances: InstanceStatus[] };
   /** The Signal formats a signed webhook's deliveries go through (issue #3294 part 6): 0..n, live; the nine bundled formats by default. */
   signalFormats: { instances: InstanceStatus[] };
+  /** The change classifiers a change rule names (issue #3294 part 7): 0..n, live; the bundled `change-kinds` by default. */
+  changeClassifiers: { instances: InstanceStatus[] };
   plugins: {
     id: string; role: Role; describe: string; builtin: boolean; path?: string;
     /** The plugin's own version, as it declares it (issue #3231): the code its instances run. Absent: none declared; a built-in runs this hopper's. */

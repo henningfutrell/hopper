@@ -25,7 +25,8 @@
         "taxonomy",
         "advisor",
         "ui-check",
-        "signal-format"
+        "signal-format",
+        "change-classifier"
       ]
     },
     "commit": {

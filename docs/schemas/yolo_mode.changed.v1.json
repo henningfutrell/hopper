@@ -73,6 +73,9 @@
                       "person"
                     ]
                   }
+                },
+                "classifier": {
+                  "type": "string"
                 }
               },
               "additionalProperties": false
@@ -135,6 +138,9 @@
                         "person"
                       ]
                     }
+                  },
+                  "classifier": {
+                    "type": "string"
                   }
                 },
                 "additionalProperties": false
@@ -227,6 +233,9 @@
                       "person"
                     ]
                   }
+                },
+                "classifier": {
+                  "type": "string"
                 }
               },
               "additionalProperties": false
@@ -289,6 +298,9 @@
                         "person"
                       ]
                     }
+                  },
+                  "classifier": {
+                    "type": "string"
                   }
                 },
                 "additionalProperties": false

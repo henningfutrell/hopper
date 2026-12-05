@@ -31,5 +31,6 @@ export function specUnderRoles<C extends Configured>(spec: C, on: (role: Role) =
     advisors: list('advisor', spec.advisors),
     uiChecks: list('ui-check', spec.uiChecks),
     signalFormats: list('signal-format', spec.signalFormats),
+    changeClassifiers: list('change-classifier', spec.changeClassifiers),
   };
 }

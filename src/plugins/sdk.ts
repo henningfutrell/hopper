@@ -11,7 +11,7 @@ import type {
 import type { VaultBackend } from '../domain/vault.ts';
 import type { MemoryBackend } from '../domain/repo-memory.ts';
 import type { Monitor, MonitorField, MonitorObservation } from '../domain/plugin-monitors.ts';
-import type { BrowserDriverPlugin } from '../domain/plugin-browser-drivers.ts'; import type { Gateway, GatewayBoundary, GatewayRemoval, GatewayRequest, GatewayVerdict } from '../domain/plugin-gateways.ts'; import type { Policy, PolicyDecision, PolicyEntity, PolicyPoint, PolicyRequest } from '../domain/plugin-policies.ts'; import type { Advisor, AdvisorFinding, AdvisorFocus, AdvisorPersona, AdvisorReference, AdvisorReview, AdvisorSubject, AdvisorSubjectKind } from '../domain/plugin-advisors.ts'; import type { BehaviorTaxonomy, TaxonomyPlugin } from '../domain/behavior-taxonomy.ts'; import type { UiCheck, UiCheckResult, UiCheckState, UiCheckVisit } from '../domain/plugin-ui-checks.ts'; import type { FormatRead, SignalFormatPlugin } from '../domain/plugin-signal-formats.ts'; import type { SignalDelivery } from '../domain/signal-webhook.ts';
+import type { BrowserDriverPlugin } from '../domain/plugin-browser-drivers.ts'; import type { Gateway, GatewayBoundary, GatewayRemoval, GatewayRequest, GatewayVerdict } from '../domain/plugin-gateways.ts'; import type { Policy, PolicyDecision, PolicyEntity, PolicyPoint, PolicyRequest } from '../domain/plugin-policies.ts'; import type { Advisor, AdvisorFinding, AdvisorFocus, AdvisorPersona, AdvisorReference, AdvisorReview, AdvisorSubject, AdvisorSubjectKind } from '../domain/plugin-advisors.ts'; import type { BehaviorTaxonomy, TaxonomyPlugin } from '../domain/behavior-taxonomy.ts'; import type { UiCheck, UiCheckResult, UiCheckState, UiCheckVisit } from '../domain/plugin-ui-checks.ts'; import type { FormatRead, SignalFormatPlugin } from '../domain/plugin-signal-formats.ts'; import type { ChangeClassifier, ChangeVerdict, GuardedClassifier } from '../domain/plugin-change-classifiers.ts'; import type { ChangedLines, ChangeKind } from '../domain/change-kinds.ts'; import type { SignalDelivery } from '../domain/signal-webhook.ts';
 import type { BrowserDriver, UiAction, UiElement, UiObservation } from '../domain/ui-audit-graph.ts';
 import type { HarnessAdapter } from '../domain/usage-events.ts';
 import type { CollectedCall, UsageCollected, UsageCollector } from '../domain/usage-collectors.ts';
@@ -34,6 +34,7 @@ export type {
   Advisor, AdvisorFinding, AdvisorFocus, AdvisorPersona, AdvisorReference, AdvisorReview, AdvisorSubject, AdvisorSubjectKind,
   UiCheck, UiCheckResult, UiCheckState, UiCheckVisit,
   FormatRead, SignalDelivery, SignalFormatPlugin,
+  ChangeClassifier, ChangeVerdict, ChangedLines, ChangeKind,
 };
 
 /** What `detect` may use. Cheap; never a paid model call; never runs a GUI binary. */
@@ -128,6 +129,7 @@ export interface RoleInstance {
   advisor: Advisor;
   'ui-check': UiCheck;
   'signal-format': SignalFormatPlugin;
+  'change-classifier': ChangeClassifier;
 }
 
 /**
@@ -153,6 +155,7 @@ export interface RoleContext {
   advisor: object;
   'ui-check': object;
   'signal-format': object;
+  'change-classifier': object;
 }
 
 /**
@@ -280,6 +283,8 @@ export interface JobSourceContext {
   headBranches?(repo: string): { on: boolean; keep: string[] };
   /** The change rule of this repository (issue #1076): what kind of change a pull request is, and each kind's merge gate. Read at each call. */
   changeRule(repo: string): ChangeRule;
+  /** The change classifier instance `name`, guarded (issue #3294 part 7): what a change rule's `classifier` names. Absent: the built-in classification only. */
+  changeClassifier?(name: string): GuardedClassifier;
   /** The artifacts a job made (issue #673): each one's id and the URL of the issue it is linked to. */
   jobArtifacts(jobId: string): { id: string; issue?: string }[];
   /** The pull requests a job opened through the hopper's GitHub proxy (issue #2510), their URLs, the newest first. Absent: none. */

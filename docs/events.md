@@ -766,7 +766,7 @@ Version 1 (`docs/schemas/plugin.installed.v1.json`). A plugin was installed from
 | field | type | required |
 |---|---|---|
 | `id` | string | yes |
-| `role` | `router` \| `queue-sorter` \| `escalation-level` \| `executor` \| `job-source` \| `machine-source` \| `usage-source` \| `notifier` \| `vault-backend` \| `memory-backend` \| `monitor` \| `browser-driver` \| `gateway` \| `policy` \| `taxonomy` \| `advisor` \| `ui-check` \| `signal-format` | yes |
+| `role` | `router` \| `queue-sorter` \| `escalation-level` \| `executor` \| `job-source` \| `machine-source` \| `usage-source` \| `notifier` \| `vault-backend` \| `memory-backend` \| `monitor` \| `browser-driver` \| `gateway` \| `policy` \| `taxonomy` \| `advisor` \| `ui-check` \| `signal-format` \| `change-classifier` | yes |
 | `commit` | string | yes |
 
 ```json
@@ -6808,7 +6808,7 @@ Version 1 (`docs/schemas/vault.action_revoked.v1.json`). A person revoked an act
 
 ## `yolo_mode.changed`
 
-Version 1 (`docs/schemas/yolo_mode.changed.v1.json`). An admin changed yolo mode (issue #579): whether jobs may merge their own pull requests once the repo's checks pass — `on` for every job repository, `repos` per repository (`owner/repo`, lowercased), which wins. `changeKinds` (issue #1076): the change-kind rules over the built-in rule, `default` and per repository, and the merge gate of each kind. `push` (issue #1806): direct push's repositories, where a job may push straight to the target branch as a fast-forward; absent: none. `from` and `to` the settings, `by` who changed them. Done never depends on it.
+Version 1 (`docs/schemas/yolo_mode.changed.v1.json`). An admin changed yolo mode (issue #579): whether jobs may merge their own pull requests once the repo's checks pass — `on` for every job repository, `repos` per repository (`owner/repo`, lowercased), which wins. `changeKinds` (issue #1076): the change-kind rules over the built-in rule, `default` and per repository, the merge gate of each kind, and (issue #3294 part 7) the change classifier instance that classifies (`classifier`). `push` (issue #1806): direct push's repositories, where a job may push straight to the target branch as a fast-forward; absent: none. `from` and `to` the settings, `by` who changed them. Done never depends on it.
 
 | field | type | required |
 |---|---|---|
