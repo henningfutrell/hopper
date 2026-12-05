@@ -68,3 +68,11 @@ plugins:
     role: advisor
     describe: An accessibility reviewer that reports when a page asks for too many fields at once
     path: examples/plugins/advisor/a11y-reviewer
+  - id: title-check
+    role: ui-check
+    describe: Reports a page with no title, or a title longer than its bound
+    path: examples/plugins/ui-check/title-check
+  - id: bearer-alert
+    role: signal-format
+    describe: Alerts from a tool that sends a bearer token and a small JSON body
+    path: examples/plugins/signal-format/bearer-alert

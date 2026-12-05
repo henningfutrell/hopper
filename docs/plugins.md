@@ -15,7 +15,7 @@ Short guide for authors. The contract is `docs/design.md` "Plugin contract"; the
   or select it (a one-instance role), then set its options in the instance form. Every option is
   edited there, command-bearing ones too. An instance is `{ "name": <instance>, "plugin": <id>,
   "options": { … } }` in the role's section (`router`, `queueSorter`, `escalationLevels`,
-  `executors`, `jobSources`, `machines`, `usageSources`, `notifiers`, `vaultBackends`, `memoryBackend`, `monitors`, `browserDrivers`, `gateways`, `policies`, `taxonomy`, `advisors`). Every change applies when it is
+  `executors`, `jobSources`, `machines`, `usageSources`, `notifiers`, `vaultBackends`, `memoryBackend`, `monitors`, `browserDrivers`, `gateways`, `policies`, `taxonomy`, `advisors`, `uiChecks`, `signalFormats`). Every change applies when it is
   saved, without a restart; the escalation levels are a list in order, lowest first.
 
 ## From the plugin store
@@ -130,6 +130,24 @@ the directory into the plugin dir and change it.
   name (a finding can become an issue). `subjects: []` turns it off. A throw, an answer out of bounds, or no answer in 30 s
   gives no finding; the slice is kept. The built-in `designer` is the default; run a model in a box or call a service, never
   in the plugin's process.
+- A **UI check** (issue #3294 part 5, design.md "The UI check role", `examples/plugins/ui-check/title-check/`) is what the UI
+  audit loop looks for on each visit of a UI state. `inspect(visit)` gets the target, the state (`id`, `route`, `visits`,
+  `neverEnabled`, `via`), the UI observation, the target's `slowMs` and how many actions the safe-action guard allows there,
+  and answers at once `[{ detail, onFrom? }]`: at most 50, each `detail` 1–1000 characters, which the hopper scrubs to 300.
+  `onFrom: true` puts the finding on the state the visit came from (a broken link is on the page that holds it). It does no
+  I/O and answers no promise: a check that must read or ask something is an advisor. A throw or an answer out of bounds gives
+  no finding on that visit; the slice is kept. The nine mechanical checks (`console-error`, `failed-request`, `broken-link`,
+  `dead-end`, `accessibility`, `layout`, `slow-state`, `never-enabled`, `needs-role`) are bundled plugins of this role, each
+  named after its check, and the default. A target's `checks` names the instances it runs; never `advisor`.
+- A **Signal format** (issue #3294 part 6, design.md "The Signal format role", `examples/plugins/signal-format/bearer-alert/`)
+  says how a signed webhook's deliveries are signed and what their body is. It gives `header` (lower case), `secretFrom`
+  (`hopper` or `provider`), `signed(secret, body, signature, at?)` (only `true` holds; `at` has the headers and the time now),
+  `read(json, headers, secret?)` (`{ delivery }`, `{ skip }`, `{ answer }` or `{ error }`) and, if the service shows the
+  answer, `acknowledge(kept)`. It answers at once and does no I/O. A signature check that throws or answers anything but
+  `true` does not hold; a read that throws or answers out of bounds is a 400, never a Signal. A delivery has the bounds of the
+  hopper's own JSON (`id` printable ASCII up to 200, `title` up to 300, at most 20 links and 20 labels). The nine formats
+  (`hopper`, `sentry`, `pagerduty`, `cloudwatch`, `dynatrace`, `slack`, `teams`, `zoom`, `transcript`) are bundled plugins of
+  this role, each named after its format, and the default. A `signed-webhook` job source's `format` names the instance.
 
 ## Secrets
 

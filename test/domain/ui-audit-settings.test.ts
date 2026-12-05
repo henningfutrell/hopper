@@ -23,12 +23,19 @@ describe('UI audit settings', () => {
     expect(parseUiAuditSettings({ targets: [{ ...target, driver: 'cypress' }] })).toMatchObject({ error: expect.stringContaining('driver') });
   });
 
+  it('a target names any UI check instance by its name in the plugins config (issue #3294 part 5)', () => {
+    const r = parseUiAuditSettings({ targets: [{ name: 'app', baseUrl: 'https://app.example.test', checks: ['layout', 'title', 'title'] }] });
+    expect(r).toMatchObject({ settings: { targets: [{ checks: ['layout', 'title'] }] } });
+  });
+
   it('refuses a bad name, URL, check, budget or a name twice', () => {
     const ok = { name: 'app', baseUrl: 'https://app.example.test' };
     expect(parseUiAuditSettings({ targets: [{ ...ok, name: 'App!' }] })).toMatchObject({ error: expect.stringContaining('name') });
     expect(parseUiAuditSettings({ targets: [{ ...ok, baseUrl: 'ftp://x' }] })).toMatchObject({ error: expect.stringContaining('baseUrl') });
     expect(parseUiAuditSettings({ targets: [{ ...ok, baseUrl: 'https://user:pw@app.example.test' }] })).toMatchObject({ error: expect.stringContaining('baseUrl') });
-    expect(parseUiAuditSettings({ targets: [{ ...ok, checks: ['spelling'] }] })).toMatchObject({ error: expect.stringContaining('spelling') });
+    expect(parseUiAuditSettings({ targets: [{ ...ok, checks: ['spelling!'] }] })).toMatchObject({ error: expect.stringContaining('spelling!') });
+    expect(parseUiAuditSettings({ targets: [{ ...ok, checks: ['advisor'] }] })).toMatchObject({ error: expect.stringContaining('advisor') });
+    expect(parseUiAuditSettings({ targets: [{ ...ok, checks: Array.from({ length: 51 }, (_, i) => `c${i}`) }] })).toMatchObject({ error: expect.stringContaining('at most 50') });
     expect(parseUiAuditSettings({ targets: [{ ...ok, budget: { steps: 0 } }] })).toMatchObject({ error: expect.stringContaining('steps') });
     expect(parseUiAuditSettings({ targets: [ok, ok] })).toMatchObject({ error: expect.stringContaining('twice') });
   });

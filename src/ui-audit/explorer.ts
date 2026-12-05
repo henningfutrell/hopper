@@ -14,6 +14,7 @@ import { guardAction, type UiActionPolicy } from '../domain/ui-audit-guard.ts';
 import { frontierOf, rootState, routeOf, type BrowserDriver, type UiAction, type UiElement, type UiObservation, type UiState, type UiVerb } from '../domain/ui-audit-graph.ts';
 import type { UiAuditTarget } from '../domain/ui-audit-settings.ts';
 import { foldSlice, type UiVisit } from '../domain/ui-audit-slice.ts';
+import { NO_UI_CHECKS } from '../domain/plugin-ui-checks.ts';
 
 /** Why a slice ended: its steps or time ran out, no state was left to visit, or the driver failed three times in a row. */
 export type SliceStop = 'steps' | 'time' | 'frontier' | 'driver';
@@ -61,7 +62,7 @@ export async function exploreSlice(o: ExploreOptions): Promise<SliceExploration>
   const visit = (observation: UiObservation, from?: string, action?: UiAction): UiObservation => {
     const v: UiVisit = { observation, allowedActions: allowedActionsOf(observation, t.baseUrl, policy).length, ...(from !== undefined && action ? { from, action } : {}) };
     visits.push(v);
-    for (const s of foldSlice(t, [...graph.values()], [v], now().toISOString()).states) graph.set(s.id, s);
+    for (const s of foldSlice(t, [...graph.values()], [v], now().toISOString(), NO_UI_CHECKS).states) graph.set(s.id, s);
     const route = routeOf(observation.url, t.baseUrl);
     if (route !== undefined) seen.add(route);
     return observation;

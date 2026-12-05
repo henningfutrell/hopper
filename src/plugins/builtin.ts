@@ -39,9 +39,29 @@ import puppeteer from './browser-driver/puppeteer/index.ts';
 import selenium from './browser-driver/selenium/index.ts';
 import defaultTaxonomy from './taxonomy/default-taxonomy/index.ts';
 import designer from './advisor/designer/index.ts';
+import uiCheckConsoleError from './ui-check/console-error/index.ts';
+import uiCheckFailedRequest from './ui-check/failed-request/index.ts';
+import uiCheckBrokenLink from './ui-check/broken-link/index.ts';
+import uiCheckDeadEnd from './ui-check/dead-end/index.ts';
+import uiCheckAccessibility from './ui-check/accessibility/index.ts';
+import uiCheckLayout from './ui-check/layout/index.ts';
+import uiCheckSlowState from './ui-check/slow-state/index.ts';
+import uiCheckNeverEnabled from './ui-check/never-enabled/index.ts';
+import uiCheckNeedsRole from './ui-check/needs-role/index.ts';
+import signalFormatHopper from './signal-format/hopper/index.ts';
+import signalFormatSentry from './signal-format/sentry/index.ts';
+import signalFormatPagerduty from './signal-format/pagerduty/index.ts';
+import signalFormatCloudwatch from './signal-format/cloudwatch/index.ts';
+import signalFormatDynatrace from './signal-format/dynatrace/index.ts';
+import signalFormatSlack from './signal-format/slack/index.ts';
+import signalFormatTeams from './signal-format/teams/index.ts';
+import signalFormatZoom from './signal-format/zoom/index.ts';
+import signalFormatTranscript from './signal-format/transcript/index.ts';
 import type { PluginDefinition } from './sdk.ts';
 
 export const BUILTIN_PLUGINS: readonly PluginDefinition[] = [
   gateRouter, passThrough, priority, oldestFirst, newestFirst, claudeCli, anthropicApi, herdrClaude, cursorAgent, codex, opencode, omp, claude, testExecutor, command, kubernetes, githubAccount, gitlabAccount, signedWebhook, mcpSignals, uiAudit, local, ssh, container, client, kubernetesCluster, claudePlan, claudeAnalytics, commandUsage, grokbotRoutine,
   hashicorpVault, onePassword, bitwarden, memoryDatabase, memoryHttp, playwright, puppeteer, selenium, defaultTaxonomy, designer,
+  uiCheckConsoleError, uiCheckFailedRequest, uiCheckBrokenLink, uiCheckDeadEnd, uiCheckAccessibility, uiCheckLayout, uiCheckSlowState, uiCheckNeverEnabled, uiCheckNeedsRole,
+  signalFormatHopper, signalFormatSentry, signalFormatPagerduty, signalFormatCloudwatch, signalFormatDynatrace, signalFormatSlack, signalFormatTeams, signalFormatZoom, signalFormatTranscript,
 ];

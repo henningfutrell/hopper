@@ -23,7 +23,9 @@
         "gateway",
         "policy",
         "taxonomy",
-        "advisor"
+        "advisor",
+        "ui-check",
+        "signal-format"
       ]
     },
     "commit": {

@@ -2,6 +2,7 @@
 // delivery: its signature is checked first, then it is refused with 403, and no Signal is kept.
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { signalFormat } from '../../src/domain/signal-formats.ts';
 import { createSignalWebhooks } from '../../src/users/signal-webhooks.ts';
 import type { SourceStatus } from '../../src/domain/sources.ts';
 
@@ -16,6 +17,7 @@ function webhooks(on: readonly string[]) {
     store: { signals: { record: (d: unknown) => { kept.push(d); return { signal: { id: 'sig_1', key: 'k' }, replayed: false }; } }, settings: { getWaitingRoom: () => undefined, getSignalRules: () => undefined } } as never,
     sources: () => [{ name: 'alerts', kind: 'signed-webhook', detail: { format: 'hopper' } } as unknown as SourceStatus],
     clock: { now: () => new Date('2026-12-05T10:00:00.000Z') },
+    format: (name) => ({ ...signalFormat(name as 'hopper'), name }),
     formatsOn: () => on,
   });
   return { w, kept };

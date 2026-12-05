@@ -1,0 +1,1 @@
+- Signal formats are now plugins: under Plugins → Signal formats you can turn one off, change it, or add a format of your own, so a signed webhook can take alerts from a service the hopper did not know before.

@@ -5,7 +5,9 @@
 // Then, in one transaction, the visits fold into the UI graph and each UI finding is kept as a pending Signal, once per
 // finding key, recorded as `ui_audit.slice_recorded` with counts only. Issue #3293: before the transaction, each advisor
 // plugin the target asks reviews each UI state the slice visited (its last visit), and its findings are kept the same way, as
-// UI findings of the `advisor` check; an advisor that cannot answer gives none, and the slice is kept all the same.
+// UI findings of the `advisor` check; an advisor that cannot answer gives none, and the slice is kept all the same. Issue
+// #3294 part 5: the findings of each visit are those of the `ui-check` plugins the target names; a check that cannot run,
+// throws or answers out of bounds gives none, said in the log.
 import { randomUUID } from 'node:crypto';
 import type { UserStore } from '../domain/store.ts';
 import { signalRuleFor } from '../domain/signal-rules.ts';
@@ -15,6 +17,7 @@ import type { AdvisorAnswer, AdvisorPass, AdvisorSubject } from '../domain/plugi
 import { advisorFindingsOf, uiFindingSignalOf } from '../domain/ui-audit-findings.ts';
 import { deployChanged, routeOf } from '../domain/ui-audit-graph.ts';
 import type { UiAuditTarget } from '../domain/ui-audit-settings.ts';
+import type { UiInspect } from '../domain/plugin-ui-checks.ts';
 import { foldSlice, type UiVisit } from '../domain/ui-audit-slice.ts';
 
 export interface SliceParts {
@@ -22,6 +25,8 @@ export interface SliceParts {
   engine: { signalReceived(signal: IntakeSignal): void };
   /** What monitor plugin `name` reads of `target` now, unchecked; undefined: none of that name. Throws when it cannot read it. */
   watchMonitor(name: string, target: string): Promise<unknown>;
+  /** Runs the `ui-check` plugins a target names on one visit (issue #3294 part 5). */
+  inspectUiChecks: UiInspect;
   /** The answers of the advisor plugins (only `names`, when given) about one subject; absent: no advisor is asked. */
   askAdvisors?(subject: AdvisorSubject, names?: readonly string[]): Promise<AdvisorPass>;
   log?(line: string): void;
@@ -73,7 +78,7 @@ export async function recordSlice(p: SliceParts, t: UiAuditTarget, visits: reado
       if (deploy.verdict === 'changed') p.store.uiGraph.putStates(deployChanged(p.store.uiGraph.states(t.name)));
       p.store.uiGraph.putDeploy(t.name, deploy.fingerprint, at);
     }
-    const fold = foldSlice(t, p.store.uiGraph.states(t.name), visits, at);
+    const fold = foldSlice(t, p.store.uiGraph.states(t.name), visits, at, p.inspectUiChecks);
     p.store.uiGraph.putStates(fold.states);
     for (const x of fold.transitions) p.store.uiGraph.putTransition(x);
     const advised = fold.states.flatMap((s) => (answers.has(s.id) ? advisorFindingsOf(t.name, s, answers.get(s.id)!) : []));
@@ -88,8 +93,9 @@ export async function recordSlice(p: SliceParts, t: UiAuditTarget, visits: reado
       ...(deploy ? { deploy: deploy.verdict } : {}),
     };
     p.store.events.append({ type: 'ui_audit.slice_recorded', data: { by, target: t.name, ...counts } });
-    return { counts, fresh };
+    return { counts, fresh, problems: fold.problems };
   });
+  for (const x of kept.problems) p.log?.(`hopper: UI audit target ${t.name}: no finding of a check: ${x}`);
   for (const signal of kept.fresh) p.engine.signalReceived(signal);
   return kept.counts;
 }

@@ -1,9 +1,10 @@
 // The UI findings of the UI audit loop (issue #3232, design.md "UI audit loop"): what one visit shows, each with a stable key,
 // and each a pending Signal with no secret, query string or machine detail in it.
 import { describe, expect, it } from 'vitest';
-import { findingsOf, uiFindingSignalOf, type UiFinding } from '../../src/domain/ui-audit-findings.ts';
+import { findingsOf as findingsWith, uiFindingSignalOf, type FindingContext, type UiFinding } from '../../src/domain/ui-audit-findings.ts';
 import { rootState, type UiObservation, type UiState } from '../../src/domain/ui-audit-graph.ts';
 import { UI_AUDIT_CHECKS } from '../../src/domain/ui-audit-settings.ts';
+import { bundledInspect } from '../support/ui-checks.ts';
 
 const BASE = 'https://app.example.test';
 const state: UiState = { ...rootState('app', 't0'), id: '/jobs/:id', route: '/jobs/:id', depth: 1, visits: 3, via: { from: '/jobs', action: { verb: 'follow', selector: 'a#job' } } };
@@ -12,6 +13,9 @@ const clean: UiObservation = {
   elements: [{ selector: 'a#back', kind: 'link', name: 'Back', href: `${BASE}/jobs`, enabled: true }],
 };
 const ctx = { target: 'app', checks: UI_AUDIT_CHECKS, slowMs: 3000, allowedActions: 1 };
+const inspect = bundledInspect();
+/** The findings of the bundled checks (issue #3294 part 5: each a `ui-check` plugin). */
+const findingsOf = (st: UiState, o: UiObservation, c: FindingContext): UiFinding[] => findingsWith(st, o, c, inspect).findings;
 const kinds = (fs: UiFinding[]): string[] => fs.map((f) => f.check);
 
 describe('findings of a visit', () => {
@@ -53,6 +57,23 @@ describe('findings of a visit', () => {
     const two = findingsOf(state, { ...clean, consoleErrors: ['Error: job 18 failed after 410 ms'] }, ctx)[0]!;
     expect(one.key).toBe(two.key);
     expect(one.key).toMatch(/^ui-audit:app:console-error:\/jobs\/:id:[0-9a-f]{16}$/);
+  });
+});
+
+describe('findings of the UI check plugins (issue #3294 part 5)', () => {
+  it('keys a check of the admin\'s by its instance, puts an onFrom hit on the state it came from, and passes problems on', () => {
+    const r = findingsWith(state, clean, { ...ctx, checks: ['title', 'gone'] }, (_v, names) => ({
+      hits: [{ check: names[0]!, detail: 'see me@example.test', onFrom: true }], problems: ['check gone is no UI check of the plugins config'],
+    }));
+    expect(r.findings).toMatchObject([{ check: 'title', stateId: '/jobs', route: '/jobs', detail: 'see <email>' }]);
+    expect(r.findings[0]!.key).toMatch(/^ui-audit:app:title:\/jobs:[0-9a-f]{16}$/);
+    expect(r.problems).toEqual(['check gone is no UI check of the plugins config']);
+    const root = findingsWith({ ...state, via: undefined }, clean, ctx, () => ({ hits: [{ check: 'x', detail: 'y', onFrom: true }], problems: [] }));
+    expect(root.findings).toEqual([]);
+  });
+
+  it('asks no check when the target names none', () => {
+    expect(findingsWith(state, clean, { ...ctx, checks: [] }, () => { throw new Error('asked'); })).toEqual({ findings: [], problems: [] });
   });
 });
 
