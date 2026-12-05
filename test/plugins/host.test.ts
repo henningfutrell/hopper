@@ -214,7 +214,7 @@ describe('custom plugins through the host', () => {
     const { host } = start({ pluginDir, kit: fakeKit({ exists: async () => false }) });
     await host.start();
     const r = host.report();
-    expect(r.roles).toEqual(['router', 'queue-sorter', 'escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend', 'memory-backend', 'monitor', 'browser-driver', 'gateway', 'policy']);
+    expect(r.roles).toEqual(['router', 'queue-sorter', 'escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend', 'memory-backend', 'monitor', 'browser-driver', 'gateway', 'policy', 'taxonomy']);
     const byId = new Map(r.plugins.map((p) => [p.id, p]));
     expect(byId.get('gate-router')).toMatchObject({
       role: 'router', builtin: true, detection: { status: 'needs-setup' },

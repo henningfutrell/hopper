@@ -2,7 +2,7 @@
 // the whole options object one Save sends — drafts over what is configured, command-bearing options
 // like any other (issue #198: a command-bearing option is edited from the UI).
 import { describe, expect, it } from 'vitest';
-import { appliedMessage, collectOptions, customPlugins, fieldKind, instanceState, isListRole, newInstance, shippedPlugins, toggleEdit, type OptionsSchema } from '../../ui/src/model/plugins.ts';
+import { appliedMessage, collectOptions, customPlugins, fieldKind, instanceState, isListRole, newInstance, roleTitle, shippedPlugins, toggleEdit, type OptionsSchema } from '../../ui/src/model/plugins.ts';
 import type { PluginsReport, Role } from '../../src/domain/types.ts';
 
 const SCHEMA: OptionsSchema = {
@@ -226,5 +226,22 @@ describe('customPlugins', () => {
       { id: 'mine', role: 'executor', path: '/p/mine/index.ts', version: '1.2.0', mode: 'contract 1', tone: 'ok' },
       { id: 'old', role: 'notifier', path: '/p/old/index.js', version: 'no version', mode: 'compatibility mode', tone: 'warn', reason: 'declares no contract version: run as contract 1' },
     ]);
+  });
+});
+
+describe('a role\'s title (issue #3294)', () => {
+  it('is the behavior taxonomy\'s, else the built-in one', () => {
+    const report = { taxonomy: { taxonomy: { roles: [{ id: 'executor', title: 'Agents' }], catalogs: {} } } } as unknown as PluginsReport;
+    expect(roleTitle(report, 'executor')).toBe('Agents');
+    expect(roleTitle(report, 'taxonomy')).toBe('Behavior taxonomy');
+    expect(roleTitle(undefined, 'memory-backend')).toBe('Memory backend');
+  });
+
+  it('the taxonomy is a one-instance role whose state is its fallback', () => {
+    const report = {
+      taxonomy: { instance: { name: 'mine', plugin: 'json-taxonomy' }, detection: { status: 'available' }, active: 'default-taxonomy', fallback: true, reason: 'its taxonomy is refused' },
+    } as unknown as PluginsReport;
+    expect(isListRole('taxonomy')).toBe(false);
+    expect(instanceState(report, 'taxonomy', 'mine')).toMatchObject({ tone: 'warn', label: 'fallback: default-taxonomy', reason: 'its taxonomy is refused' });
   });
 });

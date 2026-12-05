@@ -60,3 +60,7 @@ plugins:
     role: policy
     describe: Permits or forbids a job's act by the first of its rules that matches
     path: examples/plugins/policy/policy-rules
+  - id: json-taxonomy
+    role: taxonomy
+    describe: Gives the behavior taxonomy written in its options
+    path: examples/plugins/taxonomy/json-taxonomy

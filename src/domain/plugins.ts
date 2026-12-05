@@ -4,8 +4,8 @@ import type { MachineNote } from './machine-pick.ts';
 export type { MachineNote } from './machine-pick.ts';
 
 /** A slot the engine calls through one port. Each slice adds the roles it builds. */
-export type Role = 'router' | 'queue-sorter' | 'escalation-level' | 'executor' | 'job-source' | 'machine-source' | 'usage-source' | 'notifier' | 'vault-backend' | 'memory-backend' | 'monitor' | 'browser-driver' | 'gateway' | 'policy';
-export const ROLES: readonly Role[] = ['router', 'queue-sorter', 'escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend', 'memory-backend', 'monitor', 'browser-driver', 'gateway', 'policy'];
+export type Role = 'router' | 'queue-sorter' | 'escalation-level' | 'executor' | 'job-source' | 'machine-source' | 'usage-source' | 'notifier' | 'vault-backend' | 'memory-backend' | 'monitor' | 'browser-driver' | 'gateway' | 'policy' | 'taxonomy';
+export const ROLES: readonly Role[] = ['router', 'queue-sorter', 'escalation-level', 'executor', 'job-source', 'machine-source', 'usage-source', 'notifier', 'vault-backend', 'memory-backend', 'monitor', 'browser-driver', 'gateway', 'policy', 'taxonomy'];
 
 /**
  * The plugin contract version (issue #3231, design.md "One plugin model"): the version of `PluginDefinition` and of every
@@ -125,8 +125,8 @@ export interface ConfiguredInstance {
 }
 
 /** The roles with exactly one instance, whose plugin the UI may select. */
-export type SelectableRole = 'router' | 'queue-sorter' | 'memory-backend';
-export const SELECTABLE_ROLES: readonly SelectableRole[] = ['router', 'queue-sorter', 'memory-backend'];
+export type SelectableRole = 'router' | 'queue-sorter' | 'memory-backend' | 'taxonomy';
+export const SELECTABLE_ROLES: readonly SelectableRole[] = ['router', 'queue-sorter', 'memory-backend', 'taxonomy'];
 
 /** The roles with 0..n instances (executors: 1..n), each added or removed from the UI under its own name. */
 export type ListRole = 'escalation-level' | 'executor' | 'job-source' | 'machine-source' | 'usage-source' | 'notifier' | 'vault-backend' | 'monitor' | 'browser-driver' | 'gateway' | 'policy';
@@ -159,6 +159,13 @@ export interface QueueSorterStatus {
  * `reason` says which.
  */
 export type MemoryBackendStatus = QueueSorterStatus;
+
+/**
+ * The behavior taxonomy in GET /api/plugins (issue #3294, design.md "The behavior taxonomy"): the configured instance and the
+ * taxonomy the hopper runs on. `active`: the plugin whose taxonomy it is — `default-taxonomy` when the configured one cannot
+ * run or gives no taxonomy the checks keep (`fallback`, `reason` says why).
+ */
+export interface TaxonomyStatus extends QueueSorterStatus { taxonomy: import('./behavior-taxonomy.ts').BehaviorTaxonomy }
 
 /**
  * POST /ui/api/plugins (design.md "UI and mutation"). `version` is GET /api/plugins
@@ -207,6 +214,8 @@ export interface PluginsReport {
   queueSorter: QueueSorterStatus;
   /** Where the memory entries are kept (issue #3174 part 3): the configured backend, or `database` standing in for it (`fallback`). */
   memoryBackend: MemoryBackendStatus;
+  /** The names of the roles and the behavior catalogs (issue #3294): the configured taxonomy, or the default standing in for it (`fallback`). */
+  taxonomy: TaxonomyStatus;
   /** The escalation levels now, lowest first (a live role). `active` null: that level cannot run, and escalates every question it gets. */
   escalationLevels: InstanceStatus[];
   /** The default escalation machine (issue #442); absent: none set. */

@@ -15,7 +15,7 @@ Short guide for authors. The contract is `docs/design.md` "Plugin contract"; the
   or select it (a one-instance role), then set its options in the instance form. Every option is
   edited there, command-bearing ones too. An instance is `{ "name": <instance>, "plugin": <id>,
   "options": { … } }` in the role's section (`router`, `queueSorter`, `escalationLevels`,
-  `executors`, `jobSources`, `machines`, `usageSources`, `notifiers`, `vaultBackends`, `memoryBackend`, `monitors`, `browserDrivers`, `gateways`, `policies`). Every change applies when it is
+  `executors`, `jobSources`, `machines`, `usageSources`, `notifiers`, `vaultBackends`, `memoryBackend`, `monitors`, `browserDrivers`, `gateways`, `policies`, `taxonomy`). Every change applies when it is
   saved, without a restart; the escalation levels are a list in order, lowest first.
 
 ## From the plugin store
@@ -79,6 +79,11 @@ the directory into the plugin dir and change it.
   `list(repo?)`, `get(id)`, `put(entry)`, `remove(id)`, synchronously, each entry kept whole. Its `ctx.memoryDatabase` is
   the hopper's own database store, the built-in `database`. A backend kept elsewhere loads its copy in `create` and answers
   from it. A throw is answered by the database for that call (shown in `/api/plugins` `memoryBackend.fallback`).
+- A **taxonomy** (issue #3294, design.md "The behavior taxonomy", `examples/plugins/taxonomy/json-taxonomy/`) gives the
+  **behavior taxonomy**: `taxonomy()` answers `{ roles, catalogs }`, each entry `{ id, title }`. It names every role and every
+  catalog, and only roles and behaviors the hopper implements; it may leave a catalog entry out and give each its own title. It
+  is read once when the instance is built. A throw, no answer in 10 s, or a taxonomy the checks refuse is stood in for by the
+  built-in `default-taxonomy` (shown in `/api/plugins` `taxonomy.fallback`).
 - A **monitor** (issue #3231 part 2, design.md "The monitor role", `examples/plugins/monitor/http-status/`) reads one target
   for a job that waits with `on: monitor <instance> <target>`. `watch(target)` answers `{ fields, url?, ended? }`: `fields`
   are at most 32 short values (a string of at most 200 characters, a finite number, a boolean or null) — never a secret, and
