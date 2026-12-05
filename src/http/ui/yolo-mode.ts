@@ -4,12 +4,14 @@
 // hopper also merges a ready pull request it follows itself, in a repository with yolo mode on; the Pull requests list
 // shows each waiting one with its repository's yolo mode.
 // Change kinds (issue #1076, design.md "Change kinds"): the change-kind rules are saved with yolo mode, whole
-// (`changeKinds`, `null` for the built-in rule): globs, content expressions — each must compile — and each kind's merge gate.
+// (`changeKinds`, `null` for the built-in rule): globs, content expressions — each must compile —, each kind's merge gate,
+// and the change classifier instance that classifies (issue #3294 part 7).
 // Direct push (issue #1806, design.md "Direct push"): saved with it, whole (`push`): the repositories where a job may push
 // straight to the target branch.
 import { everyJobRepository } from '../../domain/job-repositories.ts';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { CLASSIFIER_NAME } from '../../domain/plugin-change-classifiers.ts';
 import { CHANGE_KINDS, DEFAULT_YOLO_MODE, MERGE_GATES, patchYoloMode, pullRequestList, yoloChoices, type PullRequestsView, type YoloModeSettings, type YoloModeView } from '../../domain/types.ts';
 import type { UserStore } from '../../domain/store.ts';
 import { landingCards } from '../../domain/work-item-landing.ts';
@@ -28,6 +30,8 @@ export const changeRulePatch = z.strictObject({
   docs: globs, tests: globs, lowRisk: globs, sensitive: globs,
   sensitiveContent: z.array(z.string().min(1).max(200).refine(compiles, 'a regular expression')).max(50).optional(),
   merge: z.partialRecord(z.enum(CHANGE_KINDS), z.enum(MERGE_GATES)).optional(),
+  // The change classifier instance that classifies its pull requests (issue #3294 part 7); absent: the bundled change-kinds.
+  classifier: z.string().regex(CLASSIFIER_NAME, 'a change classifier\'s instance name: lower-case letters, digits and -').optional(),
 });
 export const changeKindsBody = z.strictObject({ default: changeRulePatch.optional(), repos: z.record(repoName, changeRulePatch).optional() });
 

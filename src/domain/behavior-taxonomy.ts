@@ -9,7 +9,8 @@
 // skill left out is not offered to a job) and the UI audit's harmless actions (one left out needs the target's allow list);
 // a catalog a taxonomy leaves out keeps every entry on (`withDefaultCatalogs`). Part 4: a role it leaves out is off (`roleOn`):
 // the hopper builds none of its instances, and a role with one slot runs its built-in stand-in. It may not leave out a
-// `REQUIRED_ROLES` role. Pure.
+// `REQUIRED_ROLES` role. Parts 5–7: the UI audit checks, the Signal formats and the change kinds' classification are plugin
+// roles (`ui-check`, `signal-format`, `change-classifier`) with bundled defaults; their catalogs still turn an entry off. Pure.
 import type { ChangeKind, ChangeRule } from './change-kinds.ts';
 import { GATEWAY_BOUNDARIES, type GatewayBoundary } from './plugin-gateways.ts';
 import { POLICY_POINTS, type PolicyPoint } from './plugin-policies.ts';
@@ -43,6 +44,7 @@ const ROLE_TITLES: Record<Role, string> = {
   'job-source': 'Job sources', 'machine-source': 'Machine sources', 'usage-source': 'Usage sources', notifier: 'Notifiers',
   'vault-backend': 'Vault backends', 'memory-backend': 'Memory backend', monitor: 'Monitors', 'browser-driver': 'Browser drivers',
   gateway: 'Gateways', policy: 'Policies', taxonomy: 'Behavior taxonomy', advisor: 'Advisors', 'ui-check': 'UI checks', 'signal-format': 'Signal formats',
+  'change-classifier': 'Change classifiers',
 };
 
 /** Each catalog's entries the hopper implements, with their default titles. A `Record` of each id type, so none is left out. */

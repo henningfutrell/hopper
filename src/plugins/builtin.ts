@@ -57,6 +57,7 @@ import signalFormatSlack from './signal-format/slack/index.ts';
 import signalFormatTeams from './signal-format/teams/index.ts';
 import signalFormatZoom from './signal-format/zoom/index.ts';
 import signalFormatTranscript from './signal-format/transcript/index.ts';
+import changeKinds from './change-classifier/change-kinds/index.ts';
 import type { PluginDefinition } from './sdk.ts';
 
 export const BUILTIN_PLUGINS: readonly PluginDefinition[] = [
@@ -64,4 +65,5 @@ export const BUILTIN_PLUGINS: readonly PluginDefinition[] = [
   hashicorpVault, onePassword, bitwarden, memoryDatabase, memoryHttp, playwright, puppeteer, selenium, defaultTaxonomy, designer,
   uiCheckConsoleError, uiCheckFailedRequest, uiCheckBrokenLink, uiCheckDeadEnd, uiCheckAccessibility, uiCheckLayout, uiCheckSlowState, uiCheckNeverEnabled, uiCheckNeedsRole,
   signalFormatHopper, signalFormatSentry, signalFormatPagerduty, signalFormatCloudwatch, signalFormatDynatrace, signalFormatSlack, signalFormatTeams, signalFormatZoom, signalFormatTranscript,
+  changeKinds,
 ];

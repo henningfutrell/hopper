@@ -15,7 +15,7 @@ Short guide for authors. The contract is `docs/design.md` "Plugin contract"; the
   or select it (a one-instance role), then set its options in the instance form. Every option is
   edited there, command-bearing ones too. An instance is `{ "name": <instance>, "plugin": <id>,
   "options": { … } }` in the role's section (`router`, `queueSorter`, `escalationLevels`,
-  `executors`, `jobSources`, `machines`, `usageSources`, `notifiers`, `vaultBackends`, `memoryBackend`, `monitors`, `browserDrivers`, `gateways`, `policies`, `taxonomy`, `advisors`, `uiChecks`, `signalFormats`). Every change applies when it is
+  `executors`, `jobSources`, `machines`, `usageSources`, `notifiers`, `vaultBackends`, `memoryBackend`, `monitors`, `browserDrivers`, `gateways`, `policies`, `taxonomy`, `advisors`, `uiChecks`, `signalFormats`, `changeClassifiers`). Every change applies when it is
   saved, without a restart; the escalation levels are a list in order, lowest first.
 
 ## From the plugin store
@@ -148,6 +148,13 @@ the directory into the plugin dir and change it.
   hopper's own JSON (`id` printable ASCII up to 200, `title` up to 300, at most 20 links and 20 labels). The nine formats
   (`hopper`, `sentry`, `pagerduty`, `cloudwatch`, `dynatrace`, `slack`, `teams`, `zoom`, `transcript`) are bundled plugins of
   this role, each named after its format, and the default. A `signed-webhook` job source's `format` names the instance.
+- A **change classifier** (issue #3294 part 7, design.md "The change classifier role",
+  `examples/plugins/change-classifier/path-prefixes/`) says what kind of change a followed pull request is. It gives
+  `contentNeeded(rule, files)` (the changed files whose lines it needs; the hopper reads them) and `classify(rule, files,
+  lines)` (`{ kind, why }`, the kind one of `docs`, `tests`, `low_risk`, `code`, `sensitive`). It answers at once and does no
+  I/O. A throw, a promise, no answer or another kind makes the change `sensitive`; why is kept to five reasons of 300
+  characters. The built-in change kinds are the bundled plugin `change-kinds`, the default. A change rule's `classifier`
+  (Yolo mode → change rules) names the instance; the kind's merge gate stays the rule's.
 
 ## Secrets
 

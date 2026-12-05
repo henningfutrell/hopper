@@ -50,7 +50,7 @@
 // before they are sent, so a refusal for now is sent again later and a follow again sends nothing twice.
 
 import {
-  classifyChange, contentNeeded, DEFAULT_CHANGE_RULE, mergesOnReady, pullRequestRepo, rechecksMerge, readyToMerge, ruleKey,
+  DEFAULT_CHANGE_RULE, mergesOnReady, pullRequestRepo, rechecksMerge, readyToMerge, ruleKey,
   type ActingPerson, type ChangeClass, type ChangeKind, type ChangeRule, type EndedPullRequest, type FollowAt, type FollowUp, type Job, type MergeMarker, type PullRequestAct, type PullRequestSeen, type Stray, type StrayHousekept, type TendStep,
 } from '../../domain/types.ts';
 import { SourceError } from '../../domain/ports.ts';
@@ -62,7 +62,7 @@ import { allPartsDone, partsOf } from './parts.ts';
 import { mergeGateOf } from './merge-gate.ts';
 import { closedByMerge, closesIssue, mergedByMarker, type OwnMerge } from './own-merge.ts';
 import type { FollowContext, PullRequestContext } from './follow-context.ts';
-import { killPoint } from '../../sagas/kill-points.ts';
+import { killPoint } from '../../sagas/kill-points.ts'; import { classifierFor } from '../../domain/plugin-change-classifiers.ts';
 
 /** `mention`: the pull request only mentions the issue, with no "Part of #N" (issue #1891): followed as a part all the same. */
 interface Followed { pullRequest?: string; follow?: string; part?: boolean; mention?: boolean; seen?: PullRequestSeen; mergeChecked?: boolean }
@@ -185,9 +185,9 @@ async function classified(ctx: PullRequestContext, repo: string, pr: OpenPullReq
   const same = before?.change && before.pushedAt === pushedAt && before.change.rule === ruleKey(rule);
   if (!pr.files || pr.filesCut) return same ? before.change : undefined;
   if (same && JSON.stringify(before.files) === JSON.stringify(pr.files)) return before.change;
-  const needed = contentNeeded(rule, pr.files);
+  const classifier = classifierFor(ctx.changeClassifier, rule), needed = classifier.contentNeeded(rule, pr.files); // its classifier (issue #3294 part 7)
   const lines = needed.length > 0 ? await ctx.api.changedLines?.(repo, { number, ...(pr.base ? { base: pr.base } : {}), ...(pr.headOid ? { headOid: pr.headOid } : {}) }, needed) : {};
-  return classifyChange(rule, pr.files, lines ?? {});
+  return classifier.classify(rule, pr.files, lines ?? {});
 }
 
 /**

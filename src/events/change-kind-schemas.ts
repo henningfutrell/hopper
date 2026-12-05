@@ -9,6 +9,7 @@ const globs = z.array(z.string()).optional();
 const changeRulePatch = strict({
   docs: globs, tests: globs, lowRisk: globs, sensitive: globs, sensitiveContent: globs,
   merge: z.partialRecord(z.enum(CHANGE_KINDS), z.enum(MERGE_GATES)).optional(),
+  classifier: z.string().optional(),
 });
 export const changeKinds = strict({ default: changeRulePatch.optional(), repos: z.record(z.string(), changeRulePatch).optional() });
 
