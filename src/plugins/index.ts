@@ -31,7 +31,7 @@ import { createTargetPool } from '../machines/index.ts'; import { withDiskDefaul
 import { buildQueueSorter, createLiveQueueSorter, type LiveQueueSorter } from './queue-sorter-slot.ts'; import { DATABASE_MEMORY, createLiveMemoryBackend } from './memory-backend-slot.ts'; import { DEFAULT_TAXONOMY, createLiveTaxonomy } from './taxonomy-slot.ts';
 import { buildLevel, levelStatus, type BuiltLevel } from './level-slot.ts'; import { applyMonitorSpecs, watchThrough } from './monitor-slot.ts'; import { applyBrowserDriverSpecs, connectThrough } from './browser-driver-slot.ts'; import { applyGatewaySpecs, inspectThrough } from './gateway-slot.ts'; import { applyPolicySpecs, decideThrough } from './policy-slot.ts'; import { askThrough, applyAdvisorSpecs } from './advisor-slot.ts';
 import { buildRouter, createLiveRouter, detectRouter, safeDetect, type BuiltRouter, type LiveRouter, type SlotDeps } from './router-slot.ts';
-import type { PluginDefinition } from './sdk.ts'; import { hopperSshAuth } from '../executors/ssh.ts';
+import type { PluginDefinition } from './sdk.ts'; import { hopperSshAuth } from '../executors/ssh.ts'; import { catalogIds } from '../domain/behavior-taxonomy.ts';
 import type { PluginHost, PluginHostOptions } from './host-types.ts';
 
 export type { PluginHost, PluginHostOptions } from './host-types.ts';
@@ -154,7 +154,7 @@ export function createPluginHost(o: PluginHostOptions): PluginHost {
       const built: BuiltRouter = spec.router ? await buildRouter(spec.router, deps) : await detectRouter(entries.map((e) => e.definition), deps);
       if (!unchanged(built.spec)) {
         if (live) live.swap(built);
-        else live = createLiveRouter(built, o.clock);
+        else live = createLiveRouter(built, o.clock, () => catalogIds(taxonomy.taxonomy(), 'advice-action'));
         selection = next;
         o.logger.info(`hopper: router ${built.spec.name} (${built.plugin}${built.fallback ? ', fallback' : ''}; ${next})`);
       }

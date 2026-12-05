@@ -3688,7 +3688,7 @@ Verification: `test/domain/plugin-browser-drivers.test.ts` (an observation's bou
 plugins edit at once, one that cannot run beside one that runs, a session closed, an answer out of bounds, a call or a connect
 that hangs), `npm run plugin:check` (the example).
 
-### The behavior taxonomy (issue #3294, part 1, 2026-12-05)
+### The behavior taxonomy (issue #3294, parts 1–2, 2026-12-05)
 
 **The problem.** The owner's principle: everything behavioral is a plugin, and the core only discovers behaviors and
 resolves them against a behavior taxonomy, which can be a plugin too. Before this part the hopper had no taxonomy. The
@@ -3706,25 +3706,40 @@ default; the section is never written to a fresh store's plugins config, so a bu
 **The checks** (`taxonomyProblem`). A taxonomy names every role once, and every catalog. It names only roles and behaviors
 the hopper implements (`IMPLEMENTED_BEHAVIORS`): a taxonomy cannot add a role or a behavior that has no code. It may leave a
 catalog entry out, and give each role and entry its own title of 1–80 characters. A role cannot be left out yet: each role
-is a slot of the core.
+is a slot of the core. Part 2: it cannot leave out a **required behavior** (`REQUIRED_BEHAVIORS`) either: the change kinds
+`code` and `sensitive` (a file is never lighter than what was proved), the advice action `proceed_full` (the advice of no
+router), and every policy point and gateway boundary. Those are security points: their own security controls (`policyHook`,
+the gateways) turn them on and off, so a renamed taxonomy cannot turn one off without an admin seeing it there.
 
 **Resolution** (`src/plugins/taxonomy-slot.ts`). The host reads the instance's taxonomy once when it builds the instance, at
 start and when the plugins config changes, with no restart. One that cannot run, throws, gives no taxonomy in 10 s, or gives
 one the checks refuse is stood in for by the default taxonomy; GET /api/plugins `taxonomy` says which plugin's taxonomy runs,
 `fallback` and why, and holds the taxonomy itself. The host's `taxonomy()` is the one read of it.
 
-**What reads it in part 1.** The Plugins view takes each role's title from it (the Plugin store view keeps the built-in
-titles), and the taxonomy role's block lists each catalog with its entries' titles. A catalog entry the taxonomy leaves out
-is not turned off yet: the core still runs every behavior it implements.
+**What reads it.** Part 1: the Plugins view takes each role's title from it (the Plugin store view keeps the built-in
+titles), and the taxonomy role's block lists each catalog with its entries' titles. Part 2: the core reads each catalog
+through it where it uses the catalog, so an entry the taxonomy leaves out is **off**:
+- a **UI audit check** is not run: each target's checks are only those the taxonomy names (`uiAuditUnder`, read at each tick
+  of the runner). The target's saved `checks` do not change; the check runs again when the taxonomy names it again.
+- a **Signal format** takes no delivery: a signed webhook of that format answers 403 after its signature holds, and keeps no
+  Signal (`formatsOn` of `src/users/signal-webhooks.ts`). An unsigned request still gets 401, so the answer tells a caller
+  with no secret nothing.
+- a **change kind**'s files are code (`changeRuleUnder` sets the rule's `off`; `classifyChange` says why). The rule's key
+  changes, so each open pull request is classified again at its next read. An admin's change rule never sets `off`.
+- an **advice action** is read as `proceed_full`: the live router keeps the advice's details and source and says why in its
+  reason (`createLiveRouter`).
+The policy points and gateway boundaries are required, so the taxonomy only names them.
 
-**What is left** (later parts of #3294): each behavior catalog read through the taxonomy where the core uses it — a UI audit
-check, a Signal format or a change kind the taxonomy leaves out is off —; the catalogs that are not in it yet (the safe-action
+**What is left** (later parts of #3294): the catalogs that are not in it yet (the safe-action
 word lists of the UI audit, the built-in skill catalog); a taxonomy that may leave a role out, which turns that role off; and
 each catalog's behaviors moved behind the plugin interface as default bundled plugins (the advisors of #3293, the mechanical
 UI audit checks of #3232), so that a person can add, swap or turn off a behavior with no core change.
 
 Verification: `test/domain/behavior-taxonomy.test.ts` (the default taxonomy against the core's catalogs, a narrowed or
-renamed taxonomy kept, every refusal), `test/plugins/taxonomy.test.ts` (the role in the report, the default with no section,
+renamed taxonomy kept, every refusal, a required behavior left out refused, the UI audit checks and the change rule under a
+narrowed taxonomy), `test/domain/change-kinds.test.ts` (an off kind's file is code), `test/plugins/router-taxonomy.test.ts`
+(advice of an off action proceeds), `test/users/signal-webhooks-taxonomy.test.ts` (an off format refused with 403 after its
+signature), `test/plugins/taxonomy.test.ts` (the role in the report, the default with no section,
 a taxonomy selected through the plugins edit read at once, a refused, throwing, hanging or unknown one stood in for by the
 default with its reason), `npm run plugin:check` (the example).
 

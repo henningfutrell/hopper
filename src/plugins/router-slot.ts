@@ -152,7 +152,11 @@ export interface LiveRouter {
   status(): RouterStatus;
 }
 
-export function createLiveRouter(first: BuiltRouter, clock: Clock): LiveRouter {
+/**
+ * `actionsOn` (issue #3294 part 2): the advice actions the behavior taxonomy names. Advice of another action is read as
+ * `proceed_full`, the advice of no router, its reason saying why.
+ */
+export function createLiveRouter(first: BuiltRouter, clock: Clock, actionsOn?: () => readonly string[]): LiveRouter {
   let current = first;
   /** Set while the current instance's last advice was itself a fallback. */
   let adviceFallback: string | undefined;
@@ -167,6 +171,9 @@ export function createLiveRouter(first: BuiltRouter, clock: Clock): LiveRouter {
         advice = { action: 'proceed_full', reason: `router ${c.spec.name} failed: ${message(e)}`, details: {}, source: 'fallback', at: clock.now().toISOString() };
       }
       if (c === current && !c.fallback) adviceFallback = advice.source === 'fallback' ? advice.reason : undefined;
+      if (actionsOn && !actionsOn().includes(advice.action)) {
+        return { ...advice, action: 'proceed_full', reason: `router ${c.spec.name} advised ${advice.action}, which is off in the behavior taxonomy: it proceeds (${advice.reason})` };
+      }
       return advice;
     },
   };

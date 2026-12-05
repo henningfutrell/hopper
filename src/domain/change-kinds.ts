@@ -30,10 +30,12 @@ export interface ChangeRule {
   sensitiveContent: string[];
   /** The merge gate of each kind. */
   merge: Record<ChangeKind, MergeGate>;
+  /** The kinds the behavior taxonomy leaves out (issue #3294 part 2): a file of one is code. Never set by an admin's rule. */
+  off?: ChangeKind[];
 }
 
 /** A rule's change: each list it names replaces the list; each merge gate it names replaces that gate. */
-export type ChangeRulePatch = Partial<Omit<ChangeRule, 'merge'>> & { merge?: Partial<Record<ChangeKind, MergeGate>> };
+export type ChangeRulePatch = Partial<Omit<ChangeRule, 'merge' | 'off'>> & { merge?: Partial<Record<ChangeKind, MergeGate>> };
 
 /** The rules an admin set: over the built-in rule for every repository (`default`), then per repository, `owner/repo` lowercased. */
 export interface ChangeKindSettings {
@@ -130,7 +132,7 @@ export const MAX_WHY = 5;
 export type ChangedLines = Record<string, string[] | 'binary'>;
 
 function fileKind(r: ChangeRule, file: string, lines: ChangedLines, content: RegExp[]): { kind: ChangeKind; why: string } {
-  const at = (kind: ChangeKind, why: string) => ({ kind, why: `${file}: ${why}` });
+  const at = (kind: ChangeKind, why: string) => (r.off?.includes(kind) ? { kind: 'code' as const, why: `${file}: ${why}; ${kind} is off in the behavior taxonomy` } : { kind, why: `${file}: ${why}` });
   const sensitive = firstGlob(r.sensitive, file);
   if (sensitive) return at('sensitive', `sensitive path (${sensitive})`);
   const docs = firstGlob(r.docs, file);
