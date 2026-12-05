@@ -1,0 +1,1 @@
+- A behavior taxonomy can now turn a whole kind of plugin off: a kind it leaves out runs none of its plugins until it names that kind again.

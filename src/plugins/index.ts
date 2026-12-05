@@ -31,7 +31,7 @@ import { createTargetPool } from '../machines/index.ts'; import { withDiskDefaul
 import { buildQueueSorter, createLiveQueueSorter, type LiveQueueSorter } from './queue-sorter-slot.ts'; import { DATABASE_MEMORY, createLiveMemoryBackend } from './memory-backend-slot.ts'; import { DEFAULT_TAXONOMY, createLiveTaxonomy } from './taxonomy-slot.ts';
 import { buildLevel, levelStatus, type BuiltLevel } from './level-slot.ts'; import { applyMonitorSpecs, watchThrough } from './monitor-slot.ts'; import { applyBrowserDriverSpecs, connectThrough } from './browser-driver-slot.ts'; import { applyGatewaySpecs, inspectThrough } from './gateway-slot.ts'; import { applyPolicySpecs, decideThrough } from './policy-slot.ts'; import { askThrough, applyAdvisorSpecs } from './advisor-slot.ts';
 import { buildRouter, createLiveRouter, detectRouter, safeDetect, type BuiltRouter, type LiveRouter, type SlotDeps } from './router-slot.ts';
-import type { PluginDefinition } from './sdk.ts'; import { hopperSshAuth } from '../executors/ssh.ts'; import { catalogIds } from '../domain/behavior-taxonomy.ts';
+import type { PluginDefinition } from './sdk.ts'; import { hopperSshAuth } from '../executors/ssh.ts'; import { catalogIds, roleOn } from '../domain/behavior-taxonomy.ts'; import { specUnderRoles } from './roles-off.ts';
 import type { PluginHost, PluginHostOptions } from './host-types.ts';
 
 export type { PluginHost, PluginHostOptions } from './host-types.ts';
@@ -145,6 +145,7 @@ export function createPluginHost(o: PluginHostOptions): PluginHost {
       config.loadedAt = o.clock.now().toISOString();
     }
     configured = spec;
+    await taxonomy.follow(spec.taxonomy, deps); const tax = taxonomy.taxonomy(); spec = specUnderRoles(spec, (role) => roleOn(tax, role)); // a role it leaves out is off (issue #3294 part 4)
     config.source = file && !error ? 'stored' : 'defaults';
     config.warnings = 'warnings' in r ? r.warnings : [];
     const next: RouterSelection = spec.router ? 'file' : 'detected';
@@ -171,9 +172,9 @@ export function createPluginHost(o: PluginHostOptions): PluginHost {
       o.logger.info(`hopper: escalation levels ${names.length ? names.join(' → ') : 'none'} → owner`);
     }
     await applyExecutorSpecs(executors, spec.executors, deps);
-    await applyJobSourceSpecs(jobSources, [...spec.jobSources, ...(o.derivedJobSources?.(spec.jobSources) ?? [])], deps, o.jobSourcesChanged);
+    await applyJobSourceSpecs(jobSources, [...spec.jobSources, ...(roleOn(tax, 'job-source') ? o.derivedJobSources?.(spec.jobSources) ?? [] : [])], deps, o.jobSourcesChanged);
     await applyMachineSpecs(machines, spec.machines, deps);
-    await applyUsageSpecs(usageSources, [...spec.usageSources, ...implicitUsage(spec.usageSources, usageSources.built)], deps);
+    await applyUsageSpecs(usageSources, [...spec.usageSources, ...(roleOn(tax, 'usage-source') ? implicitUsage(spec.usageSources, usageSources.built) : [])], deps);
     await followSpecs(notifiers, spec.notifiers, {
       label: 'notifier', logger: o.logger,
       build: async (s) => {
@@ -182,16 +183,14 @@ export function createPluginHost(o: PluginHostOptions): PluginHost {
       },
       retire: (gone) => (feed ? stopNotifiers(gone, o.logger) : undefined),
     });
-    await applyVaultBackendSpecs(vaultBackends, spec.vaultBackends, deps); await memory.follow(spec.memoryBackend, deps); await applyMonitorSpecs(monitors, spec.monitors, deps); await applyBrowserDriverSpecs(browserDrivers, spec.browserDrivers, deps); await applyGatewaySpecs(gateways, spec.gateways, deps); await applyPolicySpecs(policies, spec.policies, deps); await taxonomy.follow(spec.taxonomy, deps); await applyAdvisorSpecs(advisors, spec.advisors, deps);
+    await applyVaultBackendSpecs(vaultBackends, spec.vaultBackends, deps); await memory.follow(spec.memoryBackend, deps); await applyMonitorSpecs(monitors, spec.monitors, deps); await applyBrowserDriverSpecs(browserDrivers, spec.browserDrivers, deps); await applyGatewaySpecs(gateways, spec.gateways, deps); await applyPolicySpecs(policies, spec.policies, deps); await applyAdvisorSpecs(advisors, spec.advisors, deps);
   }
 
   /** The machines as last listed (the engine lists them every tick): whether a level's machine is online, for Settings (issue #482). */
   let lastListed: MachineSnapshot[] | undefined;
   const liveMachines: MachineSource = { list: async () => { const listed = (await Promise.all((machines.built ?? []).map((b) => b.instance?.list() ?? []))).flat(), d = o.diskDefaults?.(); return (lastListed = d ? listed.map((m) => withDiskDefaults(m, d)) : listed); } }; // the disk defaults (issue #2494)
   /** The attached machines the configured instances name, those whose options are valid. */
-  const targets = (): AttachedMachine[] => (configured?.machines ?? []).flatMap((spec) => {
-    try { return targetOf(spec) ?? []; } catch { return []; }
-  });
+  const targets = (): AttachedMachine[] => (roleOn(taxonomy.taxonomy(), 'machine-source') ? configured?.machines ?? [] : []).flatMap((spec) => { try { return targetOf(spec) ?? []; } catch { return []; } }); // none while the role is off (issue #3294 part 4)
 
   function started<T>(value: T | undefined): T {
     if (value === undefined) throw new Error('plugin host not started');

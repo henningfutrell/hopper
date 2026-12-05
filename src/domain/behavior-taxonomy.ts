@@ -2,12 +2,14 @@
 // role, and each behavior catalog (the UI audit checks, the Signal formats, the change kinds, the router's advice actions,
 // the policy points, the gateway boundaries) with its entries. A plugin of the `taxonomy` role gives it; the bundled
 // `default-taxonomy` plugin gives `DEFAULT_BEHAVIOR_TAXONOMY`, so a new hopper has names for every role and catalog. The core
-// discovers its behaviors through it. A taxonomy names every role and only behaviors the hopper implements
+// discovers its behaviors through it. A taxonomy names only roles and behaviors the hopper implements
 // (`IMPLEMENTED_BEHAVIORS`), and gives each role and entry the title people read. Part 2: a catalog entry it leaves out is off
 // where the core uses it — a UI audit check is not run, a Signal format takes no delivery, a change kind's files are code, an
 // advice action is read as `proceed_full`. It may not leave out a `REQUIRED_BEHAVIORS` entry. Part 3: the built-in skills (a
 // skill left out is not offered to a job) and the UI audit's harmless actions (one left out needs the target's allow list);
-// a catalog a taxonomy leaves out keeps every entry on (`withDefaultCatalogs`). Pure.
+// a catalog a taxonomy leaves out keeps every entry on (`withDefaultCatalogs`). Part 4: a role it leaves out is off (`roleOn`):
+// the hopper builds none of its instances, and a role with one slot runs its built-in stand-in. It may not leave out a
+// `REQUIRED_ROLES` role. Pure.
 import type { ChangeKind, ChangeRule } from './change-kinds.ts';
 import { GATEWAY_BOUNDARIES, type GatewayBoundary } from './plugin-gateways.ts';
 import { POLICY_POINTS, type PolicyPoint } from './plugin-policies.ts';
@@ -87,6 +89,12 @@ export const REQUIRED_BEHAVIORS: Readonly<Record<BehaviorCatalog, readonly strin
   'policy-point': POLICY_POINTS, 'gateway-boundary': GATEWAY_BOUNDARIES, skill: ['work'], 'ui-audit-harmless-action': [],
 };
 
+/**
+ * The roles a taxonomy must name (part 4): the executors, which run every job, and the taxonomy itself, which names the rest.
+ * Any other role it may leave out, which turns that role off.
+ */
+export const REQUIRED_ROLES: readonly Role[] = ['executor', 'taxonomy'];
+
 const entries = (titles: Record<string, string>): TaxonomyEntry[] => Object.entries(titles).map(([id, title]) => ({ id, title }));
 
 /** The taxonomy the bundled `default-taxonomy` plugin gives: every role and every behavior the hopper implements. */
@@ -118,8 +126,8 @@ export function taxonomyProblem(x: unknown): string | undefined {
   if (!isObject(x) || !isObject(x.catalogs)) return 'no behavior taxonomy: it must be an object with roles and catalogs';
   const roles = entriesProblem('roles', x.roles, ROLES);
   if (roles) return roles;
-  const missing = ROLES.find((r) => !(x.roles as TaxonomyEntry[]).some((e) => e.id === r));
-  if (missing) return `roles: role ${missing} is left out; a taxonomy names every role`;
+  const missing = REQUIRED_ROLES.find((r) => !(x.roles as TaxonomyEntry[]).some((e) => e.id === r));
+  if (missing) return `roles: role ${missing} is required; a taxonomy cannot turn it off`;
   const catalogs = x.catalogs;
   const extra = Object.keys(catalogs).find((c) => !(BEHAVIOR_CATALOGS as readonly string[]).includes(c));
   if (extra) return `catalogs: ${extra} is no behavior catalog (${BEHAVIOR_CATALOGS.join(', ')})`;
@@ -146,6 +154,12 @@ export function withDefaultCatalogs(t: BehaviorTaxonomy): BehaviorTaxonomy {
 
 /** The title of `role` in `t`; its id when the taxonomy does not hold it. */
 export const roleTitle = (t: BehaviorTaxonomy, role: Role): string => t.roles.find((r) => r.id === role)?.title ?? role;
+
+/** Whether `t` names `role`: a role it leaves out is off (part 4). The hopper builds none of its instances. */
+export const roleOn = (t: BehaviorTaxonomy, role: Role): boolean => t.roles.some((r) => r.id === role);
+
+/** The roles `t` leaves out, in the order of `ROLES`: each is off. */
+export const rolesOff = (t: BehaviorTaxonomy): Role[] => ROLES.filter((r) => !roleOn(t, r));
 
 /** The ids of the entries of `catalog` that `t` names, in its order. */
 export const catalogIds = (t: BehaviorTaxonomy, catalog: BehaviorCatalog): string[] => t.catalogs[catalog].map((e) => e.id);

@@ -2,7 +2,7 @@
 // the whole options object one Save sends — drafts over what is configured, command-bearing options
 // like any other (issue #198: a command-bearing option is edited from the UI).
 import { describe, expect, it } from 'vitest';
-import { appliedMessage, collectOptions, customPlugins, fieldKind, instanceState, isListRole, newInstance, roleTitle, shippedPlugins, toggleEdit, type OptionsSchema } from '../../ui/src/model/plugins.ts';
+import { appliedMessage, collectOptions, customPlugins, fieldKind, instanceState, isListRole, newInstance, roleOff, roleTitle, shippedPlugins, toggleEdit, type OptionsSchema } from '../../ui/src/model/plugins.ts';
 import type { PluginsReport, Role } from '../../src/domain/types.ts';
 
 const SCHEMA: OptionsSchema = {
@@ -235,6 +235,14 @@ describe('a role\'s title (issue #3294)', () => {
     expect(roleTitle(report, 'executor')).toBe('Agents');
     expect(roleTitle(report, 'taxonomy')).toBe('Behavior taxonomy');
     expect(roleTitle(undefined, 'memory-backend')).toBe('Memory backend');
+  });
+
+  // Part 4: a role the taxonomy leaves out is off; with no report yet, none is.
+  it('a role the taxonomy leaves out is off', () => {
+    const report = { taxonomy: { taxonomy: { roles: [{ id: 'executor', title: 'Agents' }, { id: 'taxonomy', title: 'Names' }], catalogs: {} } } } as unknown as PluginsReport;
+    expect(roleOff(report, 'executor')).toBe(false);
+    expect(roleOff(report, 'advisor')).toBe(true);
+    expect(roleOff(undefined, 'advisor')).toBe(false);
   });
 
   it('the taxonomy is a one-instance role whose state is its fallback', () => {
