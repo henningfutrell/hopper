@@ -85,7 +85,8 @@ export const UNPUSHED_SH: readonly string[] = [
 // are found by the same job id and go or stay with them, and once that layout holds no job's, the rest of it goes. Run
 // with HOPPER_JOB_ID unset, so neither it nor what it starts matches the processes it stops.
 const REAP_SCRIPT = [
-  'id=$1; s=$2; k=$3;',
+  // The job's temp dir /tmp/hopper-<job id> (issue #506): a real directory of the job's, which goes or stays with its scratch dir.
+  'id=$1; s=$2; k=$3; jtmp=/tmp/hopper-$id;',
   // What the job's scope used (issue #2498), read from its cgroup before it is stopped: its peak memory, its CPU time and the
   // OOM kills in it, each `-` where the cgroup has none. HOPPER_CGROUP_ROOT stands in for the cgroup root in tests.
   'cr=${HOPPER_CGROUP_ROOT:-/sys/fs/cgroup}; cg=; command -v systemctl >/dev/null 2>&1 && cg=$(systemctl --user show -p ControlGroup --value "hopper-job-$id.scope" 2>/dev/null);',
@@ -96,9 +97,9 @@ const REAP_SCRIPT = [
   // The job's scope: every process in it, said when its stop did not go through (issue #2722 part 6).
   ...SCOPE_STOP_SH,
   // Where there is no systemd, or for what left the scope: the processes carrying the job's id, and those run from its
-  // scratch dir (issue #2489: a Gradle daemon of a JDK the job put there, which left the job's scope or environment).
+  // scratch dir or its temp dir (issue #2489: a Gradle daemon of a JDK the job put there, which left the job's scope or environment).
   'pids() { { grep -lzx "HOPPER_JOB_ID=$id" /proc/[0-9]*/environ 2>/dev/null | sed -n "s|^/proc/\\([0-9]*\\)/environ\\$|\\1|p";',
-  '  [ -n "$s" ] && find /proc -mindepth 2 -maxdepth 2 -path "/proc/[0-9]*/exe" -lname "$s/*" 2>/dev/null | sed -n "s|^/proc/\\([0-9]*\\)/exe\\$|\\1|p"; } | sort -u | grep -vx "$$"; };',
+  '  [ -n "$s" ] && find /proc -mindepth 2 -maxdepth 2 -path "/proc/[0-9]*/exe" \\( -lname "$s/*" -o -lname "$jtmp/*" \\) 2>/dev/null | sed -n "s|^/proc/\\([0-9]*\\)/exe\\$|\\1|p"; } | sort -u | grep -vx "$$"; };',
   'if [ -r /proc/self/environ ]; then',
   '  l=$(pids);',
   '  if [ -n "$l" ]; then',
@@ -123,8 +124,8 @@ const REAP_SCRIPT = [
   '    $to "$rt" volume rm -f "$v" >/dev/null 2>&1 && printf "hopper-removed-volume %s\\n" "$v";',
   '  done;',
   'done; fi;',
-  // The job's temp link /tmp/hopper-<job id> (issue #506), only while it points at this scratch dir.
-  't=/tmp/hopper-$id; [ -n "$s" ] && [ -L "$t" ] && [ "$(readlink "$t")" = "$s" ] && rm -f "$t";',
+  // The temp link a job started before its temp dir was a real one made (issue #506), only while it points at this scratch dir.
+  '[ -n "$s" ] && [ -L "$jtmp" ] && [ "$(readlink "$jtmp")" = "$s" ] && rm -f "$jtmp";',
   // Only ever this job's own scratch dir: <work tree>/.worktrees/@scratch/<job id>, or the layout before's.
   `case $s in */${LAYOUT.scratch}/"$id") w=\${s%/${LAYOUT.scratch}/*};; */${LAYOUT.oldScratch}/"$id") w=\${s%/${LAYOUT.oldScratch}/*};; *) printf "%s\\n" hopper-reaped; exit 0;; esac;`,
   `n=$w/${LAYOUT.scratch}/$id; o=$w/${LAYOUT.oldScratch}/$id;`,
@@ -136,7 +137,7 @@ const REAP_SCRIPT = [
   // (a test database's data dir, a storage's layers) belong to its sub-UIDs, whether the job's runtime dir is there or not.
   // Under no-new-privileges (the client's service) podman cannot make that namespace, so it runs in the user's systemd.
   'gone() { [ -e "$1" ] && [ ! -L "$1" ] || return 0; rm -rf "$1" 2>/dev/null; [ -e "$1" ] || return 0; chmod -R u+rwX "$1" 2>/dev/null; rm -rf "$1" 2>/dev/null;',
-  '  [ -e "$1" ] && { [ "$1" = "$n" ] || [ "$1" = "$o" ]; } && pp=$(command -v podman 2>/dev/null) || return 0; nt=; command -v timeout >/dev/null 2>&1 && nt="timeout 300";',
+  '  [ -e "$1" ] && { [ "$1" = "$n" ] || [ "$1" = "$o" ] || [ "$1" = "$jtmp" ]; } && pp=$(command -v podman 2>/dev/null) || return 0; nt=; command -v timeout >/dev/null 2>&1 && nt="timeout 300";',
   '  $nt env -u CONTAINER_HOST -u CONTAINER_CONNECTION ${h:+"XDG_RUNTIME_DIR=$h"} "$pp" unshare rm -rf -- "$1" >/dev/null 2>&1; [ -e "$1" ] || return 0;',
   '  grep -q "^NoNewPrivs:[[:space:]]*1" /proc/self/status 2>/dev/null && command -v systemd-run >/dev/null 2>&1'
     + ' && $nt systemd-run --user --quiet --wait --collect env -u CONTAINER_HOST -u CONTAINER_CONNECTION "$pp" unshare rm -rf -- "$1" >/dev/null 2>&1; };',
@@ -147,7 +148,8 @@ const REAP_SCRIPT = [
   '  if awk -v p="$lp" \'$5 == p || index($5, p "/") == 1 { f = 1 } END { exit !f }\' /proc/self/mountinfo 2>/dev/null; then echo mount;',
   '  elif find /proc -mindepth 2 -maxdepth 2 -path "/proc/[0-9]*" \\( -name cwd -o -name exe -o -name root \\) \\( -lname "$lp" -o -lname "$lp/*" \\) -print 2>/dev/null | grep -q .; then echo process;',
   '  elif [ -n "$(find "$1" ! -user "$(id -u)" -print 2>/dev/null | head -n 1)" ]; then echo userns; else echo permission; fi; };',
-  'dirs() { for d in "$n" "$o"; do [ -d "$d" ] && [ ! -L "$d" ] && printf "%s\\n" "$d"; done; };',
+  // The job's dirs: its scratch dir, of either layout, and its temp dir, only while it is the user's own.
+  'dirs() { for d in "$n" "$o" "$jtmp"; do [ -d "$d" ] && [ ! -L "$d" ] && { [ "$d" != "$jtmp" ] || [ -O "$d" ]; } && printf "%s\\n" "$d"; done; };',
   `trees() { for t in "$w"/${LAYOUT.worktrees}/*/"$id" "$w"/${LAYOUT.oldWorktrees}/*-"$id"; do case $t in "$w"/${LAYOUT.worktrees}/@*) continue;; esac; [ -d "$t" ] && [ ! -L "$t" ] && printf "%s\\n" "$t"; done; };`,
   // The disk the job's scratch dir and worktrees hold (issue #2498 part 4), read before the reap removes or keeps them: one
   // `du -skx` per dir, so a link in it (a worktree's node_modules) counts no more than the link.
@@ -183,7 +185,7 @@ const REAP_SCRIPT = [
   '    c=$(git -C "$d" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) && git --git-dir="$c" worktree remove $f "$d" 2>/dev/null;',
   '  done;',
   '  trees | while IFS= read -r t; do gone "$t"; rmdir "${t%/*}" 2>/dev/null; done;',
-  '  gone "$n"; gone "$o";',
+  '  gone "$n"; gone "$o"; [ -O "$jtmp" ] && gone "$jtmp";',
   // What is still there (issue #1452) is named: the sweep then never says it removed it.
   '  { dirs; trees; } | while IFS= read -r d; do printf "hopper-left %s\\n" "$d"; printf "hopper-left-why %s %s\\n" "$(whyleft "$d")" "$d"; done;',
   'fi;',

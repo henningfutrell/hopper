@@ -21,7 +21,7 @@ import { commandOn, run, type Ran } from './command.ts';
 import { resolvePayload, validatePayload, workTreeOn } from './herdr/payload.ts';
 import { makeJobWorktreeCommand } from './herdr/job-worktree.ts';
 import { STATUS_NOTE_NUDGE, normaliseMarkerLine, protocolFooter, waitFields } from './herdr/screen.ts';
-import { jobScratchOf, jobTmpOf, jobToolEnv, linkTmpCommand, mkScratchCommand } from './herdr/start.ts';
+import { jobScratchOf, jobTmpOf, jobToolEnv, mkScratchCommand, mkTmpCommand, tmpTooLong } from './herdr/start.ts';
 import { clientShell, localShell, sshShell } from './machine-shell.ts';
 import { clientTurn, type ClientTransport } from './client.ts';
 import { DIALECTS, PRINT_AGENT_HARNESS, type PrintAgent } from './print-agents.ts';
@@ -162,7 +162,7 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
     if (refused) return { kind: 'failed', error: refused };
     const p = resolvePayload(ctx.job, ctx.machine);
     // The job's own scratch dir (issue #410), so the reap can remove it; the work tree's scratch dirs ignore themselves.
-    // TMPDIR is its temp link (issue #506), so a Unix socket path under TMPDIR fits.
+    // TMPDIR is its short temp dir (issue #506), a real directory, so a Unix socket path under TMPDIR fits.
     const scratch = jobScratchOf(cwd, ctx.job.id);
     // Stdin is /dev/null, or a file of the text for a CLI that reads it there (opencode, issue #2856): codex and
     // opencode read a stdin that is not a terminal to its end before the turn, and the one a run would hand them is
@@ -192,10 +192,12 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
     const checkout = !chatId && p.repo ? `( export ${vars.join(' ')}; ${makeJobWorktreeCommand(cwd, ctx.job.id, { repo: p.repo, ...(p.repoUrl ? { url: p.repoUrl } : {}), worktrees: false })} ) >&2; ` : '';
     // The job's own container runtime and its sandbox (issue #1295), in the turn's scope.
     const isolated = isolatedTurn(ctx.job.id, scratch, `env ${vars.join(' ')} ${[...(receiver?.exec.map(shellQuote) ?? []), ...(proxy?.exec.map(shellQuote) ?? []), ...argv].join(' ')} <${dialect.textOnStdin ? shellQuote(textFile) : '/dev/null'}`);
-    const script = `${mkScratchCommand(cwd, ctx.job.id)} && ${writeText}${linkTmpCommand(scratch, ctx.job.id)} && cd ${shellQuote(cwd)} && ${checkout}{ ${turnCommand(ctx.job.id, `sh -c ${shellQuote(isolated)}`, limits)}; }`;
+    const script = `${mkScratchCommand(cwd, ctx.job.id)} && ${writeText}${mkTmpCommand(scratch, ctx.job.id)} && cd ${shellQuote(cwd)} && ${checkout}{ ${turnCommand(ctx.job.id, `sh -c ${shellQuote(isolated)}`, limits)}; }`;
     const where = ctx.machine.id;
     try {
       ctx.progress(`${label} ${chatId ? 'resumed' : 'started'} on ${where}`);
+      const tooLong = chatId ? undefined : tmpTooLong(jobTmpOf(ctx.job.id));
+      if (tooLong) ctx.progress(tooLong);
       const first = new Date().toISOString();
       // A device code the agent's tools print goes to the logins while the turn waits on it (issue #476).
       const login = watchRunOutput(ctx.logins, { now: () => new Date() }, (line) => ctx.progress(line));

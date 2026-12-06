@@ -23,6 +23,7 @@ import { windowsShellOf } from './windows-shell.ts';
 import { buildDefaultsEnv } from '../../domain/build-defaults.ts';
 import { nodeReportEnv } from '../../domain/heap-aborts.ts';
 import { jobScratchOf, worktreesOf } from '../../domain/job-layout.ts';
+import { jobTmpOf, tmpCommand, tmpTooLong } from './job-tmp.ts';
 import { awaitOnScreen, shows } from './pane-wait.ts';
 import { seedClaudeConfig, settleStartup } from './startup.ts';
 import { shellQuote } from '../ssh.ts'; import { traceJobStep } from '../../telemetry/job-steps.ts';
@@ -181,13 +182,7 @@ export { jobScratchOf };
 export const mkScratchCommand = (cwd: string, jobId: string): string =>
   `mkdir -p ${shellQuote(jobScratchOf(cwd, jobId))} && printf '*\\n' > ${shellQuote(`${worktreesOf(cwd)}/.gitignore`)}`;
 
-/**
- * The job's temp link (issue #506), its TMPDIR: a short link to its scratch dir. A Unix socket path takes at most 108
- * bytes, and a tool binds its sockets under TMPDIR (Chromium's `org.chromium.Chromium.XXXXXX/SingletonSocket`
- * alone takes 45), so the scratch dir's own path left too little room. What is written through it lands in
- * the scratch dir all the same; the reap removes the link.
- */
-export const jobTmpOf = (jobId: string): string => `/tmp/hopper-${jobId}`;
+export { jobTmpOf, mkTmpCommand, tmpCommand, TMPDIR_MAX, tmpTooLong } from './job-tmp.ts';
 
 /**
  * What every job's tools get, whatever its payload says (issue #1502): terraform's version check off, so terraform run on
@@ -207,22 +202,6 @@ export const jobToolEnv = (env: Readonly<Record<string, string>> = {}, limits?: 
   return tmp ? { ...tools, ...nodeReportEnv(tmp, own ? { NODE_OPTIONS: own } : {}) } : tools;
 };
 
-/** Points the job's temp link at its scratch dir; fails when the link there is not that. */
-export const linkTmpCommand = (scratch: string, jobId: string): string => {
-  const link = shellQuote(jobTmpOf(jobId));
-  return `ln -sfn ${shellQuote(scratch)} ${link} && [ "$(readlink ${link})" = ${shellQuote(scratch)} ]`;
-};
-
-/**
- * The job's temp dir (issue #691): its temp link, except under Git for Windows (MSYS, Cygwin), whose `ln -s` copies
- * the directory or names it as `/c/…` where the work tree said `C:/…`. There TMPDIR and Claude's temp dir are the
- * scratch dir itself, set in the pane's shell, where Claude starts.
- */
-export const tmpCommand = (scratch: string, jobId: string): string => {
-  const s = shellQuote(scratch);
-  return `{ case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) export TMPDIR=${s} CLAUDE_CODE_TMPDIR=${s};; *) ${linkTmpCommand(scratch, jobId)};; esac; }`;
-};
-
 /** Makes the job's scratch dir, git-ignored, and its temp dir; prints the ready or unusable marker. */
 export const scratchCommand = (cwd: string, jobId: string, make: boolean): string => {
   const scratch = jobScratchOf(cwd, jobId);
@@ -232,10 +211,12 @@ export const scratchCommand = (cwd: string, jobId: string, make: boolean): strin
 
 /**
  * Create the tab and record it at once, before anything can fail in it. The tab's environment
- * points Claude's scratchpad and every temp file at the scratch dir.
+ * points Claude's scratchpad at the scratch dir and every other temp file at the job's short temp dir (issue #506).
  */
 export async function openPane(d: StartDeps, ctx: ExecutionContext, cwd: string, env: Record<string, string>): Promise<PaneState> {
   const tmp = jobTmpOf(ctx.job.id);
+  const tooLong = tmpTooLong(tmp);
+  if (tooLong) ctx.progress(tooLong);
   const workspaceId = await d.herdr.ensureWorkspace(WORKSPACE_LABEL, cwd);
   const { tabId, paneId, terminalId } = await createKeyedTab(d, ctx, {
     workspaceId, cwd, label: `${ctx.laneId} · ${nextPaneKey(ctx)}`,
@@ -249,7 +230,7 @@ export async function openPane(d: StartDeps, ctx: ExecutionContext, cwd: string,
     // (issue #2722).
     // With the job's environment scoped (issue #2849 part 5), the names of all of it in HOPPER_ENV_KEEP: its sandbox
     // runner keeps them, and of the machine's environment only what the setting keeps.
-    env: withEnvKeep({ ...env, CLAUDE_CODE_TMPDIR: tmp, TMPDIR: tmp, HOPPER_JOB_ID: ctx.job.id, CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT: '1', ...jobToolEnv(env, scopeLimitsOf(ctx.machine), tmp), ...(d.unattended ? { DISABLE_AUTOUPDATER: '1' } : {}) }),
+    env: withEnvKeep({ ...env, CLAUDE_CODE_TMPDIR: jobScratchOf(cwd, ctx.job.id), TMPDIR: tmp, HOPPER_JOB_ID: ctx.job.id, CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT: '1', ...jobToolEnv(env, scopeLimitsOf(ctx.machine), tmp), ...(d.unattended ? { DISABLE_AUTOUPDATER: '1' } : {}) }),
   });
   const state: PaneState = {
     ...(d.herdr.session ? { session: d.herdr.session } : {}),
