@@ -824,14 +824,16 @@ outside it (`/tmp` or anywhere else). Opening the pane there is not enough on it
 Code's scratchpad lives under `/tmp` by default and its system prompt sends temp files there,
 which is how a job drifted out of its tree. So the hopper directs it three ways:
 
-- **Environment.** The tab gets `CLAUDE_CODE_TMPDIR` and `TMPDIR` = `/tmp/hopper-<job id>`, the
-  job's **temp link** to its **scratch dir** `<cwd>/.worktrees/@scratch/<job id>` (issue #1188): Claude's scratchpad and
-  every tool's temp files land inside the tree, in a directory that is the job's alone (issue #401), so
-  the reap can remove it. The payload cannot move them. Not the scratch dir's own path (issue #506): a
-  Unix socket path takes at most 108 bytes, tools bind sockets under `TMPDIR`, and Chromium's
-  `org.chromium.Chromium.XXXXXX/SingletonSocket` alone takes 45 — under a real work tree Chromium
-  aborted at startup in every job. `/tmp/hopper-` and a UUID job id take 48. (The print agents get the
-  same link as their `TMPDIR`, issue #410.) It also gets `CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT=1` (issue #376): Claude
+- **Environment.** The tab gets `CLAUDE_CODE_TMPDIR` = the job's **scratch dir**
+  `<cwd>/.worktrees/@scratch/<job id>` (issue #1188): Claude's scratchpad lands inside the tree, in a directory that is
+  the job's alone (issue #401), so the reap can remove it. It gets `TMPDIR` = `/tmp/hopper-<job id>`, the job's
+  **temp dir**: a real directory, mode 700, the job's alone, made with the scratch dir, that the reap removes or keeps
+  with it (issue #506). The payload cannot move them. Not the scratch dir's path: a Unix socket path takes at most 108
+  bytes, tools bind sockets under `TMPDIR`, and Chromium's `org.chromium.Chromium.XXXXXX/SingletonSocket` alone takes
+  45, so `TMPDIR` takes at most 62 (`TMPDIR_MAX`) — under a real work tree Chromium aborted at startup in every job.
+  `/tmp/hopper-` and a UUID job id take 48. Not a link to the scratch dir either, as before: Chromium resolved the
+  link, and was back at the long path. A job whose temp dir is longer than 62 gets a progress line that says so.
+  (The print agents get the same temp dir as their `TMPDIR`, issue #410.) It also gets `CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT=1` (issue #376): Claude
   Code would deny a dangerous-rm dialog by itself after two minutes, before the question can climb to
   the owner. A payload cannot turn the countdown back on. It also gets `CHECKPOINT_DISABLE=1` (`JOB_TOOL_ENV`, issue #1502): terraform's
   version check writes `~/.terraform.d` on the machine, which the credential check reads as infra credentials. And
@@ -863,9 +865,10 @@ which is how a job drifted out of its tree. So the hopper directs it three ways:
   Maven Surefire forks one JVM by default and a project's `1C` follows the scope's CPU quota through the JVM's container
   support, and Gradle's test forks are its workers, capped above.
 - **`.worktrees` ignores itself.** Before `agent start`, the pane's own shell runs
-  `[mkdir -p <cwd> && ]cd <cwd> && mkdir -p <scratch> && printf '*\n' > <cwd>/.worktrees/.gitignore && ln -sfn <scratch> <temp link> && [ "$(readlink <temp link>)" = <scratch> ] && printf 'hopper-scratch-%s\n' ready || printf 'hopper-scratch-%s\n' unusable`
+  `[mkdir -p <cwd> && ]cd <cwd> && mkdir -p <scratch> && printf '*\n' > <cwd>/.worktrees/.gitignore && <make the temp dir> && printf 'hopper-scratch-%s\n' ready || printf 'hopper-scratch-%s\n' unusable`
   (`pane run`; the `mkdir` for the machine's work tree, never for a routing rule's: issue #361; on a Windows
-  shell no temp link: `TMPDIR` is the scratch dir, issues #691, #1348) — in the pane, so on whichever machine the work tree is. A fresh shell drops what
+  shell no temp dir: `TMPDIR` is the scratch dir, issues #691, #1348; `mkTmpCommand` makes the temp dir, mode 700, and
+  replaces the job's own temp link of before, issue #506) — in the pane, so on whichever machine the work tree is. A fresh shell drops what
   is typed before its prompt (seen live), so the executor waits up to 1000 ms for
   `hopper-scratch-ready` in the pane's output (`pane wait-output`) and runs the command again,
   until the 60000 ms start deadline, then fails the job (`pane … never ran the scratch dir
@@ -873,7 +876,7 @@ which is how a job drifted out of its tree. So the hopper directs it three ways:
 - **A work tree the machine cannot use fails the job at once** (issue #323). herdr opens a tab
   whose cwd does not exist in the user's home instead, silently (herdr 0.8.2), so `tab create` says
   nothing; the `cd` does. When the shell cannot enter the work tree or make the scratch dir, it
-  or the temp link there is not the job's (another user's, or a directory), prints `hopper-scratch-unusable`; the executor reads the pane after each wait, and fails the job
+  or the temp dir there is not the job's (another user's, or a link elsewhere), prints `hopper-scratch-unusable`; the executor reads the pane after each wait, and fails the job
   with what the shell said (`the work tree <cwd> is not usable on <machine>: …`), the pane closed,
   instead of retrying for 60000 ms.
 - **The pane's shell must be POSIX** (issue #367). Every command the hopper types into a pane (the
@@ -992,7 +995,10 @@ which is how a job drifted out of its tree. So the hopper directs it three ways:
      of a repository outside is removed through `git worktree remove`, never with `--force` (its
      `node_modules` link removed first), so its repository keeps no stale entry. The job's worktrees,
      `<work tree>/.worktrees/<name>/<job id>` (issue #1188), are read and removed with the scratch dir by the same
-     rule: they go or stay with it. An emptied `.worktrees/<name>` goes too.
+     rule: they go or stay with it. An emptied `.worktrees/<name>` goes too. So does the job's temp dir
+     `/tmp/hopper-<job id>` (issue #506), only while it is a real directory of the user's: its repositories are read by
+     the same rule, and processes run from it are stopped as from the scratch dir. A temp link of before, to this
+     scratch dir, is removed.
      For each repository it keeps with no change, it also prints the commits that hold the work no remote has,
      `hopper-kept-tip <commit> <path>` (issue #2087): its kept **tips**. A remote branch can be gone or never moved
      (a push not by the remote's name, a prune after a merge), so the checkout alone cannot always tell work the job
@@ -5145,8 +5151,8 @@ its environment. The last message's marker decides: `HOPPER_DONE` finished `{ ma
 (the agent's session id, under the name `cursor-agent` already stored), no marker a status note nudged in
 the same session at most three times in a row (issue #163). Not idempotent, nothing to reattach.
 
-Like a herdr-claude job (issue #410, "Work tree"): its `TMPDIR` is the temp link to the job's own scratch dir
-`<cwd>/.worktrees/@scratch/<job id>` (issues #506, #1188), the scratch dir named in the footer; each turn runs in the job's scope
+Like a herdr-claude job (issue #410, "Work tree"): its `TMPDIR` is the job's temp dir `/tmp/hopper-<job id>` (issue #506), beside its own scratch dir
+`<cwd>/.worktrees/@scratch/<job id>` (issue #1188), the scratch dir named in the footer; each turn runs in the job's scope
 `hopper-job-<job id>` where the machine has a systemd user manager (`systemd-run --user --scope … --
 env … <agent> </dev/null`; the scope a turn before left is stopped first, since a print-mode turn never
 waits on background work); the job keeps `{ cwd, ssh? }` from its start — `{ cwd, client }` on a client
@@ -9793,7 +9799,7 @@ supported; defaults must be configurable. Read as three changes; none breaks a d
 | `cwd` | `~` | the work tree of a job whose payload names none (command-bearing) |
 | `sshBin` | `ssh` | the ssh client, for ssh targets (command-bearing) |
 
-- **One turn is one print-mode run**: `sh -c 'mkdir -p <scratch> && printf "*\n" > <scratch>/.gitignore && ln -sfn <scratch> <temp link> && … && cd <cwd> && exec env <payload env> TMPDIR=<temp link> HOPPER_JOB_ID=<id> <bin> -p --output-format json --workspace <cwd> <args> [--model m] [--resume <chat>] -- <text>'`,
+- **One turn is one print-mode run**: `sh -c 'mkdir -p <scratch> && printf "*\n" > <scratch>/.gitignore && <make the temp dir> && … && cd <cwd> && exec env <payload env> TMPDIR=<temp dir> HOPPER_JOB_ID=<id> <bin> -p --output-format json --workspace <cwd> <args> [--model m] [--resume <chat>] -- <text>'`,
   through the machine's connection (`commandOn`: here, or POSIX-quoted over ssh with the hopper's key). The
   payload is herdr-claude's (`prompt`, `cwd`, `model`, `env`, `timeoutMs`; `cwd` resolved here and the same
   path there). The first turn's text is the prompt and `protocolFooter(cwd)`; a resumed turn's is the answer.
@@ -15818,7 +15824,7 @@ day while the scope used under half its memory limit, and nothing on the job sai
 abort**, with the command, the heap limit and the process's peak memory.
 
 - **Node writes a report.** Every job's tools get `NODE_OPTIONS` that starts with `--report-on-fatalerror --report-compact
-  --report-directory=<the job's temp link>` (`nodeReportEnv`, `src/domain/heap-aborts.ts`; `jobToolEnv` in
+  --report-directory=<the job's temp dir>` (`nodeReportEnv`, `src/domain/heap-aborts.ts`; `jobToolEnv` in
   `src/executors/herdr/start.ts`, also a print-mode agent's turn); the Node heap of the build defaults (issue #2721), else
   the payload's own `NODE_OPTIONS`, come after it. On a
   fatal error only — a heap that runs out is one — Node writes its diagnostic report as one line of JSON into the job's
@@ -20573,7 +20579,7 @@ Two failures stopped every job on a Windows client:
   tree said `C:/…`, so the link check failed and the job ended `hopper-scratch-unusable` in seconds. The scratch
   command runs `tmpCommand` (`src/executors/herdr/start.ts`): when `uname -s` is `MINGW*`, `MSYS*` or `CYGWIN*`
   it makes no temp link and exports `TMPDIR` and `CLAUDE_CODE_TMPDIR` as the scratch dir itself, in the pane's shell,
-  where Claude then starts; elsewhere the temp link as before (issue #506).
+  where Claude then starts; elsewhere the temp dir (issue #506; a temp link to the scratch dir before).
 - **`spawn env ENOENT`.** The client ran each fixed script (discovery, a reap, a survey) as `env -u HOPPER_JOB_ID sh …`,
   and a Windows client has no `env` on its PATH. The client removes the variables itself (`spawnOf`,
   `src/client/spawn.ts`, used by `runArgv` in `src/client/run.ts`) and runs `sh` directly.

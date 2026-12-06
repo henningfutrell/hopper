@@ -48,7 +48,8 @@ Commit and push work as each task is done. Do not write a task list file into th
 4. **Order.** Use real dependencies only. Put tasks that do not depend on each other side by side.
 5. **Choose where each task runs.**
    - **In this job.** Most tasks. When your agent CLI has sub-agents, give each independent task to one, all at the same
-     time; each works in a git worktree of its own under `$TMPDIR`. Else do the tasks one at a time.
+     time; each works in a git worktree of its own in the job's scratch dir (the work tree line names it), not under
+     `$TMPDIR`, which is short and only for sockets and short-lived temp files. Else do the tasks one at a time.
    - **As a sub-task.** A task that is a deliverable of its own — a change in another repository, or a part that needs
      its own pull request — is a required child issue. File it with a **fan-out key**, and put the task id in its title:
 

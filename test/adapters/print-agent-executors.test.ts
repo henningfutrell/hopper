@@ -4,7 +4,7 @@
 // resuming the same session) or failed (design.md "Print-mode agent executors"). The CLIs are stand-ins
 // that print the JSON events each real one prints.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, lstatSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, lstatSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -308,7 +308,7 @@ describe.each(AGENTS)('the $agent executor', ({ agent, args, first, resumed, ses
   it.each([
     ['a process that left its session', 'leave', true],
     ['a process that cleared its environment too (in the job\'s scope)', 'escape', userSystemd],
-  ] as const)('leaves nothing behind (issue #410): its own scratch dir, and the reap at its end stops %s and removes the dir', async (_what, mode, runs) => {
+  ] as const)('leaves nothing behind (issue #410): its own scratch dir and temp dir (issue #506), and the reap at its end stops %s and removes both', async (_what, mode, runs) => {
     if (!runs) return;
     const leftover = `jh-410-${agent}-${mode}-${process.pid}`;
     process.env.FAKE_AGENT_MODE = mode;
@@ -317,8 +317,9 @@ describe.each(AGENTS)('the $agent executor', ({ agent, args, first, resumed, ses
     const { ctx, saved } = ctxFor({ prompt: 'p', cwd: work });
     expect(await ex.run(ctx)).toMatchObject({ kind: 'finished' });
     const scratch = `${work}/.worktrees/@scratch/${ID}`;
-    expect(existsSync(`${scratch}/left.txt`)).toBe(true);
-    expect(readlinkSync(`/tmp/hopper-${ID}`)).toBe(scratch);
+    expect(existsSync(scratch)).toBe(true);
+    expect(lstatSync(`/tmp/hopper-${ID}`).isDirectory()).toBe(true);
+    expect(existsSync(`/tmp/hopper-${ID}/left.txt`)).toBe(true);
     expect(saved[0]).toEqual({ cwd: work });
     const running = (): boolean => spawnSync('pgrep', ['-f', leftover]).status === 0;
     try {
