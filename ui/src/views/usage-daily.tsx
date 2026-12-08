@@ -2,8 +2,8 @@
 // usage of Claude Enterprise seats, one row per matched account (cost, tokens, sessions, commits, pull requests, lines),
 // labelled daily and one day late; "no account matched" for each account no user of the organization matched; the "analytics
 // key not configured" state with its steps; the trend of the kept days (part 4, GET /api/usage/daily?days=30), stacked by
-// account; the reconciliation of the ledger with the report (issue #3021 part 3). Under it, the Claude Analytics API key: its status for everyone
-// (GET /api/claude-analytics-key), and for an admin a write-only form that sets or removes it (POST /ui/api/claude-analytics-key).
+// account; the reconciliation of the ledger with the report (issue #3021 part 3). The Claude Analytics API key is its own panel on
+// Usage (issue #3311, `usage-analytics-key.tsx`), so an admin can set it before any source reads daily usage.
 import { useCallback, useState } from 'react';
 import { TokenDaysChart } from '@/charts/token-days';
 import { Empty } from '@/components/panel';
@@ -12,7 +12,6 @@ import { get } from '@/lib/api';
 import { dailyTrend, dayFacts } from '@/model/daily-usage';
 import { tokenCount } from '@/model/token-ledger';
 import type { DailyUsageTrend, UsageSourceReport } from '@/model/wire';
-import { SystemKeyField } from '@/views/system-key-field';
 import { ReconciliationTable } from '@/views/usage-reconciliation'; import { ValueTable } from '@/views/usage-value';
 
 /** A source that reads daily usage: the claude-analytics source, read or not configured yet. */
@@ -50,7 +49,6 @@ export function DailyUsageView({ source }: { source: UsageSourceReport }) {
       <DailyTrendChart />
       <ReconciliationTable />
       <ValueTable />
-      <AnalyticsKeyField />
     </div>
   );
 }
@@ -88,9 +86,4 @@ function DailyTrendChart() {
       )}
     </div>
   );
-}
-
-/** The Claude Analytics API key: write-only. The value typed is sent once and cleared; it is never shown again. */
-function AnalyticsKeyField() {
-  return <SystemKeyField title="Claude Analytics API key" view="/api/claude-analytics-key" change="/ui/api/claude-analytics-key" slot="usage-analytics-key" />;
 }

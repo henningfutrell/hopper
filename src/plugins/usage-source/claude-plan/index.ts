@@ -22,6 +22,7 @@ import { commandOn } from '../../../executors/command.ts';
 import { pickMachine } from '../../../domain/machine-pick.ts';
 import { ON_MACHINE, scrubbedEnv, withoutRunMarks } from '../../claude-print.ts';
 import { userProcessEnv } from '../../../executors/env.ts';
+import type { Account, ResolvedMeter } from '../../../domain/types.ts';
 import type { PluginDefinition, ToolSignIn } from '../../sdk.ts';
 import { createPolledUsageSource, EXECUTORS_DESCRIPTION } from '../polled.ts';
 import { runCli, type CliRun } from '../run.ts';
@@ -44,6 +45,25 @@ const AUTH_ARGS = ['auth', 'status', '--json'];
 
 /** Whether the account's plan has no usage limits: an Enterprise plan (issue #2932). */
 const hasNoLimits = (plan: unknown): boolean => typeof plan === 'string' && /enterprise/i.test(plan);
+/** The plans whose usage has session and week windows: auto resolves them to live (issue #3311). */
+const hasLimits = (plan: unknown): boolean => typeof plan === 'string' && /\b(max|pro|free|team)\b/i.test(plan);
+
+/**
+ * The meter a read resolves to, and why, for the account's state (issue #3311). Set: as it is. Auto: an Enterprise plan is
+ * analytics, a plan with usage windows live; a plan not recognized (or none named) of an account signed in resolves by the
+ * read: `/usage` printed no usage limits, analytics; it printed windows, live; it failed, unresolved.
+ */
+export function resolveMeter(set: Meter, account: Account, usage: { windows: unknown[] } | { problem: string; printedNone?: true }): { meter?: ResolvedMeter; why?: string } {
+  if (set !== 'auto') return { meter: set, why: `${set} (set)` };
+  const plan = account.detail.plan;
+  if (hasNoLimits(plan)) return { meter: 'analytics', why: 'analytics (auto: an Enterprise plan)' };
+  if (hasLimits(plan)) return { meter: 'live', why: `live (auto: plan ${plan})` };
+  if (account.problem || account.signedOut) return {};
+  const named = typeof plan === 'string' ? `plan "${plan.slice(0, 40)}" not recognized` : 'no plan named';
+  if ('windows' in usage) return { meter: 'live', why: `live (auto: ${named}, and /usage printed usage windows)` };
+  if (usage.printedNone) return { meter: 'analytics', why: `analytics (auto: ${named}, and /usage printed no usage limits)` };
+  return {};
+}
 
 const failed = (what: string, r: CliRun): string => `claude ${what} failed: ${'error' in r ? r.error : `exited ${r.code}: ${withoutRunMarks(r.stderr).trim().slice(0, 300)}`}`;
 
@@ -62,7 +82,7 @@ const claudePlan: PluginDefinition<'usage-source', ClaudePlanOptions> = {
     sshBin: z.string().min(1).default('ssh').meta({ commandBearing: true, description: 'the ssh client, for an ssh target' }),
     // The built-in Claude Code executor instance; name the others that run Claude.
     executors: z.array(z.string().min(1)).min(1).default(['herdr-claude', 'claude']).meta({ description: EXECUTORS_DESCRIPTION }),
-    meter: z.enum(['auto', 'live', 'analytics']).default('auto').meta({ description: 'how the account is metered (issue #2966): live reads its session and week windows, and a read with none is usage unknown; analytics reads it as having no usage limits, so its jobs run on every lane (the account day budget still applies) and the claude-analytics source shows its daily usage; auto: analytics for an Enterprise plan, else live' }),
+    meter: z.enum(['auto', 'live', 'analytics']).default('auto').meta({ description: 'how the account is metered (issue #2966): live reads its session and week windows, and a read with none is usage unknown; analytics reads it as having no usage limits, so its jobs run on every lane (the account day budget still applies) and the claude-analytics source shows its daily usage; auto: analytics for an Enterprise plan, live for a Max, Pro, Team or Free plan; for another plan, analytics when /usage prints no usage limits, live when it prints windows' }),
     dayCostUsd: z.number().min(0).max(1e6).optional().meta({ description: 'the account day budget (issue #2966): the most estimated cost, in US dollars, the jobs of this account may spend in one UTC day, as the token ledger counts it; at it or over it, its jobs run on the soft lanes only. Absent or 0: off' }),
   }),
   // claude runs on the machine, whichever it is: never a call to claude here. Whether it runs shows in the source's state.
@@ -159,12 +179,12 @@ const claudePlan: PluginDefinition<'usage-source', ClaudePlanOptions> = {
         const auth = await run(id, AUTH_ARGS, signal);
         // Logged out, `auth status` exits non-zero and still prints its JSON.
         const read = 'stdout' in auth && auth.stdout.trim() ? parseAuthStatus(auth.stdout) : { service: 'claude', detail: {}, problem: failure('auth status', auth) };
-        const account = { ...read, detail: { ...read.detail, machine: id } };
         // At start an attached machine is offline until its first probe: no reason to wait an interval.
         const retry = notReady(usage) ? { notReady: true } : {};
-        // The meter (issue #2966): auto resolves by the plan the account read names; none read, it stays unresolved.
-        const plan = read.detail.plan;
-        const meter = o.meter !== 'auto' ? o.meter : plan === undefined ? undefined : hasNoLimits(plan) ? 'analytics' : 'live';
+        // The meter (issue #2966): auto resolves by the plan the account read names, else by the read (issue #3311); the
+        // account says which meter and why.
+        const { meter, why } = resolveMeter(o.meter, read, parsed);
+        const account = { ...read, detail: { ...read.detail, machine: id, ...(why ? { meter: why } : {}) } };
         const resolved = meter ? { meter } : {};
         // Analytics (issue #2932): an account with no usage limits, as it prints none or whatever windows it prints: a good read
         // with no budget, so the machine is not capped as usage unknown. A failed read is still a problem.

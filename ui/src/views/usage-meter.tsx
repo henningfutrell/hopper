@@ -1,8 +1,8 @@
 // The meter of a usage source's account on its Usage panel (issue #2966, was #2932's No usage limits): auto, live or analytics,
 // the source's `meter`, one plugins edit of its options (POST /ui/api/plugins), as Settings → Plugins sends it. Live reads the
 // account's usage windows, and a read with none is usage unknown; analytics reads it as having no usage limits, so its machines
-// run on every lane; auto resolves an Enterprise plan to analytics. Every role sees the meter the source resolved to; only an
-// admin picks it, and only for a source whose plugin has the option.
+// run on every lane; auto resolves an Enterprise plan to analytics, and a plan it does not know by the read (issue #3311).
+// Every role sees the meter the source resolved to; only an admin picks it, and only for a source whose plugin has the option.
 import { useEffect, useState } from 'react';
 import { sendPluginsEdit } from '@/components/plugin-form';
 import type { OptionsSchema } from '@/model/plugins';
@@ -42,7 +42,7 @@ export function MeterOption({ source }: { source: Pick<UsageSourceReport, 'name'
           <select className="h-7 rounded-md border bg-background px-1.5" value={now} disabled={busy} onChange={(e) => void set(e.target.value)}>
             {METERS.map((m) => <option key={m} value={m}>{m}</option>)}
           </select>
-          <span className="text-muted-foreground">— live reads its usage windows; analytics reads it as having no usage limits (the account day budget still applies); auto: analytics for an Enterprise plan</span>
+          <span className="text-muted-foreground">— live reads its usage windows; analytics reads it as having no usage limits (the account day budget still applies); auto: analytics for an Enterprise plan, or for a plan it does not know when /usage prints no usage limits</span>
         </label>
       )}
     </div>

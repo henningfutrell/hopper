@@ -40668,6 +40668,48 @@ live reads no windows as usage unknown; analytics reads another plan as no limit
 an explicit instance wins, a taken name), `test/cli/usage-limits.test.ts`, `test/store/migration-usage-meter.test.ts`,
 `test/ui/usage-meter.test.ts`.
 
+### An Enterprise seat that showed nothing (issue #3311, 2026-12-08)
+
+**Problem.** On a hopper whose only account read as a Max plan, Usage showed no daily usage and no place to set the
+analytics key: the key field lived in the daily panel, which shows only for a source that reads daily usage, and that
+source starts only once an account resolves to `analytics`. `auto` resolved by the plan string alone, a value never checked
+against a real Enterprise seat. The key check asked `/analytics/users` only, so a key could pass it and fail at the first
+read of `/analytics/cost` or `/analytics/usage`.
+
+- **`auto` with a plan it does not know** (`resolveMeter`, `src/plugins/usage-source/claude-plan/index.ts`). An Enterprise
+  plan is `analytics`; a Max, Pro, Team or Free plan is `live`, as before (a Max account whose `/usage` prints no limits
+  stays usage unknown, issue #2919). Another plan string, or none, of an account signed in resolves by the read: `/usage`
+  printed its subscription line and no usage limits, `analytics`; it printed windows, `live`; it failed, not resolved.
+- **The account says its meter and why.** The account's detail gets `meter`, for example `live (auto: plan max)`,
+  `analytics (set)` or `analytics (auto: plan "x" not recognized, and /usage printed no usage limits)`. The Accounts panel
+  on Usage shows it beside the plan. The meter select on the source's panel and `hopper usage meter` set it, as before.
+- **The key panel is on Usage at all times for an admin** (`ui/src/views/usage-analytics-key.tsx`), in the sources'
+  column, no longer inside the daily panel. Every role sees it while a source reads daily usage. With none, it says "No
+  Enterprise account read yet", why Usage is blank, and each Claude usage source's account, plan and meter, so the key can
+  be set before any Enterprise account is read. It names the key type (an Analytics API key with `read:analytics`, made by
+  the Primary Owner; never a Console Admin key) and what the API gives: usage credits only on a seat-based Enterprise plan,
+  and nothing of Claude Code through Amazon Bedrock.
+- **The key check asks every endpoint the source reads** (`probeAnalytics`, beside the source): one page of one row of
+  `/analytics/users` for yesterday (the newest day its 400 names, once), then `/analytics/cost` and `/analytics/usage` with
+  the beta header and the source's parameters (`group_by[]=actor`, `actor_types[]=user_actor`, `products[]=claude_code`).
+  Each answer is parsed by the source's own parsers, so a shape the source cannot read fails the check too. A key that
+  fails at any of them is not kept, and the 400 names the endpoint (`failed at /v1/organizations/analytics/cost: …`). A 401
+  or 403, there and in a read's problem, names the key type the API takes (`KEY_TYPE`).
+- **The test read.** `POST /ui/api/claude-analytics-key` `{ action: 'test' }` (admin; no new route) asks the same three
+  endpoints for one page of up to 1000 rows with the key kept, and answers the key's view with `test`
+  (`AnalyticsEndpointCheck[]`: `endpoint`, `path`, `ok`, `status`, `rows` — a count — or `problem`). Nothing is kept and no
+  row is answered: other members' data stays at the API. Usage shows it under the key for an admin (Test read);
+  `hopper claude-analytics-key test` posts it. Opening the key for it is a vault read event, as each read of the source is.
+- **Live confirmation.** No real key was at hand, so no live answer was recorded as a fixture. The test read parses each
+  live answer with the source's parsers and reports its row count, so one test read with a real key confirms the shapes
+  the docs give; a shape that differs is a failed endpoint with the parser's reason.
+
+**Verification:** `test/plugins/claude-plan-meter.test.ts` (a plan it does not know: no limits printed is analytics, windows live,
+a failed read unresolved; a Max plan with none printed is still usage unknown), `test/integration/claude-analytics-key.test.ts`
+(a key refused at the cost or usage endpoint is not kept, the endpoint named; the test read's counts and no row),
+`test/plugins/claude-analytics.test.ts` (the 401 names the key type), `test/ui/usage-daily.test.ts` (the key panel with no
+daily source, a viewer's view, the test read).
+
 ## Usage alerts (issue #3023, parts 1 to 15, 2026-12-02)
 
 **Problem.** The hopper has caps (the token budget, the day budgets, the account day budget) and waste signals, but it

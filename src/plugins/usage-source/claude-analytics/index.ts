@@ -7,6 +7,7 @@
 // dropped as it is read. An informational source: it gives no reading, never throttles and never caps a lane, and with no
 // read its usage is not unknown. The key is the user's system secret `claude-analytics-key`, opened at each read; none
 // set is a state (`notConfigured`), not a problem. Its calls go to the Claude API only (`baseUrl`, a loopback fake in tests).
+import type { AnalyticsEndpoint, AnalyticsEndpointCheck } from '../../../domain/types.ts';
 import type { PluginDefinition } from '../../sdk.ts';
 import { createPolledUsageSource, type Read } from '../polled.ts';
 import { dailyUsageOf, newestDayIn, parseCostPage, parseUsagePage, parseUsersPage, type Page, type UserRow } from './parse.ts';
@@ -60,17 +61,72 @@ async function callApi(baseUrl: string, key: string, path: string, query: [strin
   }
 }
 
+/** What a 401 or a 403 tells a person (issue #3311): which key the API takes, and which it does not. */
+export const KEY_TYPE = 'it takes an Analytics API key with the read:analytics scope, which the organization\'s Primary Owner makes at '
+  + 'claude.ai → Organization settings → API; a Console Admin API key (sk-ant-admin01-…) cannot read this API';
+
+/** A 401 or a 403, as a person reads it: the status, the API's message and the key type it takes. */
+const refusedText = (what: string, status: number, message: string): string => `the Analytics API refused ${what} (HTTP ${status}): ${message}; ${KEY_TYPE}`;
+
+const ENDPOINTS = {
+  users: { path: '/v1/organizations/analytics/users', beta: false },
+  cost: { path: '/v1/organizations/analytics/cost', beta: true },
+  usage: { path: '/v1/organizations/analytics/usage', beta: true },
+} as const;
+
+
 /**
- * The one check of a key before it is kept (issue #2966): one page of one user of `/analytics/users` for the day before
- * `now`. The API took the key when it answers the data, or a 400 for a day it has not made yet; a 401 or a 403 is a key it
- * refused. Why not never holds the key.
+ * One page of each endpoint the source reads (issue #3311): `/analytics/users`, then `/analytics/cost` and `/analytics/usage`
+ * with the beta header, for the day before `now` (or the newest day a 400 of users names). Each answer is parsed as a read
+ * parses it, so a shape the source cannot read fails here; only the count of rows is kept, never a row.
+ */
+export async function probeAnalytics(baseUrl: string, key: string, now: Date, limit: number): Promise<AnalyticsEndpointCheck[]> {
+  const signal = AbortSignal.timeout(TIMEOUT_MS * 3);
+  let date = day(now.getTime() - DAY_MS);
+  const usersQuery = (): [string, string][] => [['date', date], ['limit', String(limit)]];
+  let users = await callApi(baseUrl, key, ENDPOINTS.users.path, usersQuery(), false, signal);
+  const older = 'status' in users && users.status === 400 ? newestDayIn(users.message, date) : undefined;
+  if (older) {
+    date = older;
+    users = await callApi(baseUrl, key, ENDPOINTS.users.path, usersQuery(), false, signal);
+  }
+  const range: [string, string][] = [
+    ['starting_at', `${date}T00:00:00Z`], ['ending_at', `${day(Date.parse(`${date}T00:00:00Z`) + DAY_MS)}T00:00:00Z`],
+    ['group_by[]', 'actor'], ['actor_types[]', 'user_actor'], ['products[]', 'claude_code'], ['limit', String(limit)],
+  ];
+  const checks: AnalyticsEndpointCheck[] = [judge('users', users, (j) => parseUsersPage(j, new Set()), (j) => rowsIn(j))];
+  for (const e of ['cost', 'usage'] as const) {
+    const a = await callApi(baseUrl, key, ENDPOINTS[e].path, range, true, signal);
+    checks.push(judge(e, a, e === 'cost' ? parseCostPage : parseUsagePage, rowsIn));
+  }
+  return checks;
+}
+
+/** The rows of a page's `data`, counted. */
+const rowsIn = (json: unknown): number => {
+  const data = (json as { data?: unknown } | null)?.data;
+  return Array.isArray(data) ? data.length : 0;
+};
+
+function judge(endpoint: AnalyticsEndpoint, a: Answer, parse: (json: unknown) => Page<unknown>, count: (json: unknown) => number): AnalyticsEndpointCheck {
+  const path = ENDPOINTS[endpoint].path;
+  if ('error' in a) return { endpoint, path, ok: false, problem: `no answer: ${a.error.slice(path.length + 2)}` };
+  if ('status' in a) {
+    const problem = a.status === 401 || a.status === 403 ? refusedText('the key', a.status, a.message) : `HTTP ${a.status}: ${a.message}`;
+    return { endpoint, path, ok: false, status: a.status, problem };
+  }
+  const p = parse(a.json);
+  if ('problem' in p) return { endpoint, path, ok: false, status: 200, problem: `the answer is not in the shape the source reads: ${p.problem}` };
+  return { endpoint, path, ok: true, status: 200, rows: count(a.json) };
+}
+
+/**
+ * The check of a key before it is kept (issue #2966, #3311): one page of one row of each endpoint the source reads. The key
+ * passes only when all three answer; else why not names the first endpoint that failed. Why not never holds the key.
  */
 export async function checkAnalyticsKey(baseUrl: string, key: string, now: Date): Promise<{ ok: true } | { ok: false; why: string }> {
-  const path = '/v1/organizations/analytics/users';
-  const a = await callApi(baseUrl, key, path, [['date', day(now.getTime() - DAY_MS)], ['limit', '1']], false, AbortSignal.timeout(TIMEOUT_MS));
-  if ('json' in a || ('status' in a && a.status === 400)) return { ok: true };
-  if ('error' in a) return { ok: false, why: `Analytics API ${a.error}` };
-  return { ok: false, why: a.status === 401 || a.status === 403 ? `the Analytics API refused the key (HTTP ${a.status}): ${a.message}` : `Analytics API ${path}: HTTP ${a.status}: ${a.message}` };
+  const failed = (await probeAnalytics(baseUrl, key, now, 1)).find((c) => !c.ok);
+  return failed ? { ok: false, why: `at ${failed.path}: ${failed.problem ?? 'failed'}` } : { ok: true };
 }
 
 const claudeAnalytics: PluginDefinition<'usage-source', ClaudeAnalyticsOptions> = {
@@ -88,7 +144,7 @@ const claudeAnalytics: PluginDefinition<'usage-source', ClaudeAnalyticsOptions> 
       callApi(o.baseUrl, key, path, query, beta, signal);
     const failed = (path: string, a: Exclude<Answer, { json: unknown }>): string =>
       ('error' in a ? `Analytics API ${a.error}`
-        : a.status === 401 || a.status === 403 ? `the Analytics API refused the analytics key (HTTP ${a.status}): ${a.message}`
+        : a.status === 401 || a.status === 403 ? refusedText('the analytics key', a.status, a.message)
           : `Analytics API ${path}: HTTP ${a.status}: ${a.message}`);
 
     /** Every page of one endpoint, or why not. */
