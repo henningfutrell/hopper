@@ -35,6 +35,8 @@ export interface UiSessions {
   apiTokens(userId: string): ApiTokenView[];
   /** End every API token of the grant (issue #881: it was revoked or ended); how many. */
   endGrant(grantId: string): number;
+  /** Every API token of the grant takes its role and box flag, as an edit of the grant set them (issue #3312); how many. */
+  setGrant(grantId: string, to: { role: UiRole; box: boolean }): number;
   /** End the user's API token with this id; false: the user has none such. */
   revokeApiToken(userId: string, id: string): boolean;
   /** The live session for this token, or undefined (unknown or ended). One that has expired ends here. */
@@ -180,6 +182,14 @@ export function createUiSessions(o: {
     endGrant(grantId) {
       const rows = o.repo.all().filter((r) => r.grantId === grantId);
       for (const r of rows) end(r, 'logout');
+      return rows.length;
+    },
+    setGrant(grantId, to) {
+      const rows = o.repo.all().filter((r) => r.grantId === grantId);
+      for (const r of rows) {
+        if (r.role !== to.role) o.repo.setRole(r.tokenHash, to.role);
+        if ((r.box === true) !== to.box) o.repo.setBox(r.tokenHash, to.box);
+      }
       return rows.length;
     },
     revokeApiToken(userId, id) {

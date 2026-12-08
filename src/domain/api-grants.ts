@@ -1,6 +1,7 @@
 // Grants as the store keeps them (issue #881, design.md "Grants and refresh tokens"), apart from store.ts for its size
 // (re-exported there): a grant's body, its refresh tokens' hashes, and the repository over both.
 import type { DelegatePolicy } from './delegates.ts';
+import type { GrantEditSettings } from './grant-edits.ts';
 import type { GrantLimits } from './grant-limits.ts';
 import type { Identity, UiRole } from './types.ts';
 
@@ -36,5 +37,8 @@ export interface ApiGrantRepository {
   /** The API-token lifetime in minutes the admin set (an instance setting); undefined: never set, the default applies. */
   tokenMinutes(): number | undefined;
   setTokenMinutes(minutes: number): void;
+  /** The admin's grant edit knobs (issue #3312, an instance setting); undefined: never set, the defaults apply. */
+  grantEdits(): GrantEditSettings | undefined;
+  setGrantEdits(s: GrantEditSettings): void;
 }
 

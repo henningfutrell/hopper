@@ -315,7 +315,8 @@ export interface UiSessionRepository {
   get(tokenHash: string): UiSessionRow | undefined;
   /** Every stored session, ended or not. */
   all(): UiSessionRow[];
-  setRole(tokenHash: string, role: UiRole): void;
+  /** `setBox`: a box token or not (issue #3312: its grant was edited). */
+  setRole(tokenHash: string, role: UiRole): void; setBox(tokenHash: string, box: boolean): void;
   /** Renewed at `lastSeenAt`; `checkedAt` too when given (a gateway token that checked out). */
   touch(tokenHash: string, lastSeenAt: string, checkedAt?: string): void;
   drop(tokenHash: string): void;

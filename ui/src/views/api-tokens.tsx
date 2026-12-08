@@ -6,7 +6,7 @@
 // a box action: a grant is one when a ticked scope is a box action. The scopes are ticked, never typed (issue #909,
 // ./scope-checklist.tsx). The hopper's admin sets how long an API token lives. An agent may ask for a grant instead, by
 // a code the person approves here (issue #892, ./device-approval.tsx).
-import { KeySquare, Plus, Trash2 } from 'lucide-react';
+import { KeySquare, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,7 @@ import { apiTokenLine, boxPermissions, grantLine, mintableRoles, typedLimits } f
 import type { ApiGrantMinted, ApiGrantView, ApiTokenSettings, ApiTokenView, GrantLimits, ScopeRegistry, UiRole } from '@/model/wire';
 import { ScopeChecklist } from './scope-checklist';
 import { DeviceApproval } from './device-approval';
+import { GrantEdit, GrantEditKnobs } from './grant-edit';
 import { useHopper } from '@/store';
 import { useCanAdminInstance } from '@/store/selectors';
 
@@ -50,6 +51,7 @@ export function ApiTokens() {
   const [forever, setForever] = useState(false);
   const [repos, setRepos] = useState('');
   const [sources, setSources] = useState('');
+  const [editing, setEditing] = useState<string | undefined>();
   const roles = mintableRoles(role);
   const reload = () => get<Listed & { settings: ApiTokenSettings }>('/api/api-tokens').then((r) => {
     setListed({ grants: r.grants, tokens: r.tokens });
@@ -77,11 +79,25 @@ export function ApiTokens() {
     }
   };
 
-  const saveLifetime = async (): Promise<void> => {
+  const saveEdit = async (body: Record<string, unknown>): Promise<void> => {
     setBusy(true);
     try {
-      setSettings(await post<ApiTokenSettings>('/ui/api/api-tokens/settings', { tokenMinutes: lifetime }));
-      toast.success(`API tokens now live ${lifetime} minutes`);
+      const g = await post<ApiGrantView>('/ui/api/api-tokens', body);
+      setEditing(undefined);
+      toast.success(`${g.label}: its permissions are changed`);
+      await reload();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveSettings = async (body: Partial<Pick<ApiTokenSettings, 'tokenMinutes' | 'grantEdits'>>, done: string): Promise<void> => {
+    setBusy(true);
+    try {
+      setSettings(await post<ApiTokenSettings>('/ui/api/api-tokens/settings', body));
+      toast.success(done);
     } catch (e) {
       fail(e);
     } finally {
@@ -98,13 +114,14 @@ export function ApiTokens() {
       <p className="text-sm text-muted-foreground">A grant lets an agent act for you over the API, unattended: the routes its scopes name, with the role you give it. The agent trades its refresh token at <code>POST /ui/auth/token/refresh</code> for an API token that lives {settings?.tokenMinutes ?? 10} minutes, and gets a new refresh token each time: it must keep the new one. A refresh token sent twice ends the grant at once. A grant ends when you revoke it, when it is not used for 30 days, or at its end. Send the API token as <code>Authorization: Bearer &lt;token&gt;</code>. Access decides each use.{' '}
         <a className="underline" href="/help/api-tokens" target="_blank" rel="noopener">Help: API tokens and grants</a></p>
       {instanceAdmin && settings && (
-        <form className="flex flex-wrap items-end gap-2 rounded-md border p-3" onSubmit={(e) => { e.preventDefault(); void saveLifetime(); }}>
+        <form className="flex flex-wrap items-end gap-2 rounded-md border p-3" onSubmit={(e) => { e.preventDefault(); void saveSettings({ tokenMinutes: lifetime }, `API tokens now live ${lifetime} minutes`); }}>
           <label className="block space-y-1"><Label>API-token lifetime in minutes — {settings.min} to {settings.max}</Label>
             <Input className="h-9 w-24 text-sm" type="number" name="access-minutes" min={settings.min} max={settings.max} value={lifetime} onChange={(e) => setLifetime(Number(e.target.value))} /></label>
           <Button type="submit" size="sm" variant="outline" disabled={busy || lifetime === settings.tokenMinutes || !Number.isInteger(lifetime) || lifetime < settings.min || lifetime > settings.max}>Save</Button>
           <span className="text-xs text-muted-foreground">Applies to API tokens issued from now on.</span>
         </form>
       )}
+      {instanceAdmin && settings && <GrantEditKnobs settings={settings} busy={busy} onSave={(grantEdits) => void saveSettings({ grantEdits }, 'Grant edits saved')} />}
       {roles.length > 0 && <DeviceApproval role={role} registry={registry} onApproved={() => void reload()} />}
       {minted && (
         <div className="space-y-2 rounded-md border border-warn p-3">
@@ -159,10 +176,16 @@ export function ApiTokens() {
               <span className="text-sm font-medium break-all">{g.label}{g.holder ? ` (${g.holder})` : ''}</span>
               <span className="text-xs text-muted-foreground">{grantLine(g)}</span>
               <span className="w-full font-mono text-xs break-all text-muted-foreground">{g.scopes.join(' ')}</span>
+              {settings?.grantEdits.on && settings.grantEdits.fields.length > 0 && editing !== g.id && (
+                <Button size="sm" variant="outline" className="ml-auto" disabled={busy} onClick={() => setEditing(g.id)}><Pencil />Edit</Button>
+              )}
               <Confirm title={`Revoke ${g.label}?`} action="Revoke" onConfirm={() => void send({ action: 'revoke', id: g.id })}
                 description="The grant and its tokens stop working at once. The agent that holds it gets a refusal.">
-                <Button size="sm" variant="destructive" className="ml-auto" disabled={busy}><Trash2 />Revoke</Button>
+                <Button size="sm" variant="destructive" className={settings?.grantEdits.on ? '' : 'ml-auto'} disabled={busy}><Trash2 />Revoke</Button>
               </Confirm>
+              {editing === g.id && settings && (
+                <GrantEdit grant={g} registry={registry} role={role} fields={settings.grantEdits.fields} busy={busy} onSave={(b) => void saveEdit(b)} onCancel={() => setEditing(undefined)} />
+              )}
             </li>
           ))}
           {listed.tokens.map((t) => (

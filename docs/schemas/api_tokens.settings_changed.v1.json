@@ -6,6 +6,35 @@
       "type": "integer",
       "minimum": -9007199254740991,
       "maximum": 9007199254740991
+    },
+    "grantEdits": {
+      "type": "object",
+      "properties": {
+        "on": {
+          "type": "boolean"
+        },
+        "apiTokens": {
+          "type": "boolean"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "scopes",
+              "role",
+              "box",
+              "limits"
+            ]
+          }
+        }
+      },
+      "required": [
+        "on",
+        "apiTokens",
+        "fields"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [

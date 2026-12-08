@@ -8900,17 +8900,73 @@ Version 1 (`docs/schemas/api_grant.revoked.v1.json`). A grant ended, and every A
 }
 ```
 
+## `api_grant.updated`
+
+Version 1 (`docs/schemas/api_grant.updated.v1.json`). A person, or an API token the admin allows, changed the permissions of a live grant in place (issue #3312): `fields`, the ones that changed (`scopes`, `role`, `box`, `limits`), and the permissions `before` and `after`. `by`: who changed it; `via`: `ui`, `cli` or `api`. The grant keeps its id, its refresh token, its API tokens and its key binding: its tokens get the new permissions at their next request. Never a token.
+
+| field | type | required |
+|---|---|---|
+| `grant` | string | yes |
+| `label` | string | yes |
+| `holder` | string | no |
+| `by` | string | yes |
+| `via` | `ui` \| `cli` \| `api` | yes |
+| `fields` | `scopes` \| `role` \| `box` \| `limits`[] | yes |
+| `before` | object | yes |
+| `after` | object | yes |
+
+```json
+{
+  "grant": "3f9a0c2e5b7d1e48",
+  "label": "Grok Bot",
+  "holder": "grok-bot",
+  "by": "Ada",
+  "via": "ui",
+  "fields": [
+    "scopes"
+  ],
+  "before": {
+    "role": "operator",
+    "scopes": [
+      "*:read",
+      "questions:answer"
+    ],
+    "box": false
+  },
+  "after": {
+    "role": "operator",
+    "scopes": [
+      "*:read",
+      "questions:answer",
+      "sources:intake"
+    ],
+    "box": false
+  }
+}
+```
+
 ## `api_tokens.settings_changed`
 
-Version 1 (`docs/schemas/api_tokens.settings_changed.v1.json`). The hopper's admin changed how long an API token lives (issue #881): `tokenMinutes`. API tokens issued after it live that long; those there are keep their own ends. In the admin's log.
+Version 1 (`docs/schemas/api_tokens.settings_changed.v1.json`). The hopper's admin changed the API token settings (issues #881, #3312): `tokenMinutes`, how long an API token lives (API tokens issued after it live that long; those there are keep their own ends), and `grantEdits`, whether a grant may be edited (`on`), whether an API token may edit one (`apiTokens`), and which `fields`. Both as they are after the change. In the admin's log.
 
 | field | type | required |
 |---|---|---|
 | `tokenMinutes` | integer | yes |
+| `grantEdits` | object | no |
 
 ```json
 {
-  "tokenMinutes": 10
+  "tokenMinutes": 10,
+  "grantEdits": {
+    "on": true,
+    "apiTokens": false,
+    "fields": [
+      "scopes",
+      "role",
+      "box",
+      "limits"
+    ]
+  }
 }
 ```
 

@@ -403,6 +403,7 @@
         "api_grant.refreshed",
         "api_grant.reuse_detected",
         "api_grant.revoked",
+        "api_grant.updated",
         "api_tokens.settings_changed",
         "step.started",
         "step.finished",

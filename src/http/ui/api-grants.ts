@@ -15,6 +15,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { ApiGrantRepository, ApiGrantRow } from '../../domain/api-grants.ts';
 import type { DelegatePolicy } from '../../domain/delegates.ts';
+import type { ActingPerson, ActionVia } from '../../domain/failures.ts';
+import { DEFAULT_GRANT_EDITS, changedFields, type GrantEditField, type GrantEditSettings, type GrantPermissions } from '../../domain/grant-edits.ts';
 import type { GrantLimits } from '../../domain/grant-limits.ts';
 import type { Clock } from '../../domain/ports.ts';
 import {
@@ -32,7 +34,8 @@ export type GrantRecord =
   | { type: 'api_grant.minted'; data: { grant: string; label: string; holder?: string; role: UiRole; scopes: string[]; box: boolean; endsAt: string | null; tokenMinutes: number } }
   | { type: 'api_grant.refreshed'; data: { grant: string; from: string } }
   | { type: 'api_grant.reuse_detected'; data: { grant: string; label: string; holder?: string; from: string } }
-  | { type: 'api_grant.revoked'; data: { grant: string; label: string; holder?: string; reason: GrantEndReason } };
+  | { type: 'api_grant.revoked'; data: { grant: string; label: string; holder?: string; reason: GrantEndReason } }
+  | { type: 'api_grant.updated'; data: { grant: string; label: string; holder?: string; by: string; via: ActionVia; fields: GrantEditField[]; before: GrantPermissions; after: GrantPermissions } };
 
 /** A grant to mint: its scopes already checked, its role already no higher than its minter's. `days` null: no fixed end. */
 export interface GrantWanted {
@@ -52,6 +55,8 @@ export interface ApiGrants {
   settings(): ApiTokenSettings;
   /** A new API-token lifetime (in its bounds: the caller checked); API tokens there are keep their own ends. */
   setTokenMinutes(minutes: number): ApiTokenSettings;
+  /** New grant edit knobs (issue #3312). */
+  setGrantEdits(s: GrantEditSettings): ApiTokenSettings;
   /** A new grant and its first pair. */
   mint(want: GrantWanted, from: string): ApiGrantMinted & { session: UiSession };
   /**
@@ -65,6 +70,11 @@ export interface ApiGrants {
   list(userId: string): ApiGrantView[];
   /** End the user's grant; false: the user has none such. */
   revoke(userId: string, id: string, reason?: GrantEndReason): boolean;
+  /**
+   * Change the permissions of the user's live grant in place (issue #3312), already checked: its id, refresh token, API
+   * tokens and key binding stay; its API tokens take the new role and box flag at once. Undefined: the user has none such.
+   */
+  edit(userId: string, id: string, next: GrantPermissions, by: ActingPerson): ApiGrantView | undefined;
   /** End every grant of the user; how many. */
   revokeAll(userId: string): number;
   /** The sign-in config as it is now, applied to every grant: no role ends it, a lower role lowers it, never raises it. */
@@ -111,6 +121,7 @@ export function createApiGrants(o: {
     ...(g.tokenMinutes === undefined ? {} : { tokenMinutes: g.tokenMinutes }), ...(g.delegate ? { delegate: { deny: [...g.delegate.deny] } } : {}),
     ...(g.jkt === undefined ? {} : { jkt: g.jkt }), ...(g.limits ? { limits: g.limits } : {}),
   });
+  const permissionsOf = (g: ApiGrantRow): GrantPermissions => ({ role: g.role, scopes: g.scopes, box: g.box === true, ...(g.limits ? { limits: g.limits } : {}) });
   const bound = (g: ApiGrantRow): { tokenType?: 'DPoP' } => (g.jkt === undefined ? {} : { tokenType: 'DPoP' });
   /** A new API token of the grant: an API token session, with the grant's role and box flag, for the grant's lifetime. */
   const issue = (g: ApiGrantRow): UiSession => o.sessions.create({
@@ -121,10 +132,29 @@ export function createApiGrants(o: {
   };
 
   return {
-    settings: () => ({ tokenMinutes: tokenMinutes(), min: API_TOKEN_MINUTES.min, max: API_TOKEN_MINUTES.max }),
+    settings: () => ({ tokenMinutes: tokenMinutes(), min: API_TOKEN_MINUTES.min, max: API_TOKEN_MINUTES.max, grantEdits: o.repo.grantEdits() ?? DEFAULT_GRANT_EDITS }),
     setTokenMinutes(minutes) {
       o.repo.setTokenMinutes(minutes);
       return this.settings();
+    },
+    setGrantEdits(s) {
+      o.repo.setGrantEdits(s);
+      return this.settings();
+    },
+    edit(userId, id, next, by) {
+      const g = live(o.repo.get(id));
+      if (!g || g.userId !== userId) return undefined;
+      const before = permissionsOf(g);
+      const kept: ApiGrantRow = { ...g, role: next.role, scopes: [...new Set(next.scopes)].sort() };
+      delete kept.box;
+      delete kept.limits;
+      if (next.box) kept.box = true;
+      if (next.limits) kept.limits = next.limits;
+      const after = permissionsOf(kept);
+      o.repo.update(kept);
+      o.sessions.setGrant(g.id, { role: kept.role, box: kept.box === true });
+      o.recorded?.(g.userId, { type: 'api_grant.updated', data: { ...who(g), by: by.person, via: by.via, fields: changedFields(before, after), before, after } });
+      return view(kept);
     },
     mint(want, from) {
       const at = iso();
