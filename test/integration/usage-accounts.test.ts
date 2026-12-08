@@ -69,7 +69,7 @@ describe('claude-plan through the composition root', () => {
       ['session', 80, 100, '%', false], ['week', 30, 100, '%', false], ['week (Fable)', 99, 100, '%', true],
     ]);
     expect(report.sources).toEqual([
-      { name: 'claude', refreshedAt: expect.any(String), accountReadAt: expect.any(String), executors: ['scripted'], signIn: true, meter: 'live', account: { service: 'claude', identity: 'user@example.com', detail: { plan: 'max', organization: 'Example Org', authMethod: 'claude.ai', machine: 'local' } } },
+      { name: 'claude', refreshedAt: expect.any(String), accountReadAt: expect.any(String), executors: ['scripted'], signIn: true, meter: 'live', account: { service: 'claude', identity: 'user@example.com', detail: { plan: 'max', organization: 'Example Org', authMethod: 'claude.ai', machine: 'local', meter: 'live (auto: plan max)' } } },
       { name: 'fake' },
     ]);
     expect(report.limits).toEqual({ soft: 0.7, hard: 0.95, softLanes: 1, defaults: { soft: 0.7, hard: 0.95, softLanes: 1 }, set: false });
@@ -97,7 +97,7 @@ describe('claude-plan through the composition root', () => {
   it('GET /api/accounts: the Claude account the usage source reads for — email, plan, organization; never an id or a token', async () => {
     const a = await boot({ plugins: { usageSources: [{ name: 'claude', plugin: 'claude-plan', options: { machine: 'local', bin: FAKE_CLAUDE } }] } });
     const list = await waitFor(async () => { const l = await accounts(a); return l.some((x) => x.service === 'claude') ? l : undefined; }, { what: 'the claude account' });
-    expect(list).toEqual([{ role: 'usage-source', instance: 'claude', service: 'claude', identity: 'user@example.com', detail: { plan: 'max', organization: 'Example Org', authMethod: 'claude.ai', machine: 'local' } }]);
+    expect(list).toEqual([{ role: 'usage-source', instance: 'claude', service: 'claude', identity: 'user@example.com', detail: { plan: 'max', organization: 'Example Org', authMethod: 'claude.ai', machine: 'local', meter: 'live (auto: plan max)' } }]);
     const raw = JSON.stringify(await a.api('GET', '/api/accounts'));
     expect(raw).not.toContain('SECRET');
     expect(raw).not.toContain('org-1');
@@ -129,7 +129,7 @@ describe('tool accounts (issue #1128)', () => {
     const a = await boot({ plugins: { usageSources: [{ name: 'claude', plugin: 'claude-plan', options: { machine: 'local', bin: FAKE_CLAUDE, executors: ['scripted'] } }] } });
     const list = await waitFor(async () => { const l = await toolAccounts(a); return l[0]?.spend.length ? l : undefined; }, { what: 'the tool account and its spend' });
     expect(list).toEqual([{
-      service: 'claude', identity: 'user@example.com', detail: { plan: 'max', organization: 'Example Org', authMethod: 'claude.ai' }, login: 'signed-in',
+      service: 'claude', identity: 'user@example.com', detail: { plan: 'max', organization: 'Example Org', authMethod: 'claude.ai', meter: 'live (auto: plan max)' }, login: 'signed-in',
       machines: [{ machineId: 'local', label: expect.any(String), source: 'claude', login: 'signed-in', readAt: expect.any(String), signIn: true }],
       spend: [expect.objectContaining({ source: 'claude', window: 'week', used: 30, limit: 100, unit: '%', machineId: 'local' })],
     }]);
