@@ -151,10 +151,10 @@ describe('a grant', () => {
   });
 
   it('API tokens live the admin\'s setting, or the grant\'s own shorter lifetime', () => {
-    expect(grants.settings()).toEqual({ tokenMinutes: 10, min: 5, max: 15 });
+    expect(grants.settings()).toMatchObject({ tokenMinutes: 10, min: 5, max: 15 });
     const own = grants.mint(want({ minutes: 7 }), '127.0.0.1');
     expect(Date.parse(own.expiresAt) - start).toBe(7 * MINUTE);
-    expect(grants.setTokenMinutes(5)).toEqual({ tokenMinutes: 5, min: 5, max: 15 });
+    expect(grants.setTokenMinutes(5)).toMatchObject({ tokenMinutes: 5, min: 5, max: 15 });
     const r = grants.refresh(own.refresh, '127.0.0.1');
     if (!r.ok) throw new Error('refused');
     expect(Date.parse(r.value.expiresAt) - start).toBe(5 * MINUTE);
@@ -202,5 +202,36 @@ describe('a grant', () => {
     expect(sessions.find(b.token)).toBeUndefined();
     expect(grants.list('admin')).toEqual([]);
     expect(grants.live(other.grant)).toBeDefined();
+  });
+
+  it('edited (issue #3312), it keeps its id, refresh token, key binding and API tokens; they take the new role and box flag', () => {
+    const m = grants.mint(want({ scopes: ['*:read'], box: false, jkt: 'k'.repeat(43) }), '127.0.0.1');
+    const by = { person: 'Ada', via: 'ui' as const };
+    expect(grants.edit('bob', m.grant, { role: 'admin', scopes: ['*'], box: true }, by)).toBeUndefined();
+    const v = grants.edit('admin', m.grant, { role: 'viewer', scopes: ['jobs:cancel', '*:read'], box: true, limits: { repos: ['acme/app'] } }, by);
+    expect(v).toMatchObject({ id: m.grant, role: 'viewer', scopes: ['*:read', 'jobs:cancel'], box: true, limits: { repos: ['acme/app'] }, jkt: 'k'.repeat(43) });
+    expect(sessions.find(m.token)).toMatchObject({ grantId: m.grant, role: 'viewer', box: true });
+    expect(records.at(-1)).toEqual({
+      type: 'api_grant.updated', data: {
+        grant: m.grant, label: 'Grok Bot', holder: 'grok-bot', by: 'Ada', via: 'ui', fields: ['scopes', 'role', 'box', 'limits'],
+        before: { role: 'operator', scopes: ['*:read'], box: false }, after: { role: 'viewer', scopes: ['*:read', 'jobs:cancel'], box: true, limits: { repos: ['acme/app'] } },
+      },
+    });
+    // Kept: a restart reads it back, and the refresh token still works (with its key).
+    startService();
+    expect(grants.live(m.grant)).toMatchObject({ role: 'viewer', scopes: ['*:read', 'jobs:cancel'], box: true, limits: { repos: ['acme/app'] } });
+    const r = grants.refresh(m.refresh, '127.0.0.1', 'k'.repeat(43));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(sessions.find(r.value.token)).toMatchObject({ role: 'viewer', box: true });
+    // Narrowed again: the box flag and the limits go.
+    expect(grants.edit('admin', m.grant, { role: 'viewer', scopes: ['*:read'], box: false }, by)).not.toHaveProperty('limits');
+    expect(sessions.find(m.token)?.box).toBeUndefined();
+  });
+
+  it('the grant edit knobs are kept; never set, a person may edit every field and an API token none', () => {
+    expect(grants.settings().grantEdits).toEqual({ on: true, apiTokens: false, fields: ['scopes', 'role', 'box', 'limits'] });
+    grants.setGrantEdits({ on: true, apiTokens: true, fields: ['scopes'] });
+    startService();
+    expect(grants.settings().grantEdits).toEqual({ on: true, apiTokens: true, fields: ['scopes'] });
   });
 });

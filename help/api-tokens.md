@@ -236,6 +236,47 @@ A grant also ends by itself:
 - when a spent refresh token comes again (`api_grant.reuse_detected`);
 - when your sign-in gives you no role.
 
+## Edit a grant
+
+You can change what a live grant may do. You do not revoke it, and you do not make new tokens. The agent changes nothing on its side. The grant keeps its id, its refresh token, its API tokens and its key binding. Its tokens get the new permissions at their next request.
+
+You can change:
+
+- its scopes: add or remove one, or pick a preset;
+- its role, at most yours;
+- its box flag;
+- its repositories and job sources.
+
+1. Open **Settings → API tokens**.
+2. Select **Edit** beside the grant. The form shows the grant's current values.
+3. Change what you need.
+4. Select **Save**.
+
+From the command line: `hopper token edit <id>`, with the flags of the change:
+
+- `--scope <scope>` or `--preset <id>`: replace the scopes;
+- `--add-scope <scope>`, `--remove-scope <scope>`: change one scope;
+- `--role viewer|operator|admin`;
+- `--box` or `--no-box`;
+- `--repo <owner/name>`, `--source <name>`: replace that limit; `--no-limits`: remove both limits.
+
+For example: `hopper token edit 3f9a0c2e5b7d1e48 --add-scope sources:intake`.
+
+Over the API: `POST /ui/api/api-tokens` with `{ "action": "update", "id": "<id>", "addScopes": ["sources:intake"] }`. Name only the fields to change: `scopes`, `preset`, `addScopes`, `removeScopes`, `role`, `box`, `limits`.
+
+The hopper checks an edit as it checks a mint:
+
+- Each scope must cover a route.
+- The role is at most yours.
+- A box grant needs what a box mint needs.
+- A delegate approver keeps its preset's scopes.
+
+An API token may not edit a grant, unless the admin allows it. When the admin allows it, the token may not give more than its own grant has: no other scopes, no higher role, no box flag it does not have.
+
+Each edit records `api_grant.updated`, with who changed the grant and its permissions before and after.
+
+The hopper's admin can turn edits off, let API tokens edit grants too, or allow only some fields. Use the **Grant edits** box under the API-token lifetime. The change records `api_tokens.settings_changed`.
+
 ## Set the API-token lifetime
 
 Only the hopper's admin can do this.

@@ -99,6 +99,14 @@ export const TOKEN_USAGE = `  hopper token mint --label <who uses it> (--preset 
   hopper token scopes                                every scope a grant may hold, by area, with what it does, and the presets
   hopper token list                                  the user's live grants and exchanged API tokens, and the scopes there are;
                                                      never a token
+  hopper token edit <id> [--scope <scope>]... [--preset <id>] [--add-scope <scope>]... [--remove-scope <scope>]...
+                    [--role viewer|operator|admin] [--box | --no-box] [--repo <owner/name>]... [--source <name>]... [--no-limits]
+                                                     change a live grant's permissions in place (issue #3312): it keeps its
+                                                     id, its refresh token, its API tokens and its key binding; its tokens
+                                                     get the new permissions at their next request. --scope, --preset: replace
+                                                     its scopes; --add-scope, --remove-scope: change single ones; --repo,
+                                                     --source: replace that limit; --no-limits: end both. Only what is named
+                                                     changes; checked as a mint is, the role at most yours
   hopper token revoke <id>                           end one grant or API token, and every API token of it
   hopper token revoke-all                            end every grant and API token of the user
   hopper token device <code>                         the device grant request an agent shows this user code for (issue #892):
@@ -117,8 +125,36 @@ const whole = (flag: string, v: string | undefined): number | undefined => {
   return n;
 };
 
-/** `hopper token mint|list|revoke|revoke-all|device|approve|deny`: `POST /ui/api/api-tokens` and `GET /api/api-tokens`, under a session of the role minted (admin by default). */
+const TOKEN_EDIT = 'token edit <id> [--scope <scope>]... [--preset <id>] [--add-scope <scope>]... [--remove-scope <scope>]... [--role viewer|operator|admin] [--box | --no-box] [--repo <owner/name>]... [--source <name>]... [--no-limits]';
+
+/** `hopper token edit <id>` (issue #3312): `POST /ui/api/api-tokens` `update`, only the fields the flags name, under an admin session. */
+function tokenEditCall(args: string[]): Call {
+  const { values, positionals } = parseArgs({
+    args, allowPositionals: true,
+    options: {
+      scope: { type: 'string', multiple: true }, preset: { type: 'string' }, 'add-scope': { type: 'string', multiple: true }, 'remove-scope': { type: 'string', multiple: true },
+      role: { type: 'string' }, box: { type: 'boolean' }, 'no-box': { type: 'boolean' }, repo: { type: 'string', multiple: true }, source: { type: 'string', multiple: true }, 'no-limits': { type: 'boolean' },
+    },
+  });
+  if (positionals.length !== 1 || Object.keys(values).length === 0) throw usage(TOKEN_EDIT);
+  if (values.role !== undefined && !(UI_ROLES as readonly string[]).includes(values.role)) throw new OperatorRefusal(`--role ${values.role}: one of ${UI_ROLES.join(', ')}`);
+  if (values.box && values['no-box']) throw new OperatorRefusal('--box and --no-box: name one');
+  if (values['no-limits'] && (values.repo?.length || values.source?.length)) throw new OperatorRefusal('--no-limits and --repo or --source: name one');
+  const limits = values['no-limits'] ? { repos: [], sources: [] }
+    : values.repo?.length || values.source?.length ? { ...(values.repo?.length ? { repos: values.repo } : {}), ...(values.source?.length ? { sources: values.source } : {}) } : undefined;
+  return {
+    role: 'admin', path: '/ui/api/api-tokens',
+    body: async () => ({
+      action: 'update', id: positionals[0], ...(values.scope?.length ? { scopes: values.scope } : {}), ...(values.preset ? { preset: values.preset } : {}),
+      ...(values['add-scope']?.length ? { addScopes: values['add-scope'] } : {}), ...(values['remove-scope']?.length ? { removeScopes: values['remove-scope'] } : {}),
+      ...(values.role === undefined ? {} : { role: values.role }), ...(values.box ? { box: true } : values['no-box'] ? { box: false } : {}), ...(limits ? { limits } : {}),
+    }),
+  };
+}
+
+/** `hopper token mint|edit|list|revoke|revoke-all|device|approve|deny`: `POST /ui/api/api-tokens` and `GET /api/api-tokens`, under a session of the role minted (admin by default). */
 export function tokenCall(args: string[]): Call {
+  if (args[0] === 'edit') return tokenEditCall(args.slice(1));
   const { values, positionals } = parseArgs({
     args, allowPositionals: true,
     options: { label: { type: 'string' }, holder: { type: 'string' }, scope: { type: 'string', multiple: true }, preset: { type: 'string' }, role: { type: 'string' }, days: { type: 'string' }, 'no-expiry': { type: 'boolean' }, minutes: { type: 'string' }, box: { type: 'boolean' }, deny: { type: 'string', multiple: true }, jkt: { type: 'string' }, repo: { type: 'string', multiple: true }, source: { type: 'string', multiple: true } },
@@ -135,7 +171,7 @@ export function tokenCall(args: string[]): Call {
     if (values.role !== undefined && !(UI_ROLES as readonly string[]).includes(values.role)) throw new OperatorRefusal(`--role ${values.role}: one of ${UI_ROLES.join(', ')}`);
     return { role: (values.role ?? 'admin') as UiRole, path: '/ui/api/api-tokens', body: async () => ({ action: 'approve-device', code: rest[0] }) };
   }
-  if (verb !== 'mint' || rest.length > 0) throw usage(`${TOKEN_MINT} | hopper token list | hopper token scopes | hopper token revoke <id> | hopper token revoke-all | hopper token device|approve|deny <code>`);
+  if (verb !== 'mint' || rest.length > 0) throw usage(`${TOKEN_MINT} | hopper ${TOKEN_EDIT} | hopper token list | hopper token scopes | hopper token revoke <id> | hopper token revoke-all | hopper token device|approve|deny <code>`);
   if (!values.label?.trim() || (!values.scope?.length && !values.preset)) throw usage(TOKEN_MINT);
   if (values.role !== undefined && !(UI_ROLES as readonly string[]).includes(values.role)) throw new OperatorRefusal(`--role ${values.role}: one of ${UI_ROLES.join(', ')}`);
   if (values.days !== undefined && values['no-expiry']) throw new OperatorRefusal('--days and --no-expiry: name one');

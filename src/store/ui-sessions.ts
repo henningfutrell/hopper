@@ -27,6 +27,9 @@ export function createUiSessionRepository(c: StoreContext): UiSessionRepository 
     setRole(tokenHash, role) {
       c.db.run('UPDATE ui_sessions SET role = ? WHERE token_hash = ?', role, tokenHash);
     },
+    setBox(tokenHash, box) {
+      c.db.run('UPDATE ui_sessions SET box = ? WHERE token_hash = ?', box ? 1 : 0, tokenHash);
+    },
     touch(tokenHash, lastSeenAt, checkedAt) {
       if (checkedAt === undefined) c.db.run('UPDATE ui_sessions SET last_seen_at = ? WHERE token_hash = ?', lastSeenAt, tokenHash);
       else c.db.run('UPDATE ui_sessions SET last_seen_at = ?, checked_at = ? WHERE token_hash = ?', lastSeenAt, checkedAt, tokenHash);

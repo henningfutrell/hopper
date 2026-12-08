@@ -95,3 +95,20 @@ export function deviceAskLine(v: DeviceGrantView, as: UiRole | undefined, regist
     v.ask.days === null ? 'no fixed end' : `lives ${v.ask.days ?? 90} days at most`, `asked from ${v.from}`, `request ends ${when(v.expiresAt)}`,
   ].join(' · ');
 }
+
+/** A grant's permissions as the edit form holds them (issue #3312). */
+export interface GrantDraft { role: UiRole; scopes: string[]; box: boolean; limits?: GrantLimits }
+
+/**
+ * The body of an edit of the grant `g` to `next` (issue #3312): `update` with only the fields that changed — the scopes
+ * whole, the limits both lists (an empty one ends that limit) —, or undefined when nothing changed.
+ */
+export function grantEditBody(g: ApiGrantView, next: GrantDraft): Record<string, unknown> | undefined {
+  const same = (a: readonly string[] | undefined, b: readonly string[] | undefined): boolean => JSON.stringify([...(a ?? [])].sort()) === JSON.stringify([...(b ?? [])].sort());
+  const limitsSame = same(g.limits?.repos, next.limits?.repos) && same(g.limits?.sources, next.limits?.sources);
+  const body = {
+    ...(same(g.scopes, next.scopes) ? {} : { scopes: next.scopes }), ...(g.role === next.role ? {} : { role: next.role }), ...(g.box === next.box ? {} : { box: next.box }),
+    ...(limitsSame ? {} : { limits: { repos: next.limits?.repos ?? [], sources: next.limits?.sources ?? [] } }),
+  };
+  return Object.keys(body).length ? { action: 'update', id: g.id, ...body } : undefined;
+}
