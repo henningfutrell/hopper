@@ -8,7 +8,7 @@ import { systemBackendRefusal, systemSecretKind } from '../../src/domain/vault.t
 import type { UsageSource } from '../../src/domain/ports.ts';
 import type { Account } from '../../src/domain/types.ts';
 import { optionsJsonSchema, parseOptions } from '../../src/plugins/options.ts';
-import claudeAnalytics, { NOT_CONFIGURED } from '../../src/plugins/usage-source/claude-analytics/index.ts';
+import claudeAnalytics, { KEY_TYPE, NOT_CONFIGURED } from '../../src/plugins/usage-source/claude-analytics/index.ts';
 import { analyticsContext } from '../../src/users/analytics-key.ts';
 import { waitFor } from '../support/wait.ts';
 import { fakeUser, startFakeAnalytics, type FakeAnalytics } from './fake-claude-analytics.ts';
@@ -141,7 +141,8 @@ describe('claude-analytics usage source', () => {
     key = 'sk-ant-wrong-key-0123456789';
     const s = create();
     const st = await settled(s);
-    expect(st.problem).toBe('the Analytics API refused the analytics key (HTTP 401): invalid x-api-key');
+    expect(st.problem).toBe(`the Analytics API refused the analytics key (HTTP 401): invalid x-api-key; ${KEY_TYPE}`);
+    expect(KEY_TYPE).toMatch(/Analytics API key with the read:analytics scope.*Primary Owner.*Console Admin API key \(sk-ant-admin01-…\) cannot/);
     expect(JSON.stringify(st)).not.toContain('wrong-key');
     expect(await unread(s)).toEqual([]);
   });

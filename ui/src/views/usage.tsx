@@ -19,7 +19,7 @@ import { bandAt, capAt, limitsProblem, throttleLine, windowLines, type LimitBand
 import type { MachineHistory, MachineLaneEffect, MemoryAlert, PartAccount, UsageHistory, UsageLimitPair, UsageReport } from '@/model/wire';
 import { act, refreshUsage, useHopper } from '@/store';
 import { AccountLedgerView, useAccountDays } from './usage-account-ledger'; import { MeterOption } from './usage-meter';
-import { DailyUsageView, readsDailyUsage } from './usage-daily'; import { MachinesResourcesPanel } from './machine-resources';
+import { DailyUsageView, readsDailyUsage } from './usage-daily'; import { AnalyticsKeyPanel } from './usage-analytics-key'; import { MachinesResourcesPanel } from './machine-resources';
 
 const pct = (f: number) => `${Math.round(f * 100)}%`;
 const lanes = (n: number) => `${n} ${n === 1 ? 'lane' : 'lanes'}`;
@@ -330,7 +330,7 @@ export function Usage() {
         <HistoryRetention />
         <MemoryAlertPanel />
       </div>
-      <div className="space-y-3">{usage ? <Sources usage={usage} /> : <Panel title="Usage" icon={GaugeIcon}><Empty>loading</Empty></Panel>}</div>
+      <div className="space-y-3">{usage ? <><Sources usage={usage} /><AnalyticsKeyPanel usage={usage} /></> : <Panel title="Usage" icon={GaugeIcon}><Empty>loading</Empty></Panel>}</div>
     </div>
   );
 }

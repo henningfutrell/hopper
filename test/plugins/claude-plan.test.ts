@@ -168,7 +168,7 @@ describe('claude-plan plugin', () => {
     await waitFor(() => s.state!().account, { what: 'account' });
     expect(s.state!()).toEqual({
       refreshedAt: at, accountReadAt: at, executors: ['herdr-claude', 'claude'], signIn: true, meter: 'live',
-      account: { service: 'claude', identity: 'user@example.com', detail: { plan: 'max', organization: 'Example Org', authMethod: 'claude.ai', machine: 'local' } },
+      account: { service: 'claude', identity: 'user@example.com', detail: { plan: 'max', organization: 'Example Org', authMethod: 'claude.ai', machine: 'local', meter: 'live (auto: plan max)' } },
     });
     expect(JSON.stringify(s.state!())).not.toContain('SECRET');
   });
@@ -285,7 +285,7 @@ describe('claude-plan on an attached machine (issue #139)', () => {
     const readings = await waitFor(async () => { const r = await s.poll(); return r.length ? r : undefined; }, { what: 'readings' });
     expect(readings.map((r) => [r.window, r.used, r.machineId])).toEqual([['session', 80, 'laptop'], ['week', 30, 'laptop'], ['week (Fable)', 99, 'laptop']]);
     await waitFor(() => s.state!().account, { what: 'account' });
-    expect(s.state!().account).toEqual({ service: 'claude', identity: 'user@example.com', detail: { plan: 'max', organization: 'Example Org', authMethod: 'claude.ai', machine: 'laptop' } });
+    expect(s.state!().account).toEqual({ service: 'claude', identity: 'user@example.com', detail: { plan: 'max', organization: 'Example Org', authMethod: 'claude.ai', machine: 'laptop', meter: 'live (auto: plan max)' } });
     const calls = sshCalls();
     expect(calls).toHaveLength(2);
     for (const c of calls) expect(c.argv.slice(c.argv.indexOf('--') + 1, -1)).toEqual(['laptop.example']);

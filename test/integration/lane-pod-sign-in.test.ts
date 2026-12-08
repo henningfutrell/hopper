@@ -147,7 +147,7 @@ describe('the agent\'s sign-in survives lane pod restarts (issue #1287)', () => 
       const u = (await a.api<Usage>('GET', '/api/usage')).body.sources.find((x) => x.name === 'claude');
       return u?.account?.detail.authMethod ? u : undefined;
     }, { timeoutMs: 30_000, what: 'the claude account of the lane pod' });
-    expect(read.account!.detail).toEqual({ authMethod: 'oauth_token', machine: 'hopper-lanes-0' });
+    expect(read.account!.detail).toEqual({ authMethod: 'oauth_token', machine: 'hopper-lanes-0', meter: 'live (auto: no plan named, and /usage printed usage windows)' });
     expect(read.problem).toBeUndefined();
     const ran = readFileSync(join(plan, 'calls.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { token?: boolean });
     expect(ran.length).toBeGreaterThan(0);

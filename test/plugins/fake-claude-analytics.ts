@@ -28,6 +28,8 @@ export interface FakeAnalytics {
   pageSize: number;
   /** A status and body to answer every request with, in place of the data. */
   fail?: { status: number; body: unknown };
+  /** A status and body to answer requests to one path with (issue #3311), in place of the data. */
+  failAt?: { path: string; status: number; body: unknown };
   close(): Promise<void>;
 }
 
@@ -46,6 +48,7 @@ export async function startFakeAnalytics(): Promise<FakeAnalytics> {
     const send = (status: number, body: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     if (req.headers['x-api-key'] !== fake.key) return send(401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
     if (fake.fail) return send(fake.fail.status, fake.fail.body);
+    if (fake.failAt?.path === u.pathname) return send(fake.failAt.status, fake.failAt.body);
     const q = u.searchParams;
     if (u.pathname === '/v1/organizations/analytics/users') {
       const date = q.get('date') ?? '';

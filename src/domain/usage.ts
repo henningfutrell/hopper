@@ -161,6 +161,25 @@ export interface AnalyticsKeyView {
   problem?: string;
 }
 
+/** An endpoint of the Analytics API the `claude-analytics` source reads (issue #3311). */
+export type AnalyticsEndpoint = 'users' | 'cost' | 'usage';
+
+/** One endpoint's answer to a key check or a test read (issue #3311): its status, and the rows on its page. Never a row. */
+export interface AnalyticsEndpointCheck {
+  endpoint: AnalyticsEndpoint;
+  path: string;
+  ok: boolean;
+  /** The HTTP status it answered; absent: no answer (a network error, a timeout). */
+  status?: number;
+  /** The rows on the page it answered, parsed as the source parses them. */
+  rows?: number;
+  /** Why not ok, never with the key. */
+  problem?: string;
+}
+
+/** The test read of the analytics key (issue #3311): the key's view and each endpoint's answer. */
+export interface AnalyticsKeyTest extends AnalyticsKeyView { test: AnalyticsEndpointCheck[] }
+
 /** A usage source in `GET /api/usage`: its instance name and state. */
 export interface UsageSourceReport extends UsageSourceState {
   name: string;
