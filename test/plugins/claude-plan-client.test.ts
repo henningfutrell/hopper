@@ -66,7 +66,7 @@ describe('claude-plan on a client target (issue #366)', () => {
     const readings = await waitFor(async () => { const r = await s.poll(); return r.length ? r : undefined; }, { what: 'readings' });
     expect(readings.map((r) => [r.window, r.used, r.machineId])).toEqual([['session', 80, 'studio'], ['week', 30, 'studio'], ['week (Fable)', 99, 'studio']]);
     await waitFor(() => s.state!().account, { what: 'account' });
-    expect(s.state!().account).toEqual({ service: 'claude', identity: 'user@example.com', detail: { plan: 'max', organization: 'Example Org', authMethod: 'claude.ai', machine: 'studio' } });
+    expect(s.state!().account).toEqual({ service: 'claude', identity: 'user@example.com', detail: { plan: 'max', organization: 'Example Org', authMethod: 'claude.ai', machine: 'studio', meter: 'live (auto: plan max)' } });
     // On the client: a fresh private dir, removed with the project dir claude keeps for it.
     const ran = readFileSync(join(control, 'calls.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { argv: string[]; cwd: string });
     expect(ran.map((c) => c.argv)).toEqual([['-p', '/usage', '--output-format', 'json', '--no-session-persistence'], ['auth', 'status', '--json']]);
@@ -96,7 +96,7 @@ describe('claude-plan on a client target (issue #366)', () => {
     const readings = await waitFor(async () => { const r = await s.poll(); return r.length ? r : undefined; }, { what: 'readings' });
     expect(readings.map((r) => [r.window, r.used])).toEqual([['session', 80], ['week', 30], ['week (Fable)', 99]]);
     await waitFor(() => s.state!().account, { what: 'account' });
-    expect(s.state!().account).toEqual({ service: 'claude', detail: { authMethod: 'oauth_token', machine: 'studio' } });
+    expect(s.state!().account).toEqual({ service: 'claude', detail: { authMethod: 'oauth_token', machine: 'studio', meter: 'live (auto: no plan named, and /usage printed usage windows)' } });
     expect(s.state!().problem).toBeUndefined();
     const ran = readFileSync(join(control, 'calls.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { token?: boolean });
     expect(ran.map((c) => c.token)).toEqual([true, true]);

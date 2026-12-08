@@ -6,6 +6,8 @@
 // Feature: the analytics key
 //   Scenario: an admin sets the key: one check against the API, kept, shown as set with its last 4 characters
 //   Scenario: a key the API refuses is not kept, and the error masks it
+//   Scenario: a key the cost or the usage endpoint refuses is not kept, and the error names the endpoint (#3311)
+//   Scenario: an admin's test read answers each endpoint's status and row count, never a row (#3311)
 //   Scenario: remove deletes it; a second remove is a 404
 //   Scenario: an operator cannot set it: the key reads a whole organization's usage
 //   Scenario: the operator CLI sets the key from stdin, shows it and removes it, as JSON
@@ -17,7 +19,7 @@ import { createFakeAuthorizationServer } from '../support/fake-authorization-ser
 import { databaseUrlFor, ownerSchemaUrlFor } from '../support/database.ts';
 import { lanes, startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
 import { KEY } from '../support/webhooks.ts';
-import { startFakeAnalytics, type FakeAnalytics } from '../plugins/fake-claude-analytics.ts';
+import { fakeUser, startFakeAnalytics, type FakeAnalytics } from '../plugins/fake-claude-analytics.ts';
 
 const GOOD = 'sk-ant-admin01-analytics-good-0123456789-wxyz';
 const BAD = 'sk-ant-admin01-analytics-bad-0123456789-nope';
@@ -91,11 +93,53 @@ describe('the analytics key (issue #2966)', () => {
     const { a, session } = await boot();
     const r = await setKey(a, session, BAD);
     expect(r.status).toBe(400);
-    expect(r.body.error).toMatch(/the key was not saved: the check against the Analytics API failed: the Analytics API refused the key \(HTTP 401\)/);
+    expect(r.body.error).toMatch(/the key was not saved: the check against the Analytics API failed at \/v1\/organizations\/analytics\/users: the Analytics API refused the key \(HTTP 401\): .*read:analytics.*Primary Owner/);
     expect(r.body.error).not.toContain(BAD);
     expect(await view(a)).toEqual({ set: false });
     expect((await setKey(a, session, '   ')).status).toBe(400);
     await nowhere(a, BAD);
+  });
+
+  it('a key the cost or the usage endpoint refuses is not kept, and the error names the endpoint (#3311)', async () => {
+    const { a, session, api } = await boot();
+    api.failAt = { path: '/v1/organizations/analytics/cost', status: 403, body: { type: 'error', error: { message: 'missing scope' } } };
+    const cost = await setKey(a, session, GOOD);
+    expect(cost.status).toBe(400);
+    expect(cost.body.error).toMatch(/failed at \/v1\/organizations\/analytics\/cost: the Analytics API refused the key \(HTTP 403\): missing scope; .*Console Admin API key/);
+    api.failAt = { path: '/v1/organizations/analytics/usage', status: 404, body: { type: 'error', error: { message: `no such route for ${GOOD}` } } };
+    const usage = await setKey(a, session, GOOD);
+    expect(usage.body.error).toMatch(/failed at \/v1\/organizations\/analytics\/usage: HTTP 404: no such route/);
+    expect(usage.body.error).not.toContain(GOOD);
+    expect(await view(a)).toEqual({ set: false });
+    // Each check asked the three endpoints, the last two with the beta header and Claude Code by actor.
+    const asked = api.seen.filter((s) => s.headers['x-api-key'] === GOOD).map((s) => s.path);
+    expect(asked).toEqual(expect.arrayContaining(['/v1/organizations/analytics/users', '/v1/organizations/analytics/cost', '/v1/organizations/analytics/usage']));
+    const u = api.seen.find((s) => s.path.endsWith('/usage'))!;
+    expect([u.headers['anthropic-beta'], u.query.getAll('group_by[]'), u.query.getAll('products[]')]).toEqual(['analytics-usage-cost-2026-08-24', ['actor'], ['claude_code']]);
+    api.failAt = undefined;
+    expect((await setKey(a, session, GOOD)).status).toBe(200);
+  });
+
+  it('an admin\'s test read answers each endpoint\'s status and row count, never a row (#3311)', async () => {
+    const { a, session, api } = await boot();
+    const test = () => a.ui<Answer & { test?: unknown }>('/ui/api/claude-analytics-key', { action: 'test' }, { token: session });
+    expect((await test()).status).toBe(404);
+    api.newestDay = '2999-01-01';
+    api.users = [fakeUser('u-1', 'seat.one@example.com'), fakeUser('u-2', 'seat.two@example.com')];
+    await setKey(a, session, GOOD);
+    const r = await test();
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ set: true, last4: 'wxyz' });
+    expect(r.body.test).toEqual([
+      { endpoint: 'users', path: '/v1/organizations/analytics/users', ok: true, status: 200, rows: 2 },
+      { endpoint: 'cost', path: '/v1/organizations/analytics/cost', ok: true, status: 200, rows: 5 },
+      { endpoint: 'usage', path: '/v1/organizations/analytics/usage', ok: true, status: 200, rows: 3 },
+    ]);
+    expect(JSON.stringify(r.body)).not.toMatch(/seat\.one|u-1|Name of/);
+    api.failAt = { path: '/v1/organizations/analytics/cost', status: 401, body: { type: 'error', error: { message: 'invalid x-api-key' } } };
+    expect(((await test()).body.test as { endpoint: string; ok: boolean; problem?: string }[])[1]).toMatchObject({ endpoint: 'cost', ok: false, status: 401, problem: expect.stringMatching(/refused the key .*read:analytics/) });
+    expect((await a.ui('/ui/api/claude-analytics-key', { action: 'test' }, { token: await sessionAs(a, 'operator') })).status).toBe(403);
+    await nowhere(a, GOOD);
   });
 
   it('a day the API has not made yet still passes the check: the 400 means it took the key', async () => {
