@@ -13,6 +13,9 @@
 //   Scenario: a viewer sees the key's status and no form
 //   Scenario: the model puts the kept days on the 30 days up to the newest, stacked by account (part 4)
 //   Scenario: the panel shows the trend of the kept days (GET /api/usage/daily?days=30), and none when no day is kept
+//   Scenario: with no source that reads daily usage, an admin still sees the key form, why Usage is blank and each account's meter (#3311)
+//   Scenario: a viewer sees no key panel while no source reads daily usage (#3311)
+//   Scenario: an admin's test read shows each endpoint's status and row count (#3311)
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -77,6 +80,7 @@ function fakeDaemon() {
     if (path === '/api/usage/daily') calls.push({ method: 'GET', path: String(input) });
     const body = init.body ? JSON.parse(String(init.body)) as { action: string; value?: string } : undefined;
     calls.push({ method: init.method ?? 'GET', path, ...(body ? { body } : {}) });
+    if (init.method === 'POST' && path === '/ui/api/claude-analytics-key' && body!.action === 'test') return json({ ...key, test: TEST });
     if (init.method === 'POST' && path === '/ui/api/claude-analytics-key') {
       key = body!.action === 'set' ? { set: true, last4: body!.value!.slice(-4), setAt: '2026-11-18T10:00:00.000Z', setBy: 'admin' } : { set: false };
       return json(key);
@@ -97,10 +101,18 @@ const LIMITS = { soft: 0.7, hard: 0.95, softLanes: 1, defaults: { soft: 0.7, har
 const ANALYTICS = { name: 'claude-analytics', informational: true, refreshedAt: new Date().toISOString() };
 let root: Root | undefined;
 
-async function boot(source: Record<string, unknown>, ready: string, as = 'admin') {
+const TEST = [
+  { endpoint: 'users', path: '/v1/organizations/analytics/users', ok: true, status: 200, rows: 12 },
+  { endpoint: 'cost', path: '/v1/organizations/analytics/cost', ok: false, status: 403, problem: 'the Analytics API refused the key (HTTP 403): missing scope' },
+  { endpoint: 'usage', path: '/v1/organizations/analytics/usage', ok: true, status: 200, rows: 1 },
+];
+/** A claude-plan source of a Max account, read live: no source reads daily usage. */
+const PLAN = { name: 'claude', meter: 'live', account: { service: 'claude', identity: 'seat@example.com', detail: { plan: 'max', meter: 'live (auto: plan max)' } } };
+
+async function boot(source: Record<string, unknown>, ready: string, as = 'admin', sources?: Record<string, unknown>[]) {
   calls = [];
   role = as;
-  usage = () => ({ readings: [], sources: [{ ...ANALYTICS, ...source }], limits: LIMITS, machines: [] });
+  usage = () => ({ readings: [], sources: sources ?? [{ ...ANALYTICS, ...source }], limits: LIMITS, machines: [] });
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   document.body.innerHTML = '<div id="root"></div>';
   window.location.hash = '#usage';
@@ -192,5 +204,33 @@ describe('the Usage page of the claude-analytics source (issue #2966)', () => {
   it('says no day is kept yet when the trend is empty', async () => {
     await boot({ notConfigured: NOT_CONFIGURED }, '[data-slot="usage-daily-trend"]');
     await vi.waitFor(() => expect(text('usage-daily-trend')).toMatch(/no day kept yet/i));
+  });
+
+  it('with no source that reads daily usage, an admin still sees the key form, why Usage is blank and each account\'s meter (#3311)', async () => {
+    await boot({}, '[data-slot="usage-analytics-none"]', 'admin', [PLAN]);
+    expect(text('usage-analytics-none')).toMatch(/No Enterprise account read yet/);
+    expect(document.querySelector('[data-account-meter="claude"]')?.textContent).toBe('claude: seat@example.com · plan max · meter live');
+    await vi.waitFor(() => expect(keyInput()).not.toBeNull());
+    expect(text('usage-analytics-caveats')).toMatch(/read:analytics.*Primary Owner.*Console Admin API key.*usage credits only.*Bedrock/);
+    expect(slot('usage-daily')).toBeNull();
+  });
+
+  it('shows a viewer no key panel while no source reads daily usage (#3311)', async () => {
+    await boot({}, '[data-meter="claude"]', 'viewer', [PLAN]);
+    expect(slot('usage-analytics-none')).toBeNull();
+    expect(slot('usage-analytics-key')).toBeNull();
+  });
+
+  it('runs an admin\'s test read and shows each endpoint\'s status and row count (#3311)', async () => {
+    key = { set: true, last4: 'abcd' };
+    await boot({ daily: { date: '2026-11-17', days: [DAY], unmatched: [] } }, '[data-slot="usage-analytics-test"]');
+    expect(slot('usage-analytics-none')).toBeNull();
+    const run = [...document.querySelectorAll<HTMLButtonElement>('[data-slot="usage-analytics-test"] button')].find((b) => b.textContent === 'Test read')!;
+    await act(async () => { run.click(); });
+    await vi.waitFor(() => expect(document.querySelector('[data-test-endpoint="users"]')).not.toBeNull());
+    expect(document.querySelector('[data-test-endpoint="users"]')!.textContent).toBe('/v1/organizations/analytics/users: HTTP 200, 12 rows');
+    expect(document.querySelector('[data-test-endpoint="cost"]')!.textContent).toBe('/v1/organizations/analytics/cost: HTTP 403: the Analytics API refused the key (HTTP 403): missing scope');
+    expect(document.querySelector('[data-test-endpoint="usage"]')!.textContent).toBe('/v1/organizations/analytics/usage: HTTP 200, 1 row');
+    expect(calls.filter((c) => c.method === 'POST')).toEqual([{ method: 'POST', path: '/ui/api/claude-analytics-key', body: { action: 'test' } }]);
   });
 });
