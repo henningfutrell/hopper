@@ -1,6 +1,7 @@
 // Signing in (design.md "Sign-in: realms", issues #39, #53, #185): who a UI session belongs to,
 // and what its role lets it do. The same for every realm.
 import type { GrantLimits } from './grant-limits.ts';
+import type { GrantEditSettings } from './grant-edits.ts';
 
 export type { GrantLimits };
 
@@ -92,8 +93,8 @@ export interface DeviceGrantAsk {
 export interface DeviceGrantStarted { deviceCode: string; userCode: string; verificationPath: string; verificationPathComplete: string; expiresAt: string; interval: number }
 /** A device grant request as a signed-in person sees it by its user code (issue #892): never its device code. `from`: who asked. */
 export interface DeviceGrantView { userCode: string; ask: DeviceGrantAsk; from: string; createdAt: string; expiresAt: string }
-/** The admin's API token settings (issue #881): the API-token lifetime, and its bounds. */
-export interface ApiTokenSettings { tokenMinutes: number; min: number; max: number }
+/** The admin's API token settings (issue #881): the API-token lifetime, and its bounds; whether and how grants are edited (issue #3312). */
+export interface ApiTokenSettings { tokenMinutes: number; min: number; max: number; grantEdits: GrantEditSettings }
 
 /** The realm types the sign-in config offers. `local` (the login code) and `none` (no sign-in) are not realms. */
 export type RealmType = 'ldap' | 'oidc' | 'github' | 'saml' | 'gateway';

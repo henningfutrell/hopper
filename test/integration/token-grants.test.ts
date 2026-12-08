@@ -79,7 +79,7 @@ describe('grants and refresh tokens (issue #881)', () => {
     const listed = await a.api('GET', '/api/api-tokens', undefined, { 'x-hopper-session': session });
     expect(listed.body.grants).toEqual([expect.objectContaining({ id: minted.body.grant, holder: 'grok-bot' })]);
     expect(listed.body.scopes).toEqual(expect.arrayContaining(['questions:answer', 'sources:intake', 'jobs:approve', 'queue:read']));
-    expect(listed.body.settings).toEqual({ tokenMinutes: 10, min: 5, max: 15 });
+    expect(listed.body.settings).toMatchObject({ tokenMinutes: 10, min: 5, max: 15 });
     expect(JSON.stringify(listed.body)).not.toContain(minted.body.refresh);
     expect(JSON.stringify(listed.body)).not.toContain(minted.body.token);
 
@@ -217,7 +217,7 @@ describe('grants and refresh tokens (issue #881)', () => {
     const session = await a.login();
     for (const bad of [4, 16, 7.5]) expect((await a.ui('/ui/api/api-tokens/settings', { tokenMinutes: bad }, { token: session })).status).toBe(400);
     const set = await a.ui('/ui/api/api-tokens/settings', { tokenMinutes: 5 }, { token: session });
-    expect(set.body).toEqual({ tokenMinutes: 5, min: 5, max: 15 });
+    expect(set.body).toMatchObject({ tokenMinutes: 5, min: 5, max: 15 });
     const before = Date.now();
     const minted = await mint(a, session, { scopes: ['*:read'] });
     expect(Date.parse(minted.body.expiresAt)).toBeLessThanOrEqual(before + 5 * 60_000 + 1000);

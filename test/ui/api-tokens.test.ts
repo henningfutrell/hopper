@@ -2,7 +2,7 @@
 // grant — theirs and the ones below —, the line each listed grant and exchanged token shows, and the scopes a person
 // ticks (issue #909): a box per scope of the registry, a preset's wildcards, and a box grant when a box action is ticked.
 import { describe, expect, it } from 'vitest';
-import { apiTokenLine, boxPermissions, deviceAskLine, deviceCodeOfHash, grantLine, mintableRoles, presetOfScopes, scopeTicked, toggleScope, typedLimits } from '../../ui/src/model/api-tokens.ts';
+import { apiTokenLine, boxPermissions, deviceAskLine, deviceCodeOfHash, grantEditBody, grantLine, mintableRoles, presetOfScopes, scopeTicked, toggleScope, typedLimits } from '../../ui/src/model/api-tokens.ts';
 import type { ScopeRegistry } from '../../ui/src/model/wire.ts';
 
 const permission = (scope: string, box = false, parent?: string) => ({ scope, description: scope, routes: [], role: 'viewer' as const, box, ...(parent ? { parent } : {}) });
@@ -92,5 +92,15 @@ describe('API tokens model', () => {
     expect(typedLimits('acme/app, acme/api  acme/x', '')).toEqual({ repos: ['acme/app', 'acme/api', 'acme/x'] });
     expect(typedLimits('', 'github,manual')).toEqual({ sources: ['github', 'manual'] });
     expect(typedLimits(' ', ' , ')).toBeUndefined();
+  });
+
+  it('an edit sends only what changed: the scopes whole, the limits both lists; nothing changed, nothing to send (issue #3312)', () => {
+    const g = { id: '0123456789abcdef', label: 'Grok Bot', role: 'operator' as const, box: false, scopes: ['*:read', 'jobs:cancel'], createdAt: '2026-10-10T10:00:00Z', endsAt: null, idleEndsAt: '2026-11-09T10:00:00Z', limits: { repos: ['acme/app'] } };
+    const same = { role: g.role, scopes: ['jobs:cancel', '*:read'], box: false, limits: { repos: ['acme/app'] } };
+    expect(grantEditBody(g, same)).toBeUndefined();
+    expect(grantEditBody(g, { ...same, scopes: ['*:read'] })).toEqual({ action: 'update', id: g.id, scopes: ['*:read'] });
+    expect(grantEditBody(g, { ...same, role: 'viewer', box: true })).toEqual({ action: 'update', id: g.id, role: 'viewer', box: true });
+    expect(grantEditBody(g, { role: g.role, scopes: g.scopes, box: false })).toEqual({ action: 'update', id: g.id, limits: { repos: [], sources: [] } });
+    expect(grantEditBody(g, { ...same, limits: { sources: ['manual'] } })).toEqual({ action: 'update', id: g.id, limits: { repos: [], sources: ['manual'] } });
   });
 });

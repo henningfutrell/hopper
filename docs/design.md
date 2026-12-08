@@ -17790,6 +17790,56 @@ Tests: `test/domain/grant-limits.test.ts` (the one form, the checks of the mint,
 names no target; a job source limit on jobs and on intake; a device grant request's limits; the mint's checks; the CLI),
 `test/ui/api-tokens.test.ts`.
 
+### Editing a grant (issue #3312, 2026-12-08)
+
+A grant's permissions — its scopes, its role, its box flag and its limits — were fixed at the mint, so one more scope
+for an agent meant a revoke and a new mint: a new refresh token and API token to hand over, and the agent lost its key
+binding, its history and its id. A **grant edit** changes them in place.
+
+- **The action.** `update` on `POST /ui/api/api-tokens` (`src/http/ui/api-grant-edit.ts`), with the grant's `id` and only
+  the fields to change: `scopes` and `preset` replace the scope set as at a mint (the preset's and these); `addScopes` and
+  `removeScopes` then change single ones; `role`; `box`; `limits` (`{ repos?, sources? }`: a list named replaces that list,
+  an empty one ends it, a list not named stays). It answers the grant's view. `hopper token edit <id>` sends it from the
+  command line; Users & access → API tokens has **Edit** on each live grant, the mint form's role, limits and scope
+  checklist filled with the grant's values. No token is shown: none is made.
+- **What stays.** The grant's id, its refresh token, its API tokens, its key binding (`jkt`), its label, holder, ends and
+  delegate policy. `ApiGrants.edit` replaces the grant's body in `api_grants` (the same `update` a sign-in change uses),
+  and sets the new role and box flag on each live API token of it (`UiSessions.setGrant`, the session rows' `role` and
+  `box`). The door reads the live grant's scopes and limits at each request already (`grantScopeRefusal`,
+  `grantActionRefusal`, `grantLimitRefusal`), so a token issued before the edit gets all four at its next request: a
+  removed scope is 403 at once, an added one passes, with no refresh.
+- **The checks: as a mint.** Each new scope must cover a route (400); a preset must be one of `GET /api/scopes` (400); the
+  limits must be well formed (400); the edit must change something (400); at least one scope stays (400). A delegate
+  approver's scopes do not change, and no grant becomes one by an edit (400): it holds its preset's scopes only. Access
+  decides the new role and box flag as at a mint (`api_token#can_view|can_operate|can_administer`, and
+  `api_token#can_run_on_box` for a box grant): refused is 403, out of reach 503. 404 when the id names no live grant of the
+  caller's user (revoked, ended, another user's, or none).
+- **The ceiling** (`ceilingRefusal`, `src/domain/grant-edits.ts`, pure). The role is at most the caller's. An API token
+  caller may not make a box grant unless it is a box token, may not give a scope its own grant does not cover (a pattern
+  is within when its own scopes cover it, or every route scope it covers: `scopeWithin`), and may not widen limits past
+  its own grant's (`limitsWithin`). In practice a limited grant's token cannot reach this route at all: the route names
+  no limit target, so the limit check refuses it first.
+- **The knobs** (`grantEdits` in `POST /ui/api/api-tokens/settings`, the instance's `settings` row `apiGrantEdits`, the
+  admin's only): `on` (default true), `apiTokens` (default false: as an API token may not mint, it may not edit until
+  the admin allows it), and `fields`, which of `scopes`, `role`, `box`, `limits` an edit may change (default all). Off,
+  or a field not allowed, is 403. The admin sets them in Users & access → API tokens, under the lifetime.
+- **Events.** `api_grant.updated`: the grant, its label and holder, `by` and `via` (who and how: `ui`, `cli`, `api`),
+  `fields`, and the permissions `before` and `after`; never a token. `api_tokens.settings_changed` carries `grantEdits`
+  too, an optional field (the schema version stays).
+- **Migration.** None: the grant's body keeps its shape, and the knobs are a new settings row. A build before reads an
+  edited grant as any other.
+
+**Residual risk, stated.** An edit that raises a grant's role or adds a scope acts on the agent that holds it at once,
+with no consent asked of the agent: the person who owns the grant decides alone, as at the mint. The extension of a
+grant's end and a change of its key are not edits. The ceiling bounds an API token caller by its own grant; an
+exchanged API token (no grant) is bounded by its role and its box flag only, as it acts as its user.
+
+Tests: `test/domain/grant-edits.test.ts` (fields, `scopeWithin`, `limitsWithin`, the ceiling),
+`test/http/api-grants.test.ts` (the edit keeps the id, the refresh token and the key binding, sets the tokens' role and
+box flag, records the event, survives a restart; the knobs kept), `test/integration/grant-edits.test.ts` (widen and narrow
+scopes with a token issued before; role, box and limits; a restart and a refresh; the refusals; API token callers and the
+knob; the fields knob and off; the CLI), `test/ui/api-tokens.test.ts`, `test/ui/grant-edit-view.test.ts`.
+
 ### The scope registry and presets (issue #909, 2026-10-12)
 
 Owner direction on the issue: an agent must do approvals over the API with a grant, and nobody types scope strings: the

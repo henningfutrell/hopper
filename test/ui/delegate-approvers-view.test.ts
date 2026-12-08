@@ -38,7 +38,7 @@ function fakeDaemon() {
     const body = init.body ? JSON.parse(String(init.body)) as Record<string, unknown> : undefined;
     calls.push({ path, method: init.method ?? 'GET', ...(body ? { body } : {}) });
     if (path === '/ui/api/session') return json(200, { authenticated: true, expiresAt: '2099-01-01T00:00:00.000Z', user: { role: 'admin', realm: 'github', name: 'alice', instanceAdmin: true }, signIn: { local: true, origin: location.origin, realms: [] } });
-    if (path === '/api/api-tokens') return json(200, { grants, tokens: [], scopes: [], settings: { tokenMinutes: 10, min: 5, max: 15 } });
+    if (path === '/api/api-tokens') return json(200, { grants, tokens: [], scopes: [], settings: { tokenMinutes: 10, min: 5, max: 15, grantEdits: { on: true, apiTokens: false, fields: ['scopes', 'role', 'box', 'limits'] } } });
     if (path === '/ui/api/api-tokens' && body?.action === 'mint') {
       const view = { ...COS, id: '1111111111111111', label: body.label, delegate: { deny: body.deny } };
       grants = [...grants, view];

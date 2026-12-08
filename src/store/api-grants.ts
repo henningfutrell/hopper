@@ -1,6 +1,7 @@
 // Grants and their refresh tokens (issue #881, design.md "Grants and refresh tokens"): a grant's body as JSON, keyed by
 // its id; each refresh token only as its SHA-256, a rotated one kept for reuse detection until its grant goes.
 import type { ApiGrantRepository, ApiGrantRow, RefreshTokenRow } from '../domain/api-grants.ts';
+import type { GrantEditSettings } from '../domain/grant-edits.ts';
 import type { StoreContext } from './context.ts';
 
 const grantOf = (r: Record<string, unknown>): ApiGrantRow => JSON.parse(String(r.body)) as ApiGrantRow;
@@ -49,6 +50,13 @@ export function createApiGrantRepository(c: StoreContext): ApiGrantRepository {
     },
     setTokenMinutes(minutes) {
       c.db.run("INSERT INTO settings (key, value) VALUES ('apiTokenMinutes', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", String(minutes));
+    },
+    grantEdits() {
+      const r = c.db.get("SELECT value FROM settings WHERE key = 'apiGrantEdits'");
+      return r ? JSON.parse(String(r.value)) as GrantEditSettings : undefined;
+    },
+    setGrantEdits(s) {
+      c.db.run("INSERT INTO settings (key, value) VALUES ('apiGrantEdits', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", JSON.stringify(s));
     },
   };
 }
