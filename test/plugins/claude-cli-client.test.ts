@@ -48,7 +48,7 @@ async function level(raw: Record<string, unknown>, machines: MachineSnapshot[], 
   const p = parseOptions(claudeCli, { bin: '/nonexistent/claude', ...raw });
   if (!p.ok) throw new Error(p.error);
   return claudeCli.create({
-    clock: fixedClock, logger: { info() {}, warn() {} }, dataDir: dir, userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir: dir }), secretName: (n: string) => n, scratchDir: join(dir, 'scratch'), instanceName: 'level-1',
+    clock: fixedClock, logger: { info() {}, warn() {} }, dataDir: dir, userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir: dir }), agentCall: async () => ({ error: 'no model call in this test' }), secretName: (n: string) => n, scratchDir: join(dir, 'scratch'), instanceName: 'level-1',
     env: () => undefined, machine: async (id: string) => machines.find((m) => m.id === id), machines: async () => machines, escalationMachine: () => undefined,
     client: (id: string) => (id === 'studio' && o.dialledIn !== false ? tc!.transport(TOKEN, 'studio') : undefined),
   }, p.options as never);

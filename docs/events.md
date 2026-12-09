@@ -10957,6 +10957,32 @@ Version 1 (`docs/schemas/monitor_settings.changed.v1.json`). An admin set the wa
 }
 ```
 
+## `agent_calls.settings_changed`
+
+Version 1 (`docs/schemas/agent_calls.settings_changed.v1.json`). An admin changed the agent-call record settings (issue #3317, `POST /ui/api/agent-call-settings`): `on`, whether each agent or model call is recorded; `retentionDays`, how many days a record is kept; `maxRecordBytes`, the size cap of a record's dialogue. `from` and `to` are the settings before and after; `by` is who.
+
+| field | type | required |
+|---|---|---|
+| `from` | object | yes |
+| `to` | object | yes |
+| `by` | string | yes |
+
+```json
+{
+  "from": {
+    "on": true,
+    "retentionDays": 30,
+    "maxRecordBytes": 1048576
+  },
+  "to": {
+    "on": true,
+    "retentionDays": 14,
+    "maxRecordBytes": 1048576
+  },
+  "by": "Pat"
+}
+```
+
 ## `ui_audit.changed`
 
 Version 1 (`docs/schemas/ui_audit.changed.v1.json`). An admin set the UI audit loop's settings (issue #3232 part 2, `POST /ui/api/ui-audit`): `on`, the loop on or off; `targets`, the names of the UI audit targets; `off`, the targets turned off; `drivers`, the browser drivers turned on (`playwright` always). `by` is who. Never a target's URL, lists or login: GET /api/ui-audit answers them.

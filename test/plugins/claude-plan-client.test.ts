@@ -47,7 +47,7 @@ describe('claude-plan on a client target (issue #366)', () => {
   async function create(client: () => TestClient | undefined, agentSignIn?: (machine: string) => Promise<SignIn>): Promise<UsageSource> {
     const ctx = {
       ...(agentSignIn ? { agentSignIn } : {}),
-      clock: { now: () => new Date('2026-10-03T17:00:00.000Z') }, logger: { info() {}, warn() {} }, dataDir: scratch, userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir: scratch }), secretName: (n: string) => n, scratchDir: scratch,
+      clock: { now: () => new Date('2026-10-03T17:00:00.000Z') }, logger: { info() {}, warn() {} }, dataDir: scratch, userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir: scratch }), agentCall: async () => ({ error: 'no model call in this test' }), secretName: (n: string) => n, scratchDir: scratch,
       instanceName: 'studio-claude', env: () => undefined,
       machine: async (id: string) => (id === 'studio' ? STUDIO : undefined), machines: async () => [STUDIO],
       client: (id: string) => (id === 'studio' ? client()?.transport(TOKEN, 'studio') : undefined),

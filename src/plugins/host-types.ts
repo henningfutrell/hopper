@@ -57,6 +57,8 @@ export interface PluginHostOptions {
   kit?: DetectionKit;
   /** Default: BUILTIN_PLUGINS. */
   builtins?: readonly PluginDefinition[];
+  /** The recorded agent-call API (issue #3317): each plugin's `agentCall` is recorded through it. Default: none, and nothing is recorded. */
+  agentCalls?: import('../domain/agent-calls.ts').AgentCalls;
   /** The disk defaults (issue #2494), read at each list of the machines: each machine takes them where its own options are silent. Default: none. */
   diskDefaults?(): import('../domain/disk-defaults.ts').DiskDefaults | undefined;
   /** How often the plugins config's version is checked; default 5000. */

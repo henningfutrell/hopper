@@ -61,6 +61,7 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/authz/` | access (issue #559, "Access: OpenFGA decides each mint"): the decision before every mint, the push of the model and approvals to OpenFGA, the view (`service.ts`); the access model and what an edit must keep (`model.ts`, @openfga/syntax-transformer); the objects and tuples, the relationship path (`objects.ts`, pure); requesters — whether one may ask, the permission matrix's rows (`requesters.ts`, pure, issue #581); a job's trust and a profile's minimum trust (`trust.ts`, `trust-model.ts`, issue #655); what an edit refuses (`edits.ts`); OpenFGA at the `AuthorizationServer` port (`openfga.ts`, @openfga/sdk). Its rows through the `AccessRepository` port; a job's status and who is live through the composition root | engine, http, store, plugins, executors, decider |
 | `src/job-rules/` | the job rules (issue #172): the config record `job-rules`, the repository job rules (`repo-job-rules`, issue #1472), the default job rules, the fixed lines of the footer (work tree, protocol), their read, view and edit — no I/O but the config records port | everything but `domain/` |
 | `src/repo-memory/` | repository memory (issue #2847, "Repository memory"): a finished job's memory lines learned as memory entries of its repository, the entries offered to each job of it as it starts and recorded as `job.memory_offered`, a person's acts on them and the settings record `repo-memory` (`index.ts`); the pure rules — the settings read, the memory lines read, the offer and its text — are `src/domain/repo-memory.ts`, the memory stores and who reads each `src/domain/memory-stores.ts` (issue #3174 part 6), the table `src/store/repo-memories.ts` — no I/O but the user's store | everything but `domain/`, `secrets/mask.ts` |
+| `src/agent-calls/` | the recorded agent-call API (issue #3317, "Agent-call records"): `createAgentCalls` (`recorder.ts`) — a record written `started` before each agent or model call and completed once after it, the dialogue scrubbed (`src/secrets/mask.ts`), held to the size cap and gzip-compressed, the sweep that marks the calls past their deadline cut off and removes the records past the retention; the records through the `AgentCallRepository` port | engine, http, store, plugins, decider |
 | `src/routing/` | routing rules: the plugins config's `routing` schema and the pure matching applied at intake (`routeItem`) — no I/O (issue #18) | everything but `domain/` |
 | `src/engine/` | the loop: gather → decide → apply (the queue sorter asked while gathering, `queue-order.ts`; the queue gate — auto-accept before each Decision, accept, reject, the user order — `queue-gate.ts`; the waiting room in front of auto-accept, its release and hold, the dependency pass — `waiting-room.ts`, issue #3025); job lifecycle; parking (`park.ts`) and auto-park on each tick (`auto-park.ts`, issue #650); routing at intake (`source-host.ts`); restart recovery; a job's credential files on its machine, kept current at each renewal (`credentials.ts`, issue #441); the check before a nudge (`nudge-check.ts`, issue #627); item snapshots at intake — record, compare, hold, keep the original, accept the new text (`item-snapshots.ts`, issue #662); the decider calls of lane tuning, Jev first for a machine's lanes and a waiting job's machine (`lane-calls.ts`, issue #688); the job's terminal — a running job's pane read and typed into through its executor, its sessions and their events (`terminal.ts`, issue #1128); the machine's terminal — the panes of the hopper's herdr session on a machine, listed, read and typed into through the first of its executors that reaches it, on the same sessions (`machine-terminal.ts`, issue #1128); a job's checkpoint scrubbed of secrets in a worker thread of its own, off the event loop (`checkpoint-scrub.ts`, `checkpoint-scrub-worker.ts`, issue #1154); the signed-out move — a job held on a not-signed-in question goes on at a signed-in machine (`signed-out-move.ts`, issue #1211); the busy-machine move — a job resuming on a full machine goes on at one with room after a short wait (`busy-move.ts`, issue #1977); the delivery ledger pass and the delivery forecasts' reads of the store (`delivery-ledger.ts`, `delivery-reads.ts`, issue #2554); the no-way move — a job resuming elsewhere, or reopening in a new pane, that gets no way to the hopper on its machine goes back to the queue for another, and a run that failed with no way to the hopper resumes elsewhere from a checkpoint taken at its end (`no-way-move.ts`, issues #2355, #2427); the lost-machine move — a running job whose machine was lost resumes there or elsewhere, and the `job-move` saga kind that ends the agent it left (`lost-move.ts`, `job-move-saga.ts`, issue #1569); the job leases — a claimed or running job held by the hopper that drives it, renewed while it runs, a job whose lease ended taken over by any hopper on the database, and a person's act on a job another hopper drives relayed to it (`leases.ts`, issue #1662); each pass over every job or machine on the holder of its sweep lease (`pass-leases.ts`, issue #1662); a claim's run as the `job-run` saga kind, its steps done by the runner on whichever hopper holds the saga (`job-run.ts`, `run-step.ts`, `job-run-saga.ts`, issue #1662); a run again's heap retry at its start, its scope's larger memory limit (`heap-retry.ts`, issue #2722 part 4); the metered peaks — the most memory each job's machine's meter said it held, the cleanup's peak where the reap read none (`job-peaks.ts`, issue #2737) | http |
 | `src/auth/` | sign-in through realms (issues #39, #185): the sign-in config's load (`config.ts`) and edits (`edit.ts`), the sign-in config at start — named secrets taken in, the environment applied (`start.ts`, issue #216; no bootstrap login, issue #238) — and the `HOPPER_SIGN_IN_*` variables (`environment.ts`), the realms' secrets in the instance's vault (`sealed-secrets.ts`, issue #658), the role rules and who is a super admin (`roles.ts`, pure), the realm ports (`realm.ts`: redirect realm, form realm, gateway realm) and their adapters `ldap.ts` (ldapts), the local accounts' form realm and password hashes (`local-accounts.ts`, Node's scrypt, issue #1380), `oidc.ts` (openid-client), `github.ts` (openid-client + the GitHub REST API), `saml.ts` (@node-saml/node-saml), `gateway.ts` (jose + openid-client), the acting person key and the token it signs (`acting-person.ts`, jose, issue #3149), the refresh tokens of a realm's token exchange and the identity provider token held for each person (`idp-tokens.ts`, issue #3149 part 7), OpenPubkey ssh: the client instance claims and the PK token of a sign-in (`opkssh.ts`) and the PK tokens kept for each person (`opkssh-tokens.ts`, issue #3149 part 9), the sign-in service — form realms in order, gateway realms in order, the API door's token check (issue #255), flows, tickets, bindings, no sign-in, a changed sign-in config applied at once (`index.ts`) | engine, http, store, plugins, decider, questions |
@@ -43570,3 +43571,56 @@ Verification: `test/ui/triage.test.ts` (the answer it takes, the request cards o
 rank text), `test/ui/intake-triage-view.test.ts` (happy-dom, the whole app: Triage asks for every card and the answers show
 ranked while the cards still wait in their group; Try again asks for the failed card alone; the count of cards that wait
 and no ask meanwhile; no box for a source with no request card).
+
+## Agent-call records (issue #3317, part 1 of 6, 2026-12-09)
+
+Owner request: one record of every dialogue, and one place that says which part of the hopper called which agent, for which
+project and job, at what cost. Before this, each call site kept its own partial record: usage events and the token ledger keep
+counts only; question levels keep their answer; completion model reviews read the cost; a look-only job's session goes with its
+checkpoint, 7 days after the job ends. This part is the API and its data model. The next parts route every call site through it
+(#3319), keep transcript archives (#3320), attribution and spend (#3321), the audit view (#3322), and record reads of the audit
+(#3323).
+
+- **The recorded agent-call API** (`AgentCalls`, `src/domain/agent-calls.ts`; `createAgentCalls`, `src/agent-calls/recorder.ts`;
+  one per user, `UserRuntime.agentCalls`). A recording seam, not a new way to reach models: `record(ask, run)` writes the
+  record, then `run` makes the call as its caller always did — the local, signed-in harnesses and plugins. The ask names the
+  **call class**, the **caller**, the **callee**, where the call belongs (project, repository, job, issue), the prompt and the
+  call's timeout; the answer gives the value, the agent's text or its whole conversation (`TranscriptTurn`s, as the job's
+  transcript reads a session), what it learned of the callee (the served model), its use and the usage events it links.
+- **Record before, complete after.** The record is written `started` before the call, as a question level's call is
+  (`startCall`, `src/questions/calls.ts`), and completed once when it ends: `answered`, `error`, `timeout` (a `TimeoutError`),
+  `cancelled` (the signal aborted, or an `AbortError`). A throw is recorded, then thrown again. A record the hopper's stop left
+  `started` is marked `cut_off` by the **sweep** once its deadline (its timeout and a minute) passed, never before: two hoppers
+  may share one user's store, and a call of the other one may still run. The sweep runs as the user's runtime starts, and at a
+  call at most once an hour; it also removes the complete records past the retention.
+- **Append-only.** `finish` completes only a `started` record; nothing edits a complete one. Only the retention sweep (and a
+  shorter retention saved in Settings) removes a record.
+- **Scrubbed as checkpoints are.** The dialogue goes through `scrubSessionLog` (`src/secrets/mask.ts`): every string masked by
+  pattern (GitHub, Claude and API tokens, 32-byte keys, private keys, cloud keys) and by value — the vault secrets delivered to
+  the call's job (`Vault.deliveredTo`, issue #1957) and the values the caller names (`held`). The error is masked the same way.
+- **The size cap.** Whole turns from the first while the dialogue's JSON fits `maxRecordBytes`; the turns past it are left out
+  and the record says `truncated`. The first prompt is kept at least, cut to fit. Then gzip, as base64 text (as `job_checkpoints`
+  keeps a session).
+- **Usage events stay the rollup.** A record keeps its own tokens and cost for the call, and points at its usage events by
+  their key (`job_id`, `session`, `id`); it never adds a usage event or a token ledger row, so nothing is counted twice.
+- **The store** (`src/store/agent-calls.ts`, tenant migration 128): `agent_calls`, one row per call — the caller, callee and
+  scope as JSON, the subsystem and job id as columns for the lists, start, deadline, end, outcome, error, use, usage event links,
+  the dialogue and its size. A table only: the build before runs on it, and never reads it.
+- **The knobs** (Settings → Agent calls; `GET /api/agent-call-settings`, `POST /ui/api/agent-call-settings`, an admin's;
+  `agent_calls.settings_changed`): on or off (on), the retention in days (30, 1–3650), and the size cap of one record (1 MiB,
+  4 KiB–16 MiB). In the database, read at each call; no `.env`. Off, a call runs and nothing is recorded.
+- **A plugin's host function** (`PluginContext.agentCall`, `src/plugins/agent-call.ts`, docs/plugins.md "Agent and model
+  calls"): one model call through the locked-down `claude -p` runner the claude plugins share, in the plugin's scratch dir, its
+  answer bound to the plugin's JSON Schema, recorded as a `supporting` call of `plugin:<id>` with the hopper as the actor. The
+  CLI's JSON result gives its tokens and cost (`printTurnTokenUse`, `total_cost_usd`). It never throws: a failed run answers
+  `{ error }`.
+
+Decisions: the deadline, not the start of a runtime, marks a call cut off (two hoppers on one store); records are on by default,
+30 days, 1 MiB; the dialogue is scrubbed on the event loop, as its size is capped (a checkpoint's scrub runs in a worker because
+a session may be tens of MiB).
+
+Verification: `test/domain/agent-calls.test.ts` (the knobs, the size cap), `test/agent-calls/recorder.test.ts` (the real store:
+started then completed, a whole conversation, the masks, a timeout and a cancel, a record a restart cut off, the retention and
+off, the size cap), `test/plugins/agent-call.test.ts` (the plugin's call asked and recorded, its outcomes, no recorder, every
+plugin's context), `test/integration/agent-call-settings.test.ts` (the real daemon: the knobs read, saved, recorded, applied
+and refused).
