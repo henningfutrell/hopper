@@ -5,6 +5,7 @@
 import type { RoomEntry } from './waiting-room.ts';
 import type { RelatedJobs } from './signals.ts';
 import type { DomainEvent } from './types.ts';
+import type { SessionAnswer } from './checkpoints.ts';
 import { WATCHER_ACT_KINDS, watcherActProblem, type RoomWatcherSettings, type WatcherActInput, type WatcherActKind, type WatcherRunView, type WatcherTrigger } from './room-watcher.ts';
 
 /** The routing label of every watcher run's job, beside the direct query's: a routing rule can send it to a seat. */
@@ -117,11 +118,15 @@ export function resultText(result: unknown): string {
 
 const KINDS = new Set<string>(WATCHER_ACT_KINDS);
 const BLOCK = new RegExp('```' + ACTS_FENCE + '[^\\n]*\\n([\\s\\S]*?)(?:```|$)');
+/** What a pane puts before a line of the answer: its indent, Claude's bullet, a tool result's corner, a quote. */
+const LEAD = /^[\s●⎿│>]+/;
+/** A line that starts an act when no block is found: a JSON object that names its kind. */
+const ACT_START = /^\{\s*"kind"\s*:/;
 
-/** One line of the block as an act, or undefined when it is not one. */
-function actOf(line: string): WatcherActInput | undefined {
+/** One act as JSON, or undefined when it is not one. */
+function actOf(json: string): WatcherActInput | undefined {
   let v: unknown;
-  try { v = JSON.parse(line); } catch { return undefined; }
+  try { v = JSON.parse(json); } catch { return undefined; }
   if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
   const r = v as Record<string, unknown>;
   if (typeof r.kind !== 'string' || !KINDS.has(r.kind) || typeof r.reason !== 'string') return undefined;
@@ -134,18 +139,78 @@ function actOf(line: string): WatcherActInput | undefined {
   return watcherActProblem(act) === undefined ? act : undefined;
 }
 
+/** Whether `text` is a whole JSON object so far: its braces close outside strings. */
+function closes(text: string): boolean {
+  let depth = 0, inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) { if (ch === '\\') i++; else if (ch === '"') inString = false; }
+    else if (ch === '"') inString = true;
+    else if (ch === '{') depth++;
+    else if (ch === '}' && --depth === 0) return true;
+  }
+  return false;
+}
+
 /**
- * The acts of a run's result: each line of its first `watcher-acts` block that is a well-formed act, at most MAX_RUN_ACTS.
- * `dropped`: the lines that were not, and those past the most. `found`: whether the result had the block.
+ * The pieces of one act wrapped over lines, joined back. A wrap at a space lost the space: a piece with a space in it
+ * broke at one, so it joins with a space; a piece with none broke inside one long word (an id), so it joins with none.
+ * Each other way is tried too, so a wrong guess still reads.
+ */
+function joined(pieces: readonly string[]): WatcherActInput | undefined {
+  const guess = pieces.reduce((t, p, i) => (i === 0 ? p : t + (/\s/.test(pieces[i - 1]!) ? ' ' : '') + p), '');
+  return actOf(guess) ?? actOf(pieces.join('')) ?? actOf(pieces.join(' '));
+}
+
+/**
+ * The candidate acts of `lines`, each an act or undefined: a line that starts an object takes the lines after it until its
+ * braces close (a pane wrapped it); `every`: a line that starts no object is a candidate too (a block's line that is no act).
+ */
+function candidates(lines: readonly string[], every: boolean): (WatcherActInput | undefined)[] {
+  const out: (WatcherActInput | undefined)[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    const starts = every ? line.startsWith('{') : ACT_START.test(line);
+    if (!starts) { if (every) out.push(undefined); continue; }
+    const pieces = [line];
+    while (!closes(pieces.join('')) && i + 1 < lines.length && !lines[i + 1]!.startsWith('{') && pieces.length < 20) pieces.push(lines[++i]!);
+    out.push(joined(pieces));
+  }
+  return out;
+}
+
+/**
+ * The acts of a run's answer, at most MAX_RUN_ACTS: each line of its first `watcher-acts` block that is a well-formed act,
+ * an act a pane or a long line wrapped over lines joined back. With no block (a screen loses a fence, issue #3328), each
+ * JSON object of the answer that starts a line and names its kind. `dropped`: the candidates that were no act, and those
+ * past the most. `found`: the block was there, or acts were. A result its run marks `answerUnread` (its pane's text, not
+ * its agent session's, issue #3328) is read as no answer.
  */
 export function parseWatcherActs(result: unknown): { acts: WatcherActInput[]; dropped: number; found: boolean } {
-  const m = BLOCK.exec(resultText(result));
-  if (!m) return { acts: [], dropped: 0, found: false };
-  const lines = m[1]!.split('\n').map((l) => l.trim()).filter((l) => l !== '');
-  const read = lines.map(actOf);
+  if (result && typeof result === 'object' && typeof (result as Record<string, unknown>).answerUnread === 'string') return { acts: [], dropped: 0, found: false };
+  const text = resultText(result);
+  const m = BLOCK.exec(text);
+  const lines = (m ? m[1]! : text).split('\n').map((l) => l.replace(LEAD, '').trim()).filter((l) => l !== '');
+  const read = candidates(lines, m !== null);
   const good = read.filter((a): a is WatcherActInput => a !== undefined);
   const acts = good.slice(0, MAX_RUN_ACTS);
-  return { acts, dropped: lines.length - acts.length, found: true };
+  return { acts, dropped: read.length - acts.length, found: m !== null || acts.length > 0 };
+}
+
+/** Whether the job is a waiting room watcher run's. */
+export const isWatcherRun = (job: { source?: { labels?: readonly string[] } }): boolean => job.source?.labels?.includes(WATCHER_RUN_LABEL) === true;
+
+/**
+ * A watcher run's outcome with its answer read from its agent session (issue #3328): a pane's result (it names its
+ * `paneId`) gets the session's final answer as its `summary`, or, with none, `answerUnread` (why), so the pane's screen —
+ * which loses the block's fence and wraps its lines — is never read for acts. Any other outcome is as it was: a print-mode
+ * executor's result is the agent's own answer already.
+ */
+export function withSessionAnswer<O extends { kind: string; result?: unknown }>(outcome: O, read: SessionAnswer | undefined): O {
+  if (outcome.kind !== 'finished' || !outcome.result || typeof outcome.result !== 'object' || !('paneId' in outcome.result)) return outcome;
+  const result = outcome.result as Record<string, unknown>;
+  if (read?.answer !== undefined) return { ...outcome, result: { ...result, summary: read.answer } };
+  return { ...outcome, result: { ...result, answerUnread: read?.none ?? 'its agent session was not read' } };
 }
 
 export const RUN_STARTED = 'waiting_room.watcher_run_started';

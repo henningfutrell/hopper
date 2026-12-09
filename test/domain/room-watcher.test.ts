@@ -10,7 +10,8 @@ const src = (repo: string, source = 'github') => ({ repo, source });
 describe('the watcher level of a job', () => {
   it('is the setting, then the organisation, the repository and the source override, case blind', () => {
     const w = s({ level: 'advisory', overrides: [{ scope: 'org', name: 'Octo', level: 'auto-promote' }, { scope: 'repo', name: 'octo/app', level: 'auto-reorder' }, { scope: 'source', name: 'quiet', level: 'off' }] });
-    expect(DEFAULT_ROOM_WATCHER.level).toBe('advisory');
+    // Issue #3328: the watcher releases ready jobs itself unless a person set it lower.
+    expect(DEFAULT_ROOM_WATCHER.level).toBe('auto-promote');
     expect(watcherLevelOf(w, src('other/x'))).toBe('advisory');
     expect(watcherLevelOf(w, src('octo/lib'))).toBe('auto-promote');
     expect(watcherLevelOf(w, src('octo/app'))).toBe('auto-reorder');

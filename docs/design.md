@@ -10405,7 +10405,8 @@ order it replaced, a link is taken off, a flag or a hold lifted, and a suggestio
 (`settled { how, by, at }`) and recorded as `waiting_room.watcher_act_settled`. A skipped act has no answer (409).
 `GET /api/waiting-room/watcher` (`jobId`, `limit`), `hopper waiting trail [<job id>]`, reads the trail, newest first.
 
-**Settings** (`settings` row `roomWatcher`, absent → `level: advisory`, `sweepMinutes: 5`, no overrides, every source):
+**Settings** (`settings` row `roomWatcher`, absent → `level: auto-promote` (issue #3328; `advisory` before, which left every
+ready job in the room until a person confirmed it), `sweepMinutes: 5`, no overrides, every source):
 `POST /ui/api/waiting-room/watcher/settings` (admin), `waiting_room.watcher_changed`. Also `harness` and `model`, what its
 runs use (absent: the routing's choice), and `quietHours`.
 
@@ -10445,9 +10446,18 @@ dependent chain, thin or stale specs, and promotion of a ready job that conflict
 message starts with a fenced `watcher-acts` block, one act per line as JSON, at most 30 (an executor keeps the start of a long
 answer). A line that is no well-formed act is dropped and counted.
 
+**The answer comes from the agent session, never the pane** (issue #3328). A pane's screen shows a code block with no
+fence and wraps a long line, so an answer read from it lost every act. As a run on a pane ends, the read of its token use
+(`Checkpoints.tokens`, the checkpoint script on its machine) also takes the agent's final answer from its session file
+(`finalAnswer`: the text after its last tool call), masked as a checkpoint is, and puts it in the result's `summary`
+(`withSessionAnswer`). With no session to read, the result says why (`answerUnread`), and the run ends `unread` with that
+`error`: the screen is never read for acts. A print-mode executor's result is the agent's own answer already. The parser
+(`parseWatcherActs`) still joins an act wrapped over lines, and with no block reads each JSON object of the answer that
+starts a line and names its kind. Issue #3319 (the recorded agent-call API) may later carry the answer as structured data;
+the parser and the judging of the acts stay as they are.
+
 **No session waits.** Between runs nothing of the watcher is at work: its runs hold a lane only while they run, and the
-dependency holds stay with #3025's dependency pass. The test app turns the runs off (`AppSeams.watcherRuns: false`): the
-default level is `advisory`.
+dependency holds stay with #3025's dependency pass. The test app turns the runs off (`AppSeams.watcherRuns: false`).
 
 Why a direct query and not a plain job: it is the existing job of no issue that only looks, and its proxies already enforce
 that, so a watcher run cannot change code or GitHub whatever its answer says. Why the result's block and not a route the job

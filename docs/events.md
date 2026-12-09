@@ -11979,7 +11979,7 @@ Version 1 (`docs/schemas/waiting_room.watcher_run_started.v1.json`). The hopper 
 
 ## `waiting_room.watcher_run_ended`
 
-Version 1 (`docs/schemas/waiting_room.watcher_run_ended.v1.json`). A run of the waiting room watcher ended (issue #3026 part 2), on the run's job. `outcome` `recorded` — the acts of its answer's `watcher-acts` block were judged and kept (`acts`, each a `waiting_room.watcher_acted`) —, `unread` — its answer had no such block —, or `failed` with `error` (its job failed, was cancelled or is gone). `dropped`: the block's lines that were no act, or past the most a run sends.
+Version 1 (`docs/schemas/waiting_room.watcher_run_ended.v1.json`). A run of the waiting room watcher ended (issue #3026 part 2), on the run's job. `outcome` `recorded` — the acts of its answer's `watcher-acts` block were judged and kept (`acts`, each a `waiting_room.watcher_acted`) —, `unread` — its answer had no such block and no act, or, with `error`, its answer could not be read from its agent session (issue #3328: a pane's screen is never read for acts) —, or `failed` with `error` (its job failed, was cancelled or is gone). `dropped`: the block's lines that were no act, or past the most a run sends.
 
 | field | type | required |
 |---|---|---|
