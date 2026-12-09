@@ -16,7 +16,7 @@ export type ModelReview = ModelReviewAnswer & { model?: string; costUsd?: number
 export interface ModelReviewFailure { error: string; at: string }
 
 /** The model's answer: one call with a review prompt, to the model named. */
-export type ModelReviewWriter = (prompt: string, model: string, signal: AbortSignal) => Promise<(ModelReviewAnswer & { model?: string; costUsd?: number }) | { error: string }>;
+export type ModelReviewWriter = (prompt: string, model: string, signal: AbortSignal, site?: import('./agent-calls.ts').AgentCallSite) => Promise<(ModelReviewAnswer & { model?: string; costUsd?: number }) | { error: string }>;
 
 const MAX_LINES = 6;
 const MAX_TEXT = 500;

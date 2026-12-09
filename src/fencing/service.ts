@@ -6,7 +6,7 @@
 // filters on (part 9), the untrusted text is filtered first: the step reads the filtered text, or, with fencing off, the
 // filtered text is the job's prompt and no step runs. The gateway plugins (issue #3231 part 4) judge the filtered text next,
 // each in turn; one that cannot judge it holds the job (fails closed), and the next pass tries again.
-import type { Clock } from '../domain/ports.ts';
+import { jobCallScope } from '../domain/agent-calls.ts'; import type { Clock } from '../domain/ports.ts';
 import type { UserStore } from '../domain/store.ts';
 import { fenceDue, fenceKeyOf, fencingOn, fencingRawOn, type Fence, type FenceProvenance, type FenceWriter } from '../domain/fencing.ts';
 import { promptFiltersOn } from '../domain/prompt-filters.ts'; import type { GatewayRequest } from '../domain/plugin-gateways.ts';
@@ -88,7 +88,7 @@ export function createFencings(o: FencingsOptions): Fencings {
     }
     const input = filtered?.part ?? part;
     const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(FENCE_TIMEOUT_MS)]);
-    const answer = await o.writer(fencingPrompt(input.untrusted), signal).catch((e: unknown) => ({ error: (e as Error).message }));
+    const answer = await o.writer(fencingPrompt(input.untrusted), signal, { scope: jobCallScope(job) }).catch((e: unknown) => ({ error: (e as Error).message }));
     if (abort.signal.aborted) return;
     if ('error' in answer) {
       const error = answer.error.slice(0, 300);

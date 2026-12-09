@@ -4,13 +4,15 @@
 // the `claude` CLI in print mode, locked down as the TL;DR's is (`src/plugins/claude-print.ts`): no tools, no MCP, no session,
 // the answer bound to a JSON Schema, in the user's work dir. A review the model failed on is kept failed and not asked again.
 // The sweep asks only while the model reviews of the last day cost less than the daily cost cap; a run whose cost the CLI did
-// not say counts as none. Its lease: on two hosts on one database, only its holder asks the model.
+// not say counts as none. Its lease: on two hosts on one database, only its holder asks the model. Each call is recorded
+// through the recorded agent-call API when a recorder is given (issue #3319), caller `completion-review`, with its job.
 import type { Clock } from '../domain/ports.ts';
 import type { UserStore } from '../domain/store.ts';
 import { completionReviewSettingsOf, type CompletionReview } from '../domain/completion-review.ts';
 import { awaitingModel, modelCostOfDay, modelReviewAnswer, modelReviewPrompt, MODEL_REVIEW_JSON_SCHEMA, type ModelReviewWriter } from '../domain/model-review.ts';
 import { soleLease, type SweepLease } from '../domain/leases.ts';
-import { claudePrint } from '../plugins/claude-print.ts';
+import { jobCallScope, type AgentCalls } from '../domain/agent-calls.ts';
+import { recordedPrint } from '../plugins/agent-call.ts';
 import { maskGitHubTokens } from '../secrets/mask.ts';
 
 export const MODEL_REVIEW_TIMEOUT_MS = 180_000;
@@ -24,13 +26,13 @@ const REVIEWS = 500;
 const EVENTS = 2000;
 
 /** The model through the `claude` CLI, its cost read from what it printed. */
-export function createClaudeReviewWriter(o: { cwd: string; userEnv?: Readonly<Record<string, string>>; bin?: string; timeoutMs?: number }): ModelReviewWriter {
-  return async (prompt, model, signal) => {
+export function createClaudeReviewWriter(o: { cwd: string; userEnv?: Readonly<Record<string, string>>; bin?: string; timeoutMs?: number; calls?: AgentCalls | undefined; print?: Parameters<typeof recordedPrint>[5] }): ModelReviewWriter {
+  return async (prompt, model, signal, site) => {
     let costUsd: number | undefined;
-    const r = await claudePrint({
+    const r = await recordedPrint({ calls: o.calls, subsystem: site?.subsystem ?? 'completion-review', ...(site?.scope ? { scope: site.scope } : {}) }, {
       bin: o.bin ?? 'claude', model, cwd: o.cwd, timeoutMs: o.timeoutMs ?? MODEL_REVIEW_TIMEOUT_MS, jsonSchema: MODEL_REVIEW_JSON_SCHEMA,
       onCost: (usd) => { costUsd = usd; }, ...(o.userEnv ? { userEnv: o.userEnv } : {}),
-    }, modelReviewAnswer, prompt, signal);
+    }, modelReviewAnswer, prompt, signal, o.print);
     return 'error' in r ? r : { ...r, ...(costUsd !== undefined ? { costUsd } : {}) };
   };
 }
@@ -66,11 +68,13 @@ export function createModelReviews(o: ModelReviewsOptions): ModelReviews {
   /** The cap was reached: said once until the day's cost is below it again. */
   let capped = false;
 
+  const jobScope = (jobId: string) => { const job = store.jobs.get(jobId); return job ? jobCallScope(job) : { jobId }; };
+
   async function review(r: CompletionReview, model: string): Promise<void> {
     const prompt = promptOf(store, r);
     const at = () => o.clock.now().toISOString();
     const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(MODEL_REVIEW_TIMEOUT_MS)]);
-    const answer = prompt === undefined ? { error: 'the job is gone' } : await o.writer(prompt, model, signal).catch((e: unknown) => ({ error: (e as Error).message }));
+    const answer = prompt === undefined ? { error: 'the job is gone' } : await o.writer(prompt, model, signal, { scope: jobScope(r.jobId) }).catch((e: unknown) => ({ error: (e as Error).message }));
     if (abort.signal.aborted) return;
     store.tx(() => {
       const now = store.completionReviews.get(r.jobId);

@@ -32,4 +32,4 @@ export const TLDR_MAX = 300;
  * The model at its seam: the prompt in, the TL;DR or why there is none out. Never throws. The default is the `claude`
  * CLI in print mode with Haiku (`src/tldr/haiku.ts`); tests put a double here (`UserSeams.tldrWriter`).
  */
-export type TldrWriter = (prompt: string, signal: AbortSignal) => Promise<{ text: string; model?: string } | { error: string }>;
+export type TldrWriter = (prompt: string, signal: AbortSignal, site?: import('./agent-calls.ts').AgentCallSite) => Promise<{ text: string; model?: string } | { error: string }>;

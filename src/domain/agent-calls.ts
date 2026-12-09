@@ -42,6 +42,15 @@ export interface AgentCallCallee { harness?: string; provider?: string; requeste
 /** Where a call belongs, when it belongs somewhere: a supporting call made for one job names that job. */
 export interface AgentCallScope { project?: string; repo?: string; jobId?: string; issue?: string }
 
+/** Where a writer's call comes from (issue #3319): the caller's subsystem when it is not the writer's own, and where the call belongs. */
+export interface AgentCallSite { subsystem?: string; scope?: AgentCallScope }
+
+/** Where a call made for a job belongs: the job, and its repository and issue when it has them. */
+export function jobCallScope(job: { id: string; source?: { repo?: string; number?: number } }): AgentCallScope {
+  const repo = job.source?.repo, n = job.source?.number;
+  return { jobId: job.id, ...(repo ? { repo } : {}), ...(repo && n !== undefined ? { issue: `${repo}#${n}` } : {}) };
+}
+
 /** A call's tokens, cache read and cache write apart, and its cost in USD where it is known. */
 export interface AgentCallUse { input: number; output: number; cacheRead: number; cacheWrite: number; costUsd?: number }
 
