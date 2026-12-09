@@ -47,8 +47,11 @@ export interface Fence {
 /** What the tool-less step answers: the summary and what it left out, or why it could not. */
 export type FenceAnswer = { summary: string; flags: string[]; model?: string } | { error: string };
 
-/** The tool-less step: the prompt in, the answer out. The `claude` CLI in print mode by default; a double in tests. */
-export type FenceWriter = (prompt: string, signal: AbortSignal) => Promise<FenceAnswer>;
+/**
+ * The tool-less step: the prompt in, the answer out. The `claude` CLI in print mode by default; a double in tests. `site`: the
+ * caller and the job the call is for, for its agent-call record (issue #3319).
+ */
+export type FenceWriter = (prompt: string, signal: AbortSignal, site?: import('./agent-calls.ts').AgentCallSite) => Promise<FenceAnswer>;
 
 /** The GitHub proxy reads whose text is fenced (issue #3176 parts 5 and 6, src/fencing/proxy-reads.ts), and the provenance's source of each. */
 export const FENCED_READS = { 'issue.comments': 'github comment', 'pr.reviews': 'github review', 'issue.view': 'github issue', 'pr.view': 'github pull request' } as const;

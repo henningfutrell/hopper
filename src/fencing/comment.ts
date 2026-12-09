@@ -11,7 +11,7 @@
 import { commentBlock, commentWakeHead, commentWakeNote, COMMENT_WAKE_TAIL } from '../domain/comment-wake.ts';
 import { fencingOn, fencingRawOn, type FenceAnswer, type FenceProvenance, type FenceWriter } from '../domain/fencing.ts';
 import { filterText, promptFilterLine, promptFiltersOn } from '../domain/prompt-filters.ts';
-import type { UserStore } from '../domain/store.ts';
+import type { UserStore } from '../domain/store.ts'; import { jobCallScope } from '../domain/agent-calls.ts';
 import type { ThreadComment } from '../domain/thread-ask.ts';
 import type { Job, JobWait } from '../domain/types.ts';
 import { FENCE_TIMEOUT_MS } from './service.ts';
@@ -50,7 +50,7 @@ export function createCommentNotes(o: CommentNotesOptions): CommentNote {
       return [commentWakeHead(wait, comment), ...filterLine, commentBlock(read), COMMENT_WAKE_TAIL].join('\n');
     }
     const signal = AbortSignal.any([...(o.signal ? [o.signal] : []), AbortSignal.timeout(FENCE_TIMEOUT_MS)]);
-    const answer: FenceAnswer = await o.writer(fencingPrompt(read.body.trim()), signal).catch((e: unknown) => ({ error: (e as Error).message }));
+    const answer: FenceAnswer = await o.writer(fencingPrompt(read.body.trim()), signal, { subsystem: 'fencing:comment', scope: jobCallScope(job) }).catch((e: unknown) => ({ error: (e as Error).message }));
     if ('error' in answer) {
       const error = answer.error.slice(0, 300);
       record(job.id, { comment: comment.url, error });

@@ -43641,3 +43641,34 @@ started then completed, a whole conversation, the masks, a timeout and a cancel,
 off, the size cap), `test/plugins/agent-call.test.ts` (the plugin's call asked and recorded, its outcomes, no recorder, every
 plugin's context), `test/integration/agent-call-settings.test.ts` (the real daemon: the knobs read, saved, recorded, applied
 and refused).
+
+## Agent-call records: the supporting calls routed (issue #3319, part 1, 2026-12-09)
+
+Part 2 of the agent-call set routes the call sites through the recorded agent-call API. This part routes the supporting calls
+the hopper makes in its own process. Each writes one `supporting` record, the hopper as the actor, with its job (its repository
+and issue too, `jobCallScope`) where the call is for one. The calls, their models, lockdown, timeouts and answers are as before.
+
+- **`recordedPrint`** (`src/plugins/agent-call.ts`): `claudePrint`, recorded — the prompt, the answer's JSON (the served model
+  apart), the served model, tokens and cost from the CLI's JSON result; a failed run recorded as `timeout`, `cancelled` or
+  `error` and answered `{ error }` as before. A plugin's `agentCall` is the same function, caller `plugin:<id>`.
+- **The writers** take a third argument, the **call site** (`AgentCallSite`: a subsystem when it is not the writer's own, and
+  the scope). Callers: `fencing` (a job's prompt), `fencing:proxy-read` (a read through the GitHub proxy), `fencing:comment`
+  (a comment that ends a job's wait), `triage` (the card's repository), `tldr` (the card's job), `completion-review` (the
+  review's job).
+- **Escalation levels** (`recordedLevel`, `src/questions/level-call.ts`): recorded at the service, so every level plugin is,
+  built in or custom. Caller `questions:<level>` or `review:<level>` (the subsystem alone when the level's name does not fit);
+  the prompt is what the level was given, as JSON (the question's text and output, or the review's version and the item's id;
+  never its logins); the answer the reply, its model and machine apart. A reply `{ error }` is an `error`, or a `timeout` or a
+  `cancelled` by its signal.
+- **Jev** (`recordedJev`, `src/minor-decisions/recorded.ts`): every decider call goes through `MinorDecisions.decide` or the
+  risk call, so both are wrapped, inside the deadline. Caller `jev:<decision point>`, callee Jev through TypeSafe; the prompt the
+  point, what to decide, the options and the facts; the answer the pick. No pick is an `error`, or a `timeout` at the deadline.
+
+Left for the next parts of #3319: the job agents' own calls (class `job`: the executor plugins, linked to their usage events,
+and the job model proxy), the watcher runs and conductor turns (a run spans checks and restarts, so it needs a record started
+at the run's start and completed at its end), issue drafting, the gate router, and the plugin rule (the docs rule and the check
+that lists built-in plugins that start a model on their own).
+
+Verification: `test/agent-calls/print-sites.test.ts` (each print site, its caller, job, prompt and answer; a failed fence's
+outcome), `test/agent-calls/level-sites.test.ts` (a question level, a reviewer level, a failed level, each Jev decision point
+and the risk call).

@@ -15,7 +15,7 @@
 import { createHash } from 'node:crypto';
 import { FENCED_READS, fencingOn, fencingRawOn, type FencedRead, type FenceProvenance, type FenceWriter } from '../domain/fencing.ts';
 import { filterText, promptFilterLine, promptFiltersOn, type PromptFilter } from '../domain/prompt-filters.ts';
-import type { UserStore } from '../domain/store.ts';
+import type { UserStore } from '../domain/store.ts'; import { jobCallScope } from '../domain/agent-calls.ts';
 import type { Job } from '../domain/types.ts';
 import { FENCE_TIMEOUT_MS } from './service.ts';
 import { fencedPrompt, fencingPrompt } from './text.ts';
@@ -99,7 +99,7 @@ export function createProxyReadFence(o: ProxyReadFenceOptions): ProxyReadFence {
       let k = kept.get(key);
       if (!k) {
         const signal = AbortSignal.any([...(o.signal ? [o.signal] : []), AbortSignal.timeout(FENCE_TIMEOUT_MS)]);
-        const answer = await o.writer(fencingPrompt(body.trim()), signal).catch((e: unknown) => ({ error: (e as Error).message }));
+        const answer = await o.writer(fencingPrompt(body.trim()), signal, { subsystem: 'fencing:proxy-read', scope: jobCallScope(job) }).catch((e: unknown) => ({ error: (e as Error).message }));
         if ('error' in answer) {
           const error = answer.error.slice(0, 300);
           record(url, { error });

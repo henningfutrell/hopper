@@ -11,7 +11,7 @@ import {
   RISK_CATEGORIES, RISK_LEVELS, type DecisionPointSettings, type JevChoices, type JevChoicesAsk, type JevChooser, type QuestionRiskInput,
   type QuestionRiskOutcome, type RiskCategory, type RiskDecision, type RiskLevel,
 } from '../domain/types.ts';
-import { withDeadline } from './deadline.ts';
+import { withDeadline } from './deadline.ts'; import { recordedJev } from './recorded.ts';
 
 const INSTRUCTIONS = 'A coding agent running a job unattended asked this question, and an escalation level answered it. Its answer is typed into the agent unless a person must decide. Judge the risk of the agent acting on this answer. Read what the words mean, not single words: "this step uses no secrets" carries no credentials risk; "rotate the token" does.';
 const RISK_TEXT: Readonly<Record<RiskLevel, string>> = {
@@ -59,6 +59,8 @@ export interface RiskCallDeps {
   settings(): DecisionPointSettings;
   timeoutMs: number;
   stopped(): boolean;
+  /** The recorded agent-call API (issue #3319): the risk call is recorded, caller `jev:question-risk`. */
+  calls?: import('../domain/agent-calls.ts').AgentCalls | undefined;
 }
 
 /** Ask Jev the risk call for a level's answer, and record it as a pick, compared with the keyword rules. Never throws on Jev. */
@@ -67,7 +69,8 @@ export async function askRisk(d: RiskCallDeps, input: QuestionRiskInput): Promis
   if (s.mode === 'off') return { asked: false, why: 'the risk call is off' };
   const available = d.jev.available();
   if (!available.available) return { asked: false, why: available.why ?? 'Jev is off' };
-  const r = await withDeadline(d.timeoutMs, (signal) => d.jev.choose(riskAsk(input), signal), { ok: false, why: `no pick within ${d.timeoutMs} ms` });
+  const ask = riskAsk(input);
+  const r = await withDeadline(d.timeoutMs, recordedJev({ calls: d.calls, point: 'question-risk', scope: { jobId: input.jobId }, timeoutMs: d.timeoutMs }, ask, (signal) => d.jev.choose(ask, signal)), { ok: false, why: `no pick within ${d.timeoutMs} ms` });
   if (d.stopped()) return { asked: false, why: 'stopped' };
   const decision = r.ok ? decisionOf(r.picks) : undefined;
   const notApplied = !decision ? 'no_pick' : s.mode === 'shadow' ? 'shadow' : decision.confidence < s.threshold ? 'below_threshold' : undefined;

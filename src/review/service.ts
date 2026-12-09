@@ -16,7 +16,7 @@ import {
   thenChoices, type ReviewDecisionId, type ReviewEntry, type ReviewItem, type ReviewKind, type ReviewSettings, type ShiftThen,
 } from '../domain/types.ts';
 import type { Logins } from '../logins/index.ts';
-import { callLevel } from '../questions/level-call.ts';
+import { callLevel, jobScopeIn, recordedLevel, reviewAsked } from '../questions/level-call.ts';
 import { check } from '../questions/results.ts';
 import { riskRules } from '../questions/risk.ts';
 import { readRules } from '../questions/rules.ts';
@@ -30,8 +30,8 @@ export interface ReviewServiceOptions {
   clock: Clock;
   /** The escalation levels now; the reviewers are looked up among them by name, per review. */
   levels(): readonly EscalationLevel[];
-  /** Ceiling on one level's review. */
-  stageTimeoutMs: number;
+  /** Ceiling on one level's review. `calls`: the recorded agent-call API (issue #3319): each reviewer level's call is recorded, caller `review:<level>`. */
+  stageTimeoutMs: number; calls?: import('../domain/agent-calls.ts').AgentCalls;
   /** Where the rules are read. */
   config: ConfigRecords;
   /** Inside the tx that accepts or rejects it. */
@@ -151,7 +151,7 @@ export function createReviewService(kind: ReviewKind, o: ReviewServiceOptions): 
     const callKey = `${id}:${entered.reviews.length + 1}`;
     store.tx(() => items.update(id, { call: { key: callKey, stage: level.name, version, startedAt } }));
     const req = requestFor(entered, number, of, level.name);
-    const replied = level.review ? await call(id, (signal) => level.review!(req, signal)) : { error: `this escalation level cannot review ${type.noun}s` };
+    const replied = level.review ? await call(id, recordedLevel({ calls: o.calls, subsystem: 'review', level, scope: jobScopeIn(store, entered.jobId), timeoutMs: o.stageTimeoutMs }, reviewAsked(req), (signal) => level.review!(req, signal))) : { error: `this escalation level cannot review ${type.noun}s` };
     if (stopped) return undefined;
     const reply = check(REVIEW_REPLY, 'review', replied);
     return store.tx((): string | undefined => {

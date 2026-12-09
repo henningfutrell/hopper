@@ -13,7 +13,7 @@ import {
   type DomainEvent, type JevChooser, type JevPick, type MinorDecisionInput, type MinorDecisionOutcome, type MinorDecisionPickView,
   type MinorDecisionSettings, type JevFirst, type MinorDecisionsView, type NotApplied, type QuestionRisk, type TypesafeKeyView,
 } from '../domain/types.ts';
-import { withDeadline } from './deadline.ts';
+import { withDeadline } from './deadline.ts'; import { recordedJev } from './recorded.ts'; import { jobCallScope } from '../domain/agent-calls.ts';
 import { askRisk } from './risk.ts';
 import { picksOf, viewOf, VIEW_EVENT_TYPES } from './view.ts';
 
@@ -25,6 +25,8 @@ export interface MinorDecisionsOptions {
   typesafeKey: () => TypesafeKeyView;
   /** Ceiling on one pick; past it, no pick. */
   timeoutMs: number;
+  /** The recorded agent-call API (issue #3319): each Jev call is recorded, caller `jev:<point>`. Absent: nothing recorded. */
+  calls?: import('../domain/agent-calls.ts').AgentCalls;
   logger: { warn(line: string): void };
 }
 
@@ -67,8 +69,9 @@ export function createMinorDecisions(o: MinorDecisionsOptions): MinorDecisions {
   const picks = () => picksOf(windowEvents());
 
   function ask(input: MinorDecisionInput): Promise<JevPick> {
-    const { point, instructions, options, state } = input;
-    return withDeadline(o.timeoutMs, (signal) => o.jev.pick({ point, instructions, options, state }, signal), { ok: false, why: `no pick within ${o.timeoutMs} ms` });
+    const { point, instructions, options, state } = input, ask = { point, instructions, options, state };
+    const job = input.jobId ? store.jobs.get(input.jobId) : undefined, scope = job ? jobCallScope(job) : input.jobId ? { jobId: input.jobId } : {};
+    return withDeadline(o.timeoutMs, recordedJev({ calls: o.calls, point, scope, timeoutMs: o.timeoutMs }, ask, (signal) => o.jev.pick(ask, signal)), { ok: false, why: `no pick within ${o.timeoutMs} ms` });
   }
 
   function notAppliedOf(s: DecisionPointSettings, pick: JevPick, consequential: readonly string[]): NotApplied | undefined {
@@ -146,7 +149,7 @@ export function createMinorDecisions(o: MinorDecisionsOptions): MinorDecisions {
       return { asked: false };
     }),
     // Fail closed (issue #679): a risk call that breaks is an error, which an active point holds the question for.
-    risk: (input) => askRisk({ store, jev: o.jev, settings: () => settings()['question-risk'], timeoutMs: o.timeoutMs, stopped: () => stopped }, input).catch((e: unknown) => {
+    risk: (input) => askRisk({ store, jev: o.jev, calls: o.calls, settings: () => settings()['question-risk'], timeoutMs: o.timeoutMs, stopped: () => stopped }, input).catch((e: unknown) => {
       const why = e instanceof Error ? e.message : String(e);
       o.logger.warn(`hopper: the risk call failed: ${why}`);
       const s = settings()['question-risk'];

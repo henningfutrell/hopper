@@ -4,7 +4,7 @@
 // card without one shows the agent's own summary. A text the model failed on is not asked again for the same text: the
 // card keeps its hash (issue #1608), so a restart does not ask again either.
 // With the setting off, nothing is asked.
-import type { Clock, UserStore } from '../domain/ports.ts';
+import type { Clock, UserStore } from '../domain/ports.ts'; import { jobCallScope } from '../domain/agent-calls.ts';
 import { DEFAULT_TLDR, REVIEW_OPEN_STATUSES, type CardKind, type Handoff, type Question, type ReviewItem, type TldrKind, type TldrSettings, type TldrWriter } from '../domain/types.ts';
 import { soleLease, type SweepLease } from '../domain/leases.ts';
 import { hashOf, isLong, tldrOrSummary, plainText, sourceOf, tldrPrompt } from './text.ts';
@@ -64,7 +64,8 @@ export function createTldrs(o: TldrsOptions): Tldrs {
 
   async function write(c: Card, source: string, of: string): Promise<void> {
     const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(o.timeoutMs)]);
-    const r = await o.writer(tldrPrompt(c.kind, source), signal).catch((e: unknown) => ({ error: (e as Error).message }));
+    const job = store.jobs.get(c.card.jobId);
+    const r = await o.writer(tldrPrompt(c.kind, source), signal, { scope: job ? jobCallScope(job) : { jobId: c.card.jobId } }).catch((e: unknown) => ({ error: (e as Error).message }));
     const text = 'error' in r ? '' : plainText(r.text);
     if (!text) {
       // Kept with the card (issue #1608): no sweep asks again for this text, after a restart too.

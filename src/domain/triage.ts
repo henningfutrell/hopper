@@ -35,7 +35,7 @@ export interface TriageEntry {
 export type TriageAnswer = { summary: string; flags: string[]; rank: TriageRank; reason: string; model?: string } | { error: string };
 
 /** The tool-less step for triage: the prompt in, the answer out. The `claude` CLI with no tools by default; a double in tests. */
-export type TriageWriter = (prompt: string, signal: AbortSignal) => Promise<TriageAnswer>;
+export type TriageWriter = (prompt: string, signal: AbortSignal, site?: import('./agent-calls.ts').AgentCallSite) => Promise<TriageAnswer>;
 
 /** The hopper keeps at most this many triages, the newest. */
 export const TRIAGE_KEPT = 200;
