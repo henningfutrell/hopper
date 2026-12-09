@@ -14,6 +14,7 @@ import { startClient, type Client } from '../../src/client/server.ts';
 import { createHerdrCliClient } from '../../src/executors/herdr/index.ts';
 import { testInstallDir } from '../support/client.ts';
 import { waitFor } from '../support/wait.ts';
+import { restoreEnv } from '../support/env.ts';
 
 const HERDR = fileURLToPath(new URL('../herdr/fake-herdr-bin.mjs', import.meta.url));
 chmodSync(HERDR, 0o755);
@@ -73,7 +74,7 @@ const saved = { ...process.env };
 afterEach(async () => {
   await r?.stop();
   r = undefined;
-  process.env = { ...saved };
+  restoreEnv(saved);
   if (dir) rmSync(dir, { recursive: true, force: true });
 });
 

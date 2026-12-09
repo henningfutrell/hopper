@@ -15,6 +15,7 @@ import { createFakeAuthorizationServer } from './fake-authorization-server.ts';
 import { startTestApp, tempDbPath, type TestApp } from './app.ts';
 import { testInstallDir } from './client.ts';
 import { waitFor } from './wait.ts';
+import { restoreEnv } from './env.ts';
 
 const HERDR = fileURLToPath(new URL('../herdr/fake-herdr-bin.mjs', import.meta.url));
 chmodSync(HERDR, 0o755);
@@ -42,7 +43,7 @@ export function artifactHarness() {
       await t?.stop();
       t = undefined;
       for (const c of cleanups.splice(0)) c();
-      process.env = { ...saved };
+      restoreEnv(saved);
     },
 
     /** A hopper with one joined machine and a job of `source` (default: issue #7) running on it. */

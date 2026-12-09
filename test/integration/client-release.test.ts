@@ -15,6 +15,7 @@ import { readRelease } from '../../src/client/release.ts';
 import type { Client } from '../../src/client/server.ts';
 import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
 import { waitFor } from '../support/wait.ts';
+import { restoreEnv } from '../support/env.ts';
 
 const HERDR = fileURLToPath(new URL('../herdr/fake-herdr-bin.mjs', import.meta.url));
 chmodSync(HERDR, 0o755);
@@ -34,7 +35,7 @@ afterEach(async () => {
   t = undefined;
   server = undefined;
   for (const c of cleanups.splice(0)) c();
-  process.env = { ...saved };
+  restoreEnv(saved);
 });
 
 /** A client install dir holding the hopper's release, or one a line older. */

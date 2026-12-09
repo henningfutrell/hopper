@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AttachedMachine } from '../../src/domain/types.ts';
 import { SSH_KEY, hopperSshAuth, knownHostsFile, pinHostKeys, renderKnownHosts, sshArgv } from '../../src/executors/ssh.ts';
+import { restoreEnv } from '../support/env.ts';
 
 const SSH = fileURLToPath(new URL('../herdr/fake-ssh-bin.mjs', import.meta.url));
 chmodSync(SSH, 0o755);
@@ -26,7 +27,7 @@ beforeEach(() => {
   writeFileSync(key, 'not a real key\n', { mode: 0o600 });
 });
 afterEach(() => {
-  process.env = { ...saved };
+  restoreEnv(saved);
   rmSync(dir, { recursive: true, force: true });
 });
 
