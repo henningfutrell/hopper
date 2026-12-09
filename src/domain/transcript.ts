@@ -132,6 +132,19 @@ export function parseTranscript(session: string): TranscriptTurn[] {
   return turns;
 }
 
+/**
+ * The agent's final answer in a session file (issue #3328): the text it wrote after its last tool call or subagent in its
+ * last turn that has text, as it wrote it — its code fences and long lines whole, unlike a pane's screen. Undefined: none.
+ */
+export function finalAnswer(session: string): string | undefined {
+  for (const turn of parseTranscript(session).reverse()) {
+    const last = turn.parts.findLastIndex((p) => p.kind !== 'text' && p.kind !== 'reasoning');
+    const text = turn.parts.slice(last + 1).flatMap((p) => (p.kind === 'text' ? [p.text] : [])).join('\n\n');
+    if (text) return text;
+  }
+  return undefined;
+}
+
 /** The newest `limit` turns before turn `before` (all of them unless it says), with where they start and how many there are. */
 export function transcriptPage(turns: readonly TranscriptTurn[], o: { before?: number; limit?: number }): { total: number; start: number; turns: TranscriptTurn[] } {
   const end = Math.min(o.before ?? turns.length, turns.length);

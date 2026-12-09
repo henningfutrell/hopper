@@ -14,7 +14,7 @@ import { withTurnUse, type SessionTokenUse } from '../domain/token-usage.ts';
 import { withPricedParts } from '../domain/priced-parts.ts';
 import { PROVIDER, requestedModelOf, retentionCut, usageEvent, usageEventSettingsOf, type Harness, type UsageSource } from '../domain/usage-events.ts';
 import { usageGuardOf } from '../domain/routing-policy.ts';
-import { CHECKPOINT_COMMITS } from '../domain/checkpoints.ts';
+import { CHECKPOINT_COMMITS, type SessionAnswer } from '../domain/checkpoints.ts';
 import { PROXY_PUSH_EVENTS, PUSHES_READ, pushedBranchOf } from '../domain/kept-work.ts';
 import { TERMINAL_STATUSES, type Job } from '../domain/types.ts';
 import { scrubCheckpoint } from './checkpoint-scrub.ts';
@@ -47,8 +47,11 @@ export interface Checkpoints {
    * less than CHECKPOINT_SOON_GAP_MS ago. Does not wait for it; never throws.
    */
   soon(jobId: string): void;
-  /** The job's token use read on its machine now, as its run ends, and kept in the token ledger: no checkpoint. Never throws. */
-  tokens(jobId: string): Promise<void>;
+  /**
+   * The job's token use read on its machine now, as its run ends, and kept in the token ledger: no checkpoint. Never throws.
+   * `answer` (issue #3328): the agent's final answer in its session too, masked, or why there is none.
+   */
+  tokens(jobId: string, o?: { answer?: boolean }): Promise<SessionAnswer>;
   /** The usage alerts of the job checked now, as at a checkpoint, with no checkpoint (issue #3023 part 9). Never throws. */
   alert(jobId: string): void;
   /** The content alerts of one export of the job's prompts (issue #3023 parts 24, 25); `prompts` is called only while a content rule is on. Never throws. */
@@ -170,18 +173,26 @@ export function createCheckpoints(c: Pick<EngineContext, 'store' | 'executors' |
     alert: (jobId) => alerts?.(jobId),
     content: (job, prompts) => { alertContent(c, job, prompts); },
     preview: (rules, range) => previewUsageAlerts(c.store, rules, range, c),
-    async tokens(jobId) {
+    async tokens(jobId, o = {}) {
       const job = store.jobs.get(jobId);
       const executor = job ? c.executors.get(job.spec.executor) : undefined;
-      if (!job?.agentSession || !executor?.checkpoint || inFlight.has(jobId)) return;
+      if (!job?.agentSession) return { none: 'the job has no agent session' };
+      if (!executor?.checkpoint) return { none: `its executor ${job.spec.executor} reads no agent session` };
+      if (inFlight.has(jobId)) return { none: 'a checkpoint of it is being taken' };
       inFlight.add(jobId);
       try {
         const got = await executor.checkpoint(job);
-        if (!got || 'none' in got || !got.taken.session || c.stopping()) return;
-        const { use } = await scrubCheckpoint({ patch: Buffer.alloc(0), session: got.taken.session, ...(got.taken.subagents ? { subagents: got.taken.subagents } : {}), countOnly: true });
+        if (!got) return { none: 'it has no worktree of its own to read its agent session in' };
+        if ('none' in got) return { none: got.none };
+        if (!got.taken.session) return { none: 'its machine found no agent session file' };
+        if (c.stopping()) return { none: 'the hopper stops' };
+        const held = o.answer ? await c.deliveredSecrets(jobId) : [];
+        const { use, answer } = await scrubCheckpoint({ patch: Buffer.alloc(0), session: got.taken.session, ...(got.taken.subagents ? { subagents: got.taken.subagents } : {}), countOnly: true, ...(o.answer ? { answer: true, held } : {}) });
         if (!c.stopping()) store.tx(() => { const now = store.jobs.get(jobId); if (now) keepUse(now, use); });
+        return answer !== undefined ? { answer } : { none: o.answer ? 'its agent session holds no answer' : 'no answer asked' };
       } catch (e) {
         console.warn(`hopper: no token use read for job ${jobId} as its run ends: ${(e as Error).message}`);
+        return { none: `its agent session could not be read: ${(e as Error).message}` };
       } finally {
         inFlight.delete(jobId);
       }

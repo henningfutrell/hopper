@@ -62,7 +62,9 @@ export function createWatcherRuns(o: WatcherRunsOptions): WatcherRuns {
       }
       const read = parseWatcherActs(job.result);
       const kept = read.acts.length ? o.engine().recordWatcherRun({ ...startOf(started), acts: read.acts }, WATCHER_BY) : [];
-      store.events.append({ type: ENDED, jobId, data: { outcome: read.found ? 'recorded' : 'unread', acts: kept.length, dropped: read.dropped } });
+      // Its answer read from no agent session (issue #3328): why, for the room log.
+      const unread = (job.result as { answerUnread?: unknown } | undefined)?.answerUnread;
+      store.events.append({ type: ENDED, jobId, data: { outcome: read.found ? 'recorded' : 'unread', acts: kept.length, dropped: read.dropped, ...(typeof unread === 'string' ? { error: unread.slice(0, 300) } : {}) } });
     });
   }
 

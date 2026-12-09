@@ -56,4 +56,15 @@ describe('scrubbing a checkpoint off the event loop', () => {
     expect(gunzipSync(off.session!).toString('utf8')).not.toContain('the subagent text');
     expect(scrubParts({ ...parts, countOnly: true }).use!.models[0]!.output).toBe(15);
   });
+
+  // Issue #3328: the read as a run ends gives the agent's final answer too, masked, off the event loop.
+  it('answers the session\'s final answer, masked, only when asked', async () => {
+    const text = 'promote it; the key ghp_' + 'a'.repeat(36) + ' and the vault value s3cret-value-1';
+    const session = gzipSync(`${JSON.stringify({ type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text }] } })}\n`);
+    const off = await scrubCheckpoint({ patch: Buffer.alloc(0), session, countOnly: true, answer: true, held: ['s3cret-value-1'] });
+    expect(off.answer).toMatch(/^promote it; the key /);
+    expect(off.answer).not.toContain('a'.repeat(36));
+    expect(off.answer).not.toContain('s3cret-value-1');
+    expect(scrubParts({ patch: Buffer.alloc(0), session, countOnly: true }).answer).toBeUndefined();
+  });
 });
