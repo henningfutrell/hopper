@@ -26,6 +26,7 @@ import type { Job } from '../../src/domain/types.ts';
 import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
 import { boxes, helper } from '../support/vault-box.ts';
 import { KEY } from '../support/webhooks.ts';
+import { restoreEnv } from '../support/env.ts';
 
 const VALUE = 'k3s-token-0123456789abcdef-never-on-disk';
 const REPO = 'octo-org/hello';
@@ -41,7 +42,7 @@ afterEach(async () => {
   await t?.stop();
   t = undefined;
   for (const c of cleanups.splice(0)) c();
-  process.env = { ...saved };
+  restoreEnv(saved);
 });
 
 interface ScopeGrantView { key: string; template?: string; repo?: string; by: string; jobs: { job: string; ended: boolean }[]; live: number }

@@ -22722,6 +22722,13 @@ be older than the close. An open issue then takes its work item's stage (`ITEM_S
 graph, so the route looks the item up by the issue's URL), and only an open issue with no item is `no_job` ("Not
 started"). A tree's summary counts such an issue as shipped when `done`, and says how many are closed.
 
+**Helper runs are left out** (issue #3318, `src/domain/helper-runs.ts`). A **helper run** is a job the hopper starts for
+its own support work: a waiting room watcher run (`hopper:room-watcher`) or a conductor turn (`hopper:conductor`), each a
+look-only direct query. `jobGraph` drops every job that `isHelperRun` names before it makes a node, so the Jobs page's list
+and graph, the stage counts and planned work read the same jobs. The room log and watcher trail, the Ask hopper direct
+queries tab and the conductor's trail show them. A person's direct jobs and direct queries, conductor worker jobs
+(`hopper:conductor-worker`) and workflow stage jobs stay. A later view or the spend split reads the same `isHelperRun`.
+
 **Where the edges come from.** Nothing new is recorded: `rerunOf` (`next_part` when the job before is partly done, else
 `rerun`), `forkOf` (`spawned`), `followOn` (`plan_apply`), the job's source state (`opened`, `waits_on_merge`), the
 `job.child_issue_filed` events (`parent` for a required child, else `follow_up`), and the issue graph (issue #437:

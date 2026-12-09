@@ -23,6 +23,7 @@ import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
 import { boxes } from '../support/vault-box.ts';
 import { waitFor } from '../support/wait.ts';
 import { KEY } from '../support/webhooks.ts';
+import { restoreEnv } from '../support/env.ts';
 
 const NOTHING: DiscoveryFacts = { path: ['/usr/bin'], bins: [{ dir: '/usr/bin', name: 'sh' }], versions: {}, aws: [], kube: [], credentials: { env: [], files: [] } };
 
@@ -48,7 +49,7 @@ afterEach(async () => {
   await t?.stop();
   t = undefined;
   for (const c of cleanups.splice(0)) c();
-  process.env = { ...saved };
+  restoreEnv(saved);
 });
 
 /** A hopper with no machine but the box to come, and the template kube with `secrets` in its scope. */

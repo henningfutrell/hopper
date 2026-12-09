@@ -23,6 +23,7 @@ import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
 import { createFakeAuthorizationServer } from '../support/fake-authorization-server.ts';
 import { boxes, helper } from '../support/vault-box.ts';
 import { KEY } from '../support/webhooks.ts';
+import { restoreEnv } from '../support/env.ts';
 
 let t: TestApp | undefined;
 const box = boxes();
@@ -34,7 +35,7 @@ afterEach(async () => {
   await t?.stop();
   t = undefined;
   for (const c of cleanups.splice(0)) c();
-  process.env = { ...saved };
+  restoreEnv(saved);
 });
 
 const UTILITY = { kind: 'cluster', name: 'utility' };

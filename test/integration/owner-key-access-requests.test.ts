@@ -16,6 +16,7 @@ import { createFakeAuthorizationServer } from '../support/fake-authorization-ser
 import { rawRequest } from '../support/http.ts';
 import { boxes, helper } from '../support/vault-box.ts';
 import { KEY } from '../support/webhooks.ts';
+import { restoreEnv } from '../support/env.ts';
 
 const VALUE = 'k3s-token-0123456789abcdef-never-on-disk';
 const KEY_BY = /^cos-key \(API token of .+\)$/;
@@ -30,7 +31,7 @@ afterEach(async () => {
   await t?.stop();
   t = undefined;
   for (const c of cleanups.splice(0)) c();
-  process.env = { ...saved };
+  restoreEnv(saved);
 });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tests read loose JSON

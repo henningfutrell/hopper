@@ -11,6 +11,7 @@ import { levelArgv, levelCallOf, runClaude } from '../../src/client/level.ts';
 import { mintToken } from '../../src/client/signature.ts';
 import { ClientError, clientLevel } from '../../src/executors/client.ts';
 import { startTestClient, type TestClient } from '../support/client.ts';
+import { restoreEnv } from '../support/env.ts';
 
 const CLAUDE = join(import.meta.dirname, '..', 'plugins', 'fake-claude.mjs');
 const TOKEN = mintToken();
@@ -31,7 +32,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await client?.stop();
   client = undefined;
-  process.env = { ...saved };
+  restoreEnv(saved);
   rmSync(dir, { recursive: true, force: true });
 });
 

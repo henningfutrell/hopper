@@ -24,6 +24,7 @@ import type { PluginsReport } from '../../src/domain/types.ts';
 import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
 import { testInstallDir } from '../support/client.ts';
 import { waitFor } from '../support/wait.ts';
+import { restoreEnv } from '../support/env.ts';
 
 const HERDR = fileURLToPath(new URL('../herdr/fake-herdr-bin.mjs', import.meta.url));
 chmodSync(HERDR, 0o755);
@@ -39,7 +40,7 @@ afterEach(async () => {
   await t?.stop();
   t = undefined;
   for (const c of cleanups.splice(0)) c();
-  process.env = { ...saved };
+  restoreEnv(saved);
 });
 
 const level = (name: string, model: string, machine?: string) => ({ name, plugin: 'claude-cli', options: { model, timeoutMs: 10_000, ...(machine ? { machine } : {}) } });

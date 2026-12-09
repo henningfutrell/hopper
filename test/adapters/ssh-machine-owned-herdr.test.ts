@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { createHerdrCliClient } from '../../src/executors/herdr/index.ts';
 import { createOwnedHerdrKeeper, type HopperHerdr, type OwnedTarget } from '../../src/machines/herdr-owned-ssh.ts';
 import { testSshAuth } from '../support/ssh.ts';
+import { restoreEnv } from '../support/env.ts';
 
 const HERDR = fileURLToPath(new URL('../herdr/fake-herdr-bin.mjs', import.meta.url));
 const SSH = fileURLToPath(new URL('../herdr/fake-ssh-bin.mjs', import.meta.url));
@@ -41,7 +42,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  process.env = { ...saved };
+  restoreEnv(saved);
   rmSync(dir, { recursive: true, force: true });
 });
 
