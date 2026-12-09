@@ -19,6 +19,7 @@ import { phaseOf } from './phase.ts';
 import type { ChecksState, Tended, TendStep } from './pull-requests.ts';
 import type { TaskCount } from './task-count.ts';
 import { countStages, treesOf } from './job-trees.ts';
+import { isHelperRun } from './helper-runs.ts';
 import { awaitBatch, ITEM_STAGE, rollUp, settleIssues, stageInItem, stageSinceOf } from './job-rollup.ts';
 import { isInFlight, type WorkItem } from './work-items.ts';
 import type { Job, JobStatus } from './types.ts';
@@ -274,7 +275,8 @@ export function jobGraph(input: JobGraphInput): JobGraph {
     return id;
   };
 
-  const jobs = [...input.jobs].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  // A helper run (issue #3318) is no Jobs page row: the room log and the direct queries show it.
+  const jobs = input.jobs.filter((j) => !isHelperRun(j)).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
   const byId = new Map(jobs.map((j) => [j.id, j]));
 
   // Pull requests roll up (issue #1036): each pull request's state over every job that names it, and each job's stage by
