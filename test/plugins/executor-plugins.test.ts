@@ -22,7 +22,7 @@ import { fakeKit, fixedClock, useTempDirs } from './support.ts';
 
 const temp = useTempDirs();
 const logger = { info() {}, warn() {} };
-const ctx = (dir: string) => ({ clock: fixedClock, logger, dataDir: dir, userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir: dir }), secretName: (n: string) => n, scratchDir: join(dir, 'scratch'), instanceName: 'x', env: () => undefined, client: () => undefined });
+const ctx = (dir: string) => ({ clock: fixedClock, logger, dataDir: dir, userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir: dir }), agentCall: async () => ({ error: 'no model call in this test' }), secretName: (n: string) => n, scratchDir: join(dir, 'scratch'), instanceName: 'x', env: () => undefined, client: () => undefined });
 
 /** The options `def` would get from `raw`, as its own options type. */
 function options<O>(def: PluginDefinition<Role, O>, raw: unknown = {}): O {

@@ -44,7 +44,7 @@ import { MEMORY_ENTRY_TABLE } from './repo-memories.ts';
 import { WORK_PLAN_TABLES } from './work-plans.ts'; import { VAULT_SCOPE_GRANT_TABLE } from './vault-scope-grants.ts'; import { DAILY_USAGE_TABLE } from './daily-usage.ts'; import { USAGE_ALERT_TABLE } from './usage-alerts.ts';
 import { usageMeterOption } from './migration-usage-meter.ts';
 import { USAGE_EVENT_PRUNE_AFTER, USAGE_EVENT_SERVICE_TIER, USAGE_EVENT_PROMPT_HASH, USAGE_EVENT_TABLE, USAGE_EVENT_TOOL_HASH } from './usage-events.ts'; import { USAGE_EVENT_SEQ } from './usage-stats.ts';
-import { WATCHER_ACT_TABLE } from './watcher-acts.ts';
+import { WATCHER_ACT_TABLE } from './watcher-acts.ts'; import { AGENT_CALL_TABLE } from './agent-calls.ts';
 import { TOKEN_LEDGER_PRICED_PARTS_COLUMN } from './token-ledger.ts';
 import { SIGNAL_TABLE } from './signals.ts';
 import { CONDUCTOR_TABLE } from './conductors.ts';
@@ -304,4 +304,7 @@ export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // its index, and the ledger rebuilt, so an item whose join ended finished before is no longer blocked for want of a pull
   // request. A nullable column: the build before names its columns when it writes, and never reads it.
   (db) => { rebuildWorkItems(db); },
+  // 128: The agent-call records (issue #3317): one row per agent or model call the hopper starts or that passes through it,
+  // its dialogue gzip-compressed. A table only: the build before runs on it, and never reads it.
+  AGENT_CALL_TABLE,
 ];

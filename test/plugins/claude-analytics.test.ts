@@ -40,7 +40,7 @@ describe('claude-analytics usage source', () => {
   });
 
   const ctx = () => ({
-    clock: { now: () => now }, logger: { info() {}, warn() {} }, dataDir: '/nowhere', userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir: '/nowhere' }), secretName: (n: string) => n, scratchDir: '/nowhere',
+    clock: { now: () => now }, logger: { info() {}, warn() {} }, dataDir: '/nowhere', userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir: '/nowhere' }), agentCall: async () => ({ error: 'no model call in this test' }), secretName: (n: string) => n, scratchDir: '/nowhere',
     instanceName: 'analytics', env: () => undefined, machine: async () => undefined, machines: async () => [], client: () => undefined,
     analytics: { key: () => { if (keyThrows) throw keyThrows; return key; }, accounts: () => accounts, keep: (r: unknown) => { kept.push(r); } },
   });

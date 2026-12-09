@@ -112,7 +112,7 @@ export function maskSecrets(text: string): string {
  * `text` with each value of `held` masked by value (issue #1957): a vault secret the vault delivered to the job, which no
  * pattern knows, then every pattern `maskSecrets` knows. The longest value first, so a value inside another is not a stub.
  */
-function maskHeld(text: string, held: readonly string[]): string {
+export function maskHeld(text: string, held: readonly string[]): string {
   const values = held.filter((v) => v.length > 0).sort((x, y) => y.length - x.length);
   return maskSecrets(values.reduce((t, v) => maskSecret(t, v, 'vault secret'), text));
 }

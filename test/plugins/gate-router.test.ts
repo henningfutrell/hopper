@@ -74,7 +74,7 @@ function options(raw: Record<string, unknown> = {}): Opts {
 }
 
 function router(o: Partial<Opts> = {}) {
-  const ctx = { clock: fixedClock, logger: { info() {}, warn() {} }, dataDir, userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir }), secretName: (n: string) => n, scratchDir: dataDir, instanceName: 'jev', env: (n: string) => process.env[n] };
+  const ctx = { clock: fixedClock, logger: { info() {}, warn() {} }, dataDir, userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir }), agentCall: async () => ({ error: 'no model call in this test' }), secretName: (n: string) => n, scratchDir: dataDir, instanceName: 'jev', env: (n: string) => process.env[n] };
   return gateRouter.create(ctx, options({ jevPath: CHECKOUT, ...o }));
 }
 

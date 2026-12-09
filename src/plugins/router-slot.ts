@@ -5,7 +5,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Advice, Detection, InstanceSpec, RouterStatus } from '../domain/types.ts';
-import { parseOptions } from './options.ts';
+import { parseOptions } from './options.ts'; import { pluginAgentCall } from './agent-call.ts'; import type { AgentCalls } from '../domain/agent-calls.ts';
 import passThrough from './router/pass-through/index.ts';
 import type {
   Clock, DetectionKit, ExecutorContext, JobSourceContext, MachineSourceContext, MemoryBackendContext, PluginContext, PluginDefinition, Role, RoleContext, RoleInstance, Router, UsageSourceContext,
@@ -47,6 +47,8 @@ export interface SlotDeps {
   /** The memory backend key (RoleContext['memory-backend'], issue #3174 part 7). Absent: none. */
   memoryKey?: MemoryBackendContext['memoryKey'];
   find(id: string): PluginDefinition | undefined;
+  /** The recorded agent-call API, which PluginContext.agentCall records through (issue #3317). Absent: calls are not recorded. */
+  agentCalls?: AgentCalls;
 }
 
 /** One built router instance. `fallback` is set when it is pass-through standing in. */
@@ -83,6 +85,7 @@ function contextFor(deps: SlotDeps, id: string, instanceName: string) {
   mkdirSync(scratchDir, { recursive: true, mode: 0o700 });
   return {
     clock: deps.clock, logger: deps.logger, dataDir: deps.dataDir, scratchDir, instanceName, env: deps.kit.env, secretName: deps.kit.secretName, userEnv: deps.userEnv, sshAuth: deps.sshAuth,
+    agentCall: pluginAgentCall({ plugin: id, cwd: scratchDir, userEnv: deps.userEnv, calls: deps.agentCalls }),
     ...deps.jobSource, executors: deps.executors, target: deps.target, machine: deps.machine, machines: deps.machines, escalationMachine: deps.escalationMachine, client: deps.client,
     ...(deps.pods ? { pods: deps.pods } : {}), ...(deps.boxes ? { boxes: deps.boxes } : {}), ...(deps.agentSignIn ? { agentSignIn: deps.agentSignIn } : {}),
     ...(deps.analytics ? { analytics: deps.analytics } : {}), ...(deps.memoryDatabase ? { memoryDatabase: deps.memoryDatabase } : {}), ...(deps.memoryKey ? { memoryKey: deps.memoryKey } : {}),
