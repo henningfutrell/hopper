@@ -161,7 +161,7 @@ export async function startTestApp(o: {
     // No model in tests (issue #569): a long card has no TL;DR unless a test puts a double here.
     tldrWriter: async () => ({ error: 'no TL;DR model in tests' }),
     modelReviewWriter: async () => ({ error: 'no model review in tests' }),
-    // No waiting room watcher runs in tests (issue #3026 part 2): a test of them names a seam.
+    // No waiting room watcher runs in tests (issue #3026 part 2): its default level is advisory; a test of them names a seam.
     watcherRuns: false,
     // No AI connection in tests (issue #471): File an issue cannot draft unless a test puts a double here.
     issueDrafter: { provider: 'claude', available: async () => ({ ok: false, reason: 'no drafter in tests' }), draft: async () => ({ error: 'no drafter in tests' }) },

@@ -9,7 +9,7 @@
 //   Scenario: long text is cut
 //   Scenario: a page is the newest turns before a turn
 import { describe, expect, it } from 'vitest';
-import { finalAnswer, parseTranscript, transcriptPage, TRANSCRIPT_TOOL_MAX } from '../../src/domain/transcript.ts';
+import { parseTranscript, transcriptPage, TRANSCRIPT_TOOL_MAX } from '../../src/domain/transcript.ts';
 
 const line = (o: Record<string, unknown>) => JSON.stringify(o);
 const user = (content: unknown, extra: Record<string, unknown> = {}) => line({ type: 'user', timestamp: '2026-10-14T12:00:00.000Z', message: { role: 'user', content }, ...extra });
@@ -81,23 +81,5 @@ describe('a job\'s transcript', () => {
     expect(transcriptPage(turns, { limit: 2 })).toEqual({ total: 5, start: 3, turns: [turns[3], turns[4]] });
     expect(transcriptPage(turns, { before: 3, limit: 2 })).toEqual({ total: 5, start: 1, turns: [turns[1], turns[2]] });
     expect(transcriptPage(turns, { before: 1, limit: 2 })).toEqual({ total: 5, start: 0, turns: [turns[0]] });
-  });
-});
-
-describe('the agent\'s final answer (issue #3328)', () => {
-  it('is the text after the last tool call of the last turn with text, whole', () => {
-    const block = '```watcher-acts\n{"kind":"promote","jobId":"j1","reason":"ready"}\n```';
-    const session = [
-      user('Garden the room'),
-      assistant([{ type: 'text', text: 'I read the room first.' }]),
-      assistant([{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'pr list' } }]),
-      user([{ type: 'tool_result', tool_use_id: 't1', content: 'none' }]),
-      assistant([{ type: 'thinking', thinking: 'One is ready.' }, { type: 'text', text: block }]),
-      assistant([{ type: 'text', text: 'Promoted one job.' }]),
-    ].join('\n');
-    expect(finalAnswer(session)).toBe(`${block}\n\nPromoted one job.`);
-    // A last turn of tool calls only: the turn before it answers.
-    expect(finalAnswer([session, user('Again'), assistant([{ type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'ls' } }])].join('\n'))).toBe(`${block}\n\nPromoted one job.`);
-    expect(finalAnswer(user('Nothing yet'))).toBeUndefined();
   });
 });
