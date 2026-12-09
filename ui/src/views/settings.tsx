@@ -5,7 +5,7 @@
 // alone opens the version. A moved section's old hash (#settings/minor-decisions) is replaced by its new one. Settings holds configuration only
 // (issue #897): the question history moved to Questions (#questions/history) and Your reports to its own view (#reports); their old hashes open them.
 // The sections' links are a left sub-nav in six groups that fold (issues #2353, #2373), and a jump list on a narrow screen.
-import { MessagesSquare, Activity, DatabaseZap, Landmark, Award, BellRing, Brain, Split, CalendarClock, ArrowUpFromLine, Boxes, ChevronDown, ChevronRight, GitBranch, ClipboardCheck, Cloud, Coins, Container, Eye, FileWarning, FolderKanban, FolderOpen, Gauge, GitFork, GitPullRequestArrow, Globe, Hourglass, Info, KeyRound, Layers, Link, ListChecks, MessagesSquare, MonitorCog, Network, Radar, Route, Scale, ScrollText, Search, ShieldCheck, ShieldHalf, TextQuote, type LucideIcon, UserCheck, Waypoints, Webhook, Workflow, Zap } from 'lucide-react';
+import { Activity, DatabaseZap, Landmark, Award, BellRing, Brain, Split, CalendarClock, ArrowUpFromLine, Boxes, ChevronDown, ChevronRight, GitBranch, ClipboardCheck, Cloud, Coins, Container, Eye, FileWarning, FolderKanban, FolderOpen, Gauge, GitFork, GitPullRequestArrow, Globe, Hourglass, Info, KeyRound, Layers, Link, ListChecks, MessagesSquare, MonitorCog, Network, Radar, Route, Scale, ScrollText, Search, ShieldCheck, ShieldHalf, TextQuote, type LucideIcon, UserCheck, Waypoints, Webhook, Workflow, Zap } from 'lucide-react';
 import { useEffect } from 'react';
 import { useSection } from '@/app/nav';
 import { VersionDetails } from '@/app/update';
@@ -101,7 +101,7 @@ function Version() {
 /** The sections' links in groups (issues #2353, #2373): each group folds by its title, kept per browser; a folded group still
  * shows the link of the section open now. Every section is in one group, and no group holds one section only. */
 const GROUPS = [
-  { id: 'jobs', label: 'Jobs and agents', sections: ['token-budget', 'financials', 'usage-pull', 'usage-alerts', 'usage-events', 'usage-pricing', 'usage-projects', 'model-routing', 'routing-policy', 'preemption', 'completion-review', 'grades', 'conductors', 'workflows', 'monitors', 'ui-audit', 'job-rules', 'repo-memory', 'routing', 'windows-hosts', 'podman-hosts', 'clusters', 'artifacts'] },
+  { id: 'jobs', label: 'Jobs and agents', sections: ['token-budget', 'financials', 'usage-pull', 'usage-alerts', 'usage-events', 'agent-calls', 'usage-pricing', 'usage-projects', 'model-routing', 'routing-policy', 'preemption', 'completion-review', 'grades', 'conductors', 'workflows', 'monitors', 'ui-audit', 'job-rules', 'repo-memory', 'routing', 'windows-hosts', 'podman-hosts', 'clusters', 'artifacts'] },
   { id: 'intake', label: 'Intake', sections: ['intake', 'waiting-room', 'questions', 'decider', 'thread-ask', 'tldr'] },
   { id: 'github', label: 'GitHub', sections: ['yolo-mode', 'landing-batches', 'delivery', 'github-rate-limit', 'github-webhook', 'head-branches', 'contribution', 'shrink-guard', 'push-requirements', 'github-watches', 'component-watchers'] },
   { id: 'security', label: 'Security and access', sections: ['sign-in', 'allowed-hosts', 'job-egress', 'security-controls', 'remote-access'] },
