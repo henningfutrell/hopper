@@ -83,7 +83,8 @@ export interface AgentCallRecord extends AgentCallStart {
   dialogueBytes?: number; truncated?: true;
 }
 
-export interface AgentCallQuery { jobId?: string; subsystem?: string; class?: AgentCallClass; outcome?: AgentCallOutcome; since?: string; limit?: number }
+/** `noJob`: only the calls that name no job; `before`: only those that started before it (issue #3320, a day's archive). */
+export interface AgentCallQuery { jobId?: string; noJob?: boolean; subsystem?: string; class?: AgentCallClass; outcome?: AgentCallOutcome; since?: string; before?: string; limit?: number }
 
 export interface AgentCallRepository {
   /** Keeps a new `started` record. */
@@ -99,11 +100,16 @@ export interface AgentCallRepository {
   list(q?: AgentCallQuery): AgentCallRecord[];
   /** Removes each complete record that started before `before`: the retention sweep, the only removal. Answers how many. */
   prune(before: string): number;
+  /** The jobs of the records that ended after `at`, each once; null for records that name no job (issue #3320, the archive pass). */
+  jobsEndedSince(at: string): (string | null)[];
 }
 
-/** The knobs, an admin's in Settings: whether calls are recorded, how many days a record is kept, and a record's size cap. */
-export interface AgentCallSettings { on: boolean; retentionDays: number; maxRecordBytes: number }
-export const DEFAULT_AGENT_CALL_SETTINGS: AgentCallSettings = { on: true, retentionDays: 30, maxRecordBytes: 1024 * 1024 };
+/**
+ * The knobs, an admin's in Settings: whether calls are recorded, how many days a record is kept, a record's size cap, and how
+ * many days a transcript archive is kept (issue #3320), from its job's end.
+ */
+export interface AgentCallSettings { on: boolean; retentionDays: number; maxRecordBytes: number; archiveRetentionDays: number }
+export const DEFAULT_AGENT_CALL_SETTINGS: AgentCallSettings = { on: true, retentionDays: 30, maxRecordBytes: 1024 * 1024, archiveRetentionDays: 365 };
 export const MAX_AGENT_CALL_RETENTION_DAYS = 3650;
 export const MIN_AGENT_CALL_RECORD_BYTES = 4 * 1024;
 export const MAX_AGENT_CALL_RECORD_BYTES = 16 * 1024 * 1024;
@@ -117,6 +123,7 @@ export function agentCallSettingsOf(s: Partial<AgentCallSettings> | undefined): 
     on: typeof s?.on === 'boolean' ? s.on : d.on,
     retentionDays: within(s?.retentionDays, 1, MAX_AGENT_CALL_RETENTION_DAYS) ? s.retentionDays : d.retentionDays,
     maxRecordBytes: within(s?.maxRecordBytes, MIN_AGENT_CALL_RECORD_BYTES, MAX_AGENT_CALL_RECORD_BYTES) ? s.maxRecordBytes : d.maxRecordBytes,
+    archiveRetentionDays: within(s?.archiveRetentionDays, 1, MAX_AGENT_CALL_RETENTION_DAYS) ? s.archiveRetentionDays : d.archiveRetentionDays,
   };
 }
 

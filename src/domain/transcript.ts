@@ -81,8 +81,11 @@ function toolPart(b: Block): TranscriptPart {
   return { kind: 'tool', id, name, title: titleOf(name, input), input: shown.text, ...(shown.truncated ? { truncated: true } : {}) };
 }
 
-/** The turns of a session file. A line that is no JSON, a subagent's own line and the session's bookkeeping are left out. */
-export function parseTranscript(session: string): TranscriptTurn[] {
+/**
+ * The turns of a session file. A line that is no JSON, a subagent's own line and the session's bookkeeping are left out;
+ * `sidechain`: a subagent's lines are read too, for its own logs (issue #3320, a transcript archive's subagents).
+ */
+export function parseTranscript(session: string, o: { sidechain?: boolean } = {}): TranscriptTurn[] {
   const turns: TranscriptTurn[] = [];
   const calls = new Map<string, TranscriptPart & { kind: 'tool' | 'subagent' }>();
   const current = (at?: string): TranscriptTurn => {
@@ -96,7 +99,7 @@ export function parseTranscript(session: string): TranscriptTurn[] {
     if (!raw.trim()) continue;
     let l: Line;
     try { l = JSON.parse(raw) as Line; } catch { continue; }
-    if (!l || typeof l !== 'object' || l.isSidechain === true || l.isMeta === true) continue;
+    if (!l || typeof l !== 'object' || (l.isSidechain === true && !o.sidechain) || l.isMeta === true) continue;
     const at = str(l.timestamp);
     const content = l.message?.content;
     const blocks: Block[] = typeof content === 'string' ? [{ type: 'text', text: content }] : Array.isArray(content) ? content as Block[] : [];

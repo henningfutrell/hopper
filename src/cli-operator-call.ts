@@ -1,6 +1,7 @@
 // What one operator action is (issue #374, design.md "Operator actions from the CLI"): the UI call it makes, and the
 // refusal a bad call is, and how a call is sent to the daemon (with a session's headers, or a grant's API token, issue
 // #1138) and its answer printed. Shared by the operator CLI and its command modules.
+import { writeFileSync } from 'node:fs';
 import type { UiRole } from './domain/types.ts';
 
 /** A refusal: the message, exit 2. */
@@ -10,11 +11,12 @@ export class OperatorRefusal extends Error {}
  * A POST of `body`, or, without one, a GET whose answer `pick` narrows; `body` may ask the daemon first (`send`). `post`: a
  * POST whose path is found first too (`path` is then the route's pattern). `exit`: the exit code the answer gives, for a
  * script that checks it (default 0). `as`: who the CLI's own session names as the person who acts (issue #2220); it gives
- * no role or permission of theirs. `raw`: a text answer (a CSV) is printed as it is, not as JSON (issue #2861).
+ * no role or permission of theirs. `raw`: a text answer (a CSV) is printed as it is, not as JSON (issue #2861). `save`: a
+ * zip answer is written to this file, and its size printed (issue #3320, a transcript archive).
  */
 export interface Call {
   role: UiRole; path: string; body?: (get: Getter) => Promise<unknown>; post?: (get: Getter) => Promise<{ path: string; body: unknown }>;
-  pick?: (answer: unknown) => unknown; exit?: (answer: unknown) => number; as?: string; raw?: boolean;
+  pick?: (answer: unknown) => unknown; exit?: (answer: unknown) => number; as?: string; raw?: boolean; save?: string;
   /** Made again and again until stopped (issue #3076, `usage pull --follow`): `wait()` ms after each answer, then `next()`. */
   follow?: { wait(): number; next(): Call };
 }
@@ -27,6 +29,12 @@ export const usage = (line: string): OperatorRefusal => new OperatorRefusal(`usa
 export async function perform(call: Call, send: Getter, io: { out(text: string): void }): Promise<number> {
   const post = call.post ? await call.post(send) : undefined;
   const answer = post ? await send(post.path, post.body) : call.body ? await send(call.path, await call.body(send)) : await send(call.path);
+  if (call.save !== undefined) {
+    if (!Buffer.isBuffer(answer)) throw new Error('the hopper answered no zip');
+    try { writeFileSync(call.save, answer); } catch (e) { throw new OperatorRefusal(`${call.save}: ${(e as Error).message}`); }
+    io.out(`${JSON.stringify({ saved: call.save, bytes: answer.length }, null, 2)}\n`);
+    return 0;
+  }
   const shown = call.pick ? call.pick(answer) : answer;
   io.out(call.raw && typeof shown === 'string' ? shown : `${JSON.stringify(shown, null, 2)}\n`);
   return call.exit ? call.exit(answer) : 0;
@@ -58,6 +66,8 @@ export function sender(url: URL, headers: Record<string, string>): Getter {
     } catch (e) {
       throw new Error(`no hopper answers at ${url.origin} (${(e as Error).message}): is the daemon running? --url names it`, { cause: e });
     }
+    // A zip (issue #3320) is its bytes.
+    if (res.ok && res.headers.get('content-type')?.startsWith('application/zip')) return Buffer.from(await res.arrayBuffer());
     const text = await res.text();
     let parsed: unknown;
     try { parsed = text ? JSON.parse(text) : undefined; } catch { parsed = text; }

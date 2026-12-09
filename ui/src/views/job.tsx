@@ -36,7 +36,7 @@ import { FileIssueButton } from '@/app/file-issue';
 import { JobPromotion } from './direct-job-promotion';
 import { JobNotes } from './job-notes';
 import { JobTerminal } from './job-terminal';
-import { JobTranscript } from './job-transcript';
+import { JobTranscript } from './job-transcript'; import { JobTranscriptArchive } from './job-transcript-archive';
 import { JobTokens } from './job-tokens'; import { JobUsageEvents } from './job-usage-events'; import { JobCompletionReview } from './job-completion-review'; import { JobGrade } from './job-grade';
 import { JobDelivery } from './job-delivery';
 import { JobTrust } from './job-trust';
@@ -167,6 +167,7 @@ export function JobView() {
       {read.state === 'found' && <JobDelivery job={read.job} />}
       {read.state === 'found' && <JobTerminal job={read.job} />}
       {read.state === 'found' && <JobTranscript job={read.job} />}
+      {read.state === 'found' && <JobTranscriptArchive job={read.job} />}
       {read.state === 'found' && <JobPolicy job={read.job} />}
       {read.state === 'found' && <JobTokens job={read.job} />}
       {read.state === 'found' && <JobUsageAlerts jobId={read.job.id} />}
