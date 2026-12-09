@@ -159,7 +159,7 @@ export interface UserSettingsRepository {
   /** The usage alert rules (issue #3023); undefined: the default. */
   getUsageAlerts(): Partial<import('./usage-alerts.ts').UsageAlertSettings> | undefined; setUsageAlerts(settings: import('./usage-alerts.ts').UsageAlertSettings): void;
   /** The usage event settings (issue #3019 part 3). */
-  getUsageEvents(): Partial<import('./usage-events.ts').UsageEventSettings> | undefined; setUsageEvents(settings: import('./usage-events.ts').UsageEventSettings): void; getAgentCalls(): Partial<import('./agent-calls.ts').AgentCallSettings> | undefined; setAgentCalls(settings: import('./agent-calls.ts').AgentCallSettings): void; // the agent-call records' knobs (issue #3317)
+  getUsageEvents(): Partial<import('./usage-events.ts').UsageEventSettings> | undefined; setUsageEvents(settings: import('./usage-events.ts').UsageEventSettings): void; getAgentCalls(): Partial<import('./agent-calls.ts').AgentCallSettings> | undefined; setAgentCalls(settings: import('./agent-calls.ts').AgentCallSettings): void; getRed(): Partial<import('./red.ts').RedSettings> | undefined; setRed(settings: import('./red.ts').RedSettings): void; // the agent-call records' knobs (issue #3317); the health list's knobs (issue #3341)
   /** The financials settings (issue #3022 part 4); undefined: never saved. */
   getFinancials(): import('./financials-settings.ts').FinancialsSettingsPatch | undefined; setFinancials(settings: import('./financials-settings.ts').FinancialsSettings): void;
   /** The usage pull settings (issue #3076 part 2); undefined: never saved. */

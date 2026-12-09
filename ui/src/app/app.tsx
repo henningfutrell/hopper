@@ -41,14 +41,14 @@ import { Queue } from '@/views/queue';
 import { PlannedWork } from '@/views/planned-work'; import { WaitingRoom } from '@/views/waiting-room';
 import { Grades } from '@/views/grades';
 import { Settings } from '@/views/settings';
-import { Sources } from '@/views/sources';
+import { Sources } from '@/views/sources'; import { Health } from '@/views/health';
 import { Usage } from '@/views/usage';
 import { Financials } from '@/views/financials';
 import { Accounts } from '@/views/accounts';
 import { CriticalTracker } from './critical-tracker';
 import { Header } from './header';
 import { Landing } from './landing';
-import { StackNotices } from './drift';
+import { StackNotices } from './drift'; import { RedNotice } from './red-banner';
 import { MasterKeyNotice } from './master-key';
 import { HopperGate } from './other-hopper';
 import { WindowsLinkNotice } from '@/components/windows-link';
@@ -59,7 +59,7 @@ import { useCanonicalHash, type MergedPage, type Tab } from './routes';
 
 const tabs = (page: MergedPage, views: Partial<Record<Tab, () => React.ReactNode>>) => () => <PageTabs page={page} views={views} />;
 const VIEW: Record<View, () => React.ReactNode> = {
-  'needs-you': NeedsYou, dashboard: Dashboard, search: Search, intake: Intake, tagged: Tagged, questions: Questions, proposals: Proposals, research: Research, 'pull-requests': PullRequests, artifacts: Artifacts, reports: BugReports, sources: Sources, infra: Infra, topology: Topology, skills: Skills, plugins: Plugins, vault: Vault, 'users-access': UsersAccess, settings: Settings, job: JobView, failures: Failures, parked: Parked,
+  'needs-you': NeedsYou, dashboard: Dashboard, search: Search, intake: Intake, tagged: Tagged, questions: Questions, proposals: Proposals, research: Research, 'pull-requests': PullRequests, artifacts: Artifacts, reports: BugReports, sources: Sources, health: Health, infra: Infra, topology: Topology, skills: Skills, plugins: Plugins, vault: Vault, 'users-access': UsersAccess, settings: Settings, job: JobView, failures: Failures, parked: Parked,
   approvals: tabs('approvals', { 'access-requests': AccessRequests, 'pending-approvals': PendingApprovals }),
   jobs: tabs('jobs', { jobs: Jobs, queue: Queue, 'waiting-room': WaitingRoom, 'planned-work': PlannedWork, grades: Grades }),
   ask: AskHopper,
@@ -93,6 +93,7 @@ function Shell() {
         <main className="min-w-0 flex-1 space-y-3 p-3 sm:p-4 lg:p-6">
           <MasterKeyNotice />
           <StackNotices />
+          <RedNotice />
           <WindowsLinkNotice />
           <UpdateNotice />
           {loaded && <CriticalTracker />}

@@ -16,7 +16,7 @@
 // navigation: the command palette (issue #2661) in the header opens it at every width.
 // Your reports (issue #694) and Version history are in the user menu. Plugins, Vault and Users & access (issue #2373) left
 // Settings for entries of their own: Vault in Infra, Plugins and Users & access in Admin; their old Settings hashes open them.
-import { AtSign, BellRing, BookOpen, Search, Briefcase, Bug, ChevronDown, ChevronsUp, CircleDashed, CirclePause, FileCheck, FileDiff, Flame, FolderOpen, Gauge, GitPullRequest, Inbox, LayoutDashboard, LockKeyhole, LayoutGrid, ListTree, Menu, Network, MessageCircleQuestion, OctagonAlert, Puzzle, Send, Server, Settings, ShieldQuestion, Telescope, Users, type LucideIcon } from 'lucide-react';
+import { AtSign, BellRing, BookOpen, Search, Briefcase, Bug, ChevronDown, ChevronsUp, CircleDashed, CirclePause, FileCheck, FileDiff, Flame, FolderOpen, Gauge, GitPullRequest, HeartPulse, Inbox, LayoutDashboard, LockKeyhole, LayoutGrid, ListTree, Menu, Network, MessageCircleQuestion, OctagonAlert, Puzzle, Send, Server, Settings, ShieldQuestion, Telescope, Users, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
@@ -56,6 +56,7 @@ const ITEMS: Record<View, { label: string; icon: LucideIcon }> = {
   activity: { label: 'Activity', icon: ListTree },
   reports: { label: 'Your reports', icon: Bug },
   sources: { label: 'Sources', icon: Inbox },
+  health: { label: 'Health', icon: HeartPulse },
   machines: { label: 'Machines', icon: Server },
   infra: { label: 'Infra', icon: FileDiff },
   topology: { label: 'Topology', icon: Network },
