@@ -65,6 +65,9 @@ export type CheckpointCapture =
   | { taken: Omit<JobCheckpoint, 'at' | 'machineId' | 'bytes' | 'session'> & { patch: Buffer; session?: Buffer; subagents?: Buffer } }
   | { none: string };
 
+/** What the read as a run ends found of the agent's final answer (issue #3328): the answer, or why there is none. */
+export type SessionAnswer = { answer: string; none?: undefined } | { none: string; answer?: undefined };
+
 /** The parts of a checkpoint a job reads back when it resumes elsewhere. */
 export const CHECKPOINT_PARTS = ['patch', 'session'] as const;
 export type CheckpointPart = (typeof CHECKPOINT_PARTS)[number];

@@ -30,7 +30,7 @@ export interface RoomWatcherSettings {
   quietHours?: QuietHours;
 }
 
-export const DEFAULT_ROOM_WATCHER: RoomWatcherSettings = { level: 'advisory', sweepMinutes: 5, overrides: [], sources: [] };
+export const DEFAULT_ROOM_WATCHER: RoomWatcherSettings = { level: 'auto-promote', sweepMinutes: 5, overrides: [], sources: [] };
 
 /** What a run proposes. A join (issue #3164 part 2): a job joins another job's work, so related triggers are one work item. */
 export type WatcherActKind = 'promote' | 'reorder' | 'link' | 'flag' | 'hold' | 'join' | 'skip';

@@ -42,6 +42,7 @@ const run = async (a: TestApp, token: string, acts: object[], trigger = 'sweep')
 describe('the waiting room watcher (issue #3026)', () => {
   it('advisory only suggests: the job stays in the room until a person confirms the promotion', async () => {
     const { a, token } = await boot();
+    expect((await setLevel(a, token, 'advisory')).status).toBe(200);
     const job = await offer(a, 1);
     await inRoom(a, job.id, 'default');
     const [act] = await run(a, token, [{ kind: 'promote', jobId: job.id, reason: 'ready and touches nothing running' }], 'event');
@@ -130,7 +131,7 @@ describe('the waiting room watcher (issue #3026)', () => {
     const joined = await offer(a, 41);
     await inRoom(a, joined.id, 'default');
     const [suggested] = await run(a, token, [{ kind: 'join', jobId: joined.id, into: into.id, reason: 'the same incident' }]);
-    expect(suggested).toMatchObject({ kind: 'join', into: into.id, outcome: 'suggested', why: 'advisory only suggests it' });
+    expect(suggested).toMatchObject({ kind: 'join', into: into.id, outcome: 'suggested', why: 'auto-promote only suggests it' });
 
     await setLevel(a, token, 'auto-reorder');
     const acts = await run(a, token, [
@@ -172,7 +173,7 @@ describe('the waiting room watcher (issue #3026)', () => {
   it('keeps the whole setting, and refuses a bad one or a malformed act', async () => {
     const { a, token } = await boot();
     const view = (await a.api<RoomWatcherView>('GET', '/api/waiting-room/watcher')).body;
-    expect(view.settings).toEqual({ level: 'advisory', sweepMinutes: 5, overrides: [], sources: [] });
+    expect(view.settings).toEqual({ level: 'auto-promote', sweepMinutes: 5, overrides: [], sources: [] });
     const full = { level: 'auto-promote', sweepMinutes: 15, overrides: [{ scope: 'repo', name: 'octo/app', level: 'off' }], sources: ['github'], harness: 'claude', model: 'claude-haiku-5-5', quietHours: { from: '22:00', to: '06:00' } };
     expect((await a.ui('/ui/api/waiting-room/watcher/settings', full, { token })).status).toBe(200);
     expect((await a.api<RoomWatcherView>('GET', '/api/waiting-room/watcher')).body.settings).toEqual(full);

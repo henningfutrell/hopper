@@ -12,6 +12,7 @@ import { readJobRules, withAsks } from '../job-rules/index.ts';
 import { repoJobRulesFor, withRepoJobRules } from '../job-rules/repo-rules.ts';
 import { offerMemory } from '../repo-memory/index.ts';
 import { withWorkSkill } from '../domain/skill-library.ts';
+import { isWatcherRun, withSessionAnswer } from '../domain/room-watcher-run.ts';
 import { withConditionalSkills } from '../domain/conditional-skills.ts';
 import { jobSkillsOf } from '../skill-library/index.ts';
 import { maskGitHubTokens, maskSecret } from '../secrets/mask.ts';
@@ -357,14 +358,17 @@ export function jobRunSteps(c: EngineContext, cleanup: Cleanup) {
       // Its session had no way to the hopper (issue #2427): it resumes elsewhere from a checkpoint taken now, its commits in it.
       if (!d.lost && outcome.kind === 'failed' && !cancel && await moveNoWay(c, job.id, d.laneId, outcome.error)) return {};
       // What the run spent, read once more before its end is recorded (issue #2302): the last turns are in the token ledger.
-      if (!d.lost) await c.checkpoints?.tokens(job.id);
+      // A waiting room watcher run's answer (issue #3328) is read there too, from its agent session, never from its pane.
+      const watcher = isWatcherRun(job);
+      const read = d.lost ? undefined : await c.checkpoints?.tokens(job.id, { answer: watcher });
+      const ran = watcher ? withSessionAnswer(outcome, read) : outcome;
       // Its agent stopped at its budget (issue #2848 part 3): paused as the budget parks a job, its chat kept.
       if (outcome.kind === 'paused' && !cancel) {
         store.tx(() => { const j = runJob(c, d); if (j?.status === 'running') recordBudgetPause(c, j, d.laneId, outcome.why); });
         laneEnded(c, d.laneId, undefined);
         return {};
       }
-      const recorded = recordOutcome(c, job, d.laneId, outcome, cancel, await machineOf(c, d.laneId));
+      const recorded = recordOutcome(c, job, d.laneId, ran, cancel, await machineOf(c, d.laneId));
       if (!cancel) laneEnded(c, d.laneId, outcome.kind === 'failed' ? outcome.error : undefined);
       if (recorded.kind === 'question') c.questions.handle(recorded.questionId);
       else if (recorded.kind === 'report') c.reviews[recorded.review].handle(recorded.itemId);
