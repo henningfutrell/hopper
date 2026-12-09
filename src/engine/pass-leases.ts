@@ -31,6 +31,8 @@ export const PASS_LEASES = {
   grades: 'grades',
   /** The completion review pass (issue #2846). */
   completionReviews: 'completion-reviews',
+  /** The transcript archive pass (issue #3320). */
+  transcriptArchives: 'transcript-archives',
   /** The plan sync (issue #2861). */
   planSync: 'plan-sync',
   /** The spike pass of the usage alerts (issue #3023, part 3). */

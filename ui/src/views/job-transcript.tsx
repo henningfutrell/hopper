@@ -128,7 +128,7 @@ function Reply({ parts, running }: { parts: TranscriptPart[]; running: boolean }
   );
 }
 
-function Turn({ turn, running }: { turn: TranscriptTurn; running: boolean }) {
+export function Turn({ turn, running }: { turn: TranscriptTurn; running: boolean }) {
   return (
     <div className="flex flex-col gap-4">
       {turn.prompt !== undefined && (

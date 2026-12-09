@@ -148,6 +148,7 @@ export type { VaultGrant, VaultGrantAsk, VaultGrantItem, VaultGrantView } from '
 export type { VaultScopeGrantView, VaultScopeJob } from '../../../src/domain/vault-scope-grants.ts';
 export type { SearchAnswer, SearchFacet, SearchState, SearchStatus, SolrCredentialsView, SuggestAnswer } from '../../../src/domain/search.ts';
 export type { JobTranscript, TranscriptPart, TranscriptTurn } from '../../../src/domain/transcript.ts';
+export type { TranscriptArchive, TranscriptArchiveEntry, TranscriptArchiveEntryPage, TranscriptArchiveView } from '../../../src/domain/transcript-archives.ts';
 export type { JobTokenView, TokenRollupRow, TokenTotals } from '../../../src/domain/token-usage.ts';
 export type { AttributedProject, TagKey, UsageAttribution, UsageAttributionSettings, UsageAttributionView, UsageProject } from '../../../src/domain/usage-attribution.ts';
 export type { CacheShift, FinancialGroup, FinancialRangeKind, FinancialRow, FinancialsView, Forecast, OversizedJob, UnitCost } from '../../../src/domain/financials.ts';

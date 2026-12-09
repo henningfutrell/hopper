@@ -4,9 +4,9 @@ import { agentCallSettingsOf, cappedDialogue, DEFAULT_AGENT_CALL_SETTINGS, isAge
 
 describe('the agent-call settings', () => {
   it('are on, 30 days and 1 MiB when none are kept, and a value out of bounds is the default', () => {
-    expect(agentCallSettingsOf(undefined)).toEqual({ on: true, retentionDays: 30, maxRecordBytes: 1024 * 1024 });
-    expect(agentCallSettingsOf({ on: false, retentionDays: 7, maxRecordBytes: 65536 })).toEqual({ on: false, retentionDays: 7, maxRecordBytes: 65536 });
-    expect(agentCallSettingsOf({ retentionDays: 0, maxRecordBytes: 10 })).toEqual(DEFAULT_AGENT_CALL_SETTINGS);
+    expect(agentCallSettingsOf(undefined)).toEqual({ on: true, retentionDays: 30, maxRecordBytes: 1024 * 1024, archiveRetentionDays: 365 });
+    expect(agentCallSettingsOf({ on: false, retentionDays: 7, maxRecordBytes: 65536, archiveRetentionDays: 90 })).toEqual({ on: false, retentionDays: 7, maxRecordBytes: 65536, archiveRetentionDays: 90 });
+    expect(agentCallSettingsOf({ retentionDays: 0, maxRecordBytes: 10, archiveRetentionDays: 0 })).toEqual(DEFAULT_AGENT_CALL_SETTINGS);
   });
 });
 

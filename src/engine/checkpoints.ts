@@ -18,6 +18,7 @@ import { CHECKPOINT_COMMITS } from '../domain/checkpoints.ts';
 import { PROXY_PUSH_EVENTS, PUSHES_READ, pushedBranchOf } from '../domain/kept-work.ts';
 import { TERMINAL_STATUSES, type Job } from '../domain/types.ts';
 import { scrubCheckpoint } from './checkpoint-scrub.ts';
+import type { TranscriptArchives } from '../agent-calls/archives.ts';
 import { nowIso, type EngineContext } from './context.ts';
 import { bookOfStore } from './usage-pricing.ts';
 import { alertContent } from './usage-alert-content.ts';
@@ -47,7 +48,10 @@ export interface Checkpoints {
    * less than CHECKPOINT_SOON_GAP_MS ago. Does not wait for it; never throws.
    */
   soon(jobId: string): void;
-  /** The job's token use read on its machine now, as its run ends, and kept in the token ledger: no checkpoint. Never throws. */
+  /**
+   * The job's token use read on its machine now, as its run ends, and kept in the token ledger: no checkpoint. With the
+   * transcript archives (issue #3320), the session read then is written to the job's archive too, scrubbed. Never throws.
+   */
   tokens(jobId: string): Promise<void>;
   /** The usage alerts of the job checked now, as at a checkpoint, with no checkpoint (issue #3023 part 9). Never throws. */
   alert(jobId: string): void;
@@ -108,7 +112,7 @@ export function keepTokenUse(c: Pick<EngineContext, 'store' | 'clock'>, job: Job
  * CHECKPOINT_SOON_GAP_MS until a checkpoint says it is not, so it goes over its budget by a minute's spend at most.
  * `alerts`: the usage alerts of a job, which `alert` runs when the usage receiver kept new calls of it (issue #3023 part 9).
  */
-export function createCheckpoints(c: Pick<EngineContext, 'store' | 'executors' | 'clock' | 'stopping' | 'deliveredSecrets' | 'routingPolicy'>, everyMs = CHECKPOINT_EVERY_MS, spent?: (jobId: string) => boolean, alerts?: (jobId: string) => void): Checkpoints {
+export function createCheckpoints(c: Pick<EngineContext, 'store' | 'executors' | 'clock' | 'stopping' | 'deliveredSecrets' | 'routingPolicy'>, everyMs = CHECKPOINT_EVERY_MS, spent?: (jobId: string) => boolean, alerts?: (jobId: string) => void, archives?: Pick<TranscriptArchives, 'write'>): Checkpoints {
   const { store } = c;
   const inFlight = new Set<string>();
   /** When each job's checkpoint was last tried, taken or not: a machine that cannot be reached is not asked every pass. */
@@ -178,8 +182,13 @@ export function createCheckpoints(c: Pick<EngineContext, 'store' | 'executors' |
       try {
         const got = await executor.checkpoint(job);
         if (!got || 'none' in got || !got.taken.session || c.stopping()) return;
-        const { use } = await scrubCheckpoint({ patch: Buffer.alloc(0), session: got.taken.session, ...(got.taken.subagents ? { subagents: got.taken.subagents } : {}), countOnly: true });
-        if (!c.stopping()) store.tx(() => { const now = store.jobs.get(jobId); if (now) keepUse(now, use); });
+        // With the archives, the session and its subagents' logs scrubbed for the job's transcript archive too (issue #3320).
+        const held = archives ? await c.deliveredSecrets(jobId) : [];
+        const readAt = nowIso(c);
+        const { use, session, subagents } = await scrubCheckpoint({ patch: Buffer.alloc(0), session: got.taken.session, ...(got.taken.subagents ? { subagents: got.taken.subagents } : {}), ...(archives ? { archive: true, held } : { countOnly: true }) });
+        if (c.stopping()) return;
+        store.tx(() => { const now = store.jobs.get(jobId); if (now) keepUse(now, use); });
+        if (archives && session) void archives.write(jobId, { session, ...(subagents ? { subagents } : {}), readAt }).catch((e: unknown) => console.warn(`hopper: no transcript archive of job ${jobId} as its run ends: ${(e as Error).message}`));
       } catch (e) {
         console.warn(`hopper: no token use read for job ${jobId} as its run ends: ${(e as Error).message}`);
       } finally {

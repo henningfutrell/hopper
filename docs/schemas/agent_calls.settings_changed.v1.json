@@ -17,6 +17,11 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991
+        },
+        "archiveRetentionDays": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
         }
       },
       "required": [
@@ -38,6 +43,11 @@
           "maximum": 9007199254740991
         },
         "maxRecordBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "archiveRetentionDays": {
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991

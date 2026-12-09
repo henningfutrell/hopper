@@ -24,7 +24,7 @@ export interface RoomWatcherCommands {
   roomWatcherView(q?: { jobId?: string; limit?: number }): RoomWatcherView;
   setRoomWatcher(watcher: RoomWatcherSettings, by: string): RoomWatcherSettings;
   /** One run's acts: each judged, applied or kept, in one transaction, in the order sent. 400: an act is malformed. */
-  recordWatcherRun(run: { trigger: WatcherTrigger; event?: string; acts: readonly WatcherActInput[] }, by: string): WatcherAct[];
+  recordWatcherRun(run: { trigger: WatcherTrigger; event?: string; jobId?: string; acts: readonly WatcherActInput[] }, by: string): WatcherAct[];
   /** A person agrees with an act: a suggestion is applied now. 409: it was skipped or answered, or it cannot apply now. */
   confirmWatcherAct(id: string, by: string): WatcherAct;
   /** A person undoes an act: an applied act is reverted, a suggestion dropped. 409: it was skipped or answered, or it cannot be reverted now. */
@@ -154,7 +154,7 @@ export function createRoomWatcherCommands(c: EngineContext): RoomWatcherCommands
       const runId = c.idGen();
       const kept = store.tx(() => run.acts.map((input) => {
         const now = blockedNow(c, input, (j) => watcherLevelOf(watcher, j.source));
-        const base = { ...input, id: c.idGen(), runId, at: nowIso(c), trigger: run.trigger, ...(run.event ? { event: run.event } : {}) };
+        const base = { ...input, id: c.idGen(), runId, ...(run.jobId ? { runJobId: run.jobId } : {}), at: nowIso(c), trigger: run.trigger, ...(run.event ? { event: run.event } : {}) };
         let act: WatcherAct = 'why' in now
           ? { ...base, level: input.jobId ? watcherLevelOf(watcher, store.jobs.get(input.jobId)?.source) : watcher.level, outcome: 'skipped', why: now.why }
           : { ...base, ...(now.jobIds ? { jobIds: now.jobIds } : {}), level: now.level, ...judgeAct(input.kind, now.level, { hold: now.hold, quiet }) };

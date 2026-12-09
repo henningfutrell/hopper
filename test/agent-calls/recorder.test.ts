@@ -118,10 +118,10 @@ describe('a call through the agent-call API', () => {
     const clock = fixedClock('2026-11-01T10:00:00.000Z');
     await recorder(store, clock).record(ask, async () => ({ value: 1 }));
     clock.set('2026-12-09T10:00:00.000Z');
-    store.settings.setAgentCalls({ on: true, retentionDays: 30, maxRecordBytes: 1024 * 1024 });
+    store.settings.setAgentCalls({ on: true, retentionDays: 30, maxRecordBytes: 1024 * 1024, archiveRetentionDays: 365 });
     const calls = recorder(store, clock);
     expect(calls.sweep()).toEqual({ cutOff: 0, pruned: 1 });
-    store.settings.setAgentCalls({ on: false, retentionDays: 30, maxRecordBytes: 1024 * 1024 });
+    store.settings.setAgentCalls({ on: false, retentionDays: 30, maxRecordBytes: 1024 * 1024, archiveRetentionDays: 365 });
     expect(await calls.record(ask, async () => ({ value: 'quiet' }))).toBe('quiet');
     expect(store.agentCalls.list()).toEqual([]);
     store.close();
@@ -129,7 +129,7 @@ describe('a call through the agent-call API', () => {
 
   it('holds the dialogue to the size cap', async () => {
     const store = t.open(t.url());
-    store.settings.setAgentCalls({ on: true, retentionDays: 30, maxRecordBytes: 4096 });
+    store.settings.setAgentCalls({ on: true, retentionDays: 30, maxRecordBytes: 4096, archiveRetentionDays: 365 });
     await recorder(store).record(ask, async () => ({ value: 1, turns: Array.from({ length: 20 }, (_, i) => ({ index: i, parts: [{ kind: 'text' as const, text: 'z'.repeat(400) }] })) }));
     const r = store.agentCalls.get('call-1')!;
     expect(r.truncated).toBe(true);

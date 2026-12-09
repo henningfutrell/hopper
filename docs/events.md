@@ -10959,7 +10959,7 @@ Version 1 (`docs/schemas/monitor_settings.changed.v1.json`). An admin set the wa
 
 ## `agent_calls.settings_changed`
 
-Version 1 (`docs/schemas/agent_calls.settings_changed.v1.json`). An admin changed the agent-call record settings (issue #3317, `POST /ui/api/agent-call-settings`): `on`, whether each agent or model call is recorded; `retentionDays`, how many days a record is kept; `maxRecordBytes`, the size cap of a record's dialogue. `from` and `to` are the settings before and after; `by` is who.
+Version 1 (`docs/schemas/agent_calls.settings_changed.v1.json`). An admin changed the agent-call record settings (issue #3317, `POST /ui/api/agent-call-settings`): `on`, whether each agent or model call is recorded; `retentionDays`, how many days a record is kept; `maxRecordBytes`, the size cap of a record's dialogue; `archiveRetentionDays` (issue #3320), how many days a transcript archive is kept. `from` and `to` are the settings before and after; `by` is who.
 
 | field | type | required |
 |---|---|---|
@@ -10972,12 +10972,14 @@ Version 1 (`docs/schemas/agent_calls.settings_changed.v1.json`). An admin change
   "from": {
     "on": true,
     "retentionDays": 30,
-    "maxRecordBytes": 1048576
+    "maxRecordBytes": 1048576,
+    "archiveRetentionDays": 365
   },
   "to": {
     "on": true,
     "retentionDays": 14,
-    "maxRecordBytes": 1048576
+    "maxRecordBytes": 1048576,
+    "archiveRetentionDays": 365
   },
   "by": "Pat"
 }
