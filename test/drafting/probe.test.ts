@@ -10,6 +10,7 @@ import { probeOn } from '../../src/drafting/probe.ts';
 import type { DraftProvider } from '../../src/drafting/providers.ts';
 import type { DraftHost } from '../../src/drafting/run.ts';
 import { testSshAuth } from '../support/ssh.ts';
+import { restoreEnv } from '../support/env.ts';
 
 const FAKE = join(import.meta.dirname, 'fake-probe-cli.mjs');
 const FAKE_SSH = join(import.meta.dirname, '..', 'herdr', 'fake-ssh-bin.mjs');
@@ -27,7 +28,7 @@ beforeEach(() => {
   delete process.env.FAKE_PROBE_MODE;
 });
 afterEach(() => {
-  process.env = { ...saved };
+  restoreEnv(saved);
   rmSync(dir, { recursive: true, force: true });
 });
 

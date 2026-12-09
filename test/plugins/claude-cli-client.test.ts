@@ -15,6 +15,7 @@ import claudeCli from '../../src/plugins/escalation-level/claude-cli/index.ts';
 import { parseOptions } from '../../src/plugins/options.ts';
 import { startTestClient, type TestClient } from '../support/client.ts';
 import { fixedClock } from './support.ts';
+import { restoreEnv } from '../support/env.ts';
 
 const CLAUDE = join(import.meta.dirname, 'fake-claude.mjs');
 const TOKEN = mintToken();
@@ -40,7 +41,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await tc?.stop();
   tc = undefined;
-  process.env = { ...saved };
+  restoreEnv(saved);
   rmSync(dir, { recursive: true, force: true });
 });
 

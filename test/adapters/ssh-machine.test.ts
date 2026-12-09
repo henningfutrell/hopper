@@ -11,6 +11,7 @@ import { DF_COMMAND, diskOf } from '../../src/machines/disk.ts';
 import { RESOURCES_COMMAND } from '../../src/machines/resources.ts';
 import { TEST_HOST_KEY, testSshAuth } from '../support/ssh.ts';
 import { systemPath } from '../support/system-path.ts';
+import { restoreEnv } from '../support/env.ts';
 
 const HERDR = fileURLToPath(new URL('../herdr/fake-herdr-bin.mjs', import.meta.url));
 const SSH = fileURLToPath(new URL('../herdr/fake-ssh-bin.mjs', import.meta.url));
@@ -174,7 +175,7 @@ describe('probeHerdrOverSsh', () => {
     process.env.PATH = systemPath();
   });
   afterEach(() => {
-    process.env = { ...saved };
+    restoreEnv(saved);
     rmSync(dir, { recursive: true, force: true });
   });
   const probe = (target: string) => probeHerdrOverSsh({ target, sshBin: SSH, session: 'hopper', controlDir: join(dir, 's'), auth: testSshAuth(join(dir, 'auth')) });
@@ -294,7 +295,7 @@ describe('resolveSshTarget', () => {
     ].join('\n'));
   });
   afterEach(() => {
-    process.env = { ...saved };
+    restoreEnv(saved);
     rmSync(home, { recursive: true, force: true });
   });
   const executable = (path: string) => {

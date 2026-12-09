@@ -31,6 +31,7 @@ import { createFakeAuthorizationServer, type FakeAuthorizationServer } from '../
 import { boxes, helper } from '../support/vault-box.ts';
 import { waitFor } from '../support/wait.ts';
 import { KEY } from '../support/webhooks.ts';
+import { restoreEnv } from '../support/env.ts';
 
 const VALUE = 'k3s-token-0123456789abcdef-never-on-disk';
 
@@ -44,7 +45,7 @@ afterEach(async () => {
   await t?.stop();
   t = undefined;
   for (const c of cleanups.splice(0)) c();
-  process.env = { ...saved };
+  restoreEnv(saved);
 });
 
 interface GrantAsk { job: string; key: string; machine: string; template: string; names: string[]; askedAt: string; item?: unknown }

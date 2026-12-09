@@ -8,6 +8,7 @@ import type { MachineSnapshot } from '../../src/domain/types.ts';
 import { draftOn, type DraftHost } from '../../src/drafting/run.ts';
 import { startFakeModelServer, type FakeModelServer } from '../support/fake-model-server.ts';
 import { REAL_AGENTS, realBin } from '../support/real-agents.ts';
+import { restoreEnv } from '../support/env.ts';
 
 const HERE: MachineSnapshot = { id: 'local', label: 'local', maxLanes: 1, online: true, executors: [] };
 const DRAFT = { title: 'Export button does nothing', body: '## Summary\n\nThe export button does nothing.', notes: 'rephrased' };
@@ -40,7 +41,7 @@ beforeAll(async () => {
   Object.assign(process.env, env);
 });
 afterAll(async () => {
-  process.env = { ...saved };
+  restoreEnv(saved);
   await server.close();
 });
 

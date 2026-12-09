@@ -22,6 +22,7 @@ import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
 import { startTestVault, type TestVault } from '../support/hashicorp-vault.ts';
 import { boxes, helper, runningJob } from '../support/vault-box.ts';
 import { KEY } from '../support/webhooks.ts';
+import { restoreEnv } from '../support/env.ts';
 
 const VALUE = 'db-password-0123456789abcdef-kept-in-vault';
 const NEXT = 'db-password-rotated-fedcba9876543210';
@@ -49,7 +50,7 @@ afterEach(async () => {
   await t?.stop();
   t = undefined;
   for (const c of cleanups.splice(0)) c();
-  process.env = { ...saved };
+  restoreEnv(saved);
   vi.restoreAllMocks();
 });
 

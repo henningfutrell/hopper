@@ -28,6 +28,7 @@ import { createFakeLibpod, type FakeLibpod } from '../support/fake-libpod.ts';
 import { startFakeRuntimeApi, type FakeRuntimeApi } from '../support/fake-runtime-api.ts';
 import { waitFor } from '../support/wait.ts';
 import { KEY } from '../support/webhooks.ts';
+import { restoreEnv } from '../support/env.ts';
 
 // The machine's herdr answers, so it shows online (test/integration/machine-join.test.ts does the same).
 const HERDR = fileURLToPath(new URL('../herdr/fake-herdr-bin.mjs', import.meta.url));
@@ -46,7 +47,7 @@ afterEach(async () => {
   await api?.close();
   api = undefined;
   for (const c of cleanups.splice(0)) c();
-  process.env = { ...saved };
+  restoreEnv(saved);
 });
 
 const PLUGINS = { executors: [{ name: 'test', plugin: 'test' }], machines: [], machineDefaults: { lanes: 1, executors: ['test'] } };
