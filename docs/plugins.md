@@ -156,6 +156,24 @@ the directory into the plugin dir and change it.
   characters. The built-in change kinds are the bundled plugin `change-kinds`, the default. A change rule's `classifier`
   (Yolo mode → change rules) names the instance; the kind's merge gate stays the rule's.
 
+## Agent and model calls
+
+A plugin that asks a model uses `ctx.agentCall(ask)` (issue #3317, design.md "Agent-call records"). Do not call a provider's
+API or start an agent CLI yourself: the hopper keeps a record of each call made through this function, and a call made
+another way is not in the audit.
+
+- `ask`: `prompt`, `model` (a model name or alias the local `claude` CLI takes), `effort` (optional), `jsonSchema` (the
+  literal draft-07 JSON Schema of the answer, an object), `timeoutMs` (default 180000), `signal` (optional), and where the
+  call belongs when it is made for one job: `jobId`, `repo` (`owner/name`), `issue`, `project`.
+- The hopper runs the prompt through the local, signed-in `claude` CLI in print mode, locked down: no tools, no MCP, no
+  settings, no session, in the plugin's scratch dir. The answer is bound to `jsonSchema`.
+- It answers `{ output, model, costUsd }` — the schema-valid output, the model that served it and the cost in USD when the
+  CLI said it —, or `{ error }`. It never throws.
+- The record: class `supporting`, caller `plugin:<id>` with the hopper as the actor, callee `claude-code` with the model asked
+  for and the model that served it, the prompt and the answer scrubbed of secrets, the tokens, the cost, the time and the
+  outcome (`answered`, `error`, `timeout`, `cancelled`). An admin turns recording off, or sets the retention and the size cap,
+  in Settings → Agent calls. Off, the call still runs.
+
 ## Secrets
 
 A plugin reads a secret from the runtime: `ctx.env(name)` in `create` (call it at each use, not once,

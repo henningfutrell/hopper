@@ -1,0 +1,180 @@
+// Agent-call records (issue #3317, design.md "Agent-call records"): one record for each agent or model call the hopper
+// starts or that passes through it — who called (the caller), who answered (the callee), the project, repository, job and
+// issue it belongs to, its class, its tokens and cost, its time and outcome, and its dialogue. The record is written as
+// `started` before the call and completed once when it ends, so a call a restart cut off still leaves a record. Records are
+// append-only: only the retention sweep removes one. The usage events stay the token rollup: a record points at its usage
+// events and never counts them again. Pure.
+import type { TranscriptTurn } from './transcript.ts';
+
+/** `job`: a job agent's own call. `supporting`: every support call around the jobs (a question level, a review, a TL;DR, …). */
+export const AGENT_CALL_CLASSES = ['job', 'supporting'] as const;
+export type AgentCallClass = (typeof AGENT_CALL_CLASSES)[number];
+
+/**
+ * `started`: the call runs, or the hopper stopped during it and the sweep did not see it yet. `cut_off`: the hopper stopped
+ * during the call (a restart), and the sweep marked it so once its time ran out. The others: how the call ended.
+ */
+export const AGENT_CALL_OUTCOMES = ['started', 'answered', 'error', 'timeout', 'cancelled', 'cut_off'] as const;
+export type AgentCallOutcome = (typeof AGENT_CALL_OUTCOMES)[number];
+/** The outcomes of a call that ended while the hopper ran. */
+export type AgentCallEnd = Exclude<AgentCallOutcome, 'started' | 'cut_off'>;
+
+/**
+ * The part of the hopper that started a call: a short name (`room-watcher`, `questions`, `review`, `fencing`, `job`), with a
+ * qualifier after a colon where one part has several (`jev:intake-order`, `router:gate-router`, `plugin:<id>`).
+ */
+export const AGENT_CALL_SUBSYSTEM = /^[a-z][a-z0-9-]{0,63}(?::[A-Za-z0-9._-]{1,128})?$/;
+export const isAgentCallSubsystem = (v: unknown): v is string => typeof v === 'string' && AGENT_CALL_SUBSYSTEM.test(v);
+
+/** Who acted: a person (by their user or account id), an agent (by its job or grant id), or the hopper itself. */
+export type AgentCallActor = { kind: 'person'; id: string } | { kind: 'agent'; id: string } | { kind: 'hopper' };
+
+/** The caller: the subsystem or plugin that started the call, and who acted. */
+export interface AgentCallCaller { subsystem: string; actor: AgentCallActor }
+
+/**
+ * The callee: the agent or model that answered. `harness`: the agent CLI (`claude-code`, `codex`, …), when one ran it;
+ * `provider`: the model provider (`anthropic`, `openai`); `requestedModel`: the model the call asked for; `model`: the model
+ * that served it, when known; `effort`: the reasoning effort asked for.
+ */
+export interface AgentCallCallee { harness?: string; provider?: string; requestedModel?: string; model?: string; effort?: string }
+
+/** Where a call belongs, when it belongs somewhere: a supporting call made for one job names that job. */
+export interface AgentCallScope { project?: string; repo?: string; jobId?: string; issue?: string }
+
+/** A call's tokens, cache read and cache write apart, and its cost in USD where it is known. */
+export interface AgentCallUse { input: number; output: number; cacheRead: number; cacheWrite: number; costUsd?: number }
+
+/** A usage event a record points at: its key in the usage events (`job_id`, `session`, `id`). */
+export interface AgentCallUsageRef { jobId: string; session: string; id: string }
+
+/**
+ * The dialogue of a call, as the transcript reader splits a session: the first turn's prompt is the call's prompt; each turn
+ * holds the agent's text, reasoning, tool calls and results, and subagents. `truncated`: turns were left out at the size cap.
+ */
+export interface AgentCallDialogue { turns: TranscriptTurn[]; truncated?: true }
+
+/** What a record holds when its call starts. `deadlineAt`: when the sweep may mark it cut off if it is still `started`. */
+export interface AgentCallStart {
+  id: string; class: AgentCallClass; caller: AgentCallCaller; callee: AgentCallCallee; scope: AgentCallScope; startedAt: string; deadlineAt: string;
+}
+
+/**
+ * What completes a record. `callee`: what the call learned of its callee (the served model), over what the start said.
+ * `dialogue`: gzip of the scrubbed dialogue's JSON; `dialogueBytes`: its size before gzip. `error`: masked, at most 1000 characters.
+ */
+export interface AgentCallFinish {
+  endedAt: string; outcome: AgentCallEnd | 'cut_off'; error?: string; callee?: AgentCallCallee; use?: AgentCallUse; usageEvents?: readonly AgentCallUsageRef[];
+  dialogue?: Buffer; dialogueBytes?: number; truncated?: boolean;
+}
+
+/** A record as kept, without its dialogue (`AgentCallRepository.dialogue` reads it). */
+export interface AgentCallRecord extends AgentCallStart {
+  outcome: AgentCallOutcome; endedAt?: string; durationMs?: number; error?: string; use?: AgentCallUse; usageEvents: AgentCallUsageRef[];
+  dialogueBytes?: number; truncated?: true;
+}
+
+export interface AgentCallQuery { jobId?: string; subsystem?: string; class?: AgentCallClass; outcome?: AgentCallOutcome; since?: string; limit?: number }
+
+export interface AgentCallRepository {
+  /** Keeps a new `started` record. */
+  start(s: AgentCallStart): void;
+  /** Completes a `started` record, once: false when there is none of that id, or it is complete already (append-only). */
+  finish(id: string, f: AgentCallFinish): boolean;
+  /** Marks each `started` record whose deadline is before `at` as `cut_off`, ended at `at`. Answers how many. */
+  cutOff(at: string): number;
+  get(id: string): AgentCallRecord | undefined;
+  /** The dialogue of a record, gzip, as kept; undefined when it has none. */
+  dialogue(id: string): Buffer | undefined;
+  /** The records the query keeps, newest first; at most `limit` (default 100, at most 500). */
+  list(q?: AgentCallQuery): AgentCallRecord[];
+  /** Removes each complete record that started before `before`: the retention sweep, the only removal. Answers how many. */
+  prune(before: string): number;
+}
+
+/** The knobs, an admin's in Settings: whether calls are recorded, how many days a record is kept, and a record's size cap. */
+export interface AgentCallSettings { on: boolean; retentionDays: number; maxRecordBytes: number }
+export const DEFAULT_AGENT_CALL_SETTINGS: AgentCallSettings = { on: true, retentionDays: 30, maxRecordBytes: 1024 * 1024 };
+export const MAX_AGENT_CALL_RETENTION_DAYS = 3650;
+export const MIN_AGENT_CALL_RECORD_BYTES = 4 * 1024;
+export const MAX_AGENT_CALL_RECORD_BYTES = 16 * 1024 * 1024;
+
+const within = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+
+/** The settings as kept, over the defaults; a value out of bounds is the default. */
+export function agentCallSettingsOf(s: Partial<AgentCallSettings> | undefined): AgentCallSettings {
+  const d = DEFAULT_AGENT_CALL_SETTINGS;
+  return {
+    on: typeof s?.on === 'boolean' ? s.on : d.on,
+    retentionDays: within(s?.retentionDays, 1, MAX_AGENT_CALL_RETENTION_DAYS) ? s.retentionDays : d.retentionDays,
+    maxRecordBytes: within(s?.maxRecordBytes, MIN_AGENT_CALL_RECORD_BYTES, MAX_AGENT_CALL_RECORD_BYTES) ? s.maxRecordBytes : d.maxRecordBytes,
+  };
+}
+
+/** The time before which a record is past the retention. */
+export const agentCallRetentionCut = (s: AgentCallSettings, now: Date): string => new Date(now.getTime() - s.retentionDays * 86_400_000).toISOString();
+
+/**
+ * The dialogue within `maxBytes` of JSON: whole turns from the first, while they fit; a turn that does not fit and every turn
+ * after it are left out, and the dialogue is marked truncated. The first turn is kept at least as its prompt, cut to fit.
+ */
+export function cappedDialogue(d: AgentCallDialogue, maxBytes: number): AgentCallDialogue {
+  const size = (x: AgentCallDialogue): number => Buffer.byteLength(JSON.stringify(x), 'utf8');
+  if (size(d) <= maxBytes) return d;
+  const turns: TranscriptTurn[] = [];
+  for (const t of d.turns) {
+    if (size({ turns: [...turns, t], truncated: true }) > maxBytes) break;
+    turns.push(t);
+  }
+  if (turns.length === 0 && d.turns[0]) {
+    const first = d.turns[0], prompt = first.prompt ?? '';
+    // Half the cap for the prompt's characters: a character may take more than one byte of JSON.
+    turns.push({ index: first.index, ...(first.at ? { at: first.at } : {}), prompt: prompt.slice(0, Math.max(0, Math.floor(maxBytes / 4))), parts: [], truncated: true });
+  }
+  return { turns, truncated: true };
+}
+
+/** The dialogue of a call that asked `prompt` and got `text` back, as one turn. */
+export function oneTurnDialogue(prompt: string, text: string | undefined, at?: string): AgentCallDialogue {
+  return { turns: [{ index: 0, ...(at ? { at } : {}), prompt, parts: text ? [{ kind: 'text', text }] : [] }] };
+}
+
+/**
+ * The recorded agent-call API (`src/agent-calls/`): every agent or model call the hopper starts, or that passes through it,
+ * goes through `record`. It is a recording seam, not a way to reach models: `run` makes the call as the caller always did.
+ */
+export interface AgentCallAsk {
+  class: AgentCallClass; caller: AgentCallCaller; callee: AgentCallCallee; scope?: AgentCallScope;
+  /** The call's prompt: the first turn of its dialogue. */
+  prompt: string;
+  /** How long the call may run: the sweep marks a record cut off after it. Default `AGENT_CALL_DEADLINE_MS`. */
+  timeoutMs?: number;
+  /** Secret values the caller holds for the call, masked by value in the record (the vault secrets of its job are added). */
+  held?: readonly string[];
+}
+
+/** What a call answers its recorder besides its value. `outcome` default: `error` when `error` is set, else `answered`. */
+export interface AgentCallAnswer<T> {
+  value: T; outcome?: AgentCallEnd; error?: string;
+  /** The agent's text, as one turn after the prompt, when `turns` is absent. */
+  text?: string;
+  /** The whole conversation, when the call has more than a prompt and a text; the first turn's prompt defaults to the ask's. */
+  turns?: readonly TranscriptTurn[];
+  callee?: AgentCallCallee; use?: AgentCallUse; usageEvents?: readonly AgentCallUsageRef[];
+}
+
+/** The default time a call may run before the sweep may mark its record cut off. */
+export const AGENT_CALL_DEADLINE_MS = 30 * 60_000;
+/** The time past a record's own timeout before it is its deadline: a call that ends late still completes its record. */
+export const AGENT_CALL_GRACE_MS = 60_000;
+
+export interface AgentCalls {
+  /**
+   * Records the call, then runs it: a `started` record first, completed when `run` ends with its dialogue, tokens, cost, end
+   * time and outcome. A throw of `run` completes the record as `timeout` (a `TimeoutError`), `cancelled` (the signal was
+   * aborted, or an `AbortError`) or `error`, and is thrown again. Off in Settings: `run` runs, and nothing is recorded.
+   */
+  record<T>(ask: AgentCallAsk, run: (signal: AbortSignal) => Promise<AgentCallAnswer<T>>, signal?: AbortSignal): Promise<T>;
+  /** The sweep: each `started` record past its deadline marked cut off, and the records past the retention removed. */
+  sweep(): { cutOff: number; pruned: number };
+}

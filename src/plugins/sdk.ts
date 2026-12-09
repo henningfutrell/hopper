@@ -95,7 +95,27 @@ export interface PluginContext {
    * key, the pinned host keys, and the acting person ssh certificate of the connection (issue #3149 part 5).
    */
   sshAuth(): SshAuth;
+  /**
+   * One model call, recorded (issue #3317, docs/plugins.md "Agent and model calls"): the prompt to the local, signed-in
+   * `claude` CLI in print mode, locked down (no tools, no MCP, no session), its answer bound to `jsonSchema`. The hopper keeps
+   * an agent-call record of it — caller `plugin:<id>`, the prompt and the answer scrubbed of secrets, tokens, cost, time and
+   * outcome —, as an admin's Settings allow. Never throws: a call that fails answers `{ error }`.
+   */
+  agentCall(ask: PluginAgentCallAsk): Promise<PluginAgentCallAnswer>;
 }
+
+/**
+ * A plugin's model call (`PluginContext.agentCall`). `jsonSchema`: the literal draft-07 JSON Schema of the answer, an object.
+ * `jobId`, `repo` (`owner/name`), `issue`, `project`: where the call belongs, when it is made for one job. `timeoutMs`:
+ * default 180000.
+ */
+export interface PluginAgentCallAsk {
+  prompt: string; model: string; effort?: string; jsonSchema: Record<string, unknown>; timeoutMs?: number;
+  jobId?: string; repo?: string; issue?: string; project?: string; signal?: AbortSignal;
+}
+
+/** Its answer: the schema-valid output with the model that served it and the cost in USD where the CLI said it, or why not. */
+export type PluginAgentCallAnswer = { output: Record<string, unknown>; model?: string; costUsd?: number } | { error: string };
 
 /**
  * A job source instance: the source the sync loop runs, with its own cadence — or, when its options

@@ -32,6 +32,8 @@ export interface ClaudePrintOptions {
   logins?: RunLogins;
   /** Told the run's cost in USD, when the CLI said it (`total_cost_usd`). */
   onCost?: (usd: number) => void;
+  /** Told the JSON result the CLI printed, when it ended well (issue #3317: an agent-call record reads its use). */
+  onResult?: (result: unknown) => void;
 }
 
 /**
@@ -208,6 +210,7 @@ export function claudePrint<T extends object>(o: ClaudePrintOptions, schema: z.Z
       if (left.length) return finish({ error: leftReason(left) });
       const cost = o.onCost ? costOfPrint(stdout) : undefined;
       if (cost !== undefined) o.onCost!(cost);
+      if (o.onResult) { try { o.onResult(JSON.parse(stdout)); } catch { /* not JSON: parsePrint says so */ } }
       finish(parsePrint(stdout, schema));
     });
     child.stdin.on('error', () => {});

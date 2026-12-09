@@ -19,7 +19,7 @@ afterAll(async () => { await vault?.stop(); });
 function ctx(env: Record<string, string>): PluginContext {
   return {
     clock: { now: () => new Date() }, logger: { info: () => {}, warn: () => {} }, dataDir: '/nonexistent', scratchDir: '/nonexistent', instanceName: 'b',
-    env: (name) => env[name], secretName: (name) => name, userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir: '/nonexistent' }),
+    env: (name) => env[name], agentCall: async () => ({ error: 'no model call in this test' }), secretName: (name) => name, userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir: '/nonexistent' }),
   };
 }
 
