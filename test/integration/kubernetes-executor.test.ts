@@ -32,6 +32,7 @@ import { createFakeKubernetes, podEnv, type FakeKubernetes } from '../support/fa
 import { waitFor } from '../support/wait.ts';
 import { startVaultContainer, VAULT_KEY } from '../support/vault-container.ts';
 import { KEY } from '../support/webhooks.ts';
+import { restoreEnv } from '../support/env.ts';
 
 const HERDR = fileURLToPath(new URL('../herdr/fake-herdr-bin.mjs', import.meta.url));
 chmodSync(HERDR, 0o755);
@@ -61,7 +62,7 @@ afterEach(async () => {
   t = undefined;
   for (const s of stops.splice(0)) await s();
   for (const c of cleanups.splice(0)) c();
-  process.env = { ...saved };
+  restoreEnv(saved);
   vi.restoreAllMocks();
 });
 

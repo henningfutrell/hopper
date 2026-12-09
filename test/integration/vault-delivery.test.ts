@@ -30,6 +30,7 @@ import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
 import { boxes, helper, runningJob } from '../support/vault-box.ts';
 import { startVaultContainer, VAULT_KEY } from '../support/vault-container.ts';
 import { KEY } from '../support/webhooks.ts';
+import { restoreEnv } from '../support/env.ts';
 
 const VALUE = 'k3s-token-0123456789abcdef-never-on-disk';
 const PROD = 'prod-key-fedcba9876543210-never-on-disk';
@@ -54,7 +55,7 @@ afterEach(async () => {
   t = undefined;
   for (const s of stops.splice(0)) await s();
   for (const c of cleanups.splice(0)) c();
-  process.env = { ...saved };
+  restoreEnv(saved);
   vi.restoreAllMocks();
 });
 

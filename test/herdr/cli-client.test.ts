@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HerdrError, createHerdrCliClient } from '../../src/executors/herdr/index.ts';
+import { restoreEnv } from '../support/env.ts';
 
 const BIN = fileURLToPath(new URL('./fake-herdr-bin.mjs', import.meta.url));
 // The timeout for the calls the fake answers late (in 5 s): long enough for Node to start the fake and record its call on
@@ -26,7 +27,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  process.env = { ...saved };
+  restoreEnv(saved);
   rmSync(dir, { recursive: true, force: true });
 });
 

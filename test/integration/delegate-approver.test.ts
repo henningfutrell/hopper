@@ -31,6 +31,7 @@ import { createFakeAuthorizationServer } from '../support/fake-authorization-ser
 import { rawRequest } from '../support/http.ts';
 import { boxes, helper } from '../support/vault-box.ts';
 import { KEY } from '../support/webhooks.ts';
+import { restoreEnv } from '../support/env.ts';
 
 const VALUE = 'k3s-token-0123456789abcdef-never-on-disk';
 const DELEGATE_BY = /^cos \(delegate of .+\)$/;
@@ -45,7 +46,7 @@ afterEach(async () => {
   await t?.stop();
   t = undefined;
   for (const c of cleanups.splice(0)) c();
-  process.env = { ...saved };
+  restoreEnv(saved);
 });
 
 interface GrantView { key: string; job: string; by: string; at: string }

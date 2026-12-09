@@ -9,6 +9,7 @@ import { HerdrError, createHerdrCliClient } from '../../src/executors/herdr/inde
 import { userSshConfig } from '../../src/executors/ssh.ts';
 import { testSshAuth } from '../support/ssh.ts';
 import { systemPath } from '../support/system-path.ts';
+import { restoreEnv } from '../support/env.ts';
 
 const HERDR = fileURLToPath(new URL('./fake-herdr-bin.mjs', import.meta.url));
 const SSH = fileURLToPath(new URL('./fake-ssh-bin.mjs', import.meta.url));
@@ -32,7 +33,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  process.env = { ...saved };
+  restoreEnv(saved);
   rmSync(dir, { recursive: true, force: true });
 });
 
