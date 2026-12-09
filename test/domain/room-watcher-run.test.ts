@@ -3,7 +3,7 @@
 // the brief its job gets, and the acts read back from its result; and the trail of runs the room log shows (part 3).
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ROOM_WATCHER, type RoomWatcherSettings } from '../../src/domain/room-watcher.ts';
-import { isWatcherRun, MAX_RUN_ACTS, MIN_RUN_GAP_MS, nextRun, parseWatcherActs, withSessionAnswer, RUN_STALE_MS, watcherBrief, watcherOn, watcherRunsOf, type TriggerSeen } from '../../src/domain/room-watcher-run.ts';
+import { MAX_RUN_ACTS, MIN_RUN_GAP_MS, nextRun, parseWatcherActs, RUN_STALE_MS, watcherBrief, watcherOn, watcherRunsOf, type TriggerSeen } from '../../src/domain/room-watcher-run.ts';
 import type { RoomEntry } from '../../src/domain/waiting-room.ts';
 import type { DomainEvent } from '../../src/domain/types.ts';
 
@@ -87,65 +87,6 @@ describe('a watcher run\'s brief and acts (issue #3026 part 2)', () => {
     expect(parseWatcherActs(many)).toMatchObject({ dropped: 2, acts: { length: MAX_RUN_ACTS } });
     expect(parseWatcherActs('no block here')).toEqual({ acts: [], dropped: 0, found: false });
     expect(parseWatcherActs(null)).toEqual({ acts: [], dropped: 0, found: false });
-  });
-
-  // Issue #3328: what a pane's screen made of a run's answer — Claude's screen shows a code block with no fence, puts its
-  // bullet and indent before each line, and wraps a long line, inside a word (an id) or at a space it then loses.
-  const J1 = '5f0c9a7e-2d3b-4c1e-9f8a-1b2c3d4e5f60', J2 = '8e1d2c3b-4a59-4687-b9c0-d1e2f3a4b5c6';
-  const SCREEN = [
-    '● I read the room and the two jobs at work.',
-    '',
-    `  {"kind":"promote","jobId":"${J1}","reason":"r`,
-    '  eady, and no job at work touches its module"}',
-    `  {"kind":"flag","jobId":"${J2}","reason":"the issue says too little to act`,
-    '  on"}',
-    `  {"kind":"reorder","jobIds":["${J2}","${J1}"],"reason":"the chain runs in its order"}`,
-    '  {"kind":"promote","jobId":"j3","reason":"cut off at the end of the screen',
-    '',
-    '  Promoted one job, flagged one, and set the order. A job named {"x":1} in prose is no act.',
-  ].join('\n');
-
-  it('reads acts with no fence, their lines wrapped by a pane, and counts the one cut off as dropped', () => {
-    const got = parseWatcherActs({ summary: SCREEN, paneId: 'p' });
-    expect(got).toEqual({
-      found: true, dropped: 1,
-      acts: [
-        { kind: 'promote', jobId: J1, reason: 'ready, and no job at work touches its module' },
-        { kind: 'flag', jobId: J2, reason: 'the issue says too little to act on' },
-        { kind: 'reorder', jobIds: [J2, J1], reason: 'the chain runs in its order' },
-      ],
-    });
-  });
-
-  it('joins a wrapped line inside a fenced block, and still drops a line that is no act', () => {
-    const text = ['```watcher-acts', `{"kind":"hold","jobId":"${J1}","reason":"it touches src/store, as`, ` the job at work ${J2} does"}`, 'not json', '```'].join('\n');
-    expect(parseWatcherActs(text)).toEqual({ found: true, dropped: 1, acts: [{ kind: 'hold', jobId: J1, reason: `it touches src/store, as the job at work ${J2} does` }] });
-  });
-
-  it('reads no act from a result its run could not read from an agent session', () => {
-    expect(parseWatcherActs({ summary: SCREEN, paneId: 'p', answerUnread: 'its machine found no agent session file' })).toEqual({ acts: [], dropped: 0, found: false });
-  });
-});
-
-describe('a watcher run\'s answer from its agent session (issue #3328)', () => {
-  const pane = { kind: 'finished' as const, result: { summary: 'what the screen showed', paneId: 'p1' } };
-  it('puts the session\'s answer in place of the pane\'s text, or says why there is none', () => {
-    expect(withSessionAnswer(pane, { answer: '```watcher-acts\n```' })).toEqual({ kind: 'finished', result: { summary: '```watcher-acts\n```', paneId: 'p1' } });
-    expect(withSessionAnswer(pane, { none: 'its machine found no agent session file' }).result).toEqual({ summary: 'what the screen showed', paneId: 'p1', answerUnread: 'its machine found no agent session file' });
-    expect(withSessionAnswer(pane, undefined).result).toMatchObject({ answerUnread: 'its agent session was not read' });
-  });
-
-  it('leaves a print-mode result and an outcome that is no finish as they are', () => {
-    const printed = { kind: 'finished' as const, result: { summary: 'the agent\'s own answer' } };
-    expect(withSessionAnswer(printed, { none: 'its executor reads no agent session' })).toBe(printed);
-    const failed = { kind: 'failed' as const, error: 'cancelled' };
-    expect(withSessionAnswer(failed, undefined)).toBe(failed);
-  });
-
-  it('knows a watcher run\'s job by its label', () => {
-    expect(isWatcherRun({ source: { labels: ['direct:query', 'hopper:room-watcher'] } })).toBe(true);
-    expect(isWatcherRun({ source: { labels: ['direct:query'] } })).toBe(false);
-    expect(isWatcherRun({})).toBe(false);
   });
 });
 

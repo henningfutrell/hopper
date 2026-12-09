@@ -7,8 +7,7 @@
 import { Worker } from 'node:worker_threads';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { sessionTokenUse, type SessionTokenUse } from '../domain/token-usage.ts';
-import { finalAnswer } from '../domain/transcript.ts';
-import { maskHeld, scrubPatch, scrubSessionLog } from '../secrets/mask.ts';
+import { scrubPatch, scrubSessionLog } from '../secrets/mask.ts';
 
 /** The most a scrubbed part may grow to once unpacked: a checkpoint is at most 10 MiB compressed. */
 const MAX_UNPACKED = 512 * 1024 * 1024;
@@ -17,14 +16,13 @@ const MAX_UNPACKED = 512 * 1024 * 1024;
  * A checkpoint's parts, each gzip: the patch of the work not pushed, and the agent session's log when there is one; with
  * the session's token use once scrubbed (`use`).
  */
-export interface CheckpointParts { patch: Buffer; session?: Buffer; use?: SessionTokenUse; answer?: string }
+export interface CheckpointParts { patch: Buffer; session?: Buffer; use?: SessionTokenUse }
 
 /**
  * What a scrub is given: the parts, and the values of the vault secrets delivered to the job (issue #1957), masked by
- * value. `countOnly`: only the session's token use is wanted, nothing scrubbed or kept (the read as a run ends). `answer`:
- * the agent's final answer too (`finalAnswer`, issue #3328), masked as a scrubbed session is.
+ * value. `countOnly`: only the session's token use is wanted, nothing scrubbed or kept (the read as a run ends).
  */
-export interface ScrubAsk { patch: Uint8Array; session?: Uint8Array | undefined; subagents?: Uint8Array | undefined; held?: readonly string[] | undefined; countOnly?: boolean; answer?: boolean }
+export interface ScrubAsk { patch: Uint8Array; session?: Uint8Array | undefined; subagents?: Uint8Array | undefined; held?: readonly string[] | undefined; countOnly?: boolean }
 
 const unpacked = (gz: Uint8Array, encoding: BufferEncoding): string => gunzipSync(gz, { maxOutputLength: MAX_UNPACKED }).toString(encoding);
 
@@ -34,25 +32,23 @@ export function scrubParts(t: ScrubAsk): CheckpointParts {
   const log = t.session ? unpacked(t.session, 'utf8') : undefined;
   // A subagent's message ids are its own; one it shares with the session counts once.
   const use = log !== undefined ? { use: sessionTokenUse(t.subagents ? `${log}\n${unpacked(t.subagents, 'utf8')}` : log) } : {};
-  const said = t.answer && log !== undefined ? finalAnswer(log) : undefined;
-  const answer = said !== undefined ? { answer: maskHeld(said, held) } : {};
-  if (t.countOnly) return { patch: Buffer.alloc(0), ...use, ...answer };
+  if (t.countOnly) return { patch: Buffer.alloc(0), ...use };
   // `latin1` keeps a patch's bytes as they were.
   const patch = gzipSync(Buffer.from(scrubPatch(unpacked(t.patch, 'latin1'), held), 'latin1'));
-  return { patch, ...(log !== undefined ? { session: gzipSync(Buffer.from(scrubSessionLog(log, held), 'utf8')) } : {}), ...use, ...answer };
+  return { patch, ...(log !== undefined ? { session: gzipSync(Buffer.from(scrubSessionLog(log, held), 'utf8')) } : {}), ...use };
 }
 
 const asBuffer = (u: Uint8Array): Buffer => Buffer.from(u.buffer, u.byteOffset, u.byteLength);
 
 /** The parts scrubbed in a worker thread; rejects with the worker's error. */
-export function scrubCheckpoint(t: Omit<CheckpointParts, 'use' | 'answer'> & Pick<ScrubAsk, 'subagents' | 'held' | 'countOnly' | 'answer'>): Promise<CheckpointParts> {
+export function scrubCheckpoint(t: Omit<CheckpointParts, 'use'> & Pick<ScrubAsk, 'subagents' | 'held' | 'countOnly'>): Promise<CheckpointParts> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./checkpoint-scrub-worker.ts', import.meta.url), { workerData: t });
     let answered = false;
-    worker.once('message', (m: { patch: Uint8Array; session?: Uint8Array; use?: SessionTokenUse; answer?: string } | { error: string }) => {
+    worker.once('message', (m: { patch: Uint8Array; session?: Uint8Array; use?: SessionTokenUse } | { error: string }) => {
       answered = true;
       if ('error' in m) reject(new Error(m.error));
-      else resolve({ patch: asBuffer(m.patch), ...(m.session ? { session: asBuffer(m.session) } : {}), ...(m.use ? { use: m.use } : {}), ...(m.answer !== undefined ? { answer: m.answer } : {}) });
+      else resolve({ patch: asBuffer(m.patch), ...(m.session ? { session: asBuffer(m.session) } : {}), ...(m.use ? { use: m.use } : {}) });
     });
     worker.once('error', (e) => { answered = true; reject(e); });
     worker.once('exit', (code) => { if (!answered) reject(new Error(`the checkpoint's scrub ended with code ${code} and no answer`)); });
