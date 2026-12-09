@@ -1,5 +1,5 @@
 // The agent-call record settings (issue #3317), in Settings, an admin's: whether the hopper records each agent or model call,
-// how many days a record is kept, and the size cap of a record's dialogue. Saved to the daemon (POST /ui/api/agent-call-settings)
+// how many days a record is kept, the size cap of a record's dialogue, and how many days a transcript archive is kept (issue #3320). Saved to the daemon (POST /ui/api/agent-call-settings)
 // and read at each call, without a restart. A shorter retention removes the older records at once.
 import { MessagesSquare } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -12,16 +12,17 @@ import { agentCallSettingsPatch, KIB, type AgentCallSettings } from '@/model/age
 import { useHopper } from '@/store';
 
 function Form({ view, onSaved }: { view: AgentCallSettings; onSaved: (v: AgentCallSettings) => void }) {
-  const [draft, setDraft] = useState({ on: view.on, retentionDays: String(view.retentionDays), maxKib: String(Math.round(view.maxRecordBytes / KIB)) });
+  const [draft, setDraft] = useState({ on: view.on, retentionDays: String(view.retentionDays), maxKib: String(Math.round(view.maxRecordBytes / KIB)), archiveDays: String(view.archiveRetentionDays) });
   const [busy, setBusy] = useState(false);
   const checked = agentCallSettingsPatch(view, draft);
   const save = async () => {
     if (!checked.ok || !checked.patch) return;
     setBusy(true);
     try {
-      const saved = await post<AgentCallSettings & { pruned: number }>('/ui/api/agent-call-settings', checked.patch);
-      onSaved({ on: saved.on, retentionDays: saved.retentionDays, maxRecordBytes: saved.maxRecordBytes });
-      toast.success(saved.pruned > 0 ? `Agent-call settings saved: ${saved.pruned} older records removed` : 'Agent-call settings saved');
+      const saved = await post<AgentCallSettings & { pruned: number; prunedArchives: number }>('/ui/api/agent-call-settings', checked.patch);
+      onSaved({ on: saved.on, retentionDays: saved.retentionDays, maxRecordBytes: saved.maxRecordBytes, archiveRetentionDays: saved.archiveRetentionDays });
+      const removed = [saved.pruned > 0 ? `${saved.pruned} older records` : '', saved.prunedArchives > 0 ? `${saved.prunedArchives} older transcript archives` : ''].filter(Boolean).join(' and ');
+      toast.success(removed ? `Agent-call settings saved: ${removed} removed` : 'Agent-call settings saved');
     } catch (e) {
       if (e instanceof SessionRejected) useHopper.setState({ authed: false, user: null });
       toast.error(e instanceof RoleRefused ? 'Only an admin changes the agent-call settings' : (e as Error).message);
@@ -49,6 +50,11 @@ function Form({ view, onSaved }: { view: AgentCallSettings; onSaved: (v: AgentCa
         <Input className="h-8 w-24" inputMode="numeric" aria-label="Size cap in KiB" disabled={busy} value={draft.maxKib} onChange={(e) => setDraft({ ...draft, maxKib: e.target.value })} />
         <span className="text-xs text-muted-foreground">KiB. The hopper leaves out the turns past it, and the record says so.</span>
       </label>
+      <label className="flex flex-wrap items-center gap-2">
+        <span className="min-w-56">Keep transcript archives for</span>
+        <Input className="h-8 w-24" inputMode="numeric" aria-label="Archive retention in days" disabled={busy} value={draft.archiveDays} onChange={(e) => setDraft({ ...draft, archiveDays: e.target.value })} />
+        <span className="text-xs text-muted-foreground">days after the job ends. A job&apos;s archive holds all of its transcripts, and stays after its checkpoint is removed.</span>
+      </label>
       {!checked.ok && <p role="alert" className="text-xs text-destructive">{checked.error}</p>}
       <Button size="sm" disabled={busy || !checked.ok || !checked.patch} onClick={() => void save()}>Save</Button>
     </div>
@@ -60,7 +66,7 @@ export function AgentCallSettingsView() {
   const [view, setView] = useState<AgentCallSettings | null>(null);
   useEffect(() => {
     get<Partial<AgentCallSettings>>('/api/agent-call-settings').then((v) => {
-      if (typeof v?.on === 'boolean' && typeof v.retentionDays === 'number' && typeof v.maxRecordBytes === 'number') setView({ on: v.on, retentionDays: v.retentionDays, maxRecordBytes: v.maxRecordBytes });
+      if (typeof v?.on === 'boolean' && typeof v.retentionDays === 'number' && typeof v.maxRecordBytes === 'number' && typeof v.archiveRetentionDays === 'number') setView({ on: v.on, retentionDays: v.retentionDays, maxRecordBytes: v.maxRecordBytes, archiveRetentionDays: v.archiveRetentionDays });
     }, () => {});
   }, []);
   return (

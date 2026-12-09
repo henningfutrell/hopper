@@ -63,15 +63,18 @@ export function createAgentCallRepository(c: StoreContext): AgentCallRepository 
     list(q: AgentCallQuery = {}) {
       const where: string[] = [], params: Param[] = [];
       if (q.jobId !== undefined) { where.push('job_id = ?'); params.push(q.jobId); }
+      if (q.noJob) where.push('job_id IS NULL');
       if (q.subsystem !== undefined) { where.push('subsystem = ?'); params.push(q.subsystem); }
       if (q.class !== undefined) { where.push('class = ?'); params.push(q.class); }
       if (q.outcome !== undefined) { where.push('outcome = ?'); params.push(q.outcome); }
       if (q.since !== undefined) { where.push('started_at >= ?'); params.push(q.since); }
+      if (q.before !== undefined) { where.push('started_at < ?'); params.push(q.before); }
       const limit = Math.min(Math.max(1, q.limit ?? 100), AGENT_CALL_LIST_MAX);
       return c.db.all(`SELECT ${COLUMNS} FROM agent_calls ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY started_at DESC, id DESC LIMIT ?`, ...params, limit).map(recordOf);
     },
     prune(before) {
       return c.db.run("DELETE FROM agent_calls WHERE outcome <> 'started' AND started_at < ?", before).changes;
     },
+    jobsEndedSince: (at) => c.db.all('SELECT DISTINCT job_id FROM agent_calls WHERE ended_at > ?', at).map((r) => (r.job_id === null ? null : String(r.job_id))),
   };
 }

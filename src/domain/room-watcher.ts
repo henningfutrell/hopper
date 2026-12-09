@@ -49,9 +49,12 @@ export type WatcherOutcome = 'applied' | 'suggested' | 'skipped';
 /** A person's answer to an act later: `confirmed` (a suggestion is then applied) or `undone` (an applied act is reverted, a suggestion dropped). */
 export interface WatcherSettled { how: 'confirmed' | 'undone'; by: string; at: string }
 
-/** An act in the watcher trail. `previousRanks`: the room order a reorder replaced, for its undo. */
+/**
+ * An act in the watcher trail. `previousRanks`: the room order a reorder replaced, for its undo. `runJobId`: the job of the
+ * watcher run that proposed it (issue #3320: the acted-on job's transcript archive lists that run).
+ */
 export interface WatcherAct extends WatcherActInput {
-  id: string; runId: string; at: string; trigger: WatcherTrigger; event?: string; level: WatcherLevel;
+  id: string; runId: string; runJobId?: string; at: string; trigger: WatcherTrigger; event?: string; level: WatcherLevel;
   outcome: WatcherOutcome; why?: string; previousRanks?: Record<string, number>; settled?: WatcherSettled;
 }
 

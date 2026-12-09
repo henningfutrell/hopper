@@ -35,7 +35,7 @@ import { createReachHolds } from './reach-holds.ts'; import { createJobPeaks } f
 import { createPlacementPicks } from './lane-calls.ts'; import { createTrustChecks } from './trust-checks.ts';
 import { createKindChecks } from './kind-checks.ts';
 
-import { EngineError } from './errors.ts';
+import { EngineError } from './errors.ts'; import { createTranscriptArchives, engineArchiveHooks } from '../agent-calls/archives.ts';
 import { createMissedWakes, wakeOn } from './wait.ts';
 import { createWaitChecks } from './wait-checks.ts'; import { createSessionSendCommands, type SessionSendCommands } from './session-send.ts'; import { createDependencyChecks, createWaitingRoomCommands, DEPENDENCY_CHECK_TICKS, type WaitingRoomCommands } from './waiting-room.ts'; import { createRoomWatcherCommands, type RoomWatcherCommands } from './room-watcher.ts'; import { createSignalCommands, type SignalCommands } from './signals.ts'; import { createConductorCommands, type ConductorCommands } from './conductors.ts'; import { createJoinEnds, createRoomJoinCommands, type RoomJoinCommands } from './room-joins.ts';
 export { EngineError };
@@ -173,7 +173,7 @@ export function createEngine(o: EngineOptions): Engine {
   });
   const paneAnswers = createPaneAnswers(c, (claim) => runner.reattach(claim));
   const sweep = createSweep(c); const leftoverCheck = createLeftoverCheck(c); const maids = createMaids(c);
-  const parkRun = (id: string): boolean => runner.park(id) || c.leases.relay(id, { kind: 'park' }); const checkpoints = createCheckpoints(c, undefined, (jobId) => { alertUsage(c, jobId, parkRun); return pauseForBudget(c, jobId, parkRun); }, (jobId) => alertUsage(c, jobId, parkRun));
+  const archives = createTranscriptArchives({ store, clock: c.clock }), archiveHooks = engineArchiveHooks(archives, { held: () => passes.held('transcriptArchives'), stopping: () => stopping, now: () => c.clock.now().getTime() }); const parkRun = (id: string): boolean => runner.park(id) || c.leases.relay(id, { kind: 'park' }); const checkpoints = createCheckpoints(c, undefined, (jobId) => { alertUsage(c, jobId, parkRun); return pauseForBudget(c, jobId, parkRun); }, (jobId) => alertUsage(c, jobId, parkRun), archives);
   c.checkpoints = checkpoints;
   // The signed-out move (issue #1211): a job held on a not-signed-in question goes on at a signed-in machine.
   const signedOutMove = createSignedOutMove(c);
@@ -287,7 +287,7 @@ export function createEngine(o: EngineOptions): Engine {
           // Its status is read now, before a Decision can claim it (issue #688, `job-machine`).
           placementPicks.ask(jobId, event.at);
         }
-        if ((event.type === 'job.claimed' || event.type === 'job.cancelled') && event.jobId) placementPicks.forget(event.jobId);
+        if ((event.type === 'job.claimed' || event.type === 'job.cancelled') && event.jobId) placementPicks.forget(event.jobId); archiveHooks.event(event); // a job's end: its transcript archive (issue #3320)
         if (TRIGGERS.has(event.type)) setImmediate(() => c.trigger(event.type));
         // A job waiting on something goes on when the event that settles it comes (issue #1245): on the event, never a poll.
         const settled = settledBy(event);
@@ -351,7 +351,7 @@ export function createEngine(o: EngineOptions): Engine {
           gradesAt = c.clock.now().getTime();
           try { keepGrades(store, c.clock.now()); } catch (e) { console.error('hopper: the grade pass failed', e); }
         }
-        if (c.clock.now().getTime() - spikesAt >= SPIKES_EVERY_MS && passes.held('usageSpikes')) { spikesAt = c.clock.now().getTime(); alertSpikes(c); alertQuietEnded(c); alertReconcile(c); }
+        if (c.clock.now().getTime() - spikesAt >= SPIKES_EVERY_MS && passes.held('usageSpikes')) { spikesAt = c.clock.now().getTime(); alertSpikes(c); alertQuietEnded(c); alertReconcile(c); } archiveHooks.tick(); // the transcript archive pass (issue #3320)
         if (c.clock.now().getTime() - reviewsAt >= COMPLETION_REVIEWS_EVERY_MS && passes.held('completionReviews')) {
           reviewsAt = c.clock.now().getTime();
           try { completionReviews(c.clock.now()); } catch (e) { console.error('hopper: the completion review pass failed', e); }

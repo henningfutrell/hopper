@@ -61,7 +61,7 @@ export function createWatcherRuns(o: WatcherRunsOptions): WatcherRuns {
         return;
       }
       const read = parseWatcherActs(job.result);
-      const kept = read.acts.length ? o.engine().recordWatcherRun({ ...startOf(started), acts: read.acts }, WATCHER_BY) : [];
+      const kept = read.acts.length ? o.engine().recordWatcherRun({ ...startOf(started), jobId, acts: read.acts }, WATCHER_BY) : [];
       store.events.append({ type: ENDED, jobId, data: { outcome: read.found ? 'recorded' : 'unread', acts: kept.length, dropped: read.dropped } });
     });
   }

@@ -35,7 +35,7 @@ import { MACHINE_USAGE, machineCall } from './cli-operator-machine.ts'; import {
 import { PR_USAGE, prCall, prsCall, yoloCall } from './cli-operator-pr.ts'; import { INFRA_USAGE, infraCall } from './cli-operator-infra.ts'; import { SCHEDULE_USAGE, scheduleCall } from './cli-operator-schedule.ts'; import { WORKFLOW_USAGE, workflowCall } from './cli-operator-workflow.ts'; import { MEMORY_USAGE, memoryCall } from './cli-operator-memory.ts'; import { POLICY_USAGE, policyCall } from './cli-operator-policy.ts';
 import { REPO_USAGE, repoCall } from './cli-operator-repo.ts'; import { USAGE_USAGE, usageCall } from './cli-operator-usage.ts'; import { GRADES_USAGE, gradesCall } from './cli-operator-grades.ts'; import { PLAN_USAGE, planCall } from './cli-operator-plan.ts'; import { FORECAST_USAGE, forecastCall } from './cli-operator-forecast.ts'; import { DEPLOYMENT_USAGE, deploymentCall } from './cli-operator-deployment.ts'; import { INTAKE_USAGE, intakeCall } from './cli-operator-intake.ts';
 import { QUEUE_USAGE, ownWaitOf, queueCall } from './cli-operator-queue.ts'; import { WAITING_USAGE, waitingCall } from './cli-operator-waiting.ts';
-import { DIRECT_USAGE, directCall } from './cli-operator-direct.ts'; import { DISMISS_USAGE, dismissCall } from './cli-operator-dismiss.ts';
+import { DIRECT_USAGE, directCall } from './cli-operator-direct.ts'; import { DISMISS_USAGE, dismissCall } from './cli-operator-dismiss.ts'; import { TRANSCRIPT_ARCHIVE_USAGE, transcriptArchiveCall } from './cli-operator-transcript-archive.ts';
 import { REPORT_USAGE, reportCall } from './cli-operator-report.ts';
 import { SEARCH_USAGE, searchCall } from './cli-operator-search.ts';
 import { VAULT_USAGE, grantCall, sandboxCall, templateCall, vaultCall } from './cli-operator-vault.ts';
@@ -62,6 +62,7 @@ export const OPERATOR_USAGE = `  hopper job show <id>                           
   hopper job approve-trust <id>                      approve the trust of a job Jev's check, a deny or an edit lowered, or one with no item
   hopper job stamp <id>                              a job's trust stamp: its level, whether it verifies, and what it holds (start, gate 2, doors)
 ${DISMISS_USAGE}
+${TRANSCRIPT_ARCHIVE_USAGE}
 ${DIRECT_USAGE}
 ${QUEUE_USAGE}
 ${WAITING_USAGE}
@@ -137,6 +138,7 @@ function jobCall(args: string[]): Call {
   const direct = directCall(args[0], args.slice(1));
   if (direct) return direct;
   if (args[0] === 'dismiss') return dismissCall(args.slice(1));
+  if (args[0] === 'transcript-archive') return transcriptArchiveCall(args.slice(1));
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { reason: { type: 'string' }, notes: { type: 'string' }, note: { type: 'string' }, until: { type: 'string' } } }), [verb, id, ...extra] = positionals;
   if (!id || extra.length > 0) throw usage('job show|stamp|accept|reject|cancel|park|pick-up|rerun|cleaned-up|rework|keep-original|accept-new-text|quarantine|unquarantine|approve-trust|end-wait|release-wait <id>');
   const at = `/ui/api/jobs/${encodeURIComponent(id)}`, notes = values.notes, note = values.note;

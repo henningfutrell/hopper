@@ -1,24 +1,15 @@
-// A plugin's one host function for a model call (issue #3317, docs/plugins.md "Agent and model calls"): the locked-down
-// `claude -p` runner the claude plugins share (claude-print.ts), in the plugin's scratch dir, recorded through the recorded
-// agent-call API — class `supporting`, caller `plugin:<id>`, the hopper as actor — when the host was given one.
+// The recorded print run (issues #3317, #3319, design.md "Agent-call records"): the locked-down `claude -p` runner the
+// claude plugins share (claude-print.ts), recorded through the recorded agent-call API — class `supporting`, the caller's
+// subsystem, the hopper as actor unless it names one — when a recorder is given. `recordedPrint` is what each supporting
+// print call of the hopper's own goes through (the fences, triage, the TL;DR, completion model reviews); `pluginAgentCall` is
+// a plugin's one host function for a model call (docs/plugins.md "Agent and model calls"), in the plugin's scratch dir.
 import { z } from 'zod';
-import type { AgentCalls, AgentCallUse } from '../domain/agent-calls.ts';
+import type { AgentCallActor, AgentCalls, AgentCallScope, AgentCallUse } from '../domain/agent-calls.ts';
 import { printTurnTokenUse } from '../domain/token-usage.ts';
 import { CLAUDE_TIMEOUT_MS, claudePrint, type ClaudePrintOptions } from './claude-print.ts';
 import type { PluginAgentCallAnswer, PluginAgentCallAsk } from './sdk.ts';
 
 const OUTPUT = z.record(z.string(), z.unknown());
-
-export interface PluginAgentCallOptions {
-  plugin: string;
-  cwd: string;
-  userEnv: Readonly<Record<string, string>>;
-  /** The recorder; absent: the call runs, and nothing is recorded. */
-  calls?: AgentCalls | undefined;
-  /** Default: `claudePrint`, the `claude` on PATH. */
-  print?: typeof claudePrint;
-  bin?: string;
-}
 
 /** The call's use from the CLI's JSON result: every model's counts summed, and its cost when it said one. */
 function useOf(result: unknown): AgentCallUse | undefined {
@@ -32,37 +23,68 @@ function useOf(result: unknown): AgentCallUse | undefined {
 
 /** How a failed print run ended, by the reason `claudePrint` gives. */
 const endOf = (error: string): 'timeout' | 'cancelled' | 'error' => (error.startsWith('timeout') ? 'timeout' : error === 'aborted' ? 'cancelled' : 'error');
+/** A failed run answers `{ error }` alone: so does an output whose only field is a string `error`, read as a failure. */
+const failureOf = (said: object): string | undefined => {
+  const s = said as Record<string, unknown>;
+  return Object.keys(s).length === 1 && typeof s.error === 'string' ? s.error : undefined;
+};
+
+/** Who records a print run: the recorder, the caller's subsystem, who acted (default: the hopper) and where the call belongs. */
+export interface PrintRecord { calls?: AgentCalls | undefined; subsystem: string; actor?: AgentCallActor; scope?: AgentCallScope }
+
+/**
+ * `claudePrint`, recorded: one supporting call with the prompt, the answer (its JSON, the served model apart), the served
+ * model, tokens and cost; a run that fails is recorded with its outcome and answered `{ error }` as before. With no recorder,
+ * the run alone. Never throws, as `claudePrint`.
+ */
+export async function recordedPrint<T extends object>(
+  rec: PrintRecord | undefined, options: ClaudePrintOptions, schema: z.ZodType<T>, prompt: string, signal: AbortSignal, print: typeof claudePrint = claudePrint,
+): Promise<(T & { model?: string }) | { error: string }> {
+  if (!rec?.calls) return print(options, schema, prompt, signal);
+  let result: unknown;
+  const ran: ClaudePrintOptions = { ...options, onResult: (r) => { result = r; options.onResult?.(r); } };
+  try {
+    return await rec.calls.record({
+      class: 'supporting', caller: { subsystem: rec.subsystem, actor: rec.actor ?? { kind: 'hopper' } },
+      callee: { harness: 'claude-code', provider: 'anthropic', requestedModel: options.model, ...(options.effort ? { effort: options.effort } : {}) },
+      ...(rec.scope ? { scope: rec.scope } : {}), prompt, timeoutMs: options.timeoutMs,
+    }, async (s) => {
+      const said = await print(ran, schema, prompt, s);
+      const failed = failureOf(said);
+      if (failed !== undefined) return { value: { error: failed }, outcome: endOf(failed), error: failed };
+      const { model, ...output } = said as T & { model?: string };
+      const use = useOf(result);
+      return { value: said, text: JSON.stringify(output), ...(typeof model === 'string' ? { callee: { model } } : {}), ...(use ? { use } : {}) };
+    }, signal);
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+export interface PluginAgentCallOptions {
+  plugin: string;
+  cwd: string;
+  userEnv: Readonly<Record<string, string>>;
+  /** The recorder; absent: the call runs, and nothing is recorded. */
+  calls?: AgentCalls | undefined;
+  /** Default: `claudePrint`, the `claude` on PATH. */
+  print?: typeof claudePrint;
+  bin?: string;
+}
 
 export function pluginAgentCall(o: PluginAgentCallOptions): (ask: PluginAgentCallAsk) => Promise<PluginAgentCallAnswer> {
-  const print = o.print ?? claudePrint;
   return async (ask) => {
-    const timeoutMs = ask.timeoutMs ?? CLAUDE_TIMEOUT_MS;
     let result: unknown;
     const options: ClaudePrintOptions = {
-      bin: o.bin ?? 'claude', model: ask.model, ...(ask.effort ? { effort: ask.effort } : {}), cwd: o.cwd, timeoutMs, jsonSchema: ask.jsonSchema, userEnv: o.userEnv,
-      onResult: (r) => { result = r; },
+      bin: o.bin ?? 'claude', model: ask.model, ...(ask.effort ? { effort: ask.effort } : {}), cwd: o.cwd, timeoutMs: ask.timeoutMs ?? CLAUDE_TIMEOUT_MS,
+      jsonSchema: ask.jsonSchema, userEnv: o.userEnv, onResult: (r) => { result = r; },
     };
-    const run = async (signal: AbortSignal) => {
-      const said = await print(options, OUTPUT, ask.prompt, signal) as Record<string, unknown>;
-      // A failed run answers `{ error }` alone: so does an output whose only field is a string `error`, read as a failure.
-      const failed = Object.keys(said).length === 1 && typeof said.error === 'string' ? said.error : undefined;
-      if (failed !== undefined) return { value: { error: failed } as PluginAgentCallAnswer, outcome: endOf(failed), error: failed };
-      const { model: ran, ...output } = said;
-      const model = typeof ran === 'string' ? ran : undefined;
-      const use = useOf(result);
-      const value: PluginAgentCallAnswer = { output, ...(model ? { model } : {}), ...(use?.costUsd !== undefined ? { costUsd: use.costUsd } : {}) };
-      return { value, text: JSON.stringify(output), ...(model ? { callee: { model } } : {}), ...(use ? { use } : {}) };
-    };
-    const signal = ask.signal ?? new AbortController().signal;
-    if (!o.calls) return (await run(signal)).value;
     const scope = { ...(ask.jobId ? { jobId: ask.jobId } : {}), ...(ask.repo ? { repo: ask.repo } : {}), ...(ask.issue ? { issue: ask.issue } : {}), ...(ask.project ? { project: ask.project } : {}) };
-    try {
-      return await o.calls.record({
-        class: 'supporting', caller: { subsystem: `plugin:${o.plugin}`, actor: { kind: 'hopper' } },
-        callee: { harness: 'claude-code', provider: 'anthropic', requestedModel: ask.model, ...(ask.effort ? { effort: ask.effort } : {}) }, scope, prompt: ask.prompt, timeoutMs,
-      }, run, signal);
-    } catch (e) {
-      return { error: e instanceof Error ? e.message : String(e) };
-    }
+    const said = await recordedPrint({ calls: o.calls, subsystem: `plugin:${o.plugin}`, scope }, options, OUTPUT, ask.prompt, ask.signal ?? new AbortController().signal, o.print);
+    const failed = failureOf(said);
+    if (failed !== undefined) return { error: failed };
+    const { model: ran, ...output } = said as Record<string, unknown>;
+    const model = typeof ran === 'string' ? ran : undefined, costUsd = useOf(result)?.costUsd;
+    return { output, ...(model ? { model } : {}), ...(costUsd !== undefined ? { costUsd } : {}) };
   };
 }

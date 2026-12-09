@@ -16,7 +16,7 @@ import { escalationOf, type Climb, type ToHuman } from './escalation.ts';
 import { emitQuestionEvent, type QuestionEventType } from './events.ts';
 import { answerFixed, FIXED } from './fixed-answers.ts';
 import { forkRuns, forksOf, openOnEndedJobs, unarmed } from './stale.ts'; import { soleLease, type SweepLease } from '../domain/leases.ts';
-import { callLevel } from './level-call.ts';
+import { callLevel, jobScopeIn, questionAsked, recordedLevel } from './level-call.ts';
 import { resumeAt, startCall } from './calls.ts';
 import { levelRequest } from './request.ts';
 import { REPLY, check } from './results.ts';
@@ -27,8 +27,11 @@ export interface QuestionServiceOptions {
   clock: Clock;
   /** The escalation levels now, lowest first; empty: questions go straight to the human. Called per question. */
   levels(): readonly EscalationLevel[];
-  /** Ceiling on one level's call. Past it the call is aborted and counts as an error. */
-  stageTimeoutMs: number;
+  /**
+   * Ceiling on one level's call. Past it the call is aborted and counts as an error. `calls`: the recorded agent-call API
+   * (issue #3319): each level's call is recorded, caller `questions:<level>`. Absent: nothing recorded.
+   */
+  stageTimeoutMs: number; calls?: import('../domain/agent-calls.ts').AgentCalls;
   /** Where the rules are read, on every ask. */
   config: ConfigRecords;
   renotifyMs: number;
@@ -208,7 +211,7 @@ export function createQuestionService(o: QuestionServiceOptions): QuestionServic
     const req = levelRequest(o, entered, number, of, level.name, () => !stopped);
     const startedAt = iso();
     const callKey = store.tx(() => startCall(store, id, level, startedAt));
-    const replied = await call(id, (signal) => level.answer(req, signal));
+    const replied = await call(id, recordedLevel({ calls: o.calls, subsystem: 'questions', level, scope: jobScopeIn(store, entered.jobId), timeoutMs: o.stageTimeoutMs }, questionAsked(req), (signal) => level.answer(req, signal)));
     if (stopped) return undefined;
     const reply = check(REPLY, 'reply', replied);
     // The risk call (issue #679) on an answer the level does not escalate: before the tx, as it calls out.

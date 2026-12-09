@@ -50,7 +50,7 @@ export function createTriage(o: TriageOptions): Triage {
 
   async function triage(card: TriageCard): Promise<void> {
     const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(FENCE_TIMEOUT_MS)]);
-    const answer = await o.writer(triagePrompt(card.text), signal).catch((e: unknown) => ({ error: (e as Error).message }));
+    const answer = await o.writer(triagePrompt(card.text), signal, { ...(card.repo ? { scope: { repo: card.repo } } : {}) }).catch((e: unknown) => ({ error: (e as Error).message }));
     if (abort.signal.aborted) return;
     const base = { source: card.source, key: card.key, hash: card.hash, title: card.title, ...(card.repo ? { repo: card.repo } : {}), at: o.clock.now().toISOString() };
     if ('error' in answer) {
