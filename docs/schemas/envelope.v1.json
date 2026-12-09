@@ -476,6 +476,7 @@
         "mcp_registry.changed",
         "monitor_settings.changed",
         "agent_calls.settings_changed",
+        "red.settings_changed",
         "ui_audit.changed",
         "ui_audit.slice_recorded",
         "ui_audit.finding_written",

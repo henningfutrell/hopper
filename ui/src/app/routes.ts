@@ -8,8 +8,9 @@ import { SECTION_KINDS } from '@/model/sections';
 
 export const VIEWS = ['dashboard', 'needs-you', 'intake', 'questions', 'proposals', 'approvals', 'failures', 'parked', 'tagged', 'jobs', 'pull-requests', 'research', 'ask', 'artifacts', 'activity', 'machines', 'usage', 'sources', 'infra', 'topology', 'vault', 'users-access', 'skills', 'plugins', 'settings'] as const;
 /** The routes: every view in the navigation, and those with no nav entry — the job view (timeline entries link to it),
- *  Search (the command palette opens it) and Your reports (the user menu links to it). */
-const ROUTES = [...VIEWS, 'job', 'search', 'reports'] as const;
+ *  Search (the command palette opens it), Your reports (the user menu links to it) and Health (issue #3341: the red banner
+ *  and Settings → Health list link to it). */
+const ROUTES = [...VIEWS, 'job', 'search', 'reports', 'health'] as const;
 export type View = (typeof ROUTES)[number];
 /** The views above the nav groups, always shown. */
 export const NAV_PINNED = ['dashboard', 'needs-you'] as const satisfies readonly (typeof VIEWS)[number][];

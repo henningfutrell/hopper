@@ -41,6 +41,7 @@ import { pluginStoreRoutes } from './plugin-store.ts';
 import { jobRulesRoutes } from './job-rules.ts';
 import { questionGatesRoutes } from './question-gates.ts';
 import { failureRoutes } from './failures.ts';
+import { redRoutes } from './red.ts';
 import { workItemRoutes } from './work-items.ts';
 import { minorDecisionRoutes } from './minor-decisions.ts';
 import { loginRoutes } from './logins.ts';
@@ -261,6 +262,7 @@ export function createServer(o: ServerOptions): FastifyInstance {
   machineHistoryRoutes(app, { ...tenant, clock: o.clock });
   stackResourceRoutes(app, { stackResources: o.stackResources, history: o.instance.stackHistory, instanceAdmin, clock: o.clock, process: loop.reading, telemetry: telemetrySummary.read });
   componentWatcherReadRoutes(app, { ...tenant, instanceAdmin }); // Component watchers (issue #1077): the stack's only for the instance admin
+  redRoutes(app, { ...tenant, clock: o.clock, instanceAdmin }); // the health list (issue #3341): every red item with a suggested fix
   const realms = createRealmsAdmin({ instance: o.instance, environment: o.signInEnvironment, signIn: o.signIn, sessions, grants });
   realmRoutes(app, { realms, instanceAdmin });
   // Local accounts (issue #1380): the hopper's own email and password sign-in.

@@ -10985,6 +10985,36 @@ Version 1 (`docs/schemas/agent_calls.settings_changed.v1.json`). An admin change
 }
 ```
 
+## `red.settings_changed`
+
+Version 1 (`docs/schemas/red.settings_changed.v1.json`). An admin changed the health list settings (issue #3341, `POST /ui/api/red-settings`): `off`, the sources whose red items do not count; `criticalAt`, from how many failures an item is critical; `clearedMinutes`, how long a cleared item stays listed; `windowHours`, how far back the records and events are read. `from` and `to` are the settings before and after; `by` is who.
+
+| field | type | required |
+|---|---|---|
+| `from` | object | yes |
+| `to` | object | yes |
+| `by` | string | yes |
+
+```json
+{
+  "from": {
+    "off": [],
+    "criticalAt": 3,
+    "clearedMinutes": 60,
+    "windowHours": 24
+  },
+  "to": {
+    "off": [
+      "component-watcher"
+    ],
+    "criticalAt": 5,
+    "clearedMinutes": 60,
+    "windowHours": 24
+  },
+  "by": "Pat"
+}
+```
+
 ## `ui_audit.changed`
 
 Version 1 (`docs/schemas/ui_audit.changed.v1.json`). An admin set the UI audit loop's settings (issue #3232 part 2, `POST /ui/api/ui-audit`): `on`, the loop on or off; `targets`, the names of the UI audit targets; `off`, the targets turned off; `drivers`, the browser drivers turned on (`playwright` always). `by` is who. Never a target's URL, lists or login: GET /api/ui-audit answers them.
