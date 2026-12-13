@@ -6,7 +6,7 @@
 // Run again, Done, Won't do, each saying what it leads to, or why not now; the summary, the cause, the assessment and
 // the raw error are behind Details. A resolved card says what was done, by whom, whether its issue was
 // told, and links the job that follows; an admin names its cause from it —; then open problems — one shared cause,
-// shown once with the jobs it hit and the ones held for it, with Resolve and Release held —; then the newest
+// shown once with the jobs it hit and the ones held for it, with Resolve and Release failed jobs —; then the newest
 // assessed failures still open (issues #529, #618), each with its decision, its summary and Retry; then Ended — the
 // hand-offs closed and the failures that ended in the last day, history that waits on nobody (issue #618) —; then the
 // profile and, for an admin, the settings. An action shows only when the daemon says it takes it now (`actions`) and the role may act; it
@@ -16,6 +16,7 @@
 // A long page (issue #2353): the counts stay in view with Cards or Rows — in Rows a failure is one line —; Needs a
 // person, Recent failures and Ended each fold and page, with no scroll box of their own; the mode and folds are kept.
 import { ProblemLimit } from '../components/problem-limit';
+import { ProblemStuck, resolvedByText } from '../components/problem-stuck';
 import { LogBlock } from '@/components/log-block';
 import { Archive, History, LayoutList, List, OctagonAlert, Play, RotateCcw, CircleCheck, UserRound } from 'lucide-react';
 import { useState } from 'react';
@@ -88,13 +89,14 @@ function ProblemCard({ p }: { p: ProblemView }) {
     await failureAct(`/ui/api/failures/problems/${encodeURIComponent(p.id)}/${what}`, {}, done);
     setBusy(false);
   };
-  const effect = !open ? `Resolved ${p.resolvedBy === 'check' ? 'by its check' : 'by a person'} ${ago(p.resolvedAt, now)}.`
+  const effect = !open ? `Resolved ${resolvedByText(p)} ${ago(p.resolvedAt, now)}.`
     : p.decision === 'redirect' ? 'New jobs it covers go to another machine; a job that cannot is held.' : 'New jobs it covers are held.';
   return (
     <div data-problem={p.id} className="min-w-0">
       <Panel title={p.title} icon={OctagonAlert} className={open ? 'border-bad/40' : ''} bodyClassName="space-y-2"
-        action={<StatusBadge status={p.status} tone={open ? 'bad' : 'ok'} label={open ? (p.general ? 'open · recurring' : 'open') : 'resolved'} />}>
+        action={<StatusBadge status={p.status} tone={open ? 'bad' : 'ok'} label={open ? (p.stuck ? 'open · stuck' : p.general ? 'open · recurring' : 'open') : 'resolved'} />}>
         <div className="text-sm text-muted-foreground">{effect}</div>
+        {open && p.stuck && <ProblemStuck p={p} />}
         {p.limit && <ProblemLimit p={p} limit={p.limit} />}
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
           <span className="num">{plural(p.jobIds.length, 'job')}</span>
@@ -106,8 +108,8 @@ function ProblemCard({ p }: { p: ProblemView }) {
         {p.jobIds.length > 8 && <div className="text-xs text-muted-foreground">and {p.jobIds.length - 8} more</div>}
         {(offered(p.actions.resolve, canAct) || offered(p.actions.release, canAct)) && (
           <div className="flex flex-wrap gap-2 pt-1">
-            {offered(p.actions.resolve, canAct) && <Button size="sm" disabled={busy} title="New jobs are no longer held for it; its held jobs run again" onClick={() => void run('resolve', 'Problem resolved')}><CircleCheck />Resolve</Button>}
-            {offered(p.actions.release, canAct) && <Button size="sm" variant="outline" disabled={busy} title="Its held jobs run again now, through the normal queue" onClick={() => void run('release', 'Held jobs released')}><Play />Release held</Button>}
+            {offered(p.actions.resolve, canAct) && <Button size="sm" disabled={busy} title="Closes the problem: every job it holds runs again, its failed jobs and the new jobs it kept from starting" onClick={() => void run('resolve', 'Problem resolved')}><CircleCheck />Resolve</Button>}
+            {offered(p.actions.release, canAct) && <Button size="sm" variant="outline" disabled={busy} title="Only its failed jobs run again now; the problem stays open, and new jobs it covers stay held" onClick={() => void run('release', 'Held jobs released')}><Play />Release failed jobs</Button>}
           </div>
         )}
       </Panel>

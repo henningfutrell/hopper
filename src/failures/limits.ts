@@ -27,6 +27,16 @@ export function toolAccountOf(sources: readonly UsageSourceReport[], machineId: 
   return a?.identity ? `${a.service}: ${a.identity}` : undefined;
 }
 
+/**
+ * Whether the machine's usage source reads this agent signed in (issue #3348, as `signedOutOf` and `signedInOf` read it):
+ * false, signed out; true, signed in as an identity; undefined: no source reads it, or it names no identity.
+ */
+export function toolSignedIn(sources: readonly UsageSourceReport[], machineId: string, executor: string): boolean | undefined {
+  const a = sources.find((s) => s.account?.detail.machine === machineId && (s.executors === undefined || s.executors.includes(executor)))?.account;
+  if (a?.signedOut) return false;
+  return a?.identity ? true : undefined;
+}
+
 /** What the hopper did with each job of the problem: the machine it was rerouted to, or the hold it waits in. */
 export function limitDid(store: Pick<UserStore, 'failures' | 'jobs'>, p: Problem): string[] {
   return store.failures.list({ problemId: p.id }).map((r) => {

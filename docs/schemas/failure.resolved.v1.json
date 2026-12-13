@@ -12,7 +12,8 @@
       "type": "string",
       "enum": [
         "user",
-        "check"
+        "check",
+        "probe"
       ]
     },
     "released": {

@@ -258,9 +258,9 @@ function roomForJob(s: MachineState, job: Job, pl?: PriorityLanesInput): number 
   return pinOf(job) === s.machine.id ? r : Math.min(r, unpinnedCap(s) - s.unpinned);
 }
 
-/** Whether an open problem names this machine, or every machine, and the job's executor (or none). */
+/** Whether an open problem names this machine, or every machine, and the job's executor (or none); never its probe job (issue #3348). */
 export const problemHits = (b: ProblemBlock, machineId: string, job: Job): boolean =>
-  (b.machineId === undefined || b.machineId === machineId) && (b.executor === undefined || b.executor === job.spec.executor);
+  (b.machineId === undefined || b.machineId === machineId) && (b.executor === undefined || b.executor === job.spec.executor) && !b.except?.includes(job.id);
 
 /** A job resuming returns to the pane it holds: no problem keeps it from it. */
 const problemFree = (s: MachineState, job: Job): boolean => job.pendingAnswer !== undefined || !(s.problems ?? []).some((b) => problemHits(b, s.machine.id, job));
