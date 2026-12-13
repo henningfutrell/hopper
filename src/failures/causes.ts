@@ -3,7 +3,15 @@
 import { DONE_CRITERIA_UNMET_TEXT } from '../domain/conditional-skills.ts';
 import { OWN_PR_CHECKS_RED_TEXT, OWN_PR_UNFINISHED_TEXT, workShipped, type CauseCheck, type FailureClass, type FailureDecision, type KnownCause, type MachineSnapshot, type NamedCause, type WorkState } from '../domain/types.ts';
 
-interface BuiltinCause extends KnownCause { pattern: RegExp }
+/** `ownText` (issue #3348): its pattern reads only the hopper's own words of the error, never a screen it quotes. */
+interface BuiltinCause extends KnownCause { pattern: RegExp; ownText?: true }
+
+/**
+ * The error without the screen it quotes (issue #3348): a lost send quotes the last lines of Claude's screen, whose
+ * status bar may show another tool's hint (`gh auth login for PR status`), which says nothing of the agent's login.
+ */
+const QUOTED_SCREEN = /^(the prompt never reached claude(?: after \d+ sends)?): [\s\S]*$/;
+export const ownTextOf = (text: string): string => text.replace(QUOTED_SCREEN, '$1');
 
 const cause = (c: Omit<BuiltinCause, 'builtin'>): BuiltinCause => ({ ...c, builtin: true });
 
@@ -63,9 +71,9 @@ export const BUILTIN_CAUSES: readonly BuiltinCause[] = [
     pattern: /cannot reach the hopper(?! at )|hopper: the job has no way to the hopper|\bHOPPER_(?:URL|GH)\b[^\n]{0,80}?\b(?:missing|not set|unset|empty)\b/i,
   }),
   cause({
-    id: 'login-expired', name: 'Login expired', cls: 'shared', decision: 'hold', scope: 'executor',
-    description: 'The agent CLI or a tool it uses is signed out on that machine, or its token expired: every job of that executor there fails until someone signs in again.',
-    pattern: /not logged in|log(ged)? ?in (has )?expired|please (run )?\/?login|auth(entication)? (failed|required)|gh auth login|bad credentials|invalid (api key|credentials|token)|(token|session) (has )?expired|401 unauthorized/i,
+    id: 'login-expired', name: 'Login expired', cls: 'shared', decision: 'hold', scope: 'executor', check: 'signedIn', ownText: true,
+    description: 'The agent CLI or a tool it uses is signed out on that machine, or its token expired: every job of that executor there fails until someone signs in again. Once the machine\'s usage source reads its agent signed in, the problem resolves by itself (issue #3348). Read only in the hopper\'s own words of the error, never in a screen it quotes.',
+    pattern: /not logged in|log(ged)? ?in (has )?expired|please (run )?\/?login|auth(entication)? (failed|required)|bad credentials|invalid (api key|credentials|token)|(token|session) (has )?expired|401 unauthorized/i,
   }),
   cause({
     id: 'disk-full', name: 'Disk full', cls: 'shared', decision: 'redirect', scope: 'machine', check: 'disk',
@@ -159,18 +167,17 @@ export function namedCause(n: NamedCause): KnownCause {
 export function matchCause(text: string, signature: string, named: readonly NamedCause[]): KnownCause | undefined {
   const mine = named.find((n) => n.signature === signature);
   if (mine) return namedCause(mine);
-  const hit = BUILTIN_CAUSES.find((c) => c.pattern.test(text));
-  if (!hit) return undefined;
-  const { pattern: _p, ...known } = hit;
-  return known;
+  const own = ownTextOf(text);
+  const hit = BUILTIN_CAUSES.find((c) => c.pattern.test(c.ownText ? own : text));
+  return hit && knownOf(hit);
 }
+
+const knownOf = ({ pattern: _p, ownText: _o, ...known }: BuiltinCause): KnownCause => known;
 
 /** A built-in cause by its id, as `matchCause` answers it; undefined: none. */
 export function builtinCause(id: string): KnownCause | undefined {
   const hit = BUILTIN_CAUSES.find((c) => c.id === id);
-  if (!hit) return undefined;
-  const { pattern: _p, ...known } = hit;
-  return known;
+  return hit && knownOf(hit);
 }
 
 /**
@@ -188,12 +195,16 @@ export function ownPullRequestCause(work: Pick<WorkState, 'item' | 'pullRequests
 
 /** Every known cause, the named ones first, as the Failures view lists them. */
 export function knownCauses(named: readonly NamedCause[]): KnownCause[] {
-  return [...named.map(namedCause), ...BUILTIN_CAUSES.map(({ pattern: _p, ...c }) => c)];
+  return [...named.map(namedCause), ...BUILTIN_CAUSES.map(knownOf)];
 }
 
-/** Whether a check sees its cause on the problem's machine: offline, its disk low, its herdr problem (issue #741). */
-export function causePresent(check: CauseCheck, m: MachineSnapshot): boolean {
+/**
+ * Whether a check sees its cause on the problem's machine: offline, its disk low, its herdr problem (issue #741), its
+ * agent signed out (issue #3348: `signedIn`, as its usage source reads it). Undefined: the check cannot tell.
+ */
+export function causePresent(check: CauseCheck, m: MachineSnapshot, signedIn?: boolean): boolean | undefined {
   if (check === 'online') return !m.online;
   if (check === 'disk') return m.disk?.low === true;
+  if (check === 'signedIn') return signedIn === undefined ? undefined : !signedIn;
   return m.herdrProblem !== undefined;
 }

@@ -15,6 +15,7 @@ import { knownCauses, matchCause, NO_WAY_TO_HOPPER } from './causes.ts';
 import { RAN_AGAIN, SETTLED } from './handoff.ts';
 import { live, liveWhy } from './continued.ts';
 import { profileOf } from './profile.ts';
+import { isStuck } from './stuck-problems.ts';
 import { tldrSettings } from '../tldr/service.ts';
 import { withShownTldr } from '../tldr/text.ts';
 
@@ -153,10 +154,10 @@ export function handoffView(store: Pick<UserStore, 'failures' | 'jobs'>, h: Hand
   return { ...h, ...learn, continueResumes, card: takenCard(card, actions), actions };
 }
 
-function problemView(store: Reads, p: Problem): ProblemView {
+function problemView(store: Reads, p: Problem, settings: FailureSettings, now: Date): ProblemView {
   const held = releasable(store, p.id);
   return {
-    ...p, held: held.map((r) => r.jobId), ...(p.limit ? { limitDid: limitDid(store, p) } : {}),
+    ...p, held: held.map((r) => r.jobId), ...(p.limit ? { limitDid: limitDid(store, p) } : {}), ...(isStuck(p, settings, now) ? { stuck: true } : {}),
     actions: { resolve: p.status === 'open' ? OK : no('already resolved'), release: held.length > 0 ? OK : no('no job is held') },
   };
 }
@@ -199,7 +200,7 @@ export function viewOf(store: Reads & Pick<UserStore, 'settings' | 'handoffs' | 
     keptWork,
     // Stuck work (issue #1010): each item that waits on a person, by its cause, with one bulk action or what to do.
     stuck: stuckOf({ handoffs: shownHandoffs, recent, keptWork, pullRequests: pullRequestCards(store, now), jobs: store.jobs.list({ status: ['waiting_on', 'queued', 'claimed', 'running'] }), prOpen: prOpenStale(store, now) }),
-    problems: [...store.problems.list({ status: 'open' }), ...resolved].map((p) => problemView(store, p)),
+    problems: [...store.problems.list({ status: 'open' }), ...resolved].map((p) => problemView(store, p, settings, now)),
     // Nothing waits on an ended one (issues #529, #618): out of the open failures, in Ended for a day, still in the profile.
     recent,
     ended: store.failures.list({ limit: SCAN }).filter((r) => (endedAt(store, r) ?? '') >= dayAgo).slice(0, RECENT).map(recordView),

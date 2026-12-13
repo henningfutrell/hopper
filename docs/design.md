@@ -14191,18 +14191,38 @@ that cannot tell postpones the assessor's run again 30 s; it does not hold a per
 answer the source can never give left the job stuck). The attempt count is the chain of earlier jobs of the item a retry ran again.
 
 **Release.** Resolving a problem (a person; or its **check**: a `machine offline` or `disk full` problem whose
-check saw the cause on its machine — offline, disk low — and then sees it gone) sets its held jobs to run again,
-and new jobs are no longer held for it. Release held does the first without resolving.
+check saw the cause on its machine — offline, disk low — and then sees it gone; a `login expired` problem once the
+usage source of its machine reads its agent signed in, issue #3348) sets its held jobs to run again,
+and new jobs are no longer held for it. Release failed jobs does the first without resolving: the new jobs it keeps
+from starting stay held.
+
+**Login expired reads the hopper's own words** (issue #3348). A lost send ("the prompt never reached claude after 3
+sends: …") quotes the last lines of Claude's screen, whose status bar can show another tool's hint (`gh auth login for
+PR status`). The `login-expired` cause (`ownText`) reads the error without that quoted screen, and its pattern no longer
+takes the bare `gh auth login`. Its check (`signedIn`, `FailuresOptions.signedIn`, as `signedOutOf` reads the usage
+sources) resolves it once the agent reads signed in — also when the check never saw it signed out, as a false match
+never does —, and confirms it while the agent reads signed out.
+
+**Stuck problems.** No problem holds jobs for good (issue #3348, `src/failures/stuck-problems.ts`). A problem that holds the jobs of its
+scope (not a Recurring one, a hopper bug's or a heap abort pattern's, which hold only their own jobs; not an account at
+its limit, which resolves at its reset time) keeps `confirmedAt`: when its cause was last seen — it opened, a job joined
+it, or its check saw the cause. When that is `stuckAfterMin` (a failures setting, default 90 min) ago, the problem is
+**stuck**, and the Failures view says so. The sweep then lets one **probe** job through: the oldest job it holds now
+(the decider's `ProblemBlock.except` names it, so the problem does not hold it), else one failed job it holds, run again.
+The probe finishes: the problem resolves (`failure.resolved`, `by: "probe"`), and every job it holds runs. It fails the
+same way — it joins the problem —: the cause is confirmed, `probes` counts it, and the next probe waits twice as long
+(at most 16 times the stuck time). It fails another way, is cancelled, or cannot start within the stuck time: the next
+probe waits the stuck time again. A problem that holds no job lets no probe through: nothing waits on it.
 
 **Events** (`docs/events.md`): `job.assessed` (once per failed job: decision, class, reasons, summary, attempt,
-`auto`), `failure.grouped` (a job joined or opened a problem), `failure.resolved` (by `user` or `check`, how many
+`auto`), `failure.grouped` (a job joined or opened a problem), `failure.resolved` (by `user`, `check` or `probe`, how many
 held jobs released). Webhooks and notifiers take them as any event.
 
 **Profile** (`profile.ts`): per signature counts and a daily trend over 14 days, its jobs and machines, flagged
 recurring on `groupThreshold` jobs; breakdowns by machine, repo and executor.
 
 **Settings** (`failureSettings`, a user setting in the database; Failures view, admin): `maxAttempts`, the
-backoff, the grouping threshold and window, `activeWindowMin` (issue #630), `auto.retry` / `auto.hold` / `auto.redirect`
+backoff, the grouping threshold and window, `activeWindowMin` (issue #630), `stuckAfterMin` (issue #3348), `auto.retry` / `auto.hold` / `auto.redirect`
 / `auto.continue` (default on: off, the decision is recorded and waits for a person; one saved before it existed takes
 its default), `retentionDays` (default 90: records and resolved problems older
 are deleted, a pending one never). Read at each assessment and sweep: no restart. Named causes: `failureCauses`.
@@ -14211,7 +14231,7 @@ are deleted, a pending one never). Read at each assessment and sweep: no restart
 what is left (issues #517, #1067) — the work items the work-item ledger has as `failed`, and those handed to a person on
 their failure (`needs_you`, waiting on a hand-off), `counts` in `GET /api/failures` (`failed`, `needsPerson`), both
 zero once nothing is left; the same counts every other view reads; open problems with their
-jobs, the held ones, Resolve and Release held; the recent assessed failures with their decision, summary and
+jobs, the held ones, whether it is stuck, Resolve and Release failed jobs; the recent assessed failures with their decision, summary and
 Retry; the profile and the known causes (an admin names a signature, or forgets one); the settings. `GET
 /api/failures` gives each problem and failure its `actions`, `{ ok }` or `{ ok: false, why }`, and the routes
 refuse with the same reasons: the view offers only what is taken, and the role (operator for the actions, admin
