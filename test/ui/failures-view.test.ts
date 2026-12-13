@@ -38,10 +38,10 @@ describe('the Failures view', () => {
     expect(document.querySelector('a[href="#failures"] [data-slot="nav-badge"]')?.textContent).toBe('1');
   });
 
-  it('offers only the actions the daemon would take: Resolve yes, Release held no (none held)', async () => {
+  it('offers only the actions the daemon would take: Resolve yes, Release failed jobs no (none held)', async () => {
     await boot('#failures', { failures: view() });
     expect(buttonsIn(problemCard())).toContain('Resolve');
-    expect(buttonsIn(problemCard()).join(' ')).not.toContain('Release held');
+    expect(buttonsIn(problemCard()).join(' ')).not.toContain('Release failed jobs');
     const retryable = document.querySelector('[data-failure="f2"]');
     const waiting = document.querySelector('[data-failure="f1"]');
     expect(buttonsIn(retryable)).toContain('Retry');
@@ -67,7 +67,7 @@ describe('the Failures view', () => {
       await act(async () => { b.click(); });
       await settle();
     };
-    await click(problemCard(), 'Release held');
+    await click(problemCard(), 'Release failed jobs');
     expect(daemon.posts).toContain('POST /ui/api/failures/problems/p1/release');
     await click(problemCard(), 'Resolve');
     expect(daemon.posts).toContain('POST /ui/api/failures/problems/p1/resolve');

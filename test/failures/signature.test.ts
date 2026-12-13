@@ -43,6 +43,18 @@ describe('signatureOf', () => {
   });
 });
 
+/** The error of a lost send as a job failed with it (issue #3348): the last 20 lines of Claude's screen, its status bar last. */
+const LOST_SEND = `the prompt never reached claude after 3 sends: ● Read the waiting room's queue.
+  ⎿  Read 42 lines
+
+● The queue holds 3 waiting jobs; none waits on a person.
+
+╭──────────────────────────────────────────────────────────────╮
+│ >                                                            │
+╰──────────────────────────────────────────────────────────────╯
+  ? for shortcuts                       gh auth login for PR status
+  Opus 5.5 · ~/work · ctx 12%`;
+
 describe('matchCause', () => {
   const cause = (text: string) => matchCause(text, signatureOf(text).signature, [])?.id;
 
@@ -53,6 +65,14 @@ describe('matchCause', () => {
     expect(cause('write /work/x: ENOSPC: no space left on device')).toBe('disk-full');
     expect(cause('machine desk did not reconnect within 60 s after the daemon restart')).toBe('machine-offline');
     expect(cause('ssh: connect to host box port 22: No route to host')).toBe('machine-offline');
+  });
+
+  // Issue #3348: a lost send quotes Claude's screen, whose status bar shows the GitHub CLI's hint. Not a login expired.
+  it('does not read Login expired in a screen a lost send quotes', () => {
+    expect(cause(LOST_SEND)).not.toBe('login-expired');
+    expect(cause('the prompt never reached claude after 3 sends: Error: Not logged in · Please run /login')).not.toBe('login-expired');
+    expect(cause('run gh auth login for PR status')).toBeUndefined();
+    expect(cause('claude exited at startup (exit code 1): Not logged in · Please run /login')).toBe('login-expired');
   });
 
   // Issue #741: a herdr client older than its session's server fails every job start on that machine.

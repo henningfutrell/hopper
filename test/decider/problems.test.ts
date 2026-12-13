@@ -53,6 +53,13 @@ describe('open problems', () => {
     expect(d.hold).toEqual([{ jobId: 'c', reason: 'held by problem: Login expired on a' }]);
   });
 
+  // Issue #3348: a stuck problem lets its probe job through, and holds the others.
+  it('a stuck problem does not hold its probe job', () => {
+    const d = decide(inputs({ machines: [machine({ id: 'a' })], waiting: [job('probe'), job('other')], problems: [{ ...disk, except: ['probe'] }] }), 'd1');
+    expect(d.start.map((s) => s.jobId)).toEqual(['probe']);
+    expect(d.hold).toEqual([{ jobId: 'other', reason: 'held by problem: Disk full on a' }]);
+  });
+
   it('a problem on no machine holds every job of its scope', () => {
     const general = { id: 'p3', title: 'Recurring: the build tool crashed' };
     const d = decide(inputs({ machines: [machine({ id: 'a' })], waiting: [job('j')], problems: [general] }), 'd1');
