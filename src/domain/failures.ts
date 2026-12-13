@@ -122,16 +122,31 @@ export interface Problem {
   openedAt: string;
   updatedAt: string;
   resolvedAt?: string;
-  resolvedBy?: 'user' | 'check';
+  /** `probe` (issue #3348): a probe job it let through finished, so its cause is gone. */
+  resolvedBy?: 'user' | 'check' | 'probe';
   /** Flagged by recurrence: no known cause, the same signature on enough jobs. */
   general: boolean;
   /** The failed jobs grouped in it, first first. */
   jobIds: string[];
   /** A check (machine online, disk free) saw the cause present: once it passes, the problem resolves by itself. */
   checkSawCause?: boolean;
+  /**
+   * Issue #3348: when its cause was last seen — opened, a job joined it, or its check saw the cause. A problem that holds
+   * jobs and is not seen again for `stuckAfterMin` is stuck: it lets one probe job through.
+   */
+  confirmedAt?: string;
+  /** Issue #3348: the probe job it lets through now (`jobId`), or the held failure released as one (`recordId`, until its new job is known). */
+  probe?: ProblemProbe;
+  /** Issue #3348: when the last probe started. */
+  probedAt?: string;
+  /** Issue #3348: the probes that failed the same way: each doubles the wait before the next one. */
+  probes?: number;
   /** Issue #2897: the limit of an account that hit it, as the newest job saw it. It resolves by itself at `resetsAt`. */
   limit?: ProblemLimit;
 }
+
+/** A stuck problem's probe (issue #3348): one job that may run where the problem holds jobs, to show whether its cause is gone. */
+export interface ProblemProbe { jobId?: string; recordId?: string; at: string }
 
 /** The limit an agent stopped at (issue #2897, `Problem.limit`): the account and lane, the prompt matched, and when the account takes jobs again. */
 export interface ProblemLimit {
@@ -146,10 +161,10 @@ export interface ProblemLimit {
 }
 
 /** What the decider reads of an open problem. */
-export interface ProblemBlock { id: string; title: string; machineId?: string; executor?: string; /** An account at its limit (issue #2897): the hold says so. */ limit?: true }
+export interface ProblemBlock { id: string; title: string; machineId?: string; executor?: string; /** An account at its limit (issue #2897): the hold says so. */ limit?: true; /** A stuck problem's probe job (issue #3348): it does not hold it. */ except?: string[] }
 
-/** What a check reads of a problem's machine: online, its disk, its herdr (issue #741). */
-export type CauseCheck = 'online' | 'disk' | 'herdr';
+/** What a check reads of a problem's machine: online, its disk, its herdr (issue #741); its agent signed in (issue #3348). */
+export type CauseCheck = 'online' | 'disk' | 'herdr' | 'signedIn';
 
 /** A known cause: built in, matched by its text, or named by a person for a signature. */
 export interface KnownCause {
@@ -160,7 +175,7 @@ export interface KnownCause {
   decision: FailureDecision;
   /** Where its problem applies: the job's machine, its executor on that machine, or every machine. */
   scope: 'machine' | 'executor' | 'all';
-  /** The check that resolves its problem by itself: the machine online, its disk not low, its herdr working (issue #741). */
+  /** The check that resolves its problem by itself: the machine online, its disk not low, its herdr working (issue #741), its agent signed in (issue #3348). */
   check?: CauseCheck;
   builtin: boolean;
 }
@@ -188,12 +203,14 @@ export interface FailureSettings {
   handoffRetentionDays: number;
   /** Whether a job handed off to a person tells the webhooks (`handoff.opened`'s `notify`). */
   handoffNotify: boolean;
+  /** Issue #3348: a problem that holds jobs and whose cause is not seen again for this many minutes is stuck, and lets one probe job through. */
+  stuckAfterMin: number;
 }
 
 export const DEFAULT_FAILURE_SETTINGS: FailureSettings = {
   maxAttempts: 3, backoffSec: 60, backoffFactor: 2, backoffMaxSec: 1800, groupThreshold: 3, groupWindowMin: 60,
   auto: { retry: true, hold: true, redirect: true, continue: true, push: true }, activeWindowMin: 10, retentionDays: 90,
-  handoffRetentionDays: 30, handoffNotify: true,
+  handoffRetentionDays: 30, handoffNotify: true, stuckAfterMin: 90,
 };
 
 /** The settings as saved, a field saved before it existed taking its default; `auto` too, field by field (issue #630). */
@@ -204,7 +221,7 @@ export function failureSettingsOf(saved: Partial<FailureSettings> | undefined): 
 export const FAILURE_SETTING_BOUNDS = {
   maxAttempts: { min: 0, max: 10 }, backoffSec: { min: 1, max: 3600 }, backoffFactor: { min: 1, max: 10 }, backoffMaxSec: { min: 1, max: 86400 },
   groupThreshold: { min: 2, max: 50 }, groupWindowMin: { min: 1, max: 10080 }, activeWindowMin: { min: 1, max: 1440 }, retentionDays: { min: 1, max: 3650 },
-  handoffRetentionDays: { min: 1, max: 3650 },
+  handoffRetentionDays: { min: 1, max: 3650 }, stuckAfterMin: { min: 10, max: 1440 },
 } as const;
 
 /** The assessment a failed job carries (`Job.assessment`): what the Queue and Dashboard show beside its error. */
@@ -357,6 +374,8 @@ export interface ProblemView extends Problem {
   held: string[];
   /** Issue #2897: what the hopper did with each job an account's limit stopped: rerouted to a machine, or held. */
   limitDid?: string[];
+  /** Issue #3348: it holds jobs and its cause was not seen again for the stuck time: it lets a probe job through. */
+  stuck?: boolean;
   actions: { resolve: Allowed; release: Allowed };
 }
 

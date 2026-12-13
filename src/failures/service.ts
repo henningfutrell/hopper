@@ -20,6 +20,7 @@
 // item's run before stops the item for a person, with no Jev pick (issue #1461). A finished job's kept work is pushed by itself, once (issue #1472, `autoPush`).
 // A failure whose assessment throws is a poison failure (issue #1961, `poison.ts`): handed to a person with the reason.
 // A failure of a job whose command ran out of heap in several jobs waits on that heap abort pattern's problem (issue #2722).
+// No problem holds jobs for good (issue #3348, `stuck-problems.ts`): one whose cause is not seen again lets a probe job through.
 import type { Clock, RerunBy, UserStore } from '../domain/ports.ts';
 import {
   failureSettingsOf, jobPriorityTag, type ActingPerson, type Discarding, type JevFirst, type FailureOutcome, type FailureRecord, type FailureSettings, type Job, type MachineSnapshot,
@@ -37,7 +38,7 @@ import { createWorkCheck } from './work-check.ts'; import { createDoneAtSource, 
 import { createBackfill } from './backfill.ts'; import { autoPush, type Sessions } from './kept-work.ts'; import { killPoint } from '../sagas/kill-points.ts';
 import type { FailureAction, Failures } from './failures.ts'; import { signatureOf } from './signature.ts';
 import { fixLanded, HOPPER_BUG_CAUSE, ownReport, reportReason, reportSignature, reportsOf, reportTitle } from './hopper-bug.ts'; import { createHeapHolds } from './heap-holds.ts'; import { HEAP_ABORT_CAUSE } from './heap-pattern.ts';
-import { highestFirst, newerOf, releasable, viewOf } from './view.ts'; import { soleLease, type SweepLease } from '../domain/leases.ts';
+import { highestFirst, newerOf, releasable, viewOf } from './view.ts'; import { blockOf, createStuckProblems, holdsScope } from './stuck-problems.ts'; import { soleLease, type SweepLease } from '../domain/leases.ts';
 
 /** `rerun` (the sync loop's Run again, which the assessor's runs again use too), `continueJob`, `finishShipped`, `resumable`, `takesBack`, `dismiss`: as the hand-offs take them. `reopens` (`Engine.reopens`): Push it takes the job. */
 export interface FailuresOptions extends Pick<HandoffsOptions, 'rerun' | 'continueJob' | 'finishShipped' | 'resumable' | 'takesBack' | 'dismiss'>, Pick<Sessions, 'reopens'>, ChecksRedOptions, Pick<UnfinishedDeps, 'unfinishedPullRequest'> {
@@ -62,6 +63,8 @@ export interface FailuresOptions extends Pick<HandoffsOptions, 'rerun' | 'contin
   doneAtSource?(job: Job): Promise<boolean>;
   /** The account an agent's jobs run on on a machine (issue #2897), as its usage source reads it. Absent or undefined: not known. */
   accountOf?(machineId: string, executor: string): string | undefined;
+  /** Whether the machine's usage source reads the agent signed in (issue #3348): a Login expired problem's check. Absent or undefined: not known. */
+  signedIn?(machineId: string, executor: string): boolean | undefined;
   /** When this hopper's build was made (its install record): a hopper bug's fix is in it only when it closed before (issue #1147). */
   installedAt?(): string | undefined;
   /** A discard of kept work under way or failed on its machine (issue #1194, `Engine.discarding`). Absent: none shown. */
@@ -88,7 +91,7 @@ export function createFailures(o: FailuresOptions): Failures {
   const handoffs = createHandoffs({ ...o, settings, live: () => !stopped });
   // Own PR checks red (issue #1230): its pending Continue runs the failed checks again first, and waits while they run.
   const timeouts = createTimeouts({ store, pullRequestOpen: o.pullRequestOpen, logger: o.logger, live: () => !stopped, resumable: o.resumable, continueJob: o.continueJob, rerun: o.rerun }), checksRed = createChecksRed({ ...o, store, now, live: () => !stopped }), unfinished = createUnfinished({ store, unfinishedPullRequest: o.unfinishedPullRequest, resumable: o.resumable, continueJob: o.continueJob, rerun: o.rerun });
-  const doneCheck = createDoneAtSource({ store, doneAtSource: o.doneAtSource, finishShipped: o.finishShipped, now, live: () => !stopped }), heap = createHeapHolds({ store, now, settings });
+  const doneCheck = createDoneAtSource({ store, doneAtSource: o.doneAtSource, finishShipped: o.finishShipped, now, live: () => !stopped }), heap = createHeapHolds({ store, now, settings }), stuck = createStuckProblems({ store, now, settings, resolve: (id) => { resolveAs(id, 'probe'); }, trigger: (reason) => o.trigger(reason) });
   const backfill = createBackfill({ store, now, doneAtSource: o.doneAtSource, workState: o.workState, finishShipped: o.finishShipped, live: () => !stopped, logger: o.logger });
   const checkWork = createWorkCheck({ store, clock, workState: o.workState, checked: (id, work) => handoffs.checked(id, work), logger: o.logger, live: () => !stopped });
 
@@ -143,11 +146,11 @@ export function createFailures(o: FailuresOptions): Failures {
       const joinId = a.problem?.kind === 'join' ? a.problem.id : undefined;
       const joining = [open, reportOpen, heapOf?.open].find((p) => p !== undefined && p.id === joinId);
       if (joining) {
-        problem = store.problems.update(joining.id, { jobIds: [...joining.jobIds, job.id], updatedAt: at.toISOString(), ...(limit ? { limit } : {}) });
+        problem = store.problems.update(joining.id, { jobIds: [...joining.jobIds, job.id], updatedAt: at.toISOString(), confirmedAt: at.toISOString(), ...(limit ? { limit } : {}) });
       } else if (a.problem?.kind === 'open') {
         const { kind: _k, ...plan } = a.problem;
         const of = plan.causeId === HOPPER_BUG_CAUSE && report ? reportSignature(report) : plan.causeId === HEAP_ABORT_CAUSE && heapOf ? heapOf.pattern.signature : signature;
-        problem = store.problems.create({ ...plan, signature: of, status: 'open', openedAt: at.toISOString(), updatedAt: at.toISOString(), jobIds: [job.id], ...(limit ? { limit } : {}) });
+        problem = store.problems.create({ ...plan, signature: of, status: 'open', openedAt: at.toISOString(), updatedAt: at.toISOString(), confirmedAt: at.toISOString(), jobIds: [job.id], ...(limit ? { limit } : {}) });
         opened = true;
       }
       const acts = a.auto && (a.decision === 'retry' || a.decision === 'redirect' || a.decision === 'continue');
@@ -237,7 +240,9 @@ export function createFailures(o: FailuresOptions): Failures {
 
   /**
    * A problem whose check saw its cause, then sees it gone, resolves by itself. A hopper bug's (issue #1147) once its
-   * report's fix landed, from the report's state as Report a bug last read it.
+   * report's fix landed, from the report's state as Report a bug last read it. A Login expired problem's (issue #3348) once
+   * its agent reads signed in, also when its check never saw it signed out: the text that opened it may have been wrong.
+   * A check that sees the cause confirms the problem, so it is not stuck.
    */
   async function runChecks(): Promise<void> {
     const bugs = store.problems.list({ status: 'open' }).filter((p) => p.causeId === HOPPER_BUG_CAUSE);
@@ -253,11 +258,10 @@ export function createFailures(o: FailuresOptions): Failures {
     const machines = await o.machines();
     if (stopped) return;
     for (const p of open) {
-      const m = machines.find((x) => x.id === p.scope.machineId);
-      if (!m) continue;
-      const present = causePresent(CHECK_OF.get(p.causeId!)!, m);
-      if (present && !p.checkSawCause) store.problems.update(p.id, { checkSawCause: true });
-      else if (!present && p.checkSawCause) resolveAs(p.id, 'check');
+      const m = machines.find((x) => x.id === p.scope.machineId); if (!m) continue;
+      const check = CHECK_OF.get(p.causeId!)!, present = causePresent(check, m, check === 'signedIn' && p.scope.executor ? o.signedIn?.(m.id, p.scope.executor) : undefined);
+      if (present) store.problems.update(p.id, { checkSawCause: true, confirmedAt: now().toISOString() });
+      else if (present === false && (p.checkSawCause || check === 'signedIn')) resolveAs(p.id, 'check');
     }
   }
 
@@ -289,7 +293,7 @@ export function createFailures(o: FailuresOptions): Failures {
           await runPending(r);
         }
         if (!stopped) await checkWork(); if (!stopped && settings().auto.push) await autoPush({ store, resumable: o.resumable, reopens: o.reopens, takesBack: o.takesBack, continueJob: o.continueJob, live: () => !stopped, logger: o.logger });
-        if (!stopped) await runChecks();
+        if (!stopped) await runChecks(); if (!stopped) stuck.run();
         if (!stopped) prune();
       } catch (e) {
         o.logger.warn(`hopper: the failure sweep failed: ${e instanceof Error ? e.message : String(e)}`);
@@ -308,14 +312,14 @@ export function createFailures(o: FailuresOptions): Failures {
     return held.length;
   }
 
-  /** `acting`, `note`: a person's (issue #623); none for the check's. */
-  function resolveAs(problemId: string, by: 'user' | 'check', acting?: ActingPerson, note?: string): FailureAction<Problem> {
+  /** `acting`, `note`: a person's (issue #623); none for the check's or the probe's (issue #3348). */
+  function resolveAs(problemId: string, by: 'user' | 'check' | 'probe', acting?: ActingPerson, note?: string): FailureAction<Problem> {
     const done = store.tx((): FailureAction<Problem> => {
       const p = store.problems.get(problemId);
       if (!p) return { ok: false, reason: 'not_found', message: `problem ${problemId} not found` };
       if (p.status === 'resolved') return { ok: false, reason: 'conflict', message: `problem ${problemId} is already resolved` };
       const at = now().toISOString();
-      const resolved = store.problems.update(p.id, { status: 'resolved', resolvedAt: at, resolvedBy: by, updatedAt: at });
+      const resolved = store.problems.update(p.id, { status: 'resolved', resolvedAt: at, resolvedBy: by, updatedAt: at, probe: undefined });
       const released = releaseHeld(p.id);
       store.events.append({ type: 'failure.resolved', data: { problemId: p.id, title: p.title, by, released, ...acting, ...(note ? { note } : {}) } });
       return { ok: true, value: resolved };
@@ -347,9 +351,8 @@ export function createFailures(o: FailuresOptions): Failures {
     view: () => viewOf(store, settings(), now(), { resumable: o.resumable, reopens: o.reopens }, o.takesBack, o.discarding),
     blocks() {
       if (!settings().auto.hold) return [];
-      // A Recurring problem (`general`) holds only its own jobs, never its whole scope (issue #637): no known cause says others meet it.
-      // Nor a hopper bug's (issue #1147): only the jobs that reported it are known to meet it. Nor a heap abort pattern's (issue #2722).
-      return store.problems.list({ status: 'open' }).filter((p) => !p.general && p.causeId !== HOPPER_BUG_CAUSE && p.causeId !== HEAP_ABORT_CAUSE).map((p) => ({ id: p.id, title: p.title, ...p.scope, ...(p.limit ? { limit: true as const } : {}) }));
+      // A Recurring problem (`general`), a hopper bug's and a heap abort pattern's hold only their own jobs (`holdsScope`). A stuck problem's probe job is not held (issue #3348).
+      return store.problems.list({ status: 'open' }).filter(holdsScope).map(blockOf);
     },
     settings,
     setSettings(patch) {

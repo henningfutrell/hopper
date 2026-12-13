@@ -254,7 +254,7 @@ export const EVENT_SCHEMAS = {
     problemId: z.string(), signature: z.string(), title: z.string(), opened: z.boolean(), general: z.boolean(),
     decision: z.enum(['hold', 'redirect']), scope: problemScope, affected: z.number().int().min(1),
   }),
-  'failure.resolved': strict({ problemId: z.string(), title: z.string(), by: z.enum(['user', 'check']), released: z.number().int().min(0), ...actingIfPerson, note: z.string().optional() }),
+  'failure.resolved': strict({ problemId: z.string(), title: z.string(), by: z.enum(['user', 'check', 'probe']), released: z.number().int().min(0), ...actingIfPerson, note: z.string().optional() }),
   'failure.released': strict({ problemId: z.string(), title: z.string(), released: z.number().int().min(1), ...acting }),
   // Needs a person (issue #516): a failed job handed off to a person, and the hand-off ending.
   'handoff.opened': strict({

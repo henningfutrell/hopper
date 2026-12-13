@@ -20,6 +20,7 @@ const NUMBERS: { key: NumberKey; label: string; step?: string }[] = [
   { key: 'groupThreshold', label: 'Jobs to flag a cause' },
   { key: 'groupWindowMin', label: 'Within (min)' },
   { key: 'activeWindowMin', label: 'Timed out: output within (min)' },
+  { key: 'stuckAfterMin', label: 'Problem stuck after (min)' },
   { key: 'retentionDays', label: 'Keep records (days)' },
   { key: 'handoffRetentionDays', label: 'Keep cleared hand-offs (days)' },
 ];
@@ -48,6 +49,7 @@ function Form({ settings }: { settings: FailureSettings }) {
         A transient failure runs again up to {settings.maxAttempts} times, waiting {settings.backoffSec} s, then {settings.backoffFactor}× longer each time, at most {settings.backoffMaxSec} s.
         One signature on {settings.groupThreshold} jobs within {settings.groupWindowMin} min is flagged as a general cause.
         A timed-out job with pane output in its last {settings.activeWindowMin} min, commits pushed or a pull request open goes on; a silent one runs again once.
+        A problem that holds jobs and whose cause is not seen again for {settings.stuckAfterMin} min is stuck: it lets one probe job through, and resolves by itself when that job finishes.
       </p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {NUMBERS.map((n) => (
