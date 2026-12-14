@@ -43733,6 +43733,48 @@ calls, each read as turns; a later call added and a pruned record kept; the chec
 archive; the retention), `test/integration/transcript-archives.test.ts` (the real daemon: written at the job's end, downloaded,
 read as turns, refused), `test/cli-operator-transcript-archive.test.ts`, `test/integration/agent-call-settings.test.ts`.
 
+## The agent-call audit (issue #3322, part 5 of 6, 2026-12-14)
+
+Owner request: one place to browse every agent dialogue. Before this, each part showed only its own: the job's transcript, a
+question's trail (each level's answer, not its prompt), a review's or a TL;DR's answer on its own record, the watcher's room log
+(runs and acts, not their prompts), Jev's picks (not their instructions), the Ask hopper tab.
+
+- **One list of every agent-call record** (`AgentCallAuditPage`, `src/domain/agent-call-audit.ts`): job agents, watcher runs,
+  conductor turns, question and review levels, TL;DRs, fences, triage, completion model reviews, drafting, Jev, the gate router
+  and plugins — each part that records its calls through the recorded agent-call API (#3317, #3319). Newest first, without the
+  dialogues, a page at a time (50, at most 200): `next` is the cursor (the last record's start and id) of the next, older page.
+- **Filters, combined** (`AgentCallQuery`, `src/store/agent-calls.ts`): `caller` (the subsystem, and each of its qualified forms:
+  `questions` matches `questions:L1`), `callee` (its harness, provider, the model asked for or the model that served it), `class`,
+  `project`, `repo` and `issue` (case ignored), `job`, `outcome`, and the time range of the start (`since`, `until`).
+- **Search** (`q`): each word, case ignored, must be in the call's prompt, answers or error. The recorder keeps each record's
+  searchable text (`agentCallSearchText`: every prompt, text, reasoning, tool call's title, input and result, plan item, subagent's
+  prompt and result, and the error; lower case, at most 200 000 characters) in `search_text` (tenant migration 130, which also gives
+  each complete record kept before it its text). A plain `strpos` per word, not the search index: the records live in their own
+  table for 30 days by default, and Solr is optional.
+- **One record** (`AgentCallAuditRecord`): the record and its dialogue as turns, with the transcript view's parts (text, reasoning,
+  tool calls, plans, subagents), scrubbed as the recorder kept it.
+- **Reads** (`src/http/ui/agent-calls.ts`): `GET /api/agent-calls` and `GET /api/agent-calls/:id`, through a UI session or an API
+  token (scope area `agent-calls`, in Jobs). Operator; Access decides as for a job's transcript (`terminal#can_attach`), once for
+  each job the page's records name, and a refusal refuses the read. A record that names no job (a Jev pick, a lane-count pick, a
+  draft) only an admin reads, as the daily transcript archive; an operator's list leaves those out. A viewer reads none. Reads
+  only: they change nothing. Recording each read is #3323.
+- **The CLI**: `hopper audit calls` with the same filters (`--search` is `q`) and `--cursor`/`--limit`, `hopper audit show <id>`
+  (`src/cli-operator-audit.ts`), on an admin's CLI session, so it answers every record.
+- **The UI** (`ui/src/views/agent-calls.tsx`, `#agent-calls`, a route with no nav entry, as Health): the filters and the search,
+  applied together; the list with each record's start, caller, callee, class, job, outcome, tokens and cost; Load older calls; a
+  record opens at `#agent-calls/<id>` with its turns. The job view's Transcript archive panel links to the job's calls
+  (`#agent-calls/job=<id>`); Settings → Agent calls links to the view; a Health item's agent call opens its record. Helper runs
+  that are left off the Jobs page are found here by their caller.
+
+Decisions: the search reads a column of its own, not the search index; a record with no job is an admin's; the CLI reads with
+an admin's session, so the UI, the API and the CLI answer the same records to an admin; the page cursor is the start and the id,
+so records that start in the same millisecond keep their order.
+
+Verification: `test/integration/agent-call-audit.test.ts` (the real daemon: records of a job agent, a watcher run, a question
+level, a fence and a Jev pick; each filter and their combinations; search; pages; one record; the CLI; a viewer, an operator and
+a read Access denies), `test/agent-calls/audit.test.ts` (the search text, the words, the cursor, the migration over the real
+store), `test/cli-operator-audit.test.ts`, `test/ui/agent-calls-view.test.ts`, `test/ui/job-transcript-view.test.ts`.
+
 ## The health list (issue #3341, 2026-12-09)
 
 Owner request: one question a driving bot can ask — what is red, and how should it be fixed — answered with every current

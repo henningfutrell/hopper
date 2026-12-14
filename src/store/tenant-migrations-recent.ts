@@ -45,6 +45,7 @@ import { WORK_PLAN_TABLES } from './work-plans.ts'; import { VAULT_SCOPE_GRANT_T
 import { usageMeterOption } from './migration-usage-meter.ts';
 import { USAGE_EVENT_PRUNE_AFTER, USAGE_EVENT_SERVICE_TIER, USAGE_EVENT_PROMPT_HASH, USAGE_EVENT_TABLE, USAGE_EVENT_TOOL_HASH } from './usage-events.ts'; import { USAGE_EVENT_SEQ } from './usage-stats.ts';
 import { WATCHER_ACT_TABLE } from './watcher-acts.ts'; import { AGENT_CALL_TABLE } from './agent-calls.ts'; import { TRANSCRIPT_ARCHIVE_TABLE } from './transcript-archives.ts';
+import { addAgentCallSearchText } from './agent-calls.ts';
 import { TOKEN_LEDGER_PRICED_PARTS_COLUMN } from './token-ledger.ts';
 import { SIGNAL_TABLE } from './signals.ts';
 import { CONDUCTOR_TABLE } from './conductors.ts';
@@ -310,4 +311,8 @@ export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 129: The transcript archives (issue #3320): one row per job's archive or day's, the zip as base64 text, apart from the
   // checkpoints. A table only: the build before runs on it, and never reads it.
   TRANSCRIPT_ARCHIVE_TABLE,
+  // 130: The agent-call audit's search (issue #3322): each record's searchable text, its prompt, answers and error in lower
+  // case, and the text of each complete record kept before it. A nullable column: the build before names its columns when it
+  // writes, and never reads it.
+  addAgentCallSearchText,
 ];
