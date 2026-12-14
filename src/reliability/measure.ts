@@ -26,12 +26,15 @@ const ENDS: Partial<Record<DomainEvent['type'], RunOutcome>> = {
 
 const machineOfLane = (laneId: string): MachineId => laneId.slice(0, laneId.lastIndexOf('/lane-'));
 
-/** Runs in the order they ended, from events oldest first. An end with no lane (a job ended off its lane) is no run. */
-export function runsFrom(events: readonly DomainEvent[]): LaneRun[] {
+/**
+ * Runs in the order they ended, from events oldest first. An end with no lane (a job ended off its lane) is no run. A run of
+ * a job `helper` names (issue #3362: a helper run, `isHelperRun`) is no run either: it is the hopper's own work, not a job's.
+ */
+export function runsFrom(events: readonly DomainEvent[], helper: (jobId: string) => boolean = () => false): LaneRun[] {
   const open = new Map<string, { laneId: LaneId; machineId: MachineId; claimedAt: string; startedAt?: string }>();
   const runs: LaneRun[] = [];
   for (const e of [...events].sort((a, b) => a.seq - b.seq)) {
-    if (!e.jobId) continue;
+    if (!e.jobId || helper(e.jobId)) continue;
     if (e.type === 'job.claimed' && e.laneId) {
       open.set(e.jobId, { laneId: e.laneId, machineId: e.machineId ?? machineOfLane(e.laneId), claimedAt: e.at });
       continue;

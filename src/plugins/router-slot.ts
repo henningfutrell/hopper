@@ -5,7 +5,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Advice, Detection, InstanceSpec, RouterStatus } from '../domain/types.ts';
-import { parseOptions } from './options.ts'; import { pluginAgentCall } from './agent-call.ts'; import type { AgentCalls } from '../domain/agent-calls.ts';
+import { parseOptions } from './options.ts'; import { pluginAgentCall, pluginRecordCall } from './agent-call.ts'; import type { AgentCalls } from '../domain/agent-calls.ts';
 import passThrough from './router/pass-through/index.ts';
 import type {
   Clock, DetectionKit, ExecutorContext, JobSourceContext, MachineSourceContext, MemoryBackendContext, PluginContext, PluginDefinition, Role, RoleContext, RoleInstance, Router, UsageSourceContext,
@@ -86,6 +86,7 @@ function contextFor(deps: SlotDeps, id: string, instanceName: string) {
   return {
     clock: deps.clock, logger: deps.logger, dataDir: deps.dataDir, scratchDir, instanceName, env: deps.kit.env, secretName: deps.kit.secretName, userEnv: deps.userEnv, sshAuth: deps.sshAuth,
     agentCall: pluginAgentCall({ plugin: id, cwd: scratchDir, userEnv: deps.userEnv, calls: deps.agentCalls }),
+    recordCall: pluginRecordCall({ plugin: id, calls: deps.agentCalls }),
     ...deps.jobSource, executors: deps.executors, target: deps.target, machine: deps.machine, machines: deps.machines, escalationMachine: deps.escalationMachine, client: deps.client,
     ...(deps.pods ? { pods: deps.pods } : {}), ...(deps.boxes ? { boxes: deps.boxes } : {}), ...(deps.agentSignIn ? { agentSignIn: deps.agentSignIn } : {}),
     ...(deps.analytics ? { analytics: deps.analytics } : {}), ...(deps.memoryDatabase ? { memoryDatabase: deps.memoryDatabase } : {}), ...(deps.memoryKey ? { memoryKey: deps.memoryKey } : {}),

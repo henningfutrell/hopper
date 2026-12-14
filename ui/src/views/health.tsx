@@ -16,7 +16,7 @@ function Related({ item }: { item: RedItem }) {
     r.repo && <span key="repo">{r.repo}</span>,
     r.issue && <span key="issue">{r.issue}</span>,
     r.jobId && <a key="job" className="underline" href={`#job/${encodeURIComponent(r.jobId)}`}>job {r.jobId.slice(0, 8)}</a>,
-    r.agentCallId && <span key="call">agent call {r.agentCallId.slice(0, 8)}</span>,
+    r.agentCallId && <a key="call" className="underline" href={`#agent-calls/${encodeURIComponent(r.agentCallId)}`}>agent call {r.agentCallId.slice(0, 8)}</a>,
     r.url && <a key="url" className="underline" href={r.url} target="_blank" rel="noreferrer">link</a>,
   ].filter(Boolean);
   return parts.length ? <p className="flex flex-wrap gap-2 text-xs text-muted-foreground">{parts}</p> : null;

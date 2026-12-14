@@ -70,6 +70,11 @@ export const jobSpec = strict({
   }).optional(),
   // What the routing policy decided at intake (issue #3020; additive).
   routingPolicy: policyDecision.optional(),
+  // Which `job` agent route picked its agent at intake (issue #3329 part 4; additive).
+  agentRoute: strict({
+    caller: z.string(), tier: z.string(), entry: z.string(), source: z.enum(['edited', 'default', 'shipped']), fallback: strict({ reason: z.string() }).optional(),
+    agent: strict({ harness: z.string(), provider: z.string(), model: z.string().optional(), effort: z.string().optional() }),
+  }).optional(),
 });
 
 // What a job's source and routing rules give its spec (issue #375). `defaultCwd` only in events recorded before issue #361.

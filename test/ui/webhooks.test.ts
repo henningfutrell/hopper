@@ -2,7 +2,7 @@
 // the last delivery a subscription card shows.
 import { describe, expect, it } from 'vitest';
 import type { WebhookDelivery } from '../../src/domain/types.ts';
-import { EVENT_CHOICES, lastDelivery, secretOf, toggleEvent } from '../../ui/src/model/webhooks.ts';
+import { EVENT_CHOICES, healthOf, lastDelivery, secretOf, SIGNING_CHOICES, signingLabel, toggleEvent } from '../../ui/src/model/webhooks.ts';
 
 describe('toggleEvent', () => {
   it('adds and removes an event type, keeping the choices order', () => {
@@ -55,5 +55,27 @@ describe('secretOf', () => {
   it('a problem goes with each', () => {
     expect(secretOf({ ...sub, secretChangedAt: '2026-10-08T10:00:00.000Z', secretProblem: 'the stored secret cannot be opened' }))
       .toEqual({ kind: 'stored', changedAt: '2026-10-08T10:00:00.000Z', problem: 'the stored secret cannot be opened' });
+  });
+});
+
+// Issue #3346: the card names the signing mode, and says when the subscription is failing and why.
+describe('signing modes and health', () => {
+  const sub = { id: 's', name: 'hook', url: 'http://127.0.0.1:1/', events: ['*'], active: true, createdAt: '2026-10-01T00:00:00.000Z' };
+
+  it('a choice for each mode; a subscription with none reads as the hopper; stripe names its header', () => {
+    expect(SIGNING_CHOICES.map((c) => c.mode)).toEqual(['hopper', 'bearer', 'github', 'standard-webhooks', 'stripe']);
+    expect(signingLabel(undefined)).toBe('Hopper');
+    expect(signingLabel({ mode: 'github' })).toBe('GitHub');
+    expect(signingLabel({ mode: 'stripe' })).toBe('Stripe (Stripe-Signature)');
+    expect(signingLabel({ mode: 'stripe', header: 'X-Sig' })).toBe('Stripe (X-Sig)');
+  });
+
+  it('health: none to say while it delivers; failures in a row, failing from three, with the last status', () => {
+    expect(healthOf(sub)).toBeUndefined();
+    expect(healthOf({ ...sub, health: { failures: 0, failing: false, lastDeliveredAt: '2026-10-01T00:00:00.000Z' } })).toBeUndefined();
+    expect(healthOf({ ...sub, health: { failures: 1, failing: false, lastStatusCode: 500, lastError: 'HTTP 500' } }))
+      .toEqual({ tone: 'warn', text: '1 failed attempt in a row · HTTP 500' });
+    expect(healthOf({ ...sub, health: { failures: 4, failing: true, lastStatusCode: 401, lastError: 'HTTP 401' } }))
+      .toEqual({ tone: 'bad', text: 'failing: 4 failed attempts in a row · HTTP 401 — the receiver refuses it: check the signing mode and secret' });
   });
 });

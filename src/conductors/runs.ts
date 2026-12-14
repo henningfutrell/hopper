@@ -13,7 +13,11 @@
 // looks, the service reads each object the conductor watches (`wakeOnMonitors`) with the user's own GitHub connection, outside
 // the transaction, and keeps on the record each object's mark and each meaningful change (`monitorRead`) until a turn takes it.
 // Part 6: a turn's brief tells it the entries of its conductor's own memory store, and a finished turn learns into it (memory.ts).
+// Each turn is one `supporting` agent-call record of its job (issue #3319, caller `conductor:<id>`): started with the turn,
+// completed with its end — on any host, after a restart too.
 import { randomUUID } from 'node:crypto';
+import { jobCallScope, runDone, type AgentCalls } from '../domain/agent-calls.ts';
+import { runRoutingPolicy } from '../domain/agent-routes.ts';
 import type { DirectJobs } from '../direct-jobs/index.ts';
 import { soleLease, type SweepLease } from '../domain/leases.ts';
 import type { Clock } from '../domain/ports.ts';
@@ -51,7 +55,12 @@ export interface ConductorRunsOptions {
   lead?: (c: Conductor) => string;
   /** Part 5: how the objects a conductor watches are read, with the user's own connection; absent: they are not read. */
   reads?: () => MonitorReads | undefined;
+  /** The recorded agent-call API (issue #3319): each turn's record. Absent: turns are not recorded. */
+  calls?: AgentCalls;
 }
+
+/** The subsystem of a conductor turn's agent-call record. */
+export const conductorCaller = (c: Pick<Conductor, 'id'>): string => `conductor:${c.id}`;
 
 export interface ConductorRuns { start(): void; stop(): Promise<void>; check(): Promise<void> }
 
@@ -126,9 +135,12 @@ export function createConductorRuns(o: ConductorRunsOptions): ConductorRuns {
     const now = o.clock.now().toISOString();
     const memory = offerConductorMemory(store, c, o.clock.now());
     const question = conductorBrief({ conductor: c, ...turn, reports, at: now, ...(o.lead ? { lead: o.lead(c) } : {}), ...(memory ? { memory: memory.text } : {}) });
+    // The agent routes pick its model and effort (issue #3329 part 3): `conductor:<id>`, else `conductor:*`; the conductor's own model fills an open one.
+    const picked = o.calls?.pick({ subsystem: conductorCaller(c), tier: 'strong', own: { model: c.model } });
+    const model = picked ? picked.agent.model : c.model, effort = picked?.agent.effort;
     const asked = o.directJobs().ask({
       requestId: `conductor-${c.id}-${randomUUID()}`, question, labels: [CONDUCTOR_TURN_LABEL], priority: CONDUCTOR_TURN_PRIORITY,
-      ...(c.harness ? { executor: c.harness } : {}), ...(c.model ? { routingPolicy: { prefer: { frontier: c.model, efficient: c.model } } } : {}),
+      ...(c.harness ? { executor: c.harness } : {}), ...runRoutingPolicy(model, effort),
     }, { person: byWho(c), via: 'api' });
     const job = 'conflict' in asked ? undefined : asked.job;
     if (!job) return;
@@ -137,6 +149,11 @@ export function createConductorRuns(o: ConductorRunsOptions): ConductorRuns {
       store.jobs.update(job.id, { accepted: true });
       store.events.append({ type: 'job.accepted', jobId: job.id, data: { by: 'conductor' } });
     }
+    o.calls?.begin({
+      class: 'supporting', caller: { subsystem: conductorCaller(c), actor: { kind: 'hopper' } }, scope: jobCallScope(job),
+      callee: { ...(c.harness ? { harness: c.harness } : {}), ...(model ? { requestedModel: model } : {}), ...(effort ? { effort } : {}) },
+      ...(picked ? { route: picked.use } : {}),
+    });
     // The changes of what it watches go with the turn: a turn takes them all, as it takes every change since the last one.
     const { wakeAsked: _w, workers, monitorChanges: _m, ...rest } = c;
     // The brief told it of each worker: the ended ones leave the record (the trail keeps them); one at work stays, told.
@@ -145,13 +162,19 @@ export function createConductorRuns(o: ConductorRunsOptions): ConductorRuns {
     store.events.append({ type: 'conductor.turn_started', jobId: job.id, data: { conductorId: c.id, trigger: turn.trigger, ...(turn.event ? { event: turn.event } : {}), changes: turn.changes.length } });
   }
 
-  function look(id: string): void {
+  /** Looks at conductor `id`; answers the turn it ended, if it ended one, for its record. */
+  function look(id: string): { c: Conductor; jobId: string; job: Job | undefined } | undefined {
+    let ended: { c: Conductor; jobId: string; job: Job | undefined } | undefined;
     store.tx(() => {
       let c = store.conductors.get(id);
       if (!c) return;
       if (c.lastTurn && !c.lastTurn.endedAt) {
         const job = store.jobs.get(c.lastTurn.jobId);
-        if (!job || TERMINAL_STATUSES.includes(job.status)) c = end(c, job);
+        if (!job || TERMINAL_STATUSES.includes(job.status)) {
+          const jobId = c.lastTurn.jobId;
+          c = end(c, job);
+          ended = { c, jobId, job };
+        }
       }
       c = settle(c);
       if (!c.enabled) return;
@@ -173,6 +196,7 @@ export function createConductorRuns(o: ConductorRunsOptions): ConductorRuns {
       const reports = trail.filter((e) => e.type === 'conductor.turn_ended' && typeof e.data.report === 'string').slice(0, BRIEF_REPORTS).map((e) => ({ at: e.at, report: e.data.report as string }));
       begin(c, wake, reports);
     });
+    return ended;
   }
 
   /** Read each object `c` watches when they are due, and keep each one's mark, each meaningful change and each problem on its record. */
@@ -207,7 +231,9 @@ export function createConductorRuns(o: ConductorRunsOptions): ConductorRuns {
   async function pass(): Promise<void> {
     for (const c of store.conductors.list()) {
       try { await readMonitors(c); } catch (e) { o.logger.warn(`hopper: conductor ${c.name}'s read of what it watches failed: ${(e as Error).message}`); }
-      try { look(c.id); } catch (e) { o.logger.warn(`hopper: conductor ${c.name}'s check failed: ${(e as Error).message}`); }
+      let ended: ReturnType<typeof look>;
+      try { ended = look(c.id); } catch (e) { o.logger.warn(`hopper: conductor ${c.name}'s check failed: ${(e as Error).message}`); }
+      if (ended) await o.calls?.end({ jobId: ended.jobId, subsystem: conductorCaller(ended.c) }, runDone(ended.job));
     }
   }
 

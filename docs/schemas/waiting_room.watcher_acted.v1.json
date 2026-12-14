@@ -32,8 +32,9 @@
       "type": "string",
       "enum": [
         "event",
-        "sweep",
-        "person"
+        "change",
+        "person",
+        "sweep"
       ]
     },
     "event": {

@@ -98,7 +98,7 @@ Acknowledge before working here: you have read this file, `docs/design.md`, and
   `docs/design.md` "Usage events"): `POST /job/model/<provider>/…`, the **model proxy**, with the job's proxy token in its own header, only while it is at
   work and an admin turned the proxy on for its harness (opencode only, off by default), forwards the call to the provider's API host — Anthropic's or
   OpenAI's, only when the job's egress allowlist holds it — with the harness's own API key unchanged, never a subscription sign-in, streams the answer back,
-  and keeps the call as the job's usage event, counts and identifiers only; the hopper keeps no key and calls no model itself; it changes no job, question,
+  and keeps the call as the job's usage event, counts and identifiers only, and as the job's agent-call record (issue #3319), its new input and the answer scrubbed as every record is; the hopper keeps no key and calls no model itself; it changes no job, question,
   webhook or setting. A running job's
   park (issue #2167, `docs/design.md` "Parking a proposal or a research report"): `GET`/`POST /job/park`, with the job's proxy token, only
   while it is at work, lists its user's open proposals and research reports, and parks one whose job waits on it or picks up one a job

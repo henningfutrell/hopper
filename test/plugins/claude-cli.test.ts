@@ -46,7 +46,7 @@ const req = (over: Partial<AnswerRequest> = {}): AnswerRequest => ({
 /** This machine, the hopper's own: in the machine list like any other, named `local` (issue #174). */
 const LOCAL: MachineSnapshot = { id: 'local', label: 'local', maxLanes: 4, online: true, executors: ['herdr-claude'] };
 const ctx = (machines: MachineSnapshot[] = [LOCAL], escalationMachine?: string) => ({
-  clock: fixedClock, logger: { info() {}, warn() {} }, dataDir: dir, userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir: dir }), agentCall: async () => ({ error: 'no model call in this test' }), secretName: (n: string) => n, scratchDir: join(dir, 'scratch'), instanceName: 'opus',
+  clock: fixedClock, logger: { info() {}, warn() {} }, dataDir: dir, userEnv: {}, sshAuth: () => hopperSshAuth({ env: () => undefined, dataDir: dir }), agentCall: async () => ({ error: 'no model call in this test' }), recordCall: async <T,>(_a: unknown, run: (s: AbortSignal) => Promise<{ value: T }>) => (await run(new AbortController().signal)).value, secretName: (n: string) => n, scratchDir: join(dir, 'scratch'), instanceName: 'opus',
   env: (_n: string): string | undefined => undefined, machine: async (id: string): Promise<MachineSnapshot | undefined> => machines.find((m) => m.id === id),
   machines: async () => machines, escalationMachine: () => escalationMachine, client: () => undefined,
 });
@@ -108,6 +108,16 @@ describe('claude-cli (escalation level)', () => {
   it('passes --effort when set, before the lockdown flags', async () => {
     await (await level({ effort: 'low', model: 'sonnet' })).answer(req(), signal());
     expect(argvAndSchema().argv).toEqual(['-p', '--model', 'sonnet', '--effort', 'low', '--output-format', 'json', '--json-schema', '<schema>', ...LOCKDOWN_TAIL]);
+  });
+
+  it('is harness claude-code: the agent a request names (the agent routes, #3329) wins over its model and effort', async () => {
+    const l = await level({ effort: 'low', model: 'sonnet' });
+    expect(l.harness).toBe('claude-code');
+    await l.answer(req({ agent: { model: 'haiku', effort: 'high' } }), signal());
+    expect(argvAndSchema().argv).toEqual(['-p', '--model', 'haiku', '--effort', 'high', '--output-format', 'json', '--json-schema', '<schema>', ...LOCKDOWN_TAIL]);
+    // an agent with no effort keeps the level's own
+    await l.answer(req({ agent: { model: 'opus' } }), signal());
+    expect(argvAndSchema().argv).toEqual(['-p', '--model', 'opus', '--effort', 'low', '--output-format', 'json', '--json-schema', '<schema>', ...LOCKDOWN_TAIL]);
   });
 
   it('puts rules, job prompt, output, question, the trail and its place in the levels on stdin', async () => {

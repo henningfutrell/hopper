@@ -7,6 +7,7 @@ import {
   DEFAULT_PRIORITY_LANE_SETTINGS, PRIORITY_LANE_BOUNDS, PRIORITY_LANE_IDLE, prioritySettingsOf,
   type LaneId, type MachineSnapshot, type PriorityLaneSettings, type PriorityLanesInput, type PriorityLanesView,
 } from '../domain/types.ts';
+import { helperRunIds } from '../domain/helper-runs.ts';
 import { measure, RUN_EVENTS, runsFrom } from '../reliability/measure.ts';
 import { rank, SWITCH_MARGIN, type LaneSlot, type Ranking } from '../reliability/rank.ts';
 import { nowIso, type EngineContext } from './context.ts';
@@ -71,7 +72,9 @@ export function createPriorityLanes(c: EngineContext): PriorityLanes {
     if (measured && !changedBySettings && measured.machines === key && now - measured.at < MEASURE_MS) return measured.ranking;
     const s = settings();
     const since = new Date(now - s.windowDays * DAY_MS).toISOString();
-    const stats = measure(runsFrom(store.events.between(RUN_EVENTS, since)), { at: new Date(now).toISOString(), windowDays: s.windowDays });
+    const events = store.events.between(RUN_EVENTS, since);
+    const helpers = helperRunIds(store.jobs.getMany([...new Set(events.flatMap((e) => (e.jobId ? [e.jobId] : [])))]).values());
+    const stats = measure(runsFrom(events, (id) => helpers.has(id)), { at: new Date(now).toISOString(), windowDays: s.windowDays });
     const previous = store.settings.getPriorityLaneChoice() ?? [];
     const r = rank({ stats, slots: slotsOf(machines), previous, settings: s });
     if (!same(previous, r.chosen)) {

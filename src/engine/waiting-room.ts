@@ -3,7 +3,10 @@
 // pre-sort does not accept, and the job keeps why (`roomReason`, shown as its hold reason). A person releases a job
 // (accepted by the user) or holds a waiting one back in the room. The dependency pass reads, at most once a minute, the
 // issues the room's jobs depend on, through the same reads as a wait check (`waitReads.endedWatched`), never a lane or an
-// agent session: an issue closed, or a pull request merged or closed, ends that hold.
+// agent session: an issue closed, or a pull request merged or closed, ends that hold. So does the hopper's own word
+// (issue #3330): the work-item ledger holds the issue's item `done` (its job's pull request merged, on the landing branch
+// too, which closes no issue while the default branch is another), or the issue carries `hopper:done`. A job's pull
+// request merged or a batch run promoted runs the pass at the next tick (`soon`), not a minute later.
 import type { Job, JobId, QueueGateMode } from '../domain/types.ts';
 import type { SourceItem } from '../domain/ports.ts';
 import { DEFAULT_WAITING_ROOM, dependenciesIn, dependencyCycles, dependencyName, levelOf, planDependenciesOf, roomHoldOf, roomLabelChange, sortRoom, waitTagOf, type RoomDependency, type RoomEntry, type RoomHold, type WaitingRoomSettings, type WaitingRoomView } from '../domain/waiting-room.ts';
@@ -211,11 +214,15 @@ export function intakeDependencies(c: Pick<EngineContext, 'store'>, item: Pick<S
 
 const depKey = (repo: string, number: number): string => `${repo.toLowerCase()}#${number}`;
 
-/** The dependency pass: one at a time, at most once each `everyMs`. */
-export function createDependencyChecks(c: EngineContext, everyMs: number): { run(): Promise<void> } {
+/** The events after which a dependency may have ended (issue #3330): the pass runs at the next tick. */
+export const DEPENDENCY_CHECK_EVENTS: ReadonlySet<string> = new Set(['job.pull_request_merged', 'job.finished', 'landing_batch.promoted', 'work_item.issue_closed']);
+
+/** The dependency pass: one at a time, at most once each `everyMs`, or at the next tick after `soon`. */
+export function createDependencyChecks(c: EngineContext, everyMs: number): { run(): Promise<void>; soon(): void } {
   let busy = false;
   let lastMs = -Infinity;
   return {
+    soon() { lastMs = -Infinity; },
     async run() {
       const now = c.clock.now().getTime();
       if (busy || now - lastMs < everyMs || !c.waitReads) return;
@@ -233,15 +240,21 @@ export function createDependencyChecks(c: EngineContext, everyMs: number): { run
   };
 }
 
-/** Read `job`'s open dependencies; record each that ended or cannot be read. */
+/** Whether the work-item ledger holds `d`'s item done (issue #3330): the hopper's own job for it ended and its pull request merged. */
+const ledgerDone = (c: Pick<EngineContext, 'store'>, d: RoomDependency): boolean =>
+  c.store.workItems.get(d.url)?.state === 'done' || c.store.workItems.get(`https://github.com/${d.repo}/issues/${d.number}`)?.state === 'done';
+
+/** Read `job`'s open dependencies; record each that ended or cannot be read. The ledger first: a done item needs no read. */
 async function checkJob(c: EngineContext, job: Job): Promise<void> {
   const open = (job.dependsOn ?? []).filter((d) => d.state === 'open');
-  const refs: WatchedRef[] = open.map((d) => ({ kind: 'issue', repo: d.repo, number: d.number }));
-  const ended = await c.waitReads!.endedWatched(job, refs).catch((e: unknown) => {
+  const done = open.filter((d) => ledgerDone(c, d));
+  const refs: WatchedRef[] = open.filter((d) => !done.includes(d)).map((d) => ({ kind: 'issue', repo: d.repo, number: d.number }));
+  const read = refs.length === 0 ? [] : await c.waitReads!.endedWatched(job, refs).catch((e: unknown) => {
     console.warn(`hopper: reading the issues job ${job.id} depends on failed, read again later: ${(e as Error).message}`);
     return undefined;
   });
-  if (!ended?.length) return;
+  const ended = [...done.map((d) => ({ ref: { kind: 'issue', repo: d.repo, number: d.number } as WatchedRef, state: 'done' })), ...read ?? []];
+  if (!ended.length) return;
   const states = new Map(ended.map((e) => [e.ref.kind === 'issue' ? depKey(e.ref.repo, e.ref.number) : '', e.state]));
   const woke = c.store.tx(() => {
     const now = c.store.jobs.get(job.id);

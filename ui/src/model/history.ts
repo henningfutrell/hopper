@@ -1,9 +1,12 @@
 // The charts' data: ended jobs per time bucket, from the job store; what each lane ran when, from
 // the event log with the job store's word on which jobs run now.
 import { GROUP } from './board.ts';
+import { isHelperRun } from './helper-runs.ts';
 import type { DomainEvent, Job, JobStatus } from './wire.ts';
 
 export interface Bucket { start: number; finished: number; failed: number; cancelled: number }
+
+const helper = (job: Job | undefined): boolean => job !== undefined && isHelperRun(job);
 
 /** Bucket starts, oldest first; the last bucket holds `now`. */
 function starts(now: number, bucketMs: number, buckets: number): number[] {
@@ -11,12 +14,12 @@ function starts(now: number, bucketMs: number, buckets: number): number[] {
   return Array.from({ length: buckets }, (_, i) => last - (buckets - 1 - i) * bucketMs);
 }
 
-/** `ended`: the job board's ended jobs, bucketed by status at their end. */
+/** `ended`: the job board's ended jobs, bucketed by status at their end; a helper run (issue #3362) is no job. */
 export function throughput(ended: Job[], now: number, bucketMs: number, buckets: number): Bucket[] {
   const out = starts(now, bucketMs, buckets).map((start): Bucket => ({ start, finished: 0, failed: 0, cancelled: 0 }));
   const first = out[0]?.start ?? 0;
   for (const j of ended) {
-    if (j.status !== 'finished' && j.status !== 'failed' && j.status !== 'cancelled') continue;
+    if ((j.status !== 'finished' && j.status !== 'failed' && j.status !== 'cancelled') || isHelperRun(j)) continue;
     const b = out[Math.floor((Date.parse(j.finishedAt ?? j.updatedAt) - first) / bucketMs)];
     if (b) b[j.status] += 1;
   }
@@ -49,10 +52,10 @@ const stillWorks = (job: Job): boolean => GROUP[job.status] === 'running' || job
  * `jobs` (the job store) wins over the log: an open span of a job not running there ends with the
  * job (or goes, when the store no longer holds it), and a running job the log has no start for
  * gets its span from `startedAt`. A run started again before its earlier run logged an end ends
- * that earlier span at the new start, as requeued.
+ * that earlier span at the new start, as requeued. A helper run's span (issue #3362) is no job's: it is left out.
  */
 export function laneSpans(events: DomainEvent[], since: number, jobs: ReadonlyMap<string, Job>): LaneSpan[] {
-  return allSpans(events, jobs).filter((s) => s.end === null || s.end >= since);
+  return allSpans(events, jobs).filter((s) => (s.end === null || s.end >= since) && !helper(jobs.get(s.jobId)));
 }
 
 function allSpans(events: DomainEvent[], jobs: ReadonlyMap<string, Job>): LaneSpan[] {

@@ -21,7 +21,7 @@ interface WriterOptions { cwd: string; userEnv?: Readonly<Record<string, string>
 /** The record's caller: the site's subsystem, else `fencing` (a job's prompt). */
 export function createClaudeFenceWriter(o: WriterOptions): FenceWriter {
   return async (prompt, signal, site) => {
-    const r = await recordedPrint({ calls: o.calls, subsystem: site?.subsystem ?? 'fencing', ...(site?.scope ? { scope: site.scope } : {}) }, {
+    const r = await recordedPrint({ calls: o.calls, subsystem: site?.subsystem ?? 'fencing', tier: 'cheap', ...(site?.scope ? { scope: site.scope } : {}) }, {
       bin: o.bin ?? 'claude', model: FENCE_MODEL, cwd: o.cwd, timeoutMs: FENCE_TIMEOUT_MS, jsonSchema: FENCE_JSON_SCHEMA,
       ...(o.userEnv ? { userEnv: o.userEnv } : {}),
     }, fenceReply, prompt, signal, o.print);
@@ -32,7 +32,7 @@ export function createClaudeFenceWriter(o: WriterOptions): FenceWriter {
 /** Read-only triage's step (issue #3176 part 3): the same lockdown and model, its answer a summary, flags, a rank and a reason. */
 export function createClaudeTriageWriter(o: WriterOptions): TriageWriter {
   return async (prompt, signal, site) => {
-    const r = await recordedPrint({ calls: o.calls, subsystem: site?.subsystem ?? 'triage', ...(site?.scope ? { scope: site.scope } : {}) }, {
+    const r = await recordedPrint({ calls: o.calls, subsystem: site?.subsystem ?? 'triage', tier: 'cheap', ...(site?.scope ? { scope: site.scope } : {}) }, {
       bin: o.bin ?? 'claude', model: FENCE_MODEL, cwd: o.cwd, timeoutMs: FENCE_TIMEOUT_MS, jsonSchema: TRIAGE_JSON_SCHEMA,
       ...(o.userEnv ? { userEnv: o.userEnv } : {}),
     }, triageReply, prompt, signal, o.print);

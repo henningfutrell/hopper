@@ -7,6 +7,12 @@ import { DEFAULT_WAITING_ROOM, type WaitingRoomSettings } from '../domain/waitin
 import type { RoomWatcherSettings } from '../domain/room-watcher.ts';
 import type { SignalRules } from '../domain/signal-rules.ts';
 
+/**
+ * What a setting written now keeps as `sweepMinutes`, read only by a build before issue #3374 (a steadier update channel runs
+ * it on this store): it reads the field as a number. A day, so such a build's timer starts few runs.
+ */
+const OLDER_BUILD_SWEEP = 1440;
+
 export function waitingRoomSettings(read: (key: string) => string | undefined, write: (key: string, value: string) => void): {
   getWaitingRoom(): WaitingRoomSettings | undefined;
   setWaitingRoom(room: WaitingRoomSettings): void;
@@ -25,9 +31,12 @@ export function waitingRoomSettings(read: (key: string) => string | undefined, w
     setWaitingRoom: ({ disposition, waitLabels, hotLabels, dependencyHolds, overrides, order, priorityLevels }) => write('waitingRoom', JSON.stringify({ disposition, waitLabels, hotLabels, dependencyHolds, overrides, order, priorityLevels })),
     getRoomWatcher() {
       const text = read('roomWatcher');
-      return text === undefined ? undefined : JSON.parse(text) as RoomWatcherSettings;
+      if (text === undefined) return undefined;
+      // A setting kept before issue #3374 holds `sweepMinutes`, the timer it no longer has: left in the row for an older build, dropped here.
+      const { level, overrides, sources, harness, model, quietHours } = JSON.parse(text) as RoomWatcherSettings;
+      return { level, overrides, sources, ...(harness ? { harness } : {}), ...(model ? { model } : {}), ...(quietHours ? { quietHours } : {}) };
     },
-    setRoomWatcher: ({ level, sweepMinutes, overrides, sources, harness, model, quietHours }) => write('roomWatcher', JSON.stringify({ level, sweepMinutes, overrides, sources, harness, model, quietHours })),
+    setRoomWatcher: ({ level, overrides, sources, harness, model, quietHours }) => write('roomWatcher', JSON.stringify({ level, sweepMinutes: OLDER_BUILD_SWEEP, overrides, sources, harness, model, quietHours })),
     getSignalRules() {
       const text = read('signalRules');
       return text === undefined ? undefined : JSON.parse(text) as SignalRules;

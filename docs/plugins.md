@@ -162,17 +162,41 @@ A plugin that asks a model uses `ctx.agentCall(ask)` (issue #3317, design.md "Ag
 API or start an agent CLI yourself: the hopper keeps a record of each call made through this function, and a call made
 another way is not in the audit.
 
-- `ask`: `prompt`, `model` (a model name or alias the local `claude` CLI takes), `effort` (optional), `jsonSchema` (the
+- `ask`: `prompt`, `tier` (`cheap`, the default, or `strong`; issue #3329), `model` and `effort` (optional: the plugin's own
+  wish, a model name or alias the local `claude` CLI takes), `jsonSchema` (the
   literal draft-07 JSON Schema of the answer, an object), `timeoutMs` (default 180000), `signal` (optional), and where the
   call belongs when it is made for one job: `jobId`, `repo` (`owner/name`), `issue`, `project`.
 - The hopper runs the prompt through the local, signed-in `claude` CLI in print mode, locked down: no tools, no MCP, no
   settings, no session, in the plugin's scratch dir. The answer is bound to `jsonSchema`.
+- The hopper's **agent routes** (Settings → Agent routes, design.md "Agent routes") pick the model and effort for the plugin's
+  caller `plugin:<id>` and its tier, else those of `plugin:*`. A route that names no model takes the ask's, else the tier's
+  (`haiku`, `sonnet`). When the routed agent fails, the call takes the route's fallback, and the record says so. Name a tier, and
+  leave the model to the route.
 - It answers `{ output, model, costUsd }` — the schema-valid output, the model that served it and the cost in USD when the
   CLI said it —, or `{ error }`. It never throws.
 - The record: class `supporting`, caller `plugin:<id>` with the hopper as the actor, callee `claude-code` with the model asked
   for and the model that served it, the prompt and the answer scrubbed of secrets, the tokens, the cost, the time and the
   outcome (`answered`, `error`, `timeout`, `cancelled`). An admin turns recording off, or sets the retention and the size cap,
   in Settings → Agent calls. Off, the call still runs.
+
+A plugin that must make a model call itself — a process of its own that asks a model, as the gate router's Python shim does
+— wraps it in `ctx.recordCall(ask, run)` (issue #3319). It is only for a call that `agentCall` cannot make.
+
+- `ask`: `prompt` (what the model is asked, with the facts it is given), `harness`, `provider`, `model` and `effort` (what
+  it asks, each optional), `timeoutMs` (default 1800000), `signal`, and `jobId`, `repo`, `issue`, `project` when the call is
+  made for one job. `tier` (`cheap` or `strong`, issue #3329): for a call on the local `claude` CLI (harness `claude-code` or
+  none), the agent routes pick its agent, as for `agentCall`; `model` and `effort` then fill only what the route leaves open.
+- `run(signal, agent)` makes the call — with a tier, with `agent.model` and `agent.effort` when they are set — and answers `{ value, text, error, outcome, model, costUsd }`: `value` is what `recordCall`
+  answers; `text` is the answer as the record keeps it; `outcome` is `answered`, `error`, `timeout` or `cancelled` (default:
+  `error` when `error` is set, else `answered`).
+- The record is as for `agentCall`: class `supporting`, caller `plugin:<id>`. A throw of `run` is recorded (`timeout` for an
+  error named `TimeoutError`) and thrown again.
+
+The rule: a plugin calls an agent or a model only through `agentCall` or `recordCall`. The hopper cannot stop a plugin in its
+own process from starting a model CLI or calling a provider, so the rule is checked for the built-in plugins:
+`test/plugins/model-starters.test.ts` lists each built-in plugin file that starts a model itself, with the reason its calls
+are recorded (the executors are job agents, the escalation levels are recorded at their services, the gate router uses
+`recordCall`). A new file that starts a model fails that test until it is routed or listed with its reason.
 
 ## Secrets
 
@@ -200,6 +224,10 @@ machine (issue #174). A config stored before a machine was picked may lack it: t
 escalation level also gets `escalationMachine()`, the default escalation machine, and the request's
 `jobMachine`; a level that picked its machine returns it on its reply as `machine: { id, why }`. A usage
 source and an escalation level also get `client(machine)`, how to reach a client target's client (issues #366, #482).
+An escalation level that runs the local, signed-in `claude` CLI sets `harness: 'claude-code'` on its instance (issue #3329,
+design.md "Agent routes, part 2"): the agent routes then pick its agent per call, and its request carries `agent` — `model`,
+and `effort` when the route names one —, which it must run in place of its own model and effort. A level with no `harness`,
+or another one, runs as its options say, and gets no `agent`.
 
 ## Detection
 

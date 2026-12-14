@@ -6,7 +6,7 @@ import { SPECIALTY_LABEL } from '../domain/elbow-in.ts'; import { followLabels, 
 import { asksOf, isRerunnable, machineRanOn, PUSHABLE_ENDS, reworkBrief, REVIEW_SECTIONS, TERMINAL_STATUSES } from '../domain/types.ts';
 import type { Job, JobSourceRef, JobSpec, RoutedBy, SpecFromConfig } from '../domain/types.ts';
 import { settleLiveAgain } from '../failures/continued.ts'; import { routeItem } from '../routing/index.ts';
-import { modelRouteOf, modelRoutingOf, type ModelRoute } from '../domain/model-routing.ts'; import { policyFor, strategyRoute } from './routing-policy.ts';
+import { modelRouteOf, type ModelRoute, type ModelRoutingSettings } from '../domain/model-routing.ts'; import { policyFor, strategyRoute } from './routing-policy.ts'; import { agentRouteOf, jobRoutingFor } from './job-agent-route.ts';
 import type { Commands } from './commands.ts';
 import { nowIso, priorityTagOf, type EngineContext } from './context.ts';
 import { awaitsOrigin } from '../domain/trust-stamp.ts';
@@ -134,11 +134,11 @@ function route(c: EngineContext, item: SourceItem, source: { name: string }): Ro
  * job before it; undefined: off, not an executor it routes, or the item's source names its model (that model wins). `graded`:
  * the grade history its tuning reads (part 3).
  */
-function modelRouteFor(c: EngineContext, item: SourceItem, spec: JobSpec, earlier: Job | undefined, graded: () => GradeRow[]): ModelRoute | undefined {
+function modelRouteFor(c: EngineContext, item: SourceItem, spec: JobSpec, earlier: Job | undefined, graded: () => GradeRow[], routing: ModelRoutingSettings): ModelRoute | undefined {
   if (item.model) return undefined;
   const work = { title: item.title, ...(item.body !== undefined ? { body: item.body } : {}), labels: item.labels, ...(item.repo !== undefined ? { repo: item.repo } : {}),
     research: spec.research === true, proposal: spec.proposal === true, tend: spec.tend === true };
-  return modelRouteOf(modelRoutingOf(c.store.settings.getModelRouting()), work, spec.executor, earlier && { jobId: earlier.id, status: earlier.status, ...(earlier.spec.modelRoute ? { route: earlier.spec.modelRoute } : {}) },
+  return modelRouteOf(routing, work, spec.executor, earlier && { jobId: earlier.id, status: earlier.status, ...(earlier.spec.modelRoute ? { route: earlier.spec.modelRoute } : {}) },
     () => gradedChoicesOf(graded()));
 }
 
@@ -174,11 +174,13 @@ export function createSourceHost(c: EngineContext, commands: Pick<Commands, 'can
     // Tending's job (issue #967): it may elbow in past a lane cap, so a pull request's conflict never waits for a lane.
     const asked = { ...specFor(item, source, priority, routedBy, fromConfigFor(item, routedBy, graded), graded), ...(tend ? { tend: true as const } : {}) };
     // Model routing (issue #2848): the model and budget from the work's class, escalated after the item's failed cheap job.
-    const earlier = store.jobs.getBySourceKey(item.key), routed = modelRouteFor(c, item, asked, earlier, grades);
+    // The `job` agent routes (issue #3329 part 4): each model choice's model, in place of model routing's.
+    const jobRouting = jobRoutingFor(c, item, asked.executor), earlier = store.jobs.getBySourceKey(item.key), routed = modelRouteFor(c, item, asked, earlier, grades, jobRouting.routing);
     // The routing policy (issue #3020): its strategy picks the model, its guardrails keep it allowed or refuse the job; its decision is kept on the job.
-    const policy = policyFor(c, item, asked, routed, earlier), decided = policy?.ok ? policy.decision : undefined;
-    const modelRoute = strategyRoute(c, routed, decided, item.repo, earlier?.id), fromConfig = fromConfigFor(item, routedBy, graded, modelRoute, decided?.model);
-    const spec = modelRoute || decided ? { ...withParts(asked, fromConfig, routedBy, graded), ...(modelRoute ? { modelRoute } : {}), ...(decided ? { routingPolicy: decided } : {}) } : asked;
+    const policy = policyFor(c, item, asked, routed, earlier, jobRouting), decided = policy?.ok ? policy.decision : undefined;
+    const modelRoute = strategyRoute(c, routed, decided, item.repo, earlier?.id, jobRouting.routing), agentRoute = agentRouteOf(jobRouting, modelRoute, decided);
+    const fromConfig = fromConfigFor(item, routedBy, graded, modelRoute, decided?.model ?? (modelRoute ? undefined : jobRouting.model));
+    const spec = modelRoute || decided || agentRoute ? { ...withParts(asked, fromConfig, routedBy, graded), ...(modelRoute ? { modelRoute } : {}), ...(decided ? { routingPolicy: decided } : {}), ...(agentRoute ? { agentRoute } : {}) } : asked;
     const invalid = problemWith(c, item, spec) ?? (policy && !policy.ok ? policy.refused : undefined);
     return store.tx((): Job | null => {
       // Two hoppers that run one item again at once (issue #1892): the second waits here, then reads the first's new job.

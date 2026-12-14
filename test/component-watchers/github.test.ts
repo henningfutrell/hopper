@@ -1,7 +1,7 @@
 // What the ledger-vs-GitHub watcher reads (issue #1077): the state of many issues and pull requests in one GraphQL call,
 // each by its URL (`resource(url:)`), and the drift issue found by its drift key in its body.
 import { describe, expect, it } from 'vitest';
-import { BRANCHES_BATCH, branchesFrom, branchesQuery, STATES_BATCH, statesFrom, statesQuery } from '../../src/component-watchers/github.ts';
+import { BRANCHES_BATCH, branchesFrom, branchesQuery, driftIssueHit, driftSearchQuery, STATES_BATCH, statesFrom, statesQuery } from '../../src/component-watchers/github.ts';
 
 describe('the batched state read', () => {
   it('asks for every URL in one query, each as a variable, never in the query text', () => {
@@ -50,5 +50,24 @@ describe('the batched default branch read', () => {
       { repo: 'o/a', committedAt: '2026-10-13T10:00:00Z', checks: 'failure' },
       { repo: 'o/b', committedAt: '2026-10-13T09:00:00Z' },
     ]);
+  });
+});
+
+describe('the drift issue search (issue #3370)', () => {
+  it('searches by the drift key line only, not by a label: intake changes a drift issue\'s labels', () => {
+    const q = driftSearchQuery('ledger-github/issue_state');
+    expect(q).toContain('is:issue is:open in:body "Drift key: ledger-github/issue_state"');
+    expect(q).not.toContain('label:');
+  });
+
+  it('finds the issue a line of whose body is the drift key, not a pull request or an issue that only names the words', () => {
+    const key = 'ledger-github/issue_state';
+    const hit = driftIssueHit([
+      { number: 1, html_url: 'u1', body: 'Drift key: ledger-github/issue_state', pull_request: {} },
+      { number: 2, html_url: 'u2', body: 'the same drift as Drift key: ledger-github/issue_state, see there' },
+      { number: 3, html_url: 'u3', body: 'A component watcher found drift.\n\nDrift key: ledger-github/issue_state' },
+    ], key);
+    expect(hit?.number).toBe(3);
+    expect(driftIssueHit([{ number: 4, html_url: 'u4', body: 'Drift key: ledger-github/pull_request_state' }], key)).toBeUndefined();
   });
 });

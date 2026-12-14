@@ -34,7 +34,7 @@ function Form({ view, onSaved }: { view: AgentCallSettings; onSaved: (v: AgentCa
       <p className="text-xs text-muted-foreground">
         The hopper keeps one record for each agent or model call that it starts, or that goes through it: which part of the hopper called, which agent or
         model answered, the job it was for, the tokens, the cost, the time and the outcome. The record also keeps the dialogue. The hopper removes secrets
-        from it first.
+        from it first. <a data-slot="agent-calls-link" className="underline" href="#agent-calls">Read the agent calls</a>.
       </p>
       <label className="flex items-center gap-2">
         <input type="checkbox" aria-label="Record agent calls" disabled={busy} checked={draft.on} onChange={(e) => setDraft({ ...draft, on: e.target.checked })} />

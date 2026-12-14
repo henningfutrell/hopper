@@ -52,7 +52,7 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/failures/` | the failure assessor (issue #509, "Failure assessment"): the signature (`signature.ts`, pure), the known causes (`causes.ts`, pure), the judgement of one failed job (`assess.ts`, pure), a timed-out job's rules (`timed-out.ts`, pure), what the assessor reads of a job's chain (`chain.ts`), its pull request lookup and Continue (`timeouts.ts`, issue #630), the machine it ran on and its evidence (`evidence.ts`, pure), the profile (`profile.ts`, pure), the service — assessing on `job.failed`, the pending runs again through the sync loop's Run again, the checks, the prune (`service.ts`) —, the check before any run again that finishes a job whose work is done at its source in its place, and a done-check miss's look again before it is assessed (`done-at-source.ts`, issue #637), the done-check backfill (`backfill.ts`, issue #637), a poison failure, whose assessment throws, handed to a person with the reason (`poison.ts`, issue #1961), a heap abort pattern — the pattern, pure (`heap-pattern.ts`), and what the assessor reads and holds for it, and the heap retry of a failure handed to a person (`heap-holds.ts`) — (issue #2722), the hand-offs to a person (issue #516: when one opens, `handoff.ts`, pure; opening, closing and a person's resolution, `handoffs.ts`; what a pass over many of them finds stale, with a fixed number of reads of the jobs (`pass-reads.ts`, issue #1411); what a job that follows one is told, `brief.ts`, pure — issue #551; the work check, asking the source what an open hand-off's work shows, `work-check.ts`, and its card, `card.ts`, pure — issue #621) and what the Failures view reads, with each action's refusal (`view.ts`), and a stuck cause's bulk action (`stuck.ts`, issue #1010), and the check of each give-back it runs — Retry, Continue, I fixed it, Push it, Tend again — from what the act names, which the sync loop asks at the answer and at the send of its GitHub outbox row (`give-backs.ts`, issue #1238 part 5). Its records, problems and hand-offs through the `FailureRepository`, `ProblemRepository` and `HandoffRepository` ports | engine, http, store, plugins, executors, decider, questions |
 | `src/minor-decisions/` | decider calls through Jev first (issue #550, "Decider calls"): Jev at its seam (`jev.ts`, `jev_pick.py`: one TypeSafe Choice, or several in one call, through `typesafe_sdk`), the service — each point's settings, the pick and whether it is applied, the comparison with what was decided after it, the override, the view (`service.ts`) —, the risk call on a level's answer (`risk.ts`, issue #679), a call's ceiling (`deadline.ts`), what makes a decision consequential and which of it are the guards (`guard.ts`, over the question risk rules), the view from the events (`view.ts`), the user's TypeSafe API key — checked, kept in the vault's system scope, imported once from the variable (`typesafe-key.ts`, issue #657); all but `jev.ts`, `service.ts`, `risk.ts` and `typesafe-key.ts` pure. Its ports (`JevChooser`, `JevFirst`, `QuestionRisk`) are in `src/domain/minor-decisions.ts`; the question pipeline (the risk call, `QuestionRisk`) and the failure assessor (`src/failures/jev.ts`) ask it | engine, http, store, plugins, executors, decider |
 | `src/completion-reviews/` | the model review of a completion review (issue #2846 part 3, "Completion reviews"): the sweep that asks the model the settings name for each kept review with none, under the daily cost cap, and keeps its answer with the review; its model, Claude through the `claude` CLI (`model.ts`, composed by the user runtime alone) | engine, http, executors, decider; plugins but `claude-print.ts` |
-| `src/room-watcher/` | the waiting room watcher's runs (issue #3026 part 2, "The waiting room watcher: its runs"): the service that ends the last run — the acts of its answer judged and kept through the engine's `recordWatcherRun` — and starts the next on an event or the sweep, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); what starts a run, its brief and the acts read back are `src/domain/room-watcher-run.ts` | http, executors, decider, plugins, sources |
+| `src/room-watcher/` | the waiting room watcher's runs (issue #3026 part 2, "The waiting room watcher: its runs"): the service that ends the last run — the acts of its answer judged and kept through the engine's `recordWatcherRun` — and starts the next only when what the watcher reads changed (issue #3374, its context in `src/domain/room-watcher-context.ts`), as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); what starts a run, its brief and the acts read back are `src/domain/room-watcher-run.ts` | http, executors, decider, plugins, sources |
 | `src/conductors/` | the conductors' turns (issue #3177, "Conductors"): the service that ends a conductor's last turn — its report kept in the trail, the workers it asked for delegated (part 3) —, settles its workers' ends, records a quiet heartbeat, and starts a turn on a person's wake, a worker or a change, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); a conductor's own memory store, learned into at a turn's end and offered to its turns only (part 6, `memory.ts`, through `src/repo-memory/`); the setting, the wake decision and the brief are `src/domain/conductors.ts` | http, executors, decider, plugins, sources, engine |
 | `src/tldr/` | the TL;DR (issue #569, "TL;DR"): its rules — the text a card's TL;DR is written from, which cards get one, the prompt, the answer made plain text, the agent's summary as the fallback, which stored one a card shows (`text.ts`, pure but for the hash) —, the sweep that writes them (`service.ts`), its model: Claude Haiku through the `claude` CLI and the sweep with it (`haiku.ts`, composed by the user runtime alone) | engine, http, executors, decider; plugins but in `haiku.ts` |
 | `src/fencing/` | tool-less fencing (issue #3176 part 2, "Tool-less fencing"): the untrusted part of a job's prompt, the step's prompt and the fenced prompt (`text.ts`, pure), the sweep that runs the step for each job fencing holds and keeps its fence on the job, the prompt filters and the gateway plugins first (`service.ts`, issue #3231 part 4: the gateways through a seam the user runtime gives), its model: the `claude` CLI in print mode with no tools, no MCP and no settings (`model.ts`, composed by the user runtime alone); the note a job is told when a comment ends its own wait, fenced while fencing is on (part 4, `comment.ts`); the text a job reads through the GitHub proxy — comments, reviews, an issue's or a pull request's body —, fenced while fencing is on (parts 5 and 6, `proxy-reads.ts`, given to the proxy by the user runtime; which reads, `src/domain/fencing.ts` `FENCED_READS`); read-only triage (part 3, "Read-only triage"): the step's prompt and answer for a request card (`triage-text.ts`, pure) and the queue that runs it for the cards a person asks for (`triage.ts`); which cards, what is kept and the ranked view are `src/domain/triage.ts`; when it holds a job and which prompt the agent is given are `src/domain/fencing.ts` | engine, http, executors, decider; plugins but `claude-print.ts` |
@@ -496,6 +496,41 @@ delivery, so a replaced or rotated one signs from the next ("Webhook signing sec
 subscription from before with none stored, the runtime variable its `secretEnv` names (or the mounted file
 `<secretEnv>_FILE` names). None, or one that cannot be opened: nothing is sent, and the delivery retries
 saying why.
+
+### Signing modes
+
+Issue #3346: a receiver that checks a common scheme refused every delivery signed only as `x-hopper-signature`. One
+subscription got 401 on every delivery for a week, and nothing said so. Each subscription now has a **signing mode**
+(`signing: { mode, header? }`, `src/webhooks/signer.ts` `signedHeaders`), picked on add or edit. The signing secret is
+used as is in every mode. `x-hopper-event`, `x-hopper-delivery` and `x-hopper-timestamp` go with every mode.
+
+| Mode | Headers |
+|---|---|
+| `hopper` (default; a subscription from before) | `x-hopper-signature: sha256=<hex HMAC(secret, "<timestamp>.<body>")>` |
+| `bearer` | `Authorization: Bearer <secret>`. The secret itself goes on the wire: only an https URL, or http to `127.0.0.1` / `localhost` / `[::1]` |
+| `github` | `X-Hub-Signature-256: sha256=<hex HMAC(secret, body)>` |
+| `standard-webhooks` | `webhook-id: <delivery id>`, `webhook-timestamp: <unix>`, `webhook-signature: v1,<base64 HMAC(key, "<id>.<timestamp>.<body>")>`; the key is the base64 after an optional `whsec_`, as the scheme's libraries read the same secret |
+| `stripe` | `<header>: t=<unix>,v1=<hex HMAC(secret, "<t>.<body>")>`; `header` default `Stripe-Signature` |
+
+A usage sink's sends ("Usage pull, part 3") sign in their subscription's mode too.
+
+### Delivery health
+
+Each attempt of a delivery is kept in its subscription's **delivery health** (`WebhookRepository.attempted`, the row
+locked, so two hopper hosts on one database count each attempt once): a failure (not 2xx, or no answer) counts one more,
+one that went through resets the count to 0. The health also keeps the last failure's status code, error and time, and
+the time of the last delivery that went through. At the third failure in a row (`WEBHOOK_FAILING_AFTER`) the subscription
+is **failing**: `webhook.delivery_failing` is recorded once, with the last status and error, so within one retry cycle of
+one delivery (6 attempts). The first attempt that goes through after records `webhook.delivery_recovered`. A
+subscription's own `webhook.delivery_failing` is not delivered to it. GET /api/webhooks carries `health`; the Webhooks
+view shows the failed attempts in a row on the subscription's card, and for a 401 or 403 says to check the mode and secret.
+
+Send test (`POST /ui/api/webhooks/test`) signs in the mode, and answers the receiver's status and the first 500 characters
+of its answer (`body`). It changes no health. The redesigned webhook form (issue #3345) uses this same action.
+
+What reaches a person: the `grokbot-routine` notifier ("Grok Bot routine webhook") sends a fixed set of events. For any
+other event — a failing subscription, an approval ask (`approval.confirmation_asked`), a stall, a failure — add a webhook
+subscription that names it.
 
 ## Outbound sends
 
@@ -3225,6 +3260,10 @@ and the test event are sent at once, in memory only.
   every post is, by the routine's bearer key.
   A Grok Bot routine reached through a **Webhook subscription** instead subscribes to
   `question.escalated_to_human` only, by name, for the same one post per question.
+- What it does not carry (issue #3346): the events above are its whole set. An approval ask (`approval.confirmation_asked`,
+  a sandbox, template or credential request), a stall or failure not named above, and a failing webhook subscription
+  (`webhook.delivery_failing`) reach a receiver only through a **Webhook subscription** that names them, in the signing
+  mode the receiver checks ("Signing modes").
 - Config (issue #378): the instance's options `urlEnv` and `keyEnv` (default `GROKBOT_WEBHOOK_URL`,
   `GROKBOT_WEBHOOK_KEY`) name two runtime secrets ("Secrets"): the variable, or the mounted file the
   variable `<name>_FILE` names, both with the user's **secret prefix** (`HOPPER_USER_<ID>_` for every user
@@ -10318,7 +10357,13 @@ links; never the item itself. Each is kept on the job (`dependsOn`, state `open`
 at the default tick), and reads each open dependency of the room's jobs through `waitReads.endedWatched` — the reads of a
 wait check (issue #1694), the job's source asked, never a lane or an agent session. An issue closed, or a pull request
 merged or closed, is `ended`; one the source cannot read is `not_found`. Each change is `job.dependency_ended { dependency,
-url, state, open }` and wakes the engine.
+url, state, open }` and wakes the engine. The hopper's own word ends a dependency too (issue #3330): a job's pull request
+merges on the landing branch, and GitHub closes no issue for a merge into a branch that is not the default one. So the pass
+first asks the work-item ledger: an item `done` (its job's pull request merged, and not reverted as a culprit) is `ended`
+with no read. On GitHub an open issue that carries `hopper:done` is `ended` as well (`endedWatched`, its state `done`). The
+events after which a dependency may have ended (`DEPENDENCY_CHECK_EVENTS`: a job's pull request merged, a job finished, a
+batch run promoted, an item's issue closed) run the pass at the next tick, not a minute later. The batch run into the
+tested branch carries `Closes` for each issue of its job pull requests (issues #1175, #1356), so its merge closes them.
 
 **Plan step dependencies** (part 4, "Planned work", issue #2840). At intake the hopper also reads the kept work plans
 (`workPlans.list()`, `intakeDependencies`; pure: `planDependenciesOf`): when the item's issue is a plan task's own issue or
@@ -10406,7 +10451,9 @@ order it replaced, a link is taken off, a flag or a hold lifted, and a suggestio
 (`settled { how, by, at }`) and recorded as `waiting_room.watcher_act_settled`. A skipped act has no answer (409).
 `GET /api/waiting-room/watcher` (`jobId`, `limit`), `hopper waiting trail [<job id>]`, reads the trail, newest first.
 
-**Settings** (`settings` row `roomWatcher`, absent → `level: advisory`, `sweepMinutes: 5`, no overrides, every source):
+**Settings** (`settings` row `roomWatcher`, absent → `level: auto-promote` (issue #3328; `advisory` before, which left every
+ready job in the room until a person confirmed it), no overrides, every source; `sweepMinutes`, the timer, is gone since
+issue #3374):
 `POST /ui/api/waiting-room/watcher/settings` (admin), `waiting_room.watcher_changed`. Also `harness` and `model`, what its
 runs use (absent: the routing's choice), and `quietHours`.
 
@@ -10426,13 +10473,9 @@ service:
    `waiting_room.watcher_run_ended { outcome: recorded | unread | failed, acts, dropped, error? }` on the run's job. So a stop
    loses nothing and records nothing twice: the next check, on any host, ends what the last one started.
 2. **Starts a run** (`nextRun`) when the watcher is on for some job (its level or one override is not `off`), the room holds a
-   job of a source it gardens, the last run ended (or started more than two hours ago), and a minute passed since the last
-   start, on:
-   - an **event** since the last start: `job.queued` (a new item), `job.pull_request_merged`, `job.finished`, `job.failed`,
-     `job.cancelled` (a lane is free), `job.room_held`, `job.room_released`, `job.room_returned`, `waiting_room.changed` (a
-     wait or hot tag, the room's setting), `job.dependency_ended` (a hold that ends). Never an event of the watcher's own runs'
-     jobs or its own releases (`by: waiting room watcher`), so a run does not start the next;
-   - else the **sweep**: `sweepMinutes` passed since the last start.
+   job of a source it gardens, the last run ended (or started more than two hours ago), a minute passed since the last
+   start, and what the watcher reads changed since the last run: "The waiting room watcher runs on change" below (issue
+   #3374). Before it, any trigger event since the last start, or the sweep (`sweepMinutes` passed), started a run.
 
 **The run's job** is a direct query (design.md "Direct queries"; `by: waiting room watcher`, `via: api`): look-only — the
 GitHub and git proxies refuse its writes —, labelled `direct:query` and `hopper:room-watcher` (a routing rule can send it to a
@@ -10446,9 +10489,18 @@ dependent chain, thin or stale specs, and promotion of a ready job that conflict
 message starts with a fenced `watcher-acts` block, one act per line as JSON, at most 30 (an executor keeps the start of a long
 answer). A line that is no well-formed act is dropped and counted.
 
+**The answer comes from the agent session, never the pane** (issue #3328). A pane's screen shows a code block with no
+fence and wraps a long line, so an answer read from it lost every act. As a run on a pane ends, the read of its token use
+(`Checkpoints.tokens`, the checkpoint script on its machine) also takes the agent's final answer from its session file
+(`finalAnswer`: the text after its last tool call), masked as a checkpoint is, and puts it in the result's `summary`
+(`withSessionAnswer`). With no session to read, the result says why (`answerUnread`), and the run ends `unread` with that
+`error`: the screen is never read for acts. A print-mode executor's result is the agent's own answer already. The parser
+(`parseWatcherActs`) still joins an act wrapped over lines, and with no block reads each JSON object of the answer that
+starts a line and names its kind. Issue #3319 (the recorded agent-call API) may later carry the answer as structured data;
+the parser and the judging of the acts stay as they are.
+
 **No session waits.** Between runs nothing of the watcher is at work: its runs hold a lane only while they run, and the
-dependency holds stay with #3025's dependency pass. The test app turns the runs off (`AppSeams.watcherRuns: false`): the
-default level is `advisory`.
+dependency holds stay with #3025's dependency pass. The test app turns the runs off (`AppSeams.watcherRuns: false`).
 
 Why a direct query and not a plain job: it is the existing job of no issue that only looks, and its proxies already enforce
 that, so a watcher run cannot change code or GitHub whatever its answer says. Why the result's block and not a route the job
@@ -10472,6 +10524,52 @@ Before: the watcher's setting, trail and runs were read and set through the API 
   overrides for an organisation, a repository or a job source. Saved whole (`POST /ui/api/waiting-room/watcher/settings`).
 
 The UI polls the watcher read with the room, every 5 s. Its pure parts are `ui/src/model/room-watcher.ts`.
+
+## The waiting room watcher runs on change (issue #3374, 2026-12-14)
+
+Before: a run started on any trigger event since the last run, even one that changed nothing the watcher reads (a job that
+finished that no held job depends on), and on a timer (`sweepMinutes`, default 5) even when nothing happened. One instance
+had 256 runs in a day, 205 of them by the timer, with the same 11 jobs in the room for most of it: each spent an agent
+session and changed nothing.
+
+**A run starts only when its context changed.** The **watcher context** (`watcherContext`, pure in
+`src/domain/room-watcher-context.ts`) is what a run reads, as a 12-hex hash each:
+
+- each job of the room the watcher gardens: its issue and title, source, priority and level, what holds it and why, its
+  dependencies and their states, its room rank, and the job it is joined into — never its last act or its age;
+- each job at work on an issue (its issue, title and labels; never a watcher run, never its status), counted only while the
+  room holds a ready job (`kind: default`): a lane that frees or fills matters to no other room;
+- the watcher's setting: its level, overrides, sources, harness, model and quiet hours.
+
+Every 30 s the service (`src/room-watcher/runs.ts`) reads the context, after the gates that do not need it (the watcher off,
+a run at work). It starts a run only when the context differs (`sameContext`) from the **baseline**, the context the last run
+left; with no baseline (no run yet, or a run of a build before it), it starts one. No code path starts a run because time
+passed, and no setting sets a timer: the 30 s check only looks. The least gap between two starts (a minute) stays, so a burst
+of changes starts one run.
+
+**The baseline.** A run keeps the context it read on its start event (`context`). A run that applied an act keeps on its end
+event the context **after** its acts (`contextAfterRun`): each job its applied acts named (`jobId`, `jobIds`, `into`) as it is
+then, every other job as the run read it. So the run's own promotion, reorder, link, flag, hold or join starts no run, and a
+change of any other job while it ran still does. A run that applied nothing leaves its start context.
+
+**The cause.** `waiting_room.watcher_run_started` keeps `trigger` — `event` with the newest trigger event since the last run
+or skip that is not the watcher's own (`WATCHER_TRIGGER_EVENTS`; a person's order, hold, release or join and the watcher's
+setting are among them now), else `change` (it changed with no such event: a sync read a new title, priority or label) —,
+`fingerprint`, the context's digest, and `changed`, the change in words, at most 20 lines (`contextChanges`: `entered the
+room: octo/app#3`, `changed in the room: …`, `left the room: …`, `started work: …`, `ended work: …`, `the room holds a ready
+job`, `the watcher setting changed`). The run's brief lists `changed` too, under `[what changed since the last run]`.
+
+**A skip.** When trigger events happened since the last run or skip but the context is the baseline, the check records one
+`waiting_room.watcher_run_skipped { event, events, fingerprint }` (no job) and starts nothing. `GET /api/waiting-room/watcher`
+answers `skipped { sinceLastRun, lastDay }`, and the room log shows the count above its lines.
+
+**The old setting.** `sweepMinutes` is gone from the setting, its API and its form (a body that names it is refused, 400). A
+setting kept before stays as it is in its row; the store drops the field on read and writes `sweepMinutes: 1440` for a build
+before this one (a steadier update channel runs it on this store and reads the field as a number), so such a build starts few
+timer runs. `sweep` stays a trigger only on the runs and acts such a build kept.
+
+**Left for a later part: ordering snapshots.** The room order as a stored, versioned record tied to a context fingerprint —
+each job's position and the reason for it, its history, on the job page, the Queue order view, the API and the CLI.
 
 ## Signals (issue #3164, part 1, 2026-12-03)
 
@@ -22750,6 +22848,13 @@ look-only direct query. `jobGraph` drops every job that `isHelperRun` names befo
 and graph, the stage counts and planned work read the same jobs. The room log and watcher trail, the Ask hopper direct
 queries tab and the conductor's trail show them. A person's direct jobs and direct queries, conductor worker jobs
 (`hopper:conductor-worker`) and workflow stage jobs stay. A later view or the spend split reads the same `isHelperRun`.
+Every job total leaves them out too (issue #3362), read from what is stored, so past runs stop counting and nothing is
+rewritten: the job board's ended list (`jobBoard`, `ui/src/model/board.ts`), so the Dashboard's Finished card, its header
+badge, its sparkline, Ended and Ended per hour; the lane timeline (`laneSpans`, `ui/src/model/history.ts`); the instance
+totals (`instanceTotals`, `src/http/instance.ts`); and lane reliability (`runsFrom`, which skips the runs of the jobs
+`helperRunIds` names). A running helper run stays on its lane's card, as the lane holds it. The UI imports nothing of
+`src/` at runtime: `ui/src/model/helper-runs.ts` keeps the rule's labels, and `test/ui/helper-runs.test.ts` keeps the two
+in step.
 
 **Where the edges come from.** Nothing new is recorded: `rerunOf` (`next_part` when the job before is partly done, else
 `rerun`), `forkOf` (`spawned`), `followOn` (`plan_apply`), the job's source state (`opened`, `waits_on_merge`), the
@@ -24618,7 +24723,8 @@ what each harness already writes, never from a gateway that calls models for it.
     items) and Chat Completions API (the chunk with `usage`; its tool call ids), streamed or not. A non-2xx answer is a failed
     call with no tokens, its id the request id header and its model the one the request asked for. Only counts and
     identifiers are read (`ident`): no text of the prompt or the answer goes into an event. An answer larger than 16 MiB
-    still streams, and is not read.
+    still streams, and is not read. The call's text goes only into its agent-call record (issue #3319 part 3, "Agent-call
+    records: the job agents").
   - **Kept once.** Each call is a usage event of the job (`keepProxiedCall`, source `proxy`), its session the one opencode
     named, its model the one that served it, priced by the user's price book. A print turn whose calls the proxy kept adds
     no events of its own (`keepTokenUse`, as for the receiver's codex calls): the same calls, read twice. The token ledger
@@ -28051,7 +28157,8 @@ repository (`REPORT_REPO`), through the user's own GitHub connection, as a bug r
 `user-report`, no assignee, so it never starts a job. Its body ends with its **drift key** (`Drift key:
 <watcher>/<kind>`). Before it files, the runner looks for the open issue with that key in its body (`GET
 /search/issues`, then the line itself), so a restart or a second hopper updates the issue it finds instead of filing
-again. While the drift lasts, the issue's body is edited (`PATCH`) when what it lists changed; once it is gone, the
+again. The search names no label (issue #3370): a person or intake may triage the issue and change its labels, and it
+is still the drift's issue. While the drift lasts, the issue's body is edited (`PATCH`) when what it lists changed; once it is gone, the
 body says no item is in it now. A person closes it. Each write is one event: `drift.issue_filed` or
 `drift.issue_updated { watcher, kind, number, url }`. A write that fails is stored (`issueError`) and tried again at
 the next check. The text names no item, repository or person: an item's repository may be private, so each item is the
@@ -43686,6 +43793,86 @@ Verification: `test/agent-calls/print-sites.test.ts` (each print site, its calle
 outcome), `test/agent-calls/level-sites.test.ts` (a question level, a reviewer level, a failed level, each Jev decision point
 and the risk call).
 
+## Agent-call records: runs, drafts, the gate router and plugins (issue #3319, part 2, 2026-12-14)
+
+This part routes more call sites through the recorded agent-call API. Each writes one `supporting` record. The calls, their
+models, lockdown, timeouts and answers are as before.
+
+- **Runs in two phases** (`AgentCalls.begin` and `AgentCalls.end`): a waiting room watcher run and a conductor turn are jobs
+  that span many checks and can span a restart, so one promise cannot hold their record. `begin` keeps the `started` record of
+  the run's job when the run starts (its deadline 24 hours, `AGENT_CALL_RUN_DEADLINE_MS`). `end` completes the newest `started`
+  record of that job and subsystem when the run's job ended, on any host, after a restart too; a second end changes nothing.
+  `runDone` gives the prompt (the job's prompt, as its agent got it) and how it ended: `answered` with its result, `cancelled`,
+  or `error` with its error (`its job is gone` when it is). No event changes: the record is found by its job. Callers:
+  `room-watcher` and `conductor:<conductor id>`; callee the run's harness and model where they are set.
+- **Issue drafts** (`recordedDraftTurn`, `src/run-skills/draft.ts`): each draft turn, on the `claude` drafter (File an issue)
+  and on a provider's turn on a machine (`draftOn`). Caller `issue-drafts`; the actor the user the drafter is for; callee
+  `claude-code` with its model, or the provider's CLI; the prompt as sent (its context masked) and the answer's JSON. A turn
+  that timed out is a `timeout`, a cancelled one `cancelled`.
+- **The plugin host's recorded call** (`PluginContext.recordCall`, `pluginRecordCall` in `src/plugins/agent-call.ts`): for a
+  call a plugin makes itself. Caller `plugin:<id>`. docs/plugins.md "Agent and model calls" has the rule, and
+  `test/plugins/model-starters.test.ts` lists the built-in plugin files that start a model themselves, each with its reason.
+- **The gate router**: each run of its shim is one call through `recordCall`. The prompt holds the options (the advice
+  actions), the facts (the job state the gates read) and the gates Jev answers; the answer holds the pick, its reason, whether
+  the gates were asked and who answered each gate. A verdict the facts fix asks no model and keeps no record. A shim timeout is
+  a `timeout`.
+
+Left for the next part of #3319 (done in part 3, "Agent-call records: the job agents"): the job agents' own calls (class
+`job`: the executor plugins, linked to their usage events, with the dialogue from the checkpoint where needed) and the job
+model proxy. When they are recorded, a watcher run's or a
+conductor turn's job is a job too: its agent's calls are `job` records of the same job, beside its `supporting` run record.
+
+Verification: `test/agent-calls/run-sites.test.ts` (two phases across a restart, a second end, recording off, `runDone`, the
+claude drafter, a provider's turn and its timeout, `recordCall` and its throw), `test/plugins/gate-router-record.test.ts`
+(the record of a shim run, none for a fixed verdict), `test/plugins/model-starters.test.ts`, and the integration tests of the
+watcher runs and conductor turns (a record of the run's job, with its brief and its result).
+
+## Agent-call records: the job agents (issue #3319, part 3, 2026-12-14)
+
+The last part of #3319 routes the job agents' own calls through the recorded agent-call API, as class `job`. The executors,
+their models, lockdown, timeouts and answers are as before.
+
+- **One record for each run of a job's agent** (`src/domain/job-calls.ts`, `src/engine/job-calls.ts`). The hopper cannot wrap
+  each model call a harness makes inside its own process, so the unit is the run: from the claim that starts the job (or
+  starts it again after a question, a wait or a park) to the end step of the job-run saga. `begin` as the claim sets the job
+  `running`; `end` as the end step records the outcome, and also when the run leaves its machine (a lost-machine move, no way
+  to the hopper, a requeue: `error`, with why) or is parked (`cancelled`). Caller `job`, the job's agent the actor (`agent`,
+  the job's id); callee the harness its executor plugin declares (else the executor's name), its provider where the hopper
+  knows it, and the model the job asks for; scope the job, its repository and issue. A reattach after a restart begins no
+  record: the run's end completes the one its start kept.
+- **Its dialogue** is the run's turns of the agent session (`parseTranscript`, the turns from the run's start): the session
+  read as the run ends (`Checkpoints.tokens`, scrubbed for the transcript archive), else the job's checkpoint's, the only copy
+  when its machine is lost. With no turn read (a harness whose session the transcript does not read), the job's prompt and
+  its result, question or pause as one turn.
+- **Its tokens and cost** are those of the run's usage events (from its start), which it links, the newest 1000 at most. The
+  events of the model proxy are left out: each proxied call has its own record, so each usage event is linked by one record.
+  Its served model is the last event's.
+- **Outcome.** `answered`: the run finished, or ended with a question, a report, a wait or a budget pause. `cancelled`: the
+  hopper cancelled it, or parked it. `error`: it failed, or left its machine to run again.
+- **The end finds its record as it is called** (`AgentCalls.end` takes the done part as a promise): the session is unpacked
+  after, off the run's step, and a later run's record, begun meanwhile, is never the one completed.
+- **The model proxy** (`src/http/job-model-proxy.ts`): each call it carries is one `job` record, caller `model-proxy`, started
+  before the call is forwarded. Its prompt is the call's new input — the request's last message: the person's or the agent's
+  text, or the tool results the harness sends back (`proxiedPrompt`, `src/domain/model-proxy-dialogue.ts`) —; its answer the
+  model's text and tool calls as one turn (`proxiedAnswer`): Anthropic's Messages API, OpenAI's Responses and Chat Completions
+  APIs. Its tokens are the call's, its cost the usage event's, which it links. A provider that did not answer is an `error`
+  (`cancelled` when the harness left first); a non-2xx answer an `error`. The usage event stays counts and identifiers only.
+- **Left out where they would count twice.** The transcript archive leaves a run's record out: it holds the job's session
+  whole. The health list (Red) reads the `supporting` records only: a job agent's failed run is its job's failure, which the
+  job's own signals say.
+- A watcher run's or a conductor turn's job is a job too: its agent's run is a `job` record beside its `supporting` run record.
+
+Decisions: a run, not a model call, is the unit of a job agent's record (the harness makes its calls itself; the proxy's calls
+are the only ones the hopper sees one at a time); a run's dialogue holds only the turns from its start, so a resumed job's
+records do not repeat the session; the proxy's prompt is the call's last message, not the whole context it resends.
+
+Verification: `test/agent-calls/job-sites.test.ts` (the real store: a run's record, its turns, its usage events but the
+proxy's, their tokens and cost; the checkpoint's dialogue after a lost machine; a later run's record not completed; recording
+off; `jobRunDone`), `test/domain/model-proxy-dialogue.test.ts`, `test/integration/model-proxy.test.ts` (one `model-proxy`
+record with its prompt, answer and usage event), `test/integration/transcript-archives.test.ts` (a run's record through the
+daemon, cancelled with its job, left out of the archive), and the watcher run and conductor turn tests (a `job` record beside
+the `supporting` one).
+
 ## Transcript archives (issue #3320, part 3 of 6, 2026-12-09)
 
 Owner request: every agent transcript kept with its job, compressed. Before this, a job's transcript was read from its latest
@@ -43735,6 +43922,48 @@ calls, each read as turns; a later call added and a pruned record kept; the chec
 archive; the retention), `test/integration/transcript-archives.test.ts` (the real daemon: written at the job's end, downloaded,
 read as turns, refused), `test/cli-operator-transcript-archive.test.ts`, `test/integration/agent-call-settings.test.ts`.
 
+## The agent-call audit (issue #3322, part 5 of 6, 2026-12-14)
+
+Owner request: one place to browse every agent dialogue. Before this, each part showed only its own: the job's transcript, a
+question's trail (each level's answer, not its prompt), a review's or a TL;DR's answer on its own record, the watcher's room log
+(runs and acts, not their prompts), Jev's picks (not their instructions), the Ask hopper tab.
+
+- **One list of every agent-call record** (`AgentCallAuditPage`, `src/domain/agent-call-audit.ts`): job agents, watcher runs,
+  conductor turns, question and review levels, TL;DRs, fences, triage, completion model reviews, drafting, Jev, the gate router
+  and plugins — each part that records its calls through the recorded agent-call API (#3317, #3319). Newest first, without the
+  dialogues, a page at a time (50, at most 200): `next` is the cursor (the last record's start and id) of the next, older page.
+- **Filters, combined** (`AgentCallQuery`, `src/store/agent-calls.ts`): `caller` (the subsystem, and each of its qualified forms:
+  `questions` matches `questions:L1`), `callee` (its harness, provider, the model asked for or the model that served it), `class`,
+  `project`, `repo` and `issue` (case ignored), `job`, `outcome`, and the time range of the start (`since`, `until`).
+- **Search** (`q`): each word, case ignored, must be in the call's prompt, answers or error. The recorder keeps each record's
+  searchable text (`agentCallSearchText`: every prompt, text, reasoning, tool call's title, input and result, plan item, subagent's
+  prompt and result, and the error; lower case, at most 200 000 characters) in `search_text` (tenant migration 130, which also gives
+  each complete record kept before it its text). A plain `strpos` per word, not the search index: the records live in their own
+  table for 30 days by default, and Solr is optional.
+- **One record** (`AgentCallAuditRecord`): the record and its dialogue as turns, with the transcript view's parts (text, reasoning,
+  tool calls, plans, subagents), scrubbed as the recorder kept it.
+- **Reads** (`src/http/ui/agent-calls.ts`): `GET /api/agent-calls` and `GET /api/agent-calls/:id`, through a UI session or an API
+  token (scope area `agent-calls`, in Jobs). Operator; Access decides as for a job's transcript (`terminal#can_attach`), once for
+  each job the page's records name, and a refusal refuses the read. A record that names no job (a Jev pick, a lane-count pick, a
+  draft) only an admin reads, as the daily transcript archive; an operator's list leaves those out. A viewer reads none. Reads
+  only: they change nothing. Recording each read is #3323.
+- **The CLI**: `hopper audit calls` with the same filters (`--search` is `q`) and `--cursor`/`--limit`, `hopper audit show <id>`
+  (`src/cli-operator-audit.ts`), on an admin's CLI session, so it answers every record.
+- **The UI** (`ui/src/views/agent-calls.tsx`, `#agent-calls`, a route with no nav entry, as Health): the filters and the search,
+  applied together; the list with each record's start, caller, callee, class, job, outcome, tokens and cost; Load older calls; a
+  record opens at `#agent-calls/<id>` with its turns. The job view's Transcript archive panel links to the job's calls
+  (`#agent-calls/job=<id>`); Settings → Agent calls links to the view; a Health item's agent call opens its record. Helper runs
+  that are left off the Jobs page are found here by their caller.
+
+Decisions: the search reads a column of its own, not the search index; a record with no job is an admin's; the CLI reads with
+an admin's session, so the UI, the API and the CLI answer the same records to an admin; the page cursor is the start and the id,
+so records that start in the same millisecond keep their order.
+
+Verification: `test/integration/agent-call-audit.test.ts` (the real daemon: records of a job agent, a watcher run, a question
+level, a fence and a Jev pick; each filter and their combinations; search; pages; one record; the CLI; a viewer, an operator and
+a read Access denies), `test/agent-calls/audit.test.ts` (the search text, the words, the cursor, the migration over the real
+store), `test/cli-operator-audit.test.ts`, `test/ui/agent-calls-view.test.ts`, `test/ui/job-transcript-view.test.ts`.
+
 ## The health list (issue #3341, 2026-12-09)
 
 Owner request: one question a driving bot can ask — what is red, and how should it be fixed — answered with every current
@@ -43782,3 +44011,140 @@ count, cleared once the part works, a new cause apart), `test/red/state.test.ts`
 plugin, a component watcher, the Failures page's problems and hand-offs), `test/domain/red.test.ts` (the knobs and the order),
 `test/integration/red.test.ts` (the real daemon: the items collected, cleared by an answered call, `hopper red` the same list,
 the knobs saved and recorded), `test/cli-operator-red.test.ts`, `test/ui/red-model.test.ts`, `test/ui/health-view.test.ts`.
+
+## Agent routes (issue #3329, part 1, 2026-12-14)
+
+Before this, each supporting call picked its own agent: fencing, triage and the TL;DR named Haiku in code, the completion
+review read its model from its own setting, and a plugin named a model in its ask. To change the agent of one caller, a person
+changed code or a separate setting. The agent routes are one central map, kept in the database and edited in Settings → Agent
+routes, of which agent answers each caller and tier.
+
+- **The map** (`src/domain/agent-routes.ts`, table `agent_routes`, tenant migration 132). The key is the **caller** (the
+  agent-call record's subsystem) and the **tier** (`cheap` or `strong`). The value is the agent — `harness`, `provider`, `model`
+  and `effort` — and a **fallback**, an agent of the same shape or none. `model` absent: the model the caller itself names (the
+  completion review's setting, a plugin's ask), else the tier's (`haiku`, `sonnet`). Callers in this part: `fencing`,
+  `fencing:proxy-read`, `fencing:comment`, `triage`, `tldr` (cheap), `completion-review` (strong), and `plugin:<id>` (cheap or
+  strong, the tier the plugin names), which takes `plugin:*` while it has no entry of its own.
+- **Defaults.** The migration seeds the shipped defaults (`DEFAULT_AGENT_ROUTES`), which are what each caller ran before:
+  Haiku for the fences, triage and the TL;DR; the caller's own model for the completion review and the plugins; no fallback.
+  So an install behaves as before until an admin edits the map. A seeded row has no `edited_at`; an admin's edit sets it and who;
+  Reset puts the shipped default back.
+- **Resolution.** The recorded agent-call API resolves the agent: an ask that names `route: { tier, own }` gets the entry for
+  its caller and tier, and `run` gets the agent (`RoutedAgent`). `recordedPrint` runs `claude -p` with its model and effort, so
+  a caller names only its caller and tier. The map is read at each call, also when recording is off: an edit applies with no
+  restart.
+- **Local harnesses only.** The one harness these calls run on is the local, signed-in `claude` CLI in print mode
+  (`claude-code`, provider `anthropic`). The route's schema takes no other harness, provider, URL or key: no API key, no
+  per-call billing, nothing in `.env`.
+- **Fallback.** When the agent is unavailable — its run ends in an error (not signed in, missing, failing), or the routing
+  policy does not allow it — the call runs once more on the fallback. A timeout or a cancel ends the call: the time is spent.
+  The record keeps one call: its callee is the fallback, and `route.fallback.reason` says why. With no usable fallback, an agent
+  the policy blocks is not run, and the call fails with the reason.
+- **Attribution.** Each record keeps `route` (column `agent_calls.route`): the caller, the tier, the **entry** that matched
+  (`plugin:*` for a plugin with none of its own), its **source** (`edited`, `default` as seeded, or `shipped` when the map held
+  no row), and the fallback when taken.
+- **The routing policy** (issue #3020). The map stays inside its guardrails: for each call the hopper computes the guardrails a
+  job of the call's repository with no labels would have (`routeGuard`, `src/agent-calls/route-guard.ts`: the org layer and its
+  overrides, the project layer of the repository, the user's layer). An agent whose model the `models` guardrails do not allow,
+  or whose effort is above the `maxEffort` cap for its model, is unavailable: the call takes its fallback, if the guardrails
+  allow that one. The policy's `executors` guardrail names executor instances of jobs, not the harness of a supporting call, so
+  it does not apply here. The policy decides what a job runs on; the map decides what a supporting call runs on.
+- **Settings and API.** `GET /api/agent-routes` answers every entry, the callers and their tiers, and each tier's model; `POST
+  /ui/api/agent-routes` (admin) sets one entry's agent and fallback, or resets it, and records `agent_routes.changed`.
+
+Left for the next parts: the question and review escalation levels (`questions:<level>`, `review:<level>`: each level is a
+plugin with its own harness and model in its options, so the map needs a model override in the level's request), Jev (a
+TypeSafe model, not a local harness), and the callers #3319 has still to route (the job agents' calls, the watcher runs and
+conductor turns, issue drafting, the gate router).
+
+Verification: `test/domain/agent-routes.test.ts` (the shipped defaults, an edited entry, `plugin:*`, the guardrails, the map
+Settings shows), `test/agent-calls/routes.test.ts` (the real store: the seeded defaults, an edited entry and a reset, a fallback
+after a failure and before a blocked agent, a plugin's tier, recording off), `test/integration/agent-routes.test.ts` (the real
+daemon: read, save, the next call, the event, reset, refusals), `test/ui/agent-routes-model.test.ts`.
+
+## Agent routes, part 2: the escalation levels (issue #3329, 2026-12-14)
+
+The question and reviewer escalation levels now take their agent from the map.
+
+- **Callers.** `questions:<level>` and `review:<level>`, tier `strong`, the level named as in the plugins config. A level with
+  no entry of its own takes its kind's, `questions:*` or `review:*`. Tenant migration 133 seeds the two kinds' entries, with no
+  model: each level keeps its own model (its options), as before the map. An admin can add an entry for one level through
+  `POST /ui/api/agent-routes`; Settings shows the kinds' rows and any level's own.
+- **Which levels.** Only a level that runs the local `claude` CLI is routed: its instance says `harness: 'claude-code'`
+  (`EscalationLevel.harness`; the built-in `claude-cli` does). Its request (`AnswerRequest`, `ReviewRequest`) then carries
+  `agent`, the model and effort the route picked, which win over its options; an `agent` with no effort keeps the level's own.
+  The fallback runs the same level once more with the fallback's agent. A level of another harness (`anthropic-api`, which uses
+  an API key) runs as its options say and is recorded with no route: the map takes only local, signed-in harnesses.
+- **Where.** `recordedLevel` (`src/questions/level-call.ts`) names the route; the recorder resolves it, inside the routing
+  policy's guardrails, as for the other callers.
+- **Jev is outside the map.** Jev's decider calls run one model through TypeSafe with the user's TypeSafe key, not a local
+  harness. The map takes no API-key harness (the rule above), so Jev stays recorded only (`jev:<point>`), with no route.
+
+Left: the callers #3319 routes in its next parts — the job agents (`job`), the watcher runs and conductor turns, issue
+drafting and the gate router — each get an entry when #3319 routes them.
+
+Verification: `test/agent-calls/level-routes.test.ts` (the real store: the default, a kind's and a level's edited entry, the
+fallback, a reviewer level, a level of another harness), `test/domain/agent-routes.test.ts`, `test/plugins/claude-cli.test.ts`
+(the request's agent wins).
+
+## Agent routes, part 3: runs, drafts and the gate router (issue #3329, 2026-12-14)
+
+The callers #3319 part 2 recorded now take their agent from the map.
+
+- **Runs.** A waiting room watcher run (`room-watcher`) and a conductor's turn (`conductor:<id>`, else `conductor:*`), tier
+  `strong`. A run is a look-only job, so it is picked before the job starts: `AgentCalls.pick` resolves the entry, inside the
+  routing policy's guardrails, and answers its agent, or the fallback's with the reason when the guardrails do not allow the
+  agent. The run's job then asks for that model as both its frontier and its efficient model, and that effort
+  (`runRoutingPolicy`, the job layer of its routing); its executor stays the watcher's or the conductor's own harness. `begin`
+  keeps the entry on the run's record. A run that fails is not run again on the fallback: the next run is another job.
+- **Open callers.** A run's caller is `open` (`AgentRouteCaller.open`): when neither the route nor the caller's own setting
+  names a model, none is named, and the job's routing picks it, as before the map. The shipped entries name no model, so each
+  run keeps its own model or the routing's. Guardrails check only a named model; the job's own routing applies them to the rest.
+- **Issue drafts.** `issue-drafts`, tier `strong`, a turn of the `claude` CLI: the hopper's own drafter (own model `sonnet`)
+  and a draft on a machine with provider `claude` (own model the person's pick, else `opus`). The route's model and effort
+  win; the fallback runs the turn once more. A draft on another provider (codex, cursor-agent, opencode, omp) is recorded with
+  no route: the map takes only the local `claude` harness.
+- **The gate router.** `PluginContext.recordCall` takes `tier`; `run` gets the routed agent. The gate router asks tier
+  `cheap` with its own model (`haiku`) under `plugin:gate-router`, else `plugin:*`, and starts its shim's `claude` with the
+  routed model and effort. A shim run that fails runs once more on the fallback.
+- **Workers.** A conductor's workers are ordinary jobs (`job`): their agent is not the turn's route.
+- **Store.** Tenant migration 134 seeds `room-watcher`, `conductor:*` and `issue-drafts` with no model, so nothing changes until
+  an admin edits them.
+
+Left: the job agents (`job`), when #3319 routes the executors and the job model proxy. A job's agent is chosen today by the
+routing policy (#3020), which is its own central map with guardrails.
+
+Verification: `test/agent-calls/run-routes.test.ts` (the real store: the default, an edited entry, a blocked agent and its
+fallback, and the entry on each record, for a watcher run, a conductor turn, a draft and the gate router),
+`test/domain/agent-routes.test.ts`.
+
+## Agent routes, part 4: the job agents (issue #3329, 2026-12-14)
+
+A job's agent now also takes its model from the map, under the caller `job`.
+
+- **Key.** Caller `job`, tiers `cheap` and `strong`: the two **model choices** of model routing. It applies at intake to a
+  job on an executor that model routing routes (`ModelRoutingSettings.executors`, whose agent takes the models' names: the
+  Claude Code executors by default), whether model routing is on or off. A job whose item names its own model takes no route.
+- **Models.** Each tier's routed model takes the place of model routing's model of that choice
+  (`src/engine/job-agent-route.ts`, `jobRoutedModels`). So model routing picks the choice, and the map says which model that
+  choice runs. With model routing off, or not routing the job, the `strong` entry's model is the job's model.
+- **Open.** `job` is an open caller. The shipped entries name no model, so model routing's models and the job's routing stay
+  as before the map (tenant migration 135 seeds them). Nothing changes until an admin edits them.
+- **How it fits the routing policy (#3020).** The map gives the base models; the routing policy sits on top. Its preferences
+  (`frontier`, `efficient`, a strategy) still win over the map's models, as they win over model routing's, and its
+  guardrails hold for the result. A routed model the guardrails of the policy that holds for the item do not allow takes the
+  entry's fallback, and the job keeps why. With no fallback, the job asks for the agent still, and the policy narrows it or
+  refuses the job, as for any job.
+- **Effort.** A route's effort is kept with the job as advisory, as a routing policy's effort: a job's agent takes no effort
+  at its start yet.
+- **Attribution.** The job keeps the entry that picked its agent (`spec.agentRoute`, in `job.queued` too): the entry of the
+  model choice it starts on (model routing's, else its strategy's side, else `strong`), its source, the agent and any
+  fallback with its reason.
+
+Left: the `job` agent-call record of a job run (#3319 part 3) keeps `spec.agentRoute` as its `route`, once that record exists
+on `main`.
+
+Verification: `test/domain/job-agent-routes.test.ts` (the default, an edited entry, a blocked agent and its fallback, the
+tier of the job), `test/integration/job-agent-routes.test.ts` (the real daemon: the default on a job, an edited entry with
+model routing off and on, the fallback under an org guardrail, no route on an executor model routing does not route or for
+an item with its own model).

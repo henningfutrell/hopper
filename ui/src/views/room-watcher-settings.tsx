@@ -1,5 +1,5 @@
 // The waiting room watcher's settings (issue #3026 part 3, design.md "The waiting room watcher"), in Settings → Waiting room,
-// an admin's: the autonomy level (off, advisory, auto-promote, auto-reorder), the sweep, overrides of the level for an
+// an admin's: the autonomy level (off, advisory, auto-promote, auto-reorder), overrides of the level for an
 // organisation, a repository or a job source, the sources it gardens, the harness and model of its runs, and quiet hours.
 // Saved whole to the daemon; the next run reads it.
 import { Bot, Plus, Trash2 } from 'lucide-react';
@@ -51,7 +51,7 @@ function Form({ view, onSaved }: { view: RoomWatcherSettings; onSaved: (s: RoomW
   return (
     <div data-slot="room-watcher-settings" className="space-y-3 text-sm">
       <p className="text-xs text-muted-foreground">
-        The watcher tends the waiting room in short runs: on events (a new job, a merged pull request, a job that ends, a change in the room) and on the sweep.
+        The watcher tends the waiting room in short runs, only when something it reads changed: a job enters or leaves the room, a held job's priority, tag or dependencies change, a lane frees while a job is ready, or its setting changes. It starts no run on a timer.
         A run holds no lane while it waits. It never promotes a job tagged to wait or flagged. Each act is in the room log, and a person can confirm or undo it.
       </p>
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Autonomy level">
@@ -61,7 +61,6 @@ function Form({ view, onSaved }: { view: RoomWatcherSettings; onSaved: (s: RoomW
         ))}
       </div>
       <p className="text-xs text-muted-foreground">{draft.level}: {LEVEL_TEXT[draft.level]}. Each level does all that the levels before it do.</p>
-      <Text label="Sweep minutes" value={draft.sweepMinutes} onChange={(v) => set({ sweepMinutes: v })} off={off} width="w-24" />
       <Text label="Sources it gardens" value={draft.sources} onChange={(v) => set({ sources: v })} off={off} placeholder="every source" width="w-72" />
       <Text label="Harness" value={draft.harness} onChange={(v) => set({ harness: v })} off={off} placeholder="as the routing says" />
       <Text label="Model" value={draft.model} onChange={(v) => set({ model: v })} off={off} placeholder="as the routing says" />

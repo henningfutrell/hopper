@@ -9,7 +9,7 @@ import type { VaultGrant } from './vault-grants.ts';
 import type { BugReportRepository } from './bug-reports.ts';
 import type { InstanceSettingsRepository, UserSettingsRepository } from './settings-store.ts';
 import type { DomainEvent, Decision, EventType, Job, JobId, JobSpec, JobStatus, Lane, JobSourceRef, LaneId, MachineId, NewEvent, Question, QuestionAttempt, QuestionStatus, RaisedBy, ReviewEntry, ReviewItem, ReviewKind, ReviewStatus, ReviewVersion, PhaseSuggestion, ProposalPathSet,
-  Identity, Login, LoginStatus, SessionLengths, UiRole, WebhookDelivery, WebhookSubscription, User, UsageSample, UsageSeries, UsageTotalSeries, GitHubWatchRepository, PointedJobRepository, FailureOutcome, FailureRecord, Handoff, Problem, ConnectedAccountKey, ConnectedAccountProvider, JobRun, LaneLoad, MachineSample, ResourcePressure, ResourceSeries, ItemSnapshot, AccessRepository, CheckpointRepository } from './types.ts';
+  Identity, Login, LoginStatus, SessionLengths, UiRole, WebhookAttempt, WebhookDelivery, WebhookSigning, WebhookSubscription, User, UsageSample, UsageSeries, UsageTotalSeries, GitHubWatchRepository, PointedJobRepository, FailureOutcome, FailureRecord, Handoff, Problem, ConnectedAccountKey, ConnectedAccountProvider, JobRun, LaneLoad, MachineSample, ResourcePressure, ResourceSeries, ItemSnapshot, AccessRepository, CheckpointRepository } from './types.ts';
 
 // Report a bug (issue #694): its repository sits beside its record.
 export type { BugReportRepository } from './bug-reports.ts';
@@ -115,9 +115,13 @@ export interface InstanceEvents {
 
 export interface WebhookRepository {
   /** A new subscription; undefined (nothing written) when the name is taken. The table is the source of truth (issue #78). */
-  add(input: { name: string; url: string; events: string[]; active: boolean }): WebhookSubscription | undefined;
-  /** Changes only the fields given; undefined when there is no such subscription. */
-  update(id: string, patch: { url?: string; events?: string[]; active?: boolean }): WebhookSubscription | undefined;
+  add(input: { name: string; url: string; events: string[]; active: boolean; signing?: WebhookSigning }): WebhookSubscription | undefined;
+  /**
+   * `update` changes only the fields given; undefined when there is no such subscription. `attempted` (issue #3346) keeps one
+   * delivery attempt's outcome in the subscription's health — a failure counts one more, one that went through resets the
+   * count —, the row locked; the count before and after, undefined when there is no such subscription.
+   */
+  update(id: string, patch: { url?: string; events?: string[]; active?: boolean; signing?: WebhookSigning }): WebhookSubscription | undefined; attempted(id: string, a: WebhookAttempt): { before: number; failures: number } | undefined;
   /**
    * Records that the subscription's signing secret was kept in the vault (issue #658), with when it changed (default
    * now): its runtime variable is no longer read, and its copy from before #658 goes. Undefined when there is no such subscription.
@@ -544,7 +548,7 @@ export interface UserStore {
   problems: ProblemRepository;
   handoffs: HandoffRepository; waitCheckLeases: import('./wait-checks.ts').WaitCheckLeases; // the wait checks' leases (issue #1694)
   itemSnapshots: ItemSnapshotRepository;
-  vaultGrants: VaultGrantRepository; vaultScopeGrants: import('./vault-scope-grants.ts').VaultScopeGrantRepository; dailyUsage: import('./daily-usage.ts').DailyUsageRepository; usageAlerts: import('./usage-alerts.ts').UsageAlertRepository; watcherActs: import('./room-watcher.ts').WatcherActRepository; signals: import('./signals.ts').SignalRepository; conductors: import('./conductors.ts').ConductorRepository; workflowDefinitions: import('./workflows.ts').WorkflowDefinitionRepository; uiGraph: import('./ui-audit-graph.ts').UiGraphRepository; agentCalls: import('./agent-calls.ts').AgentCallRepository; transcriptArchives: import('./transcript-archives.ts').TranscriptArchiveRepository; // the scope grants (issue #2923); the daily usage trend (issue #2966); the usage alerts (issue #3023); the watcher trail (issue #3026); the Signals (issue #3164); the conductors (issue #3177); the saved workflow definitions (issue #3178 part 6); the UI graph (issue #3232); the agent-call records (issue #3317); the transcript archives (issue #3320)
+  vaultGrants: VaultGrantRepository; vaultScopeGrants: import('./vault-scope-grants.ts').VaultScopeGrantRepository; dailyUsage: import('./daily-usage.ts').DailyUsageRepository; usageAlerts: import('./usage-alerts.ts').UsageAlertRepository; watcherActs: import('./room-watcher.ts').WatcherActRepository; signals: import('./signals.ts').SignalRepository; conductors: import('./conductors.ts').ConductorRepository; workflowDefinitions: import('./workflows.ts').WorkflowDefinitionRepository; uiGraph: import('./ui-audit-graph.ts').UiGraphRepository; agentCalls: import('./agent-calls.ts').AgentCallRepository; transcriptArchives: import('./transcript-archives.ts').TranscriptArchiveRepository; agentRoutes: import('./agent-routes.ts').AgentRouteRepository; // the scope grants (issue #2923); the daily usage trend (issue #2966); the usage alerts (issue #3023); the watcher trail (issue #3026); the Signals (issue #3164); the conductors (issue #3177); the saved workflow definitions (issue #3178 part 6); the UI graph (issue #3232); the agent-call records (issue #3317); the transcript archives (issue #3320); the agent routes (issue #3329)
   bugReports: BugReportRepository;
   /** The issue graph (issue #437): store only, nothing reads it yet. */
   issueGraph: import('./issue-graph.ts').IssueGraphRepository; workItems: import('./work-items.ts').WorkItemLedger; // the work-item ledger (issue #1067)

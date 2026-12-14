@@ -45,10 +45,13 @@ import { WORK_PLAN_TABLES } from './work-plans.ts'; import { VAULT_SCOPE_GRANT_T
 import { usageMeterOption } from './migration-usage-meter.ts';
 import { USAGE_EVENT_PRUNE_AFTER, USAGE_EVENT_SERVICE_TIER, USAGE_EVENT_PROMPT_HASH, USAGE_EVENT_TABLE, USAGE_EVENT_TOOL_HASH } from './usage-events.ts'; import { USAGE_EVENT_SEQ } from './usage-stats.ts';
 import { WATCHER_ACT_TABLE } from './watcher-acts.ts'; import { AGENT_CALL_TABLE } from './agent-calls.ts'; import { TRANSCRIPT_ARCHIVE_TABLE } from './transcript-archives.ts';
+import { addAgentCallSearchText } from './agent-calls.ts';
+import { agentRoutesMigration, seedAgentRoutes } from './agent-routes.ts';
 import { TOKEN_LEDGER_PRICED_PARTS_COLUMN } from './token-ledger.ts';
 import { SIGNAL_TABLE } from './signals.ts';
 import { CONDUCTOR_TABLE } from './conductors.ts';
 import { WORKFLOW_DEFINITION_TABLE } from './workflow-definitions.ts'; import { UI_GRAPH_DEPLOYS_TABLE, UI_GRAPH_RUNS_TABLE, UI_GRAPH_TABLES } from './ui-graph.ts';
+import { WEBHOOK_SIGNING_HEALTH } from './webhooks.ts';
 
 export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 48: Job checkpoints (issue #921): each job's latest patch and agent session. A table only: the build before runs on it.
@@ -310,4 +313,24 @@ export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 129: The transcript archives (issue #3320): one row per job's archive or day's, the zip as base64 text, apart from the
   // checkpoints. A table only: the build before runs on it, and never reads it.
   TRANSCRIPT_ARCHIVE_TABLE,
+  // 130: The agent-call audit's search (issue #3322): each record's searchable text, its prompt, answers and error in lower
+  // case, and the text of each complete record kept before it. A nullable column: the build before names its columns when it
+  // writes, and never reads it.
+  addAgentCallSearchText,
+  // 131: Each webhook subscription's signing mode, its consecutive failed attempts and the rest of its delivery health (issue
+  // #3346). Columns only, the count with a default: the build before writes its columns by name, and never reads them.
+  WEBHOOK_SIGNING_HEALTH,
+  // 132: The agent routes (issue #3329): which agent answers each caller and tier, seeded with the shipped defaults, which are
+  // what each caller ran before; and `agent_calls.route`, which entry picked a call's agent. A table and a nullable column:
+  // the build before runs on them, and never reads them.
+  agentRoutesMigration,
+  // 133: The agent routes of the question and reviewer levels (issue #3329 part 2), `questions:*` and `review:*`, seeded
+  // with the shipped defaults: each level's own model, as before the map. Rows only: the build before runs on them.
+  seedAgentRoutes,
+  // 134: The agent routes of the runs and drafts (issue #3329 part 3), `room-watcher`, `conductor:*` and `issue-drafts`, seeded
+  // with the shipped defaults: each caller's own model, as before the map. Rows only: the build before runs on them.
+  seedAgentRoutes,
+  // 135: The agent routes of the jobs (issue #3329 part 4), `job` at `cheap` and `strong`, seeded with the shipped defaults: no
+  // model, so model routing's models stay, as before the map. Rows only: the build before runs on them.
+  seedAgentRoutes,
 ];

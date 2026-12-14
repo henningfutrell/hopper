@@ -1,9 +1,27 @@
 import { randomUUID } from 'node:crypto';
 import type { Clock, EventFollower, UserStore, WebhookDispatcher } from '../domain/ports.ts';
-import type { DomainEvent, WebhookDelivery, WebhookSubscription } from '../domain/types.ts';
+import { WEBHOOK_FAILING_AFTER, type DomainEvent, type WebhookDelivery, type WebhookSubscription } from '../domain/types.ts';
 import { EVENT_EXAMPLES } from '../events/examples.ts';
 import { heldWhy, type Outbound, type OutboundRequest } from '../outbound/index.ts';
-import { sign } from './signer.ts';
+import { signedHeaders } from './signer.ts';
+
+/** The most of a receiver's answer Send test shows (issue #3346): its first characters, read no further. */
+export const BODY_SNIPPET_CHARS = 500;
+
+/** The first `max` characters of a response's body; the rest is not read. */
+async function snippetOf(res: Response, max = BODY_SNIPPET_CHARS): Promise<string> {
+  if (!res.body) return '';
+  const reader = res.body.getReader(), decoder = new TextDecoder();
+  let text = '';
+  try {
+    while (text.length < max) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally { await reader.cancel().catch(() => {}); }
+  return text.slice(0, max);
+}
 
 export interface WebhookDispatcherOptions {
   store: UserStore;
@@ -51,10 +69,12 @@ export function createWebhookDispatcher(o: WebhookDispatcherOptions): WebhookDis
 
   /**
    * An event that says it tells no one (`notify: false`, issue #516) is delivered to none. An event that names a
-   * subscription as its `callback` (a direct query's, issue #2184) is delivered to it too, whatever events it lists.
+   * subscription as its `callback` (a direct query's, issue #2184) is delivered to it too, whatever events it lists. A
+   * subscription's own `webhook.delivery_failing` (issue #3346) is not delivered to it: it would only fail there too.
    */
   function matches(sub: WebhookSubscription, event: DomainEvent): boolean {
     if (event.data.notify === false) return false;
+    if (event.type === 'webhook.delivery_failing' && event.data.subscription === sub.name) return false;
     return sub.active && (sub.events.includes('*') || sub.events.includes(event.type) || (typeof event.data.callback === 'string' && event.data.callback === sub.name));
   }
 
@@ -79,34 +99,46 @@ export function createWebhookDispatcher(o: WebhookDispatcherOptions): WebhookDis
     setImmediate(sweep);
   }
 
-  /** One signed POST of `event` to the subscription: the receiver's status, and the error when it is not a 2xx. */
-  async function send(sub: WebhookSubscription, event: { type: string }, deliveryId: string): Promise<{ statusCode?: number; error?: string }> {
+  /**
+   * One POST of `event` to the subscription, signed in its signing mode (issue #3346): the receiver's status, and the error
+   * when it is not a 2xx; with `snippet` (Send test), the first characters of its answer too.
+   */
+  async function send(sub: WebhookSubscription, event: { type: string }, deliveryId: string, snippet = false): Promise<{ statusCode?: number; error?: string; body?: string }> {
     const body = JSON.stringify(event);
     const timestamp = String(Math.floor(clock.now().getTime() / 1000));
     try {
-      const signature = sign(o.secretOf(sub), timestamp, body);
+      const signed = signedHeaders(sub.signing, o.secretOf(sub), { id: deliveryId, timestamp, body });
       const res = await fetch(sub.url, {
         method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-hopper-event': event.type,
-          'x-hopper-delivery': deliveryId,
-          'x-hopper-timestamp': timestamp,
-          'x-hopper-signature': signature,
-        },
+        headers: { 'content-type': 'application/json', 'x-hopper-event': event.type, 'x-hopper-delivery': deliveryId, 'x-hopper-timestamp': timestamp, ...signed },
         body,
         signal: AbortSignal.timeout(timeoutMs),
       });
-      await res.body?.cancel();
-      return res.ok ? { statusCode: res.status } : { statusCode: res.status, error: `HTTP ${res.status}` };
+      const text = snippet ? await snippetOf(res) : (await res.body?.cancel(), undefined);
+      return { statusCode: res.status, ...(res.ok ? {} : { error: `HTTP ${res.status}` }), ...(text ? { body: text } : {}) };
     } catch (e) {
       return { error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
+  /**
+   * Keeps the attempt in the subscription's health (issue #3346): at the WEBHOOK_FAILING_AFTER-th failure in a row it is
+   * failing, `webhook.delivery_failing`, once; the first that goes through after, `webhook.delivery_recovered`.
+   */
+  function keepHealth(sub: WebhookSubscription, statusCode: number | undefined, error: string | undefined): void {
+    const h = store.webhooks.attempted(sub.id, error === undefined ? { ok: true } : { ok: false, ...(statusCode !== undefined ? { statusCode } : {}), error });
+    if (!h) return;
+    if (error !== undefined && h.failures === WEBHOOK_FAILING_AFTER) {
+      store.events.append({ type: 'webhook.delivery_failing', data: { subscription: sub.name, failures: h.failures, ...(statusCode !== undefined ? { statusCode } : {}), error } });
+    } else if (error === undefined && h.before >= WEBHOOK_FAILING_AFTER) {
+      store.events.append({ type: 'webhook.delivery_recovered', data: { subscription: sub.name, failures: h.before } });
     }
   }
 
   async function post(d: WebhookDelivery, sub: WebhookSubscription, event: DomainEvent, r: OutboundRequest): Promise<void> {
     const { statusCode, error } = await send(sub, event, d.id);
     o.outbound.posted(r, { ...(statusCode !== undefined ? { status: statusCode } : {}), ...(error !== undefined ? { error } : {}) });
+    keepHealth(sub, statusCode, error);
     const attempts = d.attempts + 1;
     if (error === undefined) {
       update(d.id, { status: 'delivered', attempts, lastStatusCode: statusCode, lastError: undefined, nextAttemptAt: undefined });
@@ -195,11 +227,14 @@ export function createWebhookDispatcher(o: WebhookDispatcherOptions): WebhookDis
       const example = (EVENT_EXAMPLES as Record<string, Record<string, unknown> | undefined>)[type] ?? {};
       const event = { seq: 0, schemaVersion: 1, id, type, at, data: { ...example, test: true, subscription: sub.name } };
       // A person's test passes the guard too, with no dedupe key: a press is never a duplicate.
+      // Issue #3346: the receiver's answer, its first characters, so a person sees why it refused. Health is not changed.
+      let answer: string | undefined;
       const r = await o.outbound.send({ sender: 'webhook', name: sub.name, url: sub.url, kind: type }, async () => {
-        const res = await send(sub, event, id);
+        const res = await send(sub, event, id, true);
+        answer = res.body;
         return { ...(res.statusCode !== undefined ? { status: res.statusCode } : {}), ...(res.error !== undefined ? { error: res.error } : {}) };
       });
-      return { ok: r.error === undefined, ...(r.status !== undefined ? { status: r.status } : {}), detail: r.error ?? `HTTP ${r.status}` };
+      return { ok: r.error === undefined, ...(r.status !== undefined ? { status: r.status } : {}), detail: r.error ?? `HTTP ${r.status}`, ...(answer !== undefined ? { body: answer } : {}) };
     },
   };
 }

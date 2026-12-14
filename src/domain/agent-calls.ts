@@ -4,7 +4,10 @@
 // `started` before the call and completed once when it ends, so a call a restart cut off still leaves a record. Records are
 // append-only: only the retention sweep removes one. The usage events stay the token rollup: a record points at its usage
 // events and never counts them again. Pure.
+import type { AgentRouteTier, AgentRouteUse, RouteOwn } from './agent-routes.ts';
+import { resultText } from './room-watcher-run.ts';
 import type { TranscriptTurn } from './transcript.ts';
+import type { Job } from './types.ts';
 
 /** `job`: a job agent's own call. `supporting`: every support call around the jobs (a question level, a review, a TL;DR, …). */
 export const AGENT_CALL_CLASSES = ['job', 'supporting'] as const;
@@ -46,7 +49,7 @@ export interface AgentCallScope { project?: string; repo?: string; jobId?: strin
 export interface AgentCallSite { subsystem?: string; scope?: AgentCallScope }
 
 /** Where a call made for a job belongs: the job, and its repository and issue when it has them. */
-export function jobCallScope(job: { id: string; source?: { repo?: string; number?: number } }): AgentCallScope {
+export function jobCallScope(job: { id: string; source?: { repo?: string; number?: number } }): AgentCallScope & { jobId: string } {
   const repo = job.source?.repo, n = job.source?.number;
   return { jobId: job.id, ...(repo ? { repo } : {}), ...(repo && n !== undefined ? { issue: `${repo}#${n}` } : {}) };
 }
@@ -63,9 +66,12 @@ export interface AgentCallUsageRef { jobId: string; session: string; id: string 
  */
 export interface AgentCallDialogue { turns: TranscriptTurn[]; truncated?: true }
 
-/** What a record holds when its call starts. `deadlineAt`: when the sweep may mark it cut off if it is still `started`. */
+/**
+ * What a record holds when its call starts. `deadlineAt`: when the sweep may mark it cut off if it is still `started`. `route`:
+ * the agent-route entry that picked its callee (issue #3329), when the map picked it.
+ */
 export interface AgentCallStart {
-  id: string; class: AgentCallClass; caller: AgentCallCaller; callee: AgentCallCallee; scope: AgentCallScope; startedAt: string; deadlineAt: string;
+  id: string; class: AgentCallClass; caller: AgentCallCaller; callee: AgentCallCallee; scope: AgentCallScope; startedAt: string; deadlineAt: string; route?: AgentRouteUse;
 }
 
 /**
@@ -75,6 +81,10 @@ export interface AgentCallStart {
 export interface AgentCallFinish {
   endedAt: string; outcome: AgentCallEnd | 'cut_off'; error?: string; callee?: AgentCallCallee; use?: AgentCallUse; usageEvents?: readonly AgentCallUsageRef[];
   dialogue?: Buffer; dialogueBytes?: number; truncated?: boolean;
+  /** The text a search of the audit reads (issue #3322, `agentCallSearchText`), lower case. */
+  searchText?: string;
+  /** The route as the call ended: with its fallback and why, when the call took it (issue #3329). */
+  route?: AgentRouteUse;
 }
 
 /** A record as kept, without its dialogue (`AgentCallRepository.dialogue` reads it). */
@@ -84,7 +94,11 @@ export interface AgentCallRecord extends AgentCallStart {
 }
 
 /** `noJob`: only the calls that name no job; `before`: only those that started before it (issue #3320, a day's archive). */
-export interface AgentCallQuery { jobId?: string; noJob?: boolean; subsystem?: string; class?: AgentCallClass; outcome?: AgentCallOutcome; since?: string; before?: string; limit?: number }
+export interface AgentCallQuery {
+  jobId?: string; noJob?: boolean; subsystem?: string; class?: AgentCallClass; outcome?: AgentCallOutcome; since?: string; before?: string; limit?: number;
+  /** The audit's filters (issue #3322, `AgentCallAuditFilter`): `caller`, the subsystem or its qualified forms; `callee`, its harness, provider or a model; `withJob`, only the calls that name a job; `words`, each in its searchable text; `olderThan`, the records after this one, newest first. */
+  caller?: string; callee?: string; project?: string; repo?: string; issue?: string; withJob?: boolean; words?: readonly string[]; olderThan?: { startedAt: string; id: string };
+}
 
 export interface AgentCallRepository {
   /** Keeps a new `started` record. */
@@ -167,7 +181,19 @@ export interface AgentCallAsk {
   timeoutMs?: number;
   /** Secret values the caller holds for the call, masked by value in the record (the vault secrets of its job are added). */
   held?: readonly string[];
+  /**
+   * The call's tier (issue #3329): the recorder resolves its agent from the agent routes by the caller's subsystem and this
+   * tier, and gives it to `run`; `own`, the model and effort the caller itself names, used where the route leaves them open.
+   * The callee is then the route's agent. Absent: `callee` as the caller gives it, and `run` gets no agent.
+   */
+  route?: { tier: AgentRouteTier; own?: RouteOwn };
 }
+
+/** The agent a routed call runs on (issue #3329): the route's, or its fallback's. No model: an open caller's, which leaves it to the harness or the job's routing. */
+export interface RoutedAgent { harness: string; provider: string; model?: string; effort?: string }
+
+/** What `AgentCalls.pick` asks: the caller's subsystem, its tier, its own model and effort, and where the run belongs. */
+export interface AgentRouteAsk { subsystem: string; tier: AgentRouteTier; own?: RouteOwn; scope?: AgentCallScope }
 
 /** What a call answers its recorder besides its value. `outcome` default: `error` when `error` is set, else `answered`. */
 export interface AgentCallAnswer<T> {
@@ -189,8 +215,50 @@ export interface AgentCalls {
    * Records the call, then runs it: a `started` record first, completed when `run` ends with its dialogue, tokens, cost, end
    * time and outcome. A throw of `run` completes the record as `timeout` (a `TimeoutError`), `cancelled` (the signal was
    * aborted, or an `AbortError`) or `error`, and is thrown again. Off in Settings: `run` runs, and nothing is recorded.
+   * With `ask.route`, `run` gets the agent the agent routes resolve (issue #3329): when that agent is unavailable — the
+   * routing policy does not allow it, or its run ends in an error — `run` runs again on the route's fallback, and the record
+   * says so and why. The map is read even when recording is off.
    */
-  record<T>(ask: AgentCallAsk, run: (signal: AbortSignal) => Promise<AgentCallAnswer<T>>, signal?: AbortSignal): Promise<T>;
+  record<T>(ask: AgentCallAsk, run: (signal: AbortSignal, agent?: RoutedAgent) => Promise<AgentCallAnswer<T>>, signal?: AbortSignal): Promise<T>;
+  /**
+   * Two-phase recording (issue #3319), for a call that outlives one promise: a waiting room watcher run or a conductor turn,
+   * a job that spans many checks and can span a restart. `begin` keeps the `started` record of the run's job now (nothing when
+   * recording is off); `end`, on any host and after a restart too, completes the newest `started` record of that job and
+   * subsystem, with the prompt and how the run ended. No such record (recording was off, or the sweep cut it off): nothing.
+   * The record is found as `end` is called, before `done` is awaited (a job's run read as it ended, issue #3319 part 3).
+   */
+  begin(ask: AgentCallBegin): void;
+  /**
+   * The agent a run takes from the agent routes (issue #3329 part 3), picked before its job starts: a watcher run, a
+   * conductor turn. The route's agent, else its fallback's when the routing policy does not allow it, with `use` saying so;
+   * kept on the run's record through `begin`'s `route`. A run that fails is not run again on the fallback: the next run is
+   * another job. Undefined: the map holds no entry for the caller. Never throws; the map is read even when recording is off.
+   */
+  pick(ask: AgentRouteAsk): { agent: RoutedAgent; use: AgentRouteUse } | undefined;
+  end(run: { jobId: string; subsystem: string }, done: AgentCallDone | Promise<AgentCallDone>): Promise<void>;
   /** The sweep: each `started` record past its deadline marked cut off, and the records past the retention removed. */
   sweep(): { cutOff: number; pruned: number };
+}
+
+/** What `begin` records of a run: as an ask, without its prompt, for one job; `route`, the entry `pick` used, when it picked the run's agent. */
+export type AgentCallBegin = Omit<AgentCallAsk, 'prompt' | 'held' | 'scope' | 'route'> & { scope: AgentCallScope & { jobId: string }; route?: AgentRouteUse };
+
+/** How a run `begin` recorded ended: its prompt, its outcome and what it answered. */
+export type AgentCallDone = Omit<AgentCallAnswer<unknown>, 'value' | 'outcome'> & { prompt: string; outcome: AgentCallEnd; held?: readonly string[] };
+
+/** The longest a run `begin` records may take before the sweep may mark it cut off: a run is a job, and a job waits in the queue. */
+export const AGENT_CALL_RUN_DEADLINE_MS = 24 * 3_600_000;
+
+/**
+ * How a run's job ended, for `AgentCalls.end`: its prompt (what the agent was sent), and its result as the answer when it
+ * finished; `cancelled` when it was cancelled; else `error`, with its error or its state (`its job is gone` when it is).
+ */
+export function runDone(job: Job | undefined): AgentCallDone {
+  const prompt = typeof job?.spec.payload.prompt === 'string' ? job.spec.payload.prompt : '';
+  if (job?.status === 'finished') {
+    const text = resultText(job.result);
+    return { prompt, outcome: 'answered', ...(text ? { text } : {}) };
+  }
+  if (job?.status === 'cancelled') return { prompt, outcome: 'cancelled' };
+  return { prompt, outcome: 'error', error: job ? (job.error ?? job.status) : 'its job is gone' };
 }

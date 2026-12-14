@@ -10,7 +10,8 @@ const src = (repo: string, source = 'github') => ({ repo, source });
 describe('the watcher level of a job', () => {
   it('is the setting, then the organisation, the repository and the source override, case blind', () => {
     const w = s({ level: 'advisory', overrides: [{ scope: 'org', name: 'Octo', level: 'auto-promote' }, { scope: 'repo', name: 'octo/app', level: 'auto-reorder' }, { scope: 'source', name: 'quiet', level: 'off' }] });
-    expect(DEFAULT_ROOM_WATCHER.level).toBe('advisory');
+    // Issue #3328: the watcher releases ready jobs itself unless a person set it lower.
+    expect(DEFAULT_ROOM_WATCHER.level).toBe('auto-promote');
     expect(watcherLevelOf(w, src('other/x'))).toBe('advisory');
     expect(watcherLevelOf(w, src('octo/lib'))).toBe('auto-promote');
     expect(watcherLevelOf(w, src('octo/app'))).toBe('auto-reorder');
@@ -91,7 +92,6 @@ describe('what is wrong', () => {
 
   it('with a setting', () => {
     expect(roomWatcherProblem(s())).toBeUndefined();
-    expect(roomWatcherProblem(s({ sweepMinutes: 0 }))).toBe('the sweep is a whole number of minutes from 1 to 1440');
     expect(roomWatcherProblem(s({ quietHours: { from: '9:00', to: '17:00' } }))).toBe('quiet hours are HH:MM to HH:MM');
     expect(roomWatcherProblem(s({ quietHours: { from: '09:00', to: '09:00' } }))).toBe('quiet hours start and end at different times');
     expect(roomWatcherProblem(s({ overrides: [{ scope: 'repo', name: 'a/b', level: 'off' }, { scope: 'repo', name: 'A/B', level: 'advisory' }] }))).toBe('repo a/b has two overrides');

@@ -10,12 +10,15 @@
 //     Then its heartbeats come quiet, and start no job
 //     When a job finishes
 //     Then a turn starts on that event: a look-only direct query labelled hopper:conductor, accepted at once, that ends
+//     And it asks for the model and effort of the edited conductor:* agent route, whose entry its record keeps (issue #3329)
 //     And the turn's end keeps its report, and its trail lists the heartbeat, the start and the end
 //     When a person wakes it
 //     Then a turn starts on the person's wake
 //     When an admin removes it
 //     Then it is gone, and no turn starts after
+import { gunzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { AgentCallDialogue } from '../../src/domain/agent-calls.ts';
 import type { Conductor, ConductorView } from '../../src/domain/conductors.ts';
 import type { DomainEvent, Job } from '../../src/domain/types.ts';
 import { ADMIN_ID, TERMINAL_STATUSES } from '../../src/domain/types.ts';
@@ -68,6 +71,8 @@ describe('conductors (issue #3177 part 1)', () => {
     expect(conductorEvents(a, 'conductor.turn_started')).toEqual([]);
     expect(a.user(ADMIN_ID).store.jobs.list({})).toEqual([]);
 
+    // Issue #3329 part 3: the turns' agent route, edited.
+    expect((await a.ui('/ui/api/agent-routes', { caller: 'conductor:*', tier: 'strong', agent: { harness: 'claude-code', provider: 'anthropic', model: 'opus', effort: 'high' }, fallback: null }, { token })).status).toBe(200);
     const work: Job = await a.pull({ op: 'echo' }, { key: 'https://github.com/octo/app/issues/1', repo: 'octo/app', number: 1, labels: ['hopper'], body: 'work' });
     await a.waitForStatus(work.id, 'finished');
     const [ended] = await waitFor(() => { const e = conductorEvents(a, 'conductor.turn_ended'); return e.length ? e : undefined; }, { what: 'the first turn\'s end' });
@@ -77,8 +82,18 @@ describe('conductors (issue #3177 part 1)', () => {
     const turn = await a.job(started!.jobId!);
     expect(turn.source).toMatchObject({ source: 'direct', labels: ['direct:query', 'hopper:conductor'] });
     expect((await a.events('types=job.accepted')).find((e) => e.jobId === turn.id)?.data).toEqual({ by: 'conductor' });
-    const brief = a.user(ADMIN_ID).store.directJobs.list().find((d) => d.labels.includes('hopper:conductor'))!.brief;
-    expect(brief).toContain('Keep the next release ready.');
+    const asked = a.user(ADMIN_ID).store.directJobs.list().find((d) => d.labels.includes('hopper:conductor'))!;
+    expect(asked.brief).toContain('Keep the next release ready.');
+    expect(asked.routingPolicy).toEqual({ prefer: { frontier: 'opus', efficient: 'opus', effort: 'high' } });
+    // Issue #3319: the turn is one supporting agent-call record of its job, completed with its end: the brief and the report.
+    const rec = await waitFor(() => a.user(ADMIN_ID).store.agentCalls.list({ jobId: turn.id, subsystem: `conductor:${id}` }).find((r) => r.outcome !== 'started'), { what: 'the turn\'s agent-call record' });
+    // Its agent's run is a `job` record of the same job beside it (issue #3319 part 3).
+    await waitFor(() => a.user(ADMIN_ID).store.agentCalls.list({ jobId: turn.id, subsystem: 'job', class: 'job' }).find((r) => r.outcome === 'answered'), { what: 'the turn\'s job record' });
+    expect(rec).toMatchObject({ class: 'supporting', caller: { subsystem: `conductor:${id}`, actor: { kind: 'hopper' } }, scope: { jobId: turn.id }, outcome: 'answered',
+      callee: { requestedModel: 'opus', effort: 'high' }, route: { caller: `conductor:${id}`, tier: 'strong', entry: 'conductor:*', source: 'edited' } });
+    const dialogue = JSON.parse(gunzipSync(a.user(ADMIN_ID).store.agentCalls.dialogue(rec.id)!).toString('utf8')) as AgentCallDialogue;
+    expect(dialogue.turns[0]!.prompt).toContain('Keep the next release ready.');
+    expect(dialogue.turns[0]!.parts).toEqual([{ kind: 'text', text: expect.stringContaining(REPORT) }]);
 
     const view = (await a.api<ConductorView>('GET', `/api/conductors/${id}`)).body;
     expect(view.conductor).toMatchObject({ id, enabled: true, lastTurn: { jobId: turn.id, trigger: 'event', endedAt: expect.any(String) } });

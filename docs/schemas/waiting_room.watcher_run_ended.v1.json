@@ -22,6 +22,42 @@
     },
     "error": {
       "type": "string"
+    },
+    "context": {
+      "type": "object",
+      "properties": {
+        "room": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "atWork": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "settings": {
+          "type": "string"
+        },
+        "ready": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "room",
+        "atWork",
+        "settings",
+        "ready"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [

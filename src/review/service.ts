@@ -151,7 +151,7 @@ export function createReviewService(kind: ReviewKind, o: ReviewServiceOptions): 
     const callKey = `${id}:${entered.reviews.length + 1}`;
     store.tx(() => items.update(id, { call: { key: callKey, stage: level.name, version, startedAt } }));
     const req = requestFor(entered, number, of, level.name);
-    const replied = level.review ? await call(id, recordedLevel({ calls: o.calls, subsystem: 'review', level, scope: jobScopeIn(store, entered.jobId), timeoutMs: o.stageTimeoutMs }, reviewAsked(req), (signal) => level.review!(req, signal))) : { error: `this escalation level cannot review ${type.noun}s` };
+    const replied = level.review ? await call(id, recordedLevel({ calls: o.calls, subsystem: 'review', level, scope: jobScopeIn(store, entered.jobId), timeoutMs: o.stageTimeoutMs }, reviewAsked(req), (signal, agent) => level.review!(agent ? { ...req, agent } : req, signal))) : { error: `this escalation level cannot review ${type.noun}s` };
     if (stopped) return undefined;
     const reply = check(REVIEW_REPLY, 'review', replied);
     return store.tx((): string | undefined => {

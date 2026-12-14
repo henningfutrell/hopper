@@ -1,10 +1,11 @@
 // GET /api/instance (issues #221 and #241, design.md "What an admin sees"): the totals across every user —
 // users, jobs not ended by status, open questions, lanes, jobs ended in the last day, usage readings summed
 // per unit and usage window, the spend of this month and the month before (issue #3022 part 13) — never one user's share and nothing named. An instance read: the hopper's admin (issue #240),
-// or loopback without one (as GET /api/users).
+// or loopback without one (as GET /api/users). A helper run (issue #3362, `isHelperRun`) is no job: no job total counts it.
 import type { FastifyInstance } from 'fastify';
 import type { Clock } from '../domain/ports.ts';
 import { financialRange } from '../domain/financials.ts';
+import { isHelperRun } from '../domain/helper-runs.ts';
 import { monthSpendOfStore } from '../engine/financials.ts';
 import { addSpend, ENDED_STATUSES, IN_FLIGHT_STATUSES, type InstanceSpend, type InstanceTotals, type UsageReading, type UsageTotal } from '../domain/types.ts';
 import { assertInstanceRead, type InstanceAdmin } from './instance-admin.ts';
@@ -45,9 +46,9 @@ export async function instanceTotals(tenants: Pick<Tenants, 'list' | 'user'>, no
     const parts = tenants.user(u.id);
     if (!parts) continue;
     const { store } = parts;
-    for (const j of store.jobs.list({ status: [...IN_FLIGHT_STATUSES] })) totals.jobs[j.status as keyof InstanceTotals['jobs']]++;
+    for (const j of store.jobs.list({ status: [...IN_FLIGHT_STATUSES] })) if (!isHelperRun(j)) totals.jobs[j.status as keyof InstanceTotals['jobs']]++;
     for (const j of store.jobs.list({ status: [...ENDED_STATUSES] })) {
-      if (j.finishedAt !== undefined && Date.parse(j.finishedAt) >= since) totals.endedLastDay[j.status as keyof InstanceTotals['endedLastDay']]++;
+      if (j.finishedAt !== undefined && Date.parse(j.finishedAt) >= since && !isHelperRun(j)) totals.endedLastDay[j.status as keyof InstanceTotals['endedLastDay']]++;
     }
     totals.questions.open += store.questions.list({ status: ['open'] }).length;
     const lanes = store.lanes.list();

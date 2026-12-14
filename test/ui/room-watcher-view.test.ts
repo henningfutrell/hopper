@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const J1 = 'aaaaaaaa-0000-4000-8000-000000000001';
 const J2 = 'aaaaaaaa-0000-4000-8000-000000000002';
 const SETTINGS = { disposition: 'wait', waitLabels: ['hopper:wait'], hotLabels: ['hopper:hot'], dependencyHolds: true, overrides: [], order: 'priority', priorityLevels: [] };
-const WATCHER_DEFAULTS = { level: 'advisory', sweepMinutes: 5, overrides: [], sources: [] };
+const WATCHER_DEFAULTS = { level: 'advisory', overrides: [], sources: [] };
 const entry = (jobId: string, number: number, o: Record<string, unknown> = {}) => ({
   jobId, title: `Step ${number}`, url: `https://github.com/octo/app/issues/${number}`, repo: 'octo/app', number, source: 'github', priority: 50,
   queuedAt: '2026-12-02T10:00:00.000Z', kind: 'default', reason: 'waiting room: the default is to wait', ready: true, on: [], dependsOn: [], ...o,
@@ -20,7 +20,7 @@ const A0 = { id: 'act-0', runId: 'run-0', at: '2026-12-02T10:01:00.000Z', trigge
 const A2 = { id: 'act-2', runId: 'run-1', at: '2026-12-02T10:05:00.000Z', trigger: 'event', level: 'advisory', kind: 'skip', reason: 'tagged to wait', jobId: J2, outcome: 'skipped', why: 'the watcher skipped it' };
 const RUN = { jobId: 'run-job-1', startedAt: '2026-12-02T10:04:00.000Z', trigger: 'event', event: 'job.queued', room: 2, atWork: 0, ended: { at: '2026-12-02T10:05:00.000Z', outcome: 'recorded', acts: 2, dropped: 0 } };
 const ROOM = { settings: SETTINGS, defaults: SETTINGS, gate: 'auto-accept', jobs: [entry(J1, 1, { lastAct: A1 }), entry(J2, 2, { lastAct: A2 })] };
-const WATCHER = { settings: WATCHER_DEFAULTS, defaults: WATCHER_DEFAULTS, acts: [A1, A2, A0], runs: [RUN] };
+const WATCHER = { settings: WATCHER_DEFAULTS, defaults: WATCHER_DEFAULTS, acts: [A1, A2, A0], runs: [RUN], skipped: { sinceLastRun: 3, lastDay: 40 } };
 
 interface Call { path: string; method: string; body?: Record<string, unknown> }
 
@@ -118,7 +118,7 @@ describe('the waiting room watcher in the UI (issue #3026 part 3)', () => {
     expect(trail[1]).toContain('the spec is thin');
   });
 
-  it('the room log lists the watcher\'s acts and runs, newest first', async () => {
+  it('the room log lists the watcher\'s acts and runs, newest first, and the runs it skipped (issue #3374)', async () => {
     await boot('#jobs/waiting-room');
     await vi.waitFor(() => expect(document.querySelectorAll('[data-room-log] li').length).toBe(4));
     const log = [...document.querySelectorAll('[data-room-log] li')].map((l) => l.textContent ?? '');
@@ -127,14 +127,15 @@ describe('the waiting room watcher in the UI (issue #3026 part 3)', () => {
     expect(log[1]).toContain('skipped: skip');
     expect(log[2]).toContain('run on an event (job.queued): 2 in the room, 0 at work · 2 acts kept');
     expect(log[3]).toContain('flag for a person · undone by alice');
+    expect(document.querySelector('[data-room-skips]')?.textContent).toBe('3 runs skipped since the last run, 40 runs in the last 24 hours: nothing the watcher reads changed.');
   });
 
-  it('Settings → Waiting room saves the watcher: its level, sweep, an override, sources, harness, model and quiet hours', async () => {
+  it('Settings → Waiting room saves the watcher: its level, an override, sources, harness, model and quiet hours', async () => {
     const daemon = await boot('#settings/waiting-room');
     await vi.waitFor(() => expect(document.querySelector('[data-slot="room-watcher-settings"]')).not.toBeNull());
     const form = document.querySelector('[data-slot="room-watcher-settings"]')!;
     await act(async () => { button(form, 'auto-promote')!.click(); });
-    await type(form.querySelector('[aria-label="Sweep minutes"]') as HTMLInputElement, '10');
+    expect(form.querySelector('[aria-label="Sweep minutes"]')).toBeNull();
     await act(async () => { button(form, 'Add override')!.click(); });
     await type(form.querySelector('[aria-label="Override name"]') as HTMLInputElement, 'octo/app');
     const level = form.querySelector('[aria-label="Override level"]') as HTMLSelectElement;
@@ -146,7 +147,7 @@ describe('the waiting room watcher in the UI (issue #3026 part 3)', () => {
     await type(form.querySelector('[aria-label="Quiet hours to"]') as HTMLInputElement, '06:00');
     await act(async () => { button(form, 'Save')!.click(); });
     await vi.waitFor(() => expect(posted(daemon, '/ui/api/waiting-room/watcher/settings').at(-1)?.body).toEqual({
-      level: 'auto-promote', sweepMinutes: 10, overrides: [{ scope: 'repo', name: 'octo/app', level: 'off' }], sources: ['github'], harness: 'claude', model: 'opus', quietHours: { from: '22:00', to: '06:00' },
+      level: 'auto-promote', overrides: [{ scope: 'repo', name: 'octo/app', level: 'off' }], sources: ['github'], harness: 'claude', model: 'opus', quietHours: { from: '22:00', to: '06:00' },
     }));
   });
 });

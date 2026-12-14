@@ -17,12 +17,12 @@ export interface WatcherOverride { scope: RoomScope; name: string; level: Watche
 export interface QuietHours { from: string; to: string }
 
 /**
- * A user's waiting room watcher. `sweepMinutes`: how often a sweep starts a run. `sources`: the job sources it gardens (empty:
- * every source). `harness` and `model`: what its runs use (absent: the routing's choice).
+ * A user's waiting room watcher. `sources`: the job sources it gardens (empty: every source). `harness` and `model`: what its
+ * runs use (absent: the routing's choice). No timer starts a run (issue #3374): a setting kept before it may still hold
+ * `sweepMinutes`, which the store drops on read.
  */
 export interface RoomWatcherSettings {
   level: WatcherLevel;
-  sweepMinutes: number;
   overrides: WatcherOverride[];
   sources: string[];
   harness?: string;
@@ -30,15 +30,19 @@ export interface RoomWatcherSettings {
   quietHours?: QuietHours;
 }
 
-export const DEFAULT_ROOM_WATCHER: RoomWatcherSettings = { level: 'advisory', sweepMinutes: 5, overrides: [], sources: [] };
+export const DEFAULT_ROOM_WATCHER: RoomWatcherSettings = { level: 'auto-promote', overrides: [], sources: [] };
 
 /** What a run proposes. A join (issue #3164 part 2): a job joins another job's work, so related triggers are one work item. */
 export type WatcherActKind = 'promote' | 'reorder' | 'link' | 'flag' | 'hold' | 'join' | 'skip';
 export const WATCHER_ACT_KINDS: readonly WatcherActKind[] = ['promote', 'reorder', 'link', 'flag', 'hold', 'join', 'skip'];
 
-/** What started a run: an event (its type in `event`), the sweep, or a person who sent one. */
-export type WatcherTrigger = 'event' | 'sweep' | 'person';
-export const WATCHER_TRIGGERS: readonly WatcherTrigger[] = ['event', 'sweep', 'person'];
+/**
+ * What started a run: an event that changed what the watcher reads (its type in `event`), a change of what it reads with no
+ * such event (`change`, issue #3374), or a person who sent one. `sweep`: the timer of a build before issue #3374, on the
+ * runs and acts it kept; nothing starts one now.
+ */
+export type WatcherTrigger = 'event' | 'change' | 'person' | 'sweep';
+export const WATCHER_TRIGGERS: readonly WatcherTrigger[] = ['event', 'change', 'person', 'sweep'];
 
 /** One act a run proposes. `jobIds`: the room order of a reorder. `dependency`: `owner/name#N`, a link's. `into`: the job a join's job joins. */
 export interface WatcherActInput { kind: WatcherActKind; reason: string; jobId?: string; jobIds?: string[]; dependency?: string; into?: string }
@@ -132,7 +136,6 @@ export function watcherActProblem(a: WatcherActInput): string | undefined {
 
 /** What is wrong with settings a person sends, or undefined. */
 export function roomWatcherProblem(s: RoomWatcherSettings): string | undefined {
-  if (!Number.isInteger(s.sweepMinutes) || s.sweepMinutes < 1 || s.sweepMinutes > 1440) return 'the sweep is a whole number of minutes from 1 to 1440';
   if (s.quietHours && (!HHMM.test(s.quietHours.from) || !HHMM.test(s.quietHours.to))) return 'quiet hours are HH:MM to HH:MM';
   if (s.quietHours && s.quietHours.from === s.quietHours.to) return 'quiet hours start and end at different times';
   const seen = new Set<string>();
@@ -155,12 +158,22 @@ export interface WatcherActRepository {
 
 /**
  * One watcher run on the room log (part 3): its job, when it started and on what, how many jobs the room and the work held
- * then, and its end, absent while it is at work. Read from the run's two events.
+ * then, and its end, absent while it is at work. Read from the run's two events. `fingerprint`: the digest of what it read;
+ * `changed`: what changed in it since the last run (issue #3374); both absent on a run of a build before it.
  */
 export interface WatcherRunView {
-  jobId: string; startedAt: string; trigger: WatcherTrigger; event?: string; room: number; atWork: number;
+  jobId: string; startedAt: string; trigger: WatcherTrigger; event?: string; room: number; atWork: number; fingerprint?: string; changed?: string[];
   ended?: { at: string; outcome: 'recorded' | 'unread' | 'failed'; acts: number; dropped: number; error?: string };
 }
 
-/** The watcher read (`GET /api/waiting-room/watcher`): its settings, the default ones, its trail and its runs, newest first. */
-export interface RoomWatcherView { settings: RoomWatcherSettings; defaults: RoomWatcherSettings; acts: WatcherAct[]; runs: WatcherRunView[] }
+/**
+ * The runs the watcher skipped because nothing it reads changed (issue #3374): since the last run started, and in the last
+ * 24 hours.
+ */
+export interface WatcherSkips { sinceLastRun: number; lastDay: number }
+
+/**
+ * The watcher read (`GET /api/waiting-room/watcher`): its settings, the default ones, its trail and its runs, newest first,
+ * and the runs it skipped.
+ */
+export interface RoomWatcherView { settings: RoomWatcherSettings; defaults: RoomWatcherSettings; acts: WatcherAct[]; runs: WatcherRunView[]; skipped: WatcherSkips }

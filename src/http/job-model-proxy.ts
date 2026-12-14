@@ -10,7 +10,8 @@
 // 401 the token is no job's, or its job is not at work; 403 the proxy is off for the harness of the job's executor, the provider's host is not on
 // the job's egress allowlist (recorded as `job.egress_denied`, as on the job's egress), or the sign-in is not an API key;
 // 404 a provider it does not carry; 502 the provider did not answer. It keeps the call as a usage event of the job (source
-// `proxy`), counts and identifiers only, and changes no job, question, webhook or setting.
+// `proxy`), counts and identifiers only, and its agent-call record (issue #3319 part 3: caller `model-proxy`, the call's new
+// input and the model's answer, scrubbed), and changes no job, question, webhook or setting.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { jobEgressAllows, jobEgressList } from '../domain/job-egress.ts';
 import { isProxyProvider, JOB_MODEL_PATH, MODEL_PROXY_TOKEN_HEADER, PROXY_PROVIDERS, proxiedCall, signInProblem, type ProxyProvider } from '../domain/model-proxy.ts';
@@ -18,6 +19,9 @@ import type { Clock } from '../domain/ports.ts';
 import type { JobStatus } from '../domain/types.ts';
 import { ident, PROXY_EXECUTORS, usageEventSettingsOf } from '../domain/usage-events.ts';
 import { keepProxiedCall } from '../engine/usage-receiver.ts';
+import { jobCallScope, type AgentCallAnswer, type AgentCallAsk } from '../domain/agent-calls.ts';
+import { MODEL_PROXY_SUBSYSTEM } from '../domain/job-calls.ts';
+import { proxiedAnswer, proxiedPrompt } from '../domain/model-proxy-dialogue.ts';
 import { parseProxyToken } from '../github-proxy/token.ts';
 import type { Tenants } from './tenants.ts';
 
@@ -74,33 +78,51 @@ export function jobModelProxyRoutes(app: FastifyInstance, o: { tenants: Tenants;
       const requestedModel = modelOf(body);
       const start = o.clock.now(), abort = new AbortController();
       req.raw.on('close', () => { if (!reply.raw.writableFinished) abort.abort(); });
-      let answer: Response;
-      try {
-        answer = await fetch(url, { method: 'POST', headers: { ...passed(req.headers), 'accept-encoding': 'identity' }, ...(body ? { body: new Uint8Array(body) } : {}), signal: abort.signal, redirect: 'manual' });
-      } catch (e) {
-        return say(502, `${host}:${port} did not answer: ${e instanceof Error ? e.message : String(e)}`);
-      }
-      reply.hijack();
-      reply.raw.writeHead(answer.status, passed(Object.fromEntries(answer.headers)));
-      const held: Buffer[] = [];
-      let size = 0;
-      try {
-        for await (const chunk of answer.body ?? []) {
-          const b = Buffer.from(chunk as Uint8Array);
-          if (size <= READ_LIMIT) { held.push(b); size += b.length; }
-          if (!reply.raw.write(b)) await new Promise((r) => reply.raw.once('drain', r));
+      // Its agent-call record (issue #3319 part 3): a `job` call of the job's agent, `started` before it is forwarded.
+      const ask: AgentCallAsk = {
+        class: 'job', caller: { subsystem: MODEL_PROXY_SUBSYSTEM, actor: { kind: 'agent', id: job.id } },
+        callee: { harness, provider, ...(requestedModel ? { requestedModel } : {}) }, scope: jobCallScope(job), prompt: proxiedPrompt(body),
+      };
+      let unanswered: string | undefined;
+      await t.agentCalls.record(ask, async (): Promise<AgentCallAnswer<undefined>> => {
+        let answer: Response;
+        try {
+          answer = await fetch(url, { method: 'POST', headers: { ...passed(req.headers), 'accept-encoding': 'identity' }, ...(body ? { body: new Uint8Array(body) } : {}), signal: abort.signal, redirect: 'manual' });
+        } catch (e) {
+          unanswered = e instanceof Error ? e.message : String(e);
+          return { value: undefined, outcome: abort.signal.aborted ? 'cancelled' : 'error', error: `${host}:${port} did not answer: ${unanswered}` };
         }
-      } catch { /* the harness or the provider left: what came is read */ }
-      reply.raw.end();
-      if (size > READ_LIMIT) return;
-      const call = proxiedCall(provider, {
-        status: answer.status, body: Buffer.concat(held).toString('utf8'), at: start.toISOString(), durationMs: o.clock.now().getTime() - start.getTime(),
-        ...(answer.headers.get('request-id') ?? answer.headers.get('x-request-id') ? { requestId: answer.headers.get('request-id') ?? answer.headers.get('x-request-id')! } : {}),
-        ...(requestedModel ? { requestedModel } : {}),
+        reply.hijack();
+        reply.raw.writeHead(answer.status, passed(Object.fromEntries(answer.headers)));
+        const held: Buffer[] = [];
+        let size = 0;
+        try {
+          for await (const chunk of answer.body ?? []) {
+            const b = Buffer.from(chunk as Uint8Array);
+            if (size <= READ_LIMIT) { held.push(b); size += b.length; }
+            if (!reply.raw.write(b)) await new Promise((r) => reply.raw.once('drain', r));
+          }
+        } catch { /* the harness or the provider left: what came is read */ }
+        reply.raw.end();
+        const status = answer.ok ? {} : { outcome: 'error' as const, error: `${provider} answered ${answer.status}` };
+        if (size > READ_LIMIT) return { value: undefined, ...status };
+        const text = Buffer.concat(held).toString('utf8');
+        const call = proxiedCall(provider, {
+          status: answer.status, body: text, at: start.toISOString(), durationMs: o.clock.now().getTime() - start.getTime(),
+          ...(answer.headers.get('request-id') ?? answer.headers.get('x-request-id') ? { requestId: answer.headers.get('request-id') ?? answer.headers.get('x-request-id')! } : {}),
+          ...(requestedModel ? { requestedModel } : {}),
+        });
+        // opencode names its session on each request (2.4: x-opencode-session), the same id its print answer names.
+        const session = ident(req.headers['x-opencode-session']);
+        const kept = call ? keepProxiedCall({ store: t.store, clock: o.clock }, job, harness, session, call) : undefined;
+        if (kept) t.engine.checkpoints.alert(job.id);
+        return {
+          value: undefined, ...status, turns: [{ index: 0, prompt: ask.prompt, parts: proxiedAnswer(provider, text) }],
+          ...(call ? { callee: { model: call.model }, use: { input: call.input, output: call.output, cacheRead: call.cacheRead, cacheWrite: call.cacheWrite, ...(kept?.costUsd !== undefined ? { costUsd: kept.costUsd } : {}) } } : {}),
+          ...(kept ? { usageEvents: [{ jobId: kept.jobId, session: kept.session, id: kept.id }] } : {}),
+        };
       });
-      // opencode names its session on each request (2.4: x-opencode-session), the same id its print answer names.
-      const session = ident(req.headers['x-opencode-session']);
-      if (call && keepProxiedCall({ store: t.store, clock: o.clock }, job, harness, session, call)) t.engine.checkpoints.alert(job.id);
+      if (unanswered !== undefined) return say(502, `${host}:${port} did not answer: ${unanswered}`);
     });
   });
 }

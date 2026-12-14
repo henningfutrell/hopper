@@ -162,7 +162,7 @@ export function WaitingRoom() {
         )}
       </Panel>
       <Signals room={jobs} canOperate={canOperate} now={now} onJoined={() => void load().catch(() => {})} />
-      {watcher && (watcher.acts.length > 0 || watcher.runs.length > 0) && <RoomLog acts={watcher.acts} runs={watcher.runs} jobs={jobs} now={now} canOperate={canOperate} onAnswer={onAnswer} />}
+      {watcher && (watcher.acts.length > 0 || watcher.runs.length > 0 || (watcher.skipped?.lastDay ?? 0) > 0) && <RoomLog acts={watcher.acts} runs={watcher.runs} {...(watcher.skipped ? { skipped: watcher.skipped } : {})} jobs={jobs} now={now} canOperate={canOperate} onAnswer={onAnswer} />}
     </div>
   );
 }

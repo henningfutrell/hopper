@@ -123,12 +123,14 @@ export interface EngineOptions {
   waitReads?: WaitReads;
   /** The waiting room's disposition while the user never set the room (issue #3025). Absent: `wait`. Tests pass `auto-launch`. */
   waitingRoomDefault?: import('../domain/waiting-room.ts').RoomDisposition;
+  /** The recorded agent-call API (issue #3319 part 3): each run of a job's agent is a `job` record. Absent: none is recorded. */
+  agentCalls?: import('../domain/agent-calls.ts').AgentCalls;
 }
 
 /** What the engine's modules share. */
-export interface EngineContext extends Required<Omit<EngineOptions, 'fakeUsage' | 'tickMs' | 'sweepCheckMs' | 'lease' | 'jobMoves' | 'jobRuns' | 'jobLeaseMs' | 'waitReads' | 'waitingRoomDefault'>> {
+export interface EngineContext extends Required<Omit<EngineOptions, 'fakeUsage' | 'tickMs' | 'sweepCheckMs' | 'lease' | 'jobMoves' | 'jobRuns' | 'jobLeaseMs' | 'waitReads' | 'waitingRoomDefault' | 'agentCalls'>> {
   fakeUsage?: SettableUsageSource;
-  jobMoves?: EngineOptions['jobMoves']; jobRuns?: EngineOptions['jobRuns']; waitReads?: WaitReads; waitingRoomDefault?: EngineOptions['waitingRoomDefault'];
+  jobMoves?: EngineOptions['jobMoves']; jobRuns?: EngineOptions['jobRuns']; waitReads?: WaitReads; waitingRoomDefault?: EngineOptions['waitingRoomDefault']; agentCalls?: EngineOptions['agentCalls'];
   /** Ask for a Decision; coalesces with one already running. */
   trigger(reason: string): void;
   /** True once stop() began: nothing may write to the store after this. */

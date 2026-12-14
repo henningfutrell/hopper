@@ -105,7 +105,8 @@ export interface JobSpec {
    * `modelRoute`: what model routing chose at intake (issue #2848): the cheap or the strong model, why, and the job's budget. Absent: not routed.
    */
   /** `routingPolicy`: what the routing policy decided at intake (issue #3020): the model, the advisory effort and speed, its caps, why, and the rules that fired. Absent: no rule fired. */
-  tend?: true; modelRoute?: import('./model-routing.ts').ModelRoute; routingPolicy?: import('./routing-policy.ts').PolicyDecision;
+  /** `agentRoute`: which `job` agent route picked the job's agent at intake (issue #3329 part 4); its effort is advisory, as a routing policy's. Absent: no route. */
+  tend?: true; modelRoute?: import('./model-routing.ts').ModelRoute; routingPolicy?: import('./routing-policy.ts').PolicyDecision; agentRoute?: import('./agent-routes.ts').JobAgentRoute;
 }
 
 /** What a job's source and routing rules give its spec (issue #375); `cwd`, `model`: the payload's. */
@@ -553,11 +554,12 @@ export interface WebhookSubscription {
   secretEnv?: string;
   /** When its stored signing secret last changed (issue #451); the secret itself is never part of a subscription. */
   secretChangedAt?: string;
-  active: boolean;
-  createdAt: string;
+  /** How its sends are signed, absent read as `hopper`; its delivery health (issue #3346). The store always gives both. */
+  signing?: import('./webhooks.ts').WebhookSigning; health?: import('./webhooks.ts').WebhookHealth;
+  active: boolean; createdAt: string;
 }
 
-export type { DeliveryStatus, WebhookDelivery, WebhooksEdit } from './webhooks.ts';
+export type { DeliveryStatus, WebhookAttempt, WebhookDelivery, WebhookHealth, WebhookSigning, WebhookSigningMode, WebhooksEdit } from './webhooks.ts'; export { DEFAULT_STRIPE_HEADER, WEBHOOK_FAILING_AFTER, WEBHOOK_SIGNING_MODES } from './webhooks.ts';
 
 
 // ---- Questions: src/domain/questions.ts (re-exported here) ----------------------------
