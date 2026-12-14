@@ -8,7 +8,7 @@ import type { BranchHead } from '../domain/drift-branches.ts';
 import { DRIFT_MARKER } from '../domain/drift.ts';
 import { tokenCaller, type TokenSource } from '../github-proxy/index.ts';
 import { makeRequest, splitRepo, statusOf } from '../sources/github/http/http.ts';
-import { REPORT_LABEL, REPORT_REPO } from '../bug-reports/context.ts';
+import { REPORT_REPO } from '../bug-reports/context.ts';
 
 /** How many issues and pull requests one GraphQL call reads. */
 export const STATES_BATCH = 50;
@@ -83,6 +83,22 @@ export function statesFrom(urls: readonly string[], data: Record<string, Raw>): 
   return out;
 }
 
+/** An issue the search answered. */
+export interface SearchHit { number: number; html_url: string; body?: string | null; pull_request?: unknown }
+
+/**
+ * The search for the open drift issue of `key`: by its drift key line only, never by a label (issue #3370). Intake
+ * triages a drift issue and changes its labels (`user-report` becomes `hopper`), and a search by the label then found
+ * nothing and filed the drift again.
+ */
+export const driftSearchQuery = (key: string): string => `repo:${REPORT_REPO} is:issue is:open in:body "${`${DRIFT_MARKER}${key}`.replaceAll('"', '')}"`;
+
+/** The drift issue of `key` among the search's hits: search matches words, not the line, so only an issue a line of whose body is the drift key. */
+export function driftIssueHit(items: readonly SearchHit[], key: string): SearchHit | undefined {
+  const marker = `${DRIFT_MARKER}${key}`;
+  return items.find((i) => i.pull_request === undefined && (i.body ?? '').split('\n').some((l) => l.trim() === marker));
+}
+
 /** GitHub's refusal or failure, with its status when it gave one. */
 export class WatcherGitHubError extends Error {
   readonly status?: number;
@@ -133,11 +149,8 @@ export function createWatcherGitHub(o: { apiUrl: string } & TokenSource): GitHub
       return out;
     },
     find: (key) => withToken(async (token) => {
-      const marker = `${DRIFT_MARKER}${key}`;
-      const q = `repo:${REPORT_REPO} is:issue is:open label:${REPORT_LABEL} in:body "${marker.replaceAll('"', '')}"`;
-      const d = (await req('GET /search/issues', { q, per_page: 20, headers: headers(token) })).data as { items: { number: number; html_url: string; body?: string | null; pull_request?: unknown }[] };
-      // Search matches words, not the line: only an issue whose body ends its line with the key is the drift's.
-      const hit = d.items.find((i) => i.pull_request === undefined && (i.body ?? '').split('\n').some((l) => l.trim() === marker));
+      const d = (await req('GET /search/issues', { q: driftSearchQuery(key), per_page: 20, headers: headers(token) })).data as { items: SearchHit[] };
+      const hit = driftIssueHit(d.items, key);
       return hit ? { number: hit.number, url: hit.html_url } : undefined;
     }, failed(`the search of ${REPORT_REPO}`)),
     file: (issue) => withToken(async (token) => {
