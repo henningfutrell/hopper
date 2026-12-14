@@ -1,7 +1,8 @@
 // The health list (issue #3341) through the real daemon: failed question-model calls are one red item with a count, which
 // clears itself once a call of the questions part is answered; the waiting room watcher's failed runs and a red landing
 // batch are red items too; `hopper red` and GET /api/red give the same list, each item with a suggested fix; the knobs are
-// read with their defaults, saved by an admin, recorded as `red.settings_changed`, and applied at the next ask.
+// read with their defaults, saved by an admin, recorded as `red.settings_changed`, and applied at the next ask. GET
+// /api/health (issue #3405) carries the red count and the critical count, and says not ok while a critical item is red.
 import { afterEach, describe, expect, it } from 'vitest';
 import { perform } from '../../src/cli-operator-call.ts';
 import { redCall } from '../../src/cli-operator-red.ts';
@@ -79,5 +80,25 @@ describe('the health list', () => {
     for (const bad of [{}, { criticalAt: 0 }, { clearedMinutes: -1 }, { windowHours: 0 }, { off: ['nope'] }, { other: 1 }]) {
       expect((await a.ui('/ui/api/red-settings', bad, { token })).status).toBe(400);
     }
+  });
+
+  it('GET /api/health carries the red and critical counts, and is not ok while a critical item is red (issue #3405)', async () => {
+    const a = await boot();
+    const token = await a.login();
+    // A fresh hopper: the first answer starts the read in the background, and a later one carries it.
+    await a.api('GET', '/api/health');
+    await expect.poll(async () => (await a.api<{ red?: unknown }>('GET', '/api/health')).body.red).toMatchObject({ count: expect.any(Number), critical: expect.any(Number) });
+    const first = (await a.api<{ ok: boolean; red: { critical: number } }>('GET', '/api/health')).body;
+    expect(first.ok).toBe(first.red.critical === 0);
+
+    await a.ui('/ui/api/red-settings', { criticalAt: 1 }, { token });
+    await expect(a.user().agentCalls.record(ask, async () => { throw new Error('boom'); })).rejects.toThrow('boom');
+    // GET /api/red keeps the summary at once.
+    const red = (await a.api<RedList>('GET', '/api/red')).body;
+    const critical = red.items.filter((i) => i.clearedAt === undefined && i.severity === 'critical').length;
+    expect(critical).toBeGreaterThan(0);
+    const health = await a.api<{ ok: boolean; red?: { count: number; critical: number; at: string } }>('GET', '/api/health');
+    expect(health.status).toBe(200);
+    expect(health.body).toMatchObject({ ok: false, red: { count: red.red, critical, at: red.at } });
   });
 });

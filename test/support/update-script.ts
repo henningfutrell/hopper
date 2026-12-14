@@ -1,6 +1,7 @@
 // The harness of scripts/update.sh's tests (test/scripts/update.test.ts): the container tools are stubs on PATH that
 // record each call; `run … hopper …` runs this checkout's CLI. Nothing leaves this process tree. The test file removes
-// `dirs` and closes `servers` after each test.
+// `dirs` and closes `servers` after each test. `hopper red` before the update answers STUB_RED_BEFORE, and `hopper red
+// compare` after it STUB_RED_COMPARE with the exit code STUB_RED_COMPARE_EXIT; what it read on stdin is .red-compare-input.
 import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:net';
@@ -65,6 +66,8 @@ case "$*" in
   "exec ${HOPPER_ID} node "*) exit "\${STUB_HEALTH:-0}" ;;
   "port ${HOPPER_ID}") [ -n "\${STUB_PORT:-}" ] && echo "4790/tcp -> \${STUB_PORT}" ;;
   "exec ${HOPPER_ID} hopper master-key status") printf '{\\n  "source": "%s",\\n  "fingerprint": "%s",\\n  "previous": false\\n}\\n' "given" "${'f'.repeat(64)}" ;;
+  "exec ${HOPPER_ID} hopper red") [ -n "\${STUB_RED_BEFORE:-}" ] && printf '%s\\n' "$STUB_RED_BEFORE"; exit "\${STUB_RED_BEFORE_EXIT:-0}" ;;
+  "exec -i ${HOPPER_ID} hopper red compare") while IFS= read -r l; do printf '%s\\n' "$l"; done > .red-compare-input; [ -n "\${STUB_RED_COMPARE:-}" ] && printf '%s\\n' "$STUB_RED_COMPARE"; exit "\${STUB_RED_COMPARE_EXIT:-0}" ;;
   "exec ${HOPPER_ID} hopper update drift") echo '{"state":"checked","gaps":[]}'; exit "\${STUB_DRIFT:-0}" ;;
   run\\ *) while [ "$1" != hopper ]; do shift; done; shift; exec '${process.execPath}' '${join(ROOT, 'src', 'cli.ts')}' "$@" ;;
 esac
@@ -121,7 +124,7 @@ export function update(o: Run = {}) {
   const r = spawnSync('/bin/bash', [SCRIPT, ...(o.args ?? [IMAGE])], {
     cwd: dir, encoding: 'utf8',
     env: {
-      PATH: bin, HOME: dir, STUB_LOG: log, STUB_STACK: o.stack ?? '', HOPPER_UPDATE_WAIT: '1',
+      PATH: bin, HOME: dir, STUB_LOG: log, STUB_STACK: o.stack ?? '', HOPPER_UPDATE_WAIT: '1', HOPPER_UPDATE_RED_WAIT: '0',
       // The prompt reads the terminal: here a file stands in for it.
       HOPPER_UPDATE_TTY: o.tty ?? join(dir, 'no-tty'),
       ...(o.masterKey ? { HOPPER_MASTER_KEY: o.masterKey } : {}),

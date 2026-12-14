@@ -41,7 +41,8 @@ import { pluginStoreRoutes } from './plugin-store.ts';
 import { jobRulesRoutes } from './job-rules.ts';
 import { questionGatesRoutes } from './question-gates.ts';
 import { failureRoutes } from './failures.ts';
-import { redRoutes } from './red.ts';
+import { redHealthOf, redRoutes } from './red.ts';
+import { createRedSummaries } from '../red/summary.ts';
 import { workItemRoutes } from './work-items.ts';
 import { minorDecisionRoutes } from './minor-decisions.ts';
 import { loginRoutes } from './logins.ts';
@@ -234,7 +235,11 @@ export function createServer(o: ServerOptions): FastifyInstance {
   apiReferenceRoutes(app, o.version);
   helpRoutes(app, o.version);
   jobRoutes(app, tenant); tokenLedgerRoutes(app, tenant); financialsRoutes(app, { ...tenant, clock: o.clock }); usageEventRoutes(app, tenant); usageStatsRoutes(app, { ...tenant, clock: o.clock }); usageMetricsRoutes(app, { ...tenant, clock: o.clock, port: o.port, lan: o.lan }); deliveryForecastRoutes(app, { ...tenant, clock: o.clock }); deliveryLedgerRoutes(app, tenant); deliveryTrackRoutes(app, tenant);
-  stateRoutes(app, { ...tenant, clock: o.clock, version: o.version, port: o.port, sandboxes: o.sandboxes, stall: loop.last });
+  // What is the instance's is an instance admin's alone (issue #240).
+  const instanceAdmin = createInstanceAdmin({ signIn: o.signIn, instance: o.instance });
+  // The health list's summaries (issue #3405): /api/health carries the red and critical counts, read in the background.
+  const red = { ...tenant, clock: o.clock, instanceAdmin, summaries: createRedSummaries({ now: () => o.clock.now().getTime() }) };
+  stateRoutes(app, { ...tenant, clock: o.clock, version: o.version, port: o.port, sandboxes: o.sandboxes, stall: loop.last, red: redHealthOf(red) });
   questionRoutes(app, tenant);
   reviewRoutes(app, tenant);
   sectionRoutes(app, tenant);
@@ -261,15 +266,13 @@ export function createServer(o: ServerOptions): FastifyInstance {
   updateRoutes(app, o);
   masterKeyRoutes(app, o);
   pluginStoreRoutes(app, o);
-  // What is the instance's is an instance admin's alone (issue #240).
-  const instanceAdmin = createInstanceAdmin({ signIn: o.signIn, instance: o.instance });
   userRoutes(app, { tenants: o.tenants, instanceAdmin });
   instanceRoutes(app, { tenants: o.tenants, clock: o.clock, instanceAdmin });
   usageHistoryRoutes(app, { ...tenant, tenants: o.tenants, clock: o.clock, instanceAdmin }); dailyUsageRoutes(app, { ...tenant, clock: o.clock }); usageReconciliationRoutes(app, { ...tenant, clock: o.clock }); usageValueRoutes(app, { ...tenant, clock: o.clock }); // the daily usage trend (issue #2966), reconciliation and value metrics (#3021)
   machineHistoryRoutes(app, { ...tenant, clock: o.clock });
   stackResourceRoutes(app, { stackResources: o.stackResources, history: o.instance.stackHistory, instanceAdmin, clock: o.clock, process: loop.reading, telemetry: telemetrySummary.read });
   componentWatcherReadRoutes(app, { ...tenant, instanceAdmin }); // Component watchers (issue #1077): the stack's only for the instance admin
-  redRoutes(app, { ...tenant, clock: o.clock, instanceAdmin }); // the health list (issue #3341): every red item with a suggested fix
+  redRoutes(app, red); // the health list (issue #3341): every red item with a suggested fix
   const realms = createRealmsAdmin({ instance: o.instance, environment: o.signInEnvironment, signIn: o.signIn, sessions, grants });
   realmRoutes(app, { realms, instanceAdmin });
   // Local accounts (issue #1380): the hopper's own email and password sign-in.
