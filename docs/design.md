@@ -497,6 +497,41 @@ subscription from before with none stored, the runtime variable its `secretEnv` 
 `<secretEnv>_FILE` names). None, or one that cannot be opened: nothing is sent, and the delivery retries
 saying why.
 
+### Signing modes
+
+Issue #3346: a receiver that checks a common scheme refused every delivery signed only as `x-hopper-signature`. One
+subscription got 401 on every delivery for a week, and nothing said so. Each subscription now has a **signing mode**
+(`signing: { mode, header? }`, `src/webhooks/signer.ts` `signedHeaders`), picked on add or edit. The signing secret is
+used as is in every mode. `x-hopper-event`, `x-hopper-delivery` and `x-hopper-timestamp` go with every mode.
+
+| Mode | Headers |
+|---|---|
+| `hopper` (default; a subscription from before) | `x-hopper-signature: sha256=<hex HMAC(secret, "<timestamp>.<body>")>` |
+| `bearer` | `Authorization: Bearer <secret>`. The secret itself goes on the wire: only an https URL, or http to `127.0.0.1` / `localhost` / `[::1]` |
+| `github` | `X-Hub-Signature-256: sha256=<hex HMAC(secret, body)>` |
+| `standard-webhooks` | `webhook-id: <delivery id>`, `webhook-timestamp: <unix>`, `webhook-signature: v1,<base64 HMAC(key, "<id>.<timestamp>.<body>")>`; the key is the base64 after an optional `whsec_`, as the scheme's libraries read the same secret |
+| `stripe` | `<header>: t=<unix>,v1=<hex HMAC(secret, "<t>.<body>")>`; `header` default `Stripe-Signature` |
+
+A usage sink's sends ("Usage pull, part 3") sign in their subscription's mode too.
+
+### Delivery health
+
+Each attempt of a delivery is kept in its subscription's **delivery health** (`WebhookRepository.attempted`, the row
+locked, so two hopper hosts on one database count each attempt once): a failure (not 2xx, or no answer) counts one more,
+one that went through resets the count to 0. The health also keeps the last failure's status code, error and time, and
+the time of the last delivery that went through. At the third failure in a row (`WEBHOOK_FAILING_AFTER`) the subscription
+is **failing**: `webhook.delivery_failing` is recorded once, with the last status and error, so within one retry cycle of
+one delivery (6 attempts). The first attempt that goes through after records `webhook.delivery_recovered`. A
+subscription's own `webhook.delivery_failing` is not delivered to it. GET /api/webhooks carries `health`; the Webhooks
+view shows the failed attempts in a row on the subscription's card, and for a 401 or 403 says to check the mode and secret.
+
+Send test (`POST /ui/api/webhooks/test`) signs in the mode, and answers the receiver's status and the first 500 characters
+of its answer (`body`). It changes no health. The redesigned webhook form (issue #3345) uses this same action.
+
+What reaches a person: the `grokbot-routine` notifier ("Grok Bot routine webhook") sends a fixed set of events. For any
+other event — a failing subscription, an approval ask (`approval.confirmation_asked`), a stall, a failure — add a webhook
+subscription that names it.
+
 ## Outbound sends
 
 Issue #1014: a messaging webhook took about 10,000 requests a second, and nothing in the hopper said which send made
@@ -3225,6 +3260,10 @@ and the test event are sent at once, in memory only.
   every post is, by the routine's bearer key.
   A Grok Bot routine reached through a **Webhook subscription** instead subscribes to
   `question.escalated_to_human` only, by name, for the same one post per question.
+- What it does not carry (issue #3346): the events above are its whole set. An approval ask (`approval.confirmation_asked`,
+  a sandbox, template or credential request), a stall or failure not named above, and a failing webhook subscription
+  (`webhook.delivery_failing`) reach a receiver only through a **Webhook subscription** that names them, in the signing
+  mode the receiver checks ("Signing modes").
 - Config (issue #378): the instance's options `urlEnv` and `keyEnv` (default `GROKBOT_WEBHOOK_URL`,
   `GROKBOT_WEBHOOK_KEY`) name two runtime secrets ("Secrets"): the variable, or the mounted file the
   variable `<name>_FILE` names, both with the user's **secret prefix** (`HOPPER_USER_<ID>_` for every user

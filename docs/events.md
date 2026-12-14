@@ -9798,6 +9798,42 @@ Version 1 (`docs/schemas/usage_sink.failed.v1.json`). A usage sink's send failed
 }
 ```
 
+## `webhook.delivery_failing`
+
+Version 1 (`docs/schemas/webhook.delivery_failing.v1.json`). A webhook subscription is failing (issue #3346): its deliveries failed `failures` (3) attempts in a row — the receiver did not answer 2xx, or did not answer —; `statusCode` and `error` are the last one's. Recorded once, until a delivery goes through. A 401 or 403 says the receiver refuses the signature: check its signing mode and secret on Settings → Webhooks, and Send test there to see its answer. Never the URL or the secret.
+
+| field | type | required |
+|---|---|---|
+| `subscription` | string | yes |
+| `failures` | integer | yes |
+| `statusCode` | integer | no |
+| `error` | string | yes |
+
+```json
+{
+  "subscription": "grok-bot",
+  "failures": 3,
+  "statusCode": 401,
+  "error": "HTTP 401"
+}
+```
+
+## `webhook.delivery_recovered`
+
+Version 1 (`docs/schemas/webhook.delivery_recovered.v1.json`). A failing webhook subscription delivered again (issue #3346): the first attempt that went through after `failures` failed in a row.
+
+| field | type | required |
+|---|---|---|
+| `subscription` | string | yes |
+| `failures` | integer | yes |
+
+```json
+{
+  "subscription": "grok-bot",
+  "failures": 4
+}
+```
+
 ## `usage_otlp.exported`
 
 Version 1 (`docs/schemas/usage_otlp.exported.v1.json`). The usage OTLP export sent usage events to its OTLP URL as log records (issue #3076 part 5), and the collector answered 2xx: `events`, how many; `watermark`, the last event sent, where the next request starts; `more`, the request was full and the rest goes next. A metrics export records no event: the send log has it. Never the events themselves.

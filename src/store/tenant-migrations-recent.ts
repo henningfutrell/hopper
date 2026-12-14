@@ -50,6 +50,7 @@ import { TOKEN_LEDGER_PRICED_PARTS_COLUMN } from './token-ledger.ts';
 import { SIGNAL_TABLE } from './signals.ts';
 import { CONDUCTOR_TABLE } from './conductors.ts';
 import { WORKFLOW_DEFINITION_TABLE } from './workflow-definitions.ts'; import { UI_GRAPH_DEPLOYS_TABLE, UI_GRAPH_RUNS_TABLE, UI_GRAPH_TABLES } from './ui-graph.ts';
+import { WEBHOOK_SIGNING_HEALTH } from './webhooks.ts';
 
 export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 48: Job checkpoints (issue #921): each job's latest patch and agent session. A table only: the build before runs on it.
@@ -315,4 +316,7 @@ export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // case, and the text of each complete record kept before it. A nullable column: the build before names its columns when it
   // writes, and never reads it.
   addAgentCallSearchText,
+  // 131: Each webhook subscription's signing mode, its consecutive failed attempts and the rest of its delivery health (issue
+  // #3346). Columns only, the count with a default: the build before writes its columns by name, and never reads them.
+  WEBHOOK_SIGNING_HEALTH,
 ];

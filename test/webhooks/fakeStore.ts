@@ -37,6 +37,14 @@ export function createFakeStore(): FakeStore {
     webhooks: {
       add: (i: { name: string; url: string; events: string[]; active: boolean }) => fakeStore.subscribe(i),
       update: (id: string, patch: Partial<WebhookSubscription>) => { const s = subs.get(id); if (s) Object.assign(s, patch); return s; },
+      // Issue #3346: the consecutive failures only, as the store counts them.
+      attempted(id: string, a: { ok: boolean }) {
+        const s = subs.get(id);
+        if (!s) return undefined;
+        const before = s.health?.failures ?? 0, failures = a.ok ? 0 : before + 1;
+        s.health = { failures, failing: failures >= 3 };
+        return { before, failures };
+      },
       get: (id: string) => subs.get(id),
       list: () => [...subs.values()],
       delete: (id: string) => subs.delete(id),

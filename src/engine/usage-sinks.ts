@@ -23,7 +23,7 @@ import type { UsageSourceReport } from '../domain/usage.ts';
 import { EngineError } from './errors.ts';
 import { financialsOf } from './financials.ts';
 import type { Outbound } from '../outbound/index.ts';
-import { sign } from '../webhooks/signer.ts';
+import { signedHeaders } from '../webhooks/signer.ts';
 import { usagePullAnswer, usageStatsAnswer, type UsageAnswer } from './usage-pull.ts';
 
 /** How often the sinks are looked at. */
@@ -102,13 +102,13 @@ export function createUsageSinks(o: UsageSinksOptions): UsageSinks {
 
   async function post(s: UsageSink, sub: WebhookSubscription, a: UsageAnswer<unknown>, due: string): Promise<{ status?: number; error?: string }> {
     const timestamp = String(Math.floor(o.clock.now().getTime() / 1000)), delivery = randomUUID();
-    let signature: string;
-    try { signature = sign(o.secretOf(sub), timestamp, a.text); } catch (e) { return { error: (e as Error).message }; }
+    let signed: Record<string, string>; // in the subscription's signing mode (issue #3346)
+    try { signed = signedHeaders(sub.signing, o.secretOf(sub), { id: delivery, timestamp, body: a.text }); } catch (e) { return { error: (e as Error).message }; }
     return o.outbound.send({ sender: 'webhook', name: sub.name, url: sub.url, kind: 'usage_sink.export' }, async () => {
       try {
         const res = await fetch(sub.url, {
           method: 'POST', body: a.text, signal: AbortSignal.timeout(timeoutMs),
-          headers: { ...a.headers, 'content-type': a.contentType, 'x-hopper-event': 'usage_sink.export', 'x-hopper-delivery': delivery, 'x-hopper-timestamp': timestamp, 'x-hopper-signature': signature, 'x-hopper-sink': s.name, 'x-hopper-due': due },
+          headers: { ...a.headers, 'content-type': a.contentType, 'x-hopper-event': 'usage_sink.export', 'x-hopper-delivery': delivery, 'x-hopper-timestamp': timestamp, ...signed, 'x-hopper-sink': s.name, 'x-hopper-due': due },
         });
         await res.body?.cancel();
         return res.ok ? { status: res.status } : { status: res.status, error: `HTTP ${res.status}` };
