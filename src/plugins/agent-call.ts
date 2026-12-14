@@ -10,7 +10,7 @@ import type { AgentCallActor, AgentCalls, AgentCallScope, AgentCallUse } from '.
 import { AGENT_ROUTE_TIERS, TIER_MODELS, type AgentRouteTier } from '../domain/agent-routes.ts';
 import { printTurnTokenUse } from '../domain/token-usage.ts';
 import { CLAUDE_TIMEOUT_MS, claudePrint, type ClaudePrintOptions } from './claude-print.ts';
-import type { PluginAgentCallAnswer, PluginAgentCallAsk, PluginRecordAnswer, PluginRecordAsk } from './sdk.ts';
+import type { PluginAgentCallAnswer, PluginAgentCallAsk, PluginRecordAnswer, PluginRecordAsk, PluginRoutedAgent } from './sdk.ts';
 
 const OUTPUT = z.record(z.string(), z.unknown());
 
@@ -59,7 +59,7 @@ export async function recordedPrint<T extends object>(
     }, async (s, agent) => {
       if (agent && agent.harness !== 'claude-code') return { value: { error: `harness ${agent.harness} cannot run this call` }, outcome: 'error', error: `harness ${agent.harness} cannot run this call` };
       const { effort: _own, ...base } = ran;
-      const opts: ClaudePrintOptions = agent ? { ...base, model: agent.model, ...(agent.effort ? { effort: agent.effort } : {}) } : ran;
+      const opts: ClaudePrintOptions = agent ? { ...base, model: agent.model ?? base.model, ...(agent.effort ? { effort: agent.effort } : {}) } : ran;
       const said = await print(opts, schema, prompt, s);
       const failed = failureOf(said);
       if (failed !== undefined) return { value: { error: failed }, outcome: endOf(failed), error: failed };
@@ -103,18 +103,22 @@ export function pluginAgentCall(o: PluginAgentCallOptions): (ask: PluginAgentCal
   };
 }
 
-/** A plugin's `recordCall`: `run` recorded through `calls` as one supporting call, caller `plugin:<plugin>`; no recorder: `run` alone. */
-export function pluginRecordCall(o: { plugin: string; calls?: AgentCalls | undefined }): <T>(ask: PluginRecordAsk, run: (signal: AbortSignal) => Promise<PluginRecordAnswer<T>>) => Promise<T> {
-  return async <T>(ask: PluginRecordAsk, run: (signal: AbortSignal) => Promise<PluginRecordAnswer<T>>): Promise<T> => {
+/**
+ * A plugin's `recordCall`: `run` recorded through `calls` as one supporting call, caller `plugin:<plugin>`; no recorder: `run`
+ * alone. With a tier, on the `claude` CLI, routed (issue #3329): `run` gets the agent the agent routes pick.
+ */
+export function pluginRecordCall(o: { plugin: string; calls?: AgentCalls | undefined }): <T>(ask: PluginRecordAsk, run: (signal: AbortSignal, agent?: PluginRoutedAgent) => Promise<PluginRecordAnswer<T>>) => Promise<T> {
+  return async <T>(ask: PluginRecordAsk, run: (signal: AbortSignal, agent?: PluginRoutedAgent) => Promise<PluginRecordAnswer<T>>): Promise<T> => {
     const signal = ask.signal ?? new AbortController().signal;
     if (!o.calls) return (await run(signal)).value;
+    const tier = ask.tier && (AGENT_ROUTE_TIERS as readonly string[]).includes(ask.tier) && (ask.harness ?? 'claude-code') === 'claude-code' ? ask.tier : undefined;
     const scope = { ...(ask.jobId ? { jobId: ask.jobId } : {}), ...(ask.repo ? { repo: ask.repo } : {}), ...(ask.issue ? { issue: ask.issue } : {}), ...(ask.project ? { project: ask.project } : {}) };
     return o.calls.record<T>({
       class: 'supporting', caller: { subsystem: `plugin:${o.plugin}`, actor: { kind: 'hopper' } }, scope, prompt: ask.prompt,
       callee: { ...(ask.harness ? { harness: ask.harness } : {}), ...(ask.provider ? { provider: ask.provider } : {}), ...(ask.model ? { requestedModel: ask.model } : {}), ...(ask.effort ? { effort: ask.effort } : {}) },
-      ...(ask.timeoutMs !== undefined ? { timeoutMs: ask.timeoutMs } : {}),
-    }, async (s) => {
-      const a = await run(s);
+      ...(ask.timeoutMs !== undefined ? { timeoutMs: ask.timeoutMs } : {}), ...(tier ? { route: { tier, own: { model: ask.model, effort: ask.effort } } } : {}),
+    }, async (s, agent) => {
+      const a = await run(s, agent ? { ...(agent.model ? { model: agent.model } : {}), ...(agent.effort ? { effort: agent.effort } : {}) } : undefined);
       const costUsd = typeof a.costUsd === 'number' && Number.isFinite(a.costUsd) && a.costUsd >= 0 ? a.costUsd : undefined;
       return {
         value: a.value, ...(a.text !== undefined ? { text: a.text } : {}), ...(a.error ? { error: a.error } : {}), ...(a.outcome ? { outcome: a.outcome } : {}),

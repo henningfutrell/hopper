@@ -17,6 +17,7 @@
 // completed with its end — on any host, after a restart too.
 import { randomUUID } from 'node:crypto';
 import { jobCallScope, runDone, type AgentCalls } from '../domain/agent-calls.ts';
+import { runRoutingPolicy } from '../domain/agent-routes.ts';
 import type { DirectJobs } from '../direct-jobs/index.ts';
 import { soleLease, type SweepLease } from '../domain/leases.ts';
 import type { Clock } from '../domain/ports.ts';
@@ -134,9 +135,12 @@ export function createConductorRuns(o: ConductorRunsOptions): ConductorRuns {
     const now = o.clock.now().toISOString();
     const memory = offerConductorMemory(store, c, o.clock.now());
     const question = conductorBrief({ conductor: c, ...turn, reports, at: now, ...(o.lead ? { lead: o.lead(c) } : {}), ...(memory ? { memory: memory.text } : {}) });
+    // The agent routes pick its model and effort (issue #3329 part 3): `conductor:<id>`, else `conductor:*`; the conductor's own model fills an open one.
+    const picked = o.calls?.pick({ subsystem: conductorCaller(c), tier: 'strong', own: { model: c.model } });
+    const model = picked ? picked.agent.model : c.model, effort = picked?.agent.effort;
     const asked = o.directJobs().ask({
       requestId: `conductor-${c.id}-${randomUUID()}`, question, labels: [CONDUCTOR_TURN_LABEL], priority: CONDUCTOR_TURN_PRIORITY,
-      ...(c.harness ? { executor: c.harness } : {}), ...(c.model ? { routingPolicy: { prefer: { frontier: c.model, efficient: c.model } } } : {}),
+      ...(c.harness ? { executor: c.harness } : {}), ...runRoutingPolicy(model, effort),
     }, { person: byWho(c), via: 'api' });
     const job = 'conflict' in asked ? undefined : asked.job;
     if (!job) return;
@@ -147,7 +151,8 @@ export function createConductorRuns(o: ConductorRunsOptions): ConductorRuns {
     }
     o.calls?.begin({
       class: 'supporting', caller: { subsystem: conductorCaller(c), actor: { kind: 'hopper' } }, scope: jobCallScope(job),
-      callee: { ...(c.harness ? { harness: c.harness } : {}), ...(c.model ? { requestedModel: c.model } : {}) },
+      callee: { ...(c.harness ? { harness: c.harness } : {}), ...(model ? { requestedModel: model } : {}), ...(effort ? { effort } : {}) },
+      ...(picked ? { route: picked.use } : {}),
     });
     // The changes of what it watches go with the turn: a turn takes them all, as it takes every change since the last one.
     const { wakeAsked: _w, workers, monitorChanges: _m, ...rest } = c;

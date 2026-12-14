@@ -5,7 +5,7 @@ export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 
 export interface AgentChoice { harness: string; provider: string; model?: string; effort?: string }
 export interface AgentRouteEntry { caller: string; tier: 'cheap' | 'strong'; agent: AgentChoice; fallback?: AgentChoice; edited?: { at: string; by: string }; source: 'edited' | 'default' | 'shipped' }
-export interface AgentRouteCaller { caller: string; tiers: readonly string[]; what: string }
+export interface AgentRouteCaller { caller: string; tiers: readonly string[]; what: string; open?: boolean }
 export interface AgentRoutesView { routes: AgentRouteEntry[]; callers: AgentRouteCaller[]; tierModels: Record<string, string> }
 
 /** One entry as its row edits it: `''` is none (the caller's own model, the harness's own effort, no fallback). */
@@ -30,6 +30,12 @@ export function agentRouteSave(e: AgentRouteEntry, d: AgentRouteDraft): { ok: tr
   return { ok: true, body: { caller: e.caller, tier: e.tier, agent: choice(d.model, d.effort), fallback: d.fallbackModel.trim() ? choice(d.fallbackModel, d.fallbackEffort) : null } };
 }
 
-/** What a row says of its model: the route's, else the caller's own, else the tier's. */
-export const modelLabel = (e: AgentRouteEntry, tierModels: Record<string, string>): string =>
-  e.agent.model ?? `the caller's own, else ${tierModels[e.tier] ?? e.tier}`;
+/** What a row says of its model: the route's, else the caller's own, else the tier's; for an open caller (a run), else the job's routing's. */
+export const modelLabel = (e: AgentRouteEntry, tierModels: Record<string, string>, open = false): string =>
+  e.agent.model ?? `the caller's own, else ${open ? "the job's routing" : tierModels[e.tier] ?? e.tier}`;
+
+/** Whether a caller's model stays open (a run's): its own entry says so, else its kind's (`conductor:*` for `conductor:<id>`). */
+export const isOpen = (callers: readonly AgentRouteCaller[], caller: string): boolean => {
+  const kind = caller.includes(':') ? `${caller.slice(0, caller.indexOf(':'))}:*` : undefined;
+  return (callers.find((c) => c.caller === caller) ?? callers.find((c) => c.caller === kind))?.open === true;
+};

@@ -46,7 +46,7 @@ export function recordedLevel<T extends object>(r: LevelRecord, ask: Record<stri
     callee: { ...(r.level.harness ? { harness: r.level.harness } : {}), ...(r.level.model ? { requestedModel: r.level.model } : {}) }, scope: r.scope, prompt: JSON.stringify(ask, null, 2), timeoutMs: r.timeoutMs,
     ...(routed ? { route: { tier: 'strong' as const, own: { model: r.level.model } } } : {}),
   }, async (s, agent) => {
-    const reply = await fn(s, agent ? levelAgent(agent) : undefined);
+    const reply = await fn(s, agent?.model ? levelAgent(agent, agent.model) : undefined);
     if ('error' in reply && typeof reply.error === 'string') {
       const outcome = s.aborted ? (s.reason === 'timeout' ? 'timeout' : 'cancelled') : 'error';
       return { value: reply, outcome, error: reply.error };
@@ -56,8 +56,8 @@ export function recordedLevel<T extends object>(r: LevelRecord, ask: Record<stri
   }, signal);
 }
 
-/** The level's agent from the routed one: its model, and its effort when it is one a level takes. */
-const levelAgent = (a: RoutedAgent): LevelAgent => ({ model: a.model, ...((EFFORTS as readonly string[]).includes(a.effort ?? '') ? { effort: a.effort as Effort } : {}) });
+/** The level's agent from the routed one: its model (a level's route always names one), and its effort when it is one a level takes. */
+const levelAgent = (a: RoutedAgent, model: string): LevelAgent => ({ model, ...((EFFORTS as readonly string[]).includes(a.effort ?? '') ? { effort: a.effort as Effort } : {}) });
 
 /** Where a level's call for a job belongs: the job, with its repository and issue while the store has it. */
 export function jobScopeIn(store: Pick<UserStore, 'jobs'>, jobId: string): AgentCallScope {

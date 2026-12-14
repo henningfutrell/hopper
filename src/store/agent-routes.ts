@@ -25,8 +25,9 @@ export function agentRoutesMigration(db: Db): void {
 }
 
 /**
- * Tenant migration 133: the shipped defaults seeded again, for the entries added after 132 (issue #3329 part 2: the question
- * and reviewer levels, `questions:*` and `review:*`). Rows only, none kept changed: the build before runs on them.
+ * Tenant migrations 133 and 134: the shipped defaults seeded again, for the entries added after 132 (issue #3329 part 2: the
+ * question and reviewer levels, `questions:*` and `review:*`; part 3: `room-watcher`, `conductor:*` and `issue-drafts`). Rows
+ * only, none kept changed: the build before runs on them.
  */
 export function seedAgentRoutes(db: Db): void {
   for (const r of DEFAULT_AGENT_ROUTES) seed(db, r);

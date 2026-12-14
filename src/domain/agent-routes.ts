@@ -7,7 +7,7 @@
 // unavailable, and the call takes its fallback. Local, signed-in harnesses only: no API key, no `.env`. Pure.
 import { z } from 'zod';
 import { glob } from './glob.ts';
-import { EFFORTS, modelAllowed, type Effort, type EffectiveGuard } from './routing-policy.ts';
+import { EFFORTS, modelAllowed, type Effort, type EffectiveGuard, type JobPolicy } from './routing-policy.ts';
 
 /** The tiers a caller names: the cheap agent for a summary or a check, the strong one for a judgment. */
 export const AGENT_ROUTE_TIERS = ['cheap', 'strong'] as const;
@@ -27,8 +27,12 @@ export interface AgentChoice { harness: string; provider: string; model?: string
 /** One entry of the map. `edited`: when and by whom an admin last changed it; absent, the shipped default. */
 export interface AgentRoute { caller: string; tier: AgentRouteTier; agent: AgentChoice; fallback?: AgentChoice; edited?: { at: string; by: string } }
 
-/** A caller of the map: its name, the tiers it names, and what it is, for Settings. */
-export interface AgentRouteCaller { caller: string; tiers: readonly AgentRouteTier[]; what: string }
+/**
+ * A caller of the map: its name, the tiers it names, and what it is, for Settings. `open` (issue #3329 part 3): when neither
+ * the route nor the caller names a model, the model stays open — the job's routing picks it (a watcher run, a conductor
+ * turn) —, never the tier's.
+ */
+export interface AgentRouteCaller { caller: string; tiers: readonly AgentRouteTier[]; what: string; open?: boolean }
 
 /** The callers that resolve their agent through the map. `plugin:*`: every plugin with no entry of its own. */
 export const AGENT_ROUTE_CALLERS: readonly AgentRouteCaller[] = [
@@ -41,10 +45,13 @@ export const AGENT_ROUTE_CALLERS: readonly AgentRouteCaller[] = [
   { caller: 'plugin:*', tiers: ['cheap', 'strong'], what: "A plugin's model call (its model: the plugin's own ask)" },
   { caller: 'questions:*', tiers: ['strong'], what: "A question escalation level's answer (its model: the level's own, Settings → Plugins)" },
   { caller: 'review:*', tiers: ['strong'], what: "A reviewer level's review of a proposal or a research report (its model: the level's own)" },
+  { caller: 'room-watcher', tiers: ['strong'], what: "A waiting room watcher run, a look-only job (its model: Settings → Waiting room watcher, else the job's routing)", open: true },
+  { caller: 'conductor:*', tiers: ['strong'], what: "A conductor's turn, a look-only job (its model: the conductor's own, else the job's routing)", open: true },
+  { caller: 'issue-drafts', tiers: ['strong'], what: "An issue draft on the claude CLI (its model: the one picked for the draft, else opus on a machine and sonnet on the hopper's)" },
 ];
 
-/** The callers named per instance (`<kind>:<name>`) that fall back to the kind's `<kind>:*` entry: plugins and the escalation levels. */
-const WILDCARD_KINDS = ['plugin', 'questions', 'review'] as const;
+/** The callers named per instance (`<kind>:<name>`) that fall back to the kind's `<kind>:*` entry: plugins, the escalation levels and the conductors. */
+const WILDCARD_KINDS = ['plugin', 'questions', 'review', 'conductor'] as const;
 const kindOf = (caller: string): string | undefined => WILDCARD_KINDS.find((k) => caller.startsWith(`${k}:`));
 
 /** The model of a tier when neither the route nor the caller names one. */
@@ -60,10 +67,19 @@ export const DEFAULT_AGENT_ROUTES: readonly AgentRoute[] = [
   { caller: 'plugin:*', tier: 'strong', agent: { ...CLAUDE } },
   { caller: 'questions:*', tier: 'strong', agent: { ...CLAUDE } },
   { caller: 'review:*', tier: 'strong', agent: { ...CLAUDE } },
+  { caller: 'room-watcher', tier: 'strong', agent: { ...CLAUDE } },
+  { caller: 'conductor:*', tier: 'strong', agent: { ...CLAUDE } },
+  { caller: 'issue-drafts', tier: 'strong', agent: { ...CLAUDE } },
 ];
 
-/** A caller the map takes: one of `AGENT_ROUTE_CALLERS`, one plugin's (`plugin:<id>`) or one escalation level's (`questions:<level>`, `review:<level>`). */
-export const isAgentRouteCaller = (c: string): boolean => AGENT_ROUTE_CALLERS.some((x) => x.caller === c) || /^(plugin|questions|review):[A-Za-z0-9._-]{1,128}$/.test(c);
+/** A caller the map takes: one of `AGENT_ROUTE_CALLERS`, one plugin's (`plugin:<id>`), one escalation level's (`questions:<level>`, `review:<level>`) or one conductor's (`conductor:<id>`). */
+export const isAgentRouteCaller = (c: string): boolean => AGENT_ROUTE_CALLERS.some((x) => x.caller === c) || /^(plugin|questions|review|conductor):[A-Za-z0-9._-]{1,128}$/.test(c);
+
+/** Whether a caller's model stays open when neither the route nor the caller names one: its own entry's, else its kind's. */
+export const isOpenCaller = (caller: string): boolean => {
+  const kind = kindOf(caller);
+  return (AGENT_ROUTE_CALLERS.find((x) => x.caller === caller) ?? (kind ? AGENT_ROUTE_CALLERS.find((x) => x.caller === `${kind}:*`) : undefined))?.open === true;
+};
 
 /** The tiers a caller names: its own, else its kind's (`plugin:*`, `questions:*`, `review:*`). */
 export const tiersOf = (caller: string): readonly AgentRouteTier[] => {
@@ -83,25 +99,30 @@ export const AGENT_CHOICE = z.strictObject({
  */
 export interface AgentRouteUse { caller: string; tier: AgentRouteTier; entry: string; source: 'edited' | 'default' | 'shipped'; fallback?: { reason: string } }
 
-/** What the map resolved for one call: the agent, its fallback, and how it was picked. `blocked`: why the agent is unavailable before the call. */
-export interface ResolvedRoute { agent: AgentChoice & { model: string }; fallback?: AgentChoice & { model: string }; use: AgentRouteUse; blocked?: string }
+/**
+ * What the map resolved for one call: the agent, its fallback, and how it was picked. `blocked`: why the agent is unavailable
+ * before the call. The agent names a model but for an open caller's (`isOpenCaller`) when neither the route nor the caller does.
+ */
+export interface ResolvedRoute { agent: AgentChoice; fallback?: AgentChoice; use: AgentRouteUse; blocked?: string }
 
 /** The caller's own wishes, used where the route leaves them open: its model and effort. */
 export interface RouteOwn { model?: string | undefined; effort?: string | undefined }
 
 const isEffort = (e: string | undefined): e is Effort => e !== undefined && (EFFORTS as readonly string[]).includes(e);
 
-function filled(a: AgentChoice, tier: AgentRouteTier, own: RouteOwn): AgentChoice & { model: string } {
+function filled(a: AgentChoice, tier: AgentRouteTier, own: RouteOwn, open: boolean): AgentChoice {
   const effort = a.effort ?? (isEffort(own.effort) ? own.effort : undefined);
-  return { harness: a.harness, provider: a.provider, model: a.model ?? (own.model || TIER_MODELS[tier]), ...(effort ? { effort } : {}) };
+  const model = a.model ?? (own.model || (open ? undefined : TIER_MODELS[tier]));
+  return { harness: a.harness, provider: a.provider, ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
 }
 
-/** Why the routing policy's guardrails do not allow the agent; undefined: they allow it. */
-export function guardBlocks(g: EffectiveGuard | undefined, a: AgentChoice & { model: string }): string | undefined {
-  if (!g) return undefined;
-  if (!modelAllowed(g, a.model)) return `the routing policy does not allow model ${a.model}`;
-  const cap = Object.entries(g.maxEffort).filter(([m]) => glob(m, a.model)).map(([, e]) => e).sort((x, y) => EFFORTS.indexOf(x) - EFFORTS.indexOf(y))[0];
-  if (cap && a.effort && EFFORTS.indexOf(a.effort) > EFFORTS.indexOf(cap)) return `the routing policy caps the effort of ${a.model} at ${cap}`;
+/** Why the routing policy's guardrails do not allow the agent; undefined: they allow it, or it names no model (the job's routing then picks one they allow). */
+export function guardBlocks(g: EffectiveGuard | undefined, a: AgentChoice): string | undefined {
+  const model = a.model;
+  if (!g || !model) return undefined;
+  if (!modelAllowed(g, model)) return `the routing policy does not allow model ${model}`;
+  const cap = Object.entries(g.maxEffort).filter(([m]) => glob(m, model)).map(([, e]) => e).sort((x, y) => EFFORTS.indexOf(x) - EFFORTS.indexOf(y))[0];
+  if (cap && a.effort && EFFORTS.indexOf(a.effort) > EFFORTS.indexOf(cap)) return `the routing policy caps the effort of ${model} at ${cap}`;
   return undefined;
 }
 
@@ -126,9 +147,20 @@ function entryOf(routes: readonly AgentRoute[], caller: string, tier: AgentRoute
 export function resolveAgentRoute(routes: readonly AgentRoute[], caller: string, tier: AgentRouteTier, own: RouteOwn = {}, guard?: EffectiveGuard): ResolvedRoute | undefined {
   const e = entryOf(routes, caller, tier);
   if (!e) return undefined;
-  const agent = filled(e.route.agent, tier, own), fallback = e.route.fallback ? filled(e.route.fallback, tier, own) : undefined;
+  const open = isOpenCaller(caller);
+  const agent = filled(e.route.agent, tier, own, open), fallback = e.route.fallback ? filled(e.route.fallback, tier, own, open) : undefined;
   const blocked = guardBlocks(guard, agent), fallbackOk = fallback && !guardBlocks(guard, fallback) ? fallback : undefined;
   return { agent, ...(fallbackOk ? { fallback: fallbackOk } : {}), use: { caller, tier, entry: e.route.caller, source: e.source }, ...(blocked ? { blocked } : {}) };
+}
+
+/**
+ * The job layer of a run's routing (a watcher run, a conductor turn, issue #3329 part 3): its routed model as both the
+ * frontier and the efficient model, and its effort, over the routing's. Neither: none, the routing picks.
+ */
+export function runRoutingPolicy(model: string | undefined, effort: string | undefined): { routingPolicy?: JobPolicy } {
+  const e = isEffort(effort) ? effort : undefined;
+  if (!model && !e) return {};
+  return { routingPolicy: { prefer: { ...(model ? { frontier: model, efficient: model } : {}), ...(e ? { effort: e } : {}) } } };
 }
 
 /** The map as Settings shows it: every caller's tiers, the kept entry or the shipped default. */

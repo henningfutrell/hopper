@@ -11,7 +11,7 @@ import { gzipSync } from 'node:zlib';
 import {
   AGENT_CALL_DEADLINE_MS, AGENT_CALL_GRACE_MS, AGENT_CALL_RUN_DEADLINE_MS, agentCallRetentionCut, agentCallSettingsOf, cappedDialogue, oneTurnDialogue,
   type AgentCallAnswer, type AgentCallAsk, type AgentCallBegin, type AgentCallCallee, type AgentCallDialogue, type AgentCallEnd, type AgentCallRepository, type AgentCalls,
-  type AgentCallScope, type AgentCallSettings, type RoutedAgent,
+  type AgentCallScope, type AgentCallSettings, type AgentRouteAsk, type RoutedAgent,
 } from '../domain/agent-calls.ts';
 import { agentCallSearchText } from '../domain/agent-call-audit.ts';
 import { resolveAgentRoute, type AgentRoute, type AgentRouteUse, type ResolvedRoute } from '../domain/agent-routes.ts';
@@ -38,7 +38,9 @@ export interface AgentCallOptions {
   guard?: (scope: AgentCallScope) => EffectiveGuard | undefined;
 }
 
-const calleeOf = (a: RoutedAgent): AgentCallCallee => ({ harness: a.harness, provider: a.provider, requestedModel: a.model, ...(a.effort ? { effort: a.effort } : {}) });
+const calleeOf = (a: RoutedAgent): AgentCallCallee => ({ harness: a.harness, provider: a.provider, ...(a.model ? { requestedModel: a.model } : {}), ...(a.effort ? { effort: a.effort } : {}) });
+/** How a reason names an agent: its model, else its harness. */
+const nameOf = (a: RoutedAgent): string => a.model ?? a.harness;
 
 /** A run that failed in a way its fallback may not: a timeout or a cancel ends the call. */
 const mayFallBack = (outcome: AgentCallEnd): boolean => outcome === 'error';
@@ -92,16 +94,19 @@ export function createAgentCalls(o: AgentCallOptions): AgentCalls {
     }
   }
 
-  /** The route of a routed ask; undefined when it names none, or the map holds no entry for its caller. Never throws. */
-  function resolve(ask: AgentCallAsk): ResolvedRoute | undefined {
-    if (!ask.route) return undefined;
+  /** The route of a caller and tier; undefined when the map holds no entry for the caller. Never throws. */
+  function resolveFor(ask: AgentRouteAsk): ResolvedRoute | undefined {
     try {
-      return resolveAgentRoute(o.routes?.() ?? [], ask.caller.subsystem, ask.route.tier, ask.route.own, o.guard?.(ask.scope ?? {}));
+      return resolveAgentRoute(o.routes?.() ?? [], ask.subsystem, ask.tier, ask.own, o.guard?.(ask.scope ?? {}));
     } catch (e) {
-      warn(`hopper: the agent route of ${ask.caller.subsystem} could not be read: ${message(e)}`);
+      warn(`hopper: the agent route of ${ask.subsystem} could not be read: ${message(e)}`);
       return undefined;
     }
   }
+
+  /** The route of a routed ask; undefined when it names none, or the map holds no entry for its caller. Never throws. */
+  const resolve = (ask: AgentCallAsk): ResolvedRoute | undefined =>
+    (ask.route ? resolveFor({ subsystem: ask.caller.subsystem, tier: ask.route.tier, ...(ask.route.own ? { own: ask.route.own } : {}), ...(ask.scope ? { scope: ask.scope } : {}) }) : undefined);
 
   /**
    * `run` on the route's agent; on its fallback when the agent is blocked, or its run ended in an error. `taken`: the
@@ -119,12 +124,12 @@ export function createAgentCalls(o: AgentCallOptions): AgentCalls {
       first = await run(stop, route.agent);
     } catch (e) {
       if (!route.fallback || endOf(e, stop) !== 'error') throw e;
-      taken(`${route.agent.model} failed: ${message(e)}`);
+      taken(`${nameOf(route.agent)} failed: ${message(e)}`);
       return run(stop, route.fallback);
     }
     const outcome = first.outcome ?? (first.error ? 'error' : 'answered');
     if (!route.fallback || !mayFallBack(outcome) || stop.aborted) return first;
-    taken(`${route.agent.model} failed: ${first.error ?? 'an error'}`);
+    taken(`${nameOf(route.agent)} failed: ${first.error ?? 'an error'}`);
     return run(stop, route.fallback);
   }
 
@@ -139,7 +144,7 @@ export function createAgentCalls(o: AgentCallOptions): AgentCalls {
     sweepNow();
     const callId = id(), startedAt = now();
     const deadlineAt = new Date(Date.parse(startedAt) + (ask.timeoutMs ?? defaultMs) + AGENT_CALL_GRACE_MS).toISOString();
-    o.repo.start({ id: callId, class: ask.class, caller: ask.caller, callee: ask.callee, scope: ask.scope ?? {}, startedAt, deadlineAt });
+    o.repo.start({ id: callId, class: ask.class, caller: ask.caller, callee: ask.callee, scope: ask.scope ?? {}, startedAt, deadlineAt, ...(ask.route ? { route: ask.route } : {}) });
     return { callId, startedAt };
   }
 
@@ -170,6 +175,13 @@ export function createAgentCalls(o: AgentCallOptions): AgentCalls {
       const c = callee(answer.callee);
       await complete(callId, done, s, { ...answer, ...(c ? { callee: c } : {}) }, answer.outcome ?? (answer.error ? 'error' : 'answered'), startedAt, routeUse());
       return answer.value;
+    },
+    pick(ask) {
+      const route = resolveFor(ask);
+      if (!route) return undefined;
+      // Blocked with a fallback: the fallback, and why. Blocked with none: the agent still, for the job's routing narrows it.
+      if (route.blocked && route.fallback) return { agent: route.fallback, use: { ...route.use, fallback: { reason: route.blocked.slice(0, ERROR_MAX) } } };
+      return { agent: route.agent, use: route.use };
     },
     begin(ask) {
       if (!agentCallSettingsOf(o.settings()).on) return;

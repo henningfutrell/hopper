@@ -154,12 +154,17 @@ export async function draftOn(host: DraftHost, choice: DraftChoice, input: FileI
   const refused = draftRefusal(choice.provider, choice.machine, m, { addedUser: Object.keys(host.userEnv).length > 0 });
   if (refused) return { error: refused };
   const timeoutMs = choice.timeoutMs ?? CLAUDE_TIMEOUT_MS;
+  // A claude turn is routed (issue #3329 part 3): the agent routes pick its model and effort, the person's pick filling what they leave open.
+  const routed = choice.provider === 'claude' ? { own: { model: choice.model ?? CLAUDE_DEFAULT_MODEL, effort: choice.effort } } : undefined;
   const rec = host.calls && {
-    calls: host.calls, timeoutMs, ...(host.actor ? { actor: host.actor } : {}),
+    calls: host.calls, timeoutMs, ...(host.actor ? { actor: host.actor } : {}), ...(routed ? { routed } : {}),
     callee: { harness: choice.provider, ...(choice.model ? { requestedModel: choice.model } : {}), ...(choice.effort ? { effort: choice.effort } : {}) },
   };
-  return draftIssueWith(recordedDraftTurn(rec, (prompt, jsonSchema, s) => runOn(host, m!, {
-    provider: choice.provider, prompt, jsonSchema,
-    ...(choice.bin ? { bin: choice.bin } : {}), ...(choice.model ? { model: choice.model } : {}), ...(choice.effort ? { effort: choice.effort } : {}),
-  }, timeoutMs, s)), input, scope, signal);
+  return draftIssueWith(recordedDraftTurn(rec, (prompt, jsonSchema, s, agent) => {
+    const model = agent?.model ?? choice.model, effort = agent?.effort ?? choice.effort;
+    return runOn(host, m!, {
+      provider: choice.provider, prompt, jsonSchema,
+      ...(choice.bin ? { bin: choice.bin } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}),
+    }, timeoutMs, s);
+  }), input, scope, signal);
 }

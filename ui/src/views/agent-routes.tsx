@@ -8,7 +8,7 @@ import { Panel } from '@/components/panel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { get, post, RoleRefused, SessionRejected } from '@/lib/api';
-import { agentRouteSave, draftOf, EFFORTS, modelLabel, type AgentRouteEntry, type AgentRoutesView } from '@/model/agent-routes';
+import { agentRouteSave, draftOf, EFFORTS, isOpen, modelLabel, type AgentRouteEntry, type AgentRoutesView } from '@/model/agent-routes';
 import { useHopper } from '@/store';
 
 const SOURCE: Record<AgentRouteEntry['source'], string> = { edited: 'Edited', default: 'Default', shipped: 'Default' };
@@ -22,7 +22,7 @@ function Effort({ label, value, disabled, onChange }: { label: string; value: st
   );
 }
 
-function Row({ entry, what, tierModels, onSaved }: { entry: AgentRouteEntry; what: string; tierModels: Record<string, string>; onSaved: (v: AgentRoutesView) => void }) {
+function Row({ entry, what, open, tierModels, onSaved }: { entry: AgentRouteEntry; what: string; open: boolean; tierModels: Record<string, string>; onSaved: (v: AgentRoutesView) => void }) {
   const [draft, setDraft] = useState(draftOf(entry));
   const [busy, setBusy] = useState(false);
   const checked = agentRouteSave(entry, draft), name = `${entry.caller} ${entry.tier}`;
@@ -44,7 +44,7 @@ function Row({ entry, what, tierModels, onSaved }: { entry: AgentRouteEntry; wha
         <span className="rounded bg-muted px-1.5 text-xs">{entry.tier}</span>
         <span className="text-xs text-muted-foreground">{SOURCE[entry.source]}{entry.edited ? `, by ${entry.edited.by}` : ''}</span>
       </div>
-      <p className="text-xs text-muted-foreground">{what}. Harness {entry.agent.harness}, provider {entry.agent.provider}. Model now: {modelLabel(entry, tierModels)}.</p>
+      <p className="text-xs text-muted-foreground">{what}. Harness {entry.agent.harness}, provider {entry.agent.provider}. Model now: {modelLabel(entry, tierModels, open)}.</p>
       <div className="flex flex-wrap items-center gap-2">
         <span className="min-w-20">Agent</span>
         <Input className="h-8 w-48" aria-label={`Model of ${name}`} placeholder="the caller's own" disabled={busy} value={draft.model} onChange={(e) => setDraft({ ...draft, model: e.target.value })} />
@@ -69,6 +69,7 @@ const ownWhat = (caller: string): string => {
   const [kind, name] = [caller.slice(0, caller.indexOf(':')), caller.slice(caller.indexOf(':') + 1)];
   if (kind === 'questions') return `The escalation level ${name}'s answer to a question`;
   if (kind === 'review') return `The reviewer level ${name}'s review`;
+  if (kind === 'conductor') return `The conductor ${name}'s turn`;
   return `The plugin ${name}'s model call`;
 };
 
@@ -87,7 +88,7 @@ export function AgentRoutesSettingsView() {
           signed-in claude harness for these calls. When the agent is not available, or the routing policy does not allow it, the call uses the fallback.
           Each agent-call record says which entry picked its agent.
         </p>
-        {view ? view.routes.map((e) => <Row key={JSON.stringify(e)} entry={e} what={whatOf(e.caller)} tierModels={view.tierModels} onSaved={setView} />) : <p className="text-muted-foreground">Loading…</p>}
+        {view ? view.routes.map((e) => <Row key={JSON.stringify(e)} entry={e} what={whatOf(e.caller)} open={isOpen(view.callers, e.caller)} tierModels={view.tierModels} onSaved={setView} />) : <p className="text-muted-foreground">Loading…</p>}
       </div>
     </Panel>
   );
