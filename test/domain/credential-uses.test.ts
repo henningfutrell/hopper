@@ -2,7 +2,7 @@
 // full hash or Authorization value is kept —, the cursor of a page, and the filters a query may name.
 import { describe, expect, it } from 'vitest';
 import {
-  credentialUseCursor, credentialUseCursorOf, credentialUseFilterProblem, credentialUseRetentionCut, maskSecrets, outcomeOf, targetOf,
+  credentialUseCursor, credentialUseCursorOf, credentialUseFilterProblem, credentialUseRetentionCut, keyHashPart, maskSecrets, otherKeyId, otherKeyKindOf, outcomeOf, targetOf,
 } from '../../src/domain/credential-uses.ts';
 
 const TOKEN = `hopper_at_${'ab12'.repeat(16)}`;
@@ -44,5 +44,19 @@ describe('the key history, pure', () => {
 
   it('the retention cut is the given days before now', () => {
     expect(credentialUseRetentionCut(2, new Date('2026-12-14T10:00:00.000Z'))).toBe('2026-12-12T10:00:00.000Z');
+  });
+
+  it('names another key by its kind\'s prefix and a part of its own, never a whole hash (part 2)', () => {
+    const hash = 'ab'.repeat(32);
+    expect(keyHashPart(hash)).toBe('ab'.repeat(8));
+    expect(otherKeyId('metrics-token', keyHashPart(hash))).toBe(`mt-${'ab'.repeat(8)}`);
+    expect(otherKeyId('lane-pool-key', keyHashPart(hash))).toBe(`lpk-${'ab'.repeat(8)}`);
+    expect(otherKeyId('signal-webhook', 'alerts')).toBe('sw-alerts');
+    expect(otherKeyKindOf(`mt-${'ab'.repeat(8)}`)).toBe('metrics-token');
+    expect(otherKeyKindOf(`lpk-${'ab'.repeat(8)}`)).toBe('lane-pool-key');
+    expect(otherKeyKindOf('sw-alerts')).toBe('signal-webhook');
+    expect(otherKeyKindOf('0123456789abcdef')).toBeUndefined();
+    // Its id passes the mask as it is: the history names it.
+    expect(maskSecrets(`mt-${'ab'.repeat(8)}`)).toBe(`mt-${'ab'.repeat(8)}`);
   });
 });

@@ -2,7 +2,7 @@
 // person may mint one with, and the scopes a person ticks (issue #909): every scope of the registry is a box, a preset
 // ticks its boxes, and a wildcard a preset holds (`*:read`, `*`) stays one until a box it ticks is cleared. The tokens
 // themselves are shown once, right after the mint; the list never holds them.
-import type { ApiGrantView, ApiTokenView, CredentialUse, DeviceGrantView, GrantLimits, ScopePermission, ScopeRegistry, UiRole } from './wire.ts';
+import type { ApiGrantView, ApiTokenView, CredentialSummary, CredentialUse, DeviceGrantView, GrantLimits, ScopePermission, ScopeRegistry, UiRole } from './wire.ts';
 
 const ROLES: readonly UiRole[] = ['viewer', 'operator', 'admin'];
 
@@ -132,7 +132,24 @@ export function keyHistoryQuery(f: KeyHistoryFilters, cursor?: string): string {
 const STEPS: Record<string, string> = {
   'api_grant.minted': 'grant minted', 'api_grant.refreshed': 'refreshed: a new API token', 'api_grant.updated': 'grant edited', 'api_grant.reuse_detected': 'a spent refresh token sent again',
   'api_grant.revoked': 'grant ended', 'api_token.minted': 'API token issued', 'api_token.ended': 'API token ended',
+  'metrics_token.minted': 'metrics token minted', 'metrics_token.revoked': 'metrics token revoked', 'lane_pool_key.issued': 'lane pool key issued',
+  'lane_pool_key.revoked': 'lane pool key revoked', 'signal_webhook.secret_made': 'signing secret made', 'signal_webhook.secret_set': 'signing secret set',
+  'signal_webhook.secret_removed': 'signing secret removed',
 };
+
+/** What each kind of key is called (issue #3407 part 2). */
+export const KEY_KINDS: Record<CredentialSummary['kind'], string> = {
+  grant: 'Grant', 'api-token': 'API token', 'metrics-token': 'Metrics token', 'lane-pool-key': 'Lane pool key', 'signal-webhook': 'Signed webhook',
+};
+
+/** A key's id as the list names it: a grant's or a token's 16 hex digits, or another key's (`mt-`, `lpk-` and 16 hex digits, `sw-` and its source). */
+export const isKeyId = (id: string): boolean => /^(?:(?:mt-|lpk-)?[0-9a-f]{16}|sw-[A-Za-z0-9._-]{1,100})$/.test(id);
+
+/** Another key's line: when it was made and by whom, and when and from where it was last used. */
+export const otherKeyLine = (k: CredentialSummary): string => [
+  KEY_KINDS[k.kind].toLowerCase(), ...(k.createdAt ? [`made ${when(k.createdAt)}${k.madeBy ? ` by ${k.madeBy}` : ''}`] : []),
+  k.lastUsedAt ? `last used ${when(k.lastUsedAt)}${k.lastUsedFrom ? ` from ${k.lastUsedFrom}` : ''}` : 'not used yet',
+].join(' · ');
 
 /** What an entry of the key history did: a request's method, path and named action, or a step of the key's life. */
 export const keyUseWhat = (u: CredentialUse): string => (u.kind === 'lifecycle'

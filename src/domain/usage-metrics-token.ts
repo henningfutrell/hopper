@@ -5,6 +5,7 @@
 // old; a revoke removes it. Pure, but for the random bytes of a new token.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { IncomingHttpHeaders } from 'node:http';
+import { keyHashPart, otherKeyId } from './credential-uses.ts';
 
 export const METRICS_TOKEN_PREFIX = 'hopper_mt_';
 
@@ -15,6 +16,9 @@ export interface UsageMetricsTokenRecord { hash: string; mintedAt: string; by: s
 export interface UsageMetricsTokenView { token: { mintedAt: string; by: string } | null }
 
 export const hashMetricsToken = (token: string): string => createHash('sha256').update(token, 'utf8').digest('hex');
+
+/** The metrics token's id in the key history (issue #3407 part 2), from its kept hash: never the hash itself. */
+export const metricsTokenId = (hash: string): string => otherKeyId('metrics-token', keyHashPart(hash));
 
 /** A new token and the record to keep for it. */
 export function mintMetricsToken(at: string, by: string): { token: string; record: UsageMetricsTokenRecord } {

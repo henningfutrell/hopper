@@ -12,6 +12,7 @@
 // cluster. One per user, kept hashed, issued and revoked with no restart; its pods are the machines of that user.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { AGENT_CREDENTIAL_VARIABLE, POD_AGENT_CREDENTIAL } from '../domain/agent-credential.ts';
+import { keyHashPart, otherKeyId } from '../domain/credential-uses.ts';
 import type { Clock, InstanceStore } from '../domain/ports.ts';
 import type { AttachedMachine } from '../domain/types.ts';
 import type { AgentCredentialAnswer, PodCredentialAsk } from '../vault/agent-credential.ts';
@@ -28,6 +29,12 @@ const digest = (s: string): Buffer => createHash('sha256').update(s).digest();
 export function isLanePoolKey(poolKey: string | undefined, code: string): boolean {
   return poolKey !== undefined && KEY.test(poolKey) && timingSafeEqual(digest(poolKey), digest(code));
 }
+
+/** A lane pool key's id in the key history (issue #3407 part 2), from its SHA-256 (hex): never the hash itself. */
+export const lanePoolKeyId = (sha256Hex: string): string => otherKeyId('lane-pool-key', keyHashPart(sha256Hex));
+
+/** The id a join code of a lane pool key's shape would have as a lane pool key; undefined: not of that shape. */
+export const lanePoolKeyIdOf = (code: string): string | undefined => (KEY.test(code) ? lanePoolKeyId(digest(code).toString('hex')) : undefined);
 
 /** A new lane pool key for `userId`, in place of the one it had: only its hash is kept. The key is answered only here. */
 export function issueLanePoolKey(store: Pick<InstanceStore, 'lanePoolKeys'>, clock: Clock, userId: string): { key: string; issuedAt: string } {

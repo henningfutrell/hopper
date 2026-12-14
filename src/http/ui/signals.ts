@@ -9,7 +9,9 @@ import { signalRulesProblem, type SignalRule } from '../../domain/signal-rules.t
 import { ROOM_SCOPES } from '../../domain/waiting-room.ts';
 import type { Operation } from '../openapi-operation.ts';
 import { HttpError, parseWith } from '../errors.ts';
-import type { TenantParts } from '../tenants.ts';
+import { userIdOf, type TenantParts } from '../tenants.ts';
+import { signalWebhookKeyId } from '../../domain/signal-webhook.ts';
+import { credentialStepOf } from '../credential-uses.ts';
 
 export const signalWebhookBody = z.discriminatedUnion('action', [
   z.strictObject({ source: z.string().min(1).max(100), action: z.enum(['make', 'remove']) }),
@@ -47,6 +49,9 @@ export function registerSignalRoutes(app: FastifyInstance, o: {
     const { source, ...change } = parseWith(signalWebhookBody, req.body);
     const r = o.tenant(req).signalWebhooks.change(source, change, by);
     if ('refused' in r) throw new HttpError(r.refused, r.error);
+    // The key history (issue #3407 part 2): each make, set and remove of the secret is a step of the webhook's life.
+    const userId = userIdOf(req);
+    if (userId !== undefined) credentialStepOf(req, { userId, credential: { tokenId: signalWebhookKeyId(source), label: `signed webhook ${source}` }, action: `signal_webhook.secret_${change.action === 'make' ? 'made' : change.action === 'set' ? 'set' : 'removed'}`, reason: `by ${by}` });
     reply.header('cache-control', 'no-store');
     return r;
   });

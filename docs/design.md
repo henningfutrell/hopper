@@ -44372,8 +44372,33 @@ one recorded `via: api` under the user's name: the event log could not tell whic
   (`maskSecrets`: a token by its prefix, an Authorization value, a long hex or base64url run). No event is added: the steps of
   a grant's life were events already; a refusal is logged as before.
 
-Left for later parts: the metrics token, lane pool keys, machine keys of client targets, jobs' proxy tokens on `/job/*` and
-signed signal webhooks keep no history yet (help/api-tokens.md says so); the history of another user's keys for an admin.
+Left for later parts: machine keys of client targets and jobs' proxy tokens on `/job/*` keep no history yet
+(help/api-tokens.md says so); the history of another user's keys for an admin.
+
+**Part 2 (2026-12-14): the user's other keys.** The metrics token, lane pool keys and signed webhooks.
+
+- **Their ids** (`otherKeyId`, `otherKeyKindOf`): a prefix of the kind and a part of its own. `mt-` and `lpk-` take the first
+  16 hex digits of the SHA-256 the hopper keeps (`keyHashPart`), never the whole hash; the install's lane pool key, which
+  the hopper does not keep, has the same id from its own SHA-256. `sw-` takes the signed webhook's source name: a rotation of
+  its secret is a step of one webhook's life, not a new key. The table and the recorder are part 1's; no migration.
+- **The doors mark the request** (`markCredential`): the metrics token's door (`src/http/metrics-token-door.ts`), a refusal
+  on another route too; `POST /client/join` with a code of a lane pool key's shape (`lanePoolKeyIdOf`) — the install's key
+  under the hopper's first user, an issued one under its user, and a code no live key holds only under the user whose
+  history names it (a revoked key; a join code is never named, so never recorded); `POST /signals/webhook/<source>`, under
+  the user whose webhook took the delivery, else the first whose webhook of that name refused its signature.
+- **Steps of their life** (`credentialStepOf`): a route marks a step on its request, and the recorder writes it once the
+  answer is sent, only when it is below 400, from where the request came: `metrics_token.minted`, `metrics_token.revoked`
+  (also when a new mint replaces it), `lane_pool_key.issued`, `lane_pool_key.revoked` (also when a new issue replaces it),
+  `signal_webhook.secret_made`, `signal_webhook.secret_set`, `signal_webhook.secret_removed`. So no route needs the recorder.
+- **Listed** (`createOtherKeys`, `src/http/ui/other-keys.ts`): `GET /api/api-tokens` answers `keys`, each live other key
+  as a `CredentialSummary` (kind, owner, label, made and `madeBy`, last used and from where); `hopper token list` prints it;
+  Users & access → API tokens lists them under the grants and tokens, each with **History**. `GET
+  /api/api-tokens/:id/usage` takes their ids; a key no longer live is named by its history, its made time by its kind's
+  first step (`MADE`).
+
+Decisions: the other keys are listed on the API tokens page, one place for every key's history, not on each key's own
+settings page; a signed webhook is one key across its secret's rotations; a refused delivery to a source several users have
+is recorded under the first that refused it.
 
 Decisions: one instance-level table, not one per user, because the sessions and grants it names are instance rows and an
 expired token's request must find its owner; a request entry for every request of an API token, reads too, as the issue asks
