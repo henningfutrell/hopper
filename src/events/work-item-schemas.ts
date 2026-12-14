@@ -16,6 +16,8 @@ export const WORK_ITEM_EVENT_SCHEMAS = {
   // `landing` (issue #1232): the hopper closed it itself, done by a pull request its batch run promoted.
   'work_item.issue_closed': strict({ key: z.string(), reason: z.string().optional(), via: z.enum([...via.options, 'landing']) }),
   'work_item.issue_reopened': strict({ key: z.string(), via }),
+  // GitHub's state of an item's pull request, as the fallback read found it (issue #3406).
+  'work_item.pull_request_read': strict({ key: z.string(), pullRequest: z.string(), state: z.enum(['open', 'closed', 'merged']), via: z.literal('read') }),
   // The item reconciler's correction (issue #1891): `replay` folds the item again from its job's end event; else `cause` blocks it.
   'work_item.reconciled': strict({
     key: z.string(), from: z.enum(WORK_ITEM_STATES), jobId: z.string().optional(), cause: z.enum(BLOCKED_CAUSES).optional(),

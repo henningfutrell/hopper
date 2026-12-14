@@ -11,11 +11,16 @@
 // item then moves in the event's transaction, as every ledger change does. A pull request's merge stays the follow's.
 // The first read, `FALLBACK_READ_FIRST_MS` after the start, reads every such item, quiet or not and past the limit: the
 // rows the ledger holds are reconciled with GitHub (issue #1105), which no migration can read.
+// Each read also reads the pull request of each such item the ledger-vs-GitHub watcher reads, not in `pr_open`, whose
+// pull request the ledger holds in a state (issue #3406, `pullRequestReadPick`), and records GitHub's state where the
+// ledger holds another (`work_item.pull_request_read`): `pull_request_state` drift clears at the next start. `resync()`
+// is the first read, now (`POST /ui/api/work-items/resync`, `hopper red resync`).
 // With no GitHub connection it reads nothing and logs why. When each item was read last lives in memory: a restart may
 // read an item once more.
 import type { GitHubStates } from '../component-watchers/github.ts';
 import type { NewEvent } from '../domain/types.ts';
-import { FALLBACK_READ_STATES, fallbackReadPick, issueChangeEvent, type WorkItemLedger } from '../domain/work-items.ts';
+import { FALLBACK_READ_STATES, fallbackReadPick, isActive, issueChangeEvent, WORK_ITEM_STATES, type WorkItemLedger } from '../domain/work-items.ts';
+import { pullRequestReadEvent, pullRequestReadPick } from '../domain/pull-request-read.ts';
 
 export { fallbackReadPick } from '../domain/work-items.ts';
 
@@ -25,12 +30,16 @@ export const FALLBACK_READ_INTERVAL_MS = 5 * 60_000;
 export const FALLBACK_READ_QUIET_MS = 30 * 60_000;
 /** How many items one read reads: one GraphQL call. */
 export const FALLBACK_READ_LIMIT = 50;
+/** The states of the items whose pull request it reads (issue #3406): no job or person acts on them, and not `pr_open`, the follow's. */
+const PULL_REQUEST_READ_STATES = WORK_ITEM_STATES.filter((s) => !isActive(s) && s !== 'pr_open');
 /** When the first read, of every item, runs after the start: once the daemon settled. */
 export const FALLBACK_READ_FIRST_MS = 60_000;
 
 export interface LedgerFallbackRead {
   /** One read now (`all`: every item not done, quiet or not, past the limit); how many events it recorded. One at a time. */
   readOnce(all?: boolean): Promise<number>;
+  /** The first read, now (issue #3406): after the read under way, if one is; how many events it recorded. */
+  resync(): Promise<number>;
   start(): void;
   stop(): Promise<void>;
 }
@@ -55,10 +64,12 @@ export function createLedgerFallbackRead(o: {
   async function read(all: boolean): Promise<number> {
     const listed = [...o.ledger.list({ state: [...FALLBACK_READ_STATES] }), ...o.ledger.list({ state: ['done'], issueOpen: true })];
     const items = [...new Map(listed.map((i) => [i.key, i])).values()];
+    const withPullRequest = o.ledger.list({ state: PULL_REQUEST_READ_STATES });
     const now = o.now();
-    const urls = fallbackReadPick(items, lastRead, now, all
-      ? { quietMs: 0, limit: Infinity }
-      : { quietMs: o.quietMs ?? FALLBACK_READ_QUIET_MS, limit: o.limit ?? FALLBACK_READ_LIMIT });
+    const pick = all ? { quietMs: 0, limit: Infinity } : { quietMs: o.quietMs ?? FALLBACK_READ_QUIET_MS, limit: o.limit ?? FALLBACK_READ_LIMIT };
+    const issues = fallbackReadPick(items, lastRead, now, pick);
+    const pullRequests = pullRequestReadPick(withPullRequest, lastRead, now, pick);
+    const urls = [...issues, ...pullRequests];
     if (urls.length === 0) return 0;
     const github = o.github();
     if ('problem' in github) {
@@ -68,12 +79,19 @@ export function createLedgerFallbackRead(o: {
     const reads = await github.states(urls);
     for (const url of urls) lastRead.set(url, now);
     // An item no longer in the sample is forgotten: it is read again only once it is quiet in one of those states.
-    const sampled = new Set(items.map((i) => i.key));
+    const sampled = new Set([...items.map((i) => i.key), ...withPullRequest.flatMap((i) => (i.pullRequest ? [i.pullRequest] : []))]);
     for (const key of lastRead.keys()) if (!sampled.has(key)) lastRead.delete(key);
     let recorded = 0;
     for (const item of items) {
       const r = reads.get(item.key);
-      const event = r && urls.includes(item.key) ? issueChangeEvent(item, { state: r.state, ...(r.stateReason ? { reason: r.stateReason } : {}) }, 'read') : undefined;
+      const event = r && issues.includes(item.key) ? issueChangeEvent(item, { state: r.state, ...(r.stateReason ? { reason: r.stateReason } : {}) }, 'read') : undefined;
+      if (!event) continue;
+      o.events.append(event);
+      recorded += 1;
+    }
+    for (const item of withPullRequest) {
+      const r = item.pullRequest !== undefined && pullRequests.includes(item.pullRequest) ? reads.get(item.pullRequest) : undefined;
+      const event = r && pullRequestReadEvent(item, r, now);
       if (!event) continue;
       o.events.append(event);
       recorded += 1;
@@ -96,6 +114,10 @@ export function createLedgerFallbackRead(o: {
 
   return {
     readOnce,
+    async resync() {
+      await running?.catch(() => undefined);
+      return readOnce(true);
+    },
     start() {
       if (!stopped) return;
       stopped = false;

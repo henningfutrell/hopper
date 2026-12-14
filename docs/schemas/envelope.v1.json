@@ -328,6 +328,7 @@
         "job.pull_request_seen",
         "work_item.issue_closed",
         "work_item.issue_reopened",
+        "work_item.pull_request_read",
         "work_item.reconciled",
         "work_item.dropped",
         "work_item.person_asked",
