@@ -37,7 +37,7 @@ describe('a run picks its agent before its job starts (issue #3329 part 3)', () 
     expect(calls.pick({ subsystem: 'room-watcher', tier: 'strong' })).toEqual({ agent: CLAUDE, use: { caller: 'room-watcher', tier: 'strong', entry: 'room-watcher', source: 'default' } });
     expect(calls.pick({ subsystem: 'room-watcher', tier: 'strong', own: { model: 'opus' } })?.agent).toEqual({ ...CLAUDE, model: 'opus' });
     expect(calls.pick({ subsystem: 'conductor:c1', tier: 'strong' })?.use).toMatchObject({ caller: 'conductor:c1', entry: 'conductor:*', source: 'default' });
-    expect(calls.pick({ subsystem: 'job', tier: 'strong' })).toBeUndefined();
+    expect(calls.pick({ subsystem: 'room-watcher-x', tier: 'strong' })).toBeUndefined();
     store.close();
   });
 

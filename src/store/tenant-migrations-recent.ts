@@ -330,4 +330,7 @@ export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 134: The agent routes of the runs and drafts (issue #3329 part 3), `room-watcher`, `conductor:*` and `issue-drafts`, seeded
   // with the shipped defaults: each caller's own model, as before the map. Rows only: the build before runs on them.
   seedAgentRoutes,
+  // 135: The agent routes of the jobs (issue #3329 part 4), `job` at `cheap` and `strong`, seeded with the shipped defaults: no
+  // model, so model routing's models stay, as before the map. Rows only: the build before runs on them.
+  seedAgentRoutes,
 ];

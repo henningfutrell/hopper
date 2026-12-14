@@ -663,6 +663,70 @@
             "versions"
           ],
           "additionalProperties": false
+        },
+        "agentRoute": {
+          "type": "object",
+          "properties": {
+            "caller": {
+              "type": "string"
+            },
+            "tier": {
+              "type": "string"
+            },
+            "entry": {
+              "type": "string"
+            },
+            "source": {
+              "type": "string",
+              "enum": [
+                "edited",
+                "default",
+                "shipped"
+              ]
+            },
+            "fallback": {
+              "type": "object",
+              "properties": {
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            "agent": {
+              "type": "object",
+              "properties": {
+                "harness": {
+                  "type": "string"
+                },
+                "provider": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "effort": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "harness",
+                "provider"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "caller",
+            "tier",
+            "entry",
+            "source",
+            "agent"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

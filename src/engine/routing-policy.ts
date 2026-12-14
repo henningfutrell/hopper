@@ -6,8 +6,8 @@
 // job sampled for a `stage` shadow run (part 9), the model it would have chosen, recorded with `shadow` and not applied.
 import type { SourceItem } from '../domain/ports.ts';
 import type { Job, JobSpec } from '../domain/types.ts';
-import { modelRoutingOf, routeAs, type ModelRoute } from '../domain/model-routing.ts';
-import { effectivePolicy, policyChoice, type PolicyDecision, type PolicyOutcome } from '../domain/routing-policy.ts';
+import { modelRoutingOf, routeAs, type ModelRoute, type ModelRoutingSettings } from '../domain/model-routing.ts';
+import { effectivePolicy, policyChoice, type EffectivePolicy, type PolicyDecision, type PolicyOutcome } from '../domain/routing-policy.ts';
 import type { SpendCap } from '../domain/routing-budgets.ts';
 import type { EarlierChoice } from '../domain/routing-strategies.ts';
 import { stageStep, type StageStep, type TurnSignals } from '../domain/routing-stage.ts';
@@ -20,15 +20,25 @@ function earlierChoice(j: Job): EarlierChoice {
   return { jobId: j.id, status: j.status, ...(side ? { side } : {}), ...(p?.escalated ? { escalated: true } : {}) };
 }
 
-/** The policy's choice for the item's new job, or its refusal; undefined: no rule fired, nothing changes. `earlier`: the item's job before it. */
-export function policyFor(c: Pick<EngineContext, 'store' | 'clock' | 'routingPolicy' | 'executors'>, item: Pick<SourceItem, 'key' | 'repo' | 'labels' | 'model' | 'routingPolicy'>, spec: Pick<JobSpec, 'executor'>, route: ModelRoute | undefined, earlier?: Job): PolicyOutcome | undefined {
-  const policy = effectivePolicy({
-    org: c.routingPolicy.org(), user: c.store.settings.getRoutingPolicy(), userId: c.routingPolicy.userId, now: c.clock.now(),
-    work: { ...(item.repo !== undefined ? { repo: item.repo } : {}), labels: item.labels, ...(item.routingPolicy ? { job: item.routingPolicy } : {}) },
-  });
-  const s = modelRoutingOf(c.store.settings.getModelRouting());
+/** What the `job` agent routes give a job at intake (issue #3329 part 4, `src/engine/job-agent-route.ts`). */
+export interface JobRouted { routing: ModelRoutingSettings; model?: string | undefined }
+
+/** The policy that holds for the item's new job: its layers, its labels and its own rule. */
+export const policyOf = (c: Pick<EngineContext, 'store' | 'clock' | 'routingPolicy'>, item: Pick<SourceItem, 'repo' | 'labels' | 'routingPolicy'>): EffectivePolicy => effectivePolicy({
+  org: c.routingPolicy.org(), user: c.store.settings.getRoutingPolicy(), userId: c.routingPolicy.userId, now: c.clock.now(),
+  work: { ...(item.repo !== undefined ? { repo: item.repo } : {}), labels: item.labels, ...(item.routingPolicy ? { job: item.routingPolicy } : {}) },
+});
+
+/**
+ * The policy's choice for the item's new job, or its refusal; undefined: no rule fired, nothing changes. `earlier`: the item's
+ * job before it. `routed`: what the `job` agent routes give the job (issue #3329 part 4): model routing's settings with their
+ * two models, and the model of a job model routing did not route; absent, model routing's settings as kept.
+ */
+export function policyFor(c: Pick<EngineContext, 'store' | 'clock' | 'routingPolicy' | 'executors'>, item: Pick<SourceItem, 'key' | 'repo' | 'labels' | 'model' | 'routingPolicy'>, spec: Pick<JobSpec, 'executor'>, route: ModelRoute | undefined, earlier?: Job, routed?: JobRouted): PolicyOutcome | undefined {
+  const policy = policyOf(c, item);
+  const s = routed?.routing ?? modelRoutingOf(c.store.settings.getModelRouting());
   return policyChoice(policy, {
-    executor: spec.executor, model: item.model || route?.model || '', models: { efficient: s.cheap.model, frontier: s.strong.model }, ...(route ? { choice: route.choice } : {}),
+    executor: spec.executor, model: item.model || route?.model || routed?.model || '', models: { efficient: s.cheap.model, frontier: s.strong.model }, ...(route ? { choice: route.choice } : {}),
     ...(item.model ? { itemModel: item.model } : {}), ...(route?.escalated ? { escalatedBy: route.escalated.jobId } : {}), ...(earlier ? { earlier: earlierChoice(earlier) } : {}), sample: item.key,
     points: c.executors.get(spec.executor)?.modelPoints ?? ['start'],
   });
@@ -38,11 +48,11 @@ export function policyFor(c: Pick<EngineContext, 'store' | 'clock' | 'routingPol
  * Model routing's route with the choice the policy's strategy took (part 3), so its budget, its escalation on a stall and its
  * record follow the model the job starts on; the route as it was when no strategy changed the choice.
  */
-export function strategyRoute(c: Pick<EngineContext, 'store'>, route: ModelRoute | undefined, decided: PolicyDecision | undefined, repo: string | undefined, earlierId: string | undefined): ModelRoute | undefined {
+export function strategyRoute(c: Pick<EngineContext, 'store'>, route: ModelRoute | undefined, decided: PolicyDecision | undefined, repo: string | undefined, earlierId: string | undefined, routing?: ModelRoutingSettings): ModelRoute | undefined {
   const st = decided?.strategy;
   if (!route || !st?.side) return route;
   const after = st.escalated && !route.escalated ? earlierId : undefined;
-  return routeAs(modelRoutingOf(c.store.settings.getModelRouting()), route, st.side === 'efficient' ? 'cheap' : 'strong', `Strategy ${st.name}: ${st.why}`, repo, after);
+  return routeAs(routing ?? modelRoutingOf(c.store.settings.getModelRouting()), route, st.side === 'efficient' ? 'cheap' : 'strong', `Strategy ${st.name}: ${st.why}`, repo, after);
 }
 
 /**

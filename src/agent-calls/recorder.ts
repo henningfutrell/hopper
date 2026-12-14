@@ -14,7 +14,7 @@ import {
   type AgentCallScope, type AgentCallSettings, type AgentRouteAsk, type RoutedAgent,
 } from '../domain/agent-calls.ts';
 import { agentCallSearchText } from '../domain/agent-call-audit.ts';
-import { resolveAgentRoute, type AgentRoute, type AgentRouteUse, type ResolvedRoute } from '../domain/agent-routes.ts';
+import { pickedRoute, resolveAgentRoute, type AgentRoute, type AgentRouteUse, type ResolvedRoute } from '../domain/agent-routes.ts';
 import type { EffectiveGuard } from '../domain/routing-policy.ts';
 import type { Clock } from '../domain/ports.ts';
 import { maskHeld, scrubSessionLog } from '../secrets/mask.ts';
@@ -178,10 +178,8 @@ export function createAgentCalls(o: AgentCallOptions): AgentCalls {
     },
     pick(ask) {
       const route = resolveFor(ask);
-      if (!route) return undefined;
       // Blocked with a fallback: the fallback, and why. Blocked with none: the agent still, for the job's routing narrows it.
-      if (route.blocked && route.fallback) return { agent: route.fallback, use: { ...route.use, fallback: { reason: route.blocked.slice(0, ERROR_MAX) } } };
-      return { agent: route.agent, use: route.use };
+      return route ? pickedRoute(route) : undefined;
     },
     begin(ask) {
       if (!agentCallSettingsOf(o.settings()).on) return;

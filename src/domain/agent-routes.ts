@@ -7,6 +7,7 @@
 // unavailable, and the call takes its fallback. Local, signed-in harnesses only: no API key, no `.env`. Pure.
 import { z } from 'zod';
 import { glob } from './glob.ts';
+import type { ModelRoutingSettings } from './model-routing.ts';
 import { EFFORTS, modelAllowed, type Effort, type EffectiveGuard, type JobPolicy } from './routing-policy.ts';
 
 /** The tiers a caller names: the cheap agent for a summary or a check, the strong one for a judgment. */
@@ -48,6 +49,7 @@ export const AGENT_ROUTE_CALLERS: readonly AgentRouteCaller[] = [
   { caller: 'room-watcher', tiers: ['strong'], what: "A waiting room watcher run, a look-only job (its model: Settings → Waiting room watcher, else the job's routing)", open: true },
   { caller: 'conductor:*', tiers: ['strong'], what: "A conductor's turn, a look-only job (its model: the conductor's own, else the job's routing)", open: true },
   { caller: 'issue-drafts', tiers: ['strong'], what: "An issue draft on the claude CLI (its model: the one picked for the draft, else opus on a machine and sonnet on the hopper's)" },
+  { caller: 'job', tiers: ['cheap', 'strong'], what: "A job's agent, on an executor model routing routes (its model: model routing's cheap or strong model, else the job's routing)", open: true },
 ];
 
 /** The callers named per instance (`<kind>:<name>`) that fall back to the kind's `<kind>:*` entry: plugins, the escalation levels and the conductors. */
@@ -70,6 +72,8 @@ export const DEFAULT_AGENT_ROUTES: readonly AgentRoute[] = [
   { caller: 'room-watcher', tier: 'strong', agent: { ...CLAUDE } },
   { caller: 'conductor:*', tier: 'strong', agent: { ...CLAUDE } },
   { caller: 'issue-drafts', tier: 'strong', agent: { ...CLAUDE } },
+  { caller: 'job', tier: 'cheap', agent: { ...CLAUDE } },
+  { caller: 'job', tier: 'strong', agent: { ...CLAUDE } },
 ];
 
 /** A caller the map takes: one of `AGENT_ROUTE_CALLERS`, one plugin's (`plugin:<id>`), one escalation level's (`questions:<level>`, `review:<level>`) or one conductor's (`conductor:<id>`). */
@@ -162,6 +166,35 @@ export function runRoutingPolicy(model: string | undefined, effort: string | und
   if (!model && !e) return {};
   return { routingPolicy: { prefer: { ...(model ? { frontier: model, efficient: model } : {}), ...(e ? { effort: e } : {}) } } };
 }
+
+/** What a call or a job takes from its route: the agent, else its fallback when the guardrails block the agent, and why; blocked with no fallback, the agent still (the job's routing narrows it). */
+export interface PickedRoute { agent: AgentChoice; use: AgentRouteUse }
+const REASON_MAX = 1000;
+export const pickedRoute = (r: ResolvedRoute): PickedRoute =>
+  (r.blocked && r.fallback ? { agent: r.fallback, use: { ...r.use, fallback: { reason: r.blocked.slice(0, REASON_MAX) } } } : { agent: r.agent, use: r.use });
+
+/**
+ * The `job` caller (issue #3329 part 4): a job's agent at intake, on an executor model routing routes. Its tier is the job's
+ * model choice: `cheap` and `strong`, model routing's two choices. Open: an entry with no model (the shipped defaults) leaves
+ * model routing's model, else the job's routing picks.
+ */
+export const JOB_CALLER = 'job';
+export const jobAgentRoutes = (routes: readonly AgentRoute[], guard?: EffectiveGuard): Record<AgentRouteTier, PickedRoute> => ({
+  cheap: pickedRoute(resolveAgentRoute(routes, JOB_CALLER, 'cheap', {}, guard)!), strong: pickedRoute(resolveAgentRoute(routes, JOB_CALLER, 'strong', {}, guard)!),
+});
+
+/** Model routing's settings with each tier's routed model in place of its choice's model; a tier whose route names none keeps it. */
+export function jobRoutedModels(s: ModelRoutingSettings, picks: Record<AgentRouteTier, PickedRoute>): ModelRoutingSettings {
+  const c = picks.cheap.agent.model, st = picks.strong.agent.model;
+  return { ...s, ...(c ? { cheap: { ...s.cheap, model: c } } : {}), ...(st ? { strong: { ...s.strong, model: st } } : {}) };
+}
+
+/** Which entry picked a job's agent, kept on its spec (`spec.agentRoute`): the route of the model choice it starts on, `strong` with none. */
+export type JobAgentRoute = AgentRouteUse & { agent: AgentChoice };
+export const jobRouteOf = (picks: Record<AgentRouteTier, PickedRoute>, choice: AgentRouteTier | undefined): JobAgentRoute => {
+  const p = picks[choice ?? 'strong'];
+  return { ...p.use, agent: p.agent };
+};
 
 /** The map as Settings shows it: every caller's tiers, the kept entry or the shipped default. */
 export type AgentRouteEntry = AgentRoute & { source: AgentRouteUse['source'] };
