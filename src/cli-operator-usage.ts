@@ -20,11 +20,12 @@ import { USAGE_PRICING_USAGE, USAGE_RECONCILE_USAGE, USAGE_VALUE_USAGE, usagePri
 
 export const USAGE_USAGE = `  hopper usage tokens [--repo <owner/repo>] [--since <date>] [--by <group>] [--split <group>] [--tag <key>]
                                                      token use and cost by job, issue, repo, machine, lane, account, model, day, harness,
-                                                     provider, billing_mode, user, project or tag (default repo), each group split by a second one with --split, with the top spenders;
-                                                     --tag: the tag key of a tag group (team, feature, environment, cost_center, product); counts only
+                                                     provider, billing_mode, user, project, tag, caller or class (default repo), each group split by a second one with --split, with the top spenders;
+                                                     --tag: the tag key of a tag group (team, feature, environment, cost_center, product); caller and class
+                                                     (the part of the hopper that made the call; job or supporting) add the supporting calls; counts only
   hopper usage tokens --job <id>                     one job's token use and estimated cost, per model
-  hopper usage events [--job <id>] [--repo <owner/repo>] [--harness <name>] [--model <id>] [--since <date>]
-                      [--until <date>] [--limit <n>] [--before <cursor>]
+  hopper usage events [--job <id>] [--repo <owner/repo>] [--harness <name>] [--model <id>] [--caller <name>] [--class job|supporting]
+                      [--since <date>] [--until <date>] [--limit <n>] [--before <cursor>]
                                                      the usage events: one record per model call of a job's harness, newest
                                                      first; with --job alone, that job's, how it is metered and the model it
                                                      asked for next to the models it ran; counts only
@@ -69,8 +70,8 @@ function analyticsCall(args: string[]): Call {
   return { role: 'viewer', path: days === undefined ? '/api/usage/daily' : `/api/usage/daily?days=${days}` };
 }
 
-const EVENTS_LINE = 'usage events [--job <id>] [--repo <owner/repo>] [--harness <name>] [--model <id>] [--since <date>] [--until <date>] [--limit <n>] [--before <cursor>]';
-const EVENT_FILTERS = ['job', 'repo', 'harness', 'model', 'since', 'until', 'limit', 'before'] as const;
+const EVENTS_LINE = 'usage events [--job <id>] [--repo <owner/repo>] [--harness <name>] [--model <id>] [--caller <name>] [--class job|supporting] [--since <date>] [--until <date>] [--limit <n>] [--before <cursor>]';
+const EVENT_FILTERS = ['job', 'repo', 'harness', 'model', 'caller', 'class', 'since', 'until', 'limit', 'before'] as const;
 
 /** `hopper usage events [filters]`: the usage events. The daemon checks the filters and answers 400 for a bad one. */
 function eventsCall(args: string[]): Call {

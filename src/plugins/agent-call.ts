@@ -6,23 +6,12 @@
 // With a tier (issue #3329), the agent routes pick the model and effort the run takes, and its fallback when that one fails.
 // `pluginRecordCall` records a call a plugin must make itself (issue #3319), such as the gate router's shim.
 import { z } from 'zod';
-import type { AgentCallActor, AgentCalls, AgentCallScope, AgentCallUse } from '../domain/agent-calls.ts';
+import { printCallUse, type AgentCallActor, type AgentCalls, type AgentCallScope } from '../domain/agent-calls.ts';
 import { AGENT_ROUTE_TIERS, TIER_MODELS, type AgentRouteTier } from '../domain/agent-routes.ts';
-import { printTurnTokenUse } from '../domain/token-usage.ts';
 import { CLAUDE_TIMEOUT_MS, claudePrint, type ClaudePrintOptions } from './claude-print.ts';
 import type { PluginAgentCallAnswer, PluginAgentCallAsk, PluginRecordAnswer, PluginRecordAsk, PluginRoutedAgent } from './sdk.ts';
 
 const OUTPUT = z.record(z.string(), z.unknown());
-
-/** The call's use from the CLI's JSON result: every model's counts summed, and its cost when it said one. */
-function useOf(result: unknown): AgentCallUse | undefined {
-  const at = new Date().toISOString();
-  const use = printTurnTokenUse(result, { first: at, last: at });
-  const cost = (result as { total_cost_usd?: unknown } | null)?.total_cost_usd;
-  if (!use && typeof cost !== 'number') return undefined;
-  const sum = (k: 'input' | 'output' | 'cacheRead' | 'cacheWrite'): number => (use?.models ?? []).reduce((n, m) => n + m[k], 0);
-  return { input: sum('input'), output: sum('output'), cacheRead: sum('cacheRead'), cacheWrite: sum('cacheWrite'), ...(typeof cost === 'number' && Number.isFinite(cost) && cost >= 0 ? { costUsd: cost } : {}) };
-}
 
 /** How a failed print run ended, by the reason `claudePrint` gives. */
 const endOf = (error: string): 'timeout' | 'cancelled' | 'error' => (error.startsWith('timeout') ? 'timeout' : error === 'aborted' ? 'cancelled' : 'error');
@@ -64,7 +53,7 @@ export async function recordedPrint<T extends object>(
       const failed = failureOf(said);
       if (failed !== undefined) return { value: { error: failed }, outcome: endOf(failed), error: failed };
       const { model, ...output } = said as T & { model?: string };
-      const use = useOf(result);
+      const use = printCallUse(result);
       return { value: said, text: JSON.stringify(output), ...(typeof model === 'string' ? { callee: { model } } : {}), ...(use ? { use } : {}) };
     }, signal);
   } catch (e) {
@@ -98,7 +87,7 @@ export function pluginAgentCall(o: PluginAgentCallOptions): (ask: PluginAgentCal
     const failed = failureOf(said);
     if (failed !== undefined) return { error: failed };
     const { model: ran, ...output } = said as Record<string, unknown>;
-    const model = typeof ran === 'string' ? ran : undefined, costUsd = useOf(result)?.costUsd;
+    const model = typeof ran === 'string' ? ran : undefined, costUsd = printCallUse(result)?.costUsd;
     return { output, ...(model ? { model } : {}), ...(costUsd !== undefined ? { costUsd } : {}) };
   };
 }

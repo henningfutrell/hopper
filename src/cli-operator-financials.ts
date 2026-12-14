@@ -6,6 +6,7 @@
 // Part 6: `--idle-seat-value` and `--heavy-seat-value`, the seat thresholds of the subscription value.
 // Part 7: `--reasoning-rise-factor`, `--reasoning-min-share` and `--reasoning-min-tokens`, the reasoning shift thresholds.
 // Part 9: `--currency` and `--currency-rate`, the currency the view shows money in and how many of it one US dollar is.
+// Issue #3321: `--by caller` or `--by class`, the spend by the part of the hopper that made the call, job and supporting apart.
 // Part 11: `--work-units`, the units of work the view costs, as text (`name=outcome[:kind+kind]; …`, `none` for none).
 import { parseArgs } from 'node:util';
 import { usage, type Call } from './cli-operator-call.ts';
@@ -15,7 +16,8 @@ export const FINANCIALS_USAGE = `  hopper usage financials [--range day|week|mon
                           [--repo <owner/repo>] [--model <model>] [--project <name>] [--key <row>] [--csv]
                                                      spend by repo, project, user, tag (--tag team|feature|environment|
                                                      cost_center|product), model, provider, tier, kind, harness, account,
-                                                     billing_mode, machine, day or job (default repo) this month (default),
+                                                     billing_mode, machine, day, job, caller or class (default repo) this
+                                                     month (default); caller and class add the supporting calls,
                                                      against the period before, equivalent and billed cost, with the run-rate
                                                      forecast, cost per merged pull request and per work unit, model mix,
                                                      oversized jobs, seat value and reasoning share per model;

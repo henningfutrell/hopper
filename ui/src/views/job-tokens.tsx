@@ -2,6 +2,7 @@
 // state changes — its totals and estimated cost, then one row per model, then its waste signals (part 4). Counts only, as the
 // daemon keeps them. Above them, the model routing chose for it, why, and its budget against its spend (issue #2848); a
 // person's job budget against its spend, and, while the job has not ended, a form to set it (part 2, an operator's).
+// Below them, its own calls and the supporting calls made for it, apart and together (issue #3321).
 import { Coins } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Empty, Panel } from '@/components/panel';
@@ -12,10 +13,13 @@ import { Input } from '@/components/ui/input';
 import { post, RoleRefused, SessionRejected } from '@/lib/api';
 import { jobBudgetLine, jobBudgetPatch, type JobBudgetDraft } from '@/model/model-routing';
 import { attributionLine, BILLING_NAMES, costLine, modelRouteLines, tokenLine, usd, WASTE_NAMES } from '@/model/token-ledger';
-import type { Job, JobTokenView } from '@/model/wire';
+import type { Job, JobCallSpend, JobTokenView } from '@/model/wire';
+import { jobCallLines, supportingCallLine } from '@/model/call-spend';
 import { useHopper } from '@/store';
 
 const ENDED = ['finished', 'failed', 'cancelled', 'rejected'];
+/** The most supporting calls the job view lists. */
+const MAX_CALLS = 20;
 
 /** A person's job budget on this job: either cap, 0 takes it off. The job view reads the job again after a save. */
 function JobBudgetForm({ job }: { job: Job }) {
@@ -45,6 +49,22 @@ function JobBudgetForm({ job }: { job: Job }) {
       {field('jobCostUsd', 'US dollars')}
       <Button size="sm" variant="outline" disabled={busy || !checked.ok || !checked.patch} onClick={() => void save()}>Set</Button>
       {!checked.ok && <span role="alert" className="text-destructive">{checked.error}</span>}
+    </div>
+  );
+}
+
+/** Its own calls and the supporting calls made for it, apart and together (issue #3321), each supporting call listed. */
+function JobCalls({ calls }: { calls: JobCallSpend }) {
+  const lines = jobCallLines(calls);
+  return (
+    <div data-slot="job-calls" className="space-y-0.5 pt-1 text-xs">
+      <div data-slot="job-calls-own">{lines.own}</div>
+      <div data-slot="job-calls-supporting">{lines.supporting}</div>
+      <div data-slot="job-calls-together" className="font-medium">{lines.together}</div>
+      {calls.supporting.calls.slice(0, MAX_CALLS).map((c) => (
+        <div key={c.id} data-slot="job-calls-line" className="text-muted-foreground">{supportingCallLine(c)}</div>
+      ))}
+      {calls.supporting.calls.length > MAX_CALLS && <div className="text-muted-foreground">and {calls.supporting.calls.length - MAX_CALLS} more; the agent-call audit lists them all</div>}
     </div>
   );
 }
@@ -84,6 +104,7 @@ export function JobTokens({ job }: { job: Job }) {
           ))}
         </>
       )}
+      {view.calls && (view.calls.supporting.calls.length > 0 || view.calls.helper) && <JobCalls calls={view.calls} />}
     </Panel>
   );
 }

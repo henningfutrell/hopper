@@ -1,6 +1,7 @@
 // The escalation levels' seams, apart from ports.ts for its size and re-exported there: what a level is given to
 // answer a question, and to review a review item — a proposal or a research report (issues #537, #543, design.md
 // "Sections"); the document an executor reports; the review.
+import type { AgentCallUse } from './agent-calls.ts';
 import type { RunLogins } from './logins.ts';
 import type { Effort } from './routing-policy.ts';
 import type { Confidence, PathAmendments, PathPick, Question, QuestionAttempt, ReviewDecisionId, ReviewEntry, ReviewItem, ReviewKind, ReviewVerdict, ReviewVersion, ShiftThen } from './types.ts';
@@ -43,6 +44,8 @@ export interface LevelReply {
   model?: string;
   /** The machine it ran on and why, when the level named none and picked it (issue #442): on the trail. */
   machine?: { id: string; why: string };
+  /** The call's tokens and cost, where its model reports them (issue #3321): kept on its agent-call record only. */
+  use?: AgentCallUse;
   /**
    * A phase shift it suggests (issue #548): research or a proposal first, about `note`. A level the phase-shift settings
    * allow shifts the job itself, in the default mode; any other's suggestion is shown to the person.
@@ -110,6 +113,8 @@ export interface ReviewReply {
   notes: string;
   model?: string;
   machine?: { id: string; why: string };
+  /** The call's tokens and cost, where its model reports them (issue #3321): kept on its agent-call record only. */
+  use?: AgentCallUse;
   /** A proposal's paths (issue #651): a path the level adds, or one it finds not viable, before a person sees them. */
   paths?: PathAmendments;
 }
