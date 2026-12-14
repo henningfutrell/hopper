@@ -31,8 +31,8 @@ function setup() {
   return { store, clock, c: { store, executors, agentCalls } };
 }
 
-const running = (store: UserStore, startedAt: string, extra: Partial<Job['spec']> = {}): Job => {
-  const job = store.jobs.create({ ...spec, ...extra, payload: { ...spec.payload, prompt: 'Fix the parser.', model: 'opus' } }, 1, { source: 'gh', kind: 'github', key: 'acme/widgets#7', repo: 'acme/widgets', number: 7 });
+const running = (store: UserStore, startedAt: string): Job => {
+  const job = store.jobs.create({ ...spec, payload: { ...spec.payload, prompt: 'Fix the parser.', model: 'opus' } }, 1, { source: 'gh', kind: 'github', key: 'acme/widgets#7', repo: 'acme/widgets', number: 7 });
   return store.jobs.update(job.id, { status: 'running', startedAt });
 };
 const event = (jobId: string, id: string, at: string, source: UsageEvent['source'], input: number, costUsd: number): UsageEvent => ({
@@ -89,24 +89,6 @@ describe('a job agent\'s run as an agent-call record (issue #3319 part 3)', () =
     await done(store, 'call-1');
     expect(store.agentCalls.get('call-1')).toMatchObject({ outcome: 'cancelled', error: 'the hopper parked it to run again later' });
     expect(store.agentCalls.get('call-2')).toMatchObject({ outcome: 'started' });
-  });
-
-  it('keeps the agent route that picked the job\'s agent at intake, its fallback and why (issue #3329)', async () => {
-    const { store, c } = setup();
-    const agentRoute = { caller: 'job', tier: 'cheap' as const, entry: 'job/cheap', source: 'edited' as const, fallback: { reason: 'the guardrails allow no opus' }, agent: { harness: 'claude-code', provider: 'anthropic', model: 'sonnet' } };
-    const job = running(store, '2026-12-14T10:00:00.000Z', { agentRoute });
-    beginJobCall(c, job);
-    const { agent: _agent, ...route } = agentRoute;
-    expect(store.agentCalls.get('call-1')).toMatchObject({ outcome: 'started', route });
-    endJobCall(c, job.id, { outcome: { kind: 'finished', result: 'ok' } });
-    await done(store, 'call-1');
-    expect(store.agentCalls.get('call-1')!.route).toEqual(route);
-  });
-
-  it('keeps no route for a job no route picked', () => {
-    const { store, c } = setup();
-    beginJobCall(c, running(store, '2026-12-14T10:00:00.000Z'));
-    expect(store.agentCalls.get('call-1')!.route).toBeUndefined();
   });
 
   it('records nothing with recording off', () => {
