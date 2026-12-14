@@ -10,6 +10,7 @@
 // higher-priority job (issue #1776). A job moves to any place there, and Accept puts a job at the end or at the top. A click opens one
 // card for its detail; Expand all and Collapse all open or close every card. Its actions stay on the card either way.
 // The issues on the backburner are no jobs, so the Queue counts them and links to Intake (issues #808, #897): never gone.
+// A card waiting to be ordered shows its place in the room order's newest snapshot and why (issue #3374 part 2).
 import { ArrowDown, ArrowUp, ArrowUpToLine, Check, ChevronDown, ChevronsDownUp, ChevronsRight, ChevronsUpDown, ChevronUp, Flame, Hourglass, ListOrdered, Lock, Pause, ShieldCheck, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { JobTitle, Since } from '@/components/job';
@@ -29,6 +30,7 @@ import { act, actFor, useHopper } from '@/store';
 import { LockedRows, ParkedRows, WaitingOnRows } from './dashboard/queue';
 import { TextChangeCard } from '@/components/text-change';
 import { useCanAdmin, useCanOperate, useJobBoard } from '@/store/selectors';
+import { PlaceTag, useRoomPlaces } from './order-snapshots';
 
 const MODE_TEXT: Record<QueueGateMode, string> = {
   'auto-accept': 'Auto-accept — the queue sorter orders new jobs and lets them in as they arrive, and turns away what it rejects.',
@@ -142,6 +144,7 @@ export function Queue() {
   const notes = orderNotes(userOrder, priorities);
   const [cards, setCards] = useState(COLLAPSED);
   const [yolo, setYolo] = useState<YoloModeView | null>(null);
+  const room = useRoomPlaces();
   // The repositories' yolo mode, read once: without it the cards show no yolo mode.
   useEffect(() => { get<YoloModeView>('/api/yolo-mode').then(setYolo, () => {}); }, []);
   const card = (id: string) => ({ open: cardOpen(cards, id), onToggle: () => setCards((c) => toggleCard(c, id)), yolo });
@@ -167,7 +170,7 @@ export function Queue() {
           )}>
           {presorted.length ? presorted.map(({ job, reject }, i) => (
             <Row key={job.id} job={job} position={i + 1} {...card(job.id)}
-              note={reject && <span className="text-warn" title={reject}>the sorter rejects: {reject}</span>}>
+              note={<>{reject && <span className="text-warn" title={reject}>the sorter rejects: {reject}</span>}<PlaceTag place={room.places.get(job.id)} of={room.of} full /></>}>
               {operate && <>
                 <Button size="xs" variant="outline" onClick={() => post(accepting(order, job.id), 'Job accepted')}><ChevronsRight />Accept</Button>
                 <Button size="xs" variant="outline" onClick={() => post(accepting(order, job.id, 'top'), 'Job accepted at the top')}><ArrowUpToLine />Accept at the top</Button>
