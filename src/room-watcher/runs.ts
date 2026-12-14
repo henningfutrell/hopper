@@ -1,7 +1,8 @@
 // The waiting room watcher's runs (issue #3026 part 2, design.md "The waiting room watcher: its runs"). Every check, on the
 // host that holds its lease, the service ends the last run when its job ended — the acts its result names are judged and
-// kept as any run's (`recordWatcherRun`), in the transaction that records the end — and starts a new one when an event since
-// the last start or the sweep says so (`nextRun`). A run is a look-only direct query whose job the watcher's brief tells
+// kept as any run's (`recordWatcherRun`), in the transaction that records the end — and starts a new one only when what the
+// watcher reads changed since the last run (`nextRun`, issue #3374): its context fingerprint, never the time. An event that
+// changed nothing is counted as a skip (`waiting_room.watcher_run_skipped`). A run is a look-only direct query whose job the watcher's brief tells
 // what to garden; it is accepted at once (`job.accepted { by: watcher }`), so it never waits in the room it gardens. No run
 // holds a lane or a session while it waits: between runs nothing of the watcher is at work. The trail of runs is two events
 // on the run's job, `waiting_room.watcher_run_started` and `…_run_ended`, so a stop loses nothing: the next check, on any
@@ -13,7 +14,8 @@ import type { DirectJobs } from '../direct-jobs/index.ts';
 import { soleLease, type SweepLease } from '../domain/leases.ts';
 import type { Clock } from '../domain/ports.ts';
 import { DEFAULT_ROOM_WATCHER, gardens, type RoomWatcherSettings, type WatcherTrigger } from '../domain/room-watcher.ts';
-import { nextRun, parseWatcherActs, RUN_ENDED, RUN_STARTED, WATCHER_RUN_LABEL, WATCHER_TRIGGER_EVENTS, watcherBrief, type AtWork, type WatcherRunMark } from '../domain/room-watcher-run.ts';
+import { nextRun, parseWatcherActs, RUN_ENDED, RUN_SKIPPED, RUN_STALE_MS, RUN_STARTED, WATCHER_RUN_LABEL, WATCHER_TRIGGER_EVENTS, watcherBrief, watcherOn, type AtWork, type WatcherRunMark } from '../domain/room-watcher-run.ts';
+import { contextAfterRun, contextOf, fingerprintOf, watcherContext, type WatcherContext } from '../domain/room-watcher-context.ts';
 import type { UserStore } from '../domain/store.ts';
 import { TERMINAL_STATUSES, type DomainEvent, type Job } from '../domain/types.ts';
 import type { RoomEntry } from '../domain/waiting-room.ts';
@@ -21,13 +23,15 @@ import { relatedJobsOf, type RelatedJobs } from '../domain/signals.ts';
 import type { Engine } from '../engine/index.ts';
 import { WATCHER_BY } from '../engine/room-watcher.ts';
 
-/** How often the service looks: the triggers it reads are those since the last run, so a check is cheap. */
+/** How often the service looks for a change: it starts a run only when what the watcher reads changed, never on time alone. */
 export const WATCHER_RUNS_EVERY_MS = 30_000;
 /** A run's priority: a garden tended late is no use, so it goes before the work it orders. */
 export const WATCHER_RUN_PRIORITY = 90;
 /** How many earlier runs' jobs are known as the watcher's own, so their events start no run. */
 const OWN_RUNS = 20;
-const STARTED = RUN_STARTED, ENDED = RUN_ENDED;
+const STARTED = RUN_STARTED, ENDED = RUN_ENDED, SKIPPED = RUN_SKIPPED;
+/** How far back the first check reads trigger events, with no run or skip before it: only to name a cause. */
+const FIRST_LOOK_MS = 3_600_000;
 const AT_WORK: Job['status'][] = ['claimed', 'running', 'waiting_answer', 'waiting_on', 'operator_led'];
 
 export interface WatcherRunsOptions {
@@ -58,8 +62,21 @@ export function createWatcherRuns(o: WatcherRunsOptions): WatcherRuns {
   let timer: ReturnType<typeof setInterval> | undefined;
   let checking: Promise<void> | undefined;
 
+  /** The jobs at work, as the brief and the context read them: never a watcher run's own. */
+  function atWorkNow(): AtWork[] {
+    return store.jobs.list({ status: AT_WORK }).filter((j) => !j.source?.labels?.includes(WATCHER_RUN_LABEL))
+      .map((j) => ({ jobId: j.id, status: j.status, ...(j.source?.title ? { title: j.source.title } : {}), ...(j.source?.repo ? { repo: j.source.repo } : {}), ...(j.source?.number !== undefined ? { number: j.source.number } : {}), ...(j.source?.labels ? { labels: j.source.labels } : {}) }));
+  }
+
+  /** The room the watcher gardens, the jobs at work and its context now. */
+  function now(s: RoomWatcherSettings): { room: RoomEntry[]; atWork: AtWork[]; context: WatcherContext } {
+    const room = o.engine().waitingRoomView().jobs.filter((e) => gardens(s, { ...(e.repo ? { repo: e.repo } : {}), ...(e.source ? { source: e.source } : {}) }));
+    const atWork = room.length ? atWorkNow() : [];
+    return { room, atWork, context: watcherContext({ room, atWork, settings: s }) };
+  }
+
   /** End the run `started` began, now that its job ended or is gone: its acts kept, in one transaction with its end. */
-  function end(started: DomainEvent, job: Job | undefined): void {
+  function end(s: RoomWatcherSettings, started: DomainEvent, job: Job | undefined): void {
     const jobId = started.jobId!;
     store.tx(() => {
       if (store.events.recent(1, [ENDED], jobId).length) return;
@@ -71,9 +88,17 @@ export function createWatcherRuns(o: WatcherRunsOptions): WatcherRuns {
       const kept = read.acts.length ? o.engine().recordWatcherRun({ ...startOf(started), jobId, acts: read.acts }, WATCHER_BY) : [];
       // Its answer read from no agent session (issue #3328): why, for the room log.
       const unread = (job.result as { answerUnread?: unknown } | undefined)?.answerUnread;
-      store.events.append({ type: ENDED, jobId, data: { outcome: read.found ? 'recorded' : 'unread', acts: kept.length, dropped: read.dropped, ...(typeof unread === 'string' ? { error: unread.slice(0, 300) } : {}) } });
+      // What the next check compares with (issue #3374): the jobs its applied acts named, as they are after them.
+      const touched = new Set(kept.filter((a) => a.outcome === 'applied').flatMap((a) => [...(a.jobId ? [a.jobId] : []), ...(a.jobIds ?? []), ...(a.into ? [a.into] : [])]));
+      const read0 = contextOf(started.data.context);
+      const after = read0 && touched.size ? contextAfterRun(read0, now(s).context, touched) : undefined;
+      store.events.append({ type: ENDED, jobId, data: { outcome: read.found ? 'recorded' : 'unread', acts: kept.length, dropped: read.dropped, ...(typeof unread === 'string' ? { error: unread.slice(0, 300) } : {}), ...(after ? { context: after } : {}) } });
     });
   }
+
+  /** Each job's name for the run's lines of change: its issue, else its title. */
+  const namesOf = (at: { room: readonly RoomEntry[]; atWork: readonly AtWork[] }): Map<string, string> => new Map([...at.room, ...at.atWork]
+    .flatMap((e) => (e.repo && e.number !== undefined ? [[e.jobId, `${e.repo}#${e.number}`] as const] : e.title ? [[e.jobId, e.title.slice(0, 80)] as const] : [])));
 
   /** The jobs among `jobIds` whose Signals share an entity link (issue #3164 part 2), in that order. */
   function relatedOf(jobIds: readonly string[]): RelatedJobs[] {
@@ -82,9 +107,8 @@ export function createWatcherRuns(o: WatcherRunsOptions): WatcherRuns {
   }
 
   /** Start a run: its look-only job, accepted at once, and the start on the trail, in one transaction. */
-  function begin(s: RoomWatcherSettings, room: RoomEntry[], run: { trigger: WatcherTrigger; event?: string }): void {
-    const atWork: AtWork[] = store.jobs.list({ status: AT_WORK }).filter((j) => !j.source?.labels?.includes(WATCHER_RUN_LABEL))
-      .map((j) => ({ jobId: j.id, status: j.status, ...(j.source?.title ? { title: j.source.title } : {}), ...(j.source?.repo ? { repo: j.source.repo } : {}), ...(j.source?.number !== undefined ? { number: j.source.number } : {}), ...(j.source?.labels ? { labels: j.source.labels } : {}) }));
+  function begin(s: RoomWatcherSettings, at: ReturnType<typeof now>, run: { trigger: WatcherTrigger; event?: string; changed: string[] }): void {
+    const { room, atWork, context } = at;
     const question = watcherBrief({ room, atWork, related: relatedOf([...room.map((e) => e.jobId), ...atWork.map((w) => w.jobId)]), ...run, at: o.clock.now().toISOString(), ...(o.lead ? { lead: o.lead(room) } : {}) });
     store.tx(() => {
       const asked = o.directJobs().ask({
@@ -101,7 +125,7 @@ export function createWatcherRuns(o: WatcherRunsOptions): WatcherRuns {
         class: 'supporting', caller: { subsystem: WATCHER_CALLER, actor: { kind: 'hopper' } }, scope: jobCallScope(job),
         callee: { ...(s.harness ? { harness: s.harness } : {}), ...(s.model ? { requestedModel: s.model } : {}) },
       });
-      store.events.append({ type: STARTED, jobId: job.id, data: { trigger: run.trigger, ...(run.event ? { event: run.event } : {}), room: room.length, atWork: atWork.length } });
+      store.events.append({ type: STARTED, jobId: job.id, data: { trigger: run.trigger, ...(run.event ? { event: run.event } : {}), room: room.length, atWork: atWork.length, fingerprint: fingerprintOf(context), changed: run.changed, context } });
     });
   }
 
@@ -110,23 +134,33 @@ export function createWatcherRuns(o: WatcherRunsOptions): WatcherRuns {
     const runs = store.events.recent(OWN_RUNS, [STARTED]);
     const started = runs[0];
     let last: WatcherRunMark | undefined;
+    let baseline: WatcherContext | undefined;
     if (started?.jobId) {
       let ended = store.events.recent(1, [ENDED], started.jobId)[0];
       const job = store.jobs.get(started.jobId);
       if (!ended && (!job || TERMINAL_STATUSES.includes(job.status))) {
-        end(started, job);
+        end(s, started, job);
         ended = store.events.recent(1, [ENDED], started.jobId)[0];
         await o.calls?.end({ jobId: started.jobId, subsystem: WATCHER_CALLER }, runDone(job));
       }
       last = { jobId: started.jobId, startedAt: started.at, ...(ended ? { endedAt: ended.at } : {}) };
+      baseline = contextOf(ended?.data.context) ?? contextOf(started.data.context);
     }
-    const now = o.clock.now();
-    const room = o.engine().waitingRoomView().jobs.filter((e) => gardens(s, { ...(e.repo ? { repo: e.repo } : {}), ...(e.source ? { source: e.source } : {}) }));
-    const since = last?.startedAt ?? new Date(now.getTime() - s.sweepMinutes * 60_000).toISOString();
+    // Off, or a run at work: nothing of the room is read.
+    if (!watcherOn(s) || (last && !last.endedAt && o.clock.now().getTime() - Date.parse(last.startedAt) < RUN_STALE_MS)) return;
+    const at = now(s);
+    if (at.room.length === 0) return;
+    const skipped = store.events.recent(1, [SKIPPED])[0];
+    const mark = [started, skipped].filter((e): e is DomainEvent => e !== undefined).sort((a, b) => b.seq - a.seq)[0];
+    const since = mark?.at ?? new Date(o.clock.now().getTime() - FIRST_LOOK_MS).toISOString();
     const events = store.events.between(WATCHER_TRIGGER_EVENTS, since)
-      .map((e) => ({ type: e.type, at: e.at, ...(e.jobId ? { jobId: e.jobId } : {}), ...(typeof e.data.by === 'string' ? { by: e.data.by } : {}) }));
-    const run = nextRun({ settings: s, ...(last ? { last } : {}), events, ownJobs: new Set(runs.flatMap((r) => r.jobId ?? [])), roomSize: room.length, now, by: WATCHER_BY, ...(o.minGapMs !== undefined ? { minGapMs: o.minGapMs } : {}) });
-    if (run) begin(s, room, run);
+      .map((e) => ({ seq: e.seq, type: e.type, ...(e.jobId ? { jobId: e.jobId } : {}), ...(typeof e.data.by === 'string' ? { by: e.data.by } : {}) }));
+    const decision = nextRun({
+      settings: s, ...(last ? { last } : {}), ...(baseline ? { baseline } : {}), context: at.context, names: namesOf(at), events, afterSeq: mark?.seq ?? 0,
+      ownJobs: new Set(runs.flatMap((r) => r.jobId ?? [])), roomSize: at.room.length, now: o.clock.now(), by: WATCHER_BY, ...(o.minGapMs !== undefined ? { minGapMs: o.minGapMs } : {}),
+    });
+    if (decision && 'start' in decision) begin(s, at, decision.start);
+    else if (decision) store.events.append({ type: SKIPPED, data: { ...decision.skip, fingerprint: fingerprintOf(at.context) } });
   }
 
   const lease = o.lease ?? soleLease();

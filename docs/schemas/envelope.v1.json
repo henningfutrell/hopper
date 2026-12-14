@@ -525,6 +525,7 @@
         "waiting_room.watcher_act_settled",
         "waiting_room.watcher_run_started",
         "waiting_room.watcher_run_ended",
+        "waiting_room.watcher_run_skipped",
         "conductor.saved",
         "conductor.removed",
         "conductor.wake_asked",

@@ -1,6 +1,6 @@
 // The waiting room watcher in the UI (issue #3026 part 3, design.md "The waiting room watcher"): an act and a run in plain
 // words, which answers an act still takes, the acts that name one job, the room log, and the watcher's settings form. Pure.
-import type { RoomWatcherSettings, WatcherAct, WatcherActKind, WatcherLevel, WatcherOverride, WatcherRunView } from '../../../src/domain/room-watcher.ts';
+import type { RoomWatcherSettings, WatcherAct, WatcherActKind, WatcherLevel, WatcherOverride, WatcherRunView, WatcherSkips } from '../../../src/domain/room-watcher.ts';
 import type { RoomScope } from '../../../src/domain/waiting-room.ts';
 import { labelsOf } from './waiting-room.ts';
 
@@ -32,15 +32,25 @@ export const actAnswers = (a: WatcherAct): { confirm: boolean; undo: boolean } =
 /** The acts that name `jobId`, its own or a reorder that lists it, in the order given. */
 export const actsOfJob = (acts: readonly WatcherAct[], jobId: string): WatcherAct[] => acts.filter((a) => a.jobId === jobId || a.jobIds?.includes(jobId));
 
-/** A run in one line: what started it, the room it saw, and how it ended. */
+const ON: Record<WatcherRunView['trigger'], string> = { event: 'an event', change: 'a change', person: 'a person', sweep: 'the old timer' };
+
+/** A run in one line: what started it, what changed (issue #3374), the room it saw, and how it ended. */
 export function runText(r: WatcherRunView): string {
-  const on = r.trigger === 'event' ? `an event${r.event ? ` (${r.event})` : ''}` : r.trigger === 'sweep' ? 'the sweep' : 'a person';
+  const on = `${ON[r.trigger]}${r.trigger === 'event' && r.event ? ` (${r.event})` : ''}`;
   const e = r.ended;
   const end = !e ? 'at work now'
     : e.outcome === 'failed' ? `failed${e.error ? `: ${e.error}` : ''}`
       : e.outcome === 'unread' ? 'its answer had no acts block'
         : `${e.acts} act${e.acts === 1 ? '' : 's'} kept${e.dropped ? `, ${e.dropped} line${e.dropped === 1 ? '' : 's'} dropped` : ''}`;
-  return `run on ${on}: ${r.room} in the room, ${r.atWork} at work · ${end}`;
+  const changed = r.changed?.length ? ` · changed: ${r.changed.join('; ')}` : '';
+  return `run on ${on}: ${r.room} in the room, ${r.atWork} at work${changed} · ${end}`;
+}
+
+/** The runs the watcher skipped (issue #3374) in one line, or undefined when it skipped none in the last day. */
+export function skipText(s: WatcherSkips | undefined): string | undefined {
+  if (!s || s.lastDay === 0) return undefined;
+  const runs = (n: number): string => `${n} run${n === 1 ? '' : 's'}`;
+  return `${runs(s.sinceLastRun)} skipped since the last run, ${runs(s.lastDay)} in the last 24 hours: nothing the watcher reads changed.`;
 }
 
 export type LogEntry = { kind: 'act'; at: string; act: WatcherAct } | { kind: 'run'; at: string; run: WatcherRunView };
@@ -53,12 +63,12 @@ export function roomLog(acts: readonly WatcherAct[], runs: readonly WatcherRunVi
 
 /** The watcher's settings form as a person edits it: numbers, lists and times as text. */
 export interface WatcherDraft {
-  level: WatcherLevel; sweepMinutes: string; overrides: { scope: RoomScope; name: string; level: WatcherLevel }[];
+  level: WatcherLevel; overrides: { scope: RoomScope; name: string; level: WatcherLevel }[];
   sources: string; harness: string; model: string; quietFrom: string; quietTo: string;
 }
 
 export const watcherDraftOf = (s: RoomWatcherSettings): WatcherDraft => ({
-  level: s.level, sweepMinutes: String(s.sweepMinutes), overrides: s.overrides.map((o) => ({ ...o })), sources: s.sources.join(', '),
+  level: s.level, overrides: s.overrides.map((o) => ({ ...o })), sources: s.sources.join(', '),
   harness: s.harness ?? '', model: s.model ?? '', quietFrom: s.quietHours?.from ?? '', quietTo: s.quietHours?.to ?? '',
 });
 
@@ -66,8 +76,6 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** The settings a draft sends, or what is wrong with it. An empty harness, model or quiet hours is not set. */
 export function watcherSettingsOf(d: WatcherDraft): { ok: true; settings: RoomWatcherSettings } | { ok: false; error: string } {
-  const sweep = Number(d.sweepMinutes.trim());
-  if (!/^\d+$/.test(d.sweepMinutes.trim()) || sweep < 1 || sweep > 1440) return { ok: false, error: 'The sweep is a whole number of minutes from 1 to 1440.' };
   const overrides: WatcherOverride[] = [];
   const seen = new Set<string>();
   for (const o of d.overrides) {
@@ -84,7 +92,7 @@ export function watcherSettingsOf(d: WatcherDraft): { ok: true; settings: RoomWa
   const harness = d.harness.trim(), model = d.model.trim();
   return {
     ok: true,
-    settings: { level: d.level, sweepMinutes: sweep, overrides, sources: labelsOf(d.sources), ...(harness ? { harness } : {}), ...(model ? { model } : {}), ...(from ? { quietHours: { from, to } } : {}) },
+    settings: { level: d.level, overrides, sources: labelsOf(d.sources), ...(harness ? { harness } : {}), ...(model ? { model } : {}), ...(from ? { quietHours: { from, to } } : {}) },
   };
 }
 

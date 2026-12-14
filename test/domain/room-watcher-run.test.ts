@@ -1,38 +1,47 @@
-// Issue #3026 part 2: the waiting room watcher's runs, the pure part — when a run starts (an event since the last start that
-// is not the watcher's own, else the sweep; never while a run is at work, within the least gap, or with nothing to garden),
+// Issue #3026 part 2: the waiting room watcher's runs, the pure part — when a run starts (issue #3374: only when its context
+// changed, never on time; never while a run is at work, within the least gap, or with nothing to garden),
 // the brief its job gets, and the acts read back from its result; and the trail of runs the room log shows (part 3).
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ROOM_WATCHER, type RoomWatcherSettings } from '../../src/domain/room-watcher.ts';
 import { isWatcherRun, MAX_RUN_ACTS, MIN_RUN_GAP_MS, nextRun, parseWatcherActs, withSessionAnswer, RUN_STALE_MS, watcherBrief, watcherOn, watcherRunsOf, type TriggerSeen } from '../../src/domain/room-watcher-run.ts';
 import type { RoomEntry } from '../../src/domain/waiting-room.ts';
 import type { DomainEvent } from '../../src/domain/types.ts';
+import type { WatcherContext } from '../../src/domain/room-watcher-context.ts';
 
 const NOW = new Date('2026-12-02T12:00:00Z');
 const ago = (ms: number): string => new Date(NOW.getTime() - ms).toISOString();
 const BY = 'waiting room watcher';
-const next = (o: { settings?: RoomWatcherSettings; last?: { jobId: string; startedAt: string; endedAt?: string }; events?: TriggerSeen[]; own?: string[]; room?: number }) =>
-  nextRun({ settings: o.settings ?? DEFAULT_ROOM_WATCHER, ...(o.last ? { last: o.last } : {}), events: o.events ?? [], ownJobs: new Set(o.own ?? []), roomSize: o.room ?? 1, now: NOW, by: BY });
-
-describe('when a watcher run starts (issue #3026 part 2)', () => {
-  it('sweeps at once with no run before, and again once sweepMinutes passed', () => {
-    expect(next({})).toEqual({ trigger: 'sweep' });
-    expect(next({ last: { jobId: 'r1', startedAt: ago(4 * 60_000), endedAt: ago(3 * 60_000) } })).toBeUndefined();
-    expect(next({ last: { jobId: 'r1', startedAt: ago(5 * 60_000), endedAt: ago(4 * 60_000) } })).toEqual({ trigger: 'sweep' });
+const CTX: WatcherContext = { room: { j1: 'h1' }, atWork: {}, settings: 's', ready: true };
+const CHANGED: WatcherContext = { ...CTX, room: { j1: 'h2' } };
+const next = (o: { settings?: RoomWatcherSettings; last?: { jobId: string; startedAt: string; endedAt?: string }; baseline?: WatcherContext; context?: WatcherContext; events?: Omit<TriggerSeen, 'seq'>[]; afterSeq?: number; own?: string[]; room?: number }) =>
+  nextRun({
+    settings: o.settings ?? DEFAULT_ROOM_WATCHER, ...(o.last ? { last: o.last } : {}), ...(o.baseline ? { baseline: o.baseline } : {}), context: o.context ?? CHANGED, names: new Map([['j1', 'octo/app#31']]),
+    events: (o.events ?? []).map((e, i) => ({ seq: 10 + i, ...e })), afterSeq: o.afterSeq ?? 0, ownJobs: new Set(o.own ?? []), roomSize: o.room ?? 1, now: NOW, by: BY,
   });
 
-  it('starts on an event since the last start, but not on its own runs\' jobs or its own releases', () => {
-    const last = { jobId: 'r1', startedAt: ago(2 * 60_000), endedAt: ago(90_000) };
-    expect(next({ last, events: [{ type: 'job.finished', at: ago(60_000), jobId: 'r1' }], own: ['r1'] })).toBeUndefined();
-    expect(next({ last, events: [{ type: 'job.room_released', at: ago(60_000), jobId: 'j2', by: BY }] })).toBeUndefined();
-    expect(next({ last, events: [{ type: 'job.queued', at: ago(3 * 60_000), jobId: 'j3' }] })).toBeUndefined();
-    expect(next({ last, events: [{ type: 'job.pull_request_merged', at: ago(60_000), jobId: 'j4' }] })).toEqual({ trigger: 'event', event: 'job.pull_request_merged' });
+describe('when a watcher run starts (issue #3374: only on a change of what it reads)', () => {
+  const last = { jobId: 'r1', startedAt: ago(2 * 60_000), endedAt: ago(90_000) };
+
+  it('starts no run with the context unchanged, however much time passed, and counts an event that changed nothing as one skip', () => {
+    expect(next({ last: { jobId: 'r1', startedAt: ago(24 * 3_600_000), endedAt: ago(23 * 3_600_000) }, baseline: CTX, context: CTX })).toBeUndefined();
+    expect(next({ last, baseline: CTX, context: CTX, events: [{ type: 'job.finished', jobId: 'j9' }, { type: 'job.queued', jobId: 'j8' }] })).toEqual({ skip: { event: 'job.queued', events: 2 } });
+    expect(next({ last, baseline: CTX, context: CTX, events: [{ type: 'job.finished', jobId: 'j9' }], afterSeq: 10 })).toBeUndefined();
+  });
+
+  it('starts one run on a changed context, naming the event that changed it and what changed', () => {
+    expect(next({ last, baseline: CTX, events: [{ type: 'job.dependency_ended', jobId: 'j1' }] })).toEqual({ start: { trigger: 'event', event: 'job.dependency_ended', changed: ['changed in the room: octo/app#31'] } });
+    expect(next({ last, baseline: CTX })).toEqual({ start: { trigger: 'change', changed: ['changed in the room: octo/app#31'] } });
+    expect(next({})).toEqual({ start: { trigger: 'change', changed: ['no fingerprint of an earlier run'] } });
+  });
+
+  it('never names its own runs\' jobs or its own acts as the cause', () => {
+    expect(next({ last, baseline: CTX, events: [{ type: 'job.finished', jobId: 'r1' }, { type: 'waiting_room.ordered', by: BY }], own: ['r1'] })).toEqual({ start: { trigger: 'change', changed: ['changed in the room: octo/app#31'] } });
   });
 
   it('starts nothing while a run is at work (until it is stale), within the least gap, with an empty room, or with the watcher off', () => {
-    const events = [{ type: 'job.queued', at: ago(1000), jobId: 'j1' }];
-    expect(next({ last: { jobId: 'r1', startedAt: ago(10 * 60_000) }, events })).toBeUndefined();
-    expect(next({ last: { jobId: 'r1', startedAt: ago(RUN_STALE_MS) }, events })).toEqual({ trigger: 'event', event: 'job.queued' });
-    expect(next({ last: { jobId: 'r1', startedAt: ago(MIN_RUN_GAP_MS - 1000), endedAt: ago(5000) }, events })).toBeUndefined();
+    expect(next({ last: { jobId: 'r1', startedAt: ago(10 * 60_000) }, baseline: CTX })).toBeUndefined();
+    expect(next({ last: { jobId: 'r1', startedAt: ago(RUN_STALE_MS) }, baseline: CTX })).toMatchObject({ start: { trigger: 'change' } });
+    expect(next({ last: { jobId: 'r1', startedAt: ago(MIN_RUN_GAP_MS - 1000), endedAt: ago(5000) }, baseline: CTX })).toBeUndefined();
     expect(next({ room: 0 })).toBeUndefined();
     expect(next({ settings: { ...DEFAULT_ROOM_WATCHER, level: 'off' } })).toBeUndefined();
   });
@@ -57,6 +66,9 @@ describe('a watcher run\'s brief and acts (issue #3026 part 2)', () => {
     expect(brief).toContain('```watcher-acts');
     expect(brief).toContain('trigger: event (job.queued)');
     expect(brief).not.toContain('[related triggers]');
+    expect(brief).not.toContain('[what changed since the last run]');
+    const changed = watcherBrief({ room: [entry], atWork: [], trigger: 'change', changed: ['entered the room: octo/app#31'], at: NOW.toISOString() });
+    expect(changed).toContain('[what changed since the last run] Look at these first.\n- entered the room: octo/app#31');
   });
 
   it('lists the related triggers, and says how to join them (issue #3164 part 2)', () => {
@@ -153,7 +165,7 @@ describe('the trail of runs (issue #3026 part 3)', () => {
   const ev = (seq: number, type: string, jobId: string, at: string, data: Record<string, unknown>) => ({ seq, type, jobId, at, data }) as unknown as DomainEvent;
   it('pairs each start with its end, newest first; a run at work has no end', () => {
     const events = [
-      ev(5, 'waiting_room.watcher_run_started', 'r3', ago(10_000), { trigger: 'event', event: 'job.queued', room: 3, atWork: 1 }),
+      ev(5, 'waiting_room.watcher_run_started', 'r3', ago(10_000), { trigger: 'event', event: 'job.queued', room: 3, atWork: 1, fingerprint: 'f1', changed: ['entered the room: octo/app#3'] }),
       ev(4, 'waiting_room.watcher_run_ended', 'r2', ago(60_000), { outcome: 'failed', acts: 0, dropped: 0, error: 'cancelled' }),
       ev(3, 'waiting_room.watcher_run_started', 'r2', ago(120_000), { trigger: 'sweep', room: 2, atWork: 0 }),
       ev(2, 'waiting_room.watcher_run_ended', 'r1', ago(400_000), { outcome: 'recorded', acts: 2, dropped: 1 }),
@@ -161,7 +173,7 @@ describe('the trail of runs (issue #3026 part 3)', () => {
       ev(0, 'waiting_room.watcher_run_ended', 'r0', ago(900_000), { outcome: 'recorded', acts: 0, dropped: 0 }),
     ];
     expect(watcherRunsOf(events)).toEqual([
-      { jobId: 'r3', startedAt: ago(10_000), trigger: 'event', event: 'job.queued', room: 3, atWork: 1 },
+      { jobId: 'r3', startedAt: ago(10_000), trigger: 'event', event: 'job.queued', room: 3, atWork: 1, fingerprint: 'f1', changed: ['entered the room: octo/app#3'] },
       { jobId: 'r2', startedAt: ago(120_000), trigger: 'sweep', room: 2, atWork: 0, ended: { at: ago(60_000), outcome: 'failed', acts: 0, dropped: 0, error: 'cancelled' } },
       { jobId: 'r1', startedAt: ago(500_000), trigger: 'sweep', room: 2, atWork: 0, ended: { at: ago(400_000), outcome: 'recorded', acts: 2, dropped: 1 } },
     ]);

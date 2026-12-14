@@ -7,8 +7,8 @@ import { Empty, Panel } from '@/components/panel';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { ago } from '@/model/format';
-import { actAnswers, actText, roomLog, runText } from '@/model/room-watcher';
-import type { WatcherAct, WatcherRunView } from '../../../src/domain/room-watcher.ts';
+import { actAnswers, actText, roomLog, runText, skipText } from '@/model/room-watcher';
+import type { WatcherAct, WatcherRunView, WatcherSkips } from '../../../src/domain/room-watcher.ts';
 import type { RoomEntry } from '../../../src/domain/waiting-room.ts';
 
 const OUTCOME_CLS: Record<WatcherAct['outcome'], string> = { applied: 'border-ok/50 text-ok', suggested: 'border-warn/50 text-warn', skipped: 'text-muted-foreground' };
@@ -53,14 +53,16 @@ export function RowWatcher({ j, trail, open, onToggle, now, canOperate, onAnswer
 }
 
 /** The room log: the watcher's acts and runs, newest first. */
-export function RoomLog({ acts, runs, jobs, now, canOperate, onAnswer }: {
-  acts: WatcherAct[]; runs: WatcherRunView[]; jobs: readonly RoomEntry[]; now: number; canOperate: boolean; onAnswer: AnswerAct;
+export function RoomLog({ acts, runs, skipped, jobs, now, canOperate, onAnswer }: {
+  acts: WatcherAct[]; runs: WatcherRunView[]; skipped?: WatcherSkips; jobs: readonly RoomEntry[]; now: number; canOperate: boolean; onAnswer: AnswerAct;
 }) {
+  const skips = skipText(skipped);
   const titles = new Map(jobs.map((j) => [j.jobId, j.title ?? (j.repo ? `${j.repo}#${j.number ?? '?'}` : j.jobId.slice(0, 8))]));
   const nameOf = (a: WatcherAct): string | undefined => (a.jobId ? titles.get(a.jobId) ?? a.jobId.slice(0, 8) : a.jobIds ? `${a.jobIds.length} jobs` : undefined);
   const log = roomLog(acts, runs, 40);
   return (
     <Panel title="Room log" icon={Bot} count={log.length ? String(log.length) : ''} bodyClassName="p-0 text-xs">
+      {skips && <div data-room-skips className="border-b px-3 py-1 text-muted-foreground">{skips}</div>}
       {log.length === 0 && <div className="p-3"><Empty>The waiting room watcher has not acted yet.</Empty></div>}
       {log.length > 0 && (
         <ul data-room-log className="divide-y">

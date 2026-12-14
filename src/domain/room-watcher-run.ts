@@ -1,11 +1,12 @@
 // The waiting room watcher's runs (issue #3026 part 2, design.md "The waiting room watcher: its runs"): what starts a run —
-// an event since the last run, or the sweep —, the brief the run's job gets — the room, the jobs at work, what to garden and
+// a change of what it reads (issue #3374), never the time —, the brief the run's job gets — the room, the jobs at work, what to garden and
 // how to answer —, and the watcher acts read back from its result. The run is a look-only direct query; the hopper judges
 // the acts it sends as it judges any run's (`recordWatcherRun`); and the trail of runs the room log shows (part 3). Pure.
 import type { RoomEntry } from './waiting-room.ts';
 import type { RelatedJobs } from './signals.ts';
 import type { DomainEvent } from './types.ts';
 import type { SessionAnswer } from './checkpoints.ts';
+import { contextChanges, sameContext, type WatcherContext } from './room-watcher-context.ts';
 import { WATCHER_ACT_KINDS, watcherActProblem, type RoomWatcherSettings, type WatcherActInput, type WatcherActKind, type WatcherRunView, type WatcherTrigger } from './room-watcher.ts';
 
 /** The routing label of every watcher run's job, beside the direct query's: a routing rule can send it to a seat. */
@@ -23,12 +24,14 @@ export const MIN_RUN_GAP_MS = 60_000;
 export const RUN_STALE_MS = 2 * 3_600_000;
 
 /**
- * The events that start a run: a new job (it may arrive in the room), a merged pull request, a job that ended (a lane is
- * free), a wait or hot tag that changed, the room's setting, and a dependency hold that ended.
+ * The events that may change what a run reads (issue #3374: they name a run's cause, and count a skip when they changed
+ * nothing): a new job, a merged pull request, a job that ended (a lane is free), a wait or hot tag that changed, the room's
+ * or the watcher's setting, a dependency hold that ended, and a person's order, hold, release or join.
  */
 export const WATCHER_TRIGGER_EVENTS = [
   'job.queued', 'job.pull_request_merged', 'job.finished', 'job.failed', 'job.cancelled',
   'job.room_held', 'job.room_released', 'job.room_returned', 'waiting_room.changed', 'job.dependency_ended',
+  'waiting_room.ordered', 'waiting_room.watcher_changed', 'job.room_joined', 'job.room_unjoined',
 ] as const;
 export type WatcherTriggerEvent = (typeof WATCHER_TRIGGER_EVENTS)[number];
 
@@ -38,25 +41,35 @@ export const watcherOn = (s: RoomWatcherSettings): boolean => s.level !== 'off' 
 /** The last run, as the trail of runs keeps it. `endedAt` absent: it has not ended. */
 export interface WatcherRunMark { jobId: string; startedAt: string; endedAt?: string }
 
-/** A trigger event: its type, its job, and who did it (`by`, when the event names one). */
-export interface TriggerSeen { type: string; at: string; jobId?: string; by?: string }
+/** A trigger event: its place in the event log, its type, its job, and who did it (`by`, when the event names one). */
+export interface TriggerSeen { seq: number; type: string; jobId?: string; by?: string }
+
+/** What a check decides: start a run (its cause and what changed), count a skip (the event that changed nothing), or nothing. */
+export type WatcherDecision =
+  | { start: { trigger: Extract<WatcherTrigger, 'event' | 'change'>; event?: string; changed: string[] } }
+  | { skip: { event: string; events: number } }
+  | undefined;
 
 /**
- * Whether to start a run now, and why: undefined while a run is at work (until it is stale), within the least gap after the
- * last start, or with nothing to garden; else the first trigger event since the last start that is not the watcher's own
- * (its runs' jobs, its own releases), else the sweep when `sweepMinutes` passed.
+ * Whether to start a run now (issue #3374): never while a run is at work (until it is stale), within the least gap after the
+ * last start, or with nothing to garden. Else a run starts only when the context differs from `baseline`, the one the last
+ * run left; its cause is the newest trigger event after `afterSeq` that is not the watcher's own (its runs' jobs, its own
+ * acts), else `change`. With the context unchanged, such an event is a skip, counted once. Time alone starts nothing.
  */
 export function nextRun(o: {
-  settings: RoomWatcherSettings; last?: WatcherRunMark; events: readonly TriggerSeen[]; ownJobs: ReadonlySet<string>; roomSize: number; now: Date; by: string; minGapMs?: number;
-}): { trigger: Extract<WatcherTrigger, 'event' | 'sweep'>; event?: string } | undefined {
+  settings: RoomWatcherSettings; last?: WatcherRunMark; baseline?: WatcherContext; context: WatcherContext; names: ReadonlyMap<string, string>;
+  events: readonly TriggerSeen[]; afterSeq: number; ownJobs: ReadonlySet<string>; roomSize: number; now: Date; by: string; minGapMs?: number;
+}): WatcherDecision {
   if (!watcherOn(o.settings) || o.roomSize === 0) return undefined;
   const now = o.now.getTime();
   const started = o.last ? Date.parse(o.last.startedAt) : -Infinity;
   if (o.last && !o.last.endedAt && now - started < RUN_STALE_MS) return undefined;
   if (now - started < (o.minGapMs ?? MIN_RUN_GAP_MS)) return undefined;
-  const seen = o.events.find((e) => Date.parse(e.at) > started && !(e.jobId && o.ownJobs.has(e.jobId)) && e.by !== o.by);
-  if (seen) return { trigger: 'event', event: seen.type };
-  return now - started >= o.settings.sweepMinutes * 60_000 ? { trigger: 'sweep' } : undefined;
+  const seen = o.events.filter((e) => e.seq > o.afterSeq && !(e.jobId && o.ownJobs.has(e.jobId)) && e.by !== o.by);
+  const newest = seen.at(-1);
+  if (o.baseline && sameContext(o.baseline, o.context)) return newest ? { skip: { event: newest.type, events: seen.length } } : undefined;
+  const changed = contextChanges(o.baseline, o.context, o.names);
+  return { start: newest ? { trigger: 'event', event: newest.type, changed } : { trigger: 'change', changed } };
 }
 
 /** A job at work, as the brief names it. */
@@ -73,7 +86,7 @@ const workLine = (w: AtWork): string => JSON.stringify({ jobId: w.jobId, ...(w.r
  * The brief of a run's job: what the watcher is and does, the room in its order and the jobs at work (each one JSON line),
  * and how to answer. `lead`: a line before it all (a test's scripted op).
  */
-export function watcherBrief(o: { room: readonly RoomEntry[]; atWork: readonly AtWork[]; related?: readonly RelatedJobs[]; trigger: WatcherTrigger; event?: string; at: string; lead?: string }): string {
+export function watcherBrief(o: { room: readonly RoomEntry[]; atWork: readonly AtWork[]; related?: readonly RelatedJobs[]; trigger: WatcherTrigger; event?: string; changed?: readonly string[]; at: string; lead?: string }): string {
   const room = o.room.slice(0, BRIEF_ROOM), work = o.atWork.slice(0, BRIEF_AT_WORK), related = o.related ?? [];
   return [
     ...(o.lead ? [o.lead] : []),
@@ -105,6 +118,7 @@ export function watcherBrief(o: { room: readonly RoomEntry[]; atWork: readonly A
     '```',
     'After the block, say in two or three lines what you saw. With nothing to do, answer an empty block.',
     '',
+    ...(o.changed?.length ? ['[what changed since the last run] Look at these first.', ...o.changed.map((c) => `- ${c}`), ''] : []),
     `[run] trigger: ${o.trigger}${o.event ? ` (${o.event})` : ''} · at ${o.at}`,
   ].join('\n');
 }
@@ -215,6 +229,7 @@ export function withSessionAnswer<O extends { kind: string; result?: unknown }>(
 
 export const RUN_STARTED = 'waiting_room.watcher_run_started';
 export const RUN_ENDED = 'waiting_room.watcher_run_ended';
+export const RUN_SKIPPED = 'waiting_room.watcher_run_skipped';
 
 /** The runs of these events (newest first), each start with its end, newest first; an end with no start among them is left out. */
 export function watcherRunsOf(events: readonly DomainEvent[]): WatcherRunView[] {
@@ -224,6 +239,7 @@ export function watcherRunsOf(events: readonly DomainEvent[]): WatcherRunView[] 
     const ed = end?.data;
     return {
       jobId: s.jobId!, startedAt: s.at, trigger: d.trigger as WatcherTrigger, ...(typeof d.event === 'string' ? { event: d.event } : {}), room: Number(d.room ?? 0), atWork: Number(d.atWork ?? 0),
+      ...(typeof d.fingerprint === 'string' ? { fingerprint: d.fingerprint } : {}), ...(Array.isArray(d.changed) ? { changed: d.changed.filter((x): x is string => typeof x === 'string') } : {}),
       ...(end && ed ? { ended: { at: end.at, outcome: ed.outcome as NonNullable<WatcherRunView['ended']>['outcome'], acts: Number(ed.acts ?? 0), dropped: Number(ed.dropped ?? 0), ...(typeof ed.error === 'string' ? { error: ed.error } : {}) } } : {}),
     };
   });

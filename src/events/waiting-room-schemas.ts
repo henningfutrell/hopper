@@ -3,6 +3,9 @@
 import { z } from 'zod';
 import { WATCHER_ACT_KINDS, WATCHER_LEVELS, WATCHER_TRIGGERS } from '../domain/room-watcher.ts';
 
+/** What a watcher run read, as hashes (issue #3374, `WatcherContext`). */
+const WATCHER_CONTEXT = z.strictObject({ room: z.record(z.string(), z.string()), atWork: z.record(z.string(), z.string()), settings: z.string(), ready: z.boolean() });
+
 export const WAITING_ROOM_EVENT_SCHEMAS = {
   'job.room_released': z.strictObject({ by: z.string(), reason: z.string().optional() }),
   'job.room_held': z.strictObject({ by: z.string() }),
@@ -14,14 +17,18 @@ export const WAITING_ROOM_EVENT_SCHEMAS = {
   'waiting_room.changed': z.strictObject({ by: z.string(), disposition: z.enum(['wait', 'auto-launch']), waitLabels: z.array(z.string()), hotLabels: z.array(z.string()), dependencyHolds: z.boolean(), overrides: z.number().int(), order: z.enum(['priority', 'oldest']).optional(), priorityLevels: z.number().int().optional() }),
   'waiting_room.signal_rules_changed': z.strictObject({ by: z.string(), rules: z.number().int(), approve: z.number().int(), hot: z.number().int() }),
   'waiting_room.ordered': z.strictObject({ by: z.string(), jobIds: z.array(z.string()) }),
-  'waiting_room.watcher_changed': z.strictObject({ by: z.string(), level: z.enum(WATCHER_LEVELS), sweepMinutes: z.number().int(), overrides: z.number().int(), sources: z.number().int(), quietHours: z.boolean() }),
+  'waiting_room.watcher_changed': z.strictObject({ by: z.string(), level: z.enum(WATCHER_LEVELS), sweepMinutes: z.number().int().optional(), overrides: z.number().int(), sources: z.number().int(), quietHours: z.boolean() }),
   'waiting_room.watcher_acted': z.strictObject({
     actId: z.string(), runId: z.string(), kind: z.enum(WATCHER_ACT_KINDS), outcome: z.enum(['applied', 'suggested', 'skipped']), trigger: z.enum(WATCHER_TRIGGERS), event: z.string().optional(),
     level: z.enum(WATCHER_LEVELS), reason: z.string(), why: z.string().optional(), jobIds: z.array(z.string()).optional(), dependency: z.string().optional(), into: z.string().optional(),
   }),
   'waiting_room.watcher_act_settled': z.strictObject({ actId: z.string(), kind: z.enum(WATCHER_ACT_KINDS), how: z.enum(['confirmed', 'undone']), by: z.string() }),
-  'waiting_room.watcher_run_started': z.strictObject({ trigger: z.enum(['event', 'sweep']), event: z.string().optional(), room: z.number().int(), atWork: z.number().int() }),
-  'waiting_room.watcher_run_ended': z.strictObject({ outcome: z.enum(['recorded', 'unread', 'failed']), acts: z.number().int(), dropped: z.number().int(), error: z.string().optional() }),
+  'waiting_room.watcher_run_started': z.strictObject({
+    trigger: z.enum(['event', 'change', 'sweep']), event: z.string().optional(), room: z.number().int(), atWork: z.number().int(),
+    fingerprint: z.string().optional(), changed: z.array(z.string()).optional(), context: WATCHER_CONTEXT.optional(),
+  }),
+  'waiting_room.watcher_run_ended': z.strictObject({ outcome: z.enum(['recorded', 'unread', 'failed']), acts: z.number().int(), dropped: z.number().int(), error: z.string().optional(), context: WATCHER_CONTEXT.optional() }),
+  'waiting_room.watcher_run_skipped': z.strictObject({ event: z.string(), events: z.number().int(), fingerprint: z.string() }),
 } as const;
 
 /** Its part of the event reference (docs.ts). */
@@ -36,11 +43,12 @@ export const WAITING_ROOM_EVENT_DOCS = {
   'waiting_room.changed': 'An admin set the user\'s waiting room (issue #3025, `POST /ui/api/waiting-room/settings`): `disposition`, what a job the queue gate would auto-accept does (`wait` in the room, or `auto-launch`); `waitLabels` and `hotLabels`, the label names of the wait tag and the hot tag; `dependencyHolds`, whether an open dependency holds a job; `overrides`, how many organisation, repository and source overrides there are; `order`, what orders the room after the room order (`priority` or `oldest`), and `priorityLevels`, how many priority levels there are (part 4; absent on an older event). `by` is who.',
   'waiting_room.signal_rules_changed': 'An admin set the user\'s Signal rules (issue #3164 part 4, `POST /ui/api/waiting-room/signal-rules`): `rules`, how many; `approve`, how many approve a signed webhook\'s pending Signal they match in place of a person (recorded on each as `source.request_auto_approved`, rule `signal-rule`); `hot`, how many give the job of a Signal they match the waiting room\'s hot fast path (a wait tag still wins). They apply at the next sync and to the next delivery. `by` is who. Never a rule\'s conditions.',
   'waiting_room.ordered': 'A person set the waiting room order (issue #3025, `POST /ui/api/waiting-room/order`): `jobIds`, the jobs in the room first, in this order; every other job in the room lost its place. A release takes a job out of the order. `by` is who: `waiting room watcher` when the watcher applied a reorder (issue #3026).',
-  'waiting_room.watcher_changed': 'An admin set the waiting room watcher (issue #3026, `POST /ui/api/waiting-room/watcher/settings`): `level`, its autonomy level (`off`, `advisory`, `auto-promote` or `auto-reorder`); `sweepMinutes`, how often a sweep starts a run; `overrides`, how many organisation, repository and source levels there are; `sources`, how many job sources it gardens (0: every source); `quietHours`, whether quiet hours are set. `by` is who.',
+  'waiting_room.watcher_changed': 'An admin set the waiting room watcher (issue #3026, `POST /ui/api/waiting-room/watcher/settings`): `level`, its autonomy level (`off`, `advisory`, `auto-promote` or `auto-reorder`); `sweepMinutes`, on events of a build before issue #3374 only, how often its timer started a run; `overrides`, how many organisation, repository and source levels there are; `sources`, how many job sources it gardens (0: every source); `quietHours`, whether quiet hours are set. `by` is who.',
   'waiting_room.watcher_acted': 'A run of the waiting room watcher sent an act, and the hopper judged it (issue #3026, the watcher trail): `kind` (`promote`, `reorder`, `link`, `flag`, `hold`, `join`, `skip`), `outcome` — `applied`, `suggested` for a person to confirm (the level or the quiet hours do not let it apply), or `skipped` with `why` (the job is not in the room, its source is not gardened, or something but the default disposition holds it: the watcher never promotes a job tagged to wait, flagged, blocked, held or under the queue gate\'s review) —, `trigger` (`event` with its `event` type, `sweep`, or `person`), the `level` in force and the run\'s `reason`. `jobIds` is a reorder\'s room order, `dependency` a link\'s `owner/name#N`, `into` the job a join\'s job joins (issue #3164 part 2). On the job it names, when it names one.',
   'waiting_room.watcher_act_settled': 'A person answered an act of the waiting room watcher (issue #3026): `how` `confirmed` — a suggestion is applied now — or `undone` — an applied act is reverted (a promotion only before its job starts), a suggestion dropped. `by` is who.',
-  'waiting_room.watcher_run_started': 'The hopper started a run of the waiting room watcher (issue #3026 part 2): its look-only job (a direct query labelled `hopper:room-watcher`, accepted at once), on the run\'s job. `trigger` `event` with its `event` type (a new job, a merged pull request, a job that ended, a wait or hot tag, the room\'s setting, a dependency that ended), or `sweep` (`sweepMinutes` passed). `room`: how many jobs of the room it gardens; `atWork`: how many jobs were at work.',
-  'waiting_room.watcher_run_ended': 'A run of the waiting room watcher ended (issue #3026 part 2), on the run\'s job. `outcome` `recorded` — the acts of its answer\'s `watcher-acts` block were judged and kept (`acts`, each a `waiting_room.watcher_acted`) —, `unread` — its answer had no such block and no act, or, with `error`, its answer could not be read from its agent session (issue #3328: a pane\'s screen is never read for acts) —, or `failed` with `error` (its job failed, was cancelled or is gone). `dropped`: the block\'s lines that were no act, or past the most a run sends.',
+  'waiting_room.watcher_run_started': 'The hopper started a run of the waiting room watcher (issue #3026 part 2): its look-only job (a direct query labelled `hopper:room-watcher`, accepted at once), on the run\'s job. A run starts only when what the watcher reads changed since the last run (issue #3374): `trigger` `event` with the `event` type that changed it (a new job, a merged pull request, a job that ended, a wait or hot tag, the room\'s or the watcher\'s setting, a dependency that ended, a person\'s order, hold, release or join), or `change` (it changed with no such event, as a sync read a title or a priority). `sweep`: the timer of a build before issue #3374, on its events only. `room`: how many jobs of the room it gardens; `atWork`: how many jobs were at work. `fingerprint`: the digest of what it read; `changed`: what changed since the last run, in words; `context`: what it read as a hash for each job of the room, each job at work and the setting, which the next check compares with.',
+  'waiting_room.watcher_run_ended': 'A run of the waiting room watcher ended (issue #3026 part 2), on the run\'s job. `outcome` `recorded` — the acts of its answer\'s `watcher-acts` block were judged and kept (`acts`, each a `waiting_room.watcher_acted`) —, `unread` — its answer had no such block and no act, or, with `error`, its answer could not be read from its agent session (issue #3328: a pane\'s screen is never read for acts) —, or `failed` with `error` (its job failed, was cancelled or is gone). `dropped`: the block\'s lines that were no act, or past the most a run sends. `context`, when the run applied an act (issue #3374): what it read, with each job its applied acts named as it is after them, so its own acts start no run.',
+  'waiting_room.watcher_run_skipped': 'The waiting room watcher started no run (issue #3374): `events` events that may change what it reads happened since the last run or skip, the newest of type `event`, but what it reads is the same as what the last run read (`fingerprint`). The room log counts these.',
 } as const;
 
 /** Its examples (examples.ts). */
@@ -55,9 +63,10 @@ export const WAITING_ROOM_EVENT_EXAMPLES = {
   'waiting_room.changed': { by: 'Pat', disposition: 'wait', waitLabels: ['hopper:wait', 'wait'], hotLabels: ['hopper:hot', 'hot'], dependencyHolds: true, overrides: 1, order: 'priority', priorityLevels: 3 },
   'waiting_room.signal_rules_changed': { by: 'Pat', rules: 2, approve: 1, hot: 1 },
   'waiting_room.ordered': { by: 'Pat', jobIds: ['7d3c1e52-0000-4000-8000-000000000002', '7d3c1e52-0000-4000-8000-000000000001'] },
-  'waiting_room.watcher_changed': { by: 'Pat', level: 'advisory', sweepMinutes: 5, overrides: 1, sources: 0, quietHours: false },
+  'waiting_room.watcher_changed': { by: 'Pat', level: 'advisory', overrides: 1, sources: 0, quietHours: false },
   'waiting_room.watcher_acted': { actId: '3c1e52aa-0000-4000-8000-000000000001', runId: '3c1e52aa-0000-4000-8000-000000000000', kind: 'link', outcome: 'suggested', trigger: 'event', event: 'job.queued', level: 'advisory', reason: 'octo/app#31 builds on the schema octo/app#30 adds', why: 'advisory only suggests it', dependency: 'octo/app#30' },
   'waiting_room.watcher_act_settled': { actId: '3c1e52aa-0000-4000-8000-000000000001', kind: 'link', how: 'confirmed', by: 'Pat' },
-  'waiting_room.watcher_run_started': { trigger: 'event', event: 'job.pull_request_merged', room: 4, atWork: 2 },
+  'waiting_room.watcher_run_started': { trigger: 'event', event: 'job.dependency_ended', room: 4, atWork: 2, fingerprint: '3f9a0c1d2b7e', changed: ['changed in the room: octo/app#31'], context: { room: { '7d3c1e52-0000-4000-8000-000000000001': '9b1c4e0a7d22' }, atWork: {}, settings: 'a40c9e1f0b3d', ready: true } },
   'waiting_room.watcher_run_ended': { outcome: 'recorded', acts: 3, dropped: 0 },
+  'waiting_room.watcher_run_skipped': { event: 'job.finished', events: 2, fingerprint: '3f9a0c1d2b7e' },
 } as const;
