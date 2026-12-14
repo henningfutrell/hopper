@@ -73,13 +73,13 @@ describe('the map Settings shows', () => {
     expect(map.map((r) => `${r.caller}/${r.tier}/${r.source}`)).toEqual([
       'fencing/cheap/shipped', 'fencing:proxy-read/cheap/shipped', 'fencing:comment/cheap/shipped', 'triage/cheap/shipped', 'tldr/cheap/shipped',
       'completion-review/strong/shipped', 'plugin:*/cheap/shipped', 'plugin:*/strong/shipped', 'questions:*/strong/shipped', 'review:*/strong/shipped',
-      'room-watcher/strong/shipped', 'conductor:*/strong/shipped', 'issue-drafts/strong/shipped', 'plugin:grader/strong/edited',
+      'room-watcher/strong/shipped', 'conductor:*/strong/shipped', 'issue-drafts/strong/shipped', 'job/cheap/shipped', 'job/strong/shipped', 'plugin:grader/strong/edited',
     ]);
   });
 
   it('takes the known callers, one plugin\'s, and the local harness only', () => {
-    expect(['triage', 'plugin:*', 'plugin:my-grader'].every(isAgentRouteCaller)).toBe(true);
-    expect(['questions', 'job', 'plugin:', 'nope'].some(isAgentRouteCaller)).toBe(false);
+    expect(['triage', 'plugin:*', 'plugin:my-grader', 'job'].every(isAgentRouteCaller)).toBe(true);
+    expect(['questions', 'jobs', 'plugin:', 'nope'].some(isAgentRouteCaller)).toBe(false);
     expect(tiersOf('tldr')).toEqual(['cheap']);
     expect(tiersOf('plugin:x')).toEqual(['cheap', 'strong']);
     expect(AGENT_CHOICE.safeParse({ ...CLAUDE, model: 'claude-sonnet-5-5[1m]', effort: 'high' }).success).toBe(true);
