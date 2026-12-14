@@ -81,7 +81,7 @@ export function transitionOwner(type: EventType, data: Readonly<Record<string, u
   if (type === 'work_item.reconciled' || type === 'work_item.person_asked') return 'reconciler';
   if (type === 'work_item.dropped' || type === 'work_item.label_edited') return 'person';
   if (type.startsWith('work_item.') || type.startsWith('job.pull_request_') || type.startsWith('landing_batch.')) return 'github_observer';
-  if (type === 'source.request_opened' || type === 'source.request_withdrawn' || type === 'source.request_auto_approved' || type === 'job.queued' || type === 'job.requeued') return 'scheduler';
+  if (type === 'source.request_opened' || type === 'source.request_withdrawn' || type === 'source.request_auto_approved' || type === 'job.queued' || type === 'job.requeued' || type === 'job.held') return 'scheduler';
   if (type.startsWith('source.request_') || type === 'job.dismissed' || type === 'handoff.closed') return 'person';
   if (type === 'handoff.opened') return 'assessor';
   return 'lane_worker';
