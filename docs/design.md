@@ -22805,6 +22805,13 @@ look-only direct query. `jobGraph` drops every job that `isHelperRun` names befo
 and graph, the stage counts and planned work read the same jobs. The room log and watcher trail, the Ask hopper direct
 queries tab and the conductor's trail show them. A person's direct jobs and direct queries, conductor worker jobs
 (`hopper:conductor-worker`) and workflow stage jobs stay. A later view or the spend split reads the same `isHelperRun`.
+Every job total leaves them out too (issue #3362), read from what is stored, so past runs stop counting and nothing is
+rewritten: the job board's ended list (`jobBoard`, `ui/src/model/board.ts`), so the Dashboard's Finished card, its header
+badge, its sparkline, Ended and Ended per hour; the lane timeline (`laneSpans`, `ui/src/model/history.ts`); the instance
+totals (`instanceTotals`, `src/http/instance.ts`); and lane reliability (`runsFrom`, which skips the runs of the jobs
+`helperRunIds` names). A running helper run stays on its lane's card, as the lane holds it. The UI imports nothing of
+`src/` at runtime: `ui/src/model/helper-runs.ts` keeps the rule's labels, and `test/ui/helper-runs.test.ts` keeps the two
+in step.
 
 **Where the edges come from.** Nothing new is recorded: `rerunOf` (`next_part` when the job before is partly done, else
 `rerun`), `forkOf` (`spawned`), `followOn` (`plan_apply`), the job's source state (`opened`, `waits_on_merge`), the
