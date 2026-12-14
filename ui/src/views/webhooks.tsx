@@ -5,8 +5,11 @@
 // changed, and offers Replace (type a new one) and Rotate (the hopper makes one). A secret the hopper made
 // is shown once, here, to copy to the receiver; it is never put in the app's store. Send test event
 // (issue #378) posts one signed test event, typed as the first event the subscription names (issue #481),
-// and shows the receiver's answer. The form's events picker (issue #3345) is components/events-picker.tsx: search,
-// groups, presets and the selected events on top, in a panel that scrolls inside the form; Save stays in view.
+// and shows the receiver's answer: its status and the start of its body (issue #3346). The form's events picker
+// (issue #3345) is components/events-picker.tsx: search, groups, presets and the selected events on top, in a panel
+// that scrolls inside the form; Save stays in view.
+// Each subscription names its signing mode, picked in its form, and its delivery health: the failed attempts in a row,
+// failing from three (issue #3346).
 import { Copy, KeyRound, Pencil, Plus, RefreshCw, Send, Trash2, Webhook } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -21,8 +24,9 @@ import { Empty, Panel } from '@/components/panel';
 import { StatusBadge } from '@/components/status';
 import { post, SessionRejected } from '@/lib/api';
 import { clock } from '@/model/format';
-import { lastDelivery, secretOf } from '@/model/webhooks';
-import type { WebhooksEdit, WebhookView, WebhooksView } from '@/model/wire';
+import { healthOf, lastDelivery, secretOf, SIGNING_CHOICES, signingLabel } from '@/model/webhooks';
+import { FIELD } from '@/components/plugin-form';
+import type { WebhooksEdit, WebhookSigning, WebhookView, WebhooksView } from '@/model/wire';
 import { refreshWebhooks, setWebhooks, useHopper } from '@/store';
 import { useCanAdmin } from '@/store/selectors';
 
@@ -71,7 +75,28 @@ function SecretInput({ value, onChange, required }: { value: string; onChange: (
   );
 }
 
-interface FormValues { name: string; url: string; events: string[]; active: boolean; secret: string }
+interface FormValues { name: string; url: string; events: string[]; active: boolean; secret: string; signing: WebhookSigning }
+
+/** The signing mode (issue #3346): how the receiver checks each send; for Stripe, the header its signature goes in. */
+function SigningPicker({ value, onChange, disabled }: { value: WebhookSigning; onChange: (v: WebhookSigning) => void; disabled: boolean }) {
+  const help = SIGNING_CHOICES.find((c) => c.mode === value.mode)?.help;
+  return (
+    <div className="space-y-1">
+      <label className="block space-y-1"><Label>Signing mode — what the receiver checks; the secret is used as it is in every mode</Label>
+        <select className={`${FIELD} h-9 text-sm`} value={value.mode} disabled={disabled}
+          onChange={(e) => onChange({ mode: e.target.value as WebhookSigning['mode'] })}>
+          {SIGNING_CHOICES.map((c) => <option key={c.mode} value={c.mode}>{c.label}</option>)}
+        </select></label>
+      {help && <div className="text-xs text-muted-foreground">{help}</div>}
+      {value.mode === 'stripe' && (
+        <label className="block space-y-1"><Label>Signature header</Label>
+          <Input className="h-9 font-mono text-sm" value={value.header ?? ''} placeholder="Stripe-Signature" pattern="[A-Za-z0-9\-]{1,64}" disabled={disabled}
+            autoCapitalize="off" autoCorrect="off" spellCheck={false}
+            onChange={(e) => onChange({ mode: 'stripe', ...(e.target.value.trim() ? { header: e.target.value.trim() } : {}) })} /></label>
+      )}
+    </div>
+  );
+}
 
 /** The add form and the edit form: url, events, active. `name` and the signing secret only when adding. */
 function SubscriptionForm({ initial, adding, busy, onSubmit, onCancel }: {
@@ -98,6 +123,7 @@ function SubscriptionForm({ initial, adding, busy, onSubmit, onCancel }: {
             <Label>Signing secret — empty: the hopper makes one; or the receiver's, {SECRET_HELP}</Label>
             <SecretInput value={v.secret} onChange={(secret) => setV({ ...v, secret })} /></label>
         )}
+        <div className="md:col-span-2"><SigningPicker value={v.signing} disabled={busy} onChange={(signing) => setV({ ...v, signing })} /></div>
       </div>
       <div className="space-y-1"><Label>Events</Label><EventsPicker value={v.events} disabled={busy} onChange={(events) => setV({ ...v, events })} /></div>
       <div data-slot="form-footer" className="sticky bottom-0 z-10 -mx-3 -mb-3 flex flex-wrap items-center gap-2 rounded-b-lg border-t bg-card px-3 py-2">
@@ -163,7 +189,7 @@ function SubscriptionCard({ sub, authed, send, busy }: {
   const deliveries = useHopper((s) => s.deliveries);
   const [editing, setEditing] = useState(false);
   const [replacing, setReplacing] = useState(false);
-  const last = lastDelivery(deliveries, sub.id);
+  const last = lastDelivery(deliveries, sub.id), health = healthOf(sub);
   const can = authed && !busy;
   return (
     <li className="space-y-2 rounded-lg border p-3">
@@ -174,14 +200,16 @@ function SubscriptionCard({ sub, authed, send, busy }: {
           onCheckedChange={(active) => void send({ action: 'edit', name: sub.name, active }, `${sub.name}: ${active ? 'active' : 'paused'}`)} />
       </div>
       {editing ? (
-        <SubscriptionForm adding={false} busy={busy} initial={{ name: sub.name, url: sub.url, events: sub.events, active: sub.active, secret: '' }} onCancel={() => setEditing(false)}
-          onSubmit={async ({ url, events, active }) => {
-            if (await send({ action: 'edit', name: sub.name, url, events, active }, `${sub.name}: saved`)) setEditing(false);
+        <SubscriptionForm adding={false} busy={busy} initial={{ name: sub.name, url: sub.url, events: sub.events, active: sub.active, secret: '', signing: sub.signing ?? { mode: 'hopper' } }} onCancel={() => setEditing(false)}
+          onSubmit={async ({ url, events, active, signing }) => {
+            if (await send({ action: 'edit', name: sub.name, url, events, active, signing }, `${sub.name}: saved`)) setEditing(false);
           }} />
       ) : (
         <>
           <div className="font-mono text-xs break-all text-foreground/80">{sub.url}</div>
           <SecretLine sub={sub} />
+          <div className="text-xs text-muted-foreground">signed as {signingLabel(sub.signing)}</div>
+          {health && <div role="status" className={`text-xs break-words ${health.tone === 'bad' ? 'text-bad' : 'text-warn'}`}>{health.text}</div>}
           {replacing && <ReplaceForm name={sub.name} busy={busy} send={send} onDone={() => setReplacing(false)} />}
           <div className="flex flex-wrap gap-1">{sub.events.map((e) => <span key={e} className="rounded border bg-muted/50 px-1.5 py-0.5 font-mono text-[11px]">{e}</span>)}</div>
           <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
@@ -219,8 +247,10 @@ export function Webhooks() {
   const { send, busy } = useSend(setMade);
   const [adding, setAdding] = useState(false);
   const byId = new Map(subs.map((s) => [s.id, s]));
-  // Another session may have changed them since load: read them afresh.
-  useEffect(() => { refreshWebhooks().catch(() => {}); }, []);
+  // Another session may have changed them since load: read them afresh. A delivery that changed may have changed a
+  // subscription's health (issue #3346): read them again a second after the last change.
+  const changed = deliveries.reduce((m, d) => (d.updatedAt > m ? d.updatedAt : m), '');
+  useEffect(() => { const t = setTimeout(() => { refreshWebhooks().catch(() => {}); }, changed ? 1000 : 0); return () => clearTimeout(t); }, [changed]);
   return (
     <div className="space-y-3">
       <Panel title="Subscriptions" icon={Webhook} count={subs.length || ''} bodyClassName="space-y-3" sticky
@@ -228,7 +258,7 @@ export function Webhooks() {
         {made && <MadeSecret made={made} onDone={() => setMade(null)} />}
         {adding && (
           <div className="rounded-lg border border-dashed p-3">
-            <SubscriptionForm adding busy={busy} initial={{ name: '', url: '', events: [], active: true, secret: '' }} onCancel={() => setAdding(false)}
+            <SubscriptionForm adding busy={busy} initial={{ name: '', url: '', events: [], active: true, secret: '', signing: { mode: 'hopper' } }} onCancel={() => setAdding(false)}
               onSubmit={async ({ secret, ...v }) => {
                 if (await send({ action: 'add', ...v, ...(secret ? { secret } : {}) }, `${v.name}: added`)) setAdding(false);
               }} />
