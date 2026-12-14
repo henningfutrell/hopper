@@ -5,9 +5,9 @@
 // not read again; with no GitHub connection, nothing is read and it says why. The first read after the start reads every
 // such item, quiet or not: the rows the ledger holds are reconciled with GitHub (issue #1105).
 import { describe, expect, it } from 'vitest';
-import type { GitHubItemState } from '../../src/domain/drift.ts';
+import { ledgerGitHubDrift, type GitHubItemState } from '../../src/domain/drift.ts';
 import type { NewEvent } from '../../src/domain/types.ts';
-import type { WorkItem } from '../../src/domain/work-items.ts';
+import { applyEvent, type WorkItem } from '../../src/domain/work-items.ts';
 import { createLedgerFallbackRead, fallbackReadPick } from '../../src/work-items/fallback-read.ts';
 
 const NOW = '2026-10-13T12:00:00.000Z';
@@ -40,6 +40,14 @@ describe('which items the fallback read reads', () => {
 
   it('an item whose job waits on something outside is read too (issue #1356): a batch run\'s merge may have closed its issue', () => {
     const items = [item(1, 'waiting_outside', OLD), item(2, 'working', OLD)];
+    expect(fallbackReadPick(items, new Map(), NOW, { quietMs: QUIET, limit: 50 })).toEqual([url(1)]);
+  });
+
+  it('a done item whose issue the ledger holds open is read in the week after it got done (issue #3347): its issue may close later', () => {
+    const items = [
+      item(1, 'done', OLD, { issueState: 'open' }), item(2, 'done', OLD, { issueState: 'closed', issueReason: 'completed' }), item(3, 'done', OLD),
+      item(4, 'done', '2026-10-05T12:00:00.000Z', { issueState: 'open' }),
+    ];
     expect(fallbackReadPick(items, new Map(), NOW, { quietMs: QUIET, limit: 50 })).toEqual([url(1)]);
   });
 });
@@ -78,6 +86,18 @@ describe('the fallback read', () => {
     // Read just now: the next round reads none of them.
     expect(await read.readOnce()).toBe(0);
     expect(asked).toHaveLength(1);
+  });
+
+  it('an issue that closes while its item is already done moves the ledger, and the watcher finds no drift (issue #3347)', async () => {
+    const done = item(1, 'done', OLD, { issueState: 'open' });
+    const closed: GitHubItemState = { url: url(1), state: 'closed', stateReason: 'completed', changedAt: OLD };
+    expect(ledgerGitHubDrift([done], new Map([[url(1), closed]]), NOW, 0).map((d) => d.kind)).toEqual(['issue_state']);
+    const { read, appended } = setUp([done], [closed]);
+    expect(await read.readOnce()).toBe(1);
+    expect(appended).toEqual([{ type: 'work_item.issue_closed', data: { key: url(1), reason: 'completed', via: 'read' } }]);
+    const next = applyEvent(done, { ...appended[0]!, at: NOW }, url(1));
+    expect(next).toMatchObject({ state: 'done', issueState: 'closed', issueReason: 'completed' });
+    expect(ledgerGitHubDrift([next!], new Map([[url(1), closed]]), NOW, 0)).toEqual([]);
   });
 
   it('no item to read asks GitHub nothing; no GitHub connection reads nothing and says why', async () => {

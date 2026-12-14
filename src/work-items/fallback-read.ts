@@ -2,7 +2,9 @@
 // item when its issue closes or reopens; a hopper with no delivery set up, or one that missed a delivery, would never
 // hear of it. So every `FALLBACK_READ_INTERVAL_MS` one user's ledger is sampled for items no job or person acts on and not
 // done (`pr_open`, `partly_done`, `failed`, `dropped`, issue #1105), or whose job waits on something outside
-// (`waiting_outside`, issue #1356: a batch run's merge closes its issue, and the close wakes the job), with no news for `FALLBACK_READ_QUIET_MS` — no event
+// (`waiting_outside`, issue #1356: a batch run's merge closes its issue, and the close wakes the job), or that are done
+// in the last week while the ledger holds their issue open (issue #3347: its issue closes later, by a person or a batch run
+// whose delivery the hopper missed, and the ledger-vs-GitHub watcher reported drift), with no news for `FALLBACK_READ_QUIET_MS` — no event
 // moved them and this read did not read them —, their issues are read on
 // GitHub in one batched call (the component watchers' `states`, through the shared rate limiter), and a close or a reopen
 // is recorded as the event a delivery records (`work_item.issue_closed`, `work_item.issue_reopened`, `via: read`). The
@@ -51,7 +53,8 @@ export function createLedgerFallbackRead(o: {
   let stopped = true;
 
   async function read(all: boolean): Promise<number> {
-    const items = o.ledger.list({ state: [...FALLBACK_READ_STATES] });
+    const listed = [...o.ledger.list({ state: [...FALLBACK_READ_STATES] }), ...o.ledger.list({ state: ['done'], issueOpen: true })];
+    const items = [...new Map(listed.map((i) => [i.key, i])).values()];
     const now = o.now();
     const urls = fallbackReadPick(items, lastRead, now, all
       ? { quietMs: 0, limit: Infinity }
