@@ -103,7 +103,10 @@ export interface LoginsRead {
 export type MachineView = MachineSnapshot & { lanes: Lane[]; usage: UsageReading[]; hopperDisk?: HopperDisk; leftovers?: MachineLeftovers; cleanupLeftovers?: import('../../../src/domain/resource-ledger.ts').MachineCleanupLeftovers; credentialAcceptance?: import('../../../src/domain/machine-credentials.ts').CredentialAcceptance; credentialHeld?: boolean; heavySteps?: import('../../../src/domain/heavy-steps.ts').HeavyStepView[]; holding?: import('../../../src/domain/machines.ts').MachineHold[] };
 
 export interface Health {
+  /** False while a critical red item is open (issue #3405). */
   ok: boolean;
+  /** The health list's summary as last read (issue #3405): the red items, the critical ones, when read. */
+  red?: { count: number; critical: number; at: string };
   version: string;
   router: string;
   fallback: boolean;

@@ -351,7 +351,10 @@ is only in the hopper's environment, given at launch.
        when its containers carry podman-compose's label, else `podman compose` (docker-compose, or the provider
        `PODMAN_COMPOSE_PROVIDER` names), and `docker compose` on Docker. When that tool does not see the stack that runs,
        it stops before it changes anything (issue #1063, below).
-    3. **Backs up the database** to `hopper-backup.dump` (`pg_dump -Fc`), while Postgres runs.
+    3. **Saves the health list, then backs up the database.** It saves the red items of the hopper that runs (`hopper red`,
+       issue #3405) to `hopper-red-before.json`, then backs up the database to `hopper-backup.dump` (`pg_dump -Fc`), while
+       Postgres runs. A hopper that gives no health list (an older version, or one with several users) is updated as
+       before, and the update says that it cannot compare.
     4. **Puts in the new `compose.yaml`**: `hopper update carry` from the new image (below); it shows the change and
        keeps the old file as `compose.yaml.bak`. With Podman it first looks for your rootless Podman socket
        (`$XDG_RUNTIME_DIR/podman/podman.sock`, issue #1157): when `podman.socket` is on, the new file gives it to the
@@ -378,8 +381,16 @@ is only in the hopper's environment, given at launch.
     6. **Checks the result**: the hopper's container runs the image pulled (the image ids match), answers `/api/health`
        (it waits up to `HOPPER_UPDATE_WAIT` seconds, 180 by default, and shows the last log lines when the container
        stops: a wrong master key stops it), answers on its published port from the host (issue #1320), has its master key (`hopper master-key status` is not `missing`), and the
-       stack has no drift (`hopper update drift` exits 0). Then it says `hopper update: done: …` with the image and the
-       key's fingerprint, and exits 0. When a check fails, it says which and exits 1.
+       stack has no drift (`hopper update drift` exits 0). **Then it compares the health list** (issue #3405): it waits
+       `HOPPER_UPDATE_RED_WAIT` seconds (60 by default; the component watchers check at once after a start), runs
+       `hopper red compare` with `hopper-red-before.json` on its stdin, and prints the changes: `newCritical`, the critical
+       red items that were not critical and red before; `new`, every red item that is new; `gone`, the items no longer
+       red. When a critical item is new, the update fails: on a terminal it asks whether to roll back, and
+       `HOPPER_UPDATE_RED_ROLLBACK=1` rolls back with no question. The rollback is the one of a failed start (step 5): the
+       old `compose.yaml` and `compose.override.yaml`, the image the hopper ran before, the old stack started again. The
+       database stays as the new version left it: a migration leaves a store the build before still runs on. Without a
+       rollback, the new version runs, and the update exits 1. Only then it says `hopper update: done: …` with the image
+       and the key's fingerprint, and exits 0. When a check fails, it says which and exits 1.
     7. **Removes the older hopper images** (issue #1120), once every check passed: each image labelled
        `org.opencontainers.image.title=hopper` but the one the hopper runs and the one it ran before the update (to go
        back to). An image a container still uses, or with more than one name, stays. It says how many it removed.

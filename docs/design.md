@@ -428,7 +428,7 @@ Loopback (`127.0.0.1`), plus the LAN names when set — "Reaching the UI across 
 
 | method | path | body / query | returns |
 |--------|------|--------------|---------|
-| GET | `/api/health` | | `{ ok, version, router, fallback, executors, uptimeS }` (phase 5; no `routerMode` since issue #211) |
+| GET | `/api/health` | | `{ ok, version, router, fallback, executors, uptimeS, red? }` (phase 5; no `routerMode` since issue #211; `red` and `ok: false` while a critical red item is open, issue #3405) |
 | POST | `/api/jobs` | `JobSpec` | 201 `Job` · 400 unknown executor / invalid payload |
 | GET | `/api/jobs` | `?status=queued,held&limit=100` | `{ jobs: Job[] }` newest first |
 | GET | `/api/jobs/:id` | | `Job` · 404 |
@@ -44186,11 +44186,38 @@ had to know each place.
 Residual: a state item knows no earlier failures than the state keeps (a source's sync error is one item with count 1); a
 cleared state item leaves the list at once, as its state keeps no time it cleared.
 
+**Health and update carry the list** (issue #3405, 2026-12-14). An agent updated a hopper with `scripts/update.sh`, which said
+"healthy", and `/api/health` said `{"ok":true}`; minutes later the Health page held four new critical drift alarms. Every
+signal an agent checks said healthy while the hopper was red.
+
+- **`/api/health` carries a summary** (`RedSummary`, `src/domain/red.ts`): `red: { count, critical, at }`, the red items, the
+  critical ones among them, and when the list was read. `ok` is `false` while `critical` is above 0. The answer stays HTTP
+  200: the process answers, so the probes of install.sh, update.sh, self-update and a container's liveness check, which read
+  the status only, do not restart or roll back a hopper for a red item. A request with no user (several users and no
+  session, a LAN read) carries no summary: its answer stays the instance's part only (issue #712).
+- **The health route reads no store** ("Reads off the event loop"). It answers the last summary kept for its user and reader
+  (whether it sees the instance's component watchers), and starts a read of the list after its answer when that summary is
+  older than a minute or there is none (`src/red/summary.ts`, one read at a time). `GET /api/red` keeps the list it read. So
+  the first health answer after a start carries no `red`, and a summary is at most a minute and one ask old.
+- **`hopper red compare`** reads a list `hopper red` printed before from stdin and prints `redChanges`: `newCritical` (critical
+  and red now, not critical and red before: a warning that became critical counts), `new` (red now, not red before) and
+  `gone` (red before, not now), by item id. Exit 1 when a critical item is new. Ids are stable across a restart, so a drift
+  the watchers find again after a start, its first seen time reset, is not new.
+- **update.sh** saves `hopper red` before the update (`hopper-red-before.json`), compares after the start and a wait
+  (`HOPPER_UPDATE_RED_WAIT`, 60 s), prints the changes, and fails when a critical item is new; it rolls back when the
+  person accepts (terminal, or `HOPPER_UPDATE_RED_ROLLBACK=1`). It says `done` only after the compare (docs/deploy.md "Update").
+
+Left for a later part of #3405: the pacing of GitHub writes from intake, reports and tends after a restart, so a backlog does
+not trip GitHub's rate limit.
+
 Verification: `test/red/history.test.ts` (the question model, the watcher, a landing batch and the self-update: one item with a
 count, cleared once the part works, a new cause apart), `test/red/state.test.ts` (a source sync and its failed writes, a lane, a
 plugin, a component watcher, the Failures page's problems and hand-offs), `test/domain/red.test.ts` (the knobs and the order),
 `test/integration/red.test.ts` (the real daemon: the items collected, cleared by an answered call, `hopper red` the same list,
-the knobs saved and recorded), `test/cli-operator-red.test.ts`, `test/ui/red-model.test.ts`, `test/ui/health-view.test.ts`.
+the knobs saved and recorded; `/api/health`'s summary and `ok` while a critical item is red), `test/cli-operator-red.test.ts`
+(`compare` too), `test/ui/red-model.test.ts`, `test/ui/health-view.test.ts`, `test/domain/red-changes.test.ts` (the changes and
+the summary), `test/red/summary.test.ts` (the summaries kept and read after the answer), `test/scripts/update-red.test.ts`
+(update.sh's save, compare and rollback).
 
 ## Agent routes (issue #3329, part 1, 2026-12-14)
 

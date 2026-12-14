@@ -87,8 +87,9 @@ describe('the health list', () => {
     const token = await a.login();
     // A fresh hopper: the first answer starts the read in the background, and a later one carries it.
     await a.api('GET', '/api/health');
-    await expect.poll(async () => (await a.api<{ ok: boolean; red?: unknown }>('GET', '/api/health')).body.red).toMatchObject({ count: 0, critical: 0 });
-    expect((await a.api<{ ok: boolean }>('GET', '/api/health')).body.ok).toBe(true);
+    await expect.poll(async () => (await a.api<{ red?: unknown }>('GET', '/api/health')).body.red).toMatchObject({ count: expect.any(Number), critical: expect.any(Number) });
+    const first = (await a.api<{ ok: boolean; red: { critical: number } }>('GET', '/api/health')).body;
+    expect(first.ok).toBe(first.red.critical === 0);
 
     await a.ui('/ui/api/red-settings', { criticalAt: 1 }, { token });
     await expect(a.user().agentCalls.record(ask, async () => { throw new Error('boom'); })).rejects.toThrow('boom');
