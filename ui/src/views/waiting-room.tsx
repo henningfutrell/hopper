@@ -7,7 +7,8 @@
 // watcher (issue #3026 part 3, views/room-watcher.tsx): each row's newest act and its trail, and the room log under the room.
 // A person's join (issue #3164 part 5): the rows ticked after the first join the first, in the room order, so related
 // triggers are one work item; a joined row names the job it joined and has Unjoin. The Signals (part 7, views/signals.tsx):
-// each work trigger and the groups of related ones, under the room.
+// each work trigger and the groups of related ones, under the room. The room order's snapshots (issue #3374 part 2,
+// views/order-snapshots.tsx): each row's place and the reasons for it, and the history under the room.
 import { ArrowUp, ArrowUpToLine, ArrowDown, Check, Combine, Hourglass, Pause, Settings2, Split, X } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
@@ -27,6 +28,8 @@ import { useCanAdmin, useCanOperate } from '@/store/selectors';
 import { Filter } from '@/views/jobs-filters';
 import { RoomLog, RowWatcher, type AnswerAct } from '@/views/room-watcher';
 import { Signals } from '@/views/signals';
+import { OrderHistory, PlaceTag, useRoomPlaces } from '@/views/order-snapshots';
+import type { OrderPlace } from '../../../src/domain/room-order.ts';
 import { actsOfJob } from '@/model/room-watcher';
 import type { RoomWatcherView } from '../../../src/domain/room-watcher.ts';
 import type { RoomEntry, WaitingRoomView } from '../../../src/domain/waiting-room.ts';
@@ -38,8 +41,8 @@ const KIND_CLS: Record<RoomKind, string> = {
 const STATES: readonly RoomState[] = ['ready', 'blocked'];
 
 /** One row: tick, title, repository and number, the reason, priority, age, and the row's acts. */
-function Row({ r, chains, ticked, onTick, canOperate, now, onMove, onAct, joinedTo, watcher }: {
-  r: ChainRow; chains: boolean; ticked: boolean; onTick: () => void; canOperate: boolean; now: number;
+function Row({ r, chains, ticked, onTick, canOperate, now, onMove, onAct, joinedTo, watcher, place }: {
+  r: ChainRow; place: { at?: OrderPlace; of: number }; chains: boolean; ticked: boolean; onTick: () => void; canOperate: boolean; now: number;
   onMove: (to: 'up' | 'down' | 'top') => void; onAct: (verb: 'release' | 'hold' | 'unjoin', ids: string[]) => void; joinedTo?: string;
   watcher: { acts: RoomWatcherView['acts']; open: boolean; onToggle: () => void; onAnswer: AnswerAct };
 }) {
@@ -53,6 +56,7 @@ function Row({ r, chains, ticked, onTick, canOperate, now, onMove, onAct, joined
         <a href={`#job/${j.jobId}`} className="font-medium hover:underline">{j.title ?? j.jobId.slice(0, 8)}</a>
         {j.repo && <a href={j.url} target="_blank" rel="noopener noreferrer" className="ml-2 font-mono text-muted-foreground hover:underline">{j.repo}{j.number !== undefined ? `#${j.number}` : ''}</a>}
         {high && <HighTag priority={j.priority} className="ml-2" />}
+        {place.at && <span className="ml-2"><PlaceTag place={place.at} of={place.of} /></span>}
         <span className="block truncate text-muted-foreground" title={j.reason}>
           <span data-room-reason className={cn('mr-1 rounded border px-1', KIND_CLS[j.kind])}>{ROOM_KIND_LABEL[j.kind]}{j.on.length ? `: ${j.on.join(', ')}` : ''}</span>
           {j.ready ? 'ready' : 'not ready'} · priority {j.priority}{j.level ? ` (${j.level})` : ''} · <span title={j.queuedAt}>queued {ago(j.queuedAt, now)}</span>
@@ -104,6 +108,7 @@ export function WaitingRoom() {
   const now = useNow();
   const [watcher, setWatcher] = useState<RoomWatcherView | null>(null);
   const [trails, setTrails] = useState<ReadonlySet<string>>(new Set());
+  const order = useRoomPlaces();
   const load = useCallback(() => Promise.all([
     get<WaitingRoomView>('/api/waiting-room').then((v) => { if (Array.isArray(v?.jobs)) setView(v); }),
     get<RoomWatcherView>('/api/waiting-room/watcher?limit=200').then((v) => { if (Array.isArray(v?.acts)) setWatcher({ ...v, runs: Array.isArray(v.runs) ? v.runs : [] }); }, () => {}),
@@ -156,11 +161,12 @@ export function WaitingRoom() {
         {jobs.length > 0 && shown.length === 0 && <div className="p-3"><Empty>No job in the waiting room matches these filters.</Empty></div>}
         {rows.length > 0 && (
           <ul className="divide-y">
-            {rows.map((r) => <Row key={r.job.jobId} r={r} chains={chains} ticked={ticked.has(r.job.jobId)} onTick={() => tick(r.job.jobId)} canOperate={canOperate} now={now} onMove={(to) => onMove(r.job.jobId, to)} onAct={onAct} joinedTo={r.job.joinedInto ? titleOf(r.job.joinedInto) : undefined}
+            {rows.map((r) => <Row key={r.job.jobId} r={r} chains={chains} ticked={ticked.has(r.job.jobId)} onTick={() => tick(r.job.jobId)} canOperate={canOperate} now={now} onMove={(to) => onMove(r.job.jobId, to)} onAct={onAct} joinedTo={r.job.joinedInto ? titleOf(r.job.joinedInto) : undefined} place={{ at: order.places.get(r.job.jobId), of: order.of }}
               watcher={{ acts: watcher?.acts ?? [], open: trails.has(r.job.jobId), onToggle: () => toggleTrail(r.job.jobId), onAnswer }} />)}
           </ul>
         )}
       </Panel>
+      <OrderHistory />
       <Signals room={jobs} canOperate={canOperate} now={now} onJoined={() => void load().catch(() => {})} />
       {watcher && (watcher.acts.length > 0 || watcher.runs.length > 0 || (watcher.skipped?.lastDay ?? 0) > 0) && <RoomLog acts={watcher.acts} runs={watcher.runs} {...(watcher.skipped ? { skipped: watcher.skipped } : {})} jobs={jobs} now={now} canOperate={canOperate} onAnswer={onAnswer} />}
     </div>

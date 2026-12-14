@@ -12,7 +12,8 @@
 // identity that acts for it (issue #1380): the login its GitHub requests named, else its user's connected account; for a
 // GitLab job (issue #1448 part 3), the GitLab username its pushes named, else its user's GitLab account. A held
 // job says why it is held (issue #874), a gate hold with the machines' names. File an issue beside its state opens with
-// this job as the context (issue #471). Its trust level follows, with Quarantine or Lift quarantine (issue #655).
+// this job as the context (issue #471). Its trust level follows, with Quarantine or Lift quarantine (issue #655). Its place
+// in the waiting room, now and as each snapshot of the room order moved it, follows its facts (issue #3374).
 import { ArrowLeft, Briefcase } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { JobTitle, LinkLostFlag, Since } from '@/components/job';
@@ -34,7 +35,7 @@ import { useJobName } from '@/store/selectors';
 import { useSection } from '@/app/nav';
 import { FileIssueButton } from '@/app/file-issue';
 import { JobPromotion } from './direct-job-promotion';
-import { JobNotes } from './job-notes';
+import { JobNotes } from './job-notes'; import { JobPlace } from './order-snapshots';
 import { JobTerminal } from './job-terminal';
 import { JobTranscript } from './job-transcript'; import { JobTranscriptArchive } from './job-transcript-archive';
 import { JobTokens } from './job-tokens'; import { JobUsageEvents } from './job-usage-events'; import { JobCompletionReview } from './job-completion-review'; import { JobGrade } from './job-grade';
@@ -164,6 +165,7 @@ export function JobView() {
           </>
         )}
       </Panel>
+      {read.state === 'found' && <JobPlace jobId={read.job.id} />}
       {read.state === 'found' && <JobDelivery job={read.job} />}
       {read.state === 'found' && <JobTerminal job={read.job} />}
       {read.state === 'found' && <JobTranscript job={read.job} />}

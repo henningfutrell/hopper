@@ -10568,8 +10568,43 @@ setting kept before stays as it is in its row; the store drops the field on read
 before this one (a steadier update channel runs it on this store and reads the field as a number), so such a build starts few
 timer runs. `sweep` stays a trigger only on the runs and acts such a build kept.
 
-**Left for a later part: ordering snapshots.** The room order as a stored, versioned record tied to a context fingerprint —
-each job's position and the reason for it, its history, on the job page, the Queue order view, the API and the CLI.
+## Ordering snapshots (issue #3374 part 2, 2026-12-14)
+
+Before: the room's order was computed at each read (`sortRoom`) and kept nowhere. Nothing said why a job was at its place, or
+which change moved it.
+
+**An ordering snapshot is the room's order as a kept, versioned record** (`OrderSnapshot`, pure in `src/domain/room-order.ts`;
+table `order_snapshots`, tenant migration 136, `src/store/order-snapshots.ts`). It holds:
+
+- `version`, from 1 up, one per snapshot of the user; `at`;
+- `context`, a short hash of each job of the room (its issue and title, priority and level, what holds it and why, its queue
+  time, its dependencies and their states, its room rank and its join) and of the room's `order` setting, and `fingerprint`,
+  their digest;
+- `cause`, the newest trigger event (`WATCHER_TRIGGER_EVENTS`) since the snapshot before, with its job and `by` (absent: a
+  change with no event, a sync that read a new priority); `changed`, the change in words, at most 20 lines (`entered the
+  room: …`, `changed in the room: …`, `left the room: …`, `the room order setting changed`);
+- `jobs`, the room in its order, each with its `position` (from 1), `reasons` (`{ code, text }`: `room-order`, the place a
+  person or the watcher gave it; `priority`, with its level, under the `priority` order; `age`; then what holds it — `held` by a
+  person, `wait-tag`, `flagged`, `blocked` on `owner/name#N`, `default`, `review` — and `joined`), `from`, its position in the
+  snapshot before (absent: new in the room), and `changed`, its own context changed.
+
+**A snapshot only on a change.** The watcher's 30 s check (`src/room-watcher/runs.ts`), on the host of its lease, reads the room
+once, and keeps a snapshot (`nextSnapshot`) only when the fingerprint differs from the newest one's. It does so whether the
+watcher is on or off: the order is the room's, not the watcher's. The check's first read of an empty room keeps snapshot 1, the
+empty room. The newest 2000 stay (`KEPT_SNAPSHOTS`). The version is the key: a second host's same version is no row.
+
+**Read.** `GET /api/waiting-room/order-snapshots` (`limit`, default 50; `before`, a version) answers the heads, newest first,
+and with `jobId` that job's `places` in each; `GET /api/waiting-room/order-snapshots/:version`, or `latest`, answers one (404:
+none). `hopper waiting snapshot [<version>]` and `hopper waiting history [<job id>]` read the same.
+
+**The UI** (`ui/src/views/order-snapshots.tsx`, pure parts `ui/src/model/order-snapshots.ts`). A room row and a Queue order card
+waiting to be ordered show `room place N` and how it moved, with the reasons; the job page has a **Place in the waiting room**
+panel, the place now and each snapshot that moved it; the waiting room has a **Room order history** panel, each snapshot's
+cause and change, and View lists its jobs.
+
+Why the room and not the accepted queue: the accepted jobs' order is the queue order of each Decision (`queueOrder`), which the
+queue sorter and the user order make at once, and the Queue order view shows it already. The room is what the watcher reads and
+orders, so its snapshots share the watcher's notion of a change of context.
 
 ## Signals (issue #3164, part 1, 2026-12-03)
 
