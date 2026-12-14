@@ -14,15 +14,21 @@ USER root
 # The browsers outside the home: a box's home is a fresh volume that would hide them.
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright VIRTUAL_ENV=/opt/venv PATH=/opt/venv/bin:$PATH
 
+# Playwright is pinned: a new wheel can change what its bundled Node driver needs (1.66 needs libatomic.so.1, issue
+# #3412). Bump it on purpose, and build this image to check the bump. The driver runs before `--with-deps` can install
+# a system library, so libatomic1 is installed here, and `playwright --version` right after pip names a missing library.
+ARG PLAYWRIGHT_VERSION=1.66.0
+
 RUN apt-get update \
- && apt-get install -y --no-install-recommends python3 python3-venv \
+ && apt-get install -y --no-install-recommends python3 python3-venv libatomic1 \
       fonts-dejavu-core fonts-liberation fonts-noto-color-emoji \
  && python3 -m venv /opt/venv \
- && pip install --no-cache-dir playwright requests pytest \
+ && pip install --no-cache-dir "playwright==${PLAYWRIGHT_VERSION}" requests pytest \
+ && playwright --version \
  && playwright install --with-deps --only-shell chromium \
  && rm -rf /var/lib/apt/lists/* \
  && chmod -R a+rX /opt/venv /opt/playwright \
- && python3 --version && playwright --version
+ && python3 --version
 
 USER agent
 LABEL org.opencontainers.image.title="hopper sandbox box: tests" hopper.box="test"
