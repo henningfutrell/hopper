@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { FastifyRequest } from 'fastify';
 import { jobBrake } from '../domain/intake-strictness.ts';
 import { jobBom } from '../domain/job-bom.ts';
-import { jobIdStarting } from '../domain/job-id-start.ts';
+import { jobIdStarting, jobNotFound } from '../domain/job-id-start.ts';
 import { readJobGraph } from './job-graph-read.ts';
 import { TERMINAL_STATUSES, withPhase, type Job, type JobStatus } from '../domain/types.ts';
 import { HttpError, parseWith } from './errors.ts';
@@ -120,6 +120,6 @@ function byIdOrShortId(jobs: TenantParts['store']['jobs'], id: string): Job {
   const started = jobIdStarting(jobs.list().map((j) => j.id), id);
   if (started.ambiguous) throw new HttpError(409, `${started.ambiguous} jobs have an id that starts with ${id}: give more of it`);
   const job = started.id ? jobs.get(started.id) : undefined;
-  if (!job) throw new HttpError(404, `job ${id} not found`);
+  if (!job) throw new HttpError(404, jobNotFound(id));
   return job;
 }

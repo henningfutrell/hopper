@@ -17,6 +17,8 @@ export class OperatorRefusal extends Error {}
 export interface Call {
   role: UiRole; path: string; body?: (get: Getter) => Promise<unknown>; post?: (get: Getter) => Promise<{ path: string; body: unknown }>;
   pick?: (answer: unknown) => unknown; exit?: (answer: unknown) => number; as?: string; raw?: boolean; save?: string;
+  /** Reads only, many GETs on the same session (issue #3403, `job show`): their result is the answer, `pick` narrows it. */
+  gather?: (get: Getter) => Promise<unknown>;
   /** Made again and again until stopped (issue #3076, `usage pull --follow`): `wait()` ms after each answer, then `next()`. */
   follow?: { wait(): number; next(): Call };
 }
@@ -28,7 +30,7 @@ export const usage = (line: string): OperatorRefusal => new OperatorRefusal(`usa
 /** The call on the daemon, its answer printed; the exit code the call gives it. */
 export async function perform(call: Call, send: Getter, io: { out(text: string): void }): Promise<number> {
   const post = call.post ? await call.post(send) : undefined;
-  const answer = post ? await send(post.path, post.body) : call.body ? await send(call.path, await call.body(send)) : await send(call.path);
+  const answer = call.gather ? await call.gather(send) : post ? await send(post.path, post.body) : call.body ? await send(call.path, await call.body(send)) : await send(call.path);
   if (call.save !== undefined) {
     if (!Buffer.isBuffer(answer)) throw new Error('the hopper answered no zip');
     try { writeFileSync(call.save, answer); } catch (e) { throw new OperatorRefusal(`${call.save}: ${(e as Error).message}`); }

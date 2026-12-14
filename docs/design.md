@@ -12654,6 +12654,46 @@ was already true of `config set` and of the database itself.
 **Not built.** Cancel, approve and operator-led from the CLI — no caller yet. Dismiss of locked entries is built
 (issue #1123): `hopper job dismiss <id>...` and `hopper job dismiss --superseded` ("Locked entries").
 
+## The hopper guide and the next actions of a held job (issue #3403, 2026-12-14)
+
+**Why.** Agents with no prior context could not learn from the hopper itself how to run its CLI, how to name a job,
+why a job was held, which command clears the hold, who may run it, or how to update the hopper. Each miss became a
+person's click. The rule: when an agent cannot work it out from the hopper's own output, that is a hopper bug.
+
+### The hopper guide
+
+`hopper guide` (`src/cli-guide.ts`) prints one text, with no database and no daemon: how to run the CLI (in the
+hopper's container, found by its compose label; from Windows; on Kubernetes; with a grant through
+`HOPPER_REFRESH_TOKEN_FILE`), how to name a job, the read commands, each hold and the first command that clears it,
+who may act (viewer, operator, admin; a box action needs a grant minted with `--box`; a job's own proxy token
+never clears a hold), and how to update (`hopper update skill`, which holds the backup and the way back). The
+first lines of `hopper help` point at it. The holds part is made from `holdActions`, so it cannot drift from it.
+
+### Next actions of a held job
+
+`holdActions(id, reason)` (`src/domain/hold-actions.ts`, pure) maps a **hold reason** to its **next actions**: for
+each, what it does, the exact operator command, the route it posts, and who may run it (`who` says a box action
+exactly when the route is in `BOX_ACTIONS`). First the action that lets the job start, last `hopper job cancel`.
+A hold that ends by itself (a free lane, a machine, a budget, a sandbox) says so, with no command to run.
+
+- `hopper queue list`, and the new `hopper job list` (`GET /api/jobs`: every job in any state, its full id and
+  short id), give `next` for each held job.
+- `hopper job show <id>` reads the job and its stamp (`GET /api/jobs/:id/stamp`) and adds `trust` (the level, and
+  the hold the stamp gives now, `startHold`). The decider writes `holdReason` at its next step only, so after a
+  person lifts a quarantine the stored reason can still say quarantined. When the stamp's hold differs, `holdNow`
+  says the hold that applies, and `next` follows it; a stamp hold the stamp no longer gives says so, with no
+  next action. A quarantine and a lowered trust are two holds: `unquarantine` gives back the level from before,
+  and when that level is too low, `approve-trust` is the next action.
+
+### Short ids for every job action
+
+Each `hopper job <verb> <id>` takes the full id or the **short id**. The routes `POST /ui/api/jobs/:id/*` take the
+full id, so the CLI reads `GET /api/jobs/<short id>` first (one more read on the same session) and posts to the
+full id. `GET /api/jobs/:id`'s 404, and the engine's for a quarantine or a trust approval, say how to name a job and
+where to find its id; a refused lift or trust approval says that `hopper job show` names the hold that applies.
+`hopper job gate-pass <id>` (the hopper's admin) is the blast-radius gate's Let through from the CLI, so every hold
+has a command.
+
 ## Failures from the operator CLI (issue #623, 2026-10-10)
 
 A false recurring problem held new jobs, and only a signed-in UI session could release it or close a hand-off.
