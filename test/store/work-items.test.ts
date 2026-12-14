@@ -99,6 +99,21 @@ describe('the work-item ledger in the database', () => {
     store.close();
   });
 
+  it('lists the done items whose issue the ledger holds open, for the fallback read (issue #3347)', () => {
+    const store = t.open(t.url());
+    const a = store.jobs.create(spec, 50, ref(KEY, 1));
+    store.events.append({ type: 'job.queued', jobId: a.id, data: { spec, priority: 50 } });
+    store.events.append({ type: 'job.finished', jobId: a.id, data: { result: 'done by hand' } });
+    store.events.append({ type: 'work_item.issue_reopened', data: { key: KEY, via: 'delivery' } });
+    expect(store.workItems.get(KEY)).toMatchObject({ state: 'done', issueState: 'open' });
+    expect(store.workItems.list({ state: ['done'], issueOpen: true }).map((i) => i.key)).toEqual([KEY]);
+    // Its issue closes later: the item stays done, and the ledger now holds the close.
+    store.events.append({ type: 'work_item.issue_closed', data: { key: KEY, reason: 'completed', via: 'read' } });
+    expect(store.workItems.get(KEY)).toMatchObject({ state: 'done', issueState: 'closed', issueReason: 'completed' });
+    expect(store.workItems.list({ state: ['done'], issueOpen: true })).toEqual([]);
+    store.close();
+  });
+
   it('a landing batch event moves each item whose pull request it names, and a rebuild replays it (issue #1073)', () => {
     const store = t.open(t.url());
     const a = store.jobs.create(spec, 50, ref(KEY, 1));

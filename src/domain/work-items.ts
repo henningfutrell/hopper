@@ -436,16 +436,27 @@ const GITHUB_ISSUE = /^https?:\/\/[^/]+\/[^/]+\/[^/]+\/issues\/\d+$/;
  */
 export const FALLBACK_READ_STATES: readonly WorkItemState[] = WORK_ITEM_STATES.filter((s) => (!isActive(s) && s !== 'done') || s === 'waiting_outside');
 
+/** How long a done item whose issue the ledger holds open is read after it got done (issue #3347): the drift watcher's window. */
+export const FALLBACK_READ_DONE_MS = 7 * 24 * 3_600_000;
+
+/**
+ * Whether the item is done while the ledger holds its issue open, done since `since` (issue #3347): a merge did its work, and
+ * its issue may close later, by a person or a batch run, with no delivery the hopper hears.
+ */
+const isDoneIssueOpen = (i: Pick<WorkItem, 'state' | 'issueState' | 'stateSince'>, since: string): boolean =>
+  i.state === 'done' && i.issueState === 'open' && i.stateSince >= since;
+
 /**
  * The issues the ledger's fallback read reads now (issue #1067, part 3): of the items in `FALLBACK_READ_STATES` (`pr_open`,
  * `partly_done`, `failed`, `dropped`: its issue may have closed as completed since, issue #1105; `waiting_outside`, issue
- * #1356) whose key is a GitHub
- * issue, those with no news for `quietMs` — no event moved them and the read did not read them — , the one read longest
+ * #1356), and the items done in the last `FALLBACK_READ_DONE_MS` whose issue the ledger holds open (issue #3347), whose key is
+ * a GitHub issue, those with no news for `quietMs` — no event moved them and the read did not read them — , the one read longest
  * ago (never first, then the oldest news), at most `limit`.
  */
 export function fallbackReadPick(items: readonly WorkItem[], lastRead: ReadonlyMap<string, string>, now: string, o: { quietMs: number; limit: number }): string[] {
   const before = new Date(Date.parse(now) - o.quietMs).toISOString();
-  const quiet = items.filter((i) => FALLBACK_READ_STATES.includes(i.state) && GITHUB_ISSUE.test(i.key)
+  const doneSince = new Date(Date.parse(now) - FALLBACK_READ_DONE_MS).toISOString();
+  const quiet = items.filter((i) => (FALLBACK_READ_STATES.includes(i.state) || isDoneIssueOpen(i, doneSince)) && GITHUB_ISSUE.test(i.key)
     && i.eventAt <= before && (lastRead.get(i.key) ?? '') <= before);
   const since = (i: WorkItem) => lastRead.get(i.key) ?? '';
   return quiet.sort((a, b) => since(a).localeCompare(since(b)) || a.eventAt.localeCompare(b.eventAt)).slice(0, o.limit).map((i) => i.key);
@@ -484,8 +495,11 @@ export interface WorkItemLedger {
   get(key: string): WorkItem | undefined;
   /** The item whose pull request is `url`, whatever its case (issue #1074: a job's repo query of it; issue #1072: its `pr status`); the newest state change first. */
   byPullRequest(url: string): WorkItem | undefined;
-  /** The items, the newest state change first; `keptWork`: only those that hold kept work; `landing`: only those with a landing stage. */
-  list(filter?: { state?: WorkItemState[]; keptWork?: true; landing?: true; limit?: number }): WorkItem[];
+  /**
+   * The items, the newest state change first; `keptWork`: only those that hold kept work; `landing`: only those with a
+   * landing stage; `issueOpen`: only those whose issue the ledger holds open (issue #3347).
+   */
+  list(filter?: { state?: WorkItemState[]; keptWork?: true; landing?: true; issueOpen?: true; limit?: number }): WorkItem[];
   /** How many items are in each state: `SELECT state, count(*)`. */
   counts(): Record<WorkItemState, number>;
   /** How many items are in flight, and in each part (`inFlightOf`, issues #1113, #1164). */
