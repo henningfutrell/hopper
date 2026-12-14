@@ -26,11 +26,11 @@ describe('resolveAgentRoute', () => {
   });
 
   it('takes a kept entry: a seeded one is `default`, an admin\'s `edited`; a plugin\'s own entry over plugin:*', () => {
-    const kept: AgentRoute[] = [
+    const kept = ([
       ...DEFAULT_AGENT_ROUTES,
       { caller: 'triage', tier: 'cheap', agent: { ...CLAUDE, model: 'sonnet', effort: 'low' }, fallback: { ...CLAUDE, model: 'haiku' }, edited: { at: '2026-12-14T00:00:00Z', by: 'admin' } },
       { caller: 'plugin:grader', tier: 'cheap', agent: { ...CLAUDE, model: 'opus' }, edited: { at: '2026-12-14T00:00:00Z', by: 'admin' } },
-    ].filter((r, i, all) => all.findLastIndex((x) => x.caller === r.caller && x.tier === r.tier) === i);
+    ] as AgentRoute[]).filter((r, i, all) => all.findLastIndex((x) => x.caller === r.caller && x.tier === r.tier) === i);
     expect(resolveAgentRoute(kept, 'tldr', 'cheap', { model: 'haiku' })?.use.source).toBe('default');
     expect(resolveAgentRoute(kept, 'triage', 'cheap', { model: 'haiku' })).toEqual({
       agent: { ...CLAUDE, model: 'sonnet', effort: 'low' }, fallback: { ...CLAUDE, model: 'haiku' }, use: { caller: 'triage', tier: 'cheap', entry: 'triage', source: 'edited' },
