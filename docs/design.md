@@ -10318,7 +10318,13 @@ links; never the item itself. Each is kept on the job (`dependsOn`, state `open`
 at the default tick), and reads each open dependency of the room's jobs through `waitReads.endedWatched` — the reads of a
 wait check (issue #1694), the job's source asked, never a lane or an agent session. An issue closed, or a pull request
 merged or closed, is `ended`; one the source cannot read is `not_found`. Each change is `job.dependency_ended { dependency,
-url, state, open }` and wakes the engine.
+url, state, open }` and wakes the engine. The hopper's own word ends a dependency too (issue #3330): a job's pull request
+merges on the landing branch, and GitHub closes no issue for a merge into a branch that is not the default one. So the pass
+first asks the work-item ledger: an item `done` (its job's pull request merged, and not reverted as a culprit) is `ended`
+with no read. On GitHub an open issue that carries `hopper:done` is `ended` as well (`endedWatched`, its state `done`). The
+events after which a dependency may have ended (`DEPENDENCY_CHECK_EVENTS`: a job's pull request merged, a job finished, a
+batch run promoted, an item's issue closed) run the pass at the next tick, not a minute later. The batch run into the
+tested branch carries `Closes` for each issue of its job pull requests (issues #1175, #1356), so its merge closes them.
 
 **Plan step dependencies** (part 4, "Planned work", issue #2840). At intake the hopper also reads the kept work plans
 (`workPlans.list()`, `intakeDependencies`; pure: `planDependenciesOf`): when the item's issue is a plan task's own issue or

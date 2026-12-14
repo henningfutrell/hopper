@@ -37,7 +37,7 @@ import { createKindChecks } from './kind-checks.ts';
 
 import { EngineError } from './errors.ts'; import { createTranscriptArchives, engineArchiveHooks } from '../agent-calls/archives.ts';
 import { createMissedWakes, wakeOn } from './wait.ts';
-import { createWaitChecks } from './wait-checks.ts'; import { createSessionSendCommands, type SessionSendCommands } from './session-send.ts'; import { createDependencyChecks, createWaitingRoomCommands, DEPENDENCY_CHECK_TICKS, type WaitingRoomCommands } from './waiting-room.ts'; import { createRoomWatcherCommands, type RoomWatcherCommands } from './room-watcher.ts'; import { createSignalCommands, type SignalCommands } from './signals.ts'; import { createConductorCommands, type ConductorCommands } from './conductors.ts'; import { createJoinEnds, createRoomJoinCommands, type RoomJoinCommands } from './room-joins.ts';
+import { createWaitChecks } from './wait-checks.ts'; import { createSessionSendCommands, type SessionSendCommands } from './session-send.ts'; import { createDependencyChecks, createWaitingRoomCommands, DEPENDENCY_CHECK_EVENTS, DEPENDENCY_CHECK_TICKS, type WaitingRoomCommands } from './waiting-room.ts'; import { createRoomWatcherCommands, type RoomWatcherCommands } from './room-watcher.ts'; import { createSignalCommands, type SignalCommands } from './signals.ts'; import { createConductorCommands, type ConductorCommands } from './conductors.ts'; import { createJoinEnds, createRoomJoinCommands, type RoomJoinCommands } from './room-joins.ts';
 export { EngineError };
 export type { EngineOptions } from './context.ts';
 export type { MachineView, QueueView } from './queries.ts';
@@ -288,7 +288,7 @@ export function createEngine(o: EngineOptions): Engine {
           placementPicks.ask(jobId, event.at);
         }
         if ((event.type === 'job.claimed' || event.type === 'job.cancelled') && event.jobId) placementPicks.forget(event.jobId); archiveHooks.event(event); // a job's end: its transcript archive (issue #3320)
-        if (TRIGGERS.has(event.type)) setImmediate(() => c.trigger(event.type));
+        if (TRIGGERS.has(event.type)) setImmediate(() => c.trigger(event.type)); if (DEPENDENCY_CHECK_EVENTS.has(event.type)) dependencyChecks.soon(); // a dependency may have ended (issue #3330)
         // A job waiting on something goes on when the event that settles it comes (issue #1245): on the event, never a poll.
         const settled = settledBy(event);
         if (settled) {
