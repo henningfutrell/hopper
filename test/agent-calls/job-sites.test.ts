@@ -111,7 +111,7 @@ describe('a job agent\'s run as an agent-call record (issue #3319 part 3)', () =
 
   it('records nothing with recording off', () => {
     const { store, c } = setup();
-    store.settings.setAgentCalls({ on: false, retentionDays: 30, maxRecordBytes: 1024 * 1024, archiveRetentionDays: 365 });
+    store.settings.setAgentCalls({ on: false, retentionDays: 30, maxRecordBytes: 1024 * 1024, archiveRetentionDays: 365, readLogRetentionDays: 365 });
     const job = running(store, '2026-12-14T10:00:00.000Z');
     beginJobCall(c, job);
     endJobCall(c, job.id, { outcome: { kind: 'finished', result: 'ok' } });

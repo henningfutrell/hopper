@@ -44,7 +44,7 @@ const hopperActor = { kind: 'hopper' as const };
  * #3319 part 3), and this test lists only the records it seeds.
  */
 async function sleepers(a: TestApp, n: number): Promise<Job[]> {
-  const { store } = a.user(), on = { on: true, retentionDays: 30, maxRecordBytes: 1024 * 1024, archiveRetentionDays: 365 };
+  const { store } = a.user(), on = { on: true, retentionDays: 30, maxRecordBytes: 1024 * 1024, archiveRetentionDays: 365, readLogRetentionDays: 365 };
   store.settings.setAgentCalls({ ...on, on: false });
   const jobs: Job[] = [];
   for (let i = 0; i < n; i++) jobs.push(await a.pull({ op: 'sleep', ms: 60_000 }));

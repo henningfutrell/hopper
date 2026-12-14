@@ -149,7 +149,7 @@ describe('a job\'s transcript archive', () => {
       store.jobs.update(job.id, { status: 'finished', finishedAt: at });
       await archives.write(job.id);
     }
-    store.settings.setAgentCalls({ on: true, retentionDays: 30, maxRecordBytes: 1024 * 1024, archiveRetentionDays: 30 });
+    store.settings.setAgentCalls({ on: true, retentionDays: 30, maxRecordBytes: 1024 * 1024, archiveRetentionDays: 30, readLogRetentionDays: 365 });
     clock.set('2026-12-09T10:00:00.000Z');
     expect((await archives.pass()).pruned).toBe(1);
     expect(store.transcriptArchives.get(jobArchiveId(old.id))).toBeUndefined();
