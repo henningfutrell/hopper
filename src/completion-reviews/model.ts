@@ -29,7 +29,7 @@ const EVENTS = 2000;
 export function createClaudeReviewWriter(o: { cwd: string; userEnv?: Readonly<Record<string, string>>; bin?: string; timeoutMs?: number; calls?: AgentCalls | undefined; print?: Parameters<typeof recordedPrint>[5] }): ModelReviewWriter {
   return async (prompt, model, signal, site) => {
     let costUsd: number | undefined;
-    const r = await recordedPrint({ calls: o.calls, subsystem: site?.subsystem ?? 'completion-review', ...(site?.scope ? { scope: site.scope } : {}) }, {
+    const r = await recordedPrint({ calls: o.calls, subsystem: site?.subsystem ?? 'completion-review', tier: 'strong', ...(site?.scope ? { scope: site.scope } : {}) }, {
       bin: o.bin ?? 'claude', model, cwd: o.cwd, timeoutMs: o.timeoutMs ?? MODEL_REVIEW_TIMEOUT_MS, jsonSchema: MODEL_REVIEW_JSON_SCHEMA,
       onCost: (usd) => { costUsd = usd; }, ...(o.userEnv ? { userEnv: o.userEnv } : {}),
     }, modelReviewAnswer, prompt, signal, o.print);

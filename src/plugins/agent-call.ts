@@ -3,8 +3,10 @@
 // subsystem, the hopper as actor unless it names one — when a recorder is given. `recordedPrint` is what each supporting
 // print call of the hopper's own goes through (the fences, triage, the TL;DR, completion model reviews); `pluginAgentCall` is
 // a plugin's one host function for a model call (docs/plugins.md "Agent and model calls"), in the plugin's scratch dir.
+// With a tier (issue #3329), the agent routes pick the model and effort the run takes, and its fallback when that one fails.
 import { z } from 'zod';
 import type { AgentCallActor, AgentCalls, AgentCallScope, AgentCallUse } from '../domain/agent-calls.ts';
+import { AGENT_ROUTE_TIERS, TIER_MODELS, type AgentRouteTier } from '../domain/agent-routes.ts';
 import { printTurnTokenUse } from '../domain/token-usage.ts';
 import { CLAUDE_TIMEOUT_MS, claudePrint, type ClaudePrintOptions } from './claude-print.ts';
 import type { PluginAgentCallAnswer, PluginAgentCallAsk } from './sdk.ts';
@@ -29,8 +31,12 @@ const failureOf = (said: object): string | undefined => {
   return Object.keys(s).length === 1 && typeof s.error === 'string' ? s.error : undefined;
 };
 
-/** Who records a print run: the recorder, the caller's subsystem, who acted (default: the hopper) and where the call belongs. */
-export interface PrintRecord { calls?: AgentCalls | undefined; subsystem: string; actor?: AgentCallActor; scope?: AgentCallScope }
+/**
+ * Who records a print run: the recorder, the caller's subsystem, who acted (default: the hopper) and where the call belongs.
+ * `tier`: the agent routes pick the run's model and effort for the subsystem and tier (issue #3329); the options' model and
+ * effort are the caller's own, used where the route leaves them open.
+ */
+export interface PrintRecord { calls?: AgentCalls | undefined; subsystem: string; actor?: AgentCallActor; scope?: AgentCallScope; tier?: AgentRouteTier }
 
 /**
  * `claudePrint`, recorded: one supporting call with the prompt, the answer (its JSON, the served model apart), the served
@@ -48,8 +54,12 @@ export async function recordedPrint<T extends object>(
       class: 'supporting', caller: { subsystem: rec.subsystem, actor: rec.actor ?? { kind: 'hopper' } },
       callee: { harness: 'claude-code', provider: 'anthropic', requestedModel: options.model, ...(options.effort ? { effort: options.effort } : {}) },
       ...(rec.scope ? { scope: rec.scope } : {}), prompt, timeoutMs: options.timeoutMs,
-    }, async (s) => {
-      const said = await print(ran, schema, prompt, s);
+      ...(rec.tier ? { route: { tier: rec.tier, own: { model: options.model, effort: options.effort } } } : {}),
+    }, async (s, agent) => {
+      if (agent && agent.harness !== 'claude-code') return { value: { error: `harness ${agent.harness} cannot run this call` }, outcome: 'error', error: `harness ${agent.harness} cannot run this call` };
+      const { effort: _own, ...base } = ran;
+      const opts: ClaudePrintOptions = agent ? { ...base, model: agent.model, ...(agent.effort ? { effort: agent.effort } : {}) } : ran;
+      const said = await print(opts, schema, prompt, s);
       const failed = failureOf(said);
       if (failed !== undefined) return { value: { error: failed }, outcome: endOf(failed), error: failed };
       const { model, ...output } = said as T & { model?: string };
@@ -60,6 +70,9 @@ export async function recordedPrint<T extends object>(
     return { error: e instanceof Error ? e.message : String(e) };
   }
 }
+
+/** A plugin's tier: the one it names, else `cheap`. */
+const tierOf = (ask: PluginAgentCallAsk): AgentRouteTier => (ask.tier && (AGENT_ROUTE_TIERS as readonly string[]).includes(ask.tier) ? ask.tier : 'cheap');
 
 export interface PluginAgentCallOptions {
   plugin: string;
@@ -76,11 +89,11 @@ export function pluginAgentCall(o: PluginAgentCallOptions): (ask: PluginAgentCal
   return async (ask) => {
     let result: unknown;
     const options: ClaudePrintOptions = {
-      bin: o.bin ?? 'claude', model: ask.model, ...(ask.effort ? { effort: ask.effort } : {}), cwd: o.cwd, timeoutMs: ask.timeoutMs ?? CLAUDE_TIMEOUT_MS,
+      bin: o.bin ?? 'claude', model: ask.model ?? TIER_MODELS[tierOf(ask)], ...(ask.effort ? { effort: ask.effort } : {}), cwd: o.cwd, timeoutMs: ask.timeoutMs ?? CLAUDE_TIMEOUT_MS,
       jsonSchema: ask.jsonSchema, userEnv: o.userEnv, onResult: (r) => { result = r; },
     };
     const scope = { ...(ask.jobId ? { jobId: ask.jobId } : {}), ...(ask.repo ? { repo: ask.repo } : {}), ...(ask.issue ? { issue: ask.issue } : {}), ...(ask.project ? { project: ask.project } : {}) };
-    const said = await recordedPrint({ calls: o.calls, subsystem: `plugin:${o.plugin}`, scope }, options, OUTPUT, ask.prompt, ask.signal ?? new AbortController().signal, o.print);
+    const said = await recordedPrint({ calls: o.calls, subsystem: `plugin:${o.plugin}`, scope, tier: tierOf(ask) }, options, OUTPUT, ask.prompt, ask.signal ?? new AbortController().signal, o.print);
     const failed = failureOf(said);
     if (failed !== undefined) return { error: failed };
     const { model: ran, ...output } = said as Record<string, unknown>;

@@ -20,7 +20,7 @@ const reply = z.object({ tldr: z.string() });
 
 export function createHaikuWriter(o: { cwd: string; userEnv?: Readonly<Record<string, string>>; bin?: string; timeoutMs?: number; calls?: AgentCalls | undefined; print?: Parameters<typeof recordedPrint>[5] }): TldrWriter {
   return async (prompt, signal, site) => {
-    const r = await recordedPrint({ calls: o.calls, subsystem: site?.subsystem ?? 'tldr', ...(site?.scope ? { scope: site.scope } : {}) }, {
+    const r = await recordedPrint({ calls: o.calls, subsystem: site?.subsystem ?? 'tldr', tier: 'cheap', ...(site?.scope ? { scope: site.scope } : {}) }, {
       bin: o.bin ?? 'claude', model: TLDR_MODEL, cwd: o.cwd, timeoutMs: o.timeoutMs ?? TLDR_TIMEOUT_MS, jsonSchema: SCHEMA,
       ...(o.userEnv ? { userEnv: o.userEnv } : {}),
     }, reply, prompt, signal, o.print);

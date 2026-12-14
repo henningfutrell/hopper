@@ -3,14 +3,19 @@
 // is (`startCall`, src/questions/calls.ts), and completed once when it ends: its dialogue scrubbed of secrets as a checkpoint
 // is — by pattern, and the vault secrets of its job and the caller's own by value —, held to the size cap and gzip-compressed;
 // its tokens, cost, end time and outcome. A record the hopper's stop left `started` is marked cut off by the sweep once its
-// deadline passed. A recording seam only: `run` reaches the model as its caller always did.
+// deadline passed. A recording seam only: `run` reaches the model as its caller always did. With a route (issue #3329), the
+// recorder picks the agent `run` runs on from the agent routes, takes the route's fallback when that agent is unavailable,
+// and keeps on the record which entry picked it.
 import { randomUUID } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import {
   AGENT_CALL_DEADLINE_MS, AGENT_CALL_GRACE_MS, agentCallRetentionCut, agentCallSettingsOf, cappedDialogue, oneTurnDialogue,
-  type AgentCallAnswer, type AgentCallAsk, type AgentCallDialogue, type AgentCallEnd, type AgentCallRepository, type AgentCalls, type AgentCallSettings,
+  type AgentCallAnswer, type AgentCallAsk, type AgentCallCallee, type AgentCallDialogue, type AgentCallEnd, type AgentCallRepository, type AgentCalls,
+  type AgentCallScope, type AgentCallSettings, type RoutedAgent,
 } from '../domain/agent-calls.ts';
 import { agentCallSearchText } from '../domain/agent-call-audit.ts';
+import { resolveAgentRoute, type AgentRoute, type AgentRouteUse, type ResolvedRoute } from '../domain/agent-routes.ts';
+import type { EffectiveGuard } from '../domain/routing-policy.ts';
 import type { Clock } from '../domain/ports.ts';
 import { maskHeld, scrubSessionLog } from '../secrets/mask.ts';
 
@@ -27,7 +32,16 @@ export interface AgentCallOptions {
   held?: (jobId: string) => Promise<readonly string[]> | readonly string[];
   warn?: (line: string) => void;
   id?: () => string;
+  /** The agent routes as kept (issue #3329). Default: none kept, the shipped defaults. */
+  routes?: () => readonly AgentRoute[];
+  /** The routing policy's guardrails for a call of this scope (issue #3020): a routed agent they do not allow is unavailable. */
+  guard?: (scope: AgentCallScope) => EffectiveGuard | undefined;
 }
+
+const calleeOf = (a: RoutedAgent): AgentCallCallee => ({ harness: a.harness, provider: a.provider, requestedModel: a.model, ...(a.effort ? { effort: a.effort } : {}) });
+
+/** A run that failed in a way its fallback may not: a timeout or a cancel ends the call. */
+const mayFallBack = (outcome: AgentCallEnd): boolean => outcome === 'error';
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -58,7 +72,7 @@ export function createAgentCalls(o: AgentCallOptions): AgentCalls {
   }
 
   /** The record completed: the dialogue scrubbed, capped and packed. Never throws: a record not completed is said. */
-  async function complete<T>(callId: string, ask: AgentCallAsk, s: AgentCallSettings, a: Partial<AgentCallAnswer<T>>, outcome: AgentCallEnd, startedAt: string): Promise<void> {
+  async function complete<T>(callId: string, ask: AgentCallAsk, s: AgentCallSettings, a: Partial<AgentCallAnswer<T>>, outcome: AgentCallEnd, startedAt: string, route?: AgentRouteUse): Promise<void> {
     try {
       const fromJob = ask.scope?.jobId && o.held ? await o.held(ask.scope.jobId) : [];
       const held = [...fromJob, ...(ask.held ?? [])];
@@ -68,33 +82,76 @@ export function createAgentCalls(o: AgentCallOptions): AgentCalls {
       o.repo.finish(callId, {
         endedAt: now(), outcome, ...(error ? { error } : {}), ...(a.callee ? { callee: a.callee } : {}),
         ...(a.use ? { use: a.use } : {}), ...(a.usageEvents ? { usageEvents: a.usageEvents } : {}), dialogue: gzipSync(json), dialogueBytes: json.length, truncated: kept.truncated === true,
-        searchText: agentCallSearchText(kept, error),
+        searchText: agentCallSearchText(kept, error), ...(route ? { route } : {}),
       });
     } catch (e) {
       warn(`hopper: the record of agent call ${callId} (${ask.caller.subsystem}) was not completed: ${message(e)}`);
     }
   }
 
+  /** The route of a routed ask; undefined when it names none, or the map holds no entry for its caller. Never throws. */
+  function resolve(ask: AgentCallAsk): ResolvedRoute | undefined {
+    if (!ask.route) return undefined;
+    try {
+      return resolveAgentRoute(o.routes?.() ?? [], ask.caller.subsystem, ask.route.tier, ask.route.own, o.guard?.(ask.scope ?? {}));
+    } catch (e) {
+      warn(`hopper: the agent route of ${ask.caller.subsystem} could not be read: ${message(e)}`);
+      return undefined;
+    }
+  }
+
+  /**
+   * `run` on the route's agent; on its fallback when the agent is blocked, or its run ended in an error. `taken`: the
+   * fallback's reason, once it is taken. With no route, `run` alone.
+   */
+  async function routed<T>(route: ResolvedRoute | undefined, run: (signal: AbortSignal, agent?: RoutedAgent) => Promise<AgentCallAnswer<T>>, stop: AbortSignal, taken: (reason: string) => void): Promise<AgentCallAnswer<T>> {
+    if (!route) return run(stop);
+    if (route.blocked) {
+      if (!route.fallback) throw new Error(`no agent may answer ${route.use.caller} (${route.use.tier}): ${route.blocked}`);
+      taken(route.blocked);
+      return run(stop, route.fallback);
+    }
+    let first: AgentCallAnswer<T>;
+    try {
+      first = await run(stop, route.agent);
+    } catch (e) {
+      if (!route.fallback || endOf(e, stop) !== 'error') throw e;
+      taken(`${route.agent.model} failed: ${message(e)}`);
+      return run(stop, route.fallback);
+    }
+    const outcome = first.outcome ?? (first.error ? 'error' : 'answered');
+    if (!route.fallback || !mayFallBack(outcome) || stop.aborted) return first;
+    taken(`${route.agent.model} failed: ${first.error ?? 'an error'}`);
+    return run(stop, route.fallback);
+  }
+
   return {
     sweep,
-    async record<T>(ask: AgentCallAsk, run: (signal: AbortSignal) => Promise<AgentCallAnswer<T>>, signal?: AbortSignal): Promise<T> {
+    async record<T>(ask: AgentCallAsk, run: (signal: AbortSignal, agent?: RoutedAgent) => Promise<AgentCallAnswer<T>>, signal?: AbortSignal): Promise<T> {
       const s = agentCallSettingsOf(o.settings()), stop = signal ?? new AbortController().signal;
-      if (!s.on) return (await run(stop)).value;
+      const route = resolve(ask);
+      if (!s.on) return (await routed(route, run, stop, () => {})).value;
       if (o.clock.now().getTime() - lastSweep >= AGENT_CALL_SWEEP_MS) {
         try { sweep(); } catch (e) { warn(`hopper: the agent-call sweep failed: ${message(e)}`); }
       }
       const callId = id(), startedAt = now();
       const deadlineAt = new Date(Date.parse(startedAt) + (ask.timeoutMs ?? AGENT_CALL_DEADLINE_MS) + AGENT_CALL_GRACE_MS).toISOString();
       // Written before the call: a call the hopper's stop cuts off still leaves its record.
-      o.repo.start({ id: callId, class: ask.class, caller: ask.caller, callee: ask.callee, scope: ask.scope ?? {}, startedAt, deadlineAt });
+      o.repo.start({ id: callId, class: ask.class, caller: ask.caller, callee: route ? calleeOf(route.agent) : ask.callee, scope: ask.scope ?? {}, startedAt, deadlineAt, ...(route ? { route: route.use } : {}) });
+      // The fallback taken: the record's callee is the fallback's, and its route says why.
+      let fellBack: string | undefined;
+      const callee = (said?: AgentCallCallee): AgentCallCallee | undefined => (fellBack !== undefined && route?.fallback ? { ...calleeOf(route.fallback), ...said } : said);
+      const routeUse = (): AgentRouteUse | undefined => (route && fellBack !== undefined ? { ...route.use, fallback: { reason: maskHeld(fellBack, ask.held ?? []).slice(0, ERROR_MAX) } } : undefined);
       let answer: AgentCallAnswer<T>;
       try {
-        answer = await run(stop);
+        answer = await routed(route, run, stop, (reason) => { fellBack = reason; });
       } catch (e) {
-        await complete(callId, ask, s, { error: message(e) }, endOf(e, stop), startedAt);
+        const c = callee();
+        await complete(callId, ask, s, { error: message(e), ...(c ? { callee: c } : {}) }, endOf(e, stop), startedAt, routeUse());
         throw e;
       }
-      await complete(callId, ask, s, answer, answer.outcome ?? (answer.error ? 'error' : 'answered'), startedAt);
+      const c = callee(answer.callee);
+      await complete(callId, ask, s, { ...answer, ...(c ? { callee: c } : {}) }, answer.outcome ?? (answer.error ? 'error' : 'answered'), startedAt, routeUse());
       return answer.value;
     },
   };

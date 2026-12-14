@@ -1,0 +1,74 @@
+// Agent routes (issue #3329): the shipped defaults resolve to what each caller ran before the map; an edited entry wins; a
+// plugin with no entry of its own takes `plugin:*`; the routing policy's guardrails block an agent and its fallback; the map
+// Settings shows lists every caller's tiers. Pure.
+import { describe, expect, it } from 'vitest';
+import { AGENT_CHOICE, agentRouteMap, DEFAULT_AGENT_ROUTES, guardBlocks, isAgentRouteCaller, resolveAgentRoute, tiersOf, type AgentRoute } from '../../src/domain/agent-routes.ts';
+import { EMPTY_POLICY, effectivePolicy, type PolicyRule } from '../../src/domain/routing-policy.ts';
+
+const CLAUDE = { harness: 'claude-code', provider: 'anthropic' };
+const guardOf = (guard: PolicyRule['guard']) =>
+  effectivePolicy({ org: { ...EMPTY_POLICY, version: 1, rules: [{ name: 'ceiling', layer: 'org', on: true, match: {}, ...(guard ? { guard } : {}) }], overrides: [] }, userId: 'u1', work: { labels: [] }, now: new Date('2026-12-14T00:00:00Z') }).guard;
+
+describe('resolveAgentRoute', () => {
+  it('resolves the shipped defaults to what each caller ran before: Haiku for fencing, triage and the TL;DR', () => {
+    for (const caller of ['fencing', 'fencing:proxy-read', 'fencing:comment', 'triage', 'tldr']) {
+      expect(resolveAgentRoute([], caller, 'cheap', { model: 'haiku' })).toEqual({
+        agent: { ...CLAUDE, model: 'haiku' }, use: { caller, tier: 'cheap', entry: caller, source: 'shipped' },
+      });
+    }
+    // the completion review's model is its own setting's; a plugin's is its ask's, else the tier's
+    expect(resolveAgentRoute([], 'completion-review', 'strong', { model: 'opus' })?.agent).toEqual({ ...CLAUDE, model: 'opus' });
+    expect(resolveAgentRoute([], 'plugin:grader', 'strong', { model: 'sonnet', effort: 'high' })).toEqual({
+      agent: { ...CLAUDE, model: 'sonnet', effort: 'high' }, use: { caller: 'plugin:grader', tier: 'strong', entry: 'plugin:*', source: 'shipped' },
+    });
+    expect(resolveAgentRoute([], 'plugin:grader', 'cheap')?.agent.model).toBe('haiku');
+    expect(resolveAgentRoute([], 'questions', 'cheap')).toBeUndefined();
+  });
+
+  it('takes a kept entry: a seeded one is `default`, an admin\'s `edited`; a plugin\'s own entry over plugin:*', () => {
+    const kept = ([
+      ...DEFAULT_AGENT_ROUTES,
+      { caller: 'triage', tier: 'cheap', agent: { ...CLAUDE, model: 'sonnet', effort: 'low' }, fallback: { ...CLAUDE, model: 'haiku' }, edited: { at: '2026-12-14T00:00:00Z', by: 'admin' } },
+      { caller: 'plugin:grader', tier: 'cheap', agent: { ...CLAUDE, model: 'opus' }, edited: { at: '2026-12-14T00:00:00Z', by: 'admin' } },
+    ] as AgentRoute[]).filter((r, i, all) => all.findLastIndex((x) => x.caller === r.caller && x.tier === r.tier) === i);
+    expect(resolveAgentRoute(kept, 'tldr', 'cheap', { model: 'haiku' })?.use.source).toBe('default');
+    expect(resolveAgentRoute(kept, 'triage', 'cheap', { model: 'haiku' })).toEqual({
+      agent: { ...CLAUDE, model: 'sonnet', effort: 'low' }, fallback: { ...CLAUDE, model: 'haiku' }, use: { caller: 'triage', tier: 'cheap', entry: 'triage', source: 'edited' },
+    });
+    expect(resolveAgentRoute(kept, 'plugin:grader', 'cheap', { model: 'haiku' })).toMatchObject({ agent: { model: 'opus' }, use: { entry: 'plugin:grader', source: 'edited' } });
+    expect(resolveAgentRoute(kept, 'plugin:other', 'cheap', { model: 'haiku' })).toMatchObject({ agent: { model: 'haiku' }, use: { entry: 'plugin:*', source: 'default' } });
+  });
+
+  it('stays inside the routing policy\'s guardrails: a model or an effort they do not allow is blocked, a blocked fallback left out', () => {
+    const route: AgentRoute = { caller: 'triage', tier: 'cheap', agent: { ...CLAUDE, model: 'opus', effort: 'max' }, fallback: { ...CLAUDE, model: 'haiku' }, edited: { at: 'x', by: 'a' } };
+    const onlyCheap = guardOf({ models: ['haiku', 'sonnet'] });
+    expect(resolveAgentRoute([route], 'triage', 'cheap', {}, onlyCheap)).toMatchObject({ blocked: 'the routing policy does not allow model opus', fallback: { model: 'haiku' } });
+    const capped = guardOf({ maxEffort: { 'opus*': 'high' } });
+    expect(guardBlocks(capped, { ...CLAUDE, model: 'opus', effort: 'max' })).toBe('the routing policy caps the effort of opus at high');
+    expect(guardBlocks(capped, { ...CLAUDE, model: 'opus', effort: 'high' })).toBeUndefined();
+    const none = resolveAgentRoute([route], 'triage', 'cheap', {}, guardOf({ models: ['sonnet'] }));
+    expect(none?.blocked).toBe('the routing policy does not allow model opus');
+    expect(none?.fallback).toBeUndefined();
+    expect(resolveAgentRoute([route], 'triage', 'cheap', {}, guardOf(undefined))?.blocked).toBeUndefined();
+  });
+});
+
+describe('the map Settings shows', () => {
+  it('lists each caller\'s tiers, a kept entry over the shipped default, and a plugin\'s own entry', () => {
+    const map = agentRouteMap([{ caller: 'plugin:grader', tier: 'strong', agent: { ...CLAUDE, model: 'opus' }, edited: { at: 'x', by: 'a' } }]);
+    expect(map.map((r) => `${r.caller}/${r.tier}/${r.source}`)).toEqual([
+      'fencing/cheap/shipped', 'fencing:proxy-read/cheap/shipped', 'fencing:comment/cheap/shipped', 'triage/cheap/shipped', 'tldr/cheap/shipped',
+      'completion-review/strong/shipped', 'plugin:*/cheap/shipped', 'plugin:*/strong/shipped', 'plugin:grader/strong/edited',
+    ]);
+  });
+
+  it('takes the known callers, one plugin\'s, and the local harness only', () => {
+    expect(['triage', 'plugin:*', 'plugin:my-grader'].every(isAgentRouteCaller)).toBe(true);
+    expect(['questions', 'job', 'plugin:', 'nope'].some(isAgentRouteCaller)).toBe(false);
+    expect(tiersOf('tldr')).toEqual(['cheap']);
+    expect(tiersOf('plugin:x')).toEqual(['cheap', 'strong']);
+    expect(AGENT_CHOICE.safeParse({ ...CLAUDE, model: 'claude-sonnet-5-5[1m]', effort: 'high' }).success).toBe(true);
+    expect(AGENT_CHOICE.safeParse({ harness: 'api', provider: 'anthropic', model: 'x' }).success).toBe(false);
+    expect(AGENT_CHOICE.safeParse({ ...CLAUDE, model: 'x', apiKey: 'k' }).success).toBe(false);
+  });
+});

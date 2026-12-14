@@ -43879,3 +43879,53 @@ count, cleared once the part works, a new cause apart), `test/red/state.test.ts`
 plugin, a component watcher, the Failures page's problems and hand-offs), `test/domain/red.test.ts` (the knobs and the order),
 `test/integration/red.test.ts` (the real daemon: the items collected, cleared by an answered call, `hopper red` the same list,
 the knobs saved and recorded), `test/cli-operator-red.test.ts`, `test/ui/red-model.test.ts`, `test/ui/health-view.test.ts`.
+
+## Agent routes (issue #3329, part 1, 2026-12-14)
+
+Before this, each supporting call picked its own agent: fencing, triage and the TL;DR named Haiku in code, the completion
+review read its model from its own setting, and a plugin named a model in its ask. To change the agent of one caller, a person
+changed code or a separate setting. The agent routes are one central map, kept in the database and edited in Settings → Agent
+routes, of which agent answers each caller and tier.
+
+- **The map** (`src/domain/agent-routes.ts`, table `agent_routes`, tenant migration 132). The key is the **caller** (the
+  agent-call record's subsystem) and the **tier** (`cheap` or `strong`). The value is the agent — `harness`, `provider`, `model`
+  and `effort` — and a **fallback**, an agent of the same shape or none. `model` absent: the model the caller itself names (the
+  completion review's setting, a plugin's ask), else the tier's (`haiku`, `sonnet`). Callers in this part: `fencing`,
+  `fencing:proxy-read`, `fencing:comment`, `triage`, `tldr` (cheap), `completion-review` (strong), and `plugin:<id>` (cheap or
+  strong, the tier the plugin names), which takes `plugin:*` while it has no entry of its own.
+- **Defaults.** The migration seeds the shipped defaults (`DEFAULT_AGENT_ROUTES`), which are what each caller ran before:
+  Haiku for the fences, triage and the TL;DR; the caller's own model for the completion review and the plugins; no fallback.
+  So an install behaves as before until an admin edits the map. A seeded row has no `edited_at`; an admin's edit sets it and who;
+  Reset puts the shipped default back.
+- **Resolution.** The recorded agent-call API resolves the agent: an ask that names `route: { tier, own }` gets the entry for
+  its caller and tier, and `run` gets the agent (`RoutedAgent`). `recordedPrint` runs `claude -p` with its model and effort, so
+  a caller names only its caller and tier. The map is read at each call, also when recording is off: an edit applies with no
+  restart.
+- **Local harnesses only.** The one harness these calls run on is the local, signed-in `claude` CLI in print mode
+  (`claude-code`, provider `anthropic`). The route's schema takes no other harness, provider, URL or key: no API key, no
+  per-call billing, nothing in `.env`.
+- **Fallback.** When the agent is unavailable — its run ends in an error (not signed in, missing, failing), or the routing
+  policy does not allow it — the call runs once more on the fallback. A timeout or a cancel ends the call: the time is spent.
+  The record keeps one call: its callee is the fallback, and `route.fallback.reason` says why. With no usable fallback, an agent
+  the policy blocks is not run, and the call fails with the reason.
+- **Attribution.** Each record keeps `route` (column `agent_calls.route`): the caller, the tier, the **entry** that matched
+  (`plugin:*` for a plugin with none of its own), its **source** (`edited`, `default` as seeded, or `shipped` when the map held
+  no row), and the fallback when taken.
+- **The routing policy** (issue #3020). The map stays inside its guardrails: for each call the hopper computes the guardrails a
+  job of the call's repository with no labels would have (`routeGuard`, `src/agent-calls/route-guard.ts`: the org layer and its
+  overrides, the project layer of the repository, the user's layer). An agent whose model the `models` guardrails do not allow,
+  or whose effort is above the `maxEffort` cap for its model, is unavailable: the call takes its fallback, if the guardrails
+  allow that one. The policy's `executors` guardrail names executor instances of jobs, not the harness of a supporting call, so
+  it does not apply here. The policy decides what a job runs on; the map decides what a supporting call runs on.
+- **Settings and API.** `GET /api/agent-routes` answers every entry, the callers and their tiers, and each tier's model; `POST
+  /ui/api/agent-routes` (admin) sets one entry's agent and fallback, or resets it, and records `agent_routes.changed`.
+
+Left for the next parts: the question and review escalation levels (`questions:<level>`, `review:<level>`: each level is a
+plugin with its own harness and model in its options, so the map needs a model override in the level's request), Jev (a
+TypeSafe model, not a local harness), and the callers #3319 has still to route (the job agents' calls, the watcher runs and
+conductor turns, issue drafting, the gate router).
+
+Verification: `test/domain/agent-routes.test.ts` (the shipped defaults, an edited entry, `plugin:*`, the guardrails, the map
+Settings shows), `test/agent-calls/routes.test.ts` (the real store: the seeded defaults, an edited entry and a reset, a fallback
+after a failure and before a blocked agent, a plugin's tier, recording off), `test/integration/agent-routes.test.ts` (the real
+daemon: read, save, the next call, the event, reset, refusals), `test/ui/agent-routes-model.test.ts`.

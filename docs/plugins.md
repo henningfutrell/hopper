@@ -162,11 +162,16 @@ A plugin that asks a model uses `ctx.agentCall(ask)` (issue #3317, design.md "Ag
 API or start an agent CLI yourself: the hopper keeps a record of each call made through this function, and a call made
 another way is not in the audit.
 
-- `ask`: `prompt`, `model` (a model name or alias the local `claude` CLI takes), `effort` (optional), `jsonSchema` (the
+- `ask`: `prompt`, `tier` (`cheap`, the default, or `strong`; issue #3329), `model` and `effort` (optional: the plugin's own
+  wish, a model name or alias the local `claude` CLI takes), `jsonSchema` (the
   literal draft-07 JSON Schema of the answer, an object), `timeoutMs` (default 180000), `signal` (optional), and where the
   call belongs when it is made for one job: `jobId`, `repo` (`owner/name`), `issue`, `project`.
 - The hopper runs the prompt through the local, signed-in `claude` CLI in print mode, locked down: no tools, no MCP, no
   settings, no session, in the plugin's scratch dir. The answer is bound to `jsonSchema`.
+- The hopper's **agent routes** (Settings → Agent routes, design.md "Agent routes") pick the model and effort for the plugin's
+  caller `plugin:<id>` and its tier, else those of `plugin:*`. A route that names no model takes the ask's, else the tier's
+  (`haiku`, `sonnet`). When the routed agent fails, the call takes the route's fallback, and the record says so. Name a tier, and
+  leave the model to the route.
 - It answers `{ output, model, costUsd }` — the schema-valid output, the model that served it and the cost in USD when the
   CLI said it —, or `{ error }`. It never throws.
 - The record: class `supporting`, caller `plugin:<id>` with the hopper as the actor, callee `claude-code` with the model asked

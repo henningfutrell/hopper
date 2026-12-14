@@ -4,6 +4,7 @@
 // `started` before the call and completed once when it ends, so a call a restart cut off still leaves a record. Records are
 // append-only: only the retention sweep removes one. The usage events stay the token rollup: a record points at its usage
 // events and never counts them again. Pure.
+import type { AgentRouteTier, AgentRouteUse, RouteOwn } from './agent-routes.ts';
 import type { TranscriptTurn } from './transcript.ts';
 
 /** `job`: a job agent's own call. `supporting`: every support call around the jobs (a question level, a review, a TL;DR, …). */
@@ -63,9 +64,12 @@ export interface AgentCallUsageRef { jobId: string; session: string; id: string 
  */
 export interface AgentCallDialogue { turns: TranscriptTurn[]; truncated?: true }
 
-/** What a record holds when its call starts. `deadlineAt`: when the sweep may mark it cut off if it is still `started`. */
+/**
+ * What a record holds when its call starts. `deadlineAt`: when the sweep may mark it cut off if it is still `started`. `route`:
+ * the agent-route entry that picked its callee (issue #3329), when the map picked it.
+ */
 export interface AgentCallStart {
-  id: string; class: AgentCallClass; caller: AgentCallCaller; callee: AgentCallCallee; scope: AgentCallScope; startedAt: string; deadlineAt: string;
+  id: string; class: AgentCallClass; caller: AgentCallCaller; callee: AgentCallCallee; scope: AgentCallScope; startedAt: string; deadlineAt: string; route?: AgentRouteUse;
 }
 
 /**
@@ -77,6 +81,8 @@ export interface AgentCallFinish {
   dialogue?: Buffer; dialogueBytes?: number; truncated?: boolean;
   /** The text a search of the audit reads (issue #3322, `agentCallSearchText`), lower case. */
   searchText?: string;
+  /** The route as the call ended: with its fallback and why, when the call took it (issue #3329). */
+  route?: AgentRouteUse;
 }
 
 /** A record as kept, without its dialogue (`AgentCallRepository.dialogue` reads it). */
@@ -173,7 +179,16 @@ export interface AgentCallAsk {
   timeoutMs?: number;
   /** Secret values the caller holds for the call, masked by value in the record (the vault secrets of its job are added). */
   held?: readonly string[];
+  /**
+   * The call's tier (issue #3329): the recorder resolves its agent from the agent routes by the caller's subsystem and this
+   * tier, and gives it to `run`; `own`, the model and effort the caller itself names, used where the route leaves them open.
+   * The callee is then the route's agent. Absent: `callee` as the caller gives it, and `run` gets no agent.
+   */
+  route?: { tier: AgentRouteTier; own?: RouteOwn };
 }
+
+/** The agent a routed call runs on (issue #3329): the route's, or its fallback's. */
+export interface RoutedAgent { harness: string; provider: string; model: string; effort?: string }
 
 /** What a call answers its recorder besides its value. `outcome` default: `error` when `error` is set, else `answered`. */
 export interface AgentCallAnswer<T> {
@@ -195,8 +210,11 @@ export interface AgentCalls {
    * Records the call, then runs it: a `started` record first, completed when `run` ends with its dialogue, tokens, cost, end
    * time and outcome. A throw of `run` completes the record as `timeout` (a `TimeoutError`), `cancelled` (the signal was
    * aborted, or an `AbortError`) or `error`, and is thrown again. Off in Settings: `run` runs, and nothing is recorded.
+   * With `ask.route`, `run` gets the agent the agent routes resolve (issue #3329): when that agent is unavailable — the
+   * routing policy does not allow it, or its run ends in an error — `run` runs again on the route's fallback, and the record
+   * says so and why. The map is read even when recording is off.
    */
-  record<T>(ask: AgentCallAsk, run: (signal: AbortSignal) => Promise<AgentCallAnswer<T>>, signal?: AbortSignal): Promise<T>;
+  record<T>(ask: AgentCallAsk, run: (signal: AbortSignal, agent?: RoutedAgent) => Promise<AgentCallAnswer<T>>, signal?: AbortSignal): Promise<T>;
   /** The sweep: each `started` record past its deadline marked cut off, and the records past the retention removed. */
   sweep(): { cutOff: number; pruned: number };
 }
