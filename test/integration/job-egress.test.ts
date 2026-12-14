@@ -100,6 +100,10 @@ describe('a job\'s egress allowlist (issue #2849 part 1)', () => {
     expect(await back).toBe('echo hello\n');
     opened.socket.destroy();
     expect((await egress(url, `127.0.0.1:${port + 1}`, token) as { status: number }).status).toBe(403);
+    const jobId = token.split('.')[1]!;
+    const h = await t.app.api<{ uses: { route: string; status: number; outcome: string; target: string; reason?: string }[] }>('GET', `/api/api-tokens/jp-${jobId}/usage`, undefined, { 'x-hopper-session': session });
+    expect(h.body.uses.map((u) => [u.route, u.status, u.outcome, u.target])).toEqual([['/job/egress', 403, 'refused', `to=127.0.0.1:${port + 1}`], ['/job/egress', 101, 'allowed', `to=127.0.0.1:${port}`]]);
+    expect(h.body.uses[0]!.reason).toMatch(/not on the egress allowlist/); // the key history (issue #3407 part 3): each connection of the job's proxy token
   });
 
   it('a listed name that resolves to a loopback address is refused', async () => {

@@ -128,8 +128,8 @@ describe('the key history model', () => {
   });
 
   it('names the other keys (issue #3407 part 2): their ids, their line, and the steps of their life', () => {
-    for (const id of ['0123456789abcdef', 'mt-0123456789abcdef', 'lpk-0123456789abcdef', 'sw-alerts']) expect(isKeyId(id), id).toBe(true);
-    for (const id of ['', 'mt-xyz', `mt-${'a'.repeat(64)}`, 'sw-', 'nope']) expect(isKeyId(id), id).toBe(false);
+    for (const id of ['0123456789abcdef', 'mt-0123456789abcdef', 'lpk-0123456789abcdef', 'sw-alerts', 'mk-0123456789abcdef', 'jp-4f1c2b7e-9d3a-4e8b-a1f2-0c9d8e7f6a5b']) expect(isKeyId(id), id).toBe(true);
+    for (const id of ['', 'mt-xyz', `mt-${'a'.repeat(64)}`, 'sw-', 'mk-xyz', 'jp-', 'nope']) expect(isKeyId(id), id).toBe(false);
     const line = otherKeyLine({ id: 'mt-0123456789abcdef', kind: 'metrics-token', userId: 'u', live: true, createdAt: '2026-12-14T10:00:00.000Z', madeBy: 'Admin', lastUsedAt: '2026-12-14T11:00:00.000Z', lastUsedFrom: 'loopback' });
     expect(line).toMatch(/^metrics token · made .+ by Admin · last used .+ from loopback$/);
     expect(otherKeyLine({ id: 'sw-alerts', kind: 'signal-webhook', userId: 'u', live: true })).toBe('signed webhook · not used yet');
