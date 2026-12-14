@@ -36,10 +36,11 @@ export const redSettingsIn = (store: Pick<UserStore, 'settings'>): RedSettings =
 const newestFirst = (store: RedReads['store'], types: readonly EventType[], since: string): DomainEvent[] => store.events.between(types, since).reverse();
 
 function agentCalls(store: RedReads['store'], since: string, s: RedSettings): RedItem[] {
-  const failed: AgentCallRecord[] = FAILED.flatMap((outcome) => store.agentCalls.list({ outcome, since, limit: MOST_CALLS }));
+  // The supporting calls only: a job agent's run that failed is its job's failure, which the job's own signals say (issue #3319 part 3).
+  const failed: AgentCallRecord[] = FAILED.flatMap((outcome) => store.agentCalls.list({ outcome, since, class: 'supporting', limit: MOST_CALLS }));
   const answered = new Map<string, string | undefined>();
   for (const sub of new Set(failed.map((r) => r.caller.subsystem))) {
-    const ok = store.agentCalls.list({ subsystem: sub, outcome: 'answered', limit: 1 })[0];
+    const ok = store.agentCalls.list({ subsystem: sub, outcome: 'answered', class: 'supporting', limit: 1 })[0];
     answered.set(sub, ok ? ok.endedAt ?? ok.startedAt : undefined);
   }
   return agentCallItems(failed, answered, s);

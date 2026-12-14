@@ -225,6 +225,7 @@ export interface AgentCalls {
    * a job that spans many checks and can span a restart. `begin` keeps the `started` record of the run's job now (nothing when
    * recording is off); `end`, on any host and after a restart too, completes the newest `started` record of that job and
    * subsystem, with the prompt and how the run ended. No such record (recording was off, or the sweep cut it off): nothing.
+   * The record is found as `end` is called, before `done` is awaited (a job's run read as it ended, issue #3319 part 3).
    */
   begin(ask: AgentCallBegin): void;
   /**
@@ -234,7 +235,7 @@ export interface AgentCalls {
    * another job. Undefined: the map holds no entry for the caller. Never throws; the map is read even when recording is off.
    */
   pick(ask: AgentRouteAsk): { agent: RoutedAgent; use: AgentRouteUse } | undefined;
-  end(run: { jobId: string; subsystem: string }, done: AgentCallDone): Promise<void>;
+  end(run: { jobId: string; subsystem: string }, done: AgentCallDone | Promise<AgentCallDone>): Promise<void>;
   /** The sweep: each `started` record past its deadline marked cut off, and the records past the retention removed. */
   sweep(): { cutOff: number; pruned: number };
 }

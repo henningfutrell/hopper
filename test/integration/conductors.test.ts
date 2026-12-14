@@ -86,7 +86,9 @@ describe('conductors (issue #3177 part 1)', () => {
     expect(asked.brief).toContain('Keep the next release ready.');
     expect(asked.routingPolicy).toEqual({ prefer: { frontier: 'opus', efficient: 'opus', effort: 'high' } });
     // Issue #3319: the turn is one supporting agent-call record of its job, completed with its end: the brief and the report.
-    const rec = await waitFor(() => a.user(ADMIN_ID).store.agentCalls.list({ jobId: turn.id }).find((r) => r.outcome !== 'started'), { what: 'the turn\'s agent-call record' });
+    const rec = await waitFor(() => a.user(ADMIN_ID).store.agentCalls.list({ jobId: turn.id, subsystem: `conductor:${id}` }).find((r) => r.outcome !== 'started'), { what: 'the turn\'s agent-call record' });
+    // Its agent's run is a `job` record of the same job beside it (issue #3319 part 3).
+    await waitFor(() => a.user(ADMIN_ID).store.agentCalls.list({ jobId: turn.id, subsystem: 'job', class: 'job' }).find((r) => r.outcome === 'answered'), { what: 'the turn\'s job record' });
     expect(rec).toMatchObject({ class: 'supporting', caller: { subsystem: `conductor:${id}`, actor: { kind: 'hopper' } }, scope: { jobId: turn.id }, outcome: 'answered',
       callee: { requestedModel: 'opus', effort: 'high' }, route: { caller: `conductor:${id}`, tier: 'strong', entry: 'conductor:*', source: 'edited' } });
     const dialogue = JSON.parse(gunzipSync(a.user(ADMIN_ID).store.agentCalls.dialogue(rec.id)!).toString('utf8')) as AgentCallDialogue;

@@ -83,6 +83,8 @@ export interface TenantParts {
   failures: Failures;
   /** Decider calls through Jev first (issue #550). */
   minorDecisions: MinorDecisions;
+  /** The recorded agent-call API (issue #3317): the model proxy records each call it carries (issue #3319 part 3). */
+  agentCalls: import('../domain/agent-calls.ts').AgentCalls;
   /** The TypeSafe API key Jev asks with (issue #657): its view, set and remove; never the key. */
   typesafeKey: TypesafeKey;
   /** The Claude Analytics API key (issue #2966): its view, set and remove; never the key. */

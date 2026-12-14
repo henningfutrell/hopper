@@ -189,9 +189,10 @@ export function createAgentCalls(o: AgentCallOptions): AgentCalls {
     },
     async end(run, done) {
       try {
+        // Found now, before `done` is awaited: a later run's record of the same job is never the one completed.
         const open = o.repo.list({ jobId: run.jobId, subsystem: run.subsystem, outcome: 'started', limit: 1 })[0];
         if (!open) return;
-        const { prompt, held, outcome, ...answer } = done;
+        const { prompt, held, outcome, ...answer } = await done;
         await complete(open.id, { prompt, jobId: run.jobId, subsystem: run.subsystem, ...(held ? { held } : {}) }, agentCallSettingsOf(o.settings()), answer, outcome, open.startedAt);
       } catch (e) {
         warn(`hopper: the record of the ${run.subsystem} run of job ${run.jobId} was not completed: ${message(e)}`);

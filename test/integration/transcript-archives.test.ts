@@ -2,6 +2,8 @@
 // agent session and the supporting calls made for it —; the checkpoint's removal leaves it; a person downloads the zip,
 // reads its manifest, and reads one entry as turns. Access decides as for the job's terminal. OpenFGA is the double at its port.
 //
+// The run of the job's agent is a `job` agent-call record (issue #3319 part 3), which the archive leaves out: it holds the session.
+//
 // Feature: the transcript archive
 //   Scenario: a job's end writes its archive, which outlives its checkpoint and is read as turns
 //   Scenario: no archive, no entry, a day with none, and a read Access denies
@@ -53,6 +55,10 @@ describe('the transcript archive', () => {
     await agentCalls.record({ ...tldr, scope: { jobId: job.id } }, async () => ({ value: 1, text: 'Fix the parser bug.' }));
     expect((await a.ui(`/ui/api/jobs/${job.id}/cancel`, {}, { token })).status).toBe(200);
     await waitFor(() => store.transcriptArchives.get(`job:${job.id}`)?.ended, { what: 'the archive written at the job\'s end' });
+    // Issue #3319 part 3: the run of its agent is one `job` agent-call record, cancelled with the job; the archive leaves it out.
+    const run = await waitFor(() => store.agentCalls.list({ jobId: job.id, subsystem: 'job' }).find((r) => r.outcome !== 'started'), { what: 'the run\'s record completed' });
+    expect(run).toMatchObject({ class: 'job', outcome: 'cancelled', caller: { subsystem: 'job', actor: { kind: 'agent', id: job.id } }, scope: { jobId: job.id } });
+    expect(store.agentCalls.list({ jobId: job.id, subsystem: 'job' })).toHaveLength(1);
 
     store.checkpoints.remove(job.id);
     const zip = await zipOf(a, `/api/jobs/${job.id}/transcript-archive`, token);

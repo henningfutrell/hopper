@@ -1,12 +1,13 @@
 // The model proxy (issue #3108), through the real daemon and its HTTP server, a fake provider at the seam: off by default
 // (the job gets no URL and the route refuses); on for opencode, a job's call goes through to the provider with its own
 // sign-in unchanged, its answer streams back as it came, and the call is kept as a usage event (source `proxy`) with the
-// served model. Only to a host on the job's egress allowlist, only an API key, only with the job's token. No event holds
-// the text of a prompt or an answer.
+// served model, and as one `job` agent-call record with its prompt and answer (issue #3319 part 3). Only to a host on the
+// job's egress allowlist, only an API key, only with the job's token. No event holds the text of a prompt or an answer.
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ADMIN_ID } from '../../src/domain/users.ts';
 import { NO_JOB_EGRESS } from '../../src/domain/job-egress.ts';
@@ -92,6 +93,18 @@ describe('the model proxy', () => {
     expect(JSON.stringify(events)).not.toContain(PROMPT);
     expect(JSON.stringify(events)).not.toContain(ANSWER);
     expect(JSON.stringify(events)).not.toContain('sk-test-key');
+    // Issue #3319 part 3: one `job` agent-call record of the call, linked to its usage event, with its prompt and answer.
+    const calls = await waitEvents(() => store.agentCalls.list({ jobId: r.job.id, subsystem: 'model-proxy' }).filter((c) => c.outcome !== 'started'));
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      class: 'job', outcome: 'answered', caller: { subsystem: 'model-proxy', actor: { kind: 'agent', id: r.job.id } },
+      callee: { harness: 'opencode', provider: 'openai', requestedModel: 'gpt-5.5', model: 'gpt-5.5-2026-11-01' }, scope: { jobId: r.job.id, repo: 'octo/tools' },
+      use: { input: 60, output: 20, cacheRead: 40, cacheWrite: 0 }, usageEvents: [{ jobId: r.job.id, session: SESSION, id: 'resp_1' }],
+    });
+    const dialogue = gunzipSync(store.agentCalls.dialogue(calls[0]!.id)!).toString('utf8');
+    expect(dialogue).toContain(PROMPT);
+    expect(dialogue).toContain(ANSWER);
+    expect(dialogue).not.toContain('sk-test-key');
   });
 
   it('a print turn whose calls the proxy kept adds no events of its own: the same calls, read twice', async () => {

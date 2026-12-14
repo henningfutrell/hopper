@@ -69,8 +69,10 @@ describe('the waiting room watcher\'s runs (issue #3026 part 2)', () => {
     expect(runJob.priority).toBe(90);
     expect((await a.events('types=job.accepted')).find((e) => e.jobId === runJob.id)?.data).toEqual({ by: 'watcher' });
     // Issue #3319: the run is one supporting agent-call record of its job, completed with its end: the brief and the result.
-    const rec = await waitFor(() => a.user(ADMIN_ID).store.agentCalls.list({ jobId: runJob.id }).find((r) => r.outcome !== 'started'), { what: 'the run\'s agent-call record' });
-    expect(a.user(ADMIN_ID).store.agentCalls.list({ jobId: runJob.id })).toHaveLength(1);
+    // Its agent's run is a `job` record of the same job beside it (issue #3319 part 3).
+    const rec = await waitFor(() => a.user(ADMIN_ID).store.agentCalls.list({ jobId: runJob.id, subsystem: 'room-watcher' }).find((r) => r.outcome !== 'started'), { what: 'the run\'s agent-call record' });
+    expect(a.user(ADMIN_ID).store.agentCalls.list({ jobId: runJob.id, subsystem: 'room-watcher' })).toHaveLength(1);
+    await waitFor(() => a.user(ADMIN_ID).store.agentCalls.list({ jobId: runJob.id, subsystem: 'job', class: 'job' }).find((r) => r.outcome === 'answered'), { what: 'the run\'s job record' });
     expect(rec).toMatchObject({ class: 'supporting', caller: { subsystem: 'room-watcher', actor: { kind: 'hopper' } }, scope: { jobId: runJob.id }, callee: { harness: 'scripted' }, outcome: 'answered',
       route: { caller: 'room-watcher', tier: 'strong', entry: 'room-watcher', source: 'default' } });
     expect(rec.callee.requestedModel).toBeUndefined();

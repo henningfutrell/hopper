@@ -24723,7 +24723,8 @@ what each harness already writes, never from a gateway that calls models for it.
     items) and Chat Completions API (the chunk with `usage`; its tool call ids), streamed or not. A non-2xx answer is a failed
     call with no tokens, its id the request id header and its model the one the request asked for. Only counts and
     identifiers are read (`ident`): no text of the prompt or the answer goes into an event. An answer larger than 16 MiB
-    still streams, and is not read.
+    still streams, and is not read. The call's text goes only into its agent-call record (issue #3319 part 3, "Agent-call
+    records: the job agents").
   - **Kept once.** Each call is a usage event of the job (`keepProxiedCall`, source `proxy`), its session the one opencode
     named, its model the one that served it, priced by the user's price book. A print turn whose calls the proxy kept adds
     no events of its own (`keepTokenUse`, as for the receiver's codex calls): the same calls, read twice. The token ledger
@@ -43816,14 +43817,61 @@ models, lockdown, timeouts and answers are as before.
   the gates were asked and who answered each gate. A verdict the facts fix asks no model and keeps no record. A shim timeout is
   a `timeout`.
 
-Left for the next part of #3319: the job agents' own calls (class `job`: the executor plugins, linked to their usage events,
-with the dialogue from the checkpoint where needed) and the job model proxy. When they are recorded, a watcher run's or a
+Left for the next part of #3319 (done in part 3, "Agent-call records: the job agents"): the job agents' own calls (class
+`job`: the executor plugins, linked to their usage events, with the dialogue from the checkpoint where needed) and the job
+model proxy. When they are recorded, a watcher run's or a
 conductor turn's job is a job too: its agent's calls are `job` records of the same job, beside its `supporting` run record.
 
 Verification: `test/agent-calls/run-sites.test.ts` (two phases across a restart, a second end, recording off, `runDone`, the
 claude drafter, a provider's turn and its timeout, `recordCall` and its throw), `test/plugins/gate-router-record.test.ts`
 (the record of a shim run, none for a fixed verdict), `test/plugins/model-starters.test.ts`, and the integration tests of the
 watcher runs and conductor turns (a record of the run's job, with its brief and its result).
+
+## Agent-call records: the job agents (issue #3319, part 3, 2026-12-14)
+
+The last part of #3319 routes the job agents' own calls through the recorded agent-call API, as class `job`. The executors,
+their models, lockdown, timeouts and answers are as before.
+
+- **One record for each run of a job's agent** (`src/domain/job-calls.ts`, `src/engine/job-calls.ts`). The hopper cannot wrap
+  each model call a harness makes inside its own process, so the unit is the run: from the claim that starts the job (or
+  starts it again after a question, a wait or a park) to the end step of the job-run saga. `begin` as the claim sets the job
+  `running`; `end` as the end step records the outcome, and also when the run leaves its machine (a lost-machine move, no way
+  to the hopper, a requeue: `error`, with why) or is parked (`cancelled`). Caller `job`, the job's agent the actor (`agent`,
+  the job's id); callee the harness its executor plugin declares (else the executor's name), its provider where the hopper
+  knows it, and the model the job asks for; scope the job, its repository and issue. A reattach after a restart begins no
+  record: the run's end completes the one its start kept.
+- **Its dialogue** is the run's turns of the agent session (`parseTranscript`, the turns from the run's start): the session
+  read as the run ends (`Checkpoints.tokens`, scrubbed for the transcript archive), else the job's checkpoint's, the only copy
+  when its machine is lost. With no turn read (a harness whose session the transcript does not read), the job's prompt and
+  its result, question or pause as one turn.
+- **Its tokens and cost** are those of the run's usage events (from its start), which it links, the newest 1000 at most. The
+  events of the model proxy are left out: each proxied call has its own record, so each usage event is linked by one record.
+  Its served model is the last event's.
+- **Outcome.** `answered`: the run finished, or ended with a question, a report, a wait or a budget pause. `cancelled`: the
+  hopper cancelled it, or parked it. `error`: it failed, or left its machine to run again.
+- **The end finds its record as it is called** (`AgentCalls.end` takes the done part as a promise): the session is unpacked
+  after, off the run's step, and a later run's record, begun meanwhile, is never the one completed.
+- **The model proxy** (`src/http/job-model-proxy.ts`): each call it carries is one `job` record, caller `model-proxy`, started
+  before the call is forwarded. Its prompt is the call's new input — the request's last message: the person's or the agent's
+  text, or the tool results the harness sends back (`proxiedPrompt`, `src/domain/model-proxy-dialogue.ts`) —; its answer the
+  model's text and tool calls as one turn (`proxiedAnswer`): Anthropic's Messages API, OpenAI's Responses and Chat Completions
+  APIs. Its tokens are the call's, its cost the usage event's, which it links. A provider that did not answer is an `error`
+  (`cancelled` when the harness left first); a non-2xx answer an `error`. The usage event stays counts and identifiers only.
+- **Left out where they would count twice.** The transcript archive leaves a run's record out: it holds the job's session
+  whole. The health list (Red) reads the `supporting` records only: a job agent's failed run is its job's failure, which the
+  job's own signals say.
+- A watcher run's or a conductor turn's job is a job too: its agent's run is a `job` record beside its `supporting` run record.
+
+Decisions: a run, not a model call, is the unit of a job agent's record (the harness makes its calls itself; the proxy's calls
+are the only ones the hopper sees one at a time); a run's dialogue holds only the turns from its start, so a resumed job's
+records do not repeat the session; the proxy's prompt is the call's last message, not the whole context it resends.
+
+Verification: `test/agent-calls/job-sites.test.ts` (the real store: a run's record, its turns, its usage events but the
+proxy's, their tokens and cost; the checkpoint's dialogue after a lost machine; a later run's record not completed; recording
+off; `jobRunDone`), `test/domain/model-proxy-dialogue.test.ts`, `test/integration/model-proxy.test.ts` (one `model-proxy`
+record with its prompt, answer and usage event), `test/integration/transcript-archives.test.ts` (a run's record through the
+daemon, cancelled with its job, left out of the archive), and the watcher run and conductor turn tests (a `job` record beside
+the `supporting` one).
 
 ## Transcript archives (issue #3320, part 3 of 6, 2026-12-09)
 
