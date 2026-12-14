@@ -431,6 +431,8 @@
         "usage_sink.changed",
         "usage_sink.sent",
         "usage_sink.failed",
+        "webhook.delivery_failing",
+        "webhook.delivery_recovered",
         "usage_otlp.exported",
         "usage_otlp.failed",
         "usage_collector.collected",
