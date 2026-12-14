@@ -46,6 +46,19 @@ describe('plugin and component watcher items', () => {
     expect(items.map((i) => [i.what, i.count, i.severity])).toEqual([['The component watcher ledger-github cannot check', 1, 'warning'], ['ledger drifted from GitHub (state)', 4, 'critical']]);
     expect(items[1]!.related).toEqual({ url: 'https://github.com/o/r/issues/7' });
   });
+
+  it('rates a cleanup drift by the age of its oldest job, not its count, and names the command that clears it (issue #3418)', () => {
+    const item = (key: string, since: string) => ({ key, says: '1 thing not removed', truth: 'job ended', since });
+    const watcher = (list: ReturnType<typeof item>[]) => [{
+      name: 'cleanup-jobs', component: 'the resource ledger', truth: 'the job records', intervalSeconds: 300,
+      drifts: [{ kind: 'cleanup_cause_unknown', items: list.length, list, since: now }],
+    }];
+    const hourAgo = '2026-12-09T11:00:00.000Z';
+    const [young] = watcherStateItems(watcher([item('a', hourAgo), item('b', hourAgo), item('c', hourAgo), item('d', hourAgo)]), s, now);
+    expect(young).toMatchObject({ severity: 'warning', count: 4, fix: { command: 'hopper job cleaned-up <job id>' } });
+    const [old] = watcherStateItems(watcher([item('a', '2026-11-09T12:00:00.000Z')]), s, now);
+    expect(old!.severity).toBe('critical');
+  });
 });
 
 describe('job failure items', () => {
