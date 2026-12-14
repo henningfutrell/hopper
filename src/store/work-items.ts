@@ -238,6 +238,7 @@ export function createWorkItemLedger(db: Db, tx: <T>(fn: () => T) => T): WorkIte
         ...(states.length ? [`state IN (${states.map(() => '?').join(',')})`] : []),
         ...(filter?.keptWork ? ["body::jsonb->'keptWork' <> '[]'::jsonb"] : []),
         ...(filter?.landing ? ["body::jsonb->'landing' IS NOT NULL"] : []),
+        ...(filter?.issueOpen ? ["body::jsonb->>'issueState' = 'open'"] : []),
       ];
       const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
       const limit = filter?.limit !== undefined ? 'LIMIT ?' : '';
