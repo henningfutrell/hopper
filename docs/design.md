@@ -43741,6 +43741,39 @@ Verification: `test/agent-calls/print-sites.test.ts` (each print site, its calle
 outcome), `test/agent-calls/level-sites.test.ts` (a question level, a reviewer level, a failed level, each Jev decision point
 and the risk call).
 
+## Agent-call records: runs, drafts, the gate router and plugins (issue #3319, part 2, 2026-12-14)
+
+This part routes more call sites through the recorded agent-call API. Each writes one `supporting` record. The calls, their
+models, lockdown, timeouts and answers are as before.
+
+- **Runs in two phases** (`AgentCalls.begin` and `AgentCalls.end`): a waiting room watcher run and a conductor turn are jobs
+  that span many checks and can span a restart, so one promise cannot hold their record. `begin` keeps the `started` record of
+  the run's job when the run starts (its deadline 24 hours, `AGENT_CALL_RUN_DEADLINE_MS`). `end` completes the newest `started`
+  record of that job and subsystem when the run's job ended, on any host, after a restart too; a second end changes nothing.
+  `runDone` gives the prompt (the job's prompt, as its agent got it) and how it ended: `answered` with its result, `cancelled`,
+  or `error` with its error (`its job is gone` when it is). No event changes: the record is found by its job. Callers:
+  `room-watcher` and `conductor:<conductor id>`; callee the run's harness and model where they are set.
+- **Issue drafts** (`recordedDraftTurn`, `src/run-skills/draft.ts`): each draft turn, on the `claude` drafter (File an issue)
+  and on a provider's turn on a machine (`draftOn`). Caller `issue-drafts`; the actor the user the drafter is for; callee
+  `claude-code` with its model, or the provider's CLI; the prompt as sent (its context masked) and the answer's JSON. A turn
+  that timed out is a `timeout`, a cancelled one `cancelled`.
+- **The plugin host's recorded call** (`PluginContext.recordCall`, `pluginRecordCall` in `src/plugins/agent-call.ts`): for a
+  call a plugin makes itself. Caller `plugin:<id>`. docs/plugins.md "Agent and model calls" has the rule, and
+  `test/plugins/model-starters.test.ts` lists the built-in plugin files that start a model themselves, each with its reason.
+- **The gate router**: each run of its shim is one call through `recordCall`. The prompt holds the options (the advice
+  actions), the facts (the job state the gates read) and the gates Jev answers; the answer holds the pick, its reason, whether
+  the gates were asked and who answered each gate. A verdict the facts fix asks no model and keeps no record. A shim timeout is
+  a `timeout`.
+
+Left for the next part of #3319: the job agents' own calls (class `job`: the executor plugins, linked to their usage events,
+with the dialogue from the checkpoint where needed) and the job model proxy. When they are recorded, a watcher run's or a
+conductor turn's job is a job too: its agent's calls are `job` records of the same job, beside its `supporting` run record.
+
+Verification: `test/agent-calls/run-sites.test.ts` (two phases across a restart, a second end, recording off, `runDone`, the
+claude drafter, a provider's turn and its timeout, `recordCall` and its throw), `test/plugins/gate-router-record.test.ts`
+(the record of a shim run, none for a fixed verdict), `test/plugins/model-starters.test.ts`, and the integration tests of the
+watcher runs and conductor turns (a record of the run's job, with its brief and its result).
+
 ## Transcript archives (issue #3320, part 3 of 6, 2026-12-09)
 
 Owner request: every agent transcript kept with its job, compressed. Before this, a job's transcript was read from its latest

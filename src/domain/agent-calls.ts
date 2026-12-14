@@ -5,7 +5,9 @@
 // append-only: only the retention sweep removes one. The usage events stay the token rollup: a record points at its usage
 // events and never counts them again. Pure.
 import type { AgentRouteTier, AgentRouteUse, RouteOwn } from './agent-routes.ts';
+import { resultText } from './room-watcher-run.ts';
 import type { TranscriptTurn } from './transcript.ts';
+import type { Job } from './types.ts';
 
 /** `job`: a job agent's own call. `supporting`: every support call around the jobs (a question level, a review, a TL;DR, …). */
 export const AGENT_CALL_CLASSES = ['job', 'supporting'] as const;
@@ -47,7 +49,7 @@ export interface AgentCallScope { project?: string; repo?: string; jobId?: strin
 export interface AgentCallSite { subsystem?: string; scope?: AgentCallScope }
 
 /** Where a call made for a job belongs: the job, and its repository and issue when it has them. */
-export function jobCallScope(job: { id: string; source?: { repo?: string; number?: number } }): AgentCallScope {
+export function jobCallScope(job: { id: string; source?: { repo?: string; number?: number } }): AgentCallScope & { jobId: string } {
   const repo = job.source?.repo, n = job.source?.number;
   return { jobId: job.id, ...(repo ? { repo } : {}), ...(repo && n !== undefined ? { issue: `${repo}#${n}` } : {}) };
 }
@@ -215,6 +217,37 @@ export interface AgentCalls {
    * says so and why. The map is read even when recording is off.
    */
   record<T>(ask: AgentCallAsk, run: (signal: AbortSignal, agent?: RoutedAgent) => Promise<AgentCallAnswer<T>>, signal?: AbortSignal): Promise<T>;
+  /**
+   * Two-phase recording (issue #3319), for a call that outlives one promise: a waiting room watcher run or a conductor turn,
+   * a job that spans many checks and can span a restart. `begin` keeps the `started` record of the run's job now (nothing when
+   * recording is off); `end`, on any host and after a restart too, completes the newest `started` record of that job and
+   * subsystem, with the prompt and how the run ended. No such record (recording was off, or the sweep cut it off): nothing.
+   */
+  begin(ask: AgentCallBegin): void;
+  end(run: { jobId: string; subsystem: string }, done: AgentCallDone): Promise<void>;
   /** The sweep: each `started` record past its deadline marked cut off, and the records past the retention removed. */
   sweep(): { cutOff: number; pruned: number };
+}
+
+/** What `begin` records of a run: as an ask, without its prompt, for one job. */
+export type AgentCallBegin = Omit<AgentCallAsk, 'prompt' | 'held' | 'scope'> & { scope: AgentCallScope & { jobId: string } };
+
+/** How a run `begin` recorded ended: its prompt, its outcome and what it answered. */
+export type AgentCallDone = Omit<AgentCallAnswer<unknown>, 'value' | 'outcome'> & { prompt: string; outcome: AgentCallEnd; held?: readonly string[] };
+
+/** The longest a run `begin` records may take before the sweep may mark it cut off: a run is a job, and a job waits in the queue. */
+export const AGENT_CALL_RUN_DEADLINE_MS = 24 * 3_600_000;
+
+/**
+ * How a run's job ended, for `AgentCalls.end`: its prompt (what the agent was sent), and its result as the answer when it
+ * finished; `cancelled` when it was cancelled; else `error`, with its error or its state (`its job is gone` when it is).
+ */
+export function runDone(job: Job | undefined): AgentCallDone {
+  const prompt = typeof job?.spec.payload.prompt === 'string' ? job.spec.payload.prompt : '';
+  if (job?.status === 'finished') {
+    const text = resultText(job.result);
+    return { prompt, outcome: 'answered', ...(text ? { text } : {}) };
+  }
+  if (job?.status === 'cancelled') return { prompt, outcome: 'cancelled' };
+  return { prompt, outcome: 'error', error: job ? (job.error ?? job.status) : 'its job is gone' };
 }

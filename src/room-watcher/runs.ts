@@ -5,8 +5,10 @@
 // what to garden; it is accepted at once (`job.accepted { by: watcher }`), so it never waits in the room it gardens. No run
 // holds a lane or a session while it waits: between runs nothing of the watcher is at work. The trail of runs is two events
 // on the run's job, `waiting_room.watcher_run_started` and `…_run_ended`, so a stop loses nothing: the next check, on any
-// host, ends what the last one started.
+// host, ends what the last one started. Each run is one `supporting` agent-call record of its job (issue #3319, caller
+// `room-watcher`): started with the run, completed with its end — on any host, after a restart too.
 import { randomUUID } from 'node:crypto';
+import { jobCallScope, runDone, type AgentCalls } from '../domain/agent-calls.ts';
 import type { DirectJobs } from '../direct-jobs/index.ts';
 import { soleLease, type SweepLease } from '../domain/leases.ts';
 import type { Clock } from '../domain/ports.ts';
@@ -40,7 +42,12 @@ export interface WatcherRunsOptions {
   minGapMs?: number;
 /** A line before the brief: a test's scripted op, from the room the run gardens. */
   lead?: (room: readonly RoomEntry[]) => string;
+  /** The recorded agent-call API (issue #3319): each run's record. Absent: runs are not recorded. */
+  calls?: AgentCalls;
 }
+
+/** The subsystem of a watcher run's agent-call record. */
+export const WATCHER_CALLER = 'room-watcher';
 
 export interface WatcherRuns { start(): void; stop(): Promise<void>; check(): Promise<void> }
 
@@ -90,6 +97,10 @@ export function createWatcherRuns(o: WatcherRunsOptions): WatcherRuns {
         store.jobs.update(job.id, { accepted: true });
         store.events.append({ type: 'job.accepted', jobId: job.id, data: { by: 'watcher' } });
       }
+      o.calls?.begin({
+        class: 'supporting', caller: { subsystem: WATCHER_CALLER, actor: { kind: 'hopper' } }, scope: jobCallScope(job),
+        callee: { ...(s.harness ? { harness: s.harness } : {}), ...(s.model ? { requestedModel: s.model } : {}) },
+      });
       store.events.append({ type: STARTED, jobId: job.id, data: { trigger: run.trigger, ...(run.event ? { event: run.event } : {}), room: room.length, atWork: atWork.length } });
     });
   }
@@ -105,6 +116,7 @@ export function createWatcherRuns(o: WatcherRunsOptions): WatcherRuns {
       if (!ended && (!job || TERMINAL_STATUSES.includes(job.status))) {
         end(started, job);
         ended = store.events.recent(1, [ENDED], started.jobId)[0];
+        await o.calls?.end({ jobId: started.jobId, subsystem: WATCHER_CALLER }, runDone(job));
       }
       last = { jobId: started.jobId, startedAt: started.at, ...(ended ? { endedAt: ended.at } : {}) };
     }

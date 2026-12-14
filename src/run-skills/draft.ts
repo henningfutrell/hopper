@@ -5,8 +5,11 @@
 // against the constraints. The draft goes back to the user to read and edit; nothing goes to GitHub
 // here. `draftIssue` runs the user's `claude` in print mode (src/plugins/claude-print.ts); on a machine (`wrap` with
 // `ON_MACHINE`) in a fresh private dir there, removed after with claude's project dir for it. `draftIssueWith` takes
-// any provider's turn: src/drafting/ runs the one the user picked on the machine they picked.
+// any provider's turn: src/drafting/ runs the one the user picked on the machine they picked. `recordedDraftTurn` records
+// a turn through the recorded agent-call API (issue #3319): one `supporting` record, caller `issue-drafts`, the prompt as sent
+// (its context masked) and the answer's JSON.
 import { z } from 'zod';
+import type { AgentCallActor, AgentCallCallee, AgentCalls } from '../domain/agent-calls.ts';
 import { claudePrint, type ClaudePrintOptions } from '../plugins/claude-print.ts';
 import { checkDraft, checkRequest, maskDraft, repoRefusal, maskContext, type DraftFinding, type DraftScope, type DraftMask } from './constraints.ts';
 import { FILE_ISSUE_JSON_SCHEMA, fileIssuePrompt, ISSUE_DRAFT, type FileIssueInput, type IssueDraft } from './file-issue.ts';
@@ -32,6 +35,36 @@ export type DraftAnswer = { answer: unknown; model?: string } | { error: string 
 /** One provider's turn: the prompt, and the JSON Schema of the answer (a CLI that takes none is told the form in the prompt). */
 export type DraftTurn = (prompt: string, jsonSchema: Record<string, unknown>, signal: AbortSignal) => Promise<DraftAnswer>;
 
+/** Who records a draft turn: the recorder, who asked (default: the hopper), the callee, and the time the turn may take. */
+export interface DraftRecord { calls?: AgentCalls | undefined; actor?: AgentCallActor; callee: AgentCallCallee; timeoutMs?: number }
+
+/** The subsystem of a draft turn's agent-call record. */
+export const DRAFT_CALLER = 'issue-drafts';
+
+/** How a failed turn ended, by its error: the runs say `timed out` or `cancelled` (claude's print run: `timeout`, `aborted`). */
+const endOf = (error: string): 'timeout' | 'cancelled' | 'error' =>
+  (/\btim(?:ed out|eout)\b/.test(error) ? 'timeout' : /\b(?:cancelled|aborted)\b/.test(error) ? 'cancelled' : 'error');
+
+/** `run`, recorded through `rec.calls`: the prompt, the answer's JSON, the model that ran, the outcome. No recorder: `run` alone. Never throws. */
+export function recordedDraftTurn(rec: DraftRecord | undefined, run: DraftTurn): DraftTurn {
+  const calls = rec?.calls;
+  if (!calls || !rec) return run;
+  return async (prompt, jsonSchema, signal) => {
+    try {
+      return await calls.record<DraftAnswer>({
+        class: 'supporting', caller: { subsystem: DRAFT_CALLER, actor: rec.actor ?? { kind: 'hopper' } }, callee: rec.callee, prompt,
+        ...(rec.timeoutMs !== undefined ? { timeoutMs: rec.timeoutMs } : {}),
+      }, async (s) => {
+        const r = await run(prompt, jsonSchema, s);
+        if ('error' in r) return { value: r, outcome: endOf(r.error), error: r.error };
+        return { value: r, text: JSON.stringify(r.answer), ...(r.model ? { callee: { model: r.model } } : {}) };
+      }, signal);
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e) };
+    }
+  };
+}
+
 export const NOT_A_DRAFT = 'the answer is not a draft in the form asked for (a title, a body and notes, as text)';
 
 export async function draftIssueWith(
@@ -55,13 +88,16 @@ export async function draftIssueWith(
 
 export function draftIssue(
   o: Omit<ClaudePrintOptions, 'jsonSchema'>, input: FileIssueInput, scope: DraftScope, signal: AbortSignal,
-  skill: RunSkill = loadRunSkill('file-issue'),
+  skill: RunSkill = loadRunSkill('file-issue'), rec?: Omit<DraftRecord, 'callee' | 'timeoutMs'>,
 ): Promise<IssueDraftResult | { error: string }> {
-  return draftIssueWith(async (prompt, jsonSchema, s) => {
+  const recorded: DraftRecord | undefined = rec && {
+    ...rec, timeoutMs: o.timeoutMs, callee: { harness: 'claude-code', provider: 'anthropic', requestedModel: o.model, ...(o.effort ? { effort: o.effort } : {}) },
+  };
+  return draftIssueWith(recordedDraftTurn(recorded, async (prompt, jsonSchema, s) => {
     // Read as any object: the form is checked once, above, for every provider.
     const r: Record<string, unknown> = await claudePrint({ ...o, jsonSchema }, z.record(z.string(), z.unknown()), prompt, s);
     if (typeof r.error === 'string' && Object.keys(r).length === 1) return { error: r.error };
     const { model, ...answer } = r;
     return { answer, ...(typeof model === 'string' ? { model } : {}) };
-  }, input, scope, signal, skill);
+  }), input, scope, signal, skill);
 }

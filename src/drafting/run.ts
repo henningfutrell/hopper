@@ -4,7 +4,8 @@
 // claude through its signed `POST /level` (issue #482), which builds the same argv, and no other CLI. The hopper never
 // reads or copies a CLI's credentials: the CLI finds its own login, and a user added later runs claude with their own
 // config dir here (src/users/env.ts). A timeout or a cancel stops the run, there too (issue #472: reaped through the same
-// connection); a run dir that stays fails the run; a device code it prints goes to the logins.
+// connection); a run dir that stays fails the run; a device code it prints goes to the logins. With a recorder in the host,
+// each turn is recorded through the recorded agent-call API (issue #3319): caller `issue-drafts`, callee the provider's CLI.
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,7 +17,8 @@ import type { MachineSnapshot, RunLogins } from '../domain/types.ts';
 import { hideCodes } from '../logins/recognise.ts';
 import { watchRunOutput } from '../logins/run-output.ts';
 import { CLAUDE_TIMEOUT_MS, leftOf, leftReason, ON_MACHINE, reapRun, runMarkOf, scrubbedEnv, withoutRunMarks } from '../plugins/claude-print.ts';
-import { draftIssueWith, type DraftAnswer, type IssueDraftResult } from '../run-skills/draft.ts';
+import type { AgentCallActor, AgentCalls } from '../domain/agent-calls.ts';
+import { draftIssueWith, recordedDraftTurn, type DraftAnswer, type IssueDraftResult } from '../run-skills/draft.ts';
 import type { DraftScope } from '../run-skills/constraints.ts';
 import type { FileIssueInput } from '../run-skills/file-issue.ts';
 import { answeredError, CLAUDE_DEFAULT_MODEL, draftArgv, draftRefusal, failureOf, readDraft, type DraftCall, type DraftProvider } from './providers.ts';
@@ -34,6 +36,9 @@ export interface DraftHost {
   /** How ssh signs in: default the hopper's own key (`hopperSshAuth`). */
   sshAuth?: () => SshAuth;
   logins?: RunLogins;
+  /** The recorded agent-call API (issue #3319), and the person who asked; absent: turns are not recorded. */
+  calls?: AgentCalls;
+  actor?: AgentCallActor;
 }
 
 /** What the user picked: the provider, the machine, and the model and effort, else the CLI's own. `bin`: the CLI's name there. */
@@ -149,8 +154,12 @@ export async function draftOn(host: DraftHost, choice: DraftChoice, input: FileI
   const refused = draftRefusal(choice.provider, choice.machine, m, { addedUser: Object.keys(host.userEnv).length > 0 });
   if (refused) return { error: refused };
   const timeoutMs = choice.timeoutMs ?? CLAUDE_TIMEOUT_MS;
-  return draftIssueWith((prompt, jsonSchema, s) => runOn(host, m!, {
+  const rec = host.calls && {
+    calls: host.calls, timeoutMs, ...(host.actor ? { actor: host.actor } : {}),
+    callee: { harness: choice.provider, ...(choice.model ? { requestedModel: choice.model } : {}), ...(choice.effort ? { effort: choice.effort } : {}) },
+  };
+  return draftIssueWith(recordedDraftTurn(rec, (prompt, jsonSchema, s) => runOn(host, m!, {
     provider: choice.provider, prompt, jsonSchema,
     ...(choice.bin ? { bin: choice.bin } : {}), ...(choice.model ? { model: choice.model } : {}), ...(choice.effort ? { effort: choice.effort } : {}),
-  }, timeoutMs, s), input, scope, signal);
+  }, timeoutMs, s)), input, scope, signal);
 }

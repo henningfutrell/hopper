@@ -15,7 +15,9 @@
 //     Then a turn starts on the person's wake
 //     When an admin removes it
 //     Then it is gone, and no turn starts after
+import { gunzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { AgentCallDialogue } from '../../src/domain/agent-calls.ts';
 import type { Conductor, ConductorView } from '../../src/domain/conductors.ts';
 import type { DomainEvent, Job } from '../../src/domain/types.ts';
 import { ADMIN_ID, TERMINAL_STATUSES } from '../../src/domain/types.ts';
@@ -79,6 +81,12 @@ describe('conductors (issue #3177 part 1)', () => {
     expect((await a.events('types=job.accepted')).find((e) => e.jobId === turn.id)?.data).toEqual({ by: 'conductor' });
     const brief = a.user(ADMIN_ID).store.directJobs.list().find((d) => d.labels.includes('hopper:conductor'))!.brief;
     expect(brief).toContain('Keep the next release ready.');
+    // Issue #3319: the turn is one supporting agent-call record of its job, completed with its end: the brief and the report.
+    const rec = await waitFor(() => a.user(ADMIN_ID).store.agentCalls.list({ jobId: turn.id }).find((r) => r.outcome !== 'started'), { what: 'the turn\'s agent-call record' });
+    expect(rec).toMatchObject({ class: 'supporting', caller: { subsystem: `conductor:${id}`, actor: { kind: 'hopper' } }, scope: { jobId: turn.id }, outcome: 'answered' });
+    const dialogue = JSON.parse(gunzipSync(a.user(ADMIN_ID).store.agentCalls.dialogue(rec.id)!).toString('utf8')) as AgentCallDialogue;
+    expect(dialogue.turns[0]!.prompt).toContain('Keep the next release ready.');
+    expect(dialogue.turns[0]!.parts).toEqual([{ kind: 'text', text: expect.stringContaining(REPORT) }]);
 
     const view = (await a.api<ConductorView>('GET', `/api/conductors/${id}`)).body;
     expect(view.conductor).toMatchObject({ id, enabled: true, lastTurn: { jobId: turn.id, trigger: 'event', endedAt: expect.any(String) } });

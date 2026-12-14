@@ -4,12 +4,13 @@
 // print call of the hopper's own goes through (the fences, triage, the TL;DR, completion model reviews); `pluginAgentCall` is
 // a plugin's one host function for a model call (docs/plugins.md "Agent and model calls"), in the plugin's scratch dir.
 // With a tier (issue #3329), the agent routes pick the model and effort the run takes, and its fallback when that one fails.
+// `pluginRecordCall` records a call a plugin must make itself (issue #3319), such as the gate router's shim.
 import { z } from 'zod';
 import type { AgentCallActor, AgentCalls, AgentCallScope, AgentCallUse } from '../domain/agent-calls.ts';
 import { AGENT_ROUTE_TIERS, TIER_MODELS, type AgentRouteTier } from '../domain/agent-routes.ts';
 import { printTurnTokenUse } from '../domain/token-usage.ts';
 import { CLAUDE_TIMEOUT_MS, claudePrint, type ClaudePrintOptions } from './claude-print.ts';
-import type { PluginAgentCallAnswer, PluginAgentCallAsk } from './sdk.ts';
+import type { PluginAgentCallAnswer, PluginAgentCallAsk, PluginRecordAnswer, PluginRecordAsk } from './sdk.ts';
 
 const OUTPUT = z.record(z.string(), z.unknown());
 
@@ -99,5 +100,26 @@ export function pluginAgentCall(o: PluginAgentCallOptions): (ask: PluginAgentCal
     const { model: ran, ...output } = said as Record<string, unknown>;
     const model = typeof ran === 'string' ? ran : undefined, costUsd = useOf(result)?.costUsd;
     return { output, ...(model ? { model } : {}), ...(costUsd !== undefined ? { costUsd } : {}) };
+  };
+}
+
+/** A plugin's `recordCall`: `run` recorded through `calls` as one supporting call, caller `plugin:<plugin>`; no recorder: `run` alone. */
+export function pluginRecordCall(o: { plugin: string; calls?: AgentCalls | undefined }): <T>(ask: PluginRecordAsk, run: (signal: AbortSignal) => Promise<PluginRecordAnswer<T>>) => Promise<T> {
+  return async <T>(ask: PluginRecordAsk, run: (signal: AbortSignal) => Promise<PluginRecordAnswer<T>>): Promise<T> => {
+    const signal = ask.signal ?? new AbortController().signal;
+    if (!o.calls) return (await run(signal)).value;
+    const scope = { ...(ask.jobId ? { jobId: ask.jobId } : {}), ...(ask.repo ? { repo: ask.repo } : {}), ...(ask.issue ? { issue: ask.issue } : {}), ...(ask.project ? { project: ask.project } : {}) };
+    return o.calls.record<T>({
+      class: 'supporting', caller: { subsystem: `plugin:${o.plugin}`, actor: { kind: 'hopper' } }, scope, prompt: ask.prompt,
+      callee: { ...(ask.harness ? { harness: ask.harness } : {}), ...(ask.provider ? { provider: ask.provider } : {}), ...(ask.model ? { requestedModel: ask.model } : {}), ...(ask.effort ? { effort: ask.effort } : {}) },
+      ...(ask.timeoutMs !== undefined ? { timeoutMs: ask.timeoutMs } : {}),
+    }, async (s) => {
+      const a = await run(s);
+      const costUsd = typeof a.costUsd === 'number' && Number.isFinite(a.costUsd) && a.costUsd >= 0 ? a.costUsd : undefined;
+      return {
+        value: a.value, ...(a.text !== undefined ? { text: a.text } : {}), ...(a.error ? { error: a.error } : {}), ...(a.outcome ? { outcome: a.outcome } : {}),
+        ...(a.model ? { callee: { model: a.model } } : {}), ...(costUsd !== undefined ? { use: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd } } : {}),
+      };
+    }, signal);
   };
 }
