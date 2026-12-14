@@ -26612,7 +26612,8 @@ graph (`IssueGraphRepository.record`) gives each item what GitHub said of its is
 (`waiting_for_approval`, `queued`, `working`, `needs_you`, `waiting_outside`) the events win; after that a merged
 pull request is done, and an issue closed as completed is done, as not planned or a duplicate dropped. A read of the
 issue older than the item's newest event says nothing new. A new job of the item (`job.queued`) takes it over and
-clears what GitHub said before. An older job's end moves nothing; an older job's merge does (a tend hands a pull
+clears what GitHub said before. A job a Decision held (`job.held`, issue #3417) puts its item back in `queued`, waiting on the hold
+reason (a join in the waiting room keeps its own wait), as the ledger-vs-jobs check expects of a held job. An older job's end moves nothing; an older job's merge does (a tend hands a pull
 request to a newer job). A job's own run status stays on the job: the item's lifecycle is only the ledger's.
 
 **The states.** `waiting_for_approval` (a request card), `queued`, `working` (its own background command too),
