@@ -1,13 +1,10 @@
 // The `job` caller of the agent routes (issue #3329 part 4) through the real daemon: by default a job runs as before the
 // map and keeps the entry that picked its agent; an admin's edited entry names the job's model, with model routing off or
 // on (the entry of the model choice); the routing policy's guardrails block it and the job takes the fallback, with why;
-// a job on an executor model routing does not route, or whose item names its model, takes no route. The job's run keeps
-// the entry on its `job` agent-call record (part 5).
+// a job on an executor model routing does not route, or whose item names its model, takes no route.
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ModelRoutingSettings } from '../../src/domain/model-routing.ts';
-import { ADMIN_ID } from '../../src/domain/types.ts';
 import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
-import { waitFor } from '../support/wait.ts';
 
 const apps: TestApp[] = [];
 const cleanups: (() => void)[] = [];
@@ -69,10 +66,6 @@ describe('the job agent route', () => {
       caller: 'job', tier: 'strong', entry: 'job', source: 'edited', agent: { ...CLAUDE, model: 'sonnet' },
       fallback: { reason: 'the routing policy does not allow model opus' },
     });
-    // The job's run keeps the entry on its agent-call record (part 5): the attribution of the audit.
-    const { agent: _agent, ...route } = job.spec.agentRoute!;
-    const run = await waitFor(() => a.user(ADMIN_ID).store.agentCalls.list({ jobId: job.id, subsystem: 'job', class: 'job' })[0], { what: 'the run\'s job record' });
-    expect(run.route).toEqual(route);
   });
 
   it('routes no job on an executor model routing does not route, nor one whose item names its model', async () => {

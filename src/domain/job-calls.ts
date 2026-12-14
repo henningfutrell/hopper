@@ -20,17 +20,13 @@ export const JOB_CALL_EVENT_LINKS = 1000;
 /** At most this many usage events of a run are read for its record. */
 export const JOB_CALL_EVENTS_READ = 20_000;
 
-/**
- * What `begin` records as a job's run starts: the job's agent as actor, its harness and the model it asks for; `route`, the
- * `job` agent route that picked its agent at intake (`spec.agentRoute`, issue #3329 part 5), with its fallback and why.
- */
+/** What `begin` records as a job's run starts: the job's agent as actor, its harness and the model it asks for. */
 export function jobRunBegin(job: Job, harness: string, provider?: string): AgentCallBegin {
   const model = requestedModelOf(job);
-  const route = job.spec.agentRoute ? (({ agent: _agent, ...use }) => use)(job.spec.agentRoute) : undefined;
   return {
     class: 'job', caller: { subsystem: JOB_CALL_SUBSYSTEM, actor: { kind: 'agent', id: job.id } },
     callee: { harness, ...(provider ? { provider } : {}), ...(model ? { requestedModel: model } : {}) },
-    scope: jobCallScope(job), ...(route ? { route } : {}),
+    scope: jobCallScope(job),
   };
 }
 

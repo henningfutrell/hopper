@@ -44265,10 +44265,8 @@ A job's agent now also takes its model from the map, under the caller `job`.
   model choice it starts on (model routing's, else its strategy's side, else `strong`), its source, the agent and any
   fallback with its reason.
 
-Part 5 (the last) closes this: the `job` agent-call record of each run of a job (#3319 part 3) keeps `spec.agentRoute`, without
-its agent, as its `route` (`jobRunBegin`, `src/domain/job-calls.ts`): caller, tier, entry, source and any fallback with its
-reason. So the audit shows why a job's agent answered, as it does for every other caller. A job no route picked keeps none.
-Verified by `test/agent-calls/job-sites.test.ts` and the fallback case of `test/integration/job-agent-routes.test.ts`.
+Left: the `job` agent-call record of a job run (#3319 part 3) keeps `spec.agentRoute` as its `route`, once that record exists
+on `main`.
 
 Verification: `test/domain/job-agent-routes.test.ts` (the default, an edited entry, a blocked agent and its fallback, the
 tier of the job), `test/integration/job-agent-routes.test.ts` (the real daemon: the default on a job, an edited entry with
