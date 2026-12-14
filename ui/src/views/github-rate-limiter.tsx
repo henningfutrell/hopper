@@ -66,6 +66,7 @@ function Form({ view, now, onSaved }: { view: RateLimiterView; now: number; onSa
           : <ul data-slot="github-rate-limiter-buckets" className="space-y-0.5">{view.buckets.map((b, i) => <li key={i}>{bucketLine(b, now)}</li>)}</ul>}
         <p data-slot="github-rate-limiter-cache">{cacheLine(view.cache)}</p>
         <p className="text-xs text-muted-foreground">{view.waits.count === 0 ? 'No call had to wait.' : `${view.waits.count} calls waited, ${Math.round(view.waits.totalMs / 1000)} s in all.`}</p>
+        <p className="text-xs text-muted-foreground">{view.writes.paced === 0 ? 'No write had to wait for its turn.' : `${view.writes.paced} writes waited for their turn, ${Math.round(view.writes.waitedMs / 1000)} s in all.`}</p>
       </div>
       <div className="space-y-1 border-t pt-3">
         <h3 className="text-xs font-medium uppercase text-muted-foreground">Calls in the last hour</h3>
