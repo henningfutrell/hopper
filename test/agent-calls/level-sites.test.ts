@@ -91,6 +91,27 @@ describe('escalation levels, recorded (issue #3319)', () => {
     expect(store.agentCalls.get('call-1')).toMatchObject({ caller: { subsystem: 'questions:level-1' }, outcome: 'error', error: 'claude exited 1' });
     store.close();
   });
+
+  it('a level\'s tokens and cost go on its record only (issue #3321): the reply goes on without them', async () => {
+    const store = t.open(t.url(), fixedClock());
+    const job = store.jobs.create(spec, 5);
+    store.jobs.update(job.id, { status: 'waiting_answer' });
+    const use = { input: 10, output: 20, cacheRead: 30, cacheWrite: 40, costUsd: 0.12 };
+    const metered: EscalationLevel = { name: 'level-1', model: 'sonnet', answer: async () => ({ answer: 'use postgres', escalate: false, reason: 'the rules say so', confidence: 'high', use }) };
+    const answered: string[] = [];
+    const svc = createQuestionService({
+      store, clock: fixedClock(), levels: () => [metered], stageTimeoutMs: 60_000, config, renotifyMs: 60_000, humanTimeoutMs: 600_000, calls: recorder(store),
+      answerUrl: (id) => `http://localhost/q/${id}`, onAnswered: (q) => { answered.push(q.answer!); }, onExpired: () => {}, onDismissed: () => {}, onCorrected: () => {},
+    });
+    const q = store.questions.create({ jobId: job.id, text: 'Which database?', recentOutput: 'line1', detectedBy: 'marker', tier: svc.firstStage() });
+    svc.handle(q.id);
+    await until(() => answered.length === 1);
+    await svc.stop();
+    expect(store.agentCalls.get('call-1')?.use).toEqual(use);
+    expect(JSON.parse(answerOf(store, 'call-1')!)).not.toHaveProperty('use');
+    expect(JSON.stringify(store.questions.get(q.id))).not.toContain('cacheRead');
+    store.close();
+  });
 });
 
 describe('Jev decider calls, recorded (issue #3319)', () => {

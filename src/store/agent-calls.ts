@@ -4,7 +4,7 @@
 // removes one.
 import { gunzipSync } from 'node:zlib';
 import { agentCallSearchText } from '../domain/agent-call-audit.ts';
-import type { AgentCallDialogue, AgentCallFinish, AgentCallQuery, AgentCallRecord, AgentCallRepository } from '../domain/agent-calls.ts';
+import type { AgentCallDialogue, AgentCallFinish, AgentCallUse, AgentCallQuery, AgentCallRecord, AgentCallRepository } from '../domain/agent-calls.ts';
 import { parse, type StoreContext } from './context.ts';
 import type { Db, Param, Row } from './db.ts';
 
@@ -107,6 +107,22 @@ export function createAgentCallRepository(c: StoreContext): AgentCallRepository 
     },
     prune(before) {
       return c.db.run("DELETE FROM agent_calls WHERE outcome <> 'started' AND started_at < ?", before).changes;
+    },
+    spend(q) {
+      const where = ["class = 'supporting'", "outcome <> 'started'"], params: Param[] = [];
+      if (q.since !== undefined) { where.push('started_at >= ?'); params.push(q.since); }
+      if (q.before !== undefined) { where.push('started_at < ?'); params.push(q.before); }
+      if (q.jobIds !== undefined) {
+        if (q.jobIds.length === 0) return [];
+        where.push(`job_id IN (${q.jobIds.map(() => '?').join(', ')})`); params.push(...q.jobIds);
+      }
+      return c.db.all(`SELECT id, subsystem, job_id, started_at, callee, use_json FROM agent_calls WHERE ${where.join(' AND ')} ORDER BY started_at, id`, ...params).map((r) => {
+        const callee = parse<{ model?: string; requestedModel?: string }>(r.callee), model = callee.model ?? callee.requestedModel;
+        return {
+          id: String(r.id), subsystem: String(r.subsystem), startedAt: String(r.started_at), ...(r.job_id !== null ? { jobId: String(r.job_id) } : {}),
+          ...(model ? { model } : {}), ...(r.use_json !== null ? { use: parse<AgentCallUse>(r.use_json) } : {}),
+        };
+      });
     },
     jobsEndedSince: (at) => c.db.all('SELECT DISTINCT job_id FROM agent_calls WHERE ended_at > ?', at).map((r) => (r.job_id === null ? null : String(r.job_id))),
   };

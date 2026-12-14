@@ -1,7 +1,7 @@
 // Usage: who each part acts as (accounts), every usage reading by source, and what usage does to
 // each machine's lanes now (design.md "Usage and accounts (issue #18)"); the usage limits on their graph
 // (issue #522) and how long the usage history is kept (issue #385), the settings here, an admin's. Each panel folds, and
-// stays folded over a reload (issue #2353).
+// stays folded over a reload (issue #2353). Job and supporting calls apart, and each caller (issue #3321, usage-callers.tsx).
 import { useEffect, useState } from 'react';
 import { Gauge as GaugeIcon, History, Layers, MemoryStick, SlidersHorizontal, UserRound } from 'lucide-react';
 import { UsageLimitsGraph } from '@/charts/usage-limits';
@@ -19,7 +19,7 @@ import { bandAt, capAt, limitsProblem, throttleLine, windowLines, type LimitBand
 import type { MachineHistory, MachineLaneEffect, MemoryAlert, PartAccount, UsageHistory, UsageLimitPair, UsageReport } from '@/model/wire';
 import { act, refreshUsage, useHopper } from '@/store';
 import { AccountLedgerView, useAccountDays } from './usage-account-ledger'; import { MeterOption } from './usage-meter';
-import { DailyUsageView, readsDailyUsage } from './usage-daily'; import { AnalyticsKeyPanel } from './usage-analytics-key'; import { MachinesResourcesPanel } from './machine-resources';
+import { DailyUsageView, readsDailyUsage } from './usage-daily'; import { AnalyticsKeyPanel } from './usage-analytics-key'; import { MachinesResourcesPanel } from './machine-resources'; import { UsageCallersPanel } from './usage-callers';
 
 const pct = (f: number) => `${Math.round(f * 100)}%`;
 const lanes = (n: number) => `${n} ${n === 1 ? 'lane' : 'lanes'}`;
@@ -327,7 +327,7 @@ export function Usage() {
       <div className="space-y-3">
         <Accounts accounts={accounts} />
         {usage && <LaneEffect usage={usage} />}
-        <HistoryRetention />
+        <UsageCallersPanel /><HistoryRetention />
         <MemoryAlertPanel />
       </div>
       <div className="space-y-3">{usage ? <><Sources usage={usage} /><AnalyticsKeyPanel usage={usage} /></> : <Panel title="Usage" icon={GaugeIcon}><Empty>loading</Empty></Panel>}</div>

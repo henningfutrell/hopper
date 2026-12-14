@@ -1,6 +1,6 @@
 // One escalation level's call (design.md "Question pipeline"): aborted by cancel, a human answer, shutdown, or the stage
 // timeout; a throw is an error. `inflight` holds its abort controller while it runs, so the service can abort it.
-import { isAgentCallSubsystem, jobCallScope, type AgentCalls, type AgentCallScope, type RoutedAgent } from '../domain/agent-calls.ts';
+import { isAgentCallSubsystem, jobCallScope, type AgentCalls, type AgentCallScope, type AgentCallUse, type RoutedAgent } from '../domain/agent-calls.ts';
 import { EFFORTS, type Effort } from '../domain/routing-policy.ts';
 import type { AnswerRequest, LevelAgent, ReviewRequest } from '../domain/escalation-ports.ts';
 import type { UserStore } from '../domain/store.ts';
@@ -39,9 +39,9 @@ export interface LevelRecord { calls?: AgentCalls | undefined; subsystem: string
  */
 export function recordedLevel<T extends object>(r: LevelRecord, ask: Record<string, unknown>, fn: (signal: AbortSignal, agent?: LevelAgent) => Promise<T | { error: string }>): (signal: AbortSignal) => Promise<T | { error: string }> {
   const calls = r.calls;
-  if (!calls) return (signal) => fn(signal);
+  if (!calls) return async (signal) => withoutUse(await fn(signal));
   const named = `${r.subsystem}:${r.level.name}`, routed = r.level.harness === 'claude-code' && isAgentCallSubsystem(named);
-  return (signal) => calls.record({
+  return (signal) => calls.record<T | { error: string }>({
     class: 'supporting', caller: { subsystem: isAgentCallSubsystem(named) ? named : r.subsystem, actor: { kind: 'hopper' } },
     callee: { ...(r.level.harness ? { harness: r.level.harness } : {}), ...(r.level.model ? { requestedModel: r.level.model } : {}) }, scope: r.scope, prompt: JSON.stringify(ask, null, 2), timeoutMs: r.timeoutMs,
     ...(routed ? { route: { tier: 'strong' as const, own: { model: r.level.model } } } : {}),
@@ -51,9 +51,18 @@ export function recordedLevel<T extends object>(r: LevelRecord, ask: Record<stri
       const outcome = s.aborted ? (s.reason === 'timeout' ? 'timeout' : 'cancelled') : 'error';
       return { value: reply, outcome, error: reply.error };
     }
-    const { model, machine: _machine, ...said } = reply as T & { model?: unknown; machine?: unknown };
-    return { value: reply, text: JSON.stringify(said), ...(typeof model === 'string' ? { callee: { model } } : {}) };
+    // The tokens and cost go on the record only (issue #3321): the reply goes on as it was before.
+    const { use, ...value } = reply as T & { use?: AgentCallUse };
+    const { model, machine: _machine, ...said } = value as T & { model?: unknown; machine?: unknown };
+    return { value: value as T, text: JSON.stringify(said), ...(typeof model === 'string' ? { callee: { model } } : {}), ...(use ? { use } : {}) };
   }, signal);
+}
+
+/** A reply without its tokens and cost: they are for the call's record only (issue #3321). */
+function withoutUse<T extends object>(reply: T | { error: string }): T | { error: string } {
+  if (!('use' in reply)) return reply;
+  const { use: _use, ...rest } = reply as T & { use?: unknown };
+  return rest as T;
 }
 
 /** The level's agent from the routed one: its model (a level's route always names one), and its effort when it is one a level takes. */

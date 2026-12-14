@@ -11,8 +11,9 @@ import { DEFAULT_FINANCIALS_SETTINGS, type FinancialsSettings } from './financia
 import { estimatedCostUsd, sumTokenUse, type TokenLedgerEntry, type TokenTotals } from './token-usage.ts';
 import { SHIPPED_PRICING, type Pricing } from './price-book.ts';
 import { UNATTRIBUTED } from './usage-attribution.ts';
+import { callerOfRow, classOfRow } from './call-spend.ts';
 
-export const FINANCIAL_GROUPS = ['repo', 'model', 'tier', 'kind', 'account', 'machine', 'day', 'job', 'user', 'project', 'tag', 'provider', 'harness', 'billing_mode'] as const;
+export const FINANCIAL_GROUPS = ['repo', 'model', 'tier', 'kind', 'account', 'machine', 'day', 'job', 'user', 'project', 'tag', 'provider', 'harness', 'billing_mode', 'caller', 'class'] as const;
 export type FinancialGroup = (typeof FINANCIAL_GROUPS)[number];
 export const FINANCIAL_RANGES = ['day', 'week', 'month', 'custom'] as const;
 export type FinancialRangeKind = (typeof FINANCIAL_RANGES)[number];
@@ -70,6 +71,8 @@ export const inRange = (e: TokenLedgerEntry, r: { from: string; to: string }): b
 export interface FinancialJobFacts {
   repo?: string | undefined; kind?: string | undefined; size?: string | undefined; tier?: string | undefined; title?: string | undefined;
   user?: string | undefined; project?: string | undefined; tag?: string | undefined; harness?: string | undefined;
+  /** The caller of a helper run's job (issue #3321): its spend is that helper's supporting calls. */
+  helper?: string | undefined;
 }
 export type FactsOf = (jobId: string) => FinancialJobFacts | undefined;
 
@@ -85,13 +88,15 @@ export function groupKey(e: TokenLedgerEntry, by: FinancialGroup, facts: FactsOf
     case 'account': return e.account ?? NONE;
     case 'machine': return e.machineId ?? NONE;
     case 'day': return entryAt(e).slice(0, 10);
-    case 'job': return e.jobId;
+    case 'job': return e.jobId || NONE;
     case 'user': return facts(e.jobId)?.user ?? UNATTRIBUTED;
     case 'project': return facts(e.jobId)?.project ?? UNATTRIBUTED;
     case 'tag': return facts(e.jobId)?.tag || UNATTRIBUTED;
     case 'provider': return pricing.priceOf(e.model, entryAt(e))?.provider ?? NONE;
     case 'harness': return facts(e.jobId)?.harness ?? NONE;
     case 'billing_mode': return pricing.modeOf(e.account);
+    case 'caller': return callerOfRow(e, (id) => facts(id)?.helper);
+    case 'class': return classOfRow(e, (id) => facts(id)?.helper);
   }
 }
 
@@ -155,7 +160,7 @@ export function financialRows(current: readonly TokenLedgerEntry[], previous: re
     const t = sumTokenUse(rows, pricing), p = sumTokenUse(before.get(key) ?? [], pricing);
     const ratio = cacheReadRatio(t), pRatio = cacheReadRatio(p);
     return {
-      key, ...t, jobs: new Set(rows.map((e) => e.jobId)).size, tokens: tokensOf(t), share: total > 0 ? t.costUsd / total : 0,
+      key, ...t, jobs: new Set(rows.flatMap((e) => (e.jobId ? [e.jobId] : []))).size, tokens: tokensOf(t), share: total > 0 ? t.costUsd / total : 0,
       previousCostUsd: p.costUsd, previousTokens: tokensOf(p), ...(p.costUsd > 0 ? { change: t.costUsd / p.costUsd - 1 } : {}),
       ...(ratio !== undefined ? { cacheReadRatio: ratio } : {}), ...(pRatio !== undefined ? { previousCacheReadRatio: pRatio } : {}),
       ...(by !== 'day' && by !== 'job' ? { forecast: forecastOf(basis(key), t.costUsd, r, now) } : {}),
@@ -255,6 +260,11 @@ export function financialCsv(rows: readonly FinancialRow[]): string {
 export interface FinancialsView {
   range: FinancialRange; by: string;
   total: TokenTotals & { tokens: number; previousCostUsd: number; change?: number; forecast: Forecast };
+  /**
+   * By caller or class (issue #3321): the supporting calls outside the ledger that the rows and `total` hold, apart. The
+   * tiers, unit cost, oversized jobs, routing savings and work units read the ledger alone.
+   */
+  supportingCalls?: TokenTotals & { tokens: number };
   rows: FinancialRow[]; tiers: FinancialRow[]; unitCost: { all?: UnitCost; rows: UnitCost[] }; oversized: OversizedJob[]; cacheShifts: CacheShift[];
   /** Each cap of the token budget that is on, against what it counts now (part 3). */
   budgets: BudgetUse[];

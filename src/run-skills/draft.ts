@@ -10,7 +10,7 @@
 // (its context masked) and the answer's JSON. A turn of the claude CLI is routed (issue #3329 part 3): the agent routes pick
 // its model and effort (caller `issue-drafts`, tier `strong`), and its fallback when that one fails.
 import { z } from 'zod';
-import type { AgentCallActor, AgentCallCallee, AgentCalls, RoutedAgent } from '../domain/agent-calls.ts';
+import type { AgentCallActor, AgentCallCallee, AgentCalls, AgentCallUse, RoutedAgent } from '../domain/agent-calls.ts';
 import type { RouteOwn } from '../domain/agent-routes.ts';
 import { claudePrint, type ClaudePrintOptions } from '../plugins/claude-print.ts';
 import { checkDraft, checkRequest, maskDraft, repoRefusal, maskContext, type DraftFinding, type DraftScope, type DraftMask } from './constraints.ts';
@@ -32,7 +32,7 @@ export interface IssueDraftResult {
 }
 
 /** What one provider's turn answered: its JSON, with the model that ran when it says; or why there is none. */
-export type DraftAnswer = { answer: unknown; model?: string } | { error: string };
+export type DraftAnswer = { answer: unknown; model?: string; use?: AgentCallUse } | { error: string };
 
 /**
  * One provider's turn: the prompt, and the JSON Schema of the answer (a CLI that takes none is told the form in the prompt).
@@ -66,7 +66,7 @@ export function recordedDraftTurn(rec: DraftRecord | undefined, run: DraftTurn):
       }, async (s, agent) => {
         const r = await run(prompt, jsonSchema, s, agent);
         if ('error' in r) return { value: r, outcome: endOf(r.error), error: r.error };
-        return { value: r, text: JSON.stringify(r.answer), ...(r.model ? { callee: { model: r.model } } : {}) };
+        return { value: r, text: JSON.stringify(r.answer), ...(r.model ? { callee: { model: r.model } } : {}), ...(r.use ? { use: r.use } : {}) };
       }, signal);
     } catch (e) {
       return { error: e instanceof Error ? e.message : String(e) };

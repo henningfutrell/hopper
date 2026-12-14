@@ -7,6 +7,7 @@
 // session, Cursor's agent's chat. Which machines a provider can run on, and why not. The probe's calls, which say before a
 // draft whether a provider is signed in there and which models it lists, and how they are read. Pure.
 import { levelArgv } from '../client/level.ts';
+import { printCallUse, type AgentCallUse } from '../domain/agent-calls.ts';
 import type { OptionChoice } from '../domain/plugins.ts';
 import type { MachineSnapshot } from '../domain/types.ts';
 import { DIALECTS } from '../executors/print-agents.ts';
@@ -99,7 +100,7 @@ export function draftArgv(c: DraftCall): DraftArgv {
 }
 
 /** What a draft turn printed: the answer as JSON with the model that ran, the CLI's own error, or why it cannot be read. */
-export type DraftRead = { answer: unknown; model?: string } | { error: string } | { unreadable: string };
+export type DraftRead = { answer: unknown; model?: string; use?: AgentCallUse } | { error: string } | { unreadable: string };
 
 /** The one JSON object in an agent's last message: as it is, or inside a Markdown fence, or between its first `{` and last `}`. */
 export function jsonIn(text: string): unknown {
@@ -120,7 +121,9 @@ export function readDraft(provider: DraftProvider, stdout: string): DraftRead {
     if (json?.structured_output === undefined) return { unreadable: 'claude answered no structured output' };
     const usage = json.modelUsage;
     const model = usage && typeof usage === 'object' ? Object.keys(usage).join(', ') : '';
-    return { answer: json.structured_output, ...(model ? { model } : {}) };
+    // Its tokens and cost (issue #3321), for the turn's agent-call record.
+    const use = printCallUse(json);
+    return { answer: json.structured_output, ...(model ? { model } : {}), ...(use ? { use } : {}) };
   }
   const said = DIALECTS[provider].said(stdout);
   if (!('text' in said)) return said;
