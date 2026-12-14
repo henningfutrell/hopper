@@ -16,9 +16,18 @@ describe('the test image (issue #1875)', () => {
   it('installs Python, Playwright with the headless shell and its libraries, and fonts, outside the home', () => {
     expect(file).toMatch(/python3 python3-venv/);
     expect(file).toMatch(/fonts-liberation/);
-    expect(file).toMatch(/pip install --no-cache-dir playwright/);
+    expect(file).toMatch(/pip install --no-cache-dir "playwright==\$\{PLAYWRIGHT_VERSION\}"/);
     expect(file).toMatch(/playwright install --with-deps --only-shell chromium/);
     expect(file).toMatch(/PLAYWRIGHT_BROWSERS_PATH=\/opt\/playwright/);
+  });
+
+  // Issue #3412: Playwright 1.66's Node driver needs libatomic.so.1, and it runs before `--with-deps` installs a library.
+  it('pins Playwright, installs libatomic1, and runs the driver before the browser install', () => {
+    expect(file).toMatch(/^ARG PLAYWRIGHT_VERSION=\d+\.\d+\.\d+$/m);
+    expect(file).toMatch(/apt-get install -y --no-install-recommends [^\n]*\blibatomic1\b/);
+    const version = file.indexOf('&& playwright --version');
+    expect(version).toBeGreaterThan(file.indexOf('pip install'));
+    expect(version).toBeLessThan(file.indexOf('playwright install --with-deps'));
   });
 
   it('builds on the box image and ends as its non-root user', () => {
