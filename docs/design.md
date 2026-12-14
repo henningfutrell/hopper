@@ -24132,11 +24132,13 @@ runs, and a parked job with such a copy can resume on any machine.
 - **Scrubbed, then kept.** The hopper unpacks each part and masks secrets before it keeps anything
   (`src/secrets/mask.ts`): in the session log, every string of each JSON line, so each line stays JSON its agent reads;
   in the patch, only the lines it adds — a context or removed line is the base's, and masking it would keep the patch from
-  applying. `maskSecrets`: GitHub tokens, 32-byte keys (which covers a job's proxy token and the hopper's own), private
+  applying. `maskSecrets`: GitHub tokens, 32-byte keys (the hopper's own), private
   key blocks, AWS access key ids, Anthropic and OpenAI keys, Slack tokens. And by value (issue #1957) each vault secret the
   vault delivered to the job — the user's own and the shared ones its delivery events (`vault.delivered`,
   `vault.step_delivered`) name, read now as a delivery reads them (`Vault.deliveredTo`, `src/vault/delivered.ts`; in the
-  vault container, the wire op `delivered-to`) —, as `[vault secret, masked]`: a vault secret has no pattern. The patch is read as bytes (`latin1`), so a file
+  vault container, the wire op `delivered-to`) —, as `[vault secret, masked]`: a vault secret has no pattern; and by value
+  each proxy token the job had (issue #3391, `proxyTokensOf`, one for each move): the key pattern masks a token's mac only
+  when it holds an upper case letter, a lower case letter and a digit, and about one mac in 1,500 has no digit. The patch is read as bytes (`latin1`), so a file
   in any encoding comes back as it was. The latest checkpoint is kept, compressed, in the user's schema
   (`job_checkpoints`, tenant migration 48: a table only, the build before runs on it); what it is — when, where, the
   branch, base, HEAD, the commits not pushed, its size, whether it holds the session — is `job.checkpoint`, and
@@ -44265,8 +44267,10 @@ A job's agent now also takes its model from the map, under the caller `job`.
   model choice it starts on (model routing's, else its strategy's side, else `strong`), its source, the agent and any
   fallback with its reason.
 
-Left: the `job` agent-call record of a job run (#3319 part 3) keeps `spec.agentRoute` as its `route`, once that record exists
-on `main`.
+Part 5 (the last) closes this: the `job` agent-call record of each run of a job (#3319 part 3) keeps `spec.agentRoute`, without
+its agent, as its `route` (`jobRunBegin`, `src/domain/job-calls.ts`): caller, tier, entry, source and any fallback with its
+reason. So the audit shows why a job's agent answered, as it does for every other caller. A job no route picked keeps none.
+Verified by `test/agent-calls/job-sites.test.ts` and the fallback case of `test/integration/job-agent-routes.test.ts`.
 
 Verification: `test/domain/job-agent-routes.test.ts` (the default, an edited entry, a blocked agent and its fallback, the
 tier of the job), `test/integration/job-agent-routes.test.ts` (the real daemon: the default on a job, an edited entry with
