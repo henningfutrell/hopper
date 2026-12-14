@@ -1,5 +1,6 @@
 // `hopper red` (issue #3341, src/cli-operator-red.ts): the health list from GET /api/red, exit 1 while an item is red;
-// --red leaves out the cleared items; `hopper red settings` reads the knobs; a bad line is the usage.
+// --red leaves out the cleared items; `hopper red settings` reads the knobs; `hopper red resync` (issue #3406) reads the
+// ledger on GitHub again and exits 1 while the ledger-vs-GitHub watcher still finds drift; a bad line is the usage.
 import { describe, expect, it } from 'vitest';
 import { perform } from '../src/cli-operator-call.ts';
 import { redCall } from '../src/cli-operator-red.ts';
@@ -22,7 +23,18 @@ describe('hopper red (issue #3341)', () => {
     expect(redCall(['settings'])).toEqual({ role: 'viewer', path: '/api/red-settings' });
   });
 
-  it.each([[['list']], [['settings', 'x']], [['settings', '--red']]])('%j is the usage', (args) => {
+  it('resync posts the resync and exits 1 while the watcher finds drift or failed (issue #3406)', async () => {
+    const call = redCall(['resync']);
+    expect(call).toMatchObject({ role: 'operator', path: '/ui/api/work-items/resync' });
+    const sent: unknown[] = [];
+    const answer = (watcher: unknown) => async (_path: string, body?: unknown) => { sent.push(body); return { recorded: 3, watcher }; };
+    expect(await perform(call, answer({ drifts: [] }), { out: () => {} })).toBe(0);
+    expect(sent).toEqual([{}]);
+    expect(await perform(call, answer({ drifts: [{ kind: 'pull_request_state' }] }), { out: () => {} })).toBe(1);
+    expect(await perform(call, answer({ drifts: [], error: 'no GitHub connection' }), { out: () => {} })).toBe(1);
+  });
+
+  it.each([[['list']], [['settings', 'x']], [['settings', '--red']], [['resync', 'x']], [['resync', '--red']]])('%j is the usage', (args) => {
     expect(() => redCall(args)).toThrow(/^usage: hopper red/);
   });
 });

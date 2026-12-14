@@ -88,13 +88,16 @@ export const SAMPLE_LIMIT = 100;
 
 const GITHUB_ITEM = /^https?:\/\/[^/]+\/[^/]+\/[^/]+\/(issues|pull)\/\d+$/;
 
+/** Whether the watcher reads the item (issue #3406: the ledger's pull request re-read reads the same): no job or person acts on it, and it is in a state it can be stuck in, or got where it is since `since`. */
+export const inLedgerGitHubSample = (i: Pick<WorkItem, 'state' | 'stateSince'>, since: string): boolean => !isActive(i.state) && (STUCK.includes(i.state) || i.stateSince >= since);
+
 /**
  * The issue and pull request URLs to read: of each item no job or person acts on, whose key is an issue's URL. Items in a
  * state they can be stuck in first, then the done and dropped ones of the last `recentMs`, newest first; at most `limit`.
  */
 export function ledgerGitHubSample(items: readonly WorkItem[], now: string, o: { limit?: number; recentMs?: number } = {}): string[] {
   const since = new Date(Date.parse(now) - (o.recentMs ?? RECENT_MS)).toISOString();
-  const read = items.filter((i) => !isActive(i.state) && GITHUB_ITEM.test(i.key) && (STUCK.includes(i.state) || i.stateSince >= since));
+  const read = items.filter((i) => GITHUB_ITEM.test(i.key) && inLedgerGitHubSample(i, since));
   const rank = (i: WorkItem) => (STUCK.includes(i.state) ? STUCK.indexOf(i.state) : STUCK.length);
   const picked = read.sort((a, b) => rank(a) - rank(b) || b.stateSince.localeCompare(a.stateSince)).slice(0, o.limit ?? SAMPLE_LIMIT);
   const urls = picked.flatMap((i) => [i.key, ...(i.pullRequest && GITHUB_ITEM.test(i.pullRequest) ? [i.pullRequest] : [])]);
@@ -103,7 +106,7 @@ export function ledgerGitHubSample(items: readonly WorkItem[], now: string, o: {
 
 const githubWords = (r: GitHubItemState, kind: 'issue' | 'pull request'): string => (r.state === 'closed' && r.stateReason ? `${kind} closed (${r.stateReason})` : `${kind} ${r.state}`);
 /** The ledger's pull request state as GitHub names it: an abandoned one is closed. */
-const asGitHub = (s: string): string => (s === 'abandoned' ? 'closed' : s);
+export const asGitHub = (s: string): string => (s === 'abandoned' ? 'closed' : s);
 
 /**
  * The drift between the ledger and GitHub's `reads`, one per kind, items in the order given. An item a job or a person

@@ -62,6 +62,7 @@ import { runtimeSecrets } from './secrets/runtime.ts';
 import { OPERATOR_COMMANDS, OPERATOR_USAGE, REFRESH_TOKEN_FILE, runOperatorAction, runOperatorActionWithGrant } from './cli-operator.ts';
 import { OperatorRefusal } from './cli-operator-call.ts';
 import { printHostScript, runUpdate, UPDATE_USAGE } from './cli-update.ts';
+import { GUIDE } from './cli-guide.ts';
 import { LOCAL_ACCOUNT_USAGE, LocalAccountUsage, localAccountCommand } from './cli-local-accounts.ts';
 
 export interface CliIo {
@@ -72,8 +73,10 @@ export interface CliIo {
 }
 
 const USAGE = `hopper: the operator command line. It works on the daemon's database directly.
+New here, or an agent? Run hopper guide first: how to run this CLI, name a job, read the queue, clear each hold, and update.
 
 usage:
+  hopper guide                                       what the hopper can do and what to do in each case; no database needed
   hopper config get <record>                         print a config record as JSON
   hopper config version <record>                     print its version
   hopper config set <record> --if-version <v>        replace it with the JSON on stdin, if still at <v> ("missing" for a new one)
@@ -114,7 +117,7 @@ records: ${CONFIG_NAMES.join(', ')}. plugins, rules, job-rules, repo-job-rules, 
 Every one is edited in the UI too. clusters: how the vault finds a cluster in the AWS accounts (Settings → Clusters).
 --user <id> on config, ssh-key, ledger and the commands on the running daemon names the user (default: the one user, while there is one).
 
-Every command but help and update (but update drift) needs HOPPER_DATABASE_URL (or HOPPER_DATABASE_URL_FILE):
+Every command but help, guide and update (but update drift) needs HOPPER_DATABASE_URL (or HOPPER_DATABASE_URL_FILE):
 the database the daemon uses, postgres://user:password@host:port/database.
 
 First sign-in:  sign in with GitHub in the UI; the first person to sign in with GitHub is the admin (docs/sign-in.md)
@@ -307,6 +310,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
     io.out(`${USAGE}\n`);
     return 0;
   }
+  if (command === 'guide') { io.out(GUIDE); return 0; } // issue #3403: no database
   // `update drift` reads the running daemon (issue #1017); every other `update` command needs no database.
   if (command === 'update' && rest[0] !== 'drift') return runUpdate(rest, io);
   // The host's master-key script (issue #1296), user-service script (issue #1320) and cluster script (issue #1373) are files

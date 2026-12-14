@@ -7106,6 +7106,26 @@ Version 1 (`docs/schemas/work_item.issue_reopened.v1.json`). GitHub reopened the
 }
 ```
 
+## `work_item.pull_request_read`
+
+Version 1 (`docs/schemas/work_item.pull_request_read.v1.json`). The ledger's fallback read found GitHub's state of a work item's pull request differs from the ledger's (issue #3406): `key` is the item's source key, `pullRequest` its pull request, `state` what GitHub says (`open`, `closed`, `merged`), `via` `read`. Only for an item no job or person acts on and not in PR open, once the change on GitHub is 10 minutes old. The ledger takes GitHub's state of the pull request; a merge makes an item done unless it is partly done. It clears `pull_request_state` drift of the ledger-vs-GitHub watcher.
+
+| field | type | required |
+|---|---|---|
+| `key` | string | yes |
+| `pullRequest` | string | yes |
+| `state` | `open` \| `closed` \| `merged` | yes |
+| `via` | string | yes |
+
+```json
+{
+  "key": "https://github.com/owner/repo/issues/9",
+  "pullRequest": "https://github.com/owner/repo/pull/14",
+  "state": "merged",
+  "via": "read"
+}
+```
+
 ## `work_item.reconciled`
 
 Version 1 (`docs/schemas/work_item.reconciled.v1.json`). The item reconciler corrected a work item that broke its state's promise (issue #1891, design.md "The item lifecycle"): `key` is the item's source key, `from` the state it found the item in. With `replay` (`type` and `data` of its job `jobId`'s end event, `job.finished`, `job.failed`, `job.cancelled` or `job.rejected`): the ledger had the item `queued` or `working` though that job, its newest, had ended, so the item is folded again from that end. With `cause`: the item is `blocked` — `no_pr` (in PR open past its deadline with no pull request named; no label says so, and the reconciler runs it again by itself, issue #2693) or `stale` (in PR open past its deadline with no open pull request a job follows, and waits on a person in Failures) —. Moves the item only while it is still in `from`, so a second one changes nothing.

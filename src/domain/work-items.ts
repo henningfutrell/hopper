@@ -44,7 +44,7 @@ export const FOLLOW_WAIT = 'the work item it was joined into';
 const ACTIVE: ReadonlySet<WorkItemState> = new Set(['waiting_for_approval', 'queued', 'working', 'needs_you', 'waiting_outside']);
 export const isActive = (state: WorkItemState): boolean => ACTIVE.has(state);
 
-export type PullRequestState = 'open' | 'merged' | 'closed' | 'abandoned';
+export const PULL_REQUEST_STATES = ['open', 'merged', 'closed', 'abandoned'] as const; export type PullRequestState = typeof PULL_REQUEST_STATES[number];
 
 /**
  * What an open pull request waits on first (issue #1067, part 3): to be marked ready, a fix of its merge conflicts, a fix
@@ -157,7 +157,7 @@ export const LEDGER_EVENT_TYPES: ReadonlySet<EventType> = new Set<EventType>([
   'job.parked', 'job.unparked', 'job.waiting', 'job.wait_polled', 'question.escalated_to_human', 'proposal.escalated_to_human', 'research.escalated_to_human',
   'handoff.opened', 'handoff.closed', 'job.finished', 'job.failed', 'job.cancelled', 'job.rejected', 'job.dismissed',
   'job.pull_request_followed', 'job.pull_request_merged', 'job.pull_request_closed', 'job.pull_request_abandoned', 'job.pull_request_classified',
-  'job.work_kept', 'job.work_removed', 'job.pull_request_seen', 'work_item.issue_closed', 'work_item.issue_reopened', 'work_item.reconciled', 'work_item.dropped', 'work_item.person_asked',
+  'job.work_kept', 'job.work_removed', 'job.pull_request_seen', 'work_item.issue_closed', 'work_item.issue_reopened', 'work_item.pull_request_read', 'work_item.reconciled', 'work_item.dropped', 'work_item.person_asked',
   'work_item.label_edited', 'job.room_joined', 'job.room_unjoined', 'job.room_join_ended', ...LANDING_LEDGER_EVENTS,
 ]);
 
@@ -237,6 +237,12 @@ export function applyEvent(item: WorkItem | undefined, event: Pick<DomainEvent, 
     if (!item) return undefined;
     const reason = typeof d.reason === 'string' ? d.reason : undefined;
     return applyRead(item, { kind: 'issue', at: event.at, state: event.type === 'work_item.issue_closed' ? 'closed' : 'open', ...(reason ? { reason } : {}) });
+  }
+  // GitHub's state of the item's pull request, as the fallback read found it (issue #3406): only that state. The events win
+  // while a job or a person acts on the item, and a pull request open in the ledger is the follow's.
+  if (event.type === 'work_item.pull_request_read') {
+    const state = PULL_REQUEST_STATES.find((s) => s === d.state);
+    return item && state && !isActive(item.state) && item.state !== 'pr_open' && d.pullRequest === item.pullRequest && item.pullRequestState !== undefined && state !== (item.pullRequestState === 'abandoned' ? 'closed' : item.pullRequestState) ? mark({ pullRequestState: state }) : undefined;
   }
   // The item reconciler's correction (issue #1891): folded again from its job's end, or blocked. Only from the state it saw.
   if (event.type === 'work_item.reconciled') {

@@ -1,6 +1,6 @@
 // Issue #1780: the views show a job by the first 8 characters of its id (its short id), so `hopper job show` takes one.
 import { describe, expect, it } from 'vitest';
-import { jobIdStarting } from '../../src/domain/job-id-start.ts';
+import { jobIdStarting, jobNotFound } from '../../src/domain/job-id-start.ts';
 
 const IDS = ['37434b2d-1111-4000-8000-000000000000', '37434b2d-2222-4000-8000-000000000000', '547e0f25-3333-4000-8000-000000000000'];
 
@@ -18,5 +18,16 @@ describe('a job by the start of its id (issue #1780)', () => {
     expect(jobIdStarting(IDS, 'ffffffff')).toEqual({});
     expect(jobIdStarting(IDS, '547e0f2')).toEqual({});
     expect(jobIdStarting(IDS, '547e0f25%')).toEqual({});
+  });
+});
+
+describe('a job id that names no job (issue #3403)', () => {
+  it('says how to name a job and where to find its id', () => {
+    const text = jobNotFound('3aa9f9d2');
+    expect(text).toContain('job 3aa9f9d2 not found');
+    expect(text).toContain('hopper queue list');
+    expect(text).toContain('hopper search');
+    expect(text).not.toContain('at least 8 characters');
+    expect(jobNotFound('3aa9')).toContain('A short id has at least 8 characters');
   });
 });
