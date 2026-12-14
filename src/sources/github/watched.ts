@@ -4,12 +4,14 @@
 // One whose read throws otherwise is logged and left out: asked again at the next sync. The pull request a wait on its checks
 // (issue #1694 part 2) or its review (part 3) names is read by its number; so is the one a wake-on-change monitor reads (issue #3175),
 // and the issue one reads (part 2); a branch one reads, its tip and the checks of that commit (part 3); the deployments to an
-// environment one reads, the newest one and its newest status (part 4).
+// environment one reads, the newest one and its newest status (part 4). An open issue that carries `hopper:done` ended too
+// (issue #3330): its job's pull request merged on the landing branch, which closes no issue while the default branch is another.
 import type { MonitoredDeployment } from '../../domain/deployment-monitors.ts';
 import type { MonitoredIssue, MonitoredBranch, MonitoredPullRequest } from '../../domain/monitors.ts';
 import type { WaitedChecks, WaitedReviews } from '../../domain/wait-checks.ts';
 import { NOT_FOUND, type WatchedEnd, type WatchedRef } from '../../domain/watched-items.ts';
 import { GitHubApiError, type GitHubApi } from './api.ts';
+import { LABEL_DONE } from './labels.ts';
 
 /** GitHub said the thing does not exist: 404 or 410, or GraphQL's "Could not resolve to …". Not a refusal (403), not a rate limit. */
 const notFound = (e: unknown): boolean =>
@@ -30,7 +32,8 @@ async function endOf(api: Pick<GitHubApi, 'pullRequest' | 'getIssue' | 'workflow
     return pr.state === 'open' ? undefined : { ref, url: pr.url, state: pr.state, ...(at ? { at } : {}) };
   }
   const issue = await api.getIssue(ref.repo, ref.number);
-  return issue.state === 'closed' ? { ref, url: issue.url, state: 'closed', ...(issue.closedAt ? { at: issue.closedAt } : {}) } : undefined;
+  if (issue.state === 'closed') return { ref, url: issue.url, state: 'closed', ...(issue.closedAt ? { at: issue.closedAt } : {}) };
+  return issue.labels.some((l) => l.toLowerCase() === LABEL_DONE) ? { ref, url: issue.url, state: 'done' } : undefined;
 }
 
 export async function endedWatched(api: Pick<GitHubApi, 'pullRequest' | 'getIssue' | 'workflowRun'>, refs: WatchedRef[]): Promise<WatchedEnd[]> {

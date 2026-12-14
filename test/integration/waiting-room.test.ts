@@ -101,6 +101,26 @@ describe('the waiting room (issue #3025)', () => {
     expect(ended?.data).toEqual({ dependency: 'octo/app#30', url: 'https://github.com/octo/app/issues/30', state: 'ended', open: 0 });
   });
 
+  it('a dependency whose job\'s pull request merged, its issue still open, ends the hold within a tick (issue #3330)', async () => {
+    const a = await boot();
+    const token = await a.login();
+    await a.ui('/ui/api/waiting-room/settings', { disposition: 'auto-launch', waitLabels: ['hopper:wait'], hotLabels: ['hopper:hot'], dependencyHolds: true, overrides: [] }, { token });
+    const first = await offer(a, 40);
+    await a.waitForStatus(first.id, 'finished');
+    const job = await offer(a, 41, { body: 'The second step.\n\nDepends on #40' });
+    await inRoom(a, job.id, 'blocked');
+    // Let a dependency pass read #40 open, so only the merge's own event can run the next one within the minute.
+    await pause(500);
+    expect(await entry(a, job.id)).toMatchObject({ kind: 'blocked', on: ['octo/app#40'] });
+
+    // Its pull request merged on the landing branch: the issue stays open (the source never says #40 ended), the ledger says done.
+    a.user().store.events.append({ type: 'job.pull_request_merged', jobId: first.id, data: { pullRequest: 'https://github.com/octo/app/pull/140', part: false } });
+    expect(a.user().store.workItems.get('https://github.com/octo/app/issues/40')?.state).toBe('done');
+    await a.waitForStatus(job.id, 'finished', 15_000);
+    const ended = (await a.events('types=job.dependency_ended')).find((e) => e.jobId === job.id);
+    expect(ended?.data).toEqual({ dependency: 'octo/app#40', url: 'https://github.com/octo/app/issues/40', state: 'ended', open: 0 });
+  });
+
   it('a person holds a waiting job in the room, past the auto-accept of the gate; a job that is not in the room is not released', async () => {
     const a = await boot();
     const token = await a.login();
