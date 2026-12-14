@@ -51,9 +51,10 @@ export interface Checkpoints {
   /**
    * The job's token use read on its machine now, as its run ends, and kept in the token ledger: no checkpoint. Never throws.
    * `answer` (issue #3328): the agent's final answer in its session too, masked, or why there is none. With the transcript
-   * archives (issue #3320), the session read then is written to the job's archive too, scrubbed.
+   * archives (issue #3320), the session read then is written to the job's archive too, scrubbed, and answered (`session`, gzip)
+   * for the run's agent-call record (issue #3319 part 3).
    */
-  tokens(jobId: string, o?: { answer?: boolean }): Promise<SessionAnswer>;
+  tokens(jobId: string, o?: { answer?: boolean }): Promise<SessionRead>;
   /** The usage alerts of the job checked now, as at a checkpoint, with no checkpoint (issue #3023 part 9). Never throws. */
   alert(jobId: string): void;
   /** The content alerts of one export of the job's prompts (issue #3023 parts 24, 25); `prompts` is called only while a content rule is on. Never throws. */
@@ -61,6 +62,9 @@ export interface Checkpoints {
   /** The "would have fired" preview of rules not saved yet, with the org's routing policy for the drift rules (issue #3023 part 28). Reads only. */
   preview(rules: readonly UsageAlertRule[], range: { from: string; to: string }): UsageAlertPreview;
 }
+
+/** What `tokens` answers: the agent's final answer or why there is none, and the session it read, scrubbed (gzip). */
+export type SessionRead = SessionAnswer & { session?: Buffer };
 
 export const machineOf = (c: Pick<EngineContext, 'store'>, job: Job): string =>
   (job.laneId ? c.store.lanes.list().find((l) => l.id === job.laneId)?.machineId : undefined) ?? job.resumeOn ?? job.spec.machineId ?? 'local';
@@ -194,7 +198,8 @@ export function createCheckpoints(c: Pick<EngineContext, 'store' | 'executors' |
         const { use, answer, session, subagents } = await scrubCheckpoint({ patch: Buffer.alloc(0), session: got.taken.session, ...(got.taken.subagents ? { subagents: got.taken.subagents } : {}), ...(archives ? { archive: true } : { countOnly: true }), held, ...(o.answer ? { answer: true } : {}) });
         if (!c.stopping()) store.tx(() => { const now = store.jobs.get(jobId); if (now) keepUse(now, use); });
         if (archives && session && !c.stopping()) void archives.write(jobId, { session, ...(subagents ? { subagents } : {}), readAt }).catch((e: unknown) => console.warn(`hopper: no transcript archive of job ${jobId} as its run ends: ${(e as Error).message}`));
-        return answer !== undefined ? { answer } : { none: o.answer ? 'its agent session holds no answer' : 'no answer asked' };
+        const read = session ? { session } : {};
+        return answer !== undefined ? { answer, ...read } : { none: o.answer ? 'its agent session holds no answer' : 'no answer asked', ...read };
       } catch (e) {
         console.warn(`hopper: no token use read for job ${jobId} as its run ends: ${(e as Error).message}`);
         return { none: `its agent session could not be read: ${(e as Error).message}` };

@@ -19,6 +19,7 @@ import { maskGitHubTokens, maskSecret } from '../secrets/mask.ts';
 import type { Cleanup } from './cleanup.ts';
 import { nowIso, type EngineContext } from './context.ts';
 import { keepTokenUse } from './checkpoints.ts';
+import { beginJobCall, endJobCall } from './job-calls.ts';
 import { recordAgentSession, recordLedger } from './resource-ledger.ts';
 import { agentSignIn, placeCredentials, Unreached } from './credentials.ts';
 import { moveNoWay, noWayMove } from './no-way-move.ts';
@@ -288,6 +289,8 @@ export function jobRunSteps(c: EngineContext, cleanup: Cleanup) {
         // A preempted job runs again (issue #1525): its mark goes, and its minimum run time counts from now.
         const j = store.jobs.update(job.id, { status: 'running', startedAt: nowIso(c), preempted: undefined, memoryPaused: undefined });
         store.events.append({ type: 'job.started', jobId: job.id, laneId: d.laneId, data: { attempts: j.attempts } });
+        // The run's agent-call record (issue #3319 part 3), `started` as the job is.
+        beginJobCall(c, j);
         return {};
       });
     },
@@ -343,25 +346,27 @@ export function jobRunSteps(c: EngineContext, cleanup: Cleanup) {
     async end(e: RunEntry, d: JobRunData): Promise<Partial<JobRunData>> {
       if (d.gone) return {};
       // Preempted (issue #1525): queued again at once, to resume where it stopped.
-      if (d.park) { requeuePreempted(c, d.jobId); return {}; }
+      if (d.park) { requeuePreempted(c, d.jobId); endJobCall(c, d.jobId, { parked: 'the hopper parked it to run again later' }); return {}; }
       const job = runJob(c, d);
       if (!job || job.status !== 'running') return {};
       // Taken up again, or its machine out of reach of the hopper (issue #1920): queued again, to be placed elsewhere.
       const why = d.requeue ?? d.unreached;
-      if (why !== undefined) { store.tx(() => { const j = runJob(c, d); if (j) requeue(c, j, j.status, why); }); return {}; }
+      if (why !== undefined) { store.tx(() => { const j = runJob(c, d); if (j) requeue(c, j, j.status, why); }); endJobCall(c, job.id, { moved: why }); return {}; }
       progressOf(c, e, d).flush();
       const outcome = d.outcome ?? { kind: 'failed', error: 'the run left no outcome' };
       // A cancel this hopper took after the step that kept the outcome.
       const cancel = d.cancel ?? cancelOf(e).cancel;
       // Its machine lost (issue #1569): it resumes there in its kept work tree, or elsewhere from its checkpoint, when it can.
-      if (d.lost && outcome.kind === 'failed' && !cancel && moveLost(c, job.id, d.laneId, d.lost, d.lostWhy ?? outcome.error)) return {};
+      if (d.lost && outcome.kind === 'failed' && !cancel && moveLost(c, job.id, d.laneId, d.lost, d.lostWhy ?? outcome.error)) { endJobCall(c, job.id, { moved: outcome.error }); return {}; }
       // Its session had no way to the hopper (issue #2427): it resumes elsewhere from a checkpoint taken now, its commits in it.
-      if (!d.lost && outcome.kind === 'failed' && !cancel && await moveNoWay(c, job.id, d.laneId, outcome.error)) return {};
+      if (!d.lost && outcome.kind === 'failed' && !cancel && await moveNoWay(c, job.id, d.laneId, outcome.error)) { endJobCall(c, job.id, { moved: outcome.error }); return {}; }
       // What the run spent, read once more before its end is recorded (issue #2302): the last turns are in the token ledger.
       // A waiting room watcher run's answer (issue #3328) is read there too, from its agent session, never from its pane.
       const watcher = isWatcherRun(job);
       const read = d.lost ? undefined : await c.checkpoints?.tokens(job.id, { answer: watcher });
       const ran = watcher ? withSessionAnswer(outcome, read) : outcome;
+      // Its agent-call record (issue #3319 part 3): the run's dialogue from the session just read, else from its checkpoint.
+      endJobCall(c, job.id, { outcome: ran, ...(cancel ? { cancelled: true } : {}) }, read?.session);
       // Its agent stopped at its budget (issue #2848 part 3): paused as the budget parks a job, its chat kept.
       if (outcome.kind === 'paused' && !cancel) {
         store.tx(() => { const j = runJob(c, d); if (j?.status === 'running') recordBudgetPause(c, j, d.laneId, outcome.why); });

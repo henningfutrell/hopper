@@ -11,6 +11,7 @@ import { promisify } from 'node:util';
 import { gunzip } from 'node:zlib';
 import { strFromU8, strToU8, unzip, zip, type AsyncUnzipOptions, type Unzipped } from 'fflate';
 import { agentCallSettingsOf, type AgentCallRecord } from '../domain/agent-calls.ts';
+import { JOB_CALL_SUBSYSTEM } from '../domain/job-calls.ts';
 import type { Clock } from '../domain/ports.ts';
 import type { UserStore } from '../domain/store.ts';
 import {
@@ -50,7 +51,7 @@ type Files = Record<string, Uint8Array>;
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-/** Every complete record the query keeps, oldest first, a page at a time. */
+/** Every complete record the query keeps but a job's run record, oldest first, a page at a time. */
 function recordsOf(store: Store, q: { jobId?: string; noJob?: boolean; since?: string; before?: string }): AgentCallRecord[] {
   const out: AgentCallRecord[] = [];
   for (let before = q.before; ;) {
@@ -59,7 +60,8 @@ function recordsOf(store: Store, q: { jobId?: string; noJob?: boolean; since?: s
     if (page.length < PAGE) break;
     before = page.at(-1)!.startedAt;
   }
-  return out.filter((r) => r.outcome !== 'started').reverse();
+  // A job's run record (issue #3319 part 3) is left out: its dialogue is the job's session, which the archive holds whole.
+  return out.filter((r) => r.outcome !== 'started' && r.caller.subsystem !== JOB_CALL_SUBSYSTEM).reverse();
 }
 
 /** The archive's files and manifest as kept, or none. */

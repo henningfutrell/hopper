@@ -5,7 +5,7 @@
 // proxy's calls (issue #3108) are kept here too, as `proxy` events.
 import type { ReceivedCall } from '../domain/otel-usage.ts';
 import type { Job } from '../domain/types.ts';
-import { PROVIDER, requestedModelOf, retentionCut, usageEvent, usageEventSettingsOf, type ProxyHarness, type UsageCall } from '../domain/usage-events.ts';
+import { PROVIDER, requestedModelOf, retentionCut, usageEvent, usageEventSettingsOf, type ProxyHarness, type UsageCall, type UsageEvent } from '../domain/usage-events.ts';
 import { machineOf } from './checkpoints.ts';
 import { nowIso, type EngineContext } from './context.ts';
 import { bookOfStore } from './usage-pricing.ts';
@@ -30,15 +30,15 @@ export function keepReceivedCalls(c: Pick<EngineContext, 'store' | 'clock'>, job
 
 /**
  * Keeps one call the model proxy read (issue #3108) as a usage event of `job`, source `proxy`: only while the proxy is on for
- * `harness` and the harness is not off. True when it was new. Its session is the one the harness named on the request, else
- * the job's agent session; with neither, no event.
+ * `harness` and the harness is not off. Answers the event when it was new (its agent-call record links it, issue #3319). Its
+ * session is the one the harness named on the request, else the job's agent session; with neither, no event.
  */
-export function keepProxiedCall(c: Pick<EngineContext, 'store' | 'clock'>, job: Job, harness: ProxyHarness, session: string | undefined, call: UsageCall): boolean {
+export function keepProxiedCall(c: Pick<EngineContext, 'store' | 'clock'>, job: Job, harness: ProxyHarness, session: string | undefined, call: UsageCall): UsageEvent | undefined {
   const settings = usageEventSettingsOf(c.store.settings.getUsageEvents());
   const at = session ?? job.agentSession;
-  if (!at || !settings.proxy.includes(harness) || settings.off.includes(harness)) return false;
+  if (!at || !settings.proxy.includes(harness) || settings.off.includes(harness)) return undefined;
   const requested = requestedModelOf(job);
   const event = usageEvent(call, { jobId: job.id, session: at, harness, source: 'proxy', readAt: nowIso(c), machineId: machineOf(c, job), ...(requested ? { requestedModel: requested } : {}) }, bookOfStore(c.store));
-  if (!event || (event.at ?? event.readAt) < retentionCut(settings, c.clock.now())) return false;
-  return c.store.tx(() => c.store.usageEvents.add([event])) > 0;
+  if (!event || (event.at ?? event.readAt) < retentionCut(settings, c.clock.now())) return undefined;
+  return c.store.tx(() => c.store.usageEvents.add([event])) > 0 ? event : undefined;
 }

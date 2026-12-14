@@ -12,11 +12,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { runCli, type CliIo } from '../../src/cli.ts';
 import type { AgentCallAuditPage, AgentCallAuditRecord } from '../../src/domain/agent-call-audit.ts';
 import type { AgentCallAsk } from '../../src/domain/agent-calls.ts';
-import type { UiRole } from '../../src/domain/types.ts';
+import type { Job, UiRole } from '../../src/domain/types.ts';
 import { databaseUrlFor } from '../support/database.ts';
 import { lanes, startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
 import { createFakeAuthorizationServer, type FakeAuthorizationServer } from '../support/fake-authorization-server.ts';
 import { createManualSource } from '../support/manual-source.ts';
+import { waitFor } from '../support/wait.ts';
 
 const apps: TestApp[] = [];
 let cleanup: (() => void) | undefined;
@@ -37,6 +38,20 @@ async function boot(): Promise<{ a: TestApp; fga: FakeAuthorizationServer }> {
 }
 
 const hopperActor = { kind: 'hopper' as const };
+
+/**
+ * Sleep jobs pulled with recording off until the first runs: the run of a job's agent is a `job` record of its own (issue
+ * #3319 part 3), and this test lists only the records it seeds.
+ */
+async function sleepers(a: TestApp, n: number): Promise<Job[]> {
+  const { store } = a.user(), on = { on: true, retentionDays: 30, maxRecordBytes: 1024 * 1024, archiveRetentionDays: 365 };
+  store.settings.setAgentCalls({ ...on, on: false });
+  const jobs: Job[] = [];
+  for (let i = 0; i < n; i++) jobs.push(await a.pull({ op: 'sleep', ms: 60_000 }));
+  await waitFor(() => store.jobs.get(jobs[0]!.id)?.status === 'running', { what: 'the first job running' });
+  store.settings.setAgentCalls(on);
+  return jobs;
+}
 
 /** The five records, made through the recorder as each part makes them: a job agent's, a watcher run's, a question level's, a fence's and a Jev pick's. */
 async function seed(a: TestApp, jobId: string, watcherJobId: string): Promise<void> {
@@ -82,7 +97,7 @@ describe('the agent-call audit (issue #3322)', () => {
   it('lists every part\'s records; filters narrow and combine; search, pages and one record with its dialogue', async () => {
     const { a } = await boot();
     const token = await a.login();
-    const job = await a.pull({ op: 'sleep', ms: 60_000 }), watcher = await a.pull({ op: 'sleep', ms: 60_000 });
+    const [job, watcher] = await sleepers(a, 2) as [Job, Job];
     await seed(a, job.id, watcher.id);
 
     const all = await list(a, token);
@@ -139,7 +154,7 @@ describe('the agent-call audit (issue #3322)', () => {
 
   it('refuses a viewer; an operator reads only the calls that name a job; a read Access denies is refused', async () => {
     const { a, fga } = await boot();
-    const job = await a.pull({ op: 'sleep', ms: 60_000 });
+    const [job] = await sleepers(a, 1) as [Job];
     await seed(a, job.id, job.id);
     const jev = (await list(a, await a.login(), '?caller=jev')).body.calls[0]!.id;
 
