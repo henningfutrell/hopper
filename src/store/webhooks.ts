@@ -1,15 +1,27 @@
 import type { WebhookRepository } from '../domain/ports.ts';
-import type { WebhookDelivery, WebhookSubscription } from '../domain/types.ts';
+import { WEBHOOK_FAILING_AFTER, type WebhookDelivery, type WebhookHealth, type WebhookSigning, type WebhookSubscription } from '../domain/types.ts';
 import { applyPatch, parse, type StoreContext } from './context.ts';
 
+/** Tenant migration (issue #3346): each subscription's signing mode, its consecutive failed attempts and the rest of its health. */
+export const WEBHOOK_SIGNING_HEALTH = 'ALTER TABLE webhooks ADD COLUMN signing TEXT, ADD COLUMN failures INTEGER NOT NULL DEFAULT 0, ADD COLUMN health TEXT';
+
+type HealthRest = Omit<WebhookHealth, 'failures' | 'failing'>;
+const restOf = (r: Record<string, unknown> | undefined): HealthRest => (r?.health ? parse<HealthRest>(r.health) : {});
+
 // The signing secret is a system secret in the user's vault (issue #658); a row's copy from before is read only to move it.
-const toSub = (r: Record<string, unknown>): WebhookSubscription => ({
-  id: r.id as string, name: r.name as string, url: r.url as string, events: parse(r.events),
-  ...(r.secret_env ? { secretEnv: r.secret_env as string } : {}),
-  ...(r.secret_changed_at ? { secretChangedAt: r.secret_changed_at as string } : {}),
-  active: r.active === 1, createdAt: r.created_at as string,
-});
-const COLUMNS = 'id, name, url, events, secret_env, secret_changed_at, active, created_at';
+// A row from before issue #3346 has no signing mode: it signs as the hopper.
+const toSub = (r: Record<string, unknown>): WebhookSubscription => {
+  const failures = Number(r.failures ?? 0);
+  return {
+    id: r.id as string, name: r.name as string, url: r.url as string, events: parse(r.events),
+    ...(r.secret_env ? { secretEnv: r.secret_env as string } : {}),
+    ...(r.secret_changed_at ? { secretChangedAt: r.secret_changed_at as string } : {}),
+    signing: r.signing ? parse<WebhookSigning>(r.signing) : { mode: 'hopper' },
+    health: { failures, failing: failures >= WEBHOOK_FAILING_AFTER, ...restOf(r) },
+    active: r.active === 1, createdAt: r.created_at as string,
+  };
+};
+const COLUMNS = 'id, name, url, events, secret_env, secret_changed_at, signing, failures, health, active, created_at';
 
 export function createWebhookRepository(c: StoreContext): WebhookRepository {
   const getDelivery = (id: string): WebhookDelivery | undefined => {
@@ -29,17 +41,33 @@ export function createWebhookRepository(c: StoreContext): WebhookRepository {
     add(input) {
       const id = c.idGen();
       const added = c.db.run(
-        `INSERT INTO webhooks (id, name, url, events, active, created_at) VALUES (?, ?, ?, ?, ?, ?)
+        `INSERT INTO webhooks (id, name, url, events, active, created_at, signing) VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (name) DO NOTHING`,
-        id, input.name, input.url, JSON.stringify(input.events), input.active ? 1 : 0, c.clock.now().toISOString()).changes > 0;
+        id, input.name, input.url, JSON.stringify(input.events), input.active ? 1 : 0, c.clock.now().toISOString(),
+        JSON.stringify(input.signing ?? { mode: 'hopper' })).changes > 0;
       return added ? toSub(c.db.get(`SELECT ${COLUMNS} FROM webhooks WHERE id = ?`, id)!) : undefined;
     },
     update(id, patch) {
       const cur = c.db.get(`SELECT ${COLUMNS} FROM webhooks WHERE id = ?`, id);
       if (!cur) return undefined;
       const next = { ...toSub(cur), ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) };
-      c.db.run('UPDATE webhooks SET url = ?, events = ?, active = ? WHERE id = ?', next.url, JSON.stringify(next.events), next.active ? 1 : 0, id);
+      c.db.run('UPDATE webhooks SET url = ?, events = ?, active = ?, signing = ? WHERE id = ?',
+        next.url, JSON.stringify(next.events), next.active ? 1 : 0, JSON.stringify(next.signing), id);
       return toSub(c.db.get(`SELECT ${COLUMNS} FROM webhooks WHERE id = ?`, id)!);
+    },
+    attempted(id, a) {
+      // The row locked, so two hosts on one database each count their own attempt.
+      return c.tx(() => {
+        const r = c.db.get('SELECT failures, health FROM webhooks WHERE id = ? FOR UPDATE', id);
+        if (!r) return undefined;
+        const before = Number(r.failures), at = c.clock.now().toISOString();
+        const failures = a.ok ? 0 : before + 1;
+        const { lastStatusCode: _, ...rest } = restOf(r);
+        const health: HealthRest = a.ok ? { ...restOf(r), lastDeliveredAt: at }
+          : { ...rest, ...(a.statusCode !== undefined ? { lastStatusCode: a.statusCode } : {}), lastError: a.error, lastFailureAt: at };
+        c.db.run('UPDATE webhooks SET failures = ?, health = ? WHERE id = ?', failures, JSON.stringify(health), id);
+        return { before, failures };
+      });
     },
     secretKept(id, changedAt) {
       // Kept in the vault from now on (issue #658): the runtime variable of a subscription from before is no longer read.

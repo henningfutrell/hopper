@@ -6,7 +6,7 @@
 // receiver once. Each change of a secret is logged by name and how, never with the value.
 import { z } from 'zod';
 import type { UserStore } from '../domain/ports.ts';
-import { EVENT_TYPES, type WebhooksEdit } from '../domain/types.ts';
+import { EVENT_TYPES, WEBHOOK_SIGNING_MODES, type WebhooksEdit } from '../domain/types.ts';
 import { makeSecret, type WebhookSecrets } from './secrets.ts';
 
 export type WebhooksEditRefusal = { ok: false; code: 'invalid' | 'not_found' | 'conflict' | 'unavailable'; error: string };
@@ -23,11 +23,25 @@ const refuse = (code: WebhooksEditRefusal['code'], error: string): WebhooksEditR
 const eventName = z.string().refine((e) => e === '*' || (EVENT_TYPES as readonly string[]).includes(e), {
   message: 'must be an event type or "*"',
 });
+/**
+ * A signing mode (issue #3346): `header` only for `stripe`, a header name. `bearer` sends the secret itself, so only over
+ * https, or http to this machine's loopback.
+ */
+const signing = z.strictObject({
+  mode: z.enum(WEBHOOK_SIGNING_MODES),
+  header: z.string().regex(/^[A-Za-z0-9-]{1,64}$/, 'a header name: letters, digits and "-"').optional(),
+}).refine((s) => s.header === undefined || s.mode === 'stripe', { message: 'a header only for the stripe mode' });
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
+const bearerSafe = (v: { url: string; signing: z.infer<typeof signing> }) => {
+  if (v.signing.mode !== 'bearer') return true;
+  try { const u = new URL(v.url); return u.protocol === 'https:' || LOOPBACK.has(u.hostname); } catch { return true; }
+};
+const bearerRule = { message: 'the bearer mode sends the secret itself: an https URL only (or http to 127.0.0.1)', path: ['signing'] };
 /** What an edit may change. */
-const editable = { url: z.url({ protocol: /^https?$/ }), events: z.array(eventName).min(1), active: z.boolean() };
+const editable = { url: z.url({ protocol: /^https?$/ }), events: z.array(eventName).min(1), active: z.boolean(), signing };
 /** A new subscription: also its name, fixed once added. */
-const added = z.strictObject({ name: z.string().min(1), ...editable });
-const edited = z.strictObject(editable);
+const added = z.strictObject({ name: z.string().min(1), ...editable }).refine(bearerSafe, bearerRule);
+const edited = z.strictObject(editable).refine(bearerSafe, bearerRule);
 /** A signing secret typed in: long enough to be a key, printable, no spaces. The value is never in a message. */
 const typedSecret = z.strictObject({
   secret: z.string().min(32, 'at least 32 characters (or leave it out: the hopper makes one)').max(4096, 'at most 4096 characters')
@@ -64,7 +78,7 @@ export function createWebhooksEditor(o: {
   function edit(e: WebhooksEdit, by = 'a person'): WebhooksEditResult {
     const current = webhooks.list().find((s) => s.name === e.name);
     if (e.action === 'add') {
-      const sub = { name: e.name, url: e.url, events: e.events, active: e.active ?? true };
+      const sub = { name: e.name, url: e.url, events: e.events, active: e.active ?? true, signing: e.signing ?? { mode: 'hopper' as const } };
       const why = problem(added, sub);
       if (why) return refuse('invalid', why);
       const secret = secretOf(e.secret);
@@ -91,8 +105,11 @@ export function createWebhooksEditor(o: {
       if ('ok' in secret) return secret;
       return keep(current.id, current.name, secret, e.action === 'replace' ? 'replaced' : 'rotated', by);
     }
-    const patch = { url: e.url, events: e.events, active: e.active };
-    const why = problem(edited, { url: patch.url ?? current.url, events: patch.events ?? current.events, active: patch.active ?? current.active });
+    const patch = { url: e.url, events: e.events, active: e.active, signing: e.signing };
+    const why = problem(edited, {
+      url: patch.url ?? current.url, events: patch.events ?? current.events, active: patch.active ?? current.active,
+      signing: patch.signing ?? current.signing ?? { mode: 'hopper' },
+    });
     if (why) return refuse('invalid', why);
     return webhooks.update(current.id, patch) ? { ok: true } : refuse('not_found', `no webhook "${e.name}"`);
   }

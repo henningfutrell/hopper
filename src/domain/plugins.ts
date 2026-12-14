@@ -105,11 +105,15 @@ export interface NotifierStatus extends InstanceStatus {
   actions: NotifierAction[];
 }
 
-/** What a notifier action did. `status`: the receiver's HTTP status, when one answered. `sent`/`failed`: for `send-open`. */
+/**
+ * What a notifier action did. `status`: the receiver's HTTP status, when one answered. `sent`/`failed`: for `send-open`.
+ * `body`: a webhook subscription's Send test only (issue #3346), the first 500 characters of the receiver's answer.
+ */
 export interface NotifierActionResult {
   ok: boolean;
   status?: number;
   detail: string;
+  body?: string;
   sent?: number;
   failed?: number;
 }

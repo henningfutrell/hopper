@@ -553,11 +553,12 @@ export interface WebhookSubscription {
   secretEnv?: string;
   /** When its stored signing secret last changed (issue #451); the secret itself is never part of a subscription. */
   secretChangedAt?: string;
-  active: boolean;
-  createdAt: string;
+  /** How its sends are signed, absent read as `hopper`; its delivery health (issue #3346). The store always gives both. */
+  signing?: import('./webhooks.ts').WebhookSigning; health?: import('./webhooks.ts').WebhookHealth;
+  active: boolean; createdAt: string;
 }
 
-export type { DeliveryStatus, WebhookDelivery, WebhooksEdit } from './webhooks.ts';
+export type { DeliveryStatus, WebhookAttempt, WebhookDelivery, WebhookHealth, WebhookSigning, WebhookSigningMode, WebhooksEdit } from './webhooks.ts'; export { DEFAULT_STRIPE_HEADER, WEBHOOK_FAILING_AFTER, WEBHOOK_SIGNING_MODES } from './webhooks.ts';
 
 
 // ---- Questions: src/domain/questions.ts (re-exported here) ----------------------------

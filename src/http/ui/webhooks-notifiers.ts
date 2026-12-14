@@ -10,14 +10,17 @@ import { HttpError, parseWith } from '../errors.ts';
 import { signedInOf, type TenantParts } from '../tenants.ts';
 import { personOf } from './sessions.ts';
 import { webhooksView } from '../webhooks.ts';
+import { WEBHOOK_SIGNING_MODES } from '../../domain/types.ts';
 
 // The content (url, events, a typed-in secret) is checked in the editor, so the UI shows one set of
 // messages; here only the shape. No runtime variable (`secretEnv`) and no new name; a secret only on add
 // (optional) and replace (required).
 const webhookFields = { name: z.string().min(1) };
+// Issue #3346: how its sends are signed; the header checked in the editor.
+const signing = z.strictObject({ mode: z.enum(WEBHOOK_SIGNING_MODES), header: z.string().optional() }).optional();
 export const webhooksEditBody = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('add'), ...webhookFields, url: z.string(), events: z.array(z.string()), active: z.boolean().optional(), secret: z.string().optional() }),
-  z.strictObject({ action: z.literal('edit'), ...webhookFields, url: z.string().optional(), events: z.array(z.string()).optional(), active: z.boolean().optional() }),
+  z.strictObject({ action: z.literal('add'), ...webhookFields, url: z.string(), events: z.array(z.string()), active: z.boolean().optional(), secret: z.string().optional(), signing }),
+  z.strictObject({ action: z.literal('edit'), ...webhookFields, url: z.string().optional(), events: z.array(z.string()).optional(), active: z.boolean().optional(), signing }),
   z.strictObject({ action: z.literal('replace'), ...webhookFields, secret: z.string() }),
   z.strictObject({ action: z.literal('rotate'), ...webhookFields }),
   z.strictObject({ action: z.literal('remove'), ...webhookFields }),
