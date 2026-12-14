@@ -77,9 +77,33 @@ describe('a held job says why, from the CLI (issue #874)', () => {
     expect(sessionsIn(a)).toBe(0);
   });
 
-  it('job show of a job the hopper does not know is a refusal', async () => {
+  it('job show of a job the hopper does not know is a refusal that says how to find its id (issue #3403)', async () => {
     const a = await boot();
-    expect((await hopper(a, ['job', 'show', 'no-such-job'])).code).toBe(2);
+    const r = await hopper(a, ['job', 'show', 'no-such-job']);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('hopper queue list');
+  });
+
+  it('every job action takes the short id, and job show names the next action of each hold (issue #3403)', async () => {
+    const a = await boot();
+    await hopper(a, ['queue', 'gate', 'review']);
+    const held = await a.pull({ op: 'echo' });
+    await a.waitForStatus(held.id, 'held');
+    const short = held.id.slice(0, 8);
+    expect((await hopper(a, ['job', 'quarantine', short])).code).toBe(0);
+    await waitFor(async () => (await a.job(held.id)).holdReason === QUARANTINED_HOLD, { what: 'the quarantine hold' });
+    const shown = JSON.parse((await hopper(a, ['job', 'show', short])).out);
+    expect(shown.next[0]).toMatchObject({ command: `hopper job unquarantine ${held.id}`, route: `POST /ui/api/jobs/${held.id}/unquarantine` });
+    const listed = JSON.parse((await hopper(a, ['job', 'list', '--status', 'held'])).out);
+    expect(listed).toEqual([expect.objectContaining({ id: held.id, shortId: short, next: expect.any(Array) })]);
+    expect((await hopper(a, ['job', 'unquarantine', short])).code).toBe(0);
+    const again = await hopper(a, ['job', 'unquarantine', short]);
+    expect(again.code).toBe(2);
+    expect(again.err).toContain(`hopper job show ${held.id}`);
+    await waitFor(async () => (await a.job(held.id)).holdReason === 'awaiting acceptance', { what: 'the hold it had' });
+    expect(JSON.parse((await hopper(a, ['job', 'show', short])).out).next[0].command).toBe(`hopper job accept ${held.id}`);
+    expect((await hopper(a, ['job', 'accept', short])).code).toBe(0);
+    await a.waitForStatus(held.id, 'finished');
   });
 });
 

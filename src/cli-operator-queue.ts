@@ -4,9 +4,11 @@
 import { parseArgs } from 'node:util';
 import { QUEUE_GATE_MODES, type Job, type QueueGate } from './domain/types.ts';
 import { waitOnLabel } from './domain/wait-on.ts';
+import { holdActions } from './domain/hold-actions.ts';
 import { OperatorRefusal, usage, type Call } from './cli-operator-call.ts';
 
-export const QUEUE_USAGE = `  hopper queue list                                  the waiting jobs, first to run first: each its state, and why it is held or waits;
+export const QUEUE_USAGE = `  hopper queue list                                  the waiting jobs, first to run first: each its full id, its state, and why it is held
+                                                     or waits; a held one's next actions (next: the command that clears the hold, who may run it);
                                                      then the jobs on their own wait, each with what it waits on (waitsOn, waitsFor)
   hopper queue order <id>...                         the user order: these waiting jobs, first to last, before every other
   hopper queue gate <mode> [--per-hour <n>|none]     the queue gate: ${QUEUE_GATE_MODES.join(' or ')}; auto-accept at most <n> an hour`;
@@ -20,12 +22,16 @@ export function ownWaitOf(job: Job): Record<string, string> {
   return w ? { waitsOn: w.on ? waitOnLabel(w.on) : 'nothing recorded', waitsFor: w.for, waitingSince: w.since, ...(w.strandedAt ? { strandedSince: w.strandedAt } : {}) } : {};
 }
 
-/** A waiting job in short (issue #874): what it is, where it stands, and why it is held (`holdReason`), waits (`waitReason`) or what it waits on. */
+/**
+ * A waiting job in short (issue #874): what it is, where it stands, and why it is held (`holdReason`), waits (`waitReason`) or
+ * what it waits on; a held one's next actions (`next`, issue #3403): the command that clears its hold and who may run it.
+ */
 function jobInShort(job: Job): Record<string, unknown> {
   return {
     id: job.id, title: job.source?.title ?? job.spec.goal, status: job.status, priority: job.priority,
     ...(job.accepted === false ? { accepted: false } : {}), ...(job.laneId ? { lane: job.laneId } : {}),
     ...(job.holdReason ? { holdReason: job.holdReason } : {}), ...(job.waitReason ? { waitReason: job.waitReason } : {}), ...ownWaitOf(job),
+    ...(job.status === 'held' ? { next: holdActions(job.id, job.holdReason) } : {}),
   };
 }
 

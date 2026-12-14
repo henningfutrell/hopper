@@ -9,10 +9,14 @@ import { TERMINAL_STATUSES, type ActingPerson, type Job } from '../domain/types.
 import type { UserStore } from '../domain/ports.ts';
 import type { EngineContext } from './context.ts';
 import { EngineError } from './errors.ts';
+import { jobNotFound } from '../domain/job-id-start.ts';
+
+/** The next action of a refused trust act (issue #3403): job show names the hold that applies and the command that clears it. */
+const SHOW_NEXT = (id: string): string => `hopper job show ${id} says the hold that applies now and the command that clears it (next)`;
 
 function live(c: EngineContext, id: string): Job {
   const job = c.store.jobs.get(id);
-  if (!job) throw new EngineError('not_found', `job ${id} not found`);
+  if (!job) throw new EngineError('not_found', jobNotFound(id));
   if (TERMINAL_STATUSES.includes(job.status)) throw new EngineError('conflict', `job ${id} is already ${job.status}`);
   return job;
 }
@@ -31,7 +35,8 @@ export function recordQuarantine(c: EngineContext, id: string, acting: ActingPer
 /** In the tx: the quarantine lifted, to the level the job had before. 409 when it is not quarantined. job.unquarantined. */
 export function recordLiftQuarantine(c: EngineContext, id: string, acting: ActingPerson): Job {
   const job = live(c, id);
-  if (c.store.jobs.trustLevel(job) !== 'quarantined') throw new EngineError('conflict', `job ${id} is not quarantined`);
+  const level = c.store.jobs.trustLevel(job);
+  if (level !== 'quarantined') throw new EngineError('conflict', `job ${id} is not quarantined (its trust level: ${level ?? 'none that verifies'}): ${SHOW_NEXT(id)}`);
   const next = c.store.jobs.liftQuarantine(id);
   c.store.events.append({ type: 'job.unquarantined', jobId: id, data: { level: next.stamp!.level, ...acting } });
   return next;
@@ -42,7 +47,7 @@ export function recordApproveTrust(c: EngineContext, id: string, acting: ActingP
   const job = live(c, id);
   const from = c.store.jobs.trustLevel(job);
   const next = c.store.jobs.approveTrust(id);
-  if (!next || from === undefined) throw new EngineError('conflict', `job ${id} has no trust that Jev's check or a deny lowered to approve: a job of an item of no trusted origin is approved by its request card in Intake`);
+  if (!next || from === undefined) throw new EngineError('conflict', `job ${id} has no trust that Jev's check or a deny lowered to approve: a job of an item of no trusted origin is approved by its request card in Intake (hopper intake list, then hopper intake approve <key>); ${SHOW_NEXT(id)}`);
   c.store.events.append({ type: 'job.trust_approved', jobId: id, data: { from, ...acting } });
   return next;
 }

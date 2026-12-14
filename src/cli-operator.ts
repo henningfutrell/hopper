@@ -18,10 +18,11 @@
 // say — trading the refresh token that file holds for an API token, and keeping the new refresh token in the file.
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { ESCALATION_REASONS, HANDOFF_RESOLUTIONS, type FailuresView, type Job, type ReviewItemView, type User } from './domain/types.ts';
+import { ESCALATION_REASONS, HANDOFF_RESOLUTIONS, type FailuresView, type ReviewItemView, type User } from './domain/types.ts';
 import type { InstanceStore } from './domain/ports.ts';
 import { OPERATOR_CLI_NAME } from './domain/failures.ts';
 import { OperatorRefusal, perform, performFollowing, sender, usage, type Call } from './cli-operator-call.ts';
+import { JOB_USAGE, jobCall } from './cli-operator-job.ts';
 import { questionCall } from './cli-operator-questions.ts';
 import { SESSION_HEADER } from './http/ui/guard.ts';
 import { CLI_REALM, createUiSessions } from './http/ui/sessions.ts';
@@ -34,8 +35,8 @@ import { LANES_USAGE, lanesCall } from './cli-operator-lanes.ts';
 import { MACHINE_USAGE, machineCall } from './cli-operator-machine.ts'; import { CLOUD_LINK_USAGE, cloudLinkCall } from './cli-operator-cloud-link.ts';
 import { PR_USAGE, prCall, prsCall, yoloCall } from './cli-operator-pr.ts'; import { INFRA_USAGE, infraCall } from './cli-operator-infra.ts'; import { SCHEDULE_USAGE, scheduleCall } from './cli-operator-schedule.ts'; import { WORKFLOW_USAGE, workflowCall } from './cli-operator-workflow.ts'; import { MEMORY_USAGE, memoryCall } from './cli-operator-memory.ts'; import { POLICY_USAGE, policyCall } from './cli-operator-policy.ts';
 import { REPO_USAGE, repoCall } from './cli-operator-repo.ts'; import { USAGE_USAGE, usageCall } from './cli-operator-usage.ts'; import { GRADES_USAGE, gradesCall } from './cli-operator-grades.ts'; import { PLAN_USAGE, planCall } from './cli-operator-plan.ts'; import { FORECAST_USAGE, forecastCall } from './cli-operator-forecast.ts'; import { DEPLOYMENT_USAGE, deploymentCall } from './cli-operator-deployment.ts'; import { INTAKE_USAGE, intakeCall } from './cli-operator-intake.ts';
-import { QUEUE_USAGE, ownWaitOf, queueCall } from './cli-operator-queue.ts'; import { WAITING_USAGE, waitingCall } from './cli-operator-waiting.ts'; import { RED_USAGE, redCall } from './cli-operator-red.ts'; import { AUDIT_USAGE, auditCall } from './cli-operator-audit.ts';
-import { DIRECT_USAGE, directCall } from './cli-operator-direct.ts'; import { DISMISS_USAGE, dismissCall } from './cli-operator-dismiss.ts'; import { TRANSCRIPT_ARCHIVE_USAGE, transcriptArchiveCall } from './cli-operator-transcript-archive.ts';
+import { QUEUE_USAGE, queueCall } from './cli-operator-queue.ts'; import { WAITING_USAGE, waitingCall } from './cli-operator-waiting.ts'; import { RED_USAGE, redCall } from './cli-operator-red.ts'; import { AUDIT_USAGE, auditCall } from './cli-operator-audit.ts';
+import { DIRECT_USAGE } from './cli-operator-direct.ts'; import { DISMISS_USAGE } from './cli-operator-dismiss.ts'; import { TRANSCRIPT_ARCHIVE_USAGE } from './cli-operator-transcript-archive.ts';
 import { REPORT_USAGE, reportCall } from './cli-operator-report.ts';
 import { SEARCH_USAGE, searchCall } from './cli-operator-search.ts';
 import { VAULT_USAGE, grantCall, sandboxCall, templateCall, vaultCall } from './cli-operator-vault.ts';
@@ -44,23 +45,7 @@ import { WINDOWS_LINK_USAGE, windowsLinkCall } from './cli-operator-windows-link
 
 export const OPERATOR_COMMANDS = ['job', 'queue', 'question', 'problem', 'handoff', 'failure', 'prs', 'pr', 'repo', 'yolo', 'backfill', 'proposal', 'typesafe-key', 'claude-analytics-key', 'solr-credentials', 'artifact', 'master-key', 'lanes', 'machine', 'cloud-link', 'accounts', 'terminal', 'vault', 'grant', 'template', 'sandbox', 'token', 'report', 'search', 'windows-link', 'infra', 'intake', 'usage', 'grades', 'plan', 'forecast', 'deployment', 'schedule', 'memory', 'policy', 'waiting', 'workflow', 'red', 'audit'] as const;
 
-export const OPERATOR_USAGE = `  hopper job show <id>                               one job, by its id or short id: its state, and why it is held or waits (holdReason, waitReason),
-                                                     or, on its own wait, what it waits on (waitsOn, waitsFor, wait)
-  hopper job accept <id>                             let a waiting job through the queue gate: it joins the end of the user order
-  hopper job reject <id> [--reason <text>]           a waiting job ends rejected, the reason kept on it
-  hopper job cancel <id> [--reason <text>]           any job that has not ended ends cancelled, the reason kept on it
-  hopper job park <id> [--reason <text>] [--until <condition>]  park a running job, or one on a question, a proposal or a research report: it leaves its lane, and keeps its work; --until owner/name#N, #N, job <id> or an ISO time: the hopper picks it up once that issue or pull request ends, that job ends, or that time passes
-  hopper job pick-up <id>                            pick a parked job up: it waits again where it was parked, or resumes its session
-  hopper job rerun <id>                              run a failed, finished, rejected or cancelled job again; it runs its item's approved text
-  hopper job cleaned-up <id>                         an ended job whose cleanup cannot reach its machine: its pane is closed, or its machine is gone for good; its item's jobs may run
-  hopper job end-wait <id> [--note <text>]           end a job's own wait: it goes on, told the note; a stranded one resumes its session
-  hopper job release-wait <id>                       end the agent of a job on its own wait and keep its checkpoint: it no longer holds its machine
-  hopper job rework <id> --notes <text>              send a done job's open pull request back: it becomes a draft, a new job reworks it, told the notes
-  hopper job keep-original <id>                      a job held because its item changed: it runs the original text
-  hopper job accept-new-text <id>                    a job held because its item changed: it runs the new text (the owner only, as Access decides)
-  hopper job quarantine|unquarantine <id>            quarantine a job: held, and it reaches nothing through the hopper; or lift it
-  hopper job approve-trust <id>                      approve the trust of a job Jev's check, a deny or an edit lowered, or one with no item
-  hopper job stamp <id>                              a job's trust stamp: its level, whether it verifies, and what it holds (start, gate 2, doors)
+export const OPERATOR_USAGE = `${JOB_USAGE}
 ${DISMISS_USAGE}
 ${TRANSCRIPT_ARCHIVE_USAGE}
 ${DIRECT_USAGE}
@@ -133,43 +118,6 @@ const SESSION_MS = 5 * 60_000;
 /** Who a CLI session is: no realm the sign-in config names, so a reconcile drops it. */
 const CLI_IDENTITY = { realm: CLI_REALM, subject: 'operator-cli', name: OPERATOR_CLI_NAME, groups: [] };
 
-
-function jobCall(args: string[]): Call {
-  const direct = directCall(args[0], args.slice(1));
-  if (direct) return direct;
-  if (args[0] === 'dismiss') return dismissCall(args.slice(1));
-  if (args[0] === 'transcript-archive') return transcriptArchiveCall(args.slice(1));
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { reason: { type: 'string' }, notes: { type: 'string' }, note: { type: 'string' }, until: { type: 'string' } } }), [verb, id, ...extra] = positionals;
-  if (!id || extra.length > 0) throw usage('job show|stamp|accept|reject|cancel|park|pick-up|rerun|cleaned-up|rework|keep-original|accept-new-text|quarantine|unquarantine|approve-trust|end-wait|release-wait <id>');
-  const at = `/ui/api/jobs/${encodeURIComponent(id)}`, notes = values.notes, note = values.note;
-  // End a job's own wait (issue #1779: a stranded one too), as the job's End wait button.
-  if (verb === 'end-wait' && notes === undefined && values.reason === undefined) return { role: 'operator', path: `${at}/end-wait`, body: async () => (note === undefined ? {} : { note }) };
-  if (verb === 'end-wait' || note !== undefined) throw usage('job end-wait <id> [--note <text>]');
-  // The whole job as the job view reads it; a held job's `holdReason` says why it is held, and one on its own wait what it waits on (issue #1780).
-  if (verb === 'show' && notes === undefined && values.reason === undefined) return { role: 'viewer', path: `/api/jobs/${encodeURIComponent(id)}`, pick: (j) => ({ ...(j as Job), ...ownWaitOf(j as Job) }) };
-  // Its trust stamp (issue #655 part 10): whether it verifies, and what it holds or lets through.
-  if (verb === 'stamp' && notes === undefined && values.reason === undefined) return { role: 'viewer', path: `/api/jobs/${encodeURIComponent(id)}/stamp` };
-  if (verb === 'rework' && notes !== undefined && values.reason === undefined) return { role: 'operator', path: `${at}/rework`, body: async () => ({ notes }) };
-  if (verb === 'rework' || notes !== undefined) throw usage('job rework <id> --notes <text>');
-  if (verb === 'park') return { role: 'operator', path: `${at}/park`, body: async () => ({ ...(values.reason === undefined ? {} : { reason: values.reason }), ...(values.until === undefined ? {} : { until: values.until }) }) }; if (values.until !== undefined) throw usage('job park <id> [--reason <text>] [--until <condition>]'); // a park condition (issue #2890)
-  if (verb === 'reject' || verb === 'cancel') return { role: 'operator', path: `${at}/${verb}`, body: async () => (values.reason === undefined ? {} : { reason: values.reason }) };
-  if (values.reason !== undefined) throw usage('job reject|cancel|park <id> --reason <text>');
-  // Pick up (issue #2167), as the Parked view's: the re-queue route.
-  if (verb === 'pick-up') return { role: 'operator', path: `${at}/requeue`, body: async () => ({}) };
-  // Run again, and the two ways on for a job held because its item changed (issue #662): each its own route.
-  // Quarantine and its lift (issue #655) too.
-  // Mark closed (issue #2427): an ended job's deferred cleanup is done, its pane closed or its machine gone for good.
-  if (verb === 'cleaned-up') return { role: 'operator', path: `${at}/cleaned-up`, body: async () => ({}) };
-  if (['rerun', 'release-wait', 'keep-original', 'accept-new-text', 'quarantine', 'unquarantine', 'approve-trust'].includes(verb ?? '')) return { role: 'operator', path: `${at}/${verb}`, body: async () => ({}) };
-  if (verb === 'accept') {
-    // As the Queue view's Accept: the accepted waiting jobs in queue order, then this one.
-    return { role: 'operator', path: '/ui/api/queue/order', body: async (get) => {
-      const { waiting } = await get('/api/queue') as { waiting: { id: string; accepted?: boolean }[] };
-      return { jobIds: [...waiting.filter((j) => j.accepted !== false && j.id !== id).map((j) => j.id), id] };
-    } };
-  }
-  throw usage('job show|stamp|accept|reject|cancel|park|pick-up|rerun|cleaned-up|rework|keep-original|accept-new-text|quarantine|unquarantine|approve-trust|end-wait|release-wait <id>');
-}
 
 /** A list from the Failures view (`GET /api/failures`): what `pick` takes of it. */
 const failuresList = (pick: (v: FailuresView) => unknown): Call => ({ role: 'viewer', path: '/api/failures', pick: (v) => pick(v as FailuresView) });

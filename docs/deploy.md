@@ -28,6 +28,8 @@ with Podman** ("In containers, with Podman"); the host install is the other way.
 
 The Failures actions need no UI sign-in: the operator CLI does them on the running hopper (issue #623). In the
 compose install, run each in the container: `podman compose exec hopper hopper <command>`. Each prints JSON.
+`hopper guide` (issue #3403) says how to run the CLI, name a job, read the queue, clear each hold and who may, and
+update the hopper; `hopper job show <id>` gives a held job's next actions (`next`).
 
 1. See what holds jobs: `hopper problem list` (each problem's `held` jobs), `hopper handoff list` (Needs a
    person), `hopper failure list`.
