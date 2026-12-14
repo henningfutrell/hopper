@@ -6,7 +6,7 @@
 // a box action: a grant is one when a ticked scope is a box action. The scopes are ticked, never typed (issue #909,
 // ./scope-checklist.tsx). The hopper's admin sets how long an API token lives. An agent may ask for a grant instead, by
 // a code the person approves here (issue #892, ./device-approval.tsx).
-import { KeySquare, Pencil, Plus, Trash2 } from 'lucide-react';
+import { History, KeySquare, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,7 @@ import { apiTokenLine, boxPermissions, grantLine, mintableRoles, typedLimits } f
 import type { ApiGrantMinted, ApiGrantView, ApiTokenSettings, ApiTokenView, GrantLimits, ScopeRegistry, UiRole } from '@/model/wire';
 import { ScopeChecklist } from './scope-checklist';
 import { DeviceApproval } from './device-approval';
+import { KeyHistory } from './key-history';
 import { GrantEdit, GrantEditKnobs } from './grant-edit';
 import { useHopper } from '@/store';
 import { useCanAdminInstance } from '@/store/selectors';
@@ -52,11 +53,16 @@ export function ApiTokens() {
   const [repos, setRepos] = useState('');
   const [sources, setSources] = useState('');
   const [editing, setEditing] = useState<string | undefined>();
+  const [history, setHistory] = useState<string | undefined>();
+  const [retention, setRetention] = useState(90);
+  const [lookup, setLookup] = useState('');
+  const [looked, setLooked] = useState<string | undefined>();
   const roles = mintableRoles(role);
   const reload = () => get<Listed & { settings: ApiTokenSettings }>('/api/api-tokens').then((r) => {
     setListed({ grants: r.grants, tokens: r.tokens });
     setSettings(r.settings);
     setLifetime(r.settings.tokenMinutes);
+    setRetention(r.settings.usageRetentionDays);
   }, (e: Error) => toast.error(e.message));
   useEffect(() => {
     void reload();
@@ -93,7 +99,7 @@ export function ApiTokens() {
     }
   };
 
-  const saveSettings = async (body: Partial<Pick<ApiTokenSettings, 'tokenMinutes' | 'grantEdits'>>, done: string): Promise<void> => {
+  const saveSettings = async (body: Partial<Pick<ApiTokenSettings, 'tokenMinutes' | 'grantEdits' | 'usageRetentionDays'>>, done: string): Promise<void> => {
     setBusy(true);
     try {
       setSettings(await post<ApiTokenSettings>('/ui/api/api-tokens/settings', body));
@@ -119,6 +125,14 @@ export function ApiTokens() {
             <Input className="h-9 w-24 text-sm" type="number" name="access-minutes" min={settings.min} max={settings.max} value={lifetime} onChange={(e) => setLifetime(Number(e.target.value))} /></label>
           <Button type="submit" size="sm" variant="outline" disabled={busy || lifetime === settings.tokenMinutes || !Number.isInteger(lifetime) || lifetime < settings.min || lifetime > settings.max}>Save</Button>
           <span className="text-xs text-muted-foreground">Applies to API tokens issued from now on.</span>
+        </form>
+      )}
+      {instanceAdmin && settings && (
+        <form className="flex flex-wrap items-end gap-2 rounded-md border p-3" onSubmit={(e) => { e.preventDefault(); void saveSettings({ usageRetentionDays: retention }, `The key history now keeps ${retention} days`); }}>
+          <label className="block space-y-1"><Label>Key history kept, in days — 1 to 3650</Label>
+            <Input className="h-9 w-24 text-sm" type="number" name="usage-retention-days" min={1} max={3650} value={retention} onChange={(e) => setRetention(Number(e.target.value))} /></label>
+          <Button type="submit" size="sm" variant="outline" disabled={busy || retention === settings.usageRetentionDays || !Number.isInteger(retention) || retention < 1 || retention > 3650}>Save</Button>
+          <span className="text-xs text-muted-foreground">Older entries are removed at once, and then each hour.</span>
         </form>
       )}
       {instanceAdmin && settings && <GrantEditKnobs settings={settings} busy={busy} onSave={(grantEdits) => void saveSettings({ grantEdits }, 'Grant edits saved')} />}
@@ -176,30 +190,40 @@ export function ApiTokens() {
               <span className="text-sm font-medium break-all">{g.label}{g.holder ? ` (${g.holder})` : ''}</span>
               <span className="text-xs text-muted-foreground">{grantLine(g)}</span>
               <span className="w-full font-mono text-xs break-all text-muted-foreground">{g.scopes.join(' ')}</span>
+              <Button size="sm" variant="outline" className="ml-auto" aria-expanded={history === g.id} onClick={() => setHistory(history === g.id ? undefined : g.id)}><History />History</Button>
               {settings?.grantEdits.on && settings.grantEdits.fields.length > 0 && editing !== g.id && (
-                <Button size="sm" variant="outline" className="ml-auto" disabled={busy} onClick={() => setEditing(g.id)}><Pencil />Edit</Button>
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => setEditing(g.id)}><Pencil />Edit</Button>
               )}
               <Confirm title={`Revoke ${g.label}?`} action="Revoke" onConfirm={() => void send({ action: 'revoke', id: g.id })}
                 description="The grant and its tokens stop working at once. The agent that holds it gets a refusal.">
-                <Button size="sm" variant="destructive" className={settings?.grantEdits.on ? '' : 'ml-auto'} disabled={busy}><Trash2 />Revoke</Button>
+                <Button size="sm" variant="destructive" disabled={busy}><Trash2 />Revoke</Button>
               </Confirm>
               {editing === g.id && settings && (
                 <GrantEdit grant={g} registry={registry} role={role} fields={settings.grantEdits.fields} busy={busy} onSave={(b) => void saveEdit(b)} onCancel={() => setEditing(undefined)} />
               )}
+              {history === g.id && <KeyHistory id={g.id} />}
             </li>
           ))}
           {listed.tokens.map((t) => (
             <li key={t.id} className="flex flex-wrap items-center gap-2 rounded-md border p-3">
               <span className="text-sm font-medium break-all">{t.label}</span>
               <span className="text-xs text-muted-foreground">exchanged token · {apiTokenLine(t)}</span>
+              <Button size="sm" variant="outline" className="ml-auto" aria-expanded={history === t.id} onClick={() => setHistory(history === t.id ? undefined : t.id)}><History />History</Button>
               <Confirm title={`Revoke ${t.label}?`} action="Revoke" onConfirm={() => void send({ action: 'revoke', id: t.id })}
                 description="The token stops working at once. An agent that uses it gets a refusal.">
-                <Button size="sm" variant="destructive" className="ml-auto" disabled={busy}><Trash2 />Revoke</Button>
+                <Button size="sm" variant="destructive" disabled={busy}><Trash2 />Revoke</Button>
               </Confirm>
+              {history === t.id && <KeyHistory id={t.id} />}
             </li>
           ))}
         </ul>
       )}
+      <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); setLooked(lookup.trim() || undefined); }}>
+        <label className="block space-y-1"><Label>History of a revoked or expired key — its id</Label>
+          <Input className="h-9 w-48 font-mono text-xs" name="key-history-id" value={lookup} maxLength={16} placeholder="0123456789abcdef" onChange={(e) => setLookup(e.target.value.trim())} /></label>
+        <Button type="submit" size="sm" variant="outline" disabled={!/^[0-9a-f]{16}$/.test(lookup)}><History />Show</Button>
+      </form>
+      {looked && <KeyHistory key={looked} id={looked} />}
       {count > 1 && (
         <Confirm title="Revoke every grant and token?" action="Revoke all" onConfirm={() => void send({ action: 'revoke-all' })}
           description="Every grant and API token of yours stops working at once.">

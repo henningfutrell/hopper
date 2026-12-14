@@ -4,6 +4,7 @@
 // scopes and limits at their next request (the door reads the live grant), and take the new role and box flag at once.
 import { z } from 'zod';
 import { ACCESS_UNAVAILABLE, API_TOKEN_MINUTES, UI_ROLES, type AccessAnswer, type ApiGrantView, type ApiTokenSettings, type UiRole } from '../../domain/types.ts';
+import { CREDENTIAL_USE_RETENTION } from '../../domain/credential-uses.ts';
 import { DELEGATE_PRESET } from '../../domain/delegates.ts';
 import { GRANT_EDIT_FIELDS, ceilingRefusal, changedFields, type GrantEditSettings, type GrantPermissions } from '../../domain/grant-edits.ts';
 import { GRANT_LIMITS_MAX, limitsProblem, normalLimits } from '../../domain/grant-limits.ts';
@@ -87,7 +88,9 @@ export async function editGrant(d: Deps, s: UiSession, edit: GrantUpdate): Promi
 export const apiTokenSettingsBody = z.strictObject({
   tokenMinutes: z.number().int().min(API_TOKEN_MINUTES.min).max(API_TOKEN_MINUTES.max).optional(),
   grantEdits: z.strictObject({ on: z.boolean().optional(), apiTokens: z.boolean().optional(), fields: z.array(z.enum(GRANT_EDIT_FIELDS)).max(GRANT_EDIT_FIELDS.length).optional() }).optional(),
-}).refine((b) => b.tokenMinutes !== undefined || b.grantEdits !== undefined, { message: 'name tokenMinutes, grantEdits, or both' });
+  // The key history's retention in days (issue #3407).
+  usageRetentionDays: z.number().int().min(CREDENTIAL_USE_RETENTION.min).max(CREDENTIAL_USE_RETENTION.max).optional(),
+}).refine((b) => b.tokenMinutes !== undefined || b.grantEdits !== undefined || b.usageRetentionDays !== undefined, { message: 'name tokenMinutes, grantEdits, usageRetentionDays, or more than one' });
 
 /** Keep what the admin asked: a knob not named stays as it is. Answers the settings as they are now. */
 export function saveApiTokenSettings(grants: ApiGrants, asked: z.output<typeof apiTokenSettingsBody>): ApiTokenSettings {
@@ -102,5 +105,6 @@ export function saveApiTokenSettings(grants: ApiGrants, asked: z.output<typeof a
     grants.setGrantEdits(next);
     console.warn(`hopper: grant edits are now ${next.on ? `on (${next.fields.join(', ') || 'no field'}${next.apiTokens ? ', API tokens too' : ''})` : 'off'}`);
   }
+  if (asked.usageRetentionDays !== undefined) grants.setUsageRetentionDays(asked.usageRetentionDays);
   return grants.settings();
 }

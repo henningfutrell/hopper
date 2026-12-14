@@ -2,7 +2,7 @@
 // grant — theirs and the ones below —, the line each listed grant and exchanged token shows, and the scopes a person
 // ticks (issue #909): a box per scope of the registry, a preset's wildcards, and a box grant when a box action is ticked.
 import { describe, expect, it } from 'vitest';
-import { apiTokenLine, boxPermissions, deviceAskLine, deviceCodeOfHash, grantEditBody, grantLine, mintableRoles, presetOfScopes, scopeTicked, toggleScope, typedLimits } from '../../ui/src/model/api-tokens.ts';
+import { apiTokenLine, boxPermissions, deviceAskLine, deviceCodeOfHash, grantEditBody, grantLine, keyHistoryQuery, keyUseResult, keyUseWhat, mintableRoles, NO_KEY_HISTORY_FILTERS, presetOfScopes, scopeTicked, toggleScope, typedLimits } from '../../ui/src/model/api-tokens.ts';
 import type { ScopeRegistry } from '../../ui/src/model/wire.ts';
 
 const permission = (scope: string, box = false, parent?: string) => ({ scope, description: scope, routes: [], role: 'viewer' as const, box, ...(parent ? { parent } : {}) });
@@ -102,5 +102,28 @@ describe('API tokens model', () => {
     expect(grantEditBody(g, { ...same, role: 'viewer', box: true })).toEqual({ action: 'update', id: g.id, role: 'viewer', box: true });
     expect(grantEditBody(g, { role: g.role, scopes: g.scopes, box: false })).toEqual({ action: 'update', id: g.id, limits: { repos: [], sources: [] } });
     expect(grantEditBody(g, { ...same, limits: { sources: ['manual'] } })).toEqual({ action: 'update', id: g.id, limits: { repos: [], sources: ['manual'] } });
+  });
+});
+
+// Issue #3407: the key history of a grant or token, as its rows say it, and the query of its filters.
+describe('the key history model', () => {
+  const base = { id: 'e1', at: '2026-12-14T10:00:00.000Z', userId: 'u1', credential: { tokenId: '0123456789abcdef' }, outcome: 'allowed' as const };
+  it('says what an entry did, and what came of it', () => {
+    expect(keyUseWhat({ ...base, kind: 'request', method: 'POST', path: '/ui/api/jobs/j1', action: 'approve' })).toBe('POST /ui/api/jobs/j1 (approve)');
+    expect(keyUseWhat({ ...base, kind: 'lifecycle', action: 'api_grant.refreshed' })).toBe('refreshed: a new API token');
+    expect(keyUseWhat({ ...base, kind: 'lifecycle', action: 'something.new' })).toBe('something.new');
+    expect(keyUseResult({ ...base, kind: 'request', status: 403, outcome: 'refused', reason: 'no box token' })).toBe('403 refused · no box token');
+    expect(keyUseResult({ ...base, kind: 'request', status: 200 })).toBe('200 allowed');
+    expect(keyUseResult({ ...base, kind: 'lifecycle', action: 'api_token.ended', reason: 'expired-idle' })).toBe('expired-idle');
+    expect(keyUseResult({ ...base, kind: 'lifecycle', outcome: 'refused', reason: 'a spent refresh token was sent again' })).toBe('refused · a spent refresh token was sent again');
+  });
+  it('an exchanged token\'s line says where it was last used from', () => {
+    const t = { id: '0123456789abcdef', label: 'Bot', role: 'viewer' as const, box: false, startedAt: '2026-10-10T10:00:00Z', expiresAt: '2026-10-10T10:15:00Z', lastUsedAt: '2026-10-10T10:05:00Z', lastUsedFrom: '10.0.0.2' };
+    expect(apiTokenLine(t)).toMatch(/ · last used .+ from 10\.0\.0\.2$/);
+  });
+  it('the query names each filter given, its times as ISO, and the cursor', () => {
+    expect(keyHistoryQuery(NO_KEY_HISTORY_FILTERS)).toBe('');
+    expect(keyHistoryQuery({ ...NO_KEY_HISTORY_FILTERS, result: 'refused', route: ' /api/jobs ' }, 'c|1')).toBe('?route=%2Fapi%2Fjobs&result=refused&cursor=c%7C1');
+    expect(keyHistoryQuery({ ...NO_KEY_HISTORY_FILTERS, since: '2026-12-14T10:00:00.000Z' })).toBe('?since=2026-12-14T10%3A00%3A00.000Z');
   });
 });

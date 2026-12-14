@@ -2,7 +2,7 @@
 // person may mint one with, and the scopes a person ticks (issue #909): every scope of the registry is a box, a preset
 // ticks its boxes, and a wildcard a preset holds (`*:read`, `*`) stays one until a box it ticks is cleared. The tokens
 // themselves are shown once, right after the mint; the list never holds them.
-import type { ApiGrantView, ApiTokenView, DeviceGrantView, GrantLimits, ScopePermission, ScopeRegistry, UiRole } from './wire.ts';
+import type { ApiGrantView, ApiTokenView, CredentialUse, DeviceGrantView, GrantLimits, ScopePermission, ScopeRegistry, UiRole } from './wire.ts';
 
 const ROLES: readonly UiRole[] = ['viewer', 'operator', 'admin'];
 
@@ -14,7 +14,7 @@ export const mintableRoles = (role: UiRole | undefined): UiRole[] => (role ? ROL
 
 /** An exchanged token's line: its role, whether it is a box token (issue #795), when it ends, and when it was last used. */
 export const apiTokenLine = (t: ApiTokenView): string =>
-  `${t.role}${t.box ? ' · box token' : ''} · ends ${when(t.expiresAt)}${t.lastUsedAt === t.startedAt ? ' · not used yet' : ` · last used ${when(t.lastUsedAt)}`}`;
+  `${t.role}${t.box ? ' · box token' : ''} · ends ${when(t.expiresAt)}${t.lastUsedAt === t.startedAt ? ' · not used yet' : ` · last used ${when(t.lastUsedAt)}${t.lastUsedFrom ? ` from ${t.lastUsedFrom}` : ''}`}`;
 
 /** What a grant's limits say (issue #892, "Grant limits"), as parts of a line: none when it has none. */
 export const limitsParts = (l: GrantLimits | undefined): string[] => [
@@ -112,3 +112,33 @@ export function grantEditBody(g: ApiGrantView, next: GrantDraft): Record<string,
   };
   return Object.keys(body).length ? { action: 'update', id: g.id, ...body } : undefined;
 }
+
+/** The key history's filters (issue #3407), as typed: a route, path or action, a result, and a time range. */
+export type KeyHistoryFilters = Record<'route' | 'result' | 'since' | 'until', string>;
+export const NO_KEY_HISTORY_FILTERS: KeyHistoryFilters = { route: '', result: '', since: '', until: '' };
+
+/** The query of `GET /api/api-tokens/:id/usage`: each filter given, its times as ISO, and the cursor of the next page. */
+export function keyHistoryQuery(f: KeyHistoryFilters, cursor?: string): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(f)) {
+    const t = v.trim();
+    if (t) q.set(k, (k === 'since' || k === 'until') && !Number.isNaN(Date.parse(t)) ? new Date(t).toISOString() : t);
+  }
+  if (cursor) q.set('cursor', cursor);
+  const s = q.toString();
+  return s ? `?${s}` : '';
+}
+
+const STEPS: Record<string, string> = {
+  'api_grant.minted': 'grant minted', 'api_grant.refreshed': 'refreshed: a new API token', 'api_grant.updated': 'grant edited', 'api_grant.reuse_detected': 'a spent refresh token sent again',
+  'api_grant.revoked': 'grant ended', 'api_token.minted': 'API token issued', 'api_token.ended': 'API token ended',
+};
+
+/** What an entry of the key history did: a request's method, path and named action, or a step of the key's life. */
+export const keyUseWhat = (u: CredentialUse): string => (u.kind === 'lifecycle'
+  ? STEPS[u.action ?? ''] ?? u.action ?? 'a step of its life'
+  : `${u.method ?? ''} ${u.path ?? u.route ?? ''}${u.action ? ` (${u.action})` : ''}`.trim());
+
+/** What came of it: a request's status and outcome, and the reason of a refusal or of an end. */
+export const keyUseResult = (u: CredentialUse): string =>
+  [u.kind === 'request' ? `${u.status ?? ''} ${u.outcome}`.trim() : u.outcome === 'refused' ? 'refused' : '', u.reason ?? ''].filter(Boolean).join(' · ');

@@ -107,6 +107,12 @@ export const TOKEN_USAGE = `  hopper token mint --label <who uses it> (--preset 
                                                      its scopes; --add-scope, --remove-scope: change single ones; --repo,
                                                      --source: replace that limit; --no-limits: end both. Only what is named
                                                      changes; checked as a mint is, the role at most yours
+  hopper token usage <id> [--since <time>] [--until <time>] [--route <route|path|action>] [--result allowed|refused|lifecycle]
+                     [--cursor <next>] [--limit <n>]
+                                                     the key history of a grant or API token (issue #3407): who it belongs
+                                                     to, when and from where it was last used, and each request made with it
+                                                     and each step of its life, newest first; next is the --cursor of the next
+                                                     page. A revoked or expired one keeps its history until the retention
   hopper token revoke <id>                           end one grant or API token, and every API token of it
   hopper token revoke-all                            end every grant and API token of the user
   hopper token device <code>                         the device grant request an agent shows this user code for (issue #892):
@@ -152,9 +158,25 @@ function tokenEditCall(args: string[]): Call {
   };
 }
 
+const TOKEN_USAGE_LINE = 'token usage <id> [--since <time>] [--until <time>] [--route <route|path|action>] [--result allowed|refused|lifecycle] [--cursor <next>] [--limit <n>]';
+const USAGE_FILTERS = ['since', 'until', 'route', 'result', 'cursor', 'limit'] as const;
+
+/** `hopper token usage <id>` (issue #3407): `GET /api/api-tokens/:id/usage` with the filters the flags name, under a viewer session. */
+function tokenUsageCall(args: string[]): Call {
+  let parsed: { values: Record<string, string | undefined>; positionals: string[] };
+  try { parsed = parseArgs({ args, allowPositionals: true, options: Object.fromEntries(USAGE_FILTERS.map((k) => [k, { type: 'string' as const }])) }) as typeof parsed; } catch { throw usage(TOKEN_USAGE_LINE); }
+  const [id, ...extra] = parsed.positionals;
+  if (!id || extra.length) throw usage(TOKEN_USAGE_LINE);
+  const query = new URLSearchParams();
+  for (const k of USAGE_FILTERS) if (parsed.values[k] !== undefined) query.set(k, parsed.values[k]!);
+  const q = query.toString();
+  return { role: 'viewer', path: `/api/api-tokens/${encodeURIComponent(id)}/usage${q ? `?${q}` : ''}` };
+}
+
 /** `hopper token mint|edit|list|revoke|revoke-all|device|approve|deny`: `POST /ui/api/api-tokens` and `GET /api/api-tokens`, under a session of the role minted (admin by default). */
 export function tokenCall(args: string[]): Call {
   if (args[0] === 'edit') return tokenEditCall(args.slice(1));
+  if (args[0] === 'usage') return tokenUsageCall(args.slice(1));
   const { values, positionals } = parseArgs({
     args, allowPositionals: true,
     options: { label: { type: 'string' }, holder: { type: 'string' }, scope: { type: 'string', multiple: true }, preset: { type: 'string' }, role: { type: 'string' }, days: { type: 'string' }, 'no-expiry': { type: 'boolean' }, minutes: { type: 'string' }, box: { type: 'boolean' }, deny: { type: 'string', multiple: true }, jkt: { type: 'string' }, repo: { type: 'string', multiple: true }, source: { type: 'string', multiple: true } },
@@ -171,7 +193,7 @@ export function tokenCall(args: string[]): Call {
     if (values.role !== undefined && !(UI_ROLES as readonly string[]).includes(values.role)) throw new OperatorRefusal(`--role ${values.role}: one of ${UI_ROLES.join(', ')}`);
     return { role: (values.role ?? 'admin') as UiRole, path: '/ui/api/api-tokens', body: async () => ({ action: 'approve-device', code: rest[0] }) };
   }
-  if (verb !== 'mint' || rest.length > 0) throw usage(`${TOKEN_MINT} | hopper ${TOKEN_EDIT} | hopper token list | hopper token scopes | hopper token revoke <id> | hopper token revoke-all | hopper token device|approve|deny <code>`);
+  if (verb !== 'mint' || rest.length > 0) throw usage(`${TOKEN_MINT} | hopper ${TOKEN_EDIT} | hopper token list | hopper token scopes | hopper ${TOKEN_USAGE_LINE} | hopper token revoke <id> | hopper token revoke-all | hopper token device|approve|deny <code>`);
   if (!values.label?.trim() || (!values.scope?.length && !values.preset)) throw usage(TOKEN_MINT);
   if (values.role !== undefined && !(UI_ROLES as readonly string[]).includes(values.role)) throw new OperatorRefusal(`--role ${values.role}: one of ${UI_ROLES.join(', ')}`);
   if (values.days !== undefined && values['no-expiry']) throw new OperatorRefusal('--days and --no-expiry: name one');

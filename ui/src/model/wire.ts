@@ -152,6 +152,7 @@ export type { TranscriptArchive, TranscriptArchiveEntry, TranscriptArchiveEntryP
 export type { AgentCallRecord } from '../../../src/domain/agent-calls.ts';
 export type { AgentCallAuditFilter, AgentCallAuditPage, AgentCallAuditRecord } from '../../../src/domain/agent-call-audit.ts';
 export type { AuditRead, AuditReadKind, AuditReadPage } from '../../../src/domain/audit-reads.ts';
+export type { CredentialSummary, CredentialUse, CredentialUsePage, CredentialUseResult } from '../../../src/domain/credential-uses.ts';
 export type { JobTokenView, TokenRollupRow, TokenTotals } from '../../../src/domain/token-usage.ts';
 export type { JobCallSpend, SupportingCallLine } from '../../../src/domain/call-spend.ts';
 export type { AttributedProject, TagKey, UsageAttribution, UsageAttributionSettings, UsageAttributionView, UsageProject } from '../../../src/domain/usage-attribution.ts';
