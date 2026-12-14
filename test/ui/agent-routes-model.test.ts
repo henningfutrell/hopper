@@ -1,7 +1,7 @@
 // The agent routes as Settings edits them (issue #3329): a row's draft from its entry, the body a save sends, and why a draft
 // cannot be saved. Pure.
 import { describe, expect, it } from 'vitest';
-import { agentRouteSave, draftOf, modelLabel, type AgentRouteEntry } from '../../ui/src/model/agent-routes.ts';
+import { agentRouteSave, draftOf, isOpen, modelLabel, type AgentRouteEntry } from '../../ui/src/model/agent-routes.ts';
 
 const CLAUDE = { harness: 'claude-code', provider: 'anthropic' };
 const tldr: AgentRouteEntry = { caller: 'tldr', tier: 'cheap', agent: { ...CLAUDE, model: 'haiku' }, source: 'default' };
@@ -25,5 +25,14 @@ describe('an agent route row', () => {
   it('says the model a call takes when the route names none', () => {
     expect(modelLabel(tldr, { cheap: 'haiku' })).toBe('haiku');
     expect(modelLabel({ ...tldr, agent: CLAUDE }, { cheap: 'haiku' })).toBe("the caller's own, else haiku");
+    // Issue #3329 part 3: a run's caller is open, its job's routing picks the model.
+    expect(modelLabel({ ...tldr, caller: 'room-watcher', tier: 'strong', agent: CLAUDE }, { strong: 'sonnet' }, true)).toBe("the caller's own, else the job's routing");
+  });
+
+  it('a caller is open by its own entry, else its kind\'s', () => {
+    const callers = [{ caller: 'conductor:*', tiers: ['strong'], what: 'turns', open: true }, { caller: 'tldr', tiers: ['cheap'], what: 'TL;DR' }];
+    expect(isOpen(callers, 'conductor:c1')).toBe(true);
+    expect(isOpen(callers, 'tldr')).toBe(false);
+    expect(isOpen(callers, 'plugin:x')).toBe(false);
   });
 });
