@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // A job's token use on its job view (issue #2302), the panel rendered against a fake of GET /api/jobs/:id/tokens: its
 // totals and estimated cost, then one row per model, then its waste signals (part 4). A job with no session read says so.
+// Issue #3321: its own calls and the supporting calls made for it, apart and together, each listed; a call of unknown use says so.
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -123,5 +124,28 @@ describe('a job\'s token use on its job view', () => {
   it('says so when no agent session of it was read', async () => {
     await boot(NONE);
     expect(text('job-tokens-none')).toContain('No token use read');
+  });
+
+  it('shows its own calls and the supporting calls made for it, apart and together, each listed (issue #3321)', async () => {
+    const t = (input: number, costUsd: number, unknownCalls?: number) => ({ ...NONE.total, input, costUsd, cost: { ...NONE.total.cost, equivalentUsd: costUsd }, ...(unknownCalls ? { unknownCalls } : {}) });
+    await boot({ ...VIEW, calls: {
+      own: t(1500, 2.5), together: t(2500, 2.9, 1),
+      supporting: { ...t(1000, 0.4, 1), calls: [
+        { id: 'c1', caller: 'questions:first', model: 'claude-opus-5-5', at: '2026-10-21T09:00:00.000Z', tokens: 1000, costUsd: 0.4 },
+        { id: 'c2', caller: 'jev:question-risk', model: 'jev', at: '2026-10-21T09:00:00.000Z', tokens: 0, unknown: true },
+      ] },
+    } });
+    expect(text('job-calls-own')).toBe('Its own calls: $2.50 · 1.5k tokens');
+    expect(text('job-calls-supporting')).toBe('Supporting calls made for it: $0.40 · 1.0k tokens · 1 call with unknown use');
+    expect(text('job-calls-together')).toBe('Together: $2.90 · 2.5k tokens · 1 call with unknown use');
+    expect([...document.querySelectorAll('[data-slot="job-calls-line"]')].map((r) => r.textContent)).toEqual(['questions:first · claude-opus-5-5 · $0.40 · 1.0k tokens', 'jev:question-risk · jev · unknown']);
+  });
+
+  it('says a helper run\'s own run is its helper\'s supporting calls, and shows no calls for a job with none', async () => {
+    await boot({ ...VIEW, calls: { own: VIEW.total, together: VIEW.total, supporting: { ...NONE.total, calls: [] }, helper: 'room-watcher' } });
+    expect(text('job-calls-own')).toContain('Its own run (supporting calls of room-watcher)');
+    await act(async () => root?.unmount());
+    await boot({ ...VIEW, calls: { own: VIEW.total, together: VIEW.total, supporting: { ...NONE.total, calls: [] } } });
+    expect(document.querySelector('[data-slot="job-calls"]')).toBeNull();
   });
 });

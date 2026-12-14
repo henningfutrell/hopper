@@ -9,6 +9,7 @@
 //   Scenario: a source read with no reading and no problem has no usage limits; one with a reading or a problem has
 //   Scenario: the source's panel shows the account's ledger and the estimate label in place of "no readings now"
 //   Scenario: a source with readings shows its windows and reads no ledger
+//   Scenario: the Usage page shows job and supporting calls apart, each caller, and a call of unknown use as unknown (issue #3321)
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -36,6 +37,12 @@ const GROUPS = [
   day(daysAgo(3), [part(ACCOUNT, 800, 0.5, false)]),
   day(daysAgo(10), [part(ACCOUNT, 5000, 4)]),
 ];
+
+const unknownOnly = (key: string): TokenRollupRow => ({ ...part(key, 0, 0), turns: 0, unknownCalls: 2 });
+const BY_CALL = {
+  class: { by: 'class', total: totals(3000, 4), groups: [part('job', 2000, 3), { ...part('supporting', 1000, 1), unknownCalls: 2 }], top: [], waste: [], perMerged: { pullRequests: 0 } },
+  caller: { by: 'caller', total: totals(3000, 4), groups: [part('job', 2000, 3), part('room-watcher', 1000, 1), unknownOnly('jev:intake-order')], top: [], waste: [], perMerged: { pullRequests: 0 } },
+};
 
 describe('the token ledger of an account with no usage limits (issue #2966)', () => {
   it('sums one account today and over 7 days, and leaves other accounts out', async () => {
@@ -75,6 +82,9 @@ function fakeDaemon() {
   return vi.fn(async (input: string) => {
     calls.push(String(input));
     const path = String(input).split('?')[0]!;
+    // Issue #3321: the job and supporting calls panel reads the ledger by class and by caller.
+    const by = /[?&]by=(class|caller)(&|$)/.exec(String(input))?.[1];
+    if (path === '/api/usage/tokens' && by) return json(BY_CALL[by as 'class' | 'caller']);
     if (path === '/ui/api/session') return json({ authenticated: true, expiresAt: '2099-01-01T00:00:00.000Z', user: { role: 'viewer', realm: 'local', name: 'login code' }, signIn: { local: true, origin: location.origin, realms: [] } });
     return path in routes ? json(routes[path]!()) : new Response('{"error":"not found"}', { status: 404 });
   });
@@ -124,7 +134,7 @@ describe('the Usage page of an account with no usage limits (issue #2966)', () =
     expect(text('usage-account-note')).toMatch(/estimated from the hopper's own jobs \(list prices\)/);
     expect(text('usage-account-note')).toMatch(/not the billed cost/);
     expect(document.body.textContent).not.toMatch(/no readings now/);
-    expect(calls.find((c) => c.startsWith('/api/usage/tokens'))).toMatch(/by=day&split=account&since=/);
+    expect(calls.find((c) => c.startsWith('/api/usage/tokens') && c.includes('split=account'))).toMatch(/by=day&split=account&since=/);
   });
 
   it('shows the windows of a source with readings, and reads no ledger', async () => {
@@ -132,6 +142,16 @@ describe('the Usage page of an account with no usage limits (issue #2966)', () =
     await boot({ readings: [reading], sources: [SOURCE], limits: LIMITS, machines: [] }, '[data-slot="usage-now-value"]');
     await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
     expect(document.querySelector('[data-slot="usage-account-ledger"]')).toBeNull();
-    expect(calls.some((c) => c.startsWith('/api/usage/tokens'))).toBe(false);
+    expect(calls.some((c) => c.startsWith('/api/usage/tokens') && c.includes('split=account'))).toBe(false);
+  });
+});
+
+describe('job and supporting calls on the Usage page (issue #3321)', () => {
+  it('shows job calls and supporting calls apart with their share, each caller, and a call of unknown use as unknown', async () => {
+    const reading = { source: 'claude-usage', window: 'session', used: 40, limit: 100, unit: '%', readAt: new Date().toISOString() };
+    await boot({ readings: [reading], sources: [SOURCE], limits: LIMITS, machines: [] }, '[data-slot="usage-class"]');
+    const rows = (slot: string) => [...document.querySelectorAll(`[data-slot="${slot}"]`)].map((e) => e.textContent);
+    expect(rows('usage-class')).toEqual(['Job calls: $3.00 · 2.0k tokens · 75% of the cost', 'Supporting calls: $1.00 · 1.0k tokens · 2 calls with unknown use · 25% of the cost']);
+    expect(rows('usage-caller')).toEqual(['Job agents: $3.00 · 2.0k tokens', 'room-watcher: $1.00 · 1.0k tokens', 'jev:intake-order: unknown · 2 calls with unknown use']);
   });
 });

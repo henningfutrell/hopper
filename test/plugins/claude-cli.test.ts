@@ -15,6 +15,8 @@ import { testSshAuth } from '../support/ssh.ts';
 import { fakeKit, fixedClock } from './support.ts';
 
 const BIN = join(import.meta.dirname, 'fake-claude.mjs');
+/** What the fake claude reports it used (issue #3321): the level's reply carries it for its call record. */
+const FAKE_USE = { input: 0, output: 1, cacheRead: 0, cacheWrite: 0 };
 let dir: string;
 let out: string;
 const saved: Record<string, string | undefined> = {};
@@ -136,8 +138,8 @@ describe('claude-cli (escalation level)', () => {
   });
 
   it.each([
-    [{ answer: 'use sqlite', escalate: false, reason: 'routine', confidence: 'high' }, { answer: 'use sqlite', escalate: false, reason: 'routine', confidence: 'high', model: 'claude-opus-resolved' }],
-    [{ answer: 'pick option 1', escalate: true, reason: 'irreversible', confidence: 'high' }, { answer: 'pick option 1', escalate: true, reason: 'irreversible', confidence: 'high', model: 'claude-opus-resolved' }],
+    [{ answer: 'use sqlite', escalate: false, reason: 'routine', confidence: 'high' }, { answer: 'use sqlite', escalate: false, reason: 'routine', confidence: 'high', model: 'claude-opus-resolved', use: FAKE_USE }],
+    [{ answer: 'pick option 1', escalate: true, reason: 'irreversible', confidence: 'high' }, { answer: 'pick option 1', escalate: true, reason: 'irreversible', confidence: 'high', model: 'claude-opus-resolved', use: FAKE_USE }],
   ])('returns a schema-valid reply %j, with the model the CLI reports it ran (modelUsage)', async (structured, want) => {
     process.env.FAKE_CLAUDE_STRUCTURED = JSON.stringify(structured);
     expect(await (await level()).answer(req(), signal())).toEqual(want);
@@ -200,7 +202,7 @@ describe('a level that names no machine (#442)', () => {
 
   it('the only machine that can run claude answers; the reply names it and why', async () => {
     process.env.FAKE_CLAUDE_STRUCTURED = JSON.stringify(ANSWER);
-    expect(await (await unnamed([BOX, LOCAL])).answer(req(), signal())).toEqual({ ...ANSWER, model: 'claude-opus-resolved', machine: { id: 'local', why: 'the only machine that can run claude' } });
+    expect(await (await unnamed([BOX, LOCAL])).answer(req(), signal())).toEqual({ ...ANSWER, model: 'claude-opus-resolved', use: FAKE_USE, machine: { id: 'local', why: 'the only machine that can run claude' } });
     expect(rec().cwd).toBe(dir);
   });
 
@@ -259,7 +261,7 @@ describe('claude-cli on a designated machine (issue #150)', () => {
 
   it('runs claude over the machine\'s connection, locked down, the prompt on stdin, in a fresh dir removed after', async () => {
     process.env.FAKE_CLAUDE_STRUCTURED = JSON.stringify({ answer: 'use sqlite', escalate: false, reason: 'rules', confidence: 'high' });
-    expect(await (await onMachine([LAPTOP])).answer(req(), signal())).toEqual({ answer: 'use sqlite', escalate: false, reason: 'rules', confidence: 'high', model: 'claude-opus-resolved' });
+    expect(await (await onMachine([LAPTOP])).answer(req(), signal())).toEqual({ answer: 'use sqlite', escalate: false, reason: 'rules', confidence: 'high', model: 'claude-opus-resolved', use: FAKE_USE });
     const [call] = sshCalls();
     expect(call!.argv.slice(call!.argv.indexOf('--') + 1, -1)).toEqual(['laptop.example']);
     const { argv, schema } = argvAndSchema();

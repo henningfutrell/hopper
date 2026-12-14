@@ -60,7 +60,7 @@ const rec = () => JSON.parse(readFileSync(join(dir, 'rec.json'), 'utf8')) as { a
 describe('claude-cli on a client target (issue #482)', () => {
   it('a level that names the client: answered by the client\'s claude, locked down, the prompt on stdin', async () => {
     const reply = await (await level({ machine: 'studio' }, [STUDIO])).answer(req(), signal());
-    expect(reply).toEqual({ answer: 'use sqlite', escalate: false, reason: 'rules', confidence: 'high', model: 'claude-opus-resolved' });
+    expect(reply).toEqual({ answer: 'use sqlite', escalate: false, reason: 'rules', confidence: 'high', model: 'claude-opus-resolved', use: { input: 0, output: 1, cacheRead: 0, cacheWrite: 0 } });
     expect(rec().argv.slice(0, 3)).toEqual(['-p', '--model', 'opus']);
     expect(rec().argv.slice(-2)).toEqual(['--tools', '']);
     expect(rec().stdin).toContain('Which database?');
