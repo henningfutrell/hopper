@@ -111,12 +111,12 @@ export function watcherBrief(o: { room: readonly RoomEntry[]; atWork: readonly A
     '- Thin or stale specs: flag a job whose issue is stale, says too little to act on, or needs a person to decide. It stays in the room.',
     '- Promotion: promote a ready job (held: default) that conflicts with no job at work. Never promote a job that is wait-tagged, flagged, blocked or held: the hopper refuses it.',
     '',
-    `[how to answer] Start your final message with a fenced block of type ${ACTS_FENCE}, one act per line, each a JSON object, at most ${MAX_RUN_ACTS} acts. Put the block first: a long answer is cut at its end. Kinds: ${WATCHER_ACT_KINDS.join(', ')}. Each act has "kind" and a short "reason" (one sentence). promote, flag, hold and skip name "jobId"; link names "jobId" and "dependency" as owner/name#N; join names "jobId" and "into", the job it joins; reorder names "jobIds", the room order you want. For example:`,
+    `[how to answer] Always start your final message with a fenced block of type ${ACTS_FENCE}, one act per line, each a JSON object, at most ${MAX_RUN_ACTS} acts. Put the block first: a long answer is cut at its end. With nothing to do, send the block empty: the line \`\`\`${ACTS_FENCE}, then the line \`\`\`. An answer with no block counts as a failed run. Kinds: ${WATCHER_ACT_KINDS.join(', ')}. Each act has "kind" and a short "reason" (one sentence). promote, flag, hold and skip name "jobId"; link names "jobId" and "dependency" as owner/name#N; join names "jobId" and "into", the job it joins; reorder names "jobIds", the room order you want. For example:`,
     '```' + ACTS_FENCE,
     '{"kind":"link","jobId":"<job id>","dependency":"owner/name#12","reason":"its issue extends the API that #12 adds"}',
     '{"kind":"promote","jobId":"<job id>","reason":"ready, and no job at work touches its module"}',
     '```',
-    'After the block, say in two or three lines what you saw. With nothing to do, answer an empty block.',
+    'After the block, say in two or three lines what you saw.',
     '',
     ...(o.changed?.length ? ['[what changed since the last run] Look at these first.', ...o.changed.map((c) => `- ${c}`), ''] : []),
     `[run] trigger: ${o.trigger}${o.event ? ` (${o.event})` : ''} · at ${o.at}`,
@@ -136,6 +136,8 @@ const BLOCK = new RegExp('```' + ACTS_FENCE + '[^\\n]*\\n([\\s\\S]*?)(?:```|$)')
 const LEAD = /^[\s●⎿│>]+/;
 /** A line that starts an act when no block is found: a JSON object that names its kind. */
 const ACT_START = /^\{\s*"kind"\s*:/;
+/** A line that says, with no block, that the run has nothing to do (issue #3419): an explicit no-op. */
+const NO_OP = /^(?:no acts|nothing to do)[.!]?$/i;
 
 /** One act as JSON, or undefined when it is not one. */
 function actOf(json: string): WatcherActInput | undefined {
@@ -208,8 +210,26 @@ export function parseWatcherActs(result: unknown): { acts: WatcherActInput[]; dr
   const read = candidates(lines, m !== null);
   const good = read.filter((a): a is WatcherActInput => a !== undefined);
   const acts = good.slice(0, MAX_RUN_ACTS);
-  return { acts, dropped: read.length - acts.length, found: m !== null || acts.length > 0 };
+  return { acts, dropped: read.length - acts.length, found: m !== null || acts.length > 0 || lines.some((l) => NO_OP.test(l)) };
 }
+
+/** The most of an unread answer the run's end keeps: enough to show an agent's own error. */
+const ANSWER_SHOWN = 240;
+
+/**
+ * Why a run's answer gave no acts (issue #3419), for its end's `error`: why its agent session was not read, else what the
+ * answer said, so an agent's own error (as "Not logged in") shows in place of one message for every such run.
+ */
+export function unreadWhy(result: unknown): string {
+  const unread = result && typeof result === 'object' ? (result as Record<string, unknown>).answerUnread : undefined;
+  if (typeof unread === 'string') return unread;
+  const said = resultText(result).replace(/\s+/g, ' ').trim();
+  if (!said) return 'its answer was empty';
+  return `its answer had no ${ACTS_FENCE} block: ${said.length > ANSWER_SHOWN ? `${said.slice(0, ANSWER_SHOWN)}…` : said}`;
+}
+
+/** Claude's prompt with no credential: what its pane shows under the input box. */
+const NOT_SIGNED_IN = /Not logged in · (?:Please )?run \/login/i;
 
 /** Whether the job is a waiting room watcher run's. */
 export const isWatcherRun = (job: { source?: { labels?: readonly string[] } }): boolean => job.source?.labels?.includes(WATCHER_RUN_LABEL) === true;
@@ -224,7 +244,11 @@ export function withSessionAnswer<O extends { kind: string; result?: unknown }>(
   if (outcome.kind !== 'finished' || !outcome.result || typeof outcome.result !== 'object' || !('paneId' in outcome.result)) return outcome;
   const result = outcome.result as Record<string, unknown>;
   if (read?.answer !== undefined) return { ...outcome, result: { ...result, summary: read.answer } };
-  return { ...outcome, result: { ...result, answerUnread: read?.none ?? 'its agent session was not read' } };
+  // An agent with no credential writes no session: its pane says so (issue #3419), and that is the run's real error.
+  const why = typeof result.summary === 'string' && NOT_SIGNED_IN.test(result.summary)
+    ? 'its agent is not logged in: its pane says "Not logged in · Run /login"'
+    : read?.none ?? 'its agent session was not read';
+  return { ...outcome, result: { ...result, answerUnread: why } };
 }
 
 export const RUN_STARTED = 'waiting_room.watcher_run_started';

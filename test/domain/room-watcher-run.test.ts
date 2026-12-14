@@ -3,7 +3,7 @@
 // the brief its job gets, and the acts read back from its result; and the trail of runs the room log shows (part 3).
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ROOM_WATCHER, type RoomWatcherSettings } from '../../src/domain/room-watcher.ts';
-import { isWatcherRun, MAX_RUN_ACTS, MIN_RUN_GAP_MS, nextRun, parseWatcherActs, withSessionAnswer, RUN_STALE_MS, watcherBrief, watcherOn, watcherRunsOf, type TriggerSeen } from '../../src/domain/room-watcher-run.ts';
+import { isWatcherRun, MAX_RUN_ACTS, MIN_RUN_GAP_MS, nextRun, parseWatcherActs, unreadWhy, withSessionAnswer, RUN_STALE_MS, watcherBrief, watcherOn, watcherRunsOf, type TriggerSeen } from '../../src/domain/room-watcher-run.ts';
 import type { RoomEntry } from '../../src/domain/waiting-room.ts';
 import type { DomainEvent } from '../../src/domain/types.ts';
 import type { WatcherContext } from '../../src/domain/room-watcher-context.ts';
@@ -134,6 +134,27 @@ describe('a watcher run\'s brief and acts (issue #3026 part 2)', () => {
     expect(parseWatcherActs(text)).toEqual({ found: true, dropped: 1, acts: [{ kind: 'hold', jobId: J1, reason: `it touches src/store, as the job at work ${J2} does` }] });
   });
 
+  // Issue #3419: a correct "nothing to do" is a run that worked, not one that failed.
+  it('asks for an empty block when there is nothing to do', () => {
+    const brief = watcherBrief({ room: [entry], atWork: [], trigger: 'change', at: NOW.toISOString() });
+    expect(brief).toContain('With nothing to do, send the block empty: the line ```watcher-acts, then the line ```.');
+    expect(brief).toContain('An answer with no block counts as a failed run.');
+  });
+
+  it('reads an empty block and an explicit no-op as an answer with no act', () => {
+    expect(parseWatcherActs({ summary: '```watcher-acts\n```\nThe room is in order.' })).toEqual({ acts: [], dropped: 0, found: true });
+    expect(parseWatcherActs('```watcher-acts\n\n```')).toEqual({ acts: [], dropped: 0, found: true });
+    for (const said of ['No acts.', 'Nothing to do', 'I read the room.\n● nothing to do.']) expect(parseWatcherActs(said)).toEqual({ acts: [], dropped: 0, found: true });
+    expect(parseWatcherActs('There is nothing to do for job j1, but j2 needs a hold.')).toEqual({ acts: [], dropped: 0, found: false });
+  });
+
+  it('says why an answer gave no act: why its session was not read, else what it said', () => {
+    expect(unreadWhy({ summary: SCREEN, paneId: 'p', answerUnread: 'its machine found no agent session file' })).toBe('its machine found no agent session file');
+    expect(unreadWhy({ summary: 'Credit balance is too low' })).toBe('its answer had no watcher-acts block: Credit balance is too low');
+    expect(unreadWhy({ summary: '  ' })).toBe('its answer was empty');
+    expect(unreadWhy('x'.repeat(300))).toBe(`its answer had no watcher-acts block: ${'x'.repeat(240)}…`);
+  });
+
   it('reads no act from a result its run could not read from an agent session', () => {
     expect(parseWatcherActs({ summary: SCREEN, paneId: 'p', answerUnread: 'its machine found no agent session file' })).toEqual({ acts: [], dropped: 0, found: false });
   });
@@ -145,6 +166,11 @@ describe('a watcher run\'s answer from its agent session (issue #3328)', () => {
     expect(withSessionAnswer(pane, { answer: '```watcher-acts\n```' })).toEqual({ kind: 'finished', result: { summary: '```watcher-acts\n```', paneId: 'p1' } });
     expect(withSessionAnswer(pane, { none: 'its machine found no agent session file' }).result).toEqual({ summary: 'what the screen showed', paneId: 'p1', answerUnread: 'its machine found no agent session file' });
     expect(withSessionAnswer(pane, undefined).result).toMatchObject({ answerUnread: 'its agent session was not read' });
+  });
+
+  it('says its agent is not logged in when its pane says so (issue #3419)', () => {
+    const pane = { kind: 'finished', result: { summary: '> \n  ? for shortcuts · Not logged in · Run /login', paneId: 'p1' } };
+    expect(withSessionAnswer(pane, { none: 'its machine found no agent session file' }).result).toMatchObject({ answerUnread: 'its agent is not logged in: its pane says "Not logged in · Run /login"' });
   });
 
   it('leaves a print-mode result and an outcome that is no finish as they are', () => {

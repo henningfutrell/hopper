@@ -40,7 +40,7 @@ export function runText(r: WatcherRunView): string {
   const e = r.ended;
   const end = !e ? 'at work now'
     : e.outcome === 'failed' ? `failed${e.error ? `: ${e.error}` : ''}`
-      : e.outcome === 'unread' ? 'its answer had no acts block'
+      : e.outcome === 'unread' ? `no act read${e.error ? `: ${e.error}` : ': its answer had no acts block'}`
         : `${e.acts} act${e.acts === 1 ? '' : 's'} kept${e.dropped ? `, ${e.dropped} line${e.dropped === 1 ? '' : 's'} dropped` : ''}`;
   const changed = r.changed?.length ? ` · changed: ${r.changed.join('; ')}` : '';
   return `run on ${on}: ${r.room} in the room, ${r.atWork} at work${changed} · ${end}`;

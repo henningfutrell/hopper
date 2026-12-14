@@ -72,6 +72,9 @@ describe('waiting room watcher items', () => {
     const items = watcherItems(ended, s);
     expect(items.map((i) => [i.count, i.related.jobId, i.clearedAt])).toEqual([[2, 'j-4', undefined], [1, 'j-2', undefined]]);
     expect(items[0]!.cause).toMatch(/no acts block/);
+    // Issue #3419: the newest unread run's own error is the cause, as an agent that is not logged in.
+    const signedOut = event('waiting_room.watcher_run_ended', '2026-12-09T10:06:00.000Z', { outcome: 'unread', acts: 0, dropped: 0, error: 'its agent is not logged in' }, 'j-6');
+    expect(watcherItems([signedOut, ...ended], s)[0]).toMatchObject({ count: 3, cause: 'The hopper read no act from the answer of the run: its agent is not logged in.' });
     expect(items[0]!.fix).toMatchObject({ command: 'hopper waiting trail', setting: '#settings/waiting-room' });
 
     const recorded = [event('waiting_room.watcher_run_ended', '2026-12-09T10:05:00.000Z', { outcome: 'recorded', acts: 1, dropped: 0 }, 'j-5'), ...ended];

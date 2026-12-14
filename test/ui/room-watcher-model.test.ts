@@ -37,7 +37,9 @@ describe('the waiting room watcher in the UI (issue #3026 part 3)', () => {
     expect(runText(run('r1', { trigger: 'event', event: 'job.queued', ended: { at: '2026-12-02T10:02:00.000Z', outcome: 'recorded', acts: 2, dropped: 1 } })))
       .toBe('run on an event (job.queued): 3 in the room, 1 at work · 2 acts kept, 1 line dropped');
     expect(runText(run('r1', { ended: { at: '2026-12-02T10:02:00.000Z', outcome: 'failed', acts: 0, dropped: 0, error: 'cancelled' } }))).toBe('run on the old timer: 3 in the room, 1 at work · failed: cancelled');
-    expect(runText(run('r1', { ended: { at: '2026-12-02T10:02:00.000Z', outcome: 'unread', acts: 0, dropped: 0 } }))).toBe('run on the old timer: 3 in the room, 1 at work · its answer had no acts block');
+    expect(runText(run('r1', { ended: { at: '2026-12-02T10:02:00.000Z', outcome: 'unread', acts: 0, dropped: 0 } }))).toBe('run on the old timer: 3 in the room, 1 at work · no act read: its answer had no acts block');
+    // Issue #3419: the agent's own error shows.
+    expect(runText(run('r1', { ended: { at: '2026-12-02T10:02:00.000Z', outcome: 'unread', acts: 0, dropped: 0, error: 'its agent is not logged in' } }))).toBe('run on the old timer: 3 in the room, 1 at work · no act read: its agent is not logged in');
     expect(runText(run('r1', { trigger: 'change', changed: ['entered the room: octo/app#3', 'the watcher setting changed'] })))
       .toBe('run on a change: 3 in the room, 1 at work · changed: entered the room: octo/app#3; the watcher setting changed · at work now');
   });
