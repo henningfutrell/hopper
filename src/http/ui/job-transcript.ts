@@ -3,17 +3,19 @@
 // decides each read as for the job's terminal (`terminal#can_attach`): the transcript is what the job's pane showed. A
 // read, but a POST under /ui/api, as the terminal's screen: it is behind the role guard. A fresh read of a job at work
 // (`fresh`, issue #1169 part 7) takes the job's checkpoint first, as the ten-minute pass does, at most once a minute;
-// else it changes and records nothing.
+// else it changes nothing. Each read is recorded in the audit read log (issue #3323, `audit.read`).
 import { gunzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Access } from '../../authz/service.ts';
+import type { Clock } from '../../domain/ports.ts';
 import type { JobStatus } from '../../domain/types.ts';
 import { parseTranscript, transcriptPage, TRANSCRIPT_PAGE, type JobTranscript } from '../../domain/transcript.ts';
 import { HttpError, parseWith } from '../errors.ts';
 import type { Operation } from '../openapi-operation.ts';
 import { signedInOf, type TenantParts } from '../tenants.ts';
+import { recordAuditRead } from './audit-reads.ts';
 
 /** Unpacked in zlib's thread pool, not on the event loop (issue #1154). */
 const unpack = promisify(gunzip);
@@ -34,10 +36,10 @@ export const TRANSCRIPT_FRESH_MS = 60000;
 
 /** Its operation in the API reference. */
 export const JOB_TRANSCRIPT_OPERATIONS: Operation[] = [
-  { method: 'post', path: '/ui/api/jobs/:id/transcript', tag: 'Jobs', summary: 'Read a job\'s transcript', description: 'Issue #1169: the agent session the job\'s latest checkpoint keeps (issue #921), scrubbed, as turns: each a `prompt` and the `parts` the agent made after it, in order — `text`, `reasoning`, `tool` (its `title`, `input`, `result`, `error`), `plan` (its `items`) and `subagent` (its `title`, `agent`, `prompt`, `result`). A long text, input or result is cut and says `truncated`. The newest `limit` turns before turn `before`; `start` is the first one\'s index, `total` how many there are. Access decides as for the job\'s terminal (`terminal#can_attach`). With `fresh`, for a job at work, it takes the job\'s checkpoint first (as the ten-minute pass does: `job.checkpointed`) when its last checkpoint, or the last fresh try, is a minute old or more; when none can be taken, `stale` says why and the turns are the kept checkpoint\'s. Else it changes and records nothing. 403: Access denies, or OpenFGA cannot be asked. 409: the job\'s checkpoint keeps no agent session (with `fresh`, and why none was taken).', role: 'operator', body: transcriptBody, returns: '`JobTranscript` `{ jobId, checkpointAt, total, start, turns, stale? }`', errors: [400, 403, 404, 409] },
+  { method: 'post', path: '/ui/api/jobs/:id/transcript', tag: 'Jobs', summary: 'Read a job\'s transcript', description: 'Issue #1169: the agent session the job\'s latest checkpoint keeps (issue #921), scrubbed, as turns: each a `prompt` and the `parts` the agent made after it, in order — `text`, `reasoning`, `tool` (its `title`, `input`, `result`, `error`), `plan` (its `items`) and `subagent` (its `title`, `agent`, `prompt`, `result`). A long text, input or result is cut and says `truncated`. The newest `limit` turns before turn `before`; `start` is the first one\'s index, `total` how many there are. Access decides as for the job\'s terminal (`terminal#can_attach`). With `fresh`, for a job at work, it takes the job\'s checkpoint first (as the ten-minute pass does: `job.checkpointed`) when its last checkpoint, or the last fresh try, is a minute old or more; when none can be taken, `stale` says why and the turns are the kept checkpoint\'s. Else it changes nothing. Each read is recorded in the audit read log (issue #3323, `audit.read`, kind `transcript`). 403: Access denies, or OpenFGA cannot be asked. 409: the job\'s checkpoint keeps no agent session (with `fresh`, and why none was taken).', role: 'operator', body: transcriptBody, returns: '`JobTranscript` `{ jobId, checkpointAt, total, start, turns, stale? }`', errors: [400, 403, 404, 409] },
 ];
 
-export function registerJobTranscriptRoutes(app: FastifyInstance, o: { operator: Guard; tenant: (req: FastifyRequest) => TenantParts; access: Pick<Access, 'decideTerminal'> }): void {
+export function registerJobTranscriptRoutes(app: FastifyInstance, o: { operator: Guard; tenant: (req: FastifyRequest) => TenantParts; access: Pick<Access, 'decideTerminal'>; clock: Clock }): void {
   /** Each job's last fresh try: when, and why it took no checkpoint. A machine that cannot be reached is asked once a minute. */
   const tried = new Map<string, { at: number; why?: string }>();
   app.post('/ui/api/jobs/:id/transcript', o.operator, async (req): Promise<JobTranscript> => {
@@ -64,6 +66,8 @@ export function registerJobTranscriptRoutes(app: FastifyInstance, o: { operator:
     }
     const k = store.checkpoints.get(id);
     if (!k?.session) throw new HttpError(409, `job ${id}'s checkpoint keeps no agent session${stale ? `: ${stale}` : ''}`);
-    return { jobId: id, checkpointAt: k.at, ...transcriptPage(parseTranscript((await unpack(k.session)).toString('utf8')), page), ...(stale ? { stale } : {}) };
+    const turns = transcriptPage(parseTranscript((await unpack(k.session)).toString('utf8')), page);
+    recordAuditRead(req, store, o.clock, { kind: 'transcript', record: id, jobId: id });
+    return { jobId: id, checkpointAt: k.at, ...turns, ...(stale ? { stale } : {}) };
   });
 }

@@ -44030,7 +44030,7 @@ question's trail (each level's answer, not its prompt), a review's or a TL;DR's 
   token (scope area `agent-calls`, in Jobs). Operator; Access decides as for a job's transcript (`terminal#can_attach`), once for
   each job the page's records name, and a refusal refuses the read. A record that names no job (a Jev pick, a lane-count pick, a
   draft) only an admin reads, as the daily transcript archive; an operator's list leaves those out. A viewer reads none. Reads
-  only: they change nothing. Recording each read is #3323.
+  only: they change nothing but the audit read log, which records each one (#3323, "The audit read log").
 - **The CLI**: `hopper audit calls` with the same filters (`--search` is `q`) and `--cursor`/`--limit`, `hopper audit show <id>`
   (`src/cli-operator-audit.ts`), on an admin's CLI session, so it answers every record.
 - **The UI** (`ui/src/views/agent-calls.tsx`, `#agent-calls`, a route with no nav entry, as Health): the filters and the search,
@@ -44047,6 +44047,46 @@ Verification: `test/integration/agent-call-audit.test.ts` (the real daemon: reco
 level, a fence and a Jev pick; each filter and their combinations; search; pages; one record; the CLI; a viewer, an operator and
 a read Access denies), `test/agent-calls/audit.test.ts` (the search text, the words, the cursor, the migration over the real
 store), `test/cli-operator-audit.test.ts`, `test/ui/agent-calls-view.test.ts`, `test/ui/job-transcript-view.test.ts`.
+
+## The audit read log (issue #3323, part 6 of 6, 2026-12-14)
+
+Owner request: every read of the agent-call audit is itself recorded, and the reads of that record too, so the audit of the
+audit is auditable. Before this, `terminal.opened` recorded the first read of a pane and `database.read` a sandbox database
+read; a read of a transcript, a transcript archive or an agent-call record recorded nothing.
+
+- **What is a read** (`AuditReadKind`, `src/domain/audit-reads.ts`): `call`, one agent-call record (`GET /api/agent-calls/:id`);
+  `calls`, a list or a search of them (`GET /api/agent-calls`), with the filters it was given and how many records it answered;
+  `transcript`, a job's transcript (`POST /ui/api/jobs/:id/transcript`); `archive`, `archive-entry` (with its path) and
+  `archive-download`, a job's transcript archive; `daily-archive-download`, a day's; `reads`, the read log itself. Only a read
+  that served something: a refusal or a 404 is no read.
+- **Who and how** (`AuditReader`): the person as `actingOf` names them, and `via` `ui`, `api` or `cli` (the operator CLI's
+  session); through an API token, its id (`tokenId`, as it is listed and revoked), its grant's id and its label. The tenancy
+  hook keeps the token's id on the request (`signedInOf(req).tokenId`).
+- **One entry and one event** (`recordAuditRead`, `src/http/ui/audit-reads.ts`): each read adds a row to `audit_reads` (tenant
+  migration 137) and an `audit.read` event in one transaction, as `terminal.opened` records a read of a pane: the event stream
+  and webhook subscriptions carry it, and one that names a job is on the job's timeline. The read routes each call it after
+  Access allowed the read and the data was found.
+- **The read log** (`GET /api/audit-reads`, admin; scope area `audit-reads`, in Jobs): newest first, a page at a time (50, at
+  most 200, cursor the time and id), filtered by `reader` (the name, case ignored, or an API token's or grant's id), `record`
+  (a call's id, a job's id or a day), `job`, `kind`, and the time range (`since`, `until`). `hopper audit reads` with the same
+  filters; the audit view's Read log tab (`#agent-calls/reads`, `ui/src/views/audit-reads.tsx`), linked from Agent calls for an
+  admin.
+- **No loop.** A read of the read log adds one entry, after the list: the entry is not in its own answer, and the entries a
+  read answers are not read again as reads. Reading the log twice adds two entries, never more.
+- **Append-only.** `AuditReadRepository` has `add`, `list` and `prune`, and no route changes or removes an entry. The retention
+  sweep is the only removal: `readLogRetentionDays` in the agent-call settings (Settings → Agent calls, default 365, 1 to 3650),
+  swept by the transcript archive pass and at once when an admin saves a shorter retention (`prunedReads`). No environment
+  variable.
+
+Decisions: the read log is an admin's (it says who read what); a read of a job's transcript that follows a job at work is an
+entry each time the view reads it (once a minute); no database trigger guards the table: the repository and the routes are
+the only writers, as for the agent-call records; the knob is in the agent-call settings, beside the other retentions.
+
+Verification: `test/integration/audit-reads.test.ts` (the real daemon: one record through the UI session, an API token and the
+CLI; a list with its filters; the transcript; an archive's manifest, entry and download; a 404 is no read; the `audit.read`
+events; a read of the read log is one entry, and a second read adds one more; filters and pages; no route changes or removes an
+entry; the retention sweep), `test/integration/agent-call-settings.test.ts`, `test/cli-operator-audit.test.ts`,
+`test/ui/agent-call-settings.test.ts`.
 
 ## The health list (issue #3341, 2026-12-09)
 

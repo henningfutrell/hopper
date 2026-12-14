@@ -44,7 +44,7 @@ import { MEMORY_ENTRY_TABLE } from './repo-memories.ts';
 import { WORK_PLAN_TABLES } from './work-plans.ts'; import { VAULT_SCOPE_GRANT_TABLE } from './vault-scope-grants.ts'; import { DAILY_USAGE_TABLE } from './daily-usage.ts'; import { USAGE_ALERT_TABLE } from './usage-alerts.ts';
 import { usageMeterOption } from './migration-usage-meter.ts';
 import { USAGE_EVENT_PRUNE_AFTER, USAGE_EVENT_SERVICE_TIER, USAGE_EVENT_PROMPT_HASH, USAGE_EVENT_TABLE, USAGE_EVENT_TOOL_HASH } from './usage-events.ts'; import { USAGE_EVENT_SEQ } from './usage-stats.ts';
-import { WATCHER_ACT_TABLE } from './watcher-acts.ts'; import { AGENT_CALL_TABLE } from './agent-calls.ts'; import { TRANSCRIPT_ARCHIVE_TABLE } from './transcript-archives.ts';
+import { WATCHER_ACT_TABLE } from './watcher-acts.ts'; import { AGENT_CALL_TABLE } from './agent-calls.ts'; import { TRANSCRIPT_ARCHIVE_TABLE } from './transcript-archives.ts'; import { AUDIT_READ_TABLE } from './audit-reads.ts';
 import { addAgentCallSearchText } from './agent-calls.ts';
 import { agentRoutesMigration, seedAgentRoutes } from './agent-routes.ts';
 import { TOKEN_LEDGER_PRICED_PARTS_COLUMN } from './token-ledger.ts';
@@ -337,4 +337,7 @@ export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 136: The room's ordering snapshots (issue #3374 part 2): one row per snapshot of the waiting room's order. A table only:
   // the build before runs on it, and never reads it.
   ORDER_SNAPSHOT_TABLE,
+  // 137: The audit read log (issue #3323): one row per read of the agent-call audit, a transcript, a transcript archive or the
+  // read log itself. A table only: the build before runs on it, and never reads it.
+  AUDIT_READ_TABLE,
 ];

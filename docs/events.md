@@ -10995,7 +10995,7 @@ Version 1 (`docs/schemas/monitor_settings.changed.v1.json`). An admin set the wa
 
 ## `agent_calls.settings_changed`
 
-Version 1 (`docs/schemas/agent_calls.settings_changed.v1.json`). An admin changed the agent-call record settings (issue #3317, `POST /ui/api/agent-call-settings`): `on`, whether each agent or model call is recorded; `retentionDays`, how many days a record is kept; `maxRecordBytes`, the size cap of a record's dialogue; `archiveRetentionDays` (issue #3320), how many days a transcript archive is kept. `from` and `to` are the settings before and after; `by` is who.
+Version 1 (`docs/schemas/agent_calls.settings_changed.v1.json`). An admin changed the agent-call record settings (issue #3317, `POST /ui/api/agent-call-settings`): `on`, whether each agent or model call is recorded; `retentionDays`, how many days a record is kept; `maxRecordBytes`, the size cap of a record's dialogue; `archiveRetentionDays` (issue #3320), how many days a transcript archive is kept; `readLogRetentionDays` (issue #3323), how many days an entry of the audit read log is kept. `from` and `to` are the settings before and after; `by` is who.
 
 | field | type | required |
 |---|---|---|
@@ -11009,13 +11009,15 @@ Version 1 (`docs/schemas/agent_calls.settings_changed.v1.json`). An admin change
     "on": true,
     "retentionDays": 30,
     "maxRecordBytes": 1048576,
-    "archiveRetentionDays": 365
+    "archiveRetentionDays": 365,
+    "readLogRetentionDays": 365
   },
   "to": {
     "on": true,
     "retentionDays": 14,
     "maxRecordBytes": 1048576,
-    "archiveRetentionDays": 365
+    "archiveRetentionDays": 365,
+    "readLogRetentionDays": 365
   },
   "by": "Pat"
 }
@@ -11060,6 +11062,37 @@ Version 1 (`docs/schemas/agent_routes.changed.v1.json`). An admin changed one ag
   },
   "reset": false,
   "by": "Pat"
+}
+```
+
+## `audit.read`
+
+Version 1 (`docs/schemas/audit.read.v1.json`). A read of the audit (issue #3323), kept in the audit read log as `readId`, as `terminal.opened` records a read of a pane. `kind` is what was read: `call`, one agent-call record (`GET /api/agent-calls/:id`); `calls`, a list or a search of them (`GET /api/agent-calls`, with its `filters` and `count`); `transcript`, a job's transcript; `archive`, `archive-entry` (with its `path`) or `archive-download`, a job's transcript archive; `daily-archive-download`, a day's; `reads`, the read log itself (`GET /api/audit-reads`), which adds this one event and no more. `record` is the call's id, the job's or the day; on the job's timeline when it names one. `person` and `via` (`ui`, `api`, `cli`) say who and how; through an API token, `tokenId`, `grantId` and `label` name it.
+
+| field | type | required |
+|---|---|---|
+| `readId` | string | yes |
+| `kind` | `call` \| `calls` \| `transcript` \| `archive` \| `archive-entry` \| `archive-download` \| `daily-archive-download` \| `reads` | yes |
+| `person` | string | yes |
+| `via` | `ui` \| `cli` \| `api` | yes |
+| `tokenId` | string | no |
+| `grantId` | string | no |
+| `label` | string | no |
+| `record` | string | no |
+| `path` | string | no |
+| `filters` | object | no |
+| `count` | integer | no |
+
+```json
+{
+  "readId": "read-1",
+  "kind": "call",
+  "person": "ada",
+  "via": "api",
+  "tokenId": "3f2a9c1d7e8b4a60",
+  "grantId": "grant-1",
+  "label": "audit agent",
+  "record": "call-1"
 }
 ```
 
@@ -12123,7 +12156,7 @@ Version 1 (`docs/schemas/waiting_room.watcher_run_ended.v1.json`). A run of the 
 
 ## `waiting_room.watcher_run_skipped`
 
-Version 1 (`docs/schemas/waiting_room.watcher_run_skipped.v1.json`). The waiting room watcher started no run (issue #3374): `events` events that may change what it reads happened since the last run or skip, the first of type `event`, but what it reads is the same as what the last run read (`fingerprint`). The room log counts these.
+Version 1 (`docs/schemas/waiting_room.watcher_run_skipped.v1.json`). The waiting room watcher started no run (issue #3374): `events` events that may change what it reads happened since the last run or skip, the newest of type `event`, but what it reads is the same as what the last run read (`fingerprint`). The room log counts these.
 
 | field | type | required |
 |---|---|---|

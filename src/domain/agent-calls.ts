@@ -138,10 +138,11 @@ export interface AgentCallRepository {
 
 /**
  * The knobs, an admin's in Settings: whether calls are recorded, how many days a record is kept, a record's size cap, and how
- * many days a transcript archive is kept (issue #3320), from its job's end.
+ * many days a transcript archive is kept (issue #3320), from its job's end, and how many days an entry of the audit read log is
+ * kept (issue #3323), from its read.
  */
-export interface AgentCallSettings { on: boolean; retentionDays: number; maxRecordBytes: number; archiveRetentionDays: number }
-export const DEFAULT_AGENT_CALL_SETTINGS: AgentCallSettings = { on: true, retentionDays: 30, maxRecordBytes: 1024 * 1024, archiveRetentionDays: 365 };
+export interface AgentCallSettings { on: boolean; retentionDays: number; maxRecordBytes: number; archiveRetentionDays: number; readLogRetentionDays: number }
+export const DEFAULT_AGENT_CALL_SETTINGS: AgentCallSettings = { on: true, retentionDays: 30, maxRecordBytes: 1024 * 1024, archiveRetentionDays: 365, readLogRetentionDays: 365 };
 export const MAX_AGENT_CALL_RETENTION_DAYS = 3650;
 export const MIN_AGENT_CALL_RECORD_BYTES = 4 * 1024;
 export const MAX_AGENT_CALL_RECORD_BYTES = 16 * 1024 * 1024;
@@ -156,6 +157,7 @@ export function agentCallSettingsOf(s: Partial<AgentCallSettings> | undefined): 
     retentionDays: within(s?.retentionDays, 1, MAX_AGENT_CALL_RETENTION_DAYS) ? s.retentionDays : d.retentionDays,
     maxRecordBytes: within(s?.maxRecordBytes, MIN_AGENT_CALL_RECORD_BYTES, MAX_AGENT_CALL_RECORD_BYTES) ? s.maxRecordBytes : d.maxRecordBytes,
     archiveRetentionDays: within(s?.archiveRetentionDays, 1, MAX_AGENT_CALL_RETENTION_DAYS) ? s.archiveRetentionDays : d.archiveRetentionDays,
+    readLogRetentionDays: within(s?.readLogRetentionDays, 1, MAX_AGENT_CALL_RETENTION_DAYS) ? s.readLogRetentionDays : d.readLogRetentionDays,
   };
 }
 

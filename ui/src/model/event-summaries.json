@@ -458,6 +458,7 @@
  "monitor_settings.changed": "An admin set the wake-on-change monitors' settings",
  "agent_calls.settings_changed": "An admin changed the agent-call record settings",
  "agent_routes.changed": "An admin changed one agent route",
+ "audit.read": "A read of the audit, kept in the audit read log as `readId`, as `terminal.opened` records a read of a pane",
  "red.settings_changed": "An admin changed the health list settings",
  "ui_audit.changed": "An admin set the UI audit loop's settings",
  "ui_audit.slice_recorded": "An audit slice's report was kept",

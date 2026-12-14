@@ -6,11 +6,13 @@
 // written as a run ends, once more when its job ends, and again when a call made for it ends after that (a completion model
 // review, for example): each write adds to what the archive held, so a record its retention removed stays in it. The
 // supporting calls that name no job go into a daily archive of the user, once their day ended. The pass removes the archives
-// past their retention (`archiveRetentionDays`), counted from their job's end or their day's.
+// past their retention (`archiveRetentionDays`), counted from their job's end or their day's; and the entries of the audit
+// read log past theirs (`readLogRetentionDays`, issue #3323).
 import { promisify } from 'node:util';
 import { gunzip } from 'node:zlib';
 import { strFromU8, strToU8, unzip, zip, type AsyncUnzipOptions, type Unzipped } from 'fflate';
 import { agentCallSettingsOf, type AgentCallRecord } from '../domain/agent-calls.ts';
+import { readLogRetentionCut } from '../domain/audit-reads.ts';
 import { JOB_CALL_SUBSYSTEM } from '../domain/job-calls.ts';
 import type { Clock } from '../domain/ports.ts';
 import type { UserStore } from '../domain/store.ts';
@@ -46,7 +48,7 @@ export interface TranscriptArchives {
   pass(): Promise<{ written: number; pruned: number }>;
 }
 
-type Store = Pick<UserStore, 'jobs' | 'checkpoints' | 'agentCalls' | 'transcriptArchives' | 'watcherActs' | 'tokenLedger' | 'settings' | 'events'>;
+type Store = Pick<UserStore, 'jobs' | 'checkpoints' | 'agentCalls' | 'transcriptArchives' | 'auditReads' | 'watcherActs' | 'tokenLedger' | 'settings' | 'events'>;
 type Files = Record<string, Uint8Array>;
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -198,7 +200,10 @@ export function createTranscriptArchives(o: { store: Store; clock: Clock; warn?:
         }
         // The supporting calls that name no job: the last two days, once each ended.
         for (const back of [2, 1]) { const d = dayOf(new Date(at.getTime() - back * 86_400_000)); await one(`day ${d}`, () => day(d)); }
-        pruned = store.transcriptArchives.prune(archiveRetentionCut(agentCallSettingsOf(store.settings.getAgentCalls()).archiveRetentionDays, at));
+        const kept = agentCallSettingsOf(store.settings.getAgentCalls());
+        pruned = store.transcriptArchives.prune(archiveRetentionCut(kept.archiveRetentionDays, at));
+        // The audit read log's retention sweep (issue #3323): the only removal of its entries.
+        store.auditReads.prune(readLogRetentionCut(kept.readLogRetentionDays, at));
       } catch (e) {
         warn(`hopper: the transcript archive pass failed: ${message(e)}`);
       }
