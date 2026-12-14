@@ -94,6 +94,7 @@ export function JobTranscriptArchive({ job }: { job: Job }) {
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           {!open && <Button size="sm" variant="outline" onClick={() => setOpen(true)}><Archive />Open archive</Button>}
           <Button size="sm" variant="outline" onClick={() => void save()}><Download />Download zip</Button>
+          <a data-slot="job-agent-calls" className="underline" href={`#agent-calls/job=${encodeURIComponent(job.id)}`}>All agent calls of this job</a>
           {!open && <span>Every transcript of this job, kept after its checkpoint: its agent&apos;s session, its subagents and the supporting calls made for it.</span>}
         </div>
         {open && <ArchiveBody job={job} />}

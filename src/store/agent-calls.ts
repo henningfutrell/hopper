@@ -2,9 +2,11 @@
 // call and completed once after it. The caller, callee, scope, use and usage event links as JSON; the dialogue gzip-compressed,
 // as base64 text (as `job_checkpoints` keeps a session). Append-only: `finish` completes only a `started` row, and only `prune`
 // removes one.
-import type { AgentCallFinish, AgentCallQuery, AgentCallRecord, AgentCallRepository } from '../domain/agent-calls.ts';
+import { gunzipSync } from 'node:zlib';
+import { agentCallSearchText } from '../domain/agent-call-audit.ts';
+import type { AgentCallDialogue, AgentCallFinish, AgentCallQuery, AgentCallRecord, AgentCallRepository } from '../domain/agent-calls.ts';
 import { parse, type StoreContext } from './context.ts';
-import type { Param, Row } from './db.ts';
+import type { Db, Param, Row } from './db.ts';
 
 export const AGENT_CALL_TABLE = `CREATE TABLE IF NOT EXISTS agent_calls (
     id TEXT PRIMARY KEY, class TEXT NOT NULL, subsystem TEXT NOT NULL, caller TEXT NOT NULL, callee TEXT NOT NULL, scope TEXT NOT NULL, job_id TEXT,
@@ -15,9 +17,23 @@ export const AGENT_CALL_TABLE = `CREATE TABLE IF NOT EXISTS agent_calls (
   CREATE INDEX IF NOT EXISTS agent_calls_job ON agent_calls (job_id, started_at);
   CREATE INDEX IF NOT EXISTS agent_calls_open ON agent_calls (deadline_at) WHERE outcome = 'started'`;
 
+/** The searchable text of each record (issue #3322, the audit's search), lower case. A nullable column: the build before names its columns when it writes. */
+export const AGENT_CALL_SEARCH_COLUMN = 'ALTER TABLE agent_calls ADD COLUMN IF NOT EXISTS search_text TEXT';
+
+/** The migration of the search column: the column, and the text of each complete record kept before it. */
+export function addAgentCallSearchText(db: Db): void {
+  db.exec(AGENT_CALL_SEARCH_COLUMN);
+  for (const r of db.all('SELECT id, dialogue, error FROM agent_calls WHERE search_text IS NULL AND outcome <> \'started\'')) {
+    let d: AgentCallDialogue | undefined;
+    try { d = r.dialogue === null ? undefined : JSON.parse(gunzipSync(Buffer.from(String(r.dialogue), 'base64')).toString('utf8')) as AgentCallDialogue; } catch { d = undefined; }
+    db.run('UPDATE agent_calls SET search_text = ? WHERE id = ?', agentCallSearchText(d, r.error === null ? undefined : String(r.error)), String(r.id));
+  }
+}
+
 /** The most rows one list answers. */
 export const AGENT_CALL_LIST_MAX = 500;
 
+const CUT_OFF = 'the hopper stopped during the call';
 const COLUMNS = 'id, class, subsystem, caller, callee, scope, job_id, started_at, deadline_at, ended_at, outcome, error, use_json, usage_events, dialogue_bytes, truncated';
 
 function recordOf(r: Row): AgentCallRecord {
@@ -31,6 +47,21 @@ function recordOf(r: Row): AgentCallRecord {
   };
 }
 
+/** The audit's filters (issue #3322) as conditions. */
+function auditWhere(q: AgentCallQuery, where: string[], params: Param[]): void {
+  if (q.withJob) where.push('job_id IS NOT NULL');
+  if (q.caller !== undefined) { where.push('(subsystem = ? OR starts_with(subsystem, ?))'); params.push(q.caller, `${q.caller}:`); }
+  if (q.callee !== undefined) {
+    where.push("? IN (callee::jsonb->>'harness', callee::jsonb->>'provider', callee::jsonb->>'requestedModel', callee::jsonb->>'model')");
+    params.push(q.callee);
+  }
+  if (q.project !== undefined) { where.push("scope::jsonb->>'project' = ?"); params.push(q.project); }
+  if (q.repo !== undefined) { where.push("lower(scope::jsonb->>'repo') = lower(?)"); params.push(q.repo); }
+  if (q.issue !== undefined) { where.push("lower(scope::jsonb->>'issue') = lower(?)"); params.push(q.issue); }
+  for (const w of q.words ?? []) { where.push('strpos(search_text, ?) > 0'); params.push(w); }
+  if (q.olderThan) { where.push('(started_at, id) < (?, ?)'); params.push(q.olderThan.startedAt, q.olderThan.id); }
+}
+
 export function createAgentCallRepository(c: StoreContext): AgentCallRepository {
   return {
     start(s) {
@@ -42,15 +73,15 @@ export function createAgentCallRepository(c: StoreContext): AgentCallRepository 
         const r = c.db.get("SELECT callee FROM agent_calls WHERE id = ? AND outcome = 'started'", id);
         if (!r) return false;
         const callee = f.callee ? JSON.stringify({ ...parse<object>(r.callee), ...f.callee }) : String(r.callee);
-        c.db.run(`UPDATE agent_calls SET ended_at = ?, outcome = ?, error = ?, callee = ?, use_json = ?, usage_events = ?, dialogue = ?, dialogue_bytes = ?, truncated = ?
+        c.db.run(`UPDATE agent_calls SET ended_at = ?, outcome = ?, error = ?, callee = ?, use_json = ?, usage_events = ?, dialogue = ?, dialogue_bytes = ?, truncated = ?, search_text = ?
           WHERE id = ? AND outcome = 'started'`,
         f.endedAt, f.outcome, f.error ?? null, callee, f.use ? JSON.stringify(f.use) : null, JSON.stringify(f.usageEvents ?? []),
-        f.dialogue ? f.dialogue.toString('base64') : null, f.dialogueBytes ?? null, f.truncated ? 1 : 0, id);
+        f.dialogue ? f.dialogue.toString('base64') : null, f.dialogueBytes ?? null, f.truncated ? 1 : 0, f.searchText ?? (f.error ? f.error.toLowerCase() : null), id);
         return true;
       });
     },
     cutOff(at) {
-      return c.db.run("UPDATE agent_calls SET outcome = 'cut_off', ended_at = ?, error = ? WHERE outcome = 'started' AND deadline_at < ?", at, 'the hopper stopped during the call', at).changes;
+      return c.db.run("UPDATE agent_calls SET outcome = 'cut_off', ended_at = ?, error = ?, search_text = ? WHERE outcome = 'started' AND deadline_at < ?", at, CUT_OFF, CUT_OFF, at).changes;
     },
     get(id) {
       const r = c.db.get(`SELECT ${COLUMNS} FROM agent_calls WHERE id = ?`, id);
@@ -69,6 +100,7 @@ export function createAgentCallRepository(c: StoreContext): AgentCallRepository 
       if (q.outcome !== undefined) { where.push('outcome = ?'); params.push(q.outcome); }
       if (q.since !== undefined) { where.push('started_at >= ?'); params.push(q.since); }
       if (q.before !== undefined) { where.push('started_at < ?'); params.push(q.before); }
+      auditWhere(q, where, params);
       const limit = Math.min(Math.max(1, q.limit ?? 100), AGENT_CALL_LIST_MAX);
       return c.db.all(`SELECT ${COLUMNS} FROM agent_calls ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY started_at DESC, id DESC LIMIT ?`, ...params, limit).map(recordOf);
     },

@@ -75,6 +75,8 @@ export interface AgentCallStart {
 export interface AgentCallFinish {
   endedAt: string; outcome: AgentCallEnd | 'cut_off'; error?: string; callee?: AgentCallCallee; use?: AgentCallUse; usageEvents?: readonly AgentCallUsageRef[];
   dialogue?: Buffer; dialogueBytes?: number; truncated?: boolean;
+  /** The text a search of the audit reads (issue #3322, `agentCallSearchText`), lower case. */
+  searchText?: string;
 }
 
 /** A record as kept, without its dialogue (`AgentCallRepository.dialogue` reads it). */
@@ -84,7 +86,11 @@ export interface AgentCallRecord extends AgentCallStart {
 }
 
 /** `noJob`: only the calls that name no job; `before`: only those that started before it (issue #3320, a day's archive). */
-export interface AgentCallQuery { jobId?: string; noJob?: boolean; subsystem?: string; class?: AgentCallClass; outcome?: AgentCallOutcome; since?: string; before?: string; limit?: number }
+export interface AgentCallQuery {
+  jobId?: string; noJob?: boolean; subsystem?: string; class?: AgentCallClass; outcome?: AgentCallOutcome; since?: string; before?: string; limit?: number;
+  /** The audit's filters (issue #3322, `AgentCallAuditFilter`): `caller`, the subsystem or its qualified forms; `callee`, its harness, provider or a model; `withJob`, only the calls that name a job; `words`, each in its searchable text; `olderThan`, the records after this one, newest first. */
+  caller?: string; callee?: string; project?: string; repo?: string; issue?: string; withJob?: boolean; words?: readonly string[]; olderThan?: { startedAt: string; id: string };
+}
 
 export interface AgentCallRepository {
   /** Keeps a new `started` record. */

@@ -10,6 +10,7 @@ import {
   AGENT_CALL_DEADLINE_MS, AGENT_CALL_GRACE_MS, agentCallRetentionCut, agentCallSettingsOf, cappedDialogue, oneTurnDialogue,
   type AgentCallAnswer, type AgentCallAsk, type AgentCallDialogue, type AgentCallEnd, type AgentCallRepository, type AgentCalls, type AgentCallSettings,
 } from '../domain/agent-calls.ts';
+import { agentCallSearchText } from '../domain/agent-call-audit.ts';
 import type { Clock } from '../domain/ports.ts';
 import { maskHeld, scrubSessionLog } from '../secrets/mask.ts';
 
@@ -63,9 +64,11 @@ export function createAgentCalls(o: AgentCallOptions): AgentCalls {
       const held = [...fromJob, ...(ask.held ?? [])];
       const scrubbed = JSON.parse(scrubSessionLog(JSON.stringify(dialogueOf(ask, a, startedAt)), held)) as AgentCallDialogue;
       const kept = cappedDialogue(scrubbed, s.maxRecordBytes), json = Buffer.from(JSON.stringify(kept), 'utf8');
+      const error = a.error ? maskHeld(a.error, held).slice(0, ERROR_MAX) : undefined;
       o.repo.finish(callId, {
-        endedAt: now(), outcome, ...(a.error ? { error: maskHeld(a.error, held).slice(0, ERROR_MAX) } : {}), ...(a.callee ? { callee: a.callee } : {}),
+        endedAt: now(), outcome, ...(error ? { error } : {}), ...(a.callee ? { callee: a.callee } : {}),
         ...(a.use ? { use: a.use } : {}), ...(a.usageEvents ? { usageEvents: a.usageEvents } : {}), dialogue: gzipSync(json), dialogueBytes: json.length, truncated: kept.truncated === true,
+        searchText: agentCallSearchText(kept, error),
       });
     } catch (e) {
       warn(`hopper: the record of agent call ${callId} (${ask.caller.subsystem}) was not completed: ${message(e)}`);
