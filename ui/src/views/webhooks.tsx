@@ -5,7 +5,8 @@
 // changed, and offers Replace (type a new one) and Rotate (the hopper makes one). A secret the hopper made
 // is shown once, here, to copy to the receiver; it is never put in the app's store. Send test event
 // (issue #378) posts one signed test event, typed as the first event the subscription names (issue #481),
-// and shows the receiver's answer.
+// and shows the receiver's answer. The form's events picker (issue #3345) is components/events-picker.tsx: search,
+// groups, presets and the selected events on top, in a panel that scrolls inside the form; Save stays in view.
 import { Copy, KeyRound, Pencil, Plus, RefreshCw, Send, Trash2, Webhook } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -15,11 +16,12 @@ import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Confirm } from '@/components/confirm';
 import { SendAction } from '@/components/send-action';
+import { EventsPicker } from '@/components/events-picker';
 import { Empty, Panel } from '@/components/panel';
 import { StatusBadge } from '@/components/status';
 import { post, SessionRejected } from '@/lib/api';
 import { clock } from '@/model/format';
-import { EVENT_CHOICES, lastDelivery, secretOf, toggleEvent } from '@/model/webhooks';
+import { lastDelivery, secretOf } from '@/model/webhooks';
 import type { WebhooksEdit, WebhookView, WebhooksView } from '@/model/wire';
 import { refreshWebhooks, setWebhooks, useHopper } from '@/store';
 import { useCanAdmin } from '@/store/selectors';
@@ -53,22 +55,6 @@ function useSend(onMade: (m: Made) => void): { send: Send; busy: boolean } {
   return { send, busy };
 }
 
-function EventsPicker({ value, onChange, disabled }: { value: string[]; onChange: (v: string[]) => void; disabled: boolean }) {
-  return (
-    <div className="flex flex-wrap gap-1.5" role="group" aria-label="Events">
-      {EVENT_CHOICES.map((c) => {
-        const on = value.includes(c);
-        return (
-          <button key={c} type="button" aria-pressed={on} disabled={disabled} onClick={() => onChange(toggleEvent(value, c))}
-            className={`min-h-8 rounded-md border px-2 font-mono text-xs transition-colors disabled:opacity-50 ${on ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-transparent text-muted-foreground hover:bg-muted'}`}>
-            {c === '*' ? '* every event' : c}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 function Label({ children }: { children: React.ReactNode }) {
   return <div className="text-xs font-medium text-muted-foreground">{children}</div>;
 }
@@ -97,24 +83,27 @@ function SubscriptionForm({ initial, adding, busy, onSubmit, onCancel }: {
   const [v, setV] = useState(initial);
   const submit = (e: React.FormEvent) => { e.preventDefault(); onSubmit({ ...v, name: v.name.trim(), url: v.url.trim() }); };
   return (
-    <form onSubmit={submit} className="space-y-3">
-      {adding && (
-        <label className="block space-y-1"><Label>Name — the subscription's key; fixed once added</Label>
-          <Input className="h-9 font-mono text-sm" value={v.name} required autoCapitalize="off" autoCorrect="off" spellCheck={false}
-            onChange={(e) => setV({ ...v, name: e.target.value })} /></label>
-      )}
-      {adding && (
-        <label className="block space-y-1"><Label>Signing secret — leave empty and the hopper makes one, shown once to copy to the receiver; or type the receiver's: {SECRET_HELP}</Label>
-          <SecretInput value={v.secret} onChange={(secret) => setV({ ...v, secret })} /></label>
-      )}
-      <label className="block space-y-1"><Label>URL (http or https)</Label>
-        <Input className="h-9 font-mono text-sm" type="url" inputMode="url" value={v.url} required autoCapitalize="off" autoCorrect="off" spellCheck={false}
-          placeholder="http://127.0.0.1:4795/hook" onChange={(e) => setV({ ...v, url: e.target.value })} /></label>
+    <form onSubmit={submit} className="space-y-3" data-slot="subscription-form">
+      <div className="grid gap-3 md:grid-cols-2">
+        {adding && (
+          <label className="block space-y-1"><Label>Name — the subscription's key; fixed once added</Label>
+            <Input className="h-9 font-mono text-sm" value={v.name} required autoCapitalize="off" autoCorrect="off" spellCheck={false}
+              onChange={(e) => setV({ ...v, name: e.target.value })} /></label>
+        )}
+        <label className={`block space-y-1 ${adding ? '' : 'md:col-span-2'}`}><Label>URL (http or https)</Label>
+          <Input className="h-9 font-mono text-sm" type="url" inputMode="url" value={v.url} required autoCapitalize="off" autoCorrect="off" spellCheck={false}
+            placeholder="http://127.0.0.1:4795/hook" onChange={(e) => setV({ ...v, url: e.target.value })} /></label>
+        {adding && (
+          <label className="block space-y-1 md:col-span-2" title={`Leave empty and the hopper makes one, shown once to copy to the receiver; or type the receiver's: ${SECRET_HELP}`}>
+            <Label>Signing secret — empty: the hopper makes one; or the receiver's, {SECRET_HELP}</Label>
+            <SecretInput value={v.secret} onChange={(secret) => setV({ ...v, secret })} /></label>
+        )}
+      </div>
       <div className="space-y-1"><Label>Events</Label><EventsPicker value={v.events} disabled={busy} onChange={(events) => setV({ ...v, events })} /></div>
-      <label className="flex min-h-8 items-center gap-2 text-sm"><Switch checked={v.active} disabled={busy} onCheckedChange={(active) => setV({ ...v, active })} />Active</label>
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy || !v.url.trim() || !v.events.length || (adding && !v.name.trim())}>{adding ? 'Add subscription' : 'Save'}</Button>
+      <div data-slot="form-footer" className="sticky bottom-0 z-10 -mx-3 -mb-3 flex flex-wrap items-center gap-2 rounded-b-lg border-t bg-card px-3 py-2">
+        <label className="mr-auto flex min-h-8 items-center gap-2 text-sm"><Switch checked={v.active} disabled={busy} onCheckedChange={(active) => setV({ ...v, active })} />Active</label>
         <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>Cancel</Button>
+        <Button type="submit" disabled={busy || !v.url.trim() || !v.events.length || (adding && !v.name.trim())}>{adding ? 'Add subscription' : 'Save'}</Button>
       </div>
     </form>
   );
@@ -234,7 +223,7 @@ export function Webhooks() {
   useEffect(() => { refreshWebhooks().catch(() => {}); }, []);
   return (
     <div className="space-y-3">
-      <Panel title="Subscriptions" icon={Webhook} count={subs.length || ''} bodyClassName="space-y-3"
+      <Panel title="Subscriptions" icon={Webhook} count={subs.length || ''} bodyClassName="space-y-3" sticky
         action={authed && !adding && <Button size="sm" variant="outline" onClick={() => setAdding(true)}><Plus />Add subscription</Button>}>
         {made && <MadeSecret made={made} onDone={() => setMade(null)} />}
         {adding && (
