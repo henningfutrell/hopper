@@ -137,22 +137,23 @@ export function createGateRouter(o: GateRouterShimOptions): Router {
       }
       try {
         const state = routerState(job);
-        const ask = async (): Promise<Route> => parseRoute(await runShim(o, o.typesafeKey() || undefined, {
+        // The Claude model: the agent routes' (issue #3329: `plugin:gate-router`, else `plugin:*`, tier cheap), else the plugin's own.
+        const ask = async (agent?: { model?: string; effort?: string }): Promise<Route> => parseRoute(await runShim(o, o.typesafeKey() || undefined, {
           jevPath: o.jevPath,
           // The hopper always applies the advice (issue #211): Jev is told it is active.
           mode: 'active',
           logPath: join(o.dataDir, 'gate-router-runs.jsonl'),
           state,
           jevGates: JEV_GATES,
-          claude: { argv: ['claude', ...claudeArgv({ model: o.model, jsonSchema: GATE_ANSWERS_SCHEMA })], cwd: o.dataDir },
+          claude: { argv: ['claude', ...claudeArgv({ model: agent?.model ?? o.model, ...(agent?.effort ? { effort: agent.effort } : {}), jsonSchema: GATE_ANSWERS_SCHEMA })], cwd: o.dataDir },
         }));
         // The record: the options, the facts and which gates Jev answers; the answer the pick, its reason and who answered each gate.
         const route = o.recordCall
           ? await o.recordCall({
-            prompt: JSON.stringify({ options: ACTIONS, facts: state, jevGates: JEV_GATES }), harness: 'claude-code', provider: 'anthropic', model: o.model,
+            prompt: JSON.stringify({ options: ACTIONS, facts: state, jevGates: JEV_GATES }), harness: 'claude-code', provider: 'anthropic', model: o.model, tier: 'cheap',
             timeoutMs: o.timeoutMs, jobId: job.id, ...(job.source?.repo ? { repo: job.source.repo } : {}),
-          }, async () => {
-            const r = await ask();
+          }, async (_s, agent) => {
+            const r = await ask(agent);
             return { value: r, text: JSON.stringify({ pick: r.action, reason: r.reason, gatesAsked: r.jev_used, ...(r.details?.gatesBy ? { gatesBy: r.details.gatesBy } : {}) }) };
           })
           : await ask();

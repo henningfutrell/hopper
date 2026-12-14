@@ -2,7 +2,7 @@
 // (`ctx.recordCall`) — the options (the advice actions), the facts (the job state the gates read) and the gates Jev answers;
 // the pick, its reason and who answered each gate. A verdict the facts fix asks no model, and nothing is recorded. Against
 // the stand-in grok-bot-jev checkout and the fake `claude` on PATH, as gate-router.test.ts; Jev off.
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -10,7 +10,7 @@ import type { Job, JobSpec } from '../../src/domain/types.ts';
 import { hopperSshAuth } from '../../src/executors/ssh.ts';
 import { parseOptions } from '../../src/plugins/options.ts';
 import gateRouter from '../../src/plugins/router/gate-router/index.ts';
-import type { PluginContext, PluginRecordAnswer, PluginRecordAsk } from '../../src/plugins/sdk.ts';
+import type { PluginContext, PluginRecordAnswer, PluginRecordAsk, PluginRoutedAgent } from '../../src/plugins/sdk.ts';
 import { fixedClock } from './support.ts';
 
 const CHECKOUT = join(import.meta.dirname, 'fixtures', 'grok-bot-jev');
@@ -47,11 +47,11 @@ const makeJob = (spec: Partial<JobSpec> = {}): Job => ({
 
 type Seen = { ask: PluginRecordAsk; answer?: PluginRecordAnswer<unknown> };
 
-async function router(seen: Seen[]) {
+async function router(seen: Seen[], agent?: PluginRoutedAgent) {
   const recordCall: PluginContext['recordCall'] = async (ask, run) => {
     const call: Seen = { ask };
     seen.push(call);
-    const a = await run(new AbortController().signal);
+    const a = await run(new AbortController().signal, agent);
     call.answer = a;
     return a.value;
   };
@@ -70,12 +70,23 @@ describe('gate-router, recorded (issue #3319)', () => {
     const advice = await (await router(seen)).advise(makeJob({ goal: 'check the deploy status', kind: 'lookup', meta: { sources_found: 2 } }));
     expect(advice).toMatchObject({ source: 'gate-router' });
     expect(seen).toHaveLength(1);
-    expect(seen[0]!.ask).toMatchObject({ harness: 'claude-code', provider: 'anthropic', model: 'haiku', timeoutMs: 60_000, jobId: 'job-1' });
+    expect(seen[0]!.ask).toMatchObject({ harness: 'claude-code', provider: 'anthropic', model: 'haiku', tier: 'cheap', timeoutMs: 60_000, jobId: 'job-1' });
     expect(JSON.parse(seen[0]!.ask.prompt)).toEqual({
       options: expect.arrayContaining(['proceed_full', 'run_deterministic', 'ask_human']),
       facts: { goal: 'check the deploy status', kind: 'lookup', sources_found: 2 }, jevGates: ['intent', 'reuse_cache', 'stop_retry'],
     });
     expect(JSON.parse(seen[0]!.answer!.text!)).toMatchObject({ pick: advice.action, reason: advice.reason, gatesAsked: true, gatesBy: { intent: 'claude' } });
+  });
+
+  it('issue #3329: the shim\'s claude runs on the agent the routes picked, else on the plugin\'s own model', async () => {
+    const argv = (): string[] => (JSON.parse(readFileSync(process.env.FAKE_CLAUDE_OUT!, 'utf8')) as { argv: string[] }).argv;
+    const job = makeJob({ goal: 'check the deploy status', kind: 'lookup', meta: { sources_found: 2 } });
+    await (await router([], { model: 'sonnet', effort: 'high' })).advise(job);
+    expect(argv().join(' ')).toContain('--model sonnet');
+    expect(argv().join(' ')).toContain('--effort high');
+    await (await router([])).advise(job);
+    expect(argv().join(' ')).toContain('--model haiku');
+    expect(argv()).not.toContain('--effort');
   });
 
   it('a verdict the facts fix asks no model: nothing is recorded', async () => {

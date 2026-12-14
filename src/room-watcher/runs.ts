@@ -9,6 +9,7 @@
 // `room-watcher`): started with the run, completed with its end — on any host, after a restart too.
 import { randomUUID } from 'node:crypto';
 import { jobCallScope, runDone, type AgentCalls } from '../domain/agent-calls.ts';
+import { runRoutingPolicy } from '../domain/agent-routes.ts';
 import type { DirectJobs } from '../direct-jobs/index.ts';
 import { soleLease, type SweepLease } from '../domain/leases.ts';
 import type { Clock } from '../domain/ports.ts';
@@ -86,10 +87,13 @@ export function createWatcherRuns(o: WatcherRunsOptions): WatcherRuns {
     const atWork: AtWork[] = store.jobs.list({ status: AT_WORK }).filter((j) => !j.source?.labels?.includes(WATCHER_RUN_LABEL))
       .map((j) => ({ jobId: j.id, status: j.status, ...(j.source?.title ? { title: j.source.title } : {}), ...(j.source?.repo ? { repo: j.source.repo } : {}), ...(j.source?.number !== undefined ? { number: j.source.number } : {}), ...(j.source?.labels ? { labels: j.source.labels } : {}) }));
     const question = watcherBrief({ room, atWork, related: relatedOf([...room.map((e) => e.jobId), ...atWork.map((w) => w.jobId)]), ...run, at: o.clock.now().toISOString(), ...(o.lead ? { lead: o.lead(room) } : {}) });
+    // The agent routes pick its model and effort (issue #3329 part 3); the watcher's own model fills an open one.
+    const picked = o.calls?.pick({ subsystem: WATCHER_CALLER, tier: 'strong', own: { model: s.model } });
+    const model = picked ? picked.agent.model : s.model, effort = picked?.agent.effort;
     store.tx(() => {
       const asked = o.directJobs().ask({
         requestId: `room-watcher-${randomUUID()}`, question, labels: [WATCHER_RUN_LABEL], priority: WATCHER_RUN_PRIORITY,
-        ...(s.harness ? { executor: s.harness } : {}), ...(s.model ? { routingPolicy: { prefer: { frontier: s.model, efficient: s.model } } } : {}),
+        ...(s.harness ? { executor: s.harness } : {}), ...runRoutingPolicy(model, effort),
       }, { person: WATCHER_BY, via: 'api' });
       const job = 'conflict' in asked ? undefined : asked.job;
       if (!job) return;
@@ -99,7 +103,8 @@ export function createWatcherRuns(o: WatcherRunsOptions): WatcherRuns {
       }
       o.calls?.begin({
         class: 'supporting', caller: { subsystem: WATCHER_CALLER, actor: { kind: 'hopper' } }, scope: jobCallScope(job),
-        callee: { ...(s.harness ? { harness: s.harness } : {}), ...(s.model ? { requestedModel: s.model } : {}) },
+        callee: { ...(s.harness ? { harness: s.harness } : {}), ...(model ? { requestedModel: model } : {}), ...(effort ? { effort } : {}) },
+        ...(picked ? { route: picked.use } : {}),
       });
       store.events.append({ type: STARTED, jobId: job.id, data: { trigger: run.trigger, ...(run.event ? { event: run.event } : {}), room: room.length, atWork: atWork.length } });
     });

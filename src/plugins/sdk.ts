@@ -107,17 +107,24 @@ export interface PluginContext {
    * `agentCall` cannot make, such as a process of the plugin's own that asks a model (the gate router's shim). The hopper keeps
    * a `started` record, runs `run`, and completes the record with what it answers — caller `plugin:<id>`, the prompt and the
    * answer scrubbed of secrets, the model, the cost, the time and the outcome. Answers `run`'s value; a throw of `run` is
-   * recorded and thrown again.
+   * recorded and thrown again. With `ask.tier` (issue #3329), the agent routes pick the agent (caller `plugin:<id>`, else
+   * `plugin:*`): `run` gets it and makes its call with that model and effort; a run that fails runs once more on the route's
+   * fallback, when it has one.
    */
-  recordCall<T>(ask: PluginRecordAsk, run: (signal: AbortSignal) => Promise<PluginRecordAnswer<T>>): Promise<T>;
+  recordCall<T>(ask: PluginRecordAsk, run: (signal: AbortSignal, agent?: PluginRoutedAgent) => Promise<PluginRecordAnswer<T>>): Promise<T>;
 }
+
+/** The agent the agent routes picked for a plugin's own call (`recordCall` with a tier): the model and effort to ask for. */
+export interface PluginRoutedAgent { model?: string; effort?: string }
 
 /**
  * What a plugin's own model call is (`PluginContext.recordCall`): its prompt (what the model is asked, with the facts it is
  * given), the agent CLI or provider and the model it asks, how long it may take (default 1 800 000), and where it belongs.
+ * `tier` (issue #3329): `cheap` or `strong`, for a call on the local `claude` CLI (harness `claude-code` or none): the agent
+ * routes pick its agent, and `model` and `effort` are the plugin's own wish, used only where the route names none.
  */
 export interface PluginRecordAsk {
-  prompt: string; harness?: string; provider?: string; model?: string; effort?: string; timeoutMs?: number;
+  prompt: string; harness?: string; provider?: string; model?: string; effort?: string; timeoutMs?: number; tier?: 'cheap' | 'strong';
   jobId?: string; repo?: string; issue?: string; project?: string; signal?: AbortSignal;
 }
 

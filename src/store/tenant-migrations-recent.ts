@@ -327,4 +327,7 @@ export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 133: The agent routes of the question and reviewer levels (issue #3329 part 2), `questions:*` and `review:*`, seeded
   // with the shipped defaults: each level's own model, as before the map. Rows only: the build before runs on them.
   seedAgentRoutes,
+  // 134: The agent routes of the runs and drafts (issue #3329 part 3), `room-watcher`, `conductor:*` and `issue-drafts`, seeded
+  // with the shipped defaults: each caller's own model, as before the map. Rows only: the build before runs on them.
+  seedAgentRoutes,
 ];

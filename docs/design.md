@@ -43995,3 +43995,34 @@ drafting and the gate router — each get an entry when #3319 routes them.
 Verification: `test/agent-calls/level-routes.test.ts` (the real store: the default, a kind's and a level's edited entry, the
 fallback, a reviewer level, a level of another harness), `test/domain/agent-routes.test.ts`, `test/plugins/claude-cli.test.ts`
 (the request's agent wins).
+
+## Agent routes, part 3: runs, drafts and the gate router (issue #3329, 2026-12-14)
+
+The callers #3319 part 2 recorded now take their agent from the map.
+
+- **Runs.** A waiting room watcher run (`room-watcher`) and a conductor's turn (`conductor:<id>`, else `conductor:*`), tier
+  `strong`. A run is a look-only job, so it is picked before the job starts: `AgentCalls.pick` resolves the entry, inside the
+  routing policy's guardrails, and answers its agent, or the fallback's with the reason when the guardrails do not allow the
+  agent. The run's job then asks for that model as both its frontier and its efficient model, and that effort
+  (`runRoutingPolicy`, the job layer of its routing); its executor stays the watcher's or the conductor's own harness. `begin`
+  keeps the entry on the run's record. A run that fails is not run again on the fallback: the next run is another job.
+- **Open callers.** A run's caller is `open` (`AgentRouteCaller.open`): when neither the route nor the caller's own setting
+  names a model, none is named, and the job's routing picks it, as before the map. The shipped entries name no model, so each
+  run keeps its own model or the routing's. Guardrails check only a named model; the job's own routing applies them to the rest.
+- **Issue drafts.** `issue-drafts`, tier `strong`, a turn of the `claude` CLI: the hopper's own drafter (own model `sonnet`)
+  and a draft on a machine with provider `claude` (own model the person's pick, else `opus`). The route's model and effort
+  win; the fallback runs the turn once more. A draft on another provider (codex, cursor-agent, opencode, omp) is recorded with
+  no route: the map takes only the local `claude` harness.
+- **The gate router.** `PluginContext.recordCall` takes `tier`; `run` gets the routed agent. The gate router asks tier
+  `cheap` with its own model (`haiku`) under `plugin:gate-router`, else `plugin:*`, and starts its shim's `claude` with the
+  routed model and effort. A shim run that fails runs once more on the fallback.
+- **Workers.** A conductor's workers are ordinary jobs (`job`): their agent is not the turn's route.
+- **Store.** Tenant migration 134 seeds `room-watcher`, `conductor:*` and `issue-drafts` with no model, so nothing changes until
+  an admin edits them.
+
+Left: the job agents (`job`), when #3319 routes the executors and the job model proxy. A job's agent is chosen today by the
+routing policy (#3020), which is its own central map with guardrails.
+
+Verification: `test/agent-calls/run-routes.test.ts` (the real store: the default, an edited entry, a blocked agent and its
+fallback, and the entry on each record, for a watcher run, a conductor turn, a draft and the gate router),
+`test/domain/agent-routes.test.ts`.

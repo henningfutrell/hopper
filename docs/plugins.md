@@ -184,8 +184,9 @@ A plugin that must make a model call itself — a process of its own that asks a
 
 - `ask`: `prompt` (what the model is asked, with the facts it is given), `harness`, `provider`, `model` and `effort` (what
   it asks, each optional), `timeoutMs` (default 1800000), `signal`, and `jobId`, `repo`, `issue`, `project` when the call is
-  made for one job.
-- `run(signal)` makes the call and answers `{ value, text, error, outcome, model, costUsd }`: `value` is what `recordCall`
+  made for one job. `tier` (`cheap` or `strong`, issue #3329): for a call on the local `claude` CLI (harness `claude-code` or
+  none), the agent routes pick its agent, as for `agentCall`; `model` and `effort` then fill only what the route leaves open.
+- `run(signal, agent)` makes the call — with a tier, with `agent.model` and `agent.effort` when they are set — and answers `{ value, text, error, outcome, model, costUsd }`: `value` is what `recordCall`
   answers; `text` is the answer as the record keeps it; `outcome` is `answered`, `error`, `timeout` or `cancelled` (default:
   `error` when `error` is set, else `answered`).
 - The record is as for `agentCall`: class `supporting`, caller `plugin:<id>`. A throw of `run` is recorded (`timeout` for an

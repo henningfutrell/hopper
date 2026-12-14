@@ -189,8 +189,11 @@ export interface AgentCallAsk {
   route?: { tier: AgentRouteTier; own?: RouteOwn };
 }
 
-/** The agent a routed call runs on (issue #3329): the route's, or its fallback's. */
-export interface RoutedAgent { harness: string; provider: string; model: string; effort?: string }
+/** The agent a routed call runs on (issue #3329): the route's, or its fallback's. No model: an open caller's, which leaves it to the harness or the job's routing. */
+export interface RoutedAgent { harness: string; provider: string; model?: string; effort?: string }
+
+/** What `AgentCalls.pick` asks: the caller's subsystem, its tier, its own model and effort, and where the run belongs. */
+export interface AgentRouteAsk { subsystem: string; tier: AgentRouteTier; own?: RouteOwn; scope?: AgentCallScope }
 
 /** What a call answers its recorder besides its value. `outcome` default: `error` when `error` is set, else `answered`. */
 export interface AgentCallAnswer<T> {
@@ -224,13 +227,20 @@ export interface AgentCalls {
    * subsystem, with the prompt and how the run ended. No such record (recording was off, or the sweep cut it off): nothing.
    */
   begin(ask: AgentCallBegin): void;
+  /**
+   * The agent a run takes from the agent routes (issue #3329 part 3), picked before its job starts: a watcher run, a
+   * conductor turn. The route's agent, else its fallback's when the routing policy does not allow it, with `use` saying so;
+   * kept on the run's record through `begin`'s `route`. A run that fails is not run again on the fallback: the next run is
+   * another job. Undefined: the map holds no entry for the caller. Never throws; the map is read even when recording is off.
+   */
+  pick(ask: AgentRouteAsk): { agent: RoutedAgent; use: AgentRouteUse } | undefined;
   end(run: { jobId: string; subsystem: string }, done: AgentCallDone): Promise<void>;
   /** The sweep: each `started` record past its deadline marked cut off, and the records past the retention removed. */
   sweep(): { cutOff: number; pruned: number };
 }
 
-/** What `begin` records of a run: as an ask, without its prompt, for one job. */
-export type AgentCallBegin = Omit<AgentCallAsk, 'prompt' | 'held' | 'scope'> & { scope: AgentCallScope & { jobId: string } };
+/** What `begin` records of a run: as an ask, without its prompt, for one job; `route`, the entry `pick` used, when it picked the run's agent. */
+export type AgentCallBegin = Omit<AgentCallAsk, 'prompt' | 'held' | 'scope' | 'route'> & { scope: AgentCallScope & { jobId: string }; route?: AgentRouteUse };
 
 /** How a run `begin` recorded ended: its prompt, its outcome and what it answered. */
 export type AgentCallDone = Omit<AgentCallAnswer<unknown>, 'value' | 'outcome'> & { prompt: string; outcome: AgentCallEnd; held?: readonly string[] };

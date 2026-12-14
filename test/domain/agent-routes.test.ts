@@ -2,7 +2,7 @@
 // plugin with no entry of its own takes `plugin:*`; the routing policy's guardrails block an agent and its fallback; the map
 // Settings shows lists every caller's tiers. Pure.
 import { describe, expect, it } from 'vitest';
-import { AGENT_CHOICE, agentRouteMap, DEFAULT_AGENT_ROUTES, guardBlocks, isAgentRouteCaller, resolveAgentRoute, tiersOf, type AgentRoute } from '../../src/domain/agent-routes.ts';
+import { AGENT_CHOICE, agentRouteMap, DEFAULT_AGENT_ROUTES, guardBlocks, isAgentRouteCaller, isOpenCaller, resolveAgentRoute, runRoutingPolicy, tiersOf, type AgentRoute } from '../../src/domain/agent-routes.ts';
 import { EMPTY_POLICY, effectivePolicy, type PolicyRule } from '../../src/domain/routing-policy.ts';
 
 const CLAUDE = { harness: 'claude-code', provider: 'anthropic' };
@@ -72,7 +72,8 @@ describe('the map Settings shows', () => {
     const map = agentRouteMap([{ caller: 'plugin:grader', tier: 'strong', agent: { ...CLAUDE, model: 'opus' }, edited: { at: 'x', by: 'a' } }]);
     expect(map.map((r) => `${r.caller}/${r.tier}/${r.source}`)).toEqual([
       'fencing/cheap/shipped', 'fencing:proxy-read/cheap/shipped', 'fencing:comment/cheap/shipped', 'triage/cheap/shipped', 'tldr/cheap/shipped',
-      'completion-review/strong/shipped', 'plugin:*/cheap/shipped', 'plugin:*/strong/shipped', 'questions:*/strong/shipped', 'review:*/strong/shipped', 'plugin:grader/strong/edited',
+      'completion-review/strong/shipped', 'plugin:*/cheap/shipped', 'plugin:*/strong/shipped', 'questions:*/strong/shipped', 'review:*/strong/shipped',
+      'room-watcher/strong/shipped', 'conductor:*/strong/shipped', 'issue-drafts/strong/shipped', 'plugin:grader/strong/edited',
     ]);
   });
 
@@ -84,5 +85,39 @@ describe('the map Settings shows', () => {
     expect(AGENT_CHOICE.safeParse({ ...CLAUDE, model: 'claude-sonnet-5-5[1m]', effort: 'high' }).success).toBe(true);
     expect(AGENT_CHOICE.safeParse({ harness: 'api', provider: 'anthropic', model: 'x' }).success).toBe(false);
     expect(AGENT_CHOICE.safeParse({ ...CLAUDE, model: 'x', apiKey: 'k' }).success).toBe(false);
+  });
+});
+
+describe('runs and drafts (issue #3329 part 3)', () => {
+  it('a run\'s caller is open: with no model named, none is named and the job\'s routing picks it; its own model fills it', () => {
+    expect(isOpenCaller('room-watcher')).toBe(true);
+    expect(isOpenCaller('conductor:c1')).toBe(true);
+    expect(isOpenCaller('issue-drafts')).toBe(false);
+    expect(isOpenCaller('tldr')).toBe(false);
+    expect(resolveAgentRoute([], 'room-watcher', 'strong')).toEqual({ agent: CLAUDE, use: { caller: 'room-watcher', tier: 'strong', entry: 'room-watcher', source: 'shipped' } });
+    expect(resolveAgentRoute([], 'room-watcher', 'strong', { model: 'opus' })?.agent).toEqual({ ...CLAUDE, model: 'opus' });
+    expect(resolveAgentRoute([], 'conductor:c1', 'strong')).toMatchObject({ agent: CLAUDE, use: { caller: 'conductor:c1', entry: 'conductor:*' } });
+    // A closed caller with no model named still takes the tier's.
+    expect(resolveAgentRoute([], 'issue-drafts', 'strong')?.agent.model).toBe('sonnet');
+  });
+
+  it('a conductor\'s own entry wins over conductor:*; the map takes conductor:<id> and lists the new callers', () => {
+    const own: AgentRoute = { caller: 'conductor:c1', tier: 'strong', agent: { ...CLAUDE, model: 'opus', effort: 'high' }, edited: { at: '2026-12-14T00:00:00.000Z', by: 'admin' } };
+    expect(resolveAgentRoute([own], 'conductor:c1', 'strong')).toMatchObject({ agent: { model: 'opus', effort: 'high' }, use: { entry: 'conductor:c1', source: 'edited' } });
+    expect(resolveAgentRoute([own], 'conductor:c2', 'strong')?.use.entry).toBe('conductor:*');
+    expect(isAgentRouteCaller('conductor:3f2a-11')).toBe(true);
+    expect(tiersOf('conductor:c1')).toEqual(['strong']);
+    expect(agentRouteMap([]).map((e) => e.caller)).toEqual(expect.arrayContaining(['room-watcher', 'conductor:*', 'issue-drafts']));
+  });
+
+  it('the guardrails check only a named model: an open agent passes, the job\'s routing applies them', () => {
+    expect(guardBlocks(guardOf({ models: ['haiku'] }), CLAUDE)).toBeUndefined();
+  });
+
+  it('runRoutingPolicy: the model as frontier and efficient, the effort; neither, none', () => {
+    expect(runRoutingPolicy('opus', 'high')).toEqual({ routingPolicy: { prefer: { frontier: 'opus', efficient: 'opus', effort: 'high' } } });
+    expect(runRoutingPolicy(undefined, 'low')).toEqual({ routingPolicy: { prefer: { effort: 'low' } } });
+    expect(runRoutingPolicy('sonnet', 'loud')).toEqual({ routingPolicy: { prefer: { frontier: 'sonnet', efficient: 'sonnet' } } });
+    expect(runRoutingPolicy(undefined, undefined)).toEqual({});
   });
 });

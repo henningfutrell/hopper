@@ -14,6 +14,7 @@
 //     And every run's job has ended, each with a recorded end
 //     And the watcher read lists each run, newest first, with its end (part 3)
 //     And each run is one supporting agent-call record of its job, with its brief and its result (issue #3319)
+//     And its record keeps the default room-watcher agent route that picked its agent: no model, the job's routing (issue #3329)
 import { gunzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AgentCallDialogue } from '../../src/domain/agent-calls.ts';
@@ -66,7 +67,9 @@ describe('the waiting room watcher\'s runs (issue #3026 part 2)', () => {
     // Issue #3319: the run is one supporting agent-call record of its job, completed with its end: the brief and the result.
     const rec = await waitFor(() => a.user(ADMIN_ID).store.agentCalls.list({ jobId: runJob.id }).find((r) => r.outcome !== 'started'), { what: 'the run\'s agent-call record' });
     expect(a.user(ADMIN_ID).store.agentCalls.list({ jobId: runJob.id })).toHaveLength(1);
-    expect(rec).toMatchObject({ class: 'supporting', caller: { subsystem: 'room-watcher', actor: { kind: 'hopper' } }, scope: { jobId: runJob.id }, callee: { harness: 'scripted' }, outcome: 'answered' });
+    expect(rec).toMatchObject({ class: 'supporting', caller: { subsystem: 'room-watcher', actor: { kind: 'hopper' } }, scope: { jobId: runJob.id }, callee: { harness: 'scripted' }, outcome: 'answered',
+      route: { caller: 'room-watcher', tier: 'strong', entry: 'room-watcher', source: 'default' } });
+    expect(rec.callee.requestedModel).toBeUndefined();
     const dialogue = JSON.parse(gunzipSync(a.user(ADMIN_ID).store.agentCalls.dialogue(rec.id)!).toString('utf8')) as AgentCallDialogue;
     expect(dialogue.turns[0]!.prompt).toContain('You are the waiting room watcher of this hopper.');
     expect(dialogue.turns[0]!.parts).toEqual([{ kind: 'text', text: expect.stringContaining('Promoted what was ready.') }]);
