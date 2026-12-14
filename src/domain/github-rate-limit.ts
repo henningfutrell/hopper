@@ -68,6 +68,8 @@ export interface RateLimiterView {
   cache: { entries: number; hits: number; misses: number };
   /** Calls the limiter made wait, and for how long in all, in ms. */
   waits: { count: number; totalMs: number };
+  /** Writes the write pace made wait, and for how long in all, in ms (issue #3405 part 3); they count in `waits` too. */
+  writes: { paced: number; waitedMs: number };
   /** The calls GitHub charged in the last hour, by kind (issue #985); a 304 is a cache hit, not a call. */
   hourly: HourlyCalls;
 }

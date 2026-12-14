@@ -153,7 +153,7 @@ export type LedgerRead = { kind: 'issue'; at: string; state: string; reason?: st
 /** The events the ledger reads; every other event leaves every item as it is. */
 export const LEDGER_EVENT_TYPES: ReadonlySet<EventType> = new Set<EventType>([
   'source.request_opened', 'source.request_approved', 'source.request_auto_approved', 'source.request_declined', 'source.request_withdrawn',
-  'job.queued', 'job.claimed', 'job.started', 'job.continued', 'job.wait_ended', 'job.reattached', 'job.requeued',
+  'job.queued', 'job.held', 'job.claimed', 'job.started', 'job.continued', 'job.wait_ended', 'job.reattached', 'job.requeued',
   'job.parked', 'job.unparked', 'job.waiting', 'job.wait_polled', 'question.escalated_to_human', 'proposal.escalated_to_human', 'research.escalated_to_human',
   'handoff.opened', 'handoff.closed', 'job.finished', 'job.failed', 'job.cancelled', 'job.rejected', 'job.dismissed',
   'job.pull_request_followed', 'job.pull_request_merged', 'job.pull_request_closed', 'job.pull_request_abandoned', 'job.pull_request_classified',
@@ -320,8 +320,9 @@ export function applyEvent(item: WorkItem | undefined, event: Pick<DomainEvent, 
       return joinedWait ? mark({ waitingOn: undefined }) : undefined;
     case 'job.claimed': case 'job.started': case 'job.continued': case 'job.wait_ended': case 'job.reattached':
       return move('working', { waitingOn: undefined, failedJobId: undefined });
-    case 'job.requeued':
-      return move('queued', { waitingOn: undefined });
+    case 'job.requeued': return move('queued', { waitingOn: undefined });
+    // A Decision held the job (issue #3417): it waits in the queue on the hold, wherever it waited before; a join keeps its wait.
+    case 'job.held': return move('queued', { waitingOn: joinedWait ? base.waitingOn : typeof d.reason === 'string' ? d.reason : undefined });
     case 'job.unparked':
       return d.to === 'waiting_answer' ? move('needs_you', { waitingOn: 'a question' }) : move('queued', { waitingOn: undefined });
     // Parked to move it off its machine (issue #1892): no person holds it; the move picks it up elsewhere.

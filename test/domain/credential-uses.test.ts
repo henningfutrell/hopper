@@ -1,8 +1,9 @@
 // The key history (issue #3407), pure: what an entry keeps of a request — its target and its texts, each masked so no token,
 // full hash or Authorization value is kept —, the cursor of a page, and the filters a query may name.
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
-  credentialUseCursor, credentialUseCursorOf, credentialUseFilterProblem, credentialUseRetentionCut, maskSecrets, outcomeOf, targetOf,
+  credentialUseCursor, credentialUseCursorOf, credentialUseFilterProblem, credentialUseRetentionCut, jobProxyKeyId, keyHashPart, machineKeyId, maskSecrets, otherKeyId, otherKeyKindOf, outcomeOf, targetOf,
 } from '../../src/domain/credential-uses.ts';
 
 const TOKEN = `hopper_at_${'ab12'.repeat(16)}`;
@@ -44,5 +45,27 @@ describe('the key history, pure', () => {
 
   it('the retention cut is the given days before now', () => {
     expect(credentialUseRetentionCut(2, new Date('2026-12-14T10:00:00.000Z'))).toBe('2026-12-12T10:00:00.000Z');
+  });
+
+  it('names another key by its kind\'s prefix and a part of its own, never a whole hash (part 2)', () => {
+    const hash = 'ab'.repeat(32);
+    expect(keyHashPart(hash)).toBe('ab'.repeat(8));
+    expect(otherKeyId('metrics-token', keyHashPart(hash))).toBe(`mt-${'ab'.repeat(8)}`);
+    expect(otherKeyId('lane-pool-key', keyHashPart(hash))).toBe(`lpk-${'ab'.repeat(8)}`);
+    expect(otherKeyId('signal-webhook', 'alerts')).toBe('sw-alerts');
+    expect(otherKeyKindOf(`mt-${'ab'.repeat(8)}`)).toBe('metrics-token');
+    expect(otherKeyKindOf(`lpk-${'ab'.repeat(8)}`)).toBe('lane-pool-key');
+    expect(otherKeyKindOf('sw-alerts')).toBe('signal-webhook');
+    expect(otherKeyKindOf('0123456789abcdef')).toBeUndefined();
+    // Its id passes the mask as it is: the history names it.
+    expect(maskSecrets(`mt-${'ab'.repeat(8)}`)).toBe(`mt-${'ab'.repeat(8)}`);
+  });
+
+  it('names a machine key by the start of its SHA-256, and a job\'s proxy token by its job (part 3)', () => {
+    const key = 'K'.repeat(43);
+    expect(machineKeyId(key)).toBe(`mk-${createHash('sha256').update(key).digest('hex').slice(0, 16)}`);
+    expect(otherKeyKindOf(machineKeyId(key))).toBe('machine-key');
+    expect(jobProxyKeyId('job-1')).toBe('jp-job-1');
+    expect(otherKeyKindOf('jp-job-1')).toBe('job-proxy-token');
   });
 });

@@ -22,7 +22,7 @@
 // The upgrade bypasses Fastify's hooks, so the Host guard's rule is applied here too (classifyRequest).
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { CONNECT_PATH, JOIN_PATH, LEAVE_PATH, LINK_PROTOCOL, MACHINE_KEY_HEADER, USER_HEADER } from '../client/link.ts';
 import type { ClientRelease } from '../client/release.ts';
@@ -30,7 +30,9 @@ import { HELD_CREDIT_MS, REQUEST_HEADER, WINDOW_MS, createNonceCache, nonceOf, v
 import { askOf, sealAnswer, VAULT_CONTENT_TYPE, VAULT_PATH } from '../client/vault.ts';
 import type { Clock, InstanceStore, JoinCodePlace } from '../domain/ports.ts';
 import { useJoinCode } from '../machines/join-code.ts';
-import { isLanePoolKey, issuedLanePoolUser, lanePoolUser } from '../machines/lane-pool.ts';
+import { isLanePoolKey, issuedLanePoolUser, lanePoolKeyIdOf, lanePoolUser } from '../machines/lane-pool.ts';
+import { credentialStepOf, markCredential, type CredentialMark, type CredentialRecorder } from './credential-uses.ts';
+import { machineKeyId } from '../domain/credential-uses.ts';
 import type { MachineLinks } from '../machines/links.ts';
 import { HttpError, parseWith } from './errors.ts';
 import { classifyRequest, peerList, publicOriginOf, type Lan } from './reach.ts';
@@ -56,6 +58,8 @@ export interface ClientLinkOptions {
    * not stale for that time. Absent: none.
    */
   heldSince?: HeldSince;
+  /** The key history (issue #3407 part 3): each dial-in with a machine key, which Fastify's hooks never see. */
+  keyUses?: Pick<CredentialRecorder, 'upgrade'>;
 }
 
 /** A nonce is kept as long as an ask that carries it may be fresh: the window and the held credit, both ways. */
@@ -84,6 +88,20 @@ const header = (req: IncomingMessage, name: string): string => {
 
 const NOBODY_YET = 'the lane pods are the machines of the first person to sign in, and nobody has signed in yet: sign in, and the pod joins at its next try';
 
+/**
+ * The key history (issue #3407 part 3): a machine's signed request is its machine key's, under the user whose client target
+ * holds the key — a refused one too —, else under the user whose history names it (a machine removed since).
+ */
+function markMachine(req: FastifyRequest, tenants: Pick<Tenants, 'user'>, user: string, key: string, token: string | undefined): void {
+  if (key !== '') markCredential(req, machineMark(tenants, user, key, token));
+}
+
+/** A machine key's mark: under its user, with its client target's name, while a client target holds it. */
+const machineMark = (tenants: Pick<Tenants, 'user'>, user: string, key: string, token: string | undefined): CredentialMark => {
+  const name = token === undefined ? undefined : tenants.user(user)?.machineLink.keys().find((k) => k.key === key)?.name;
+  return { tokenId: machineKeyId(key), ...(token === undefined ? {} : { userId: user }), ...(name === undefined ? {} : { label: `machine ${name}` }) };
+};
+
 export function clientLinkRoutes(app: FastifyInstance, o: ClientLinkOptions): void {
   app.post(JOIN_PATH, async (req) => {
     const b = parseWith(joinBody, req.body);
@@ -91,6 +109,10 @@ export function clientLinkRoutes(app: FastifyInstance, o: ClientLinkOptions): vo
     const issued = installed ? undefined : issuedLanePoolUser(o.instance, b.code);
     const pool = installed || issued !== undefined;
     const first = installed ? lanePoolUser(o.instance.users) : undefined;
+    // The key history (issue #3407 part 2): a join with a lane pool key, the install's or an issued one, is its user's. A code
+    // of that shape no live key holds is recorded only under the user whose history names it (a revoked key); a join code never.
+    const poolKeyId = lanePoolKeyIdOf(b.code), poolUser = first ?? issued;
+    if (poolKeyId !== undefined) markCredential(req, { tokenId: poolKeyId, label: installed ? 'lane pool key (install)' : 'lane pool key', ...(poolUser === undefined ? {} : { userId: poolUser }) });
     if (installed && first === undefined) throw new HttpError(409, NOBODY_YET);
     const taken: ({ userId: string } & JoinCodePlace) | undefined = first !== undefined ? { userId: first } : issued !== undefined ? { userId: issued } : useJoinCode(o.instance, o.clock, b.code, b.key);
     if (taken === undefined) throw new HttpError(403, 'the join code is not valid: another machine used it, it expired, or it was never minted. Add machine shows a fresh line');
@@ -102,6 +124,7 @@ export function clientLinkRoutes(app: FastifyInstance, o: ClientLinkOptions): vo
     if (template && !holdsTemplate(tenant.vault, template)) throw new HttpError(409, `no template ${template}: it was removed after the join line was made. Add machine shows a fresh line`);
     const r = await tenant.machineLink.join({ key: b.key, name: b.name, ...(template ? { template } : {}), ...(pool ? { pool: true as const } : {}), ...(pod ? { pod } : {}) });
     if (!r.ok) throw new HttpError(409, r.error);
+    credentialStepOf(req, { userId, credential: { tokenId: machineKeyId(b.key), label: `machine ${r.machine}` }, action: 'machine_key.joined', reason: pool ? 'with a lane pool key' : 'with a join code' });
     return { user: userId, machine: r.machine, hopperKey: tenant.machineLink.hopperKey };
   });
 
@@ -115,6 +138,7 @@ export function clientLinkRoutes(app: FastifyInstance, o: ClientLinkOptions): vo
     const body = typeof req.body === 'string' ? req.body : '';
     const tenant = o.tenants.user(user);
     const token = tenant?.machineLink.tokenFor(key);
+    markMachine(req, o.tenants, user, key, token);
     const signature = header(req.raw, REQUEST_HEADER);
     const verdict = token === undefined ? { ok: false as const, why: 'no machine holds that key' } : verifyVault(token, signature, user, key, body, vaultNonces, Date.now(), o.heldSince);
     if (!verdict.ok || !tenant || token === undefined) {
@@ -137,6 +161,7 @@ export function clientLinkRoutes(app: FastifyInstance, o: ClientLinkOptions): vo
     const key = header(req.raw, MACHINE_KEY_HEADER);
     const tenant = o.tenants.user(user);
     const token = tenant?.machineLink.tokenFor(key);
+    markMachine(req, o.tenants, user, key, token);
     const verdict = token === undefined ? { ok: false as const, why: 'no machine holds that key' } : verifyLeave(token, header(req.raw, REQUEST_HEADER), user, key, leaveNonces, Date.now(), o.heldSince);
     if (!verdict.ok || !tenant) {
       console.warn(`hopper: refused a machine's leave from ${req.socket.remoteAddress}: ${verdict.ok ? 'no such user' : verdict.why}`);
@@ -164,10 +189,15 @@ export function clientLinkRoutes(app: FastifyInstance, o: ClientLinkOptions): vo
     const key = header(req, MACHINE_KEY_HEADER);
     const token = o.tenants.user(user)?.machineLink.tokenFor(key);
     const verdict = token === undefined ? { ok: false as const, why: 'no machine holds that key' } : verifyConnect(token, header(req, 'x-hopper-signature'), user, key, nonces, Date.now(), o.heldSince);
+    const used = (status: number, reason?: string): void => {
+      if (key !== '') o.keyUses?.upgrade(machineMark(o.tenants, user, key, token), { method: req.method ?? 'GET', path: CONNECT_PATH, status, ...(reason ? { reason } : {}), from: req.socket.remoteAddress ?? '' });
+    };
     if (!verdict.ok) {
       console.warn(`hopper: refused a machine's dial-in from ${req.socket.remoteAddress}: ${verdict.why}`);
+      used(401, `refused: ${verdict.why}`);
       return refuse(socket, 401, `refused: ${verdict.why}. A removed machine is added again with Add machine`);
     }
+    used(101);
     socket.write(`HTTP/1.1 101 Switching Protocols\r\nupgrade: ${LINK_PROTOCOL}\r\nconnection: Upgrade\r\n\r\n`);
     if (head.length) socket.unshift(head);
     if ('setTimeout' in socket && typeof socket.setTimeout === 'function') socket.setTimeout(0);

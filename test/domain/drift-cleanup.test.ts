@@ -2,8 +2,8 @@
 // jobs is a component watcher's drift: one kind per cause the reap named, each ended job one item, no path in it. A machine
 // that is offline is no drift: bringing it online is the person's act, and its next pass reaps.
 import { describe, expect, it } from 'vitest';
-import { CLEANUP_LEDGER, cleanupDrift } from '../../src/domain/drift-cleanup.ts';
-import type { CleanupLeftover, LedgerEntry } from '../../src/domain/resource-ledger.ts';
+import { CLEANUP_CRITICAL_AFTER_MS, CLEANUP_LEDGER, cleanupDrift, cleanupSeverityOf } from '../../src/domain/drift-cleanup.ts';
+import { PANE_NOT_REACHED, type CleanupLeftover, type LedgerEntry } from '../../src/domain/resource-ledger.ts';
 
 const ENDED = '2026-10-22T09:00:00.000Z';
 const S = '/w/.worktrees/@scratch';
@@ -33,5 +33,25 @@ describe('the resource ledger against the ended jobs (issue #2715)', () => {
       leftover('a', { ...failed('a', 'x'), state: 'live', reason: undefined }),
       leftover('b', failed('b', 'its machine m1 is offline')),
     ])).toEqual([]);
+  });
+});
+
+describe('a pane the cleanup did not reach (issue #3418)', () => {
+  it('is its own kind, not a cause unknown', () => {
+    expect(cleanupDrift([leftover('p', failed('p', PANE_NOT_REACHED, 'herdr_pane'))])).toEqual([
+      { watcher: CLEANUP_LEDGER, kind: 'cleanup_pane_not_reached', items: [{ key: 'p', says: '1 thing not removed', truth: 'job ended', since: ENDED }] },
+    ]);
+  });
+});
+
+describe('the severity of a cleanup drift grows with its age, not its count (issue #3418)', () => {
+  const item = (since: string) => ({ key: 'j', says: '1 thing not removed', truth: 'job ended', since });
+  const now = Date.parse(ENDED) + CLEANUP_CRITICAL_AFTER_MS;
+  it('a warning while its oldest job ended less than the limit ago, whatever the count', () => {
+    const young = new Date(now - CLEANUP_CRITICAL_AFTER_MS + 60_000).toISOString();
+    expect(cleanupSeverityOf([item(young), item(young), item(young), item(young)], now)).toBe('warning');
+  });
+  it('critical once its oldest job ended the limit ago or more', () => {
+    expect(cleanupSeverityOf([item(new Date(now).toISOString()), item(ENDED)], now)).toBe('critical');
   });
 });

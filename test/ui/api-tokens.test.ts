@@ -2,7 +2,7 @@
 // grant — theirs and the ones below —, the line each listed grant and exchanged token shows, and the scopes a person
 // ticks (issue #909): a box per scope of the registry, a preset's wildcards, and a box grant when a box action is ticked.
 import { describe, expect, it } from 'vitest';
-import { apiTokenLine, boxPermissions, deviceAskLine, deviceCodeOfHash, grantEditBody, grantLine, keyHistoryQuery, keyUseResult, keyUseWhat, mintableRoles, NO_KEY_HISTORY_FILTERS, presetOfScopes, scopeTicked, toggleScope, typedLimits } from '../../ui/src/model/api-tokens.ts';
+import { apiTokenLine, boxPermissions, deviceAskLine, deviceCodeOfHash, grantEditBody, grantLine, isKeyId, keyHistoryQuery, keyUseResult, keyUseWhat, mintableRoles, NO_KEY_HISTORY_FILTERS, otherKeyLine, presetOfScopes, scopeTicked, toggleScope, typedLimits } from '../../ui/src/model/api-tokens.ts';
 import type { ScopeRegistry } from '../../ui/src/model/wire.ts';
 
 const permission = (scope: string, box = false, parent?: string) => ({ scope, description: scope, routes: [], role: 'viewer' as const, box, ...(parent ? { parent } : {}) });
@@ -125,5 +125,14 @@ describe('the key history model', () => {
     expect(keyHistoryQuery(NO_KEY_HISTORY_FILTERS)).toBe('');
     expect(keyHistoryQuery({ ...NO_KEY_HISTORY_FILTERS, result: 'refused', route: ' /api/jobs ' }, 'c|1')).toBe('?route=%2Fapi%2Fjobs&result=refused&cursor=c%7C1');
     expect(keyHistoryQuery({ ...NO_KEY_HISTORY_FILTERS, since: '2026-12-14T10:00:00.000Z' })).toBe('?since=2026-12-14T10%3A00%3A00.000Z');
+  });
+
+  it('names the other keys (issue #3407 part 2): their ids, their line, and the steps of their life', () => {
+    for (const id of ['0123456789abcdef', 'mt-0123456789abcdef', 'lpk-0123456789abcdef', 'sw-alerts', 'mk-0123456789abcdef', 'jp-4f1c2b7e-9d3a-4e8b-a1f2-0c9d8e7f6a5b']) expect(isKeyId(id), id).toBe(true);
+    for (const id of ['', 'mt-xyz', `mt-${'a'.repeat(64)}`, 'sw-', 'mk-xyz', 'jp-', 'nope']) expect(isKeyId(id), id).toBe(false);
+    const line = otherKeyLine({ id: 'mt-0123456789abcdef', kind: 'metrics-token', userId: 'u', live: true, createdAt: '2026-12-14T10:00:00.000Z', madeBy: 'Admin', lastUsedAt: '2026-12-14T11:00:00.000Z', lastUsedFrom: 'loopback' });
+    expect(line).toMatch(/^metrics token · made .+ by Admin · last used .+ from loopback$/);
+    expect(otherKeyLine({ id: 'sw-alerts', kind: 'signal-webhook', userId: 'u', live: true })).toBe('signed webhook · not used yet');
+    expect(keyUseWhat({ id: 'e', at: '2026-12-14T10:00:00.000Z', userId: 'u', credential: {}, kind: 'lifecycle', outcome: 'allowed', action: 'lane_pool_key.revoked' })).toBe('lane pool key revoked');
   });
 });

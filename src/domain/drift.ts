@@ -77,6 +77,7 @@ const KIND_WORDS: Record<string, string> = {
   cleanup_permission: 'a cleanup failed: the hopper\'s user may not remove files',
   cleanup_cause_unknown: 'a cleanup failed: its cause is not known (an older client)',
   cleanup_reap_failed: 'a cleanup failed: the reap did not run to its end',
+  cleanup_pane_not_reached: 'a cleanup failed: it did not reach the job\'s herdr, so its pane may still be open',
 };
 
 /** The states in which an item can be stuck: read first. */

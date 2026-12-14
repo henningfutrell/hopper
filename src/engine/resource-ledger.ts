@@ -1,6 +1,6 @@
 // The resource ledger's writes (issue #2504, design.md "The resource ledger"): entries recorded from what a job's executor
 // saved, and closed as each reap — the cleanup at the job's end, the sweep, a discard — says.
-import { agentSessionEntryOf, goneClosures, ledgerEntriesOf, ledgerKey, ledgerRootsOf, paneClosures, reapClosures, retainedEntriesOf, unledgeredEntriesOf } from '../domain/resource-ledger.ts';
+import { agentSessionEntryOf, failedClosuresByHand, goneClosures, ledgerEntriesOf, ledgerKey, ledgerRootsOf, paneClosures, reapClosures, retainedEntriesOf, unledgeredEntriesOf } from '../domain/resource-ledger.ts';
 import type { Reaped, Survey } from '../domain/ports.ts';
 import type { UserStore } from '../domain/store.ts';
 import type { Job, MachineSnapshot } from '../domain/types.ts';
@@ -29,6 +29,13 @@ export function closeLedger(store: Ledger, jobId: string, said: Reaped, at: stri
 /** The job's herdr panes a person closed by hand (part 13), as they said when they marked its deferred cleanup done. */
 export function closePanesByHand(store: Ledger, jobId: string, at: string): void {
   for (const c of paneClosures(store.resourceLedger.forJob(jobId), 'by_hand')) store.resourceLedger.close(jobId, c.entry.kind, c.entry.locator, c.state, at, c.reason);
+}
+
+/** The ended job's failed entries a person closed by hand (issue #3418), as they said when they marked its cleanup done. How many it closed. */
+export function closeFailedByHand(store: Ledger, jobId: string, at: string): number {
+  const closed = failedClosuresByHand(store.resourceLedger.forJob(jobId));
+  for (const c of closed) store.resourceLedger.close(jobId, c.entry.kind, c.entry.locator, c.state, at, c.reason);
+  return closed.length;
 }
 
 /** The job's entries a reap kept for a retention (issue #2504 part 5), marked kept until `until`: no cleanup leftover before then. */

@@ -311,7 +311,18 @@ Over the API: `GET /api/api-tokens/<id>/usage`, with the query parameters `resul
 
 The hopper's admin sets how many days the history keeps an entry: **Key history kept, in days**, from 1 to 3650. The default is 90. Older entries are removed at once, and then each hour.
 
-These credentials have no key history yet: the metrics token, lane pool keys, the machine keys of client targets, the proxy tokens of jobs, and the signing secrets of signed webhooks. They come in a later change.
+Your other keys have a key history too. They are listed below the grants and tokens, each with a **History** button:
+
+- the **metrics token**: each read of the usage metrics, each refused try (a revoked token, or a route it may not read), its mint and its revoke;
+- the **lane pool key** the hopper issued you, and the install's lane pool key when you are the hopper's first user: each join of a lane pod, its issue and its revoke;
+- each **signed webhook** whose signing secret is set: each delivery, each delivery whose signature does not hold, and each make, set and remove of its secret.
+
+- each **machine key** of a machine that joined: its join, each dial-in, each vault ask and its leave, and each refused try with the reason (a bad signature, a removed machine);
+- the **proxy token** of each job at work: each request the job made to the hopper with it (GitHub, git, its stream, its steps, its model calls and the like), its relay and egress connections, and each refused try with the reason (a job not at work, a token from before a move to another machine).
+
+Their ids start with `mt-`, `lpk-`, `sw-`, `mk-` and `jp-`. A metrics token, a lane pool key or a machine key is named by the start of its hash, never by the key or its whole hash. A signed webhook is named by its source. A job's proxy token is named by its job: the hopper makes it from the job and keeps no copy. The list shows the proxy tokens of the jobs at work only. For a job that ended, type `jp-` and the job's id in **History of a revoked or expired key**.
+
+A job's request is recorded only when it carries a token the hopper made for one of your jobs. A vault ask from a machine carries the job's token too, but it is recorded under the machine key that signed it.
 
 ## Reach the hopper from anywhere
 

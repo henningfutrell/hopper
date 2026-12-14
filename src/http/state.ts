@@ -4,6 +4,7 @@ import { strayChildren as processStrays, type StrayChildren } from './stray-chil
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Clock, PluginsView, UserStore } from '../domain/ports.ts';
+import type { RedSummary } from '../domain/red.ts';
 import { userIdOf, type TenantParts } from './tenants.ts';
 import type { Sandboxes } from '../sandbox/service.ts';
 import { EVENT_TYPES } from '../domain/types.ts';
@@ -53,7 +54,7 @@ export function routerView(plugins: PluginsView) {
 }
 
 /** The request's user's engine state (issue #158); `/api/health`'s version and uptime are the instance's. */
-export function stateRoutes(app: FastifyInstance, o: { tenant: (req: FastifyRequest) => TenantParts; clock: Clock; version: string; port: () => number; sandboxes: Pick<Sandboxes, 'view'>; stall?: () => EventLoopStall | undefined; strays?: () => StrayChildren | undefined }): void {
+export function stateRoutes(app: FastifyInstance, o: { tenant: (req: FastifyRequest) => TenantParts; clock: Clock; version: string; port: () => number; sandboxes: Pick<Sandboxes, 'view'>; stall?: () => EventLoopStall | undefined; strays?: () => StrayChildren | undefined; red?: (req: FastifyRequest) => RedSummary | undefined }): void {
   const startedAt = o.clock.now().getTime();
 
   // A request with no user (loopback without a session, several users: issue #221) reads the instance's
@@ -67,7 +68,9 @@ export function stateRoutes(app: FastifyInstance, o: { tenant: (req: FastifyRequ
     if (userIdOf(req) === undefined) return { ok: true, version: o.version, uptimeS, ...loop };
     const { engine, plugins } = o.tenant(req);
     const r = plugins.routerStatus();
-    return { ok: true, version: o.version, router: r.name, fallback: r.fallback, executors: engine.executorNames, parkingExecutors: engine.parkingExecutors, reviewingExecutors: engine.reviewingExecutors, uptimeS, ...loop };
+    // The health list's summary (issue #3405), as last read: not ok while a critical item is red. Still 200: the process answers.
+    const red = o.red?.(req);
+    return { ok: !(red && red.critical > 0), version: o.version, router: r.name, fallback: r.fallback, executors: engine.executorNames, parkingExecutors: engine.parkingExecutors, reviewingExecutors: engine.reviewingExecutors, uptimeS, ...(red ? { red } : {}), ...loop };
   });
   app.get('/api/queue', async (req) => o.tenant(req).engine.getQueue());
   // Priority lanes (issue #535): the settings, the lanes chosen, every lane's reliability and why.

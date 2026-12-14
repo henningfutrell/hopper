@@ -14,7 +14,8 @@
 #   3. looks for your rootless Podman socket (issue #1157): when podman.socket is on, the new compose.yaml gives it to the
 #      hopper; when it is off, the update goes on without it and says the one line that turns it on. A compose.override.yaml
 #      that is the old compose.sandboxes.yaml goes to compose.override.yaml.bak: compose.yaml gives the socket now;
-#   4. backs up the database (hopper-backup.dump) and pulls the image;
+#   4. saves the hopper's health list (`hopper red`, issue #3405) to hopper-red-before.json, backs up the database
+#      (hopper-backup.dump) and pulls the image;
 #   5. checks the new compose.yaml with compose.override.yaml as compose merges them (issue #1246): a target mounted twice
 #      or a port published twice stops the update before it changes anything. An override entry that only repeats what
 #      compose.yaml gives is removed when you accept it (on the terminal, or HOPPER_UPDATE_FIX_OVERRIDE=1; the old file:
@@ -28,6 +29,9 @@
 #      (issue #1320), has its master key, that the openfga-migrate
 #      one-shot exited 0 (then removes its container, issue #1247), and that the stack has no drift (`hopper update
 #      drift`), and says the result. It exits 1 when one of these fails;
+#   7a. waits HOPPER_UPDATE_RED_WAIT seconds for the hopper's first checks, then compares its health list with the one saved
+#      (`hopper red compare`, issue #3405) and prints the changes. When a critical red item is new, the update fails, and
+#      it rolls back to the version before when the person accepts it (on the terminal, or HOPPER_UPDATE_RED_ROLLBACK=1);
 #   8. when all of these pass, removes the older hopper images (issue #1120): it keeps the one it runs and the one it ran
 #      before, to go back to. An image a container still uses is not removed. A master-key.sh and a hopper-service.sh
 #      beside compose.yaml are replaced with the new image's; when the service owns the stack, master-key.sh is put in
@@ -36,6 +40,8 @@
 #
 #   HOPPER_UPDATE_WAIT          seconds to wait for the hopper's health (default: 180)
 #   HOPPER_UPDATE_FIX_OVERRIDE  1: remove the compose.override.yaml entries compose.yaml gives itself, with no question
+#   HOPPER_UPDATE_RED_WAIT      seconds to wait after the start before the health list is compared (default: 60)
+#   HOPPER_UPDATE_RED_ROLLBACK  1: roll back with no question when a critical red item is new after the update
 #
 # Everything is in main(), called on the last line, so a download cut short runs nothing.
 set -euo pipefail
@@ -126,6 +132,10 @@ main() {
   [ -z "$running_id" ] || previous="$("$runtime" inspect --format '{{.Image}}' "$running_id" 2>/dev/null || true)"
   previous="${previous#sha256:}"
 
+  # The health list before the update (issue #3405): after the restart, a critical red item that is new fails the update.
+  local red_before=0
+  if [ -n "$running_id" ] && save_red "$runtime" "$running_id"; then red_before=1; fi
+
   if [ -n "$("$runtime" ps -q --filter "label=com.docker.compose.project=$project" --filter label=com.docker.compose.service=postgres 2>/dev/null || true)" ]; then
     say 'back up the database: hopper-backup.dump'
     "${compose[@]}" exec -T postgres pg_dump -U hopper -d hopper -Fc </dev/null >hopper-backup.dump.next || fail 'the backup of the database failed: the update stops, and nothing changed'
@@ -196,23 +206,24 @@ main() {
   # under the same tag, and it cannot `--force-recreate` a service with no container yet (issue #894). So the old stack
   # stops (its volumes stay), and the new one starts.
   say 'stop the stack (its volumes and data stay), and start it on the new image'
+  local back=''
   if ! restart_stack; then
     say 'the stack did not start: back to the old compose.yaml and image'
-    unset HOPPER_IMAGE
-    [ "$service" = 1 ] || "${compose[@]}" down </dev/null >/dev/null 2>&1 || true
-    restore_files
-    [ "$service" = 1 ] || clear_one_shot "$runtime"
-    # The pull moved the tag compose.yaml.bak names when the update kept its channel: the tag goes back to the image the
-    # hopper ran before.
-    local back=''
-    if [ -n "$previous" ] && [ -n "$old_ref" ] && "$runtime" tag "$previous" "$old_ref" >/dev/null 2>&1; then
-      back=", back on the image it ran before (${previous:0:12})"
-    fi
-    if [ "$service" = 1 ]; then service_restart || true; else "${compose[@]}" up -d </dev/null >&2 || true; fi
+    roll_back
     fail "${compose[*]} up failed on $image. The old compose.yaml is back and the old stack was started again${back}; the database backup is hopper-backup.dump"
   fi
 
+  local done_line=''
   check "$runtime" "$image" "${HOPPER_UPDATE_WAIT:-180}" "$service"
+  if [ "$red_before" = 1 ] && ! compare_red "$runtime" "${HOPPER_UPDATE_RED_WAIT:-60}"; then
+    if accept_rollback; then
+      say 'roll back: the old compose.yaml and image'
+      roll_back
+      fail "new critical red items after the update (above). The update rolled back: the old compose.yaml is back and the old stack was started again${back}; the database backup is hopper-backup.dump"
+    fi
+    fail "new critical red items after the update (above): $image runs. Read them with: $runtime exec <the hopper container> hopper red --red. To roll back by itself when this happens, run the update with HOPPER_UPDATE_RED_ROLLBACK=1 (or answer y on a terminal). To go back now by hand: cp compose.yaml.bak compose.yaml${previous:+, $runtime tag ${previous:0:12} ${old_ref}}, then stop and start the stack"
+  fi
+  say "done: $done_line"
   prune "$runtime" "$image" "$previous"
   # master-key.sh comes with the service too (issue #1487): without it no key can be sealed, and a restart of this host
   # leaves the stack down until a person gives the key.
@@ -224,6 +235,75 @@ main() {
   if [ "$runtime" = podman ] && [ "$service" = 0 ]; then
     say "the stack runs under this shell: its published port goes away when this shell's session ends. Put it under a user service of its own, once (docs/deploy.md \"The user service\"): $runtime run --rm $image hopper service script > hopper-service.sh && bash hopper-service.sh install"
   fi
+}
+
+# Back to the version before (main's own variables): the stack stops, the old compose.yaml and compose.override.yaml come
+# back, and the old stack starts. The pull moved the tag compose.yaml.bak names when the update kept its channel: the tag
+# goes back to the image the hopper ran before, and `back` says so.
+roll_back() {
+  unset HOPPER_IMAGE
+  [ "$service" = 1 ] || "${compose[@]}" down </dev/null >/dev/null 2>&1 || true
+  restore_files
+  [ "$service" = 1 ] || clear_one_shot "$runtime"
+  back=''
+  if [ -n "$previous" ] && [ -n "$old_ref" ] && "$runtime" tag "$previous" "$old_ref" >/dev/null 2>&1; then
+    back=", back on the image it ran before (${previous:0:12})"
+  fi
+  if [ "$service" = 1 ]; then service_restart || true; else "${compose[@]}" up -d </dev/null >&2 || true; fi
+}
+
+# The health list of the hopper that runs (issue #3405, `hopper red`), saved to hopper-red-before.json for the compare after
+# the restart. `hopper red` exits 1 while an item is red. A hopper that gives none (an older one, or one with several users):
+# the update goes on, and cannot compare.
+save_red() {
+  local out code=0
+  out="$("$1" exec "$2" hopper red </dev/null 2>/dev/null)" || code=$?
+  if { [ "$code" = 0 ] || [ "$code" = 1 ]; } && [[ "$out" == '{'* ]]; then
+    printf '%s\n' "$out" >hopper-red-before.json
+    say 'saved the health list before the update: hopper-red-before.json'
+    return 0
+  fi
+  rm -f hopper-red-before.json
+  say 'the hopper that runs gives no health list (hopper red): the update cannot compare its red items after the start'
+  return 1
+}
+
+# After the start (issue #3405): waits for the hopper's first checks (its component watchers check at once after a start),
+# then compares its health list with hopper-red-before.json and prints the changes. False when a critical red item is new;
+# a compare that cannot run is said, and does not fail the update.
+compare_red() {
+  local runtime=$1 wait=$2 id out code=0
+  [[ "$wait" =~ ^[0-9]+$ ]] || wait=60
+  if [ "$wait" -gt 0 ]; then
+    say "wait ${wait} s for the hopper's first checks, then compare its health list with the one before (HOPPER_UPDATE_RED_WAIT)"
+    sleep "$wait"
+  fi
+  id="$("$runtime" ps -q --filter label=com.docker.compose.project=hopper --filter label=com.docker.compose.service=hopper | head -n 1)"
+  out="$("$runtime" exec -i "$id" hopper red compare <hopper-red-before.json 2>&1)" || code=$?
+  if [ "$code" = 0 ]; then
+    say 'no new critical red item after the update'
+    printf '%s\n' "$out" >&2
+    return 0
+  fi
+  if [ "$code" = 1 ] && [[ "$out" == *'"newCritical"'* ]]; then
+    say 'the health list changed: new critical red items after the update (newCritical below; new: all new red items; gone: no longer red)'
+    printf '%s\n' "$out" >&2
+    return 1
+  fi
+  printf '%s\n' "$out" >&2
+  say "the health list could not be compared (exit $code): read it yourself with hopper red --red"
+  return 0
+}
+
+# Whether the person lets the update roll back after new critical red items (issue #3405): HOPPER_UPDATE_RED_ROLLBACK=1,
+# else their answer on the terminal; with neither, no.
+accept_rollback() {
+  [ "${HOPPER_UPDATE_RED_ROLLBACK:-}" = 1 ] && return 0
+  local tty="${HOPPER_UPDATE_TTY:-/dev/tty}" answer=''
+  { : <"$tty"; } 2>/dev/null || return 1
+  printf 'hopper update: roll back to the version before (the old compose.yaml and image; the database stays as it is)? [y/N] ' >&2
+  IFS= read -r answer <"$tty" || true
+  [[ "$answer" =~ ^[Yy] ]]
 }
 
 # The stack stopped and started on the new image: through hopper-compose.service when it owns the stack (issue #1320),
@@ -336,6 +416,7 @@ prune() {
 }
 
 # The hopper after the recreate: the image pulled, healthy, with its master key, the stack as its compose file says.
+# What it found is main's done_line.
 check() {
   local runtime=$1 image=$2 wait=$3 service=$4
   local want id running
@@ -374,7 +455,8 @@ check() {
   local drift
   drift="$("$runtime" exec "$id" hopper update drift </dev/null)" \
     || fail "the stack differs from the compose file of this version: $drift"
-  say "done: the hopper runs $image (${want:0:12}), it is healthy, its master key is given (fingerprint ${fingerprint:0:16}), and the stack is whole"
+  # Said once the health list is compared too (issue #3405): main's own variable.
+  done_line="the hopper runs $image (${want:0:12}), it is healthy, its master key is given (fingerprint ${fingerprint:0:16}), and the stack is whole"
 }
 
 # The openfga-migrate one-shot (issue #1247): its container stays after it exits, and podman-compose's `down` can leave it,

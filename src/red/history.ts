@@ -82,7 +82,7 @@ export function watcherItems(ended: readonly DomainEvent[], s: Pick<RedSettings,
     const unread = e.data.outcome === 'unread', error = typeof e.data.error === 'string' ? e.data.error : 'no error text';
     return {
       at: e.at, key: unread ? 'unread' : `failed:${normalise(error).slice(0, 120)}`,
-      cause: unread ? 'The answer of the run had no acts block, so the hopper read no act from it.' : `The run failed: ${error}`,
+      cause: unread ? `The hopper read no act from the answer of the run: ${typeof e.data.error === 'string' ? e.data.error : 'it had no acts block'}.` : `The run failed: ${error}`,
       related: e.jobId ? { jobId: e.jobId } : {},
     };
   });

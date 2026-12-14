@@ -81,3 +81,32 @@ export function redListOf(items: readonly RedItem[], s: RedSettings, now: Date):
 
 /** The time `windowHours` before `now`: the records and events read start there. */
 export const redWindowStart = (s: Pick<RedSettings, 'windowHours'>, now: Date): string => new Date(now.getTime() - s.windowHours * 3_600_000).toISOString();
+
+/**
+ * What `/api/health` carries of the health list (issue #3405): `count`, the red items; `critical`, the critical ones among
+ * them; `at`, when the list was read. A cleared item counts in neither.
+ */
+export interface RedSummary { count: number; critical: number; at: string }
+
+export const redSummaryOf = (l: RedList): RedSummary => ({
+  count: l.red, critical: l.items.filter((i) => i.clearedAt === undefined && i.severity === 'critical').length, at: l.at,
+});
+
+/**
+ * What changed between two health lists (issue #3405, `hopper red compare`, update.sh), by item id: `new`, the items red
+ * now that were not red before; `newCritical`, the items critical and red now that were not critical and red before (a
+ * warning that became critical counts); `gone`, the items red before that are not red now.
+ */
+export interface RedChanges { before: string; after: string; newCritical: RedItem[]; new: RedItem[]; gone: RedItem[] }
+
+export function redChanges(before: RedList, after: RedList): RedChanges {
+  const isRed = (i: RedItem) => i.clearedAt === undefined;
+  const redBefore = new Map(before.items.filter(isRed).map((i) => [i.id, i]));
+  const redAfter = after.items.filter(isRed), redAfterIds = new Set(redAfter.map((i) => i.id));
+  return {
+    before: before.at, after: after.at,
+    newCritical: redAfter.filter((i) => i.severity === 'critical' && redBefore.get(i.id)?.severity !== 'critical'),
+    new: redAfter.filter((i) => !redBefore.has(i.id)),
+    gone: [...redBefore.values()].filter((i) => !redAfterIds.has(i.id)),
+  };
+}

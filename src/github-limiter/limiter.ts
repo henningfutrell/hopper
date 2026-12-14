@@ -13,6 +13,8 @@
 // points it spent: the drop in its bucket's calls left since the last answer of the same window.
 // Each call is a client span and is counted by route, status and cache use, and each bucket's calls left is a gauge
 // (issue #1486, design.md "Telemetry"): the route's template, never its URL or credential. The telemetry summary keeps them too.
+// Each credential's writes are paced (issue #3405 part 3, `write-pace.ts`), so a backlog after a restart does not trip
+// GitHub's secondary rate limit; a GitHub that gives no rate-limit headers paces none.
 import { createHash } from 'node:crypto';
 import { SpanKind, SpanStatusCode } from '@opentelemetry/api';
 import { setTimeout as sleepMs } from 'node:timers/promises';
@@ -24,6 +26,9 @@ import {
 import { instrument, tracer } from '../telemetry/instruments.ts';
 import { telemetrySummary } from '../telemetry/summary.ts';
 import { githubTraffic, type GitHubTraffic } from './traffic.ts';
+import { WRITE_BURST, WRITE_GAP_MS, createWritePace, isWrite } from './write-pace.ts';
+
+export { WRITE_BURST, WRITE_GAP_MS };
 
 type Request = typeof octokitRequest;
 type Options = ReturnType<Request['endpoint']['merge']>;
@@ -75,12 +80,16 @@ export function createGitHubLimiter(o: {
   const buckets = new Map<string, Bucket>();
   const probes = new Map<string, Promise<unknown>>();
   const cache = new Map<string, Cached>();
-  const stats = { hits: 0, misses: 0, waits: 0, waitedMs: 0 };
+  const stats = { hits: 0, misses: 0, waits: 0, waitedMs: 0, paced: 0, pacedMs: 0 };
+  const writes = createWritePace();
 
   const wait = async (ms: number) => { stats.waits++; stats.waitedMs += ms; await sleep(ms); };
 
-  /** Waits until a call on `key` may go: the bucket it counts against, or undefined when it goes as the bucket's probe. */
-  async function admit(key: string, call: LimiterCall): Promise<Bucket | undefined> {
+  /**
+   * Waits until a call on `key` may go: the bucket it counts against, or, when it goes as the bucket's probe, the end of
+   * the probe. The probe is kept before the first await, so calls that come at the same time wait for its answer.
+   */
+  async function admit(key: string, call: LimiterCall): Promise<Bucket | (() => void)> {
     const defer = (t: number, ms: number) => { if (call.deferAfterMs !== undefined && ms > call.deferAfterMs) throw new GitHubRateLimited(t + ms); };
     for (;;) {
       const t = now();
@@ -89,7 +98,11 @@ export function createGitHubLimiter(o: {
       const known = buckets.get(key);
       if (!known) {
         const probe = probes.get(key);
-        if (!probe) return undefined;
+        if (!probe) {
+          let end!: () => void;
+          probes.set(key, new Promise<void>((r) => { end = r; }));
+          return () => { probes.delete(key); end(); };
+        }
         await probe;
         continue;
       }
@@ -163,6 +176,21 @@ export function createGitHubLimiter(o: {
     while (cache.size > cacheSize) cache.delete(cache.keys().next().value!);
   }
 
+  /**
+   * Waits for a write's slot of the write pace (issue #3405 part 3); one that would wait longer than its caller allows
+   * throws GitHubRateLimited. A bucket GitHub gave no limit for (no rate-limit headers) paces nothing; an unknown one does.
+   */
+  async function pace(credential: string, bucket: Bucket | undefined, call: LimiterCall): Promise<void> {
+    if (bucket && !Number.isFinite(bucket.remaining)) return;
+    const t = now();
+    const paced = writes.take(credential, t, call.deferAfterMs);
+    if (call.deferAfterMs !== undefined && paced > call.deferAfterMs) throw new GitHubRateLimited(t + paced);
+    if (paced === 0) return;
+    stats.paced++;
+    stats.pacedMs += paced;
+    await wait(paced);
+  }
+
   async function hook(request: Request, options: Options, call: LimiterCall = {}): Promise<Response> {
     const parsed = request.endpoint.parse(options);
     const credential = createHash('sha256').update(String(parsed.headers.authorization ?? '')).digest('hex').slice(0, 16);
@@ -177,14 +205,15 @@ export function createGitHubLimiter(o: {
     // A bucket past its reset and its hold says nothing any more: a renewed token's old one goes (issue #1402).
     const t = now();
     for (const [k, b] of buckets) if (b.resetAt <= t && (b.holdUntil ?? 0) <= t && b.pending === 0) buckets.delete(k);
-    const counted = await admit(key, call);
+    const admitted = await admit(key, call);
+    const counted = typeof admitted === 'function' ? undefined : admitted;
+    const release = () => { if (typeof admitted === 'function') admitted(); else admitted.pending--; };
+    if (isWrite(parsed.method, resource, parsed.body)) await pace(credential, counted, call).catch((err: unknown) => { release(); throw err; });
     // Octokit's merged options keep the route's template (`/repos/{owner}/{repo}/issues`): one route, whatever the repository.
     const route = String(options.url ?? parsed.url);
     const query = (options as { query?: unknown }).query;
     traffic.call(parsed.method, route, query);
     const charged = (headers: Headers | undefined) => traffic.charged(parsed.method, route, query, { ...(call.kind ? { kind: call.kind } : {}), points: pointsOf(key, resource, headers) });
-    let done!: () => void;
-    if (!counted) probes.set(key, new Promise<void>((r) => { done = r; }));
     const span = tracer().startSpan(`GitHub ${parsed.method} ${route}`, { kind: SpanKind.CLIENT, attributes: { 'http.request.method': parsed.method, 'url.template': route, 'hopper.github.resource': resource } });
     const from = performance.now();
     const measured = (status: number | undefined, cache: 'hit' | 'miss' | 'none'): void => {
@@ -222,8 +251,7 @@ export function createGitHubLimiter(o: {
       throw err;
     } finally {
       span.end();
-      if (counted) counted.pending--;
-      else { probes.delete(key); done(); }
+      release();
     }
   }
 
@@ -239,6 +267,7 @@ export function createGitHubLimiter(o: {
         .sort((a, b) => a.remaining - b.remaining || a.resource.localeCompare(b.resource)),
       cache: { entries: cache.size, hits: stats.hits, misses: stats.misses },
       waits: { count: stats.waits, totalMs: stats.waitedMs },
+      writes: { paced: stats.paced, waitedMs: stats.pacedMs },
       hourly: traffic.hourly(),
     }),
   };

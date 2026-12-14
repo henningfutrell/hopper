@@ -70,7 +70,7 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/gitlab/` | a user's GitLab account (issue #1448 parts 2, 3, "A GitLab source", "Jobs through GitLab"): GitLab's REST API v4 with a personal access token — who it is and its confirmed emails, the projects it reaches, a project's open issues with a label, its default branch, an issue's label events and system notes, the hopper's labels, one issue and the merge requests that close it with an open one's pipeline, one merge request and the hopper's merge of it, and for a job's done criteria a pipeline's jobs, a job's log, a merge request's notes and changed files and a commit's time (`api.ts`, fetch) —, the account: connect with the source email match, the picked projects, its end, its removal, who of its GitLab is a trusted actor, as Access decides (`account.ts`), a GitLab issue's origin (`origin.ts`, pure), its request card, Approve and Decline (`intake.ts`, issue #1642 part 3), the `gitlab-account` job source over it (`source.ts`), a GitLab job's done judged by its merge request and its signals (`completion.ts`, issue #1642), its merge request followed and merged in yolo mode (`follow.ts`, issue #1642 part 2), a GitLab job's done criteria on its merge request (`done-criteria.ts`, issue #1924 part 4), its label changes as rows of the user's outbox and their send (`outbox.ts`, issue #1892 part 17), and git through the hopper for a GitLab job (`git-broker.ts`; its route is `src/http/job-git.ts`) | engine, http, store, plugins, decider |
 | `src/github-proxy/` | GitHub through the hopper (issue #563, "GitHub through the hopper"): a job's proxy token (`token.ts`, derived from the user's link key), the request it takes and who may ask what (`policy.ts`, pure), the rate limits (`limits.ts`), the GitHub calls (`api.ts`, `@octokit/request`), the repo-query cache (`repo-query.ts`, issue #1074: a job's reads answered from what the hopper read last), a pull request's **pr status** from the hopper's records (`pr-status.ts`, pure, issue #1072), a **pr wait**'s watches on the job stream (`pr-waits.ts`, issue #1072 part 2), `hopper-gh` (`script.ts`), `hcurl`, the job scripts' Retry-After wait (`retry-after.ts`, issue #752), the broker (`broker.ts`), the hopper's URL a job is given (`reach.ts`, pure, issue #695), a write's first answer by its resend key and the kept sub-issue links tried again (`sub-issue-links.ts`, issue #1607), a write a crash left found by its post key and the proxy's kill points (`resend.ts`, issue #1959 part 2, "The GitHub proxy under crashes"), each push of the git broker kept as a `git-push` saga (`push-saga.ts`, issue #1806, "A push kept as a saga"); a user's side of it is `src/users/github-proxy.ts`, its route `src/http/job-github.ts`; `hopper-requirements`, the client a job runs to check its push requirements (`requirements-script.ts`, issue #2555, "Push requirements"), its route `src/http/job-requirements.ts`; `hopper-mcp-pin`, the pin gateway a job's local, Streamable HTTP and SSE MCP servers run behind while `toolPinning` is on (`mcp-pin-script.ts`, issue #3176 parts 8, 13 and 16, "MCP tool pinning"), its record of a refused tool `src/http/job-mcp-pin.ts` (part 14), and the MCP relay a server with secrets is reached through `src/http/job-mcp.ts` (part 15); the gate at the push and the summary on the pull request `src/users/push-requirements.ts`, the rules `src/domain/push-requirements.ts`, the summary's text `src/domain/push-requirements-summary.ts`, the metrics `src/domain/push-requirement-metrics.ts` and the CI miss the follow records `src/sources/ci-missed.ts` | engine, http, store, plugins, decider |
 | `src/bug-reports/` | Report a bug (issue #694, "Report a bug"): the report context and its mask, the report's body, the duplicate search's terms and the public warning (`context.ts`, pure), the scrub of a job's private work (`private-work.ts`, pure, issue #2812), the identifier scrub of every report (`identifiers.ts`, pure, issue #2818), the GitHub calls with the person's own connection (`github.ts`, `@octokit/request`), one person's reports — the context, the duplicate check, filing or a comment, keeping one to send later, the events (`service.ts`); the kept reports sent later and the filed ones' states read (`later.ts`); a user's GitHub for it and its send pass are `src/users/github-proxy.ts`, its rows `src/store/bug-reports.ts` (tenant migration 37), its routes `src/http/ui/bug-reports.ts` | engine, http, store, plugins, decider |
-| `src/github-limiter/` | the shared rate limiter (issue #436, "The shared rate limiter"): the `@octokit/request` hook every `makeRequest` carries — pacing per credential and resource from GitHub's rate-limit headers, the hold after a 403 or 429, the conditional requests' cache (`limiter.ts`, one per process: `githubLimiter`); the poll schedule GitHub watches poll through — batches spread across the interval (`poll-schedule.ts`); the instance's settings, saved and applied at once (`settings.ts`); its routes `src/http/ui/github-rate-limiter.ts` | engine, http, store, plugins, decider, sources |
+| `src/github-limiter/` | the shared rate limiter (issue #436, "The shared rate limiter"): the `@octokit/request` hook every `makeRequest` carries — pacing per credential and resource from GitHub's rate-limit headers, the write pace per credential (`write-pace.ts`, issue #3405), the hold after a 403 or 429, the conditional requests' cache (`limiter.ts`, one per process: `githubLimiter`); the poll schedule GitHub watches poll through — batches spread across the interval (`poll-schedule.ts`); the instance's settings, saved and applied at once (`settings.ts`); its routes `src/http/ui/github-rate-limiter.ts` | engine, http, store, plugins, decider, sources |
 | `src/git-mirror/` | the hopper's mirror (issue #858 part 2, "Git efficiency"): one bare, blobless git repository per job repository per user in the user's work dir, fetched at most once per repository per sync pass with the source's own credential in git's environment, and a pull request's merge conflicts from `git merge-tree --write-tree` (`mirrors.ts`), and whether two pull requests conflict with each other (issue #939), and the base merge — the base branch merged into a pull request and pushed (issue #967); the lines of a job's push, its pack indexed in a quarantine beside the mirror, for the shrink guard (`push-lines.ts`, issue #1096); and the lines a pull request changes in the files asked for (`diff-lines.ts`, issue #1076); whether a job's pushed commit holds a requirements file, in the same quarantine (`push-requirements-at.ts`, issue #2555) | engine, http, store, plugins, decider, sources |
 | `src/github-watch/` | GitHub watches (issue #427, "GitHub watches"): what a watch reads of its item with the person's own GitHub connection, through `makeRequest` (`github.ts`), and one user's watches — one per pointed job that has not ended, on the poll schedule, the change event, the interval applied at once (`service.ts`); the snapshot, the change and the settings are `src/domain/github-watch.ts`, the rows `src/store/github-watches.ts` (tenant migration 43), the routes `src/http/ui/github-watches.ts` | engine, http, store, plugins, decider |
 | `src/work-items/` | the work-item ledger's fallback read (issue #1067, "The work-item ledger"): every 5 minutes, the issues of quiet items no job or person acts on and not done, or done in the last week with their issue open (issue #3347), and the pull requests of the items the ledger-vs-GitHub watcher reads, not in PR open (issue #3406) (every one at the start and at a resync, issue #1105), read in one batched call with the user's own connection, a close or a reopen recorded as an event, and a pull request state the ledger holds wrong as `work_item.pull_request_read` (`fallback-read.ts`); which items and the event are `src/domain/work-items.ts` and `src/domain/pull-request-read.ts`; the item reconciler (`reconcile.ts`, issue #1891, "The item lifecycle"): every 5 minutes under its sweep lease, the items whose next check is due corrected by an event, as `src/domain/item-lifecycle.ts` says, a block's label change kept as GitHub outbox rows in that event's transaction (part 8), and its kill points for the crash harness (issue #1954) | engine, http, store, plugins, decider |
@@ -428,7 +428,7 @@ Loopback (`127.0.0.1`), plus the LAN names when set — "Reaching the UI across 
 
 | method | path | body / query | returns |
 |--------|------|--------------|---------|
-| GET | `/api/health` | | `{ ok, version, router, fallback, executors, uptimeS }` (phase 5; no `routerMode` since issue #211) |
+| GET | `/api/health` | | `{ ok, version, router, fallback, executors, uptimeS, red? }` (phase 5; no `routerMode` since issue #211; `red` and `ok: false` while a critical red item is open, issue #3405) |
 | POST | `/api/jobs` | `JobSpec` | 201 `Job` · 400 unknown executor / invalid payload |
 | GET | `/api/jobs` | `?status=queued,held&limit=100` | `{ jobs: Job[] }` newest first |
 | GET | `/api/jobs/:id` | | `Job` · 404 |
@@ -10489,6 +10489,13 @@ dependent chain, thin or stale specs, and promotion of a ready job that conflict
 message starts with a fenced `watcher-acts` block, one act per line as JSON, at most 30 (an executor keeps the start of a long
 answer). A line that is no well-formed act is dropped and counted.
 
+**Nothing to do is a run that worked** (issue #3419). The brief asks for the block even with nothing to do: an empty
+block. An empty block, or with no block a line that says only `no acts` or `nothing to do`, ends the run `recorded` with
+no act, so it clears the watcher's red item. Only an answer with neither ends it `unread`, and its `error` says why: why
+its agent session was not read (an agent whose pane says "Not logged in" is named so), else the start of what the answer
+said (`unreadWhy`), so an agent's own error shows on the health list and in the room log in place of one message for
+every such run.
+
 **The answer comes from the agent session, never the pane** (issue #3328). A pane's screen shows a code block with no
 fence and wraps a long line, so an answer read from it lost every act. As a run on a pane ends, the read of its token use
 (`Checkpoints.tokens`, the checkpoint script on its machine) also takes the agent's final answer from its session file
@@ -10516,7 +10523,7 @@ Before: the watcher's setting, trail and runs were read and set through the API 
   the recent trail that names the job. The daemon answers the act on the row: `GET /api/waiting-room` gives each job its
   `lastAct`, read from the newest 300 acts, and none when the room is empty. So `hopper waiting` shows it too.
 - **The room log**, under the room, lists the watcher's acts and its runs, newest first, at most 40: each run with its
-  trigger, how many jobs the room and the work held, and its end (acts kept, lines dropped, no acts block, or failed and
+  trigger, how many jobs the room and the work held, and its end (acts kept, lines dropped, no act read and why, or failed and
   why), a link to the run's job. `GET /api/waiting-room/watcher` answers `runs`, the newest 20 runs, read from the two run
   events (`watcherRunsOf`, `src/domain/room-watcher-run.ts`): no new table.
 - **Settings → Waiting room** has a second panel, **Waiting room watcher** (`ui/src/views/room-watcher-settings.tsx`), an
@@ -22229,6 +22236,18 @@ the path (`/graphql`, `/search/`, else `core`).
 - After a 403 or 429 for the rate (`holdAfter`): `retry-after` when GitHub says it; no calls left, the reset; a 429 with
   neither, a minute. A 403 that is neither is no access: no hold.
 - An answer with no rate-limit headers at all (a GitHub Enterprise Server with none) makes the bucket unlimited.
+- The probe is kept before the call's first wait, so calls that come at the same time wait for its answer and never all
+  go as probes (issue #3405 part 3).
+
+**The write pace** (issue #3405 part 3, 2026-12-14; `write-pace.ts`). After a restart, the writes of intake (the GitHub
+outbox), reports and tends that a stopped hopper left all went at once, and GitHub's secondary rate limit refused them (more
+than 80 content-generating requests a minute, or many at the same time). Each credential's writes — every method but `GET`
+and `HEAD`; on `/graphql` only a mutation — take a slot of a token bucket: `WRITE_BURST` (20) go at once, then one each
+`WRITE_GAP_MS` (1.5 s), so at most 60 go in the first minute and 40 a minute after. A write with no token waits for its
+slot, in the order the writes came, before the primary pacing above. A write with `deferAfterMs` that would wait longer
+is not made (`GitHubRateLimited`, with its slot's time). A bucket GitHub gave no rate-limit headers for paces no write;
+one not known yet does. Reads are not paced here. The view's `writes` counts the writes paced and their wait (Settings →
+GitHub rate limit). The numbers are fixed, not settings: GitHub's secondary limit is fixed too.
 
 **Conditional requests.** A `GET` whose answer carried an ETag is kept (at most 2000 answers, the least recently used
 out first), per credential and URL. The next `GET` of that URL sends `If-None-Match`. A 304 costs no call: the kept
@@ -26600,7 +26619,8 @@ graph (`IssueGraphRepository.record`) gives each item what GitHub said of its is
 (`waiting_for_approval`, `queued`, `working`, `needs_you`, `waiting_outside`) the events win; after that a merged
 pull request is done, and an issue closed as completed is done, as not planned or a duplicate dropped. A read of the
 issue older than the item's newest event says nothing new. A new job of the item (`job.queued`) takes it over and
-clears what GitHub said before. An older job's end moves nothing; an older job's merge does (a tend hands a pull
+clears what GitHub said before. A job a Decision held (`job.held`, issue #3417) puts its item back in `queued`, waiting on the hold
+reason (a join in the waiting room keeps its own wait), as the ledger-vs-jobs check expects of a held job. An older job's end moves nothing; an older job's merge does (a tend hands a pull
 request to a newer job). A job's own run status stays on the job: the item's lifecycle is only the ledger's.
 
 **The states.** `waiting_for_approval` (a request card), `queued`, `working` (its own background command too),
@@ -28204,8 +28224,16 @@ a person's chore. It reads the resource ledger's cleanup leftovers ("The resourc
 ended job whose entry still failed once the grace period after its end passed is one item, its key the job's id, in one
 kind per cause the reap named — `cleanup_mount`, `cleanup_process`, `cleanup_userns`, `cleanup_permission`,
 `cleanup_cause_unknown` (no cause: an older client, or a failure before issue #2715), `cleanup_reap_failed` (the reap
-did not run to its end). An entry whose machine is offline, or that no executor reaches, is no drift: the machine shows
+did not run to its end), `cleanup_pane_not_reached` (issue #3418: the cleanup reaped through the machine and did not
+reach the job's herdr, so its pane may still be open). An entry whose machine is offline, or that no executor reaches, is no drift: the machine shows
 it, and bringing a machine online is the one act a person has. No path and no machine goes in an item.
+
+No reap retries a failed pane close, and a removal can fail for good. So a person who removed the things by hand, or whose
+machine is gone, marks the ended job's cleanup done (issue #3418): `hopper job cleaned-up <id>`, the same act as Mark
+closed (`POST /ui/api/jobs/:id/cleaned-up`), closes each failed entry of an ended job with no deferred cleanup `reaped`,
+with why, and records `job.cleaned_up { by: "user", closed }`; a live entry stays for the reaps. On the health list a
+cleanup drift is a warning until its oldest job ended a day ago, then critical (`cleanupSeverityOf`): its age, not its
+count, says how much it costs, as many jobs that end together share one cause. Its fix names the command.
 
 **The integration branch: default branches vs checks** (`branch-checks`; `src/component-watchers/branch-stack.ts`, every
 15 minutes; the comparison `src/domain/drift-branches.ts`, pure). The hopper merges jobs into each job repository's
@@ -44186,11 +44214,38 @@ had to know each place.
 Residual: a state item knows no earlier failures than the state keeps (a source's sync error is one item with count 1); a
 cleared state item leaves the list at once, as its state keeps no time it cleared.
 
+**Health and update carry the list** (issue #3405, 2026-12-14). An agent updated a hopper with `scripts/update.sh`, which said
+"healthy", and `/api/health` said `{"ok":true}`; minutes later the Health page held four new critical drift alarms. Every
+signal an agent checks said healthy while the hopper was red.
+
+- **`/api/health` carries a summary** (`RedSummary`, `src/domain/red.ts`): `red: { count, critical, at }`, the red items, the
+  critical ones among them, and when the list was read. `ok` is `false` while `critical` is above 0. The answer stays HTTP
+  200: the process answers, so the probes of install.sh, update.sh, self-update and a container's liveness check, which read
+  the status only, do not restart or roll back a hopper for a red item. A request with no user (several users and no
+  session, a LAN read) carries no summary: its answer stays the instance's part only (issue #712).
+- **The health route reads no store** ("Reads off the event loop"). It answers the last summary kept for its user and reader
+  (whether it sees the instance's component watchers), and starts a read of the list after its answer when that summary is
+  older than a minute or there is none (`src/red/summary.ts`, one read at a time). `GET /api/red` keeps the list it read. So
+  the first health answer after a start carries no `red`, and a summary is at most a minute and one ask old.
+- **`hopper red compare`** reads a list `hopper red` printed before from stdin and prints `redChanges`: `newCritical` (critical
+  and red now, not critical and red before: a warning that became critical counts), `new` (red now, not red before) and
+  `gone` (red before, not now), by item id. Exit 1 when a critical item is new. Ids are stable across a restart, so a drift
+  the watchers find again after a start, its first seen time reset, is not new.
+- **update.sh** saves `hopper red` before the update (`hopper-red-before.json`), compares after the start and a wait
+  (`HOPPER_UPDATE_RED_WAIT`, 60 s), prints the changes, and fails when a critical item is new; it rolls back when the
+  person accepts (terminal, or `HOPPER_UPDATE_RED_ROLLBACK=1`). It says `done` only after the compare (docs/deploy.md "Update").
+
+Left for a later part of #3405: the pacing of GitHub writes from intake, reports and tends after a restart, so a backlog does
+not trip GitHub's rate limit.
+
 Verification: `test/red/history.test.ts` (the question model, the watcher, a landing batch and the self-update: one item with a
 count, cleared once the part works, a new cause apart), `test/red/state.test.ts` (a source sync and its failed writes, a lane, a
 plugin, a component watcher, the Failures page's problems and hand-offs), `test/domain/red.test.ts` (the knobs and the order),
 `test/integration/red.test.ts` (the real daemon: the items collected, cleared by an answered call, `hopper red` the same list,
-the knobs saved and recorded), `test/cli-operator-red.test.ts`, `test/ui/red-model.test.ts`, `test/ui/health-view.test.ts`.
+the knobs saved and recorded; `/api/health`'s summary and `ok` while a critical item is red), `test/cli-operator-red.test.ts`
+(`compare` too), `test/ui/red-model.test.ts`, `test/ui/health-view.test.ts`, `test/domain/red-changes.test.ts` (the changes and
+the summary), `test/red/summary.test.ts` (the summaries kept and read after the answer), `test/scripts/update-red.test.ts`
+(update.sh's save, compare and rollback).
 
 ## Agent routes (issue #3329, part 1, 2026-12-14)
 
@@ -44372,8 +44427,60 @@ one recorded `via: api` under the user's name: the event log could not tell whic
   (`maskSecrets`: a token by its prefix, an Authorization value, a long hex or base64url run). No event is added: the steps of
   a grant's life were events already; a refusal is logged as before.
 
-Left for later parts: the metrics token, lane pool keys, machine keys of client targets, jobs' proxy tokens on `/job/*` and
-signed signal webhooks keep no history yet (help/api-tokens.md says so); the history of another user's keys for an admin.
+Left for later parts: machine keys of client targets and jobs' proxy tokens on `/job/*` (part 3, below).
+
+**Part 2 (2026-12-14): the user's other keys.** The metrics token, lane pool keys and signed webhooks.
+
+- **Their ids** (`otherKeyId`, `otherKeyKindOf`): a prefix of the kind and a part of its own. `mt-` and `lpk-` take the first
+  16 hex digits of the SHA-256 the hopper keeps (`keyHashPart`), never the whole hash; the install's lane pool key, which
+  the hopper does not keep, has the same id from its own SHA-256. `sw-` takes the signed webhook's source name: a rotation of
+  its secret is a step of one webhook's life, not a new key. The table and the recorder are part 1's; no migration.
+- **The doors mark the request** (`markCredential`): the metrics token's door (`src/http/metrics-token-door.ts`), a refusal
+  on another route too; `POST /client/join` with a code of a lane pool key's shape (`lanePoolKeyIdOf`) — the install's key
+  under the hopper's first user, an issued one under its user, and a code no live key holds only under the user whose
+  history names it (a revoked key; a join code is never named, so never recorded); `POST /signals/webhook/<source>`, under
+  the user whose webhook took the delivery, else the first whose webhook of that name refused its signature.
+- **Steps of their life** (`credentialStepOf`): a route marks a step on its request, and the recorder writes it once the
+  answer is sent, only when it is below 400, from where the request came: `metrics_token.minted`, `metrics_token.revoked`
+  (also when a new mint replaces it), `lane_pool_key.issued`, `lane_pool_key.revoked` (also when a new issue replaces it),
+  `signal_webhook.secret_made`, `signal_webhook.secret_set`, `signal_webhook.secret_removed`. So no route needs the recorder.
+- **Listed** (`createOtherKeys`, `src/http/ui/other-keys.ts`): `GET /api/api-tokens` answers `keys`, each live other key
+  as a `CredentialSummary` (kind, owner, label, made and `madeBy`, last used and from where); `hopper token list` prints it;
+  Users & access → API tokens lists them under the grants and tokens, each with **History**. `GET
+  /api/api-tokens/:id/usage` takes their ids; a key no longer live is named by its history, its made time by its kind's
+  first step (`MADE`).
+
+Decisions: the other keys are listed on the API tokens page, one place for every key's history, not on each key's own
+settings page; a signed webhook is one key across its secret's rotations; a refused delivery to a source several users have
+is recorded under the first that refused it.
+
+**Part 3 (2026-12-14): machine keys and jobs' proxy tokens.** With these, every credential type the issue names has a key
+history.
+
+- **Machine keys** (`mk-` and the first 16 hex digits of the SHA-256 of the machine key, `machineKeyId`): `POST
+  /client/vault` and `POST /client/leave` mark their request (`markMachine`) under the user whose client target holds the key,
+  labelled with the target's name, a refused one too; a key no target holds now is recorded only under the user whose history
+  names it. `GET /client/connect` is an upgrade, which Fastify's hooks never see: its door writes the entry itself
+  (`CredentialRecorder.upgrade`), 101 or the refusal. `POST /client/join` makes the step `machine_key.joined` (with a join
+  code, or a lane pool key), which is when the key was made. `UserMachineLink.keys()` lists each client target's key and name.
+- **Jobs' proxy tokens** (`jp-<job id>`, `jobProxyKeyId`): the hopper derives the token from the job and keeps none, so the
+  job names it; the tokens of each lost-machine move are one key. One `onRequest` hook (`installJobTokenMarks`,
+  `src/http/job-token-marks.ts`) marks each `/job/*` request whose token comes as `Authorization: Bearer`, as git's password
+  (`Basic`) or in `x-hopper-job-token`, under the job's user — so no route file changes. The relay and the egress are
+  upgrades: their doors write the entry (`jobTokenMarkOf`), 101 or the refusal, with the target. Only a token the hopper made
+  for one of the user's jobs is recorded (`ProxyUser.made`: its MAC holds for one of the job's moves), honoured or not: a
+  forged token names no key, so it writes into nobody's history. `POST /client/vault` carries a job's token too; it is the
+  machine key's entry.
+- **Listed**: `keys` adds each client target's machine key (made at its last `machine_key.joined`) and the proxy token of
+  each job at work (`running`, `waiting_answer`, `waiting_on`; made when the job started). A job that ended is read by its
+  id: `GET /api/api-tokens/jp-<job id>/usage`, made at the job's start.
+
+Decisions: a job's proxy token is named by its job, since the hopper keeps no token or hash of it; each request a job makes
+is an entry (one insert and one upsert, as for an API token), the model proxy's and the egress's too, and the retention
+bounds them; a refused machine request is recorded under the user whose target holds the key, though the machine key is a
+public half, so one who knows it can add refused entries to that history — they show as refused, and change nothing else.
+The history of another user's keys for an admin is not built: the issue does not ask for it, and each key's history is its
+own user's.
 
 Decisions: one instance-level table, not one per user, because the sessions and grants it names are instance rows and an
 expired token's request must find its owner; a request entry for every request of an API token, reads too, as the issue asks

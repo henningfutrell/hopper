@@ -121,6 +121,17 @@ export function paneClosures(entries: readonly LedgerEntry[], how: 'closed' | 'n
   return entries.filter((e) => e.kind === 'herdr_pane' && e.state !== 'reaped' && (e.state !== to.state || e.reason !== to.reason)).map((entry) => ({ entry, ...to }));
 }
 
+/** Why a failed entry of an ended job was closed when a person marked its cleanup done (issue #3418). */
+export const CLEANUP_CLOSED_BY_HAND = 'a person marked the cleanup done: removed by hand, or gone with its machine';
+
+/**
+ * The closures when a person marks an ended job's cleanup done (issue #3418): each failed entry `reaped` with why — a herdr
+ * pane as `paneClosures` closes it by hand, any other with `CLEANUP_CLOSED_BY_HAND`. A live entry stays for the reaps.
+ */
+export function failedClosuresByHand(entries: readonly LedgerEntry[]): { entry: LedgerEntry; state: 'reaped'; reason: string }[] {
+  return entries.filter((e) => e.state === 'failed').map((entry) => ({ entry, state: 'reaped' as const, reason: entry.kind === 'herdr_pane' ? PANE_CLOSED_BY_HAND : CLEANUP_CLOSED_BY_HAND }));
+}
+
 /** What each cause of a dir left by a reap (issue #2715) says after `<path> is still there: `. */
 export const LEFT_CAUSE_TEXT: Record<LeftCause, string> = {
   mount: 'a file system is mounted in it', process: 'a process still runs in it',

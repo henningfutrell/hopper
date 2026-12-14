@@ -1100,13 +1100,14 @@ Version 1 (`docs/schemas/job.cleanup_deferred.v1.json`). The job ended, but its 
 
 ## `job.cleaned_up`
 
-Version 1 (`docs/schemas/job.cleaned_up.v1.json`). A deferred cleanup went through: the job's pane is closed and its work reaped. `deferredAt` is when it was deferred. `by: "user"`: the user marked it cleaned up (they closed the pane by hand, or its machine is gone for good), and it is no longer tried. `dueAt` (issue #1570): a stop of the hopper came between the job's end and its cleanup, which the next start did from its record; `dueAt` is when the record was written, at the job's end. Recorded only for a deferred cleanup, or one done after a stop.
+Version 1 (`docs/schemas/job.cleaned_up.v1.json`). A deferred cleanup went through: the job's pane is closed and its work reaped. `deferredAt` is when it was deferred. `by: "user"`: the user marked it cleaned up (they closed the pane by hand, or its machine is gone for good), and it is no longer tried. `dueAt` (issue #1570): a stop of the hopper came between the job's end and its cleanup, which the next start did from its record; `dueAt` is when the record was written, at the job's end. `closed` (issue #3418): the user marked an ended job's cleanup done that was not deferred but left failed entries, which no reap retries; that many failed entries are closed by hand. Recorded only for a deferred cleanup, one done after a stop, or failed entries closed by hand.
 
 | field | type | required |
 |---|---|---|
 | `deferredAt` | string | no |
 | `dueAt` | string | no |
 | `by` | `user` | no |
+| `closed` | integer | no |
 
 ```json
 {
@@ -12158,7 +12159,7 @@ Version 1 (`docs/schemas/waiting_room.watcher_run_started.v1.json`). The hopper 
 
 ## `waiting_room.watcher_run_ended`
 
-Version 1 (`docs/schemas/waiting_room.watcher_run_ended.v1.json`). A run of the waiting room watcher ended (issue #3026 part 2), on the run's job. `outcome` `recorded` — the acts of its answer's `watcher-acts` block were judged and kept (`acts`, each a `waiting_room.watcher_acted`) —, `unread` — its answer had no such block and no act, or, with `error`, its answer could not be read from its agent session (issue #3328: a pane's screen is never read for acts) —, or `failed` with `error` (its job failed, was cancelled or is gone). `dropped`: the block's lines that were no act, or past the most a run sends. `context`, when the run applied an act (issue #3374): what it read, with each job its applied acts named as it is after them, so its own acts start no run.
+Version 1 (`docs/schemas/waiting_room.watcher_run_ended.v1.json`). A run of the waiting room watcher ended (issue #3026 part 2), on the run's job. `outcome` `recorded` — the acts of its answer's `watcher-acts` block were judged and kept (`acts`, each a `waiting_room.watcher_acted`) —, `unread` — its answer had no such block, no act and no explicit no-op (an empty block or a `no acts` line is `recorded`, issue #3419), with `error`: why its answer could not be read from its agent session (issue #3328: a pane's screen is never read for acts), else the start of what it said —, or `failed` with `error` (its job failed, was cancelled or is gone). `dropped`: the block's lines that were no act, or past the most a run sends. `context`, when the run applied an act (issue #3374): what it read, with each job its applied acts named as it is after them, so its own acts start no run.
 
 | field | type | required |
 |---|---|---|

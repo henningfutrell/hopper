@@ -4,6 +4,7 @@
 // says so, and leaves the list when it no longer does. `now`: when the state was read, its last seen time where the
 // state keeps none. Pure.
 import type { ComponentWatcherView } from '../domain/drift.ts';
+import { CLEANUP_LEDGER, cleanupSeverityOf } from '../domain/drift-cleanup.ts';
 import type { Handoff, Problem } from '../domain/failures.ts';
 import type { UnhealthyLane } from '../domain/machines.ts';
 import { severityOf, type RedItem, type RedSettings } from '../domain/red.ts';
@@ -61,7 +62,16 @@ export function laneItems(lanes: readonly UnhealthyLane[], s: S, now: string): R
   }));
 }
 
-/** A component watcher whose check failed, and each kind of drift it found. */
+/** The fix of a cleanup drift (issue #3418): each item is an ended job, which a person can mark cleaned up. */
+const CLEANUP_FIX = {
+  text: 'Read the jobs on Settings → Component watchers. When the things of a job are gone, or you removed them by hand, mark its cleanup done with the command: it closes the job\'s failed cleanup entries.',
+  command: 'hopper job cleaned-up <job id>', setting: '#settings/component-watchers',
+};
+
+/**
+ * A component watcher whose check failed, and each kind of drift it found. A cleanup drift's severity grows with the age of
+ * its oldest job (issue #3418), not with its count.
+ */
 export function watcherStateItems(watchers: readonly ComponentWatcherView[], s: S, now: string): RedItem[] {
   return watchers.flatMap((w): RedItem[] => [
     ...(w.error ? [{
@@ -70,9 +80,9 @@ export function watcherStateItems(watchers: readonly ComponentWatcherView[], s: 
       fix: { text: `Check that the hopper can read ${w.component} and ${w.truth}: the next check that works clears this item.`, setting: '#settings/component-watchers' },
     }] : []),
     ...w.drifts.filter((d) => d.items > 0).map((d): RedItem => ({
-      id: redIdOf('component-watcher', w.name, `drift:${d.kind}`), source: 'component-watcher', subsystem: w.name, severity: severityOf(d.items, s), what: `${w.component} drifted from ${w.truth} (${d.kind})`,
+      id: redIdOf('component-watcher', w.name, `drift:${d.kind}`), source: 'component-watcher', subsystem: w.name, severity: w.name === CLEANUP_LEDGER ? cleanupSeverityOf(d.list, Date.parse(now)) : severityOf(d.items, s), what: `${w.component} drifted from ${w.truth} (${d.kind})`,
       firstSeen: d.since, lastSeen: now, count: d.items, related: d.issue ? { url: d.issue.url } : {}, cause: `${d.items} items of ${w.component} differ from ${w.truth}.`,
-      fix: { text: 'Read the drift on Settings → Component watchers. The watcher clears it when the two agree again.', setting: '#settings/component-watchers' },
+      fix: w.name === CLEANUP_LEDGER ? CLEANUP_FIX : { text: 'Read the drift on Settings → Component watchers. The watcher clears it when the two agree again.', setting: '#settings/component-watchers' },
     })),
   ]);
 }

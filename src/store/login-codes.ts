@@ -54,6 +54,10 @@ export function createLanePoolKeyRepository(c: StoreContext): LanePoolKeyReposit
       const r = c.db.get('SELECT user_id FROM lane_pool_keys WHERE key_hash = ?', keyHash);
       return r ? String(r.user_id) : undefined;
     },
+    hashOf(userId) {
+      const r = c.db.get('SELECT key_hash FROM lane_pool_keys WHERE user_id = ? ORDER BY created_at DESC LIMIT 1', userId);
+      return r ? String(r.key_hash) : undefined;
+    },
     issuedAt(userId) {
       const r = c.db.get('SELECT created_at FROM lane_pool_keys WHERE user_id = ? ORDER BY created_at DESC LIMIT 1', userId);
       return r ? String(r.created_at) : undefined;

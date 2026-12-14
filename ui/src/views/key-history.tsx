@@ -1,4 +1,4 @@
-// The key history of one grant or API token (issue #3407), under its row on Users & access → API tokens: who it belongs to,
+// The key history of one grant, API token or other key (issue #3407), under its row on Users & access → API tokens: who it belongs to,
 // when and from where it was last used, and each request made with it — allowed or refused, with the reason — and each step
 // of its life, newest first, with filters by route, result and time, a page at a time (GET /api/api-tokens/:id/usage). The
 // same entries as `hopper token usage <id>`.
@@ -7,7 +7,7 @@ import { Empty } from '@/components/panel';
 import { FIELD } from '@/components/plugin-form';
 import { Button } from '@/components/ui/button';
 import { get } from '@/lib/api';
-import { keyHistoryQuery, keyUseResult, keyUseWhat, NO_KEY_HISTORY_FILTERS, type KeyHistoryFilters } from '@/model/api-tokens';
+import { KEY_KINDS, keyHistoryQuery, keyUseResult, keyUseWhat, NO_KEY_HISTORY_FILTERS, type KeyHistoryFilters } from '@/model/api-tokens';
 import { zonedTime } from '@/model/format';
 import type { CredentialUsePage } from '@/model/wire';
 
@@ -54,8 +54,8 @@ function Entries({ id, filters }: { id: string; filters: KeyHistoryFilters }) {
   return (
     <>
       <p data-slot="key-history-summary" className="text-xs text-muted-foreground">
-        {c.kind === 'grant' ? 'Grant' : 'API token'} {c.id}{c.label ? ` (${c.label})` : ''}{c.live ? '' : ' · no longer live'}
-        {c.createdAt ? ` · made ${zonedTime(c.createdAt)}` : ''}
+        {KEY_KINDS[c.kind]} {c.id}{c.label ? ` (${c.label})` : ''}{c.live ? '' : ' · no longer live'}
+        {c.createdAt ? ` · made ${zonedTime(c.createdAt)}${c.madeBy ? ` by ${c.madeBy}` : ''}` : ''}
         {c.lastUsedAt ? ` · last used ${zonedTime(c.lastUsedAt)}${c.lastUsedFrom ? ` from ${c.lastUsedFrom}` : ''}` : ' · not used yet'}
       </p>
       {page.uses.length === 0 ? <p data-slot="key-history-none" className="text-sm text-muted-foreground">No entry matches.</p> : (

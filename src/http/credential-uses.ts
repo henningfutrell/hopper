@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   CREDENTIAL_USE_RETENTION, CREDENTIAL_USE_SWEEP_MS, credentialUseRetentionCut, maskSecrets, outcomeOf, targetOf,
-  type CredentialRef, type CredentialUseOutcome, type CredentialUseRepository,
+  type CredentialRef, type CredentialUse, type CredentialUseOutcome, type CredentialUseRepository,
 } from '../domain/credential-uses.ts';
 import type { Clock } from '../domain/ports.ts';
 
@@ -26,9 +26,22 @@ export const markCredential = (req: FastifyRequest, m: CredentialMark): void => 
 /** A step of a credential's life, as the key history keeps it. */
 export interface CredentialStep { userId: string; credential: CredentialRef; action: string; outcome?: CredentialUseOutcome; reason?: string; from?: string }
 
+const pending = new WeakMap<FastifyRequest, Omit<CredentialStep, 'from'>[]>();
+
+/**
+ * The request makes a step of a key's life (part 2: a metrics token minted, a lane pool key revoked, a signed webhook's
+ * secret made): recorded once its answer is sent, only when that answer is below 400, from where the request came.
+ */
+export const credentialStepOf = (req: FastifyRequest, s: Omit<CredentialStep, 'from'>): void => { pending.set(req, [...(pending.get(req) ?? []), s]); };
+
+/** What an upgrade request (part 3: a machine's dial-in, a job's relay or egress) asked and got: Fastify's hooks never see it. */
+export interface UpgradeUse { method: string; path: string; status: number; reason?: string; target?: string; from: string }
+
 export interface CredentialRecorder {
-  /** The request's answer, when it carried a credential: one entry. */
+  /** The request's answer, when it carried a credential: one entry; and each step of a key's life it made (`credentialStepOf`). */
   request(req: FastifyRequest, reply: FastifyReply): void;
+  /** An upgrade request made with the credential (part 3): one entry, written by its door, as Fastify's hooks never run for it. */
+  upgrade(m: CredentialMark, u: UpgradeUse): void;
   /** A step of a credential's life: one entry. */
   step(s: CredentialStep): void;
   /** The retention in days, as the admin set it or the default. */
@@ -55,33 +68,48 @@ export function createCredentialRecorder(o: {
   const safely = (what: string, fn: () => void): void => {
     try { fn(); sweep(); } catch (e) { console.warn(`hopper: the key history did not record ${what}: ${(e as Error).message}`); }
   };
+  const step = (s: CredentialStep): void => {
+    safely(s.action, () => o.uses.add({
+      id: randomUUID(), at: o.clock.now().toISOString(), userId: s.userId, kind: 'lifecycle', credential: s.credential,
+      action: s.action, outcome: s.outcome ?? 'allowed', ...(s.reason ? { reason: maskSecrets(s.reason) } : {}), ...(s.from ? { from: maskSecrets(s.from, 200) } : {}),
+    }));
+  };
+  /** One request entry of `m`: under its user, else the user whose history names it; none when no history does. */
+  const use = (m: CredentialMark, r: Omit<CredentialUse, 'id' | 'at' | 'userId' | 'kind' | 'credential' | 'outcome'> & { status: number }): void => {
+    const userId = m.userId ?? o.uses.ownerOf(m.tokenId);
+    if (userId === undefined) return; // a token no history names: not this hopper's, or older than the history
+    o.uses.add({
+      id: randomUUID(), at: o.clock.now().toISOString(), userId, kind: 'request',
+      credential: { tokenId: m.tokenId, ...(m.grantId === undefined ? {} : { grantId: m.grantId }), ...(m.label === undefined ? {} : { label: m.label }) },
+      ...r, outcome: outcomeOf(r.status), ...(r.reason ? { reason: maskSecrets(r.reason) } : {}), ...(r.from === undefined ? {} : { from: maskSecrets(r.from, 200) }),
+    });
+  };
   return {
     request(req, reply) {
+      const steps = pending.get(req);
+      if (steps && reply.statusCode < 400) for (const st of steps) step({ ...st, from: o.caller(req) });
       const m = marks.get(req);
       if (!m) return;
       safely(`${req.method} ${req.url.split('?')[0]}`, () => {
-        const userId = m.userId ?? o.uses.ownerOf(m.tokenId);
-        if (userId === undefined) return; // a token no history names: not this hopper's, or older than the history
         const route = req.routeOptions.url, status = reply.statusCode, body = req.body as Record<string, unknown> | undefined;
         const field = route === undefined || req.method !== 'POST' ? undefined : o.actionField(route);
         const action = field === undefined ? undefined : body?.[field];
         const target = targetOf(req.params, body);
         const reason = status >= 400 ? reasons.get(req) : undefined;
-        o.uses.add({
-          id: randomUUID(), at: o.clock.now().toISOString(), userId, kind: 'request',
-          credential: { tokenId: m.tokenId, ...(m.grantId === undefined ? {} : { grantId: m.grantId }), ...(m.label === undefined ? {} : { label: m.label }) },
+        use(m, {
           method: req.method, ...(route === undefined ? {} : { route }), path: maskSecrets(req.url.split('?')[0] ?? ''),
           ...(typeof action === 'string' ? { action: maskSecrets(action, 64) } : {}), ...(target ? { target } : {}),
-          status, outcome: outcomeOf(status), ...(reason ? { reason: maskSecrets(reason) } : {}), from: maskSecrets(o.caller(req), 200),
+          status, ...(reason ? { reason } : {}), from: o.caller(req),
         });
       });
     },
-    step(s) {
-      safely(s.action, () => o.uses.add({
-        id: randomUUID(), at: o.clock.now().toISOString(), userId: s.userId, kind: 'lifecycle', credential: s.credential,
-        action: s.action, outcome: s.outcome ?? 'allowed', ...(s.reason ? { reason: maskSecrets(s.reason) } : {}), ...(s.from ? { from: maskSecrets(s.from, 200) } : {}),
+    upgrade(m, u) {
+      safely(`${u.method} ${u.path}`, () => use(m, {
+        method: u.method, route: u.path, path: maskSecrets(u.path), ...(u.target ? { target: maskSecrets(u.target, 200) } : {}),
+        status: u.status, ...(u.reason ? { reason: u.reason } : {}), from: u.from,
       }));
     },
+    step,
     retentionDays,
     setRetentionDays(days) {
       o.uses.setRetentionDays(days);
@@ -90,14 +118,18 @@ export function createCredentialRecorder(o: {
   };
 }
 
-/** Each answer to a request that carried a credential is recorded, with the error of a refusal as its reason. */
+/** Each answer to a request that carried a credential is recorded, with the error of a refusal (JSON, or plain text) as its reason. */
 export function installCredentialRecorder(app: FastifyInstance, recorder: Pick<CredentialRecorder, 'request'>): void {
   app.addHook('onSend', async (req, reply, payload) => {
     if (reply.statusCode < 400 || !marks.has(req) || typeof payload !== 'string') return payload;
     try {
       const error = (JSON.parse(payload) as { error?: unknown }).error;
       if (typeof error === 'string') reasons.set(req, error);
-    } catch { /* not JSON: no reason */ }
+    } catch {
+      // A job's routes (part 3) refuse in plain text: its first line is the reason.
+      const type = reply.getHeader('content-type');
+      if (typeof type === 'string' && type.startsWith('text/plain')) reasons.set(req, payload.split('\n', 1)[0]!.slice(0, 1000));
+    }
     return payload;
   });
   app.addHook('onResponse', async (req, reply) => { recorder.request(req, reply); });
