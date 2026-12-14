@@ -3,7 +3,8 @@
 // the gate router, plugins. Filters (caller, callee, class, project, repository, job, issue, outcome, time range) and a search
 // over prompts and answers, applied together, a page at a time (GET /api/agent-calls). A record opens with its dialogue as
 // turns, as the job's transcript shows them (GET /api/agent-calls/:id). #agent-calls/job=<id> opens a job's calls;
-// #agent-calls/<id> opens one record. An operator's; the same records as `hopper audit calls`.
+// #agent-calls/<id> opens one record; #agent-calls/reads, an admin's, the audit read log (issue #3323). An operator's; the same
+// records as `hopper audit calls`.
 import { MessagesSquare, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Empty, Panel } from '@/components/panel';
@@ -14,7 +15,8 @@ import { get } from '@/lib/api';
 import { auditQuery, auditSection, callActor, callCallee, callUse, NO_FILTERS, type AuditFilters } from '@/model/agent-calls';
 import { zonedTime } from '@/model/format';
 import type { AgentCallAuditPage, AgentCallAuditRecord, AgentCallRecord } from '@/model/wire';
-import { useCanOperate } from '@/store/selectors';
+import { useCanAdmin, useCanOperate } from '@/store/selectors';
+import { AuditReads } from './audit-reads';
 import { Turn } from './job-transcript';
 
 const CLASSES = ['', 'job', 'supporting'] as const;
@@ -135,8 +137,10 @@ function Calls({ filters }: { filters: AuditFilters }) {
 
 function List({ job }: { job?: string }) {
   const [filters, setFilters] = useState<AuditFilters>({ ...NO_FILTERS, ...(job ? { job } : {}) });
+  const admin = useCanAdmin();
   return (
-    <Panel title="Agent calls" icon={MessagesSquare} className="max-w-6xl" bodyClassName="space-y-3">
+    <Panel title="Agent calls" icon={MessagesSquare} className="max-w-6xl" bodyClassName="space-y-3"
+      {...(admin ? { action: <a data-slot="audit-reads-tab" className="text-xs underline" href="#agent-calls/reads">Read log</a> } : {})}>
       <p className="text-xs text-muted-foreground">
         Every agent or model call the hopper made or that went through it: job agents, watcher runs, conductor turns, question and review levels,
         TL;DRs, fences, triage, model reviews, drafts, Jev, the gate router and plugins. Select a call to read its dialogue.
@@ -150,8 +154,9 @@ function List({ job }: { job?: string }) {
 
 export function AgentCalls() {
   const operate = useCanOperate();
-  const { job, record } = auditSection(useSection());
+  const { job, record, reads } = auditSection(useSection());
   if (!operate) return <Panel title="Agent calls" icon={MessagesSquare}><p className="text-sm text-muted-foreground">Reading the agent calls needs the operator role.</p></Panel>;
+  if (reads) return <AuditReads />;
   if (record) return <Record key={record} id={record} />;
   return <List key={job ?? ''} {...(job ? { job } : {})} />;
 }

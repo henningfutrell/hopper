@@ -151,6 +151,7 @@ export type { JobTranscript, TranscriptPart, TranscriptTurn } from '../../../src
 export type { TranscriptArchive, TranscriptArchiveEntry, TranscriptArchiveEntryPage, TranscriptArchiveView } from '../../../src/domain/transcript-archives.ts';
 export type { AgentCallRecord } from '../../../src/domain/agent-calls.ts';
 export type { AgentCallAuditFilter, AgentCallAuditPage, AgentCallAuditRecord } from '../../../src/domain/agent-call-audit.ts';
+export type { AuditRead, AuditReadKind, AuditReadPage } from '../../../src/domain/audit-reads.ts';
 export type { JobTokenView, TokenRollupRow, TokenTotals } from '../../../src/domain/token-usage.ts';
 export type { AttributedProject, TagKey, UsageAttribution, UsageAttributionSettings, UsageAttributionView, UsageProject } from '../../../src/domain/usage-attribution.ts';
 export type { CacheShift, FinancialGroup, FinancialRangeKind, FinancialRow, FinancialsView, Forecast, OversizedJob, UnitCost } from '../../../src/domain/financials.ts';
