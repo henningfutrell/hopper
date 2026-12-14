@@ -289,6 +289,30 @@ It applies to the API tokens issued from then on. A token already issued keeps i
 
 A short lifetime limits what a stolen API token can do. The refresh token is the long-lived secret: the agent must keep it in a secret store.
 
+## See what a key did
+
+Each grant and API token has a key history. It shows who the key belongs to, when and from where it was last used, and what it did:
+
+- each request made with it: the time, the route and its action, what it acted on, the status, and where it came from;
+- each refused request, with the reason: a scope it does not have, a box action without a box token, a role that is too low, or a token that expired or was revoked;
+- each step of its life: minted, refreshed, edited, a spent refresh token sent again, revoked, ended.
+
+The history names a key only by its id. It never holds a token or its full hash.
+
+1. Open **Settings → API tokens**.
+2. Select **History** on the grant or token. Use the filters to show one route, the refused requests only, or a time range.
+3. For a key that is revoked or expired, type its id in **History of a revoked or expired key** and select **Show**. The history stays until the retention removes it.
+
+The list shows when and from where each grant and token was last used: its last request, or its last refresh when that is later.
+
+From the command line: `hopper token usage <id>`. Add `--result refused`, `--route <route, path or action>`, `--since <time>`, `--until <time>`, `--limit <n>`, and `--cursor <next>` for the next page.
+
+Over the API: `GET /api/api-tokens/<id>/usage`, with the query parameters `result`, `route`, `since`, `until`, `limit` and `cursor`.
+
+The hopper's admin sets how many days the history keeps an entry: **Key history kept, in days**, from 1 to 3650. The default is 90. Older entries are removed at once, and then each hour.
+
+These credentials have no key history yet: the metrics token, lane pool keys, the machine keys of client targets, the proxy tokens of jobs, and the signing secrets of signed webhooks. They come in a later change.
+
 ## Reach the hopper from anywhere
 
 An agent on another network reaches the API through remote access. See [Remote access](remote-access.md).

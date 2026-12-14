@@ -21,8 +21,11 @@ import { randomSecret } from './secret.ts';
 
 export interface UiSession { token: string; expiresAt: string; role: UiRole; identity: Identity; userId: string; kind: SessionKind; label?: string; box?: true; grantId?: string }
 
-/** A session that ended, and why. */
-export interface EndedSession { userId: string; identity: Identity; reason: SessionEndReason }
+/** An API token as the key history names it (issue #3407): its id, its grant's and its label; never the token. */
+export interface ApiTokenRef { tokenId: string; grantId?: string; label?: string }
+
+/** A session that ended, and why; an API token's names it. */
+export interface EndedSession { userId: string; identity: Identity; reason: SessionEndReason; apiToken?: ApiTokenRef }
 
 export interface UiSessions {
   /**
@@ -113,10 +116,13 @@ export function createUiSessions(o: {
   /** The sign-in config as it applies now (the session lengths, which realms are gateways) and the gateway check. */
   signIn: Pick<SignIn, 'config' | 'checkGateway'>;
   ended?: (s: EndedSession) => void;
+  /** A new API token was made (issue #3407): its user and its ref. */
+  apiTokenMade?: (userId: string, t: ApiTokenRef) => void;
   /** A request carried a token that names no live session, and why (issue #647): once per token. */
   unknown?: (why: string) => void;
 }): UiSessions {
   const now = (): number => o.clock.now().getTime();
+  const refOf = (r: UiSessionRow): ApiTokenRef => ({ tokenId: apiTokenId(r.tokenHash), ...(r.grantId === undefined ? {} : { grantId: r.grantId }), ...(r.label === undefined ? {} : { label: r.label }) });
   const lengths = (): SessionLengths => o.signIn.config().sessions;
   const renewEvery = (): number => Math.min(RENEW_EVERY_MS, lengths().idleHours * HOUR / 10);
   const isGateway = (realm: string): boolean => o.signIn.config().realms.some((r) => r.name === realm && r.type === 'gateway');
@@ -126,7 +132,7 @@ export function createUiSessions(o: {
     if (endedWhy.size >= 1000) endedWhy.clear();
     endedWhy.set(r.tokenHash, reason);
     o.repo.drop(r.tokenHash);
-    o.ended?.({ userId: r.userId, identity: r.identity, reason });
+    o.ended?.({ userId: r.userId, identity: r.identity, reason, ...(r.kind === 'api' ? { apiToken: refOf(r) } : {}) });
   };
   /**
    * The row, unless it has expired: then it ends. A GitHub connection that ended ends no session (issue #1380): it is a
@@ -172,6 +178,7 @@ export function createUiSessions(o: {
         ...(api ? { kind: 'api' as const, label: api.label, ...(api.box ? { box: true as const } : {}), ...(api.grantId === undefined ? {} : { grantId: api.grantId }) } : {}),
       };
       o.repo.create(row, new Date(absoluteEnd(row, lengths())).toISOString());
+      if (api) o.apiTokenMade?.(userId, refOf(row));
       return view(token, row);
     },
     apiTokens(userId) {

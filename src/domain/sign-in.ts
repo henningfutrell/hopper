@@ -30,7 +30,8 @@ export const API_TOKEN_MINUTES = { min: 5, max: 15, default: 10 } as const;
 
 /** An API token as it is listed: never the token. `id`: the start of the token's hash, what a revoke names. */
 /** `box`: a box token (issue #795), which alone may do box actions. */
-export interface ApiTokenView { id: string; label: string; role: UiRole; box: boolean; startedAt: string; expiresAt: string; lastUsedAt: string }
+/** `lastUsedFrom` (issue #3407): where its last request came from, as the sign-in limit counts callers. */
+export interface ApiTokenView { id: string; label: string; role: UiRole; box: boolean; startedAt: string; expiresAt: string; lastUsedAt: string; lastUsedFrom?: string }
 /** A new API token: the token itself, answered once, in the answer that made it. */
 export interface ApiTokenMinted extends ApiTokenView { token: string }
 
@@ -94,7 +95,8 @@ export interface DeviceGrantStarted { deviceCode: string; userCode: string; veri
 /** A device grant request as a signed-in person sees it by its user code (issue #892): never its device code. `from`: who asked. */
 export interface DeviceGrantView { userCode: string; ask: DeviceGrantAsk; from: string; createdAt: string; expiresAt: string }
 /** The admin's API token settings (issue #881): the API-token lifetime, and its bounds; whether and how grants are edited (issue #3312). */
-export interface ApiTokenSettings { tokenMinutes: number; min: number; max: number; grantEdits: GrantEditSettings }
+/** `usageRetentionDays` (issue #3407): how many days the key history keeps an entry. */
+export interface ApiTokenSettings { tokenMinutes: number; min: number; max: number; grantEdits: GrantEditSettings; usageRetentionDays: number }
 
 /** The realm types the sign-in config offers. `local` (the login code) and `none` (no sign-in) are not realms. */
 export type RealmType = 'ldap' | 'oidc' | 'github' | 'saml' | 'gateway';

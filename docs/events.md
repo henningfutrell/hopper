@@ -8967,12 +8967,13 @@ Version 1 (`docs/schemas/api_grant.updated.v1.json`). A person, or an API token 
 
 ## `api_tokens.settings_changed`
 
-Version 1 (`docs/schemas/api_tokens.settings_changed.v1.json`). The hopper's admin changed the API token settings (issues #881, #3312): `tokenMinutes`, how long an API token lives (API tokens issued after it live that long; those there are keep their own ends), and `grantEdits`, whether a grant may be edited (`on`), whether an API token may edit one (`apiTokens`), and which `fields`. Both as they are after the change. In the admin's log.
+Version 1 (`docs/schemas/api_tokens.settings_changed.v1.json`). The hopper's admin changed the API token settings (issues #881, #3312): `tokenMinutes`, how long an API token lives (API tokens issued after it live that long; those there are keep their own ends), and `grantEdits`, whether a grant may be edited (`on`), whether an API token may edit one (`apiTokens`), and which `fields`, and `usageRetentionDays` (issue #3407), how many days the key history keeps an entry. Each as it is after the change. In the admin's log.
 
 | field | type | required |
 |---|---|---|
 | `tokenMinutes` | integer | yes |
 | `grantEdits` | object | no |
+| `usageRetentionDays` | integer | no |
 
 ```json
 {
@@ -8986,7 +8987,8 @@ Version 1 (`docs/schemas/api_tokens.settings_changed.v1.json`). The hopper's adm
       "box",
       "limits"
     ]
-  }
+  },
+  "usageRetentionDays": 90
 }
 ```
 

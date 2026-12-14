@@ -14,6 +14,7 @@ import { WINDOWS_STEP_TABLE } from './windows-steps.ts';
 import { SWEEP_LEASE_TABLE } from './sweep-leases.ts';
 import { OUTBOUND_KEY_TABLE } from './outbound-keys.ts';
 import { cloudLinkEd25519 } from './migration-cloud-link-ed25519.ts';
+import { CREDENTIAL_USE_TABLES } from './credential-uses.ts';
 
 export const RECENT_INSTANCE_MIGRATIONS: readonly Migration[] = [
   // 37: grants (issue #881): a grant a person minted for an agent, its refresh tokens (only their hashes; a rotated one
@@ -71,4 +72,7 @@ export const RECENT_INSTANCE_MIGRATIONS: readonly Migration[] = [
   // 52: the cloud link key is Ed25519 (issue #2039), so it signs hopper.io's challenge. A link record drops its X25519 key,
   // which no connection used; the next mint replaces it. The build before reads a record with no key as before.
   cloudLinkEd25519,
+  // 53: the key history (issue #3407): one row per request made with an API token and per step of an API token's or a grant's
+  // life, and one row per credential with its last use. Tables only: the build before runs on them, and never reads them.
+  CREDENTIAL_USE_TABLES,
 ];

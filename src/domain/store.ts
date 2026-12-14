@@ -592,7 +592,7 @@ export interface InstanceStore {
   /** The local accounts' passkeys (issue #1380). */
   localAccountPasskeys: import('./local-accounts.ts').LocalAccountPasskeyRepository;
   /** The UI sessions and API tokens; the grants and their refresh tokens (issue #881). */
-  uiSessions: UiSessionRepository; apiGrants: import('./api-grants.ts').ApiGrantRepository;
+  uiSessions: UiSessionRepository; apiGrants: import('./api-grants.ts').ApiGrantRepository; credentialUses: import('./credential-uses.ts').CredentialUseRepository; // the key history (issue #3407)
   loginCodes: LoginCodeRepository;
   joinCodes: JoinCodeRepository; lanePoolKeys: import('./lane-pool-keys.ts').LanePoolKeyRepository; // the lane pool keys the hopper issued (issue #1454)
   /** The sandbox records (issue #708). */

@@ -18,7 +18,7 @@ import type { DelegatePolicy } from '../../domain/delegates.ts';
 import type { ActingPerson, ActionVia } from '../../domain/failures.ts';
 import { DEFAULT_GRANT_EDITS, changedFields, type GrantEditField, type GrantEditSettings, type GrantPermissions } from '../../domain/grant-edits.ts';
 import type { GrantLimits } from '../../domain/grant-limits.ts';
-import type { Clock } from '../../domain/ports.ts';
+import type { Clock } from '../../domain/ports.ts'; import { CREDENTIAL_USE_RETENTION } from '../../domain/credential-uses.ts';
 import {
   API_TOKEN_MINUTES, GRANT_IDLE_DAYS, REFRESH_GRACE_MS, REFRESH_TOKEN_PREFIX, lowerRole,
   type ApiGrantMinted, type ApiGrantView, type ApiTokenRefreshed, type ApiTokenSettings, type GrantEndReason, type Identity, type UiRole,
@@ -57,6 +57,8 @@ export interface ApiGrants {
   setTokenMinutes(minutes: number): ApiTokenSettings;
   /** New grant edit knobs (issue #3312). */
   setGrantEdits(s: GrantEditSettings): ApiTokenSettings;
+  /** A new retention of the key history (issue #3407): entries past it go at once. */
+  setUsageRetentionDays(days: number): ApiTokenSettings;
   /** A new grant and its first pair. */
   mint(want: GrantWanted, from: string): ApiGrantMinted & { session: UiSession };
   /**
@@ -86,6 +88,8 @@ export function createApiGrants(o: {
   /** The role the minter's sign-in grants now (null: none; undefined: not known now, issue #2986); asked at each refresh. */
   roleOf: (who: Identity) => UiRole | null | undefined;
   recorded?: (userId: string, record: GrantRecord) => void;
+  /** The key history's retention (issue #3407); absent: the default, unchangeable. */
+  retention?: { retentionDays(): number; setRetentionDays(days: number): number };
 }): ApiGrants {
   const now = (): number => o.clock.now().getTime();
   const iso = (): string => o.clock.now().toISOString();
@@ -132,13 +136,18 @@ export function createApiGrants(o: {
   };
 
   return {
-    settings: () => ({ tokenMinutes: tokenMinutes(), min: API_TOKEN_MINUTES.min, max: API_TOKEN_MINUTES.max, grantEdits: o.repo.grantEdits() ?? DEFAULT_GRANT_EDITS }),
+    settings: () => ({ tokenMinutes: tokenMinutes(), min: API_TOKEN_MINUTES.min, max: API_TOKEN_MINUTES.max, grantEdits: o.repo.grantEdits() ?? DEFAULT_GRANT_EDITS, usageRetentionDays: o.retention?.retentionDays() ?? CREDENTIAL_USE_RETENTION.default }),
     setTokenMinutes(minutes) {
       o.repo.setTokenMinutes(minutes);
       return this.settings();
     },
     setGrantEdits(s) {
       o.repo.setGrantEdits(s);
+      return this.settings();
+    },
+    setUsageRetentionDays(days) {
+      const pruned = o.retention?.setRetentionDays(days) ?? 0;
+      console.warn(`hopper: the key history keeps ${days} days now${pruned ? `; ${pruned} older entries removed` : ''}`);
       return this.settings();
     },
     edit(userId, id, next, by) {
@@ -236,5 +245,19 @@ export function createApiGrants(o: {
       }
       return { dropped, changed };
     },
+  };
+}
+
+/**
+ * A grant's record as a step of its life in the key history (issue #3407): its id and label, where it came from (a refresh's or a
+ * reuse's caller; a mint's, as the grant keeps it), and a reuse detected as refused.
+ */
+export function grantStep(userId: string, r: GrantRecord, grants: Pick<ApiGrants, 'live'>): { userId: string; credential: { grantId: string; label?: string }; action: string; outcome?: 'refused'; reason?: string; from?: string } {
+  const label = 'label' in r.data ? r.data.label : grants.live(r.data.grant)?.label;
+  const from = 'from' in r.data ? r.data.from : r.type === 'api_grant.minted' ? grants.live(r.data.grant)?.lastUsedFrom : undefined;
+  const reason = r.type === 'api_grant.revoked' ? r.data.reason : r.type === 'api_grant.updated' ? `${r.data.fields.join(', ')} changed by ${r.data.by}` : r.type === 'api_grant.reuse_detected' ? 'a spent refresh token was sent again' : undefined;
+  return {
+    userId, credential: { grantId: r.data.grant, ...(label === undefined ? {} : { label }) }, action: r.type,
+    ...(r.type === 'api_grant.reuse_detected' ? { outcome: 'refused' as const } : {}), ...(reason ? { reason } : {}), ...(from ? { from } : {}),
   };
 }

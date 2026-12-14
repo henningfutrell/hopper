@@ -21,7 +21,7 @@ import { createOutboundKeyRepository } from './outbound-keys.ts';
 import { createInstanceSettingsRepository } from './settings.ts';
 import { createSignInConfigRepository } from './sign-in-config.ts';
 import { userSchemaName } from './tenant-migrations.ts';
-import { createApiGrantRepository } from './api-grants.ts';
+import { createApiGrantRepository } from './api-grants.ts'; import { createCredentialUseRepository } from './credential-uses.ts';
 import { createUiSessionRepository } from './ui-sessions.ts';
 import { openUserStore, schemaUrl } from './user-store.ts';
 import { createIdentityLinks, createUserRepository } from './users.ts';
@@ -59,7 +59,7 @@ export function openInstanceStore(o: { url: string; clock: Clock; idGen?: IdGen;
     localAccounts: createLocalAccountRepository(ctx),
     localAccountPasskeys: createLocalAccountPasskeyRepository(ctx),
     uiSessions: createUiSessionRepository(ctx),
-    apiGrants: createApiGrantRepository(ctx),
+    apiGrants: createApiGrantRepository(ctx), credentialUses: createCredentialUseRepository(ctx),
     loginCodes: createLoginCodeRepository(ctx),
     joinCodes: createJoinCodeRepository(ctx),
     lanePoolKeys: createLanePoolKeyRepository(ctx),
