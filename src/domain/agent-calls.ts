@@ -6,6 +6,7 @@
 // events and never counts them again. Pure.
 import type { AgentRouteTier, AgentRouteUse, RouteOwn } from './agent-routes.ts';
 import { resultText } from './room-watcher-run.ts';
+import { printTurnTokenUse } from './token-usage.ts';
 import type { TranscriptTurn } from './transcript.ts';
 import type { Job } from './types.ts';
 
@@ -56,6 +57,18 @@ export function jobCallScope(job: { id: string; source?: { repo?: string; number
 
 /** A call's tokens, cache read and cache write apart, and its cost in USD where it is known. */
 export interface AgentCallUse { input: number; output: number; cacheRead: number; cacheWrite: number; costUsd?: number }
+
+/**
+ * A print-mode run's use from the `claude` CLI's JSON result (issue #3321): every model's counts summed, and the cost it said;
+ * undefined when it said neither, so the call's use stays unknown.
+ */
+export function printCallUse(result: unknown, at = new Date().toISOString()): AgentCallUse | undefined {
+  const use = printTurnTokenUse(result, { first: at, last: at });
+  const cost = (result as { total_cost_usd?: unknown } | null)?.total_cost_usd;
+  if (!use && typeof cost !== 'number') return undefined;
+  const sum = (k: 'input' | 'output' | 'cacheRead' | 'cacheWrite'): number => (use?.models ?? []).reduce((n, m) => n + m[k], 0);
+  return { input: sum('input'), output: sum('output'), cacheRead: sum('cacheRead'), cacheWrite: sum('cacheWrite'), ...(typeof cost === 'number' && Number.isFinite(cost) && cost >= 0 ? { costUsd: cost } : {}) };
+}
 
 /** A usage event a record points at: its key in the usage events (`job_id`, `session`, `id`). */
 export interface AgentCallUsageRef { jobId: string; session: string; id: string }
@@ -116,14 +129,20 @@ export interface AgentCallRepository {
   prune(before: string): number;
   /** The jobs of the records that ended after `at`, each once; null for records that name no job (issue #3320, the archive pass). */
   jobsEndedSince(at: string): (string | null)[];
+  /**
+   * The ended `supporting` records (issue #3321, the spend by caller and class) that started at or after `since` and before
+   * `before`, or of the jobs `jobIds` names; each its id, caller, job, start, model and use. Not paged: the fields are small.
+   */
+  spend(q: { since?: string; before?: string; jobIds?: readonly string[] }): import('./call-spend.ts').SupportingSpend[];
 }
 
 /**
  * The knobs, an admin's in Settings: whether calls are recorded, how many days a record is kept, a record's size cap, and how
- * many days a transcript archive is kept (issue #3320), from its job's end.
+ * many days a transcript archive is kept (issue #3320), from its job's end, and how many days an entry of the audit read log is
+ * kept (issue #3323), from its read.
  */
-export interface AgentCallSettings { on: boolean; retentionDays: number; maxRecordBytes: number; archiveRetentionDays: number }
-export const DEFAULT_AGENT_CALL_SETTINGS: AgentCallSettings = { on: true, retentionDays: 30, maxRecordBytes: 1024 * 1024, archiveRetentionDays: 365 };
+export interface AgentCallSettings { on: boolean; retentionDays: number; maxRecordBytes: number; archiveRetentionDays: number; readLogRetentionDays: number }
+export const DEFAULT_AGENT_CALL_SETTINGS: AgentCallSettings = { on: true, retentionDays: 30, maxRecordBytes: 1024 * 1024, archiveRetentionDays: 365, readLogRetentionDays: 365 };
 export const MAX_AGENT_CALL_RETENTION_DAYS = 3650;
 export const MIN_AGENT_CALL_RECORD_BYTES = 4 * 1024;
 export const MAX_AGENT_CALL_RECORD_BYTES = 16 * 1024 * 1024;
@@ -138,6 +157,7 @@ export function agentCallSettingsOf(s: Partial<AgentCallSettings> | undefined): 
     retentionDays: within(s?.retentionDays, 1, MAX_AGENT_CALL_RETENTION_DAYS) ? s.retentionDays : d.retentionDays,
     maxRecordBytes: within(s?.maxRecordBytes, MIN_AGENT_CALL_RECORD_BYTES, MAX_AGENT_CALL_RECORD_BYTES) ? s.maxRecordBytes : d.maxRecordBytes,
     archiveRetentionDays: within(s?.archiveRetentionDays, 1, MAX_AGENT_CALL_RETENTION_DAYS) ? s.archiveRetentionDays : d.archiveRetentionDays,
+    readLogRetentionDays: within(s?.readLogRetentionDays, 1, MAX_AGENT_CALL_RETENTION_DAYS) ? s.readLogRetentionDays : d.readLogRetentionDays,
   };
 }
 

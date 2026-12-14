@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { isBilled, SHIPPED_PRICING, type Pricing } from './price-book.ts';
 import { UNATTRIBUTED, type TagKey, type UsageAttribution, type UsageTags } from './usage-attribution.ts';
 import { mergedParts, useCostUsd, type PricedPart } from './priced-parts.ts';
+import { callerOfRow, classOfRow } from './call-spend.ts';
 
 /** Token counts. `cacheWrite1h`: the part of `cacheWrite` written to the one-hour cache, which costs more. */
 export interface TokenCounts { input: number; output: number; cacheRead: number; cacheWrite: number; cacheWrite1h?: number }
@@ -30,7 +31,14 @@ export interface SessionTokenUse { models: ModelTokenUse[]; first?: string; last
 export interface TokenCost { equivalentUsd: number; billedUsd: number; costKnown: boolean; unpricedTokens: number }
 
 /** Token use summed, with its cost; `costUsd`, `costKnown`: its list-price equivalent, as `cost` says. */
-export interface TokenTotals extends TokenCounts { turns: number; costUsd: number; costKnown: boolean; cost: TokenCost; failedTests?: number }
+export interface TokenTotals extends TokenCounts {
+  turns: number; costUsd: number; costKnown: boolean; cost: TokenCost; failedTests?: number;
+  /**
+   * The supporting calls (issue #3321) whose provider reported no tokens and no cost (Jev): their use is unknown, never zero.
+   * Absent: none.
+   */
+  unknownCalls?: number;
+}
 
 /** The list-price equivalent in US dollars of `t` on `model`, at the price valid on the day of `at`; undefined: no price. */
 export function estimatedCostUsd(model: string, t: TokenCounts, pricing: Pricing = SHIPPED_PRICING, at?: string): number | undefined {
@@ -203,10 +211,11 @@ export function withTurnUse(before: readonly TokenLedgerEntry[], turn: SessionTo
  * Model uses summed, each one priced at its own model's price on the day of its last counted message (a ledger row's; a
  * bare use: the newest price), its price parts as their calls (part 6), and billed by its account's billing mode.
  */
-export function sumTokenUse(uses: readonly (ModelTokenUse & { last?: string | undefined; readAt?: string; account?: string | undefined })[], pricing: Pricing = SHIPPED_PRICING): TokenTotals {
+export function sumTokenUse(uses: readonly (ModelTokenUse & { last?: string | undefined; readAt?: string; account?: string | undefined; call?: SupportingCallMark | undefined })[], pricing: Pricing = SHIPPED_PRICING): TokenTotals {
   let total: TokenTotals = { turns: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0, costKnown: true, cost: { equivalentUsd: 0, billedUsd: 0, costKnown: true, unpricedTokens: 0 } };
   for (const u of uses) {
-    const cost = useCostUsd(u.model, u, pricing, u.last ?? u.readAt);
+    if (u.call?.unknown) { total = { ...total, unknownCalls: (total.unknownCalls ?? 0) + 1 }; continue; }
+    const cost = callRowCostUsd(u, pricing);
     const failedTests = (total.failedTests ?? 0) + (u.failedTests ?? 0);
     const c = total.cost, known = c.costKnown && cost !== undefined;
     const next: TokenCost = {
@@ -219,10 +228,28 @@ export function sumTokenUse(uses: readonly (ModelTokenUse & { last?: string | un
 }
 
 /**
+ * A supporting call's mark on a row (issue #3321): the row is not the ledger's but one supporting agent-call record's use
+ * (src/domain/call-spend.ts), summed with the ledger's in the `caller` and `class` groups. `costUsd`: the cost its provider
+ * reported, used when the price book cannot price its tokens; `unknown`: its provider reported no use at all.
+ */
+export interface SupportingCallMark { id: string; caller: string; costUsd?: number; unknown?: true }
+
+/** A row's cost: by the price book; a supporting call's own reported cost when the book cannot price its tokens, or it has none. */
+function callRowCostUsd(u: ModelTokenUse & { last?: string | undefined; readAt?: string; call?: SupportingCallMark | undefined }, pricing: Pricing): number | undefined {
+  const reported = u.call?.costUsd;
+  if (reported !== undefined && u.input + u.output + u.cacheRead + u.cacheWrite === 0) return reported;
+  return useCostUsd(u.model, u, pricing, u.last ?? u.readAt) ?? reported;
+}
+
+/**
  * One row of the token ledger: one model's use in one agent session of one job, as last read. `machineId`, `laneId`: where
  * it was read last; `account`: who that machine's agent tool was last read signed in as, then (the label only, never a token).
  */
-export interface TokenLedgerEntry extends ModelTokenUse { jobId: string; session: string; readAt: string; machineId?: string; laneId?: string; account?: string; first?: string; last?: string }
+export interface TokenLedgerEntry extends ModelTokenUse {
+  jobId: string; session: string; readAt: string; machineId?: string; laneId?: string; account?: string; first?: string; last?: string;
+  /** Set only on a supporting call's row (issue #3321), never on a row the ledger keeps. `jobId` is then empty when the call names no job. */
+  call?: SupportingCallMark;
+}
 
 /** Where and when a session's use was read: its machine and lane, and that machine's account then. */
 export interface TokenReadAt { readAt: string; machineId?: string | undefined; laneId?: string | undefined; account?: string | undefined }
@@ -241,8 +268,10 @@ export interface TokenLedgerRepository {
  * What a rollup groups the ledger by. `day`: the UTC day of a session's last counted message. `harness`: the job's executor;
  * `provider`: the model's, as its price names it; `billing_mode`: the account's (issue #3021). `user`, `project` and `tag`
  * (one tag key's values): the job's attribution (part 2, src/domain/usage-attribution.ts); work it names none of is unattributed.
+ * `caller` and `class` (issue #3321, src/domain/call-spend.ts): the part of the hopper that made the call, and `job` or
+ * `supporting`; a helper run's job counts as the supporting call of its helper.
  */
-export const TOKEN_GROUPS = ['job', 'issue', 'repo', 'machine', 'lane', 'account', 'model', 'day', 'harness', 'provider', 'billing_mode', 'user', 'project', 'tag'] as const;
+export const TOKEN_GROUPS = ['job', 'issue', 'repo', 'machine', 'lane', 'account', 'model', 'day', 'harness', 'provider', 'billing_mode', 'user', 'project', 'tag', 'caller', 'class'] as const;
 export type TokenGroup = (typeof TOKEN_GROUPS)[number];
 
 /**
@@ -252,7 +281,11 @@ export type TokenGroup = (typeof TOKEN_GROUPS)[number];
 export interface TokenRollupRow extends TokenTotals { key: string; jobs: number; parts?: TokenRollupRow[] }
 
 /** What a rollup needs to know of a job: its repository, its issue (`owner/name#N`), its executor (`harness`) and its attribution. */
-export interface JobTokenFacts { repo?: string | undefined; issue?: string | undefined; harness?: string | undefined; user?: string | undefined; project?: string | undefined; tags?: UsageTags | undefined }
+export interface JobTokenFacts {
+  repo?: string | undefined; issue?: string | undefined; harness?: string | undefined; user?: string | undefined; project?: string | undefined; tags?: UsageTags | undefined;
+  /** The caller of a helper run's job (issue #3321, `helperCallerOf`): its spend is that helper's supporting calls. Absent: a job of its own. */
+  helper?: string | undefined;
+}
 
 const NONE = '(none)';
 
@@ -260,7 +293,7 @@ const NONE = '(none)';
 export function tokenRollup(entries: readonly TokenLedgerEntry[], by: TokenGroup, facts: (jobId: string) => JobTokenFacts | undefined, split?: TokenGroup, pricing: Pricing = SHIPPED_PRICING, tag?: TagKey): TokenRollupRow[] {
   const keyOf = (e: TokenLedgerEntry): string | undefined => {
     switch (by) {
-      case 'job': return e.jobId;
+      case 'job': return e.jobId || undefined;
       case 'issue': return facts(e.jobId)?.issue;
       case 'repo': return facts(e.jobId)?.repo;
       case 'machine': return e.machineId;
@@ -274,6 +307,8 @@ export function tokenRollup(entries: readonly TokenLedgerEntry[], by: TokenGroup
       case 'user': return facts(e.jobId)?.user ?? UNATTRIBUTED;
       case 'project': return facts(e.jobId)?.project ?? UNATTRIBUTED;
       case 'tag': return (tag && facts(e.jobId)?.tags?.[tag]) || UNATTRIBUTED;
+      case 'caller': return callerOfRow(e, (id) => facts(id)?.helper);
+      case 'class': return classOfRow(e, (id) => facts(id)?.helper);
     }
   };
   const groups = new Map<string, { rows: TokenLedgerEntry[]; jobs: Set<string> }>();
@@ -281,7 +316,7 @@ export function tokenRollup(entries: readonly TokenLedgerEntry[], by: TokenGroup
     const key = keyOf(e) ?? NONE;
     const g = groups.get(key) ?? { rows: [], jobs: new Set<string>() };
     g.rows.push(e);
-    g.jobs.add(e.jobId);
+    if (e.jobId) g.jobs.add(e.jobId);
     groups.set(key, g);
   }
   return [...groups].map(([key, g]) => ({ key, ...sumTokenUse(g.rows, pricing), jobs: g.jobs.size, ...(split ? { parts: tokenRollup(g.rows, split, facts, undefined, pricing, tag) } : {}) }))
@@ -292,7 +327,10 @@ export function tokenRollup(entries: readonly TokenLedgerEntry[], by: TokenGroup
  * A job's token use, as its page and `GET /api/jobs/:id/tokens` show it: totals, per model, and where it was read.
  * `waste`: its waste signals (part 4, `src/domain/token-waste.ts`), and `attribution`: its user, project and tags (issue #3021), which the route adds.
  */
-export interface JobTokenView { jobId: string; total: TokenTotals; models: (TokenTotals & { model: string })[]; sessions: number; machines: string[]; accounts: string[]; billingModes: import('./price-book.ts').BillingMode[]; first?: string; last?: string; waste?: import('./token-waste.ts').TokenWaste[]; attribution?: UsageAttribution }
+export interface JobTokenView {
+  /** Its own calls and the supporting calls made for it, apart and together (issue #3321), which the route adds. */
+  calls?: import('./call-spend.ts').JobCallSpend;
+  jobId: string; total: TokenTotals; models: (TokenTotals & { model: string })[]; sessions: number; machines: string[]; accounts: string[]; billingModes: import('./price-book.ts').BillingMode[]; first?: string; last?: string; waste?: import('./token-waste.ts').TokenWaste[]; attribution?: UsageAttribution }
 
 /** One job's ledger rows as its view. */
 export function jobTokenView(jobId: string, entries: readonly TokenLedgerEntry[], pricing: Pricing = SHIPPED_PRICING): JobTokenView {

@@ -22,6 +22,15 @@ export function proxyToken(linkPrivateKey: string, userId: string, jobId: string
   return `${Buffer.from(userId).toString('base64url')}.${jobId}.${macOf(linkPrivateKey, userId, jobId, moves)}`;
 }
 
+/**
+ * Every proxy token `jobId` had, a job moved away `moves` times: one for each move, the first one included. What is kept
+ * of the job's text (its checkpoint, its agent-call records) is masked of them by value (issue #3391): the key pattern
+ * masks a token's mac only when it holds an upper case letter, a lower case letter and a digit.
+ */
+export function proxyTokensOf(linkPrivateKey: string, userId: string, jobId: string, moves = 0): string[] {
+  return Array.from({ length: moves + 1 }, (_, m) => proxyToken(linkPrivateKey, userId, jobId, m));
+}
+
 const PART = /^[A-Za-z0-9_-]{1,200}$/;
 
 /** A token's parts; undefined when it is not one. */

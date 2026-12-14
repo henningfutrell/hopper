@@ -24132,11 +24132,13 @@ runs, and a parked job with such a copy can resume on any machine.
 - **Scrubbed, then kept.** The hopper unpacks each part and masks secrets before it keeps anything
   (`src/secrets/mask.ts`): in the session log, every string of each JSON line, so each line stays JSON its agent reads;
   in the patch, only the lines it adds — a context or removed line is the base's, and masking it would keep the patch from
-  applying. `maskSecrets`: GitHub tokens, 32-byte keys (which covers a job's proxy token and the hopper's own), private
+  applying. `maskSecrets`: GitHub tokens, 32-byte keys (the hopper's own), private
   key blocks, AWS access key ids, Anthropic and OpenAI keys, Slack tokens. And by value (issue #1957) each vault secret the
   vault delivered to the job — the user's own and the shared ones its delivery events (`vault.delivered`,
   `vault.step_delivered`) name, read now as a delivery reads them (`Vault.deliveredTo`, `src/vault/delivered.ts`; in the
-  vault container, the wire op `delivered-to`) —, as `[vault secret, masked]`: a vault secret has no pattern. The patch is read as bytes (`latin1`), so a file
+  vault container, the wire op `delivered-to`) —, as `[vault secret, masked]`: a vault secret has no pattern; and by value
+  each proxy token the job had (issue #3391, `proxyTokensOf`, one for each move): the key pattern masks a token's mac only
+  when it holds an upper case letter, a lower case letter and a digit, and about one mac in 1,500 has no digit. The patch is read as bytes (`latin1`), so a file
   in any encoding comes back as it was. The latest checkpoint is kept, compressed, in the user's schema
   (`job_checkpoints`, tenant migration 48: a table only, the build before runs on it); what it is — when, where, the
   branch, base, HEAD, the commits not pushed, its size, whether it holds the session — is `job.checkpoint`, and
@@ -43957,6 +43959,55 @@ calls, each read as turns; a later call added and a pruned record kept; the chec
 archive; the retention), `test/integration/transcript-archives.test.ts` (the real daemon: written at the job's end, downloaded,
 read as turns, refused), `test/cli-operator-transcript-archive.test.ts`, `test/integration/agent-call-settings.test.ts`.
 
+## Spend by caller and class (issue #3321, part 4 of 6, 2026-12-14)
+
+Before this, spend was broken down by job, repository, model, project and the rest, but not by the part of the hopper that
+made the call, and support work was not apart from job work. Helper runs counted as ordinary jobs, and most supporting calls
+kept no tokens at all.
+
+- **Two new groups**, `caller` and `class` (`TOKEN_GROUPS`, `FINANCIAL_GROUPS`; `src/domain/call-spend.ts`). A token ledger
+  row is a job's own call: caller `job`, class `job`. A **helper run**'s job (a waiting room watcher run, a conductor turn) is
+  its helper's supporting call: caller `room-watcher`, or `conductor:<id>` as its run record names it (`conductor` when no
+  record says), class `supporting`.
+- **The supporting records join the rows.** By `caller` or `class` (as `by`, or as the token ledger's `split`), each ended
+  `supporting` **agent-call record** is a row beside the ledger's (`AgentCallRepository.spend`, `supportingRows`): at its
+  start, its model the served one (else the one asked for), its tokens as the record says. Its tokens are priced by the price
+  book, as the ledger's are; the cost its provider reported counts only when the book cannot price them (a plugin's call that
+  says a cost and no tokens, a model with no price). A record with no use at all (Jev) is **unknown use**: counted in
+  `unknownCalls`, never as zero tokens or $0.
+- **No call counts twice.** Left out: every `job` record (a job's run, a model proxy call: the ledger holds their tokens), a
+  helper run's own record (the ledger holds its job's), and a record still `started`.
+- **The other groups do not change.** A read by any other group reads the ledger alone, as before. By `caller` or `class`,
+  `total` is the ledger's total plus the supporting calls; the answer says both apart (`ledgerTotal` and `supportingCalls` on
+  `GET /api/usage/tokens`; `supportingCalls` on `GET /api/usage/financials`). The financials' tiers, unit cost, oversized jobs,
+  routing savings and work units read the ledger alone in every group.
+- **A job's spend** (`GET /api/jobs/:id/tokens`, `calls`): its own calls (its ledger rows), the supporting calls made for it
+  (each listed: caller, model, start, tokens, cost or unknown), and the two together; `helper` names its helper when the job
+  is a helper run.
+- **Usage events** (`GET /api/usage/events`): each event says its `caller` and `class`, by its job; filters `caller` and
+  `class`. An event is always a job's harness call, so it is `job`, or `supporting` for a helper run's job.
+- **More supporting calls carry tokens.** The claude-cli escalation level (a question or a review, on this machine, an ssh
+  machine or a client target) and a claude issue draft read the CLI's usage from its JSON result (`printCallUse`) and give it
+  to their records; the level's reply carries it only to `recordedLevel`, which keeps it on the record and passes the reply on
+  without it. The print sites (fences, triage, TL;DR, completion reviews, a plugin's `agentCall`) carried it already, and a
+  plugin's `recordCall` carries the cost it says. Jev reports none: its records are unknown use.
+- **UI.** Financials: the groups **Job or supporting** and **Caller**, the supporting calls outside the job sessions under the
+  total, and a row's calls of unknown use under its key. Usage: the panel **Job and supporting calls** (the last 30 days, job
+  calls and supporting calls apart with their share of the cost, then each caller). A job's Tokens panel: its own calls, the
+  supporting calls made for it, and both together. CLI: `hopper usage tokens --by caller|class`, `hopper usage financials --by
+  caller|class`, `hopper usage events --caller <name> --class job|supporting`.
+
+Decisions: the supporting calls join the rows only in the new groups, so every existing total stays the ledger's; a supporting
+call's tokens are priced by the price book, so its cost is the same list-price equivalent as the ledger's; the usage events
+take `caller` and `class` as fields and filters, not as a `by` grouping, as the events endpoint has no groups (the token
+ledger and the financials group them); a call with no use is counted apart, so a group of only such calls reads "unknown".
+
+Verification: `test/integration/call-spend.test.ts` (the real daemon and store: class and caller groups that sum to the total,
+helper runs as supporting, a Jev record as unknown, a plugin's reported cost, a job's supporting calls, the financials by
+class with the other totals unchanged, the events' caller and class and their filters), `test/domain/call-spend.test.ts`,
+`test/agent-calls/level-sites.test.ts` (a level's use on its record, not in its reply), `test/plugins/claude-cli.test.ts`,
+`test/ui/job-tokens-view.test.ts`, `test/ui/usage-account-ledger.test.ts` (the Usage panel).
+
 ## The agent-call audit (issue #3322, part 5 of 6, 2026-12-14)
 
 Owner request: one place to browse every agent dialogue. Before this, each part showed only its own: the job's transcript, a
@@ -43981,7 +44032,7 @@ question's trail (each level's answer, not its prompt), a review's or a TL;DR's 
   token (scope area `agent-calls`, in Jobs). Operator; Access decides as for a job's transcript (`terminal#can_attach`), once for
   each job the page's records name, and a refusal refuses the read. A record that names no job (a Jev pick, a lane-count pick, a
   draft) only an admin reads, as the daily transcript archive; an operator's list leaves those out. A viewer reads none. Reads
-  only: they change nothing. Recording each read is #3323.
+  only: they change nothing but the audit read log, which records each one (#3323, "The audit read log").
 - **The CLI**: `hopper audit calls` with the same filters (`--search` is `q`) and `--cursor`/`--limit`, `hopper audit show <id>`
   (`src/cli-operator-audit.ts`), on an admin's CLI session, so it answers every record.
 - **The UI** (`ui/src/views/agent-calls.tsx`, `#agent-calls`, a route with no nav entry, as Health): the filters and the search,
@@ -43998,6 +44049,46 @@ Verification: `test/integration/agent-call-audit.test.ts` (the real daemon: reco
 level, a fence and a Jev pick; each filter and their combinations; search; pages; one record; the CLI; a viewer, an operator and
 a read Access denies), `test/agent-calls/audit.test.ts` (the search text, the words, the cursor, the migration over the real
 store), `test/cli-operator-audit.test.ts`, `test/ui/agent-calls-view.test.ts`, `test/ui/job-transcript-view.test.ts`.
+
+## The audit read log (issue #3323, part 6 of 6, 2026-12-14)
+
+Owner request: every read of the agent-call audit is itself recorded, and the reads of that record too, so the audit of the
+audit is auditable. Before this, `terminal.opened` recorded the first read of a pane and `database.read` a sandbox database
+read; a read of a transcript, a transcript archive or an agent-call record recorded nothing.
+
+- **What is a read** (`AuditReadKind`, `src/domain/audit-reads.ts`): `call`, one agent-call record (`GET /api/agent-calls/:id`);
+  `calls`, a list or a search of them (`GET /api/agent-calls`), with the filters it was given and how many records it answered;
+  `transcript`, a job's transcript (`POST /ui/api/jobs/:id/transcript`); `archive`, `archive-entry` (with its path) and
+  `archive-download`, a job's transcript archive; `daily-archive-download`, a day's; `reads`, the read log itself. Only a read
+  that served something: a refusal or a 404 is no read.
+- **Who and how** (`AuditReader`): the person as `actingOf` names them, and `via` `ui`, `api` or `cli` (the operator CLI's
+  session); through an API token, its id (`tokenId`, as it is listed and revoked), its grant's id and its label. The tenancy
+  hook keeps the token's id on the request (`signedInOf(req).tokenId`).
+- **One entry and one event** (`recordAuditRead`, `src/http/ui/audit-reads.ts`): each read adds a row to `audit_reads` (tenant
+  migration 137) and an `audit.read` event in one transaction, as `terminal.opened` records a read of a pane: the event stream
+  and webhook subscriptions carry it, and one that names a job is on the job's timeline. The read routes each call it after
+  Access allowed the read and the data was found.
+- **The read log** (`GET /api/audit-reads`, admin; scope area `audit-reads`, in Jobs): newest first, a page at a time (50, at
+  most 200, cursor the time and id), filtered by `reader` (the name, case ignored, or an API token's or grant's id), `record`
+  (a call's id, a job's id or a day), `job`, `kind`, and the time range (`since`, `until`). `hopper audit reads` with the same
+  filters; the audit view's Read log tab (`#agent-calls/reads`, `ui/src/views/audit-reads.tsx`), linked from Agent calls for an
+  admin.
+- **No loop.** A read of the read log adds one entry, after the list: the entry is not in its own answer, and the entries a
+  read answers are not read again as reads. Reading the log twice adds two entries, never more.
+- **Append-only.** `AuditReadRepository` has `add`, `list` and `prune`, and no route changes or removes an entry. The retention
+  sweep is the only removal: `readLogRetentionDays` in the agent-call settings (Settings → Agent calls, default 365, 1 to 3650),
+  swept by the transcript archive pass and at once when an admin saves a shorter retention (`prunedReads`). No environment
+  variable.
+
+Decisions: the read log is an admin's (it says who read what); a read of a job's transcript that follows a job at work is an
+entry each time the view reads it (once a minute); no database trigger guards the table: the repository and the routes are
+the only writers, as for the agent-call records; the knob is in the agent-call settings, beside the other retentions.
+
+Verification: `test/integration/audit-reads.test.ts` (the real daemon: one record through the UI session, an API token and the
+CLI; a list with its filters; the transcript; an archive's manifest, entry and download; a 404 is no read; the `audit.read`
+events; a read of the read log is one entry, and a second read adds one more; filters and pages; no route changes or removes an
+entry; the retention sweep), `test/integration/agent-call-settings.test.ts`, `test/cli-operator-audit.test.ts`,
+`test/ui/agent-call-settings.test.ts`.
 
 ## The health list (issue #3341, 2026-12-09)
 
@@ -44176,8 +44267,10 @@ A job's agent now also takes its model from the map, under the caller `job`.
   model choice it starts on (model routing's, else its strategy's side, else `strong`), its source, the agent and any
   fallback with its reason.
 
-Left: the `job` agent-call record of a job run (#3319 part 3) keeps `spec.agentRoute` as its `route`, once that record exists
-on `main`.
+Part 5 (the last) closes this: the `job` agent-call record of each run of a job (#3319 part 3) keeps `spec.agentRoute`, without
+its agent, as its `route` (`jobRunBegin`, `src/domain/job-calls.ts`): caller, tier, entry, source and any fallback with its
+reason. So the audit shows why a job's agent answered, as it does for every other caller. A job no route picked keeps none.
+Verified by `test/agent-calls/job-sites.test.ts` and the fallback case of `test/integration/job-agent-routes.test.ts`.
 
 Verification: `test/domain/job-agent-routes.test.ts` (the default, an edited entry, a blocked agent and its fallback, the
 tier of the job), `test/integration/job-agent-routes.test.ts` (the real daemon: the default on a job, an edited entry with

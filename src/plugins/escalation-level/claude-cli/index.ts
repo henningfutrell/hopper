@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { clientLevel, type ClientTransport } from '../../../executors/client.ts';
 import { commandOn } from '../../../executors/command.ts';
 import { CLAUDE_TIMEOUT_MS, claudeModelChoices, claudePrint, failureOf, ON_MACHINE, parsePrint, type ClaudePrintOptions } from '../../claude-print.ts';
+import { printCallUse } from '../../../domain/agent-calls.ts';
 import { containerRefusal, notConfigured, offlineNote, pickMachine } from '../../../domain/machine-pick.ts';
 import { CONFIDENCES, REVIEW_KINDS, type RunLogins } from '../../../domain/types.ts';
 import type { LevelAgent, LevelReply, MachineSnapshot, PluginDefinition, ReviewReply } from '../../sdk.ts';
@@ -69,6 +70,16 @@ function refusal(id: string, m: MachineSnapshot | undefined): string | undefined
   return undefined;
 }
 
+/** A print run's stdout as JSON; undefined when it is none. */
+const jsonOf = (stdout: string): unknown => { try { return JSON.parse(stdout); } catch { return undefined; } };
+
+/** A reply with the run's tokens and cost (issue #3321), for the level's call record; a failure as it is. */
+const withUse = <T extends object>(reply: T | { error: string }, result: unknown): T | { error: string } => {
+  if ('error' in reply) return reply;
+  const use = printCallUse(result);
+  return use ? { ...reply, use } : reply;
+};
+
 /** Resolves `work`, or 'aborted' once `signal` aborts. */
 const unlessAborted = <T>(work: Promise<T>, signal: AbortSignal): Promise<T | 'aborted'> => (signal.aborted ? Promise.resolve('aborted') : new Promise((resolve, reject) => {
   const onAbort = () => resolve('aborted');
@@ -103,7 +114,7 @@ const claudeCli: PluginDefinition<'escalation-level', ClaudeCliOptions> = {
         if (r === 'aborted') return { error: 'aborted' };
         if (r.code === 124) return { error: `machine ${id}: claude timed out after ${o.timeoutMs} ms` };
         if (r.code !== 0) return { error: `machine ${id}: claude exited ${r.code}: ${failureOf(r.stderr, r.stdout)}` };
-        return parsePrint(r.stdout, c.schema);
+        return withUse(parsePrint(r.stdout, c.schema), jsonOf(r.stdout));
       } catch (e) {
         return { error: `machine ${id}: ${e instanceof Error ? e.message : String(e)}` };
       }
@@ -116,14 +127,15 @@ const claudeCli: PluginDefinition<'escalation-level', ClaudeCliOptions> = {
         const t = ctx.client(id);
         return t ? onClient(id, t, c, req.agent, signal) : { error: `machine ${id}: client ${id} is not dialled in` };
       }
-      const here = { ...run, ...agentOf(req.agent), jsonSchema: c.jsonSchema, ...(req.logins ? { logins: req.logins } : {}) };
-      if (!m!.ssh) return claudePrint(here, c.schema, c.prompt, signal);
+      let result: unknown;
+      const here: ClaudePrintOptions = { ...run, ...agentOf(req.agent), jsonSchema: c.jsonSchema, ...(req.logins ? { logins: req.logins } : {}), onResult: (r) => { result = r; } };
+      if (!m!.ssh) return withUse(await claudePrint(here, c.schema, c.prompt, signal), result);
       mkdirSync(sshControlDir, { recursive: true, mode: 0o700 });
       const wrap = (argv: string[]) => commandOn(m!, ['sh', '-c', ON_MACHINE, 'sh', ...argv], {
         sshBin: o.sshBin, sshControlDir, sshAuth: ctx.sshAuth,
       });
       try {
-        return await claudePrint({ ...here, wrap }, c.schema, c.prompt, signal);
+        return withUse(await claudePrint({ ...here, wrap }, c.schema, c.prompt, signal), result);
       } catch (e) {
         return { error: `machine ${id}: ${e instanceof Error ? e.message : String(e)}` };
       }

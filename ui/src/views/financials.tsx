@@ -6,7 +6,7 @@
 // (financials-parts.tsx); part 3, each budget against its spend (financials-budgets.tsx); the usage alerts (issue #3023 part 4,
 // usage-alerts.tsx); part 4, the first read leaves the range to the financials settings' default, and the rows show the columns
 // and the money the decimals those settings name; part 5, the groups by user, project, tag (with its key), provider, harness
-// and billing mode, and the billed cost apart from the equivalent; part 6, the subscription value (financials-value.tsx); part 7, the reasoning share (financials-reasoning.tsx). Export CSV or JSON reads the same query as a file.
+// and billing mode, and the billed cost apart from the equivalent; part 6, the subscription value (financials-value.tsx); part 7, the reasoning share (financials-reasoning.tsx). Issue #3321: the groups by caller and by class (job or supporting), the supporting calls apart, a call of unknown use said so. Export CSV or JSON reads the same query as a file.
 // Counts only. Read only.
 import { ArrowDown, ArrowUp, Download, Landmark } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -20,6 +20,7 @@ import {
   type FinancialsQuery, type MoneyFormat, type SortColumn, type SortDir,
 } from '@/model/financials';
 import { jobHref } from '@/model/job';
+import { unknownNote } from '@/model/call-spend';
 import { tokenCount, tokenDays, tokenLine } from '@/model/token-ledger';
 import type { FinancialGroup, FinancialRangeKind, FinancialRow, FinancialsView, TagKey, TokenRollupRow } from '@/model/wire';
 import { FinancialsBudgets } from './financials-budgets';
@@ -131,6 +132,7 @@ function Rows({ view, query }: { view: FinancialsView; query: FinancialsQuery })
               <tr key={r.key} data-slot="financials-row" className="border-t">
                 <td className="py-1 pr-3">
                   <button type="button" data-slot="financials-row-key" aria-expanded={open === r.key} className="font-mono break-all text-left hover:underline" onClick={() => setOpen((o) => (o === r.key ? null : r.key))}>{r.key}</button>
+                  {r.unknownCalls ? <div data-slot="financials-row-unknown" className="text-muted-foreground">{unknownNote(r)}</div> : null}
                 </td>
                 {columns.map((c) => <td key={c.col} className="pr-3 tabular-nums">{cell(r, c.col)}</td>)}
               </tr>,
@@ -198,6 +200,7 @@ export function Financials() {
             <div className="grid gap-1">
               <div className="text-xs text-muted-foreground">{dateOf(view.range.from)} to {lastDay(view.range.to)}, against {dateOf(view.range.previous.from)} to {lastDay(view.range.previous.to)}</div>
               <div data-slot="financials-total"><span className="text-base font-medium">{cost(t, d)}</span> equivalent{t.cost ? <> · <span data-slot="financials-billed">{money(t.cost.billedUsd, d)}</span> billed</> : null} · {tokenCount(t.tokens)} tokens · {tokenLine(t)}</div>
+              {view.supportingCalls && <div data-slot="financials-supporting" className="text-xs text-muted-foreground">Of it, supporting calls outside the job sessions: {money(view.supportingCalls.costUsd, d)} · {tokenCount(view.supportingCalls.tokens)} tokens{view.supportingCalls.unknownCalls ? ` · ${unknownNote(view.supportingCalls)}` : ''}</div>}
               <div className="flex flex-wrap gap-x-4 text-xs">
                 <span data-slot="financials-change">{changeText(t.change)} against {money(t.previousCostUsd, d)} in the period before</span>
                 <span data-slot="financials-forecast" title={forecastTitle(t.forecast, d)} className="underline decoration-dotted">Forecast: {money(t.forecast.forecastUsd, d)} by {lastDay(view.range.to)}</span>

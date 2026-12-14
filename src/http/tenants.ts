@@ -38,6 +38,7 @@ import { HttpError } from './errors.ts';
 import type { BehaviorTaxonomy } from '../domain/behavior-taxonomy.ts'; import { atApiDoor, requestSession } from './host-guard.ts'; import { metricsTokenDoor } from './metrics-token-door.ts';
 import { apiTokenIn } from './ui/guard.ts';
 import { accessIdOf, grantActionRefusal, grantScopeRefusal, senderRefusal } from './ui/api-tokens.ts';
+import { apiTokenIdOf } from './ui/sessions.ts';
 import { grantLimitRefusal } from './ui/grant-limits.ts';
 import type { DpopProofs } from './ui/dpop.ts';
 import type { ApiGrants } from './ui/api-grants.ts';
@@ -181,6 +182,8 @@ const kinds = new WeakMap<FastifyRequest, SessionKind>();
 const labels = new WeakMap<FastifyRequest, string>();
 /** An API token's grant (issue #881), for what a delegate approver may approve (issue #1138). */
 const grantIds = new WeakMap<FastifyRequest, string>();
+/** An API token's id (its hash's start, as it is listed and revoked): who read, in the audit read log (issue #3323). */
+const tokenIds = new WeakMap<FastifyRequest, string>();
 /** The requests that read by the metrics token (issue #3076 part 4): a user and nothing more. */
 const byMetricsToken = new WeakSet<FastifyRequest>();
 /** The verified email of the request's user (issue #1380), read when an act is recorded: what attribution names. */
@@ -239,6 +242,7 @@ export function installTenancy(app: FastifyInstance, o: { tenants: Tenants; sess
       emails.set(req, emailOf(session.userId));
       if (session.kind === 'api' && session.label !== undefined) labels.set(req, session.label);
       if (session.kind === 'api' && session.grantId !== undefined) grantIds.set(req, session.grantId);
+      if (session.kind === 'api') tokenIds.set(req, apiTokenIdOf(session.token));
       return;
     }
     const mt = metricsTokenDoor(o.tenants, req);
@@ -301,16 +305,16 @@ export const roleOfRequest = (req: FastifyRequest): UiRole | undefined => roles.
  * session's (an API token's is `api`); absent for a sign-in's token on the API door. `label`: an API token's. `grantId`: its grant's.
  * `email`: the verified email its user is known by (issue #1380), what an act is recorded by (`personOf`); absent: none yet.
  */
-export function signedInOf(req: FastifyRequest): { role: UiRole; identity: Identity; userId: string; email?: string; kind?: SessionKind; label?: string; grantId?: string } | undefined {
+export function signedInOf(req: FastifyRequest): { role: UiRole; identity: Identity; userId: string; email?: string; kind?: SessionKind; label?: string; grantId?: string; tokenId?: string } | undefined {
   const role = roles.get(req);
   const identity = identities.get(req);
   const userId = users.get(req);
   const kind = kinds.get(req);
   const label = labels.get(req);
-  const grantId = grantIds.get(req);
+  const grantId = grantIds.get(req), tokenId = tokenIds.get(req);
   if (role === undefined || identity === undefined || userId === undefined) return undefined;
   const email = emails.get(req)?.();
-  return { role, identity, userId, ...(email !== undefined ? { email } : {}), ...(kind ? { kind } : {}), ...(label !== undefined ? { label } : {}), ...(grantId !== undefined ? { grantId } : {}) };
+  return { role, identity, userId, ...(email !== undefined ? { email } : {}), ...(kind ? { kind } : {}), ...(label !== undefined ? { label } : {}), ...(grantId !== undefined ? { grantId } : {}), ...(tokenId !== undefined ? { tokenId } : {}) };
 }
 
 const notLinked = (who: Identity, via: 'gateway' | 'github'): string => via === 'github'

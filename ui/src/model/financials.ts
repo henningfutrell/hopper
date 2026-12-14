@@ -2,14 +2,15 @@
 // sorted and filtered as the Financials view shows them, and the forecast and the unit cost with their inputs, so a person
 // can check them on hover; part 3, each budget against its spend (part 8: an account day budget too); part 4, the columns shown and the decimals of money, from
 // the financials settings; part 5, the groups by attribution, provider, harness and billing mode, the tag key and the
-// project filter, and the billed cost as a column. Pure.
+// project filter, and the billed cost as a column; issue #3321, the groups by caller and by class (job or supporting). Pure.
 import { tokenCount } from './token-ledger.ts';
 import type { BudgetUse, FinancialColumn, FinancialGroup, FinancialRangeKind, FinancialRow, Forecast, TagKey, UnitCost } from './wire.ts';
 
-export const GROUPS = ['project', 'repo', 'user', 'tag', 'model', 'provider', 'tier', 'kind', 'harness', 'account', 'billing_mode', 'machine', 'day', 'job'] as const satisfies readonly FinancialGroup[];
+export const GROUPS = ['project', 'repo', 'user', 'tag', 'class', 'caller', 'model', 'provider', 'tier', 'kind', 'harness', 'account', 'billing_mode', 'machine', 'day', 'job'] as const satisfies readonly FinancialGroup[];
 export const GROUP_NAMES: Record<FinancialGroup, string> = {
   repo: 'Repository', model: 'Model', tier: 'Model tier', kind: 'Work kind', account: 'Account', machine: 'Machine', day: 'Day', job: 'Job',
   user: 'User', project: 'Project', tag: 'Tag', provider: 'Provider', harness: 'Harness', billing_mode: 'Billing mode',
+  caller: 'Caller', class: 'Job or supporting',
 };
 /** The tag keys a `tag` group takes (issue #3021 part 2), the first the default. */
 export const TAG_KEYS = ['team', 'feature', 'environment', 'cost_center', 'product'] as const satisfies readonly TagKey[];
@@ -95,7 +96,7 @@ export const spreadTitle = (u: UnitCost, d: MoneyFormat | number = 2): string =>
   `${u.count} merged pull request${u.count === 1 ? '' : 's'}: mean ${money(u.meanUsd, d)}, median ${money(u.medianUsd, d)}, worst decile ${money(u.worstDecileUsd, d)} (the 90th percentile), ${tokenCount(Math.round(u.meanTokens))} tokens on average.`;
 
 /** The groups the token ledger can split its days by (GET /api/usage/tokens `split`; a tag needs its key, so not a tag). */
-const SPLITS: readonly string[] = ['repo', 'model', 'account', 'machine', 'user', 'project', 'provider', 'harness', 'billing_mode'];
+const SPLITS: readonly string[] = ['repo', 'model', 'account', 'machine', 'user', 'project', 'provider', 'harness', 'billing_mode', 'caller', 'class'];
 /** What the chart of the range's days stacks by: the group, when the ledger can split by it, else the model. */
 export const chartSplit = (by: FinancialGroup): string => (SPLITS.includes(by) ? by : 'model');
 

@@ -1,5 +1,6 @@
 // `hopper audit` (issue #3322, src/cli-operator-audit.ts): `calls` is GET /api/agent-calls with each filter as its query
-// parameter (`--search` as `q`), `show <id>` is GET /api/agent-calls/:id; a bad line is the usage.
+// parameter (`--search` as `q`), `show <id>` is GET /api/agent-calls/:id; `reads` (issue #3323) is GET /api/audit-reads with
+// its filters; a bad line is the usage.
 import { describe, expect, it } from 'vitest';
 import { auditCall } from '../src/cli-operator-audit.ts';
 
@@ -14,7 +15,13 @@ describe('hopper audit (issue #3322)', () => {
     expect(auditCall(['show', 'call-1'])).toEqual({ role: 'admin', path: '/api/agent-calls/call-1' });
   });
 
-  it.each([[[]], [['list']], [['calls', 'x']], [['show']], [['show', 'a', 'b']], [['show', 'a', '--job', 'j']], [['calls', '--nope', 'x']]])('%j is the usage', (args) => {
+  it('reads lists the audit read log with its filters (issue #3323)', () => {
+    expect(auditCall(['reads'])).toEqual({ role: 'admin', path: '/api/audit-reads' });
+    expect(auditCall(['reads', '--reader', 'ada', '--record', 'call-1', '--job', 'j-1', '--kind', 'call', '--since', '2026-12-01', '--until', '2026-12-02', '--limit', '5', '--cursor', 'c']).path)
+      .toBe('/api/audit-reads?reader=ada&record=call-1&job=j-1&kind=call&since=2026-12-01&until=2026-12-02&cursor=c&limit=5');
+  });
+
+  it.each([[[]], [['list']], [['calls', 'x']], [['show']], [['show', 'a', 'b']], [['show', 'a', '--job', 'j']], [['calls', '--nope', 'x']], [['reads', 'x']], [['reads', '--search', 'x']], [['calls', '--reader', 'x']]])('%j is the usage', (args) => {
     expect(() => auditCall(args)).toThrow(/^usage: hopper audit/);
   });
 });

@@ -81,8 +81,8 @@ export interface EngineOptions {
    */
   agentSignIn?: (job: Job, machine: MachineSnapshot) => Promise<{ variable: string; value: string } | { none: true } | { refused: string }>;
   /**
-   * The values of the vault secrets the vault delivered to a job (issue #1957, `Vault.deliveredTo`): its checkpoint is
-   * scrubbed of them by value. Absent: none.
+   * The values of the vault secrets the vault delivered to a job (issue #1957, `Vault.deliveredTo`), and the job's own
+   * proxy tokens (issue #3391, `proxyTokensOf`): its checkpoint is scrubbed of them by value. Absent: none.
    */
   deliveredSecrets?: (jobId: string) => Promise<readonly string[]>;
   /**
