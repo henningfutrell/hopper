@@ -44399,8 +44399,7 @@ one recorded `via: api` under the user's name: the event log could not tell whic
   (`maskSecrets`: a token by its prefix, an Authorization value, a long hex or base64url run). No event is added: the steps of
   a grant's life were events already; a refusal is logged as before.
 
-Left for later parts: machine keys of client targets and jobs' proxy tokens on `/job/*` keep no history yet
-(help/api-tokens.md says so); the history of another user's keys for an admin.
+Left for later parts: machine keys of client targets and jobs' proxy tokens on `/job/*` (part 3, below).
 
 **Part 2 (2026-12-14): the user's other keys.** The metrics token, lane pool keys and signed webhooks.
 
@@ -44426,6 +44425,34 @@ Left for later parts: machine keys of client targets and jobs' proxy tokens on `
 Decisions: the other keys are listed on the API tokens page, one place for every key's history, not on each key's own
 settings page; a signed webhook is one key across its secret's rotations; a refused delivery to a source several users have
 is recorded under the first that refused it.
+
+**Part 3 (2026-12-14): machine keys and jobs' proxy tokens.** With these, every credential type the issue names has a key
+history.
+
+- **Machine keys** (`mk-` and the first 16 hex digits of the SHA-256 of the machine key, `machineKeyId`): `POST
+  /client/vault` and `POST /client/leave` mark their request (`markMachine`) under the user whose client target holds the key,
+  labelled with the target's name, a refused one too; a key no target holds now is recorded only under the user whose history
+  names it. `GET /client/connect` is an upgrade, which Fastify's hooks never see: its door writes the entry itself
+  (`CredentialRecorder.upgrade`), 101 or the refusal. `POST /client/join` makes the step `machine_key.joined` (with a join
+  code, or a lane pool key), which is when the key was made. `UserMachineLink.keys()` lists each client target's key and name.
+- **Jobs' proxy tokens** (`jp-<job id>`, `jobProxyKeyId`): the hopper derives the token from the job and keeps none, so the
+  job names it; the tokens of each lost-machine move are one key. One `onRequest` hook (`installJobTokenMarks`,
+  `src/http/job-token-marks.ts`) marks each `/job/*` request whose token comes as `Authorization: Bearer`, as git's password
+  (`Basic`) or in `x-hopper-job-token`, under the job's user — so no route file changes. The relay and the egress are
+  upgrades: their doors write the entry (`jobTokenMarkOf`), 101 or the refusal, with the target. Only a token the hopper made
+  for one of the user's jobs is recorded (`ProxyUser.made`: its MAC holds for one of the job's moves), honoured or not: a
+  forged token names no key, so it writes into nobody's history. `POST /client/vault` carries a job's token too; it is the
+  machine key's entry.
+- **Listed**: `keys` adds each client target's machine key (made at its last `machine_key.joined`) and the proxy token of
+  each job at work (`running`, `waiting_answer`, `waiting_on`; made when the job started). A job that ended is read by its
+  id: `GET /api/api-tokens/jp-<job id>/usage`, made at the job's start.
+
+Decisions: a job's proxy token is named by its job, since the hopper keeps no token or hash of it; each request a job makes
+is an entry (one insert and one upsert, as for an API token), the model proxy's and the egress's too, and the retention
+bounds them; a refused machine request is recorded under the user whose target holds the key, though the machine key is a
+public half, so one who knows it can add refused entries to that history — they show as refused, and change nothing else.
+The history of another user's keys for an admin is not built: the issue does not ask for it, and each key's history is its
+own user's.
 
 Decisions: one instance-level table, not one per user, because the sessions and grants it names are instance rows and an
 expired token's request must find its owner; a request entry for every request of an API token, reads too, as the issue asks

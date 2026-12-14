@@ -20,6 +20,8 @@ import { parseProxyToken } from '../github-proxy/token.ts';
 import { RELAY_PATH, RELAY_PROTOCOL } from '../sandbox/relay-script.ts';
 import { classifyRequest, peerList, type Lan } from './reach.ts';
 import type { Tenants } from './tenants.ts';
+import type { CredentialRecorder } from './credential-uses.ts';
+import { jobTokenMarkOf } from './job-token-marks.ts';
 
 const AT_WORK: readonly JobStatus[] = ['running', 'waiting_answer', 'waiting_on'];
 const BEARER = /^Bearer\s+(\S+)$/i;
@@ -40,26 +42,35 @@ function refuse(socket: Duplex, status: number, no: string): void {
   socket.end(answer(status, no));
 }
 
-export function jobRelayRoutes(app: FastifyInstance, o: { tenants: Tenants; port: () => number; lan: Lan }): void {
+export function jobRelayRoutes(app: FastifyInstance, o: { tenants: Tenants; port: () => number; lan: Lan;
+  /** The key history (issue #3407 part 3): each relay connection with a job's proxy token, answered or refused. */
+  keyUses?: Pick<CredentialRecorder, 'upgrade'>;
+}): void {
   const peers = peerList(o.lan.peers);
   app.server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const url = new URL(req.url ?? '/', 'http://hopper');
     if (url.pathname !== RELAY_PATH) return;
     socket.on('error', () => socket.destroy());
-    if (String(req.headers.upgrade ?? '').toLowerCase() !== RELAY_PROTOCOL) return refuse(socket, 400, `the relay takes Upgrade: ${RELAY_PROTOCOL}`);
+    const mark = o.keyUses ? jobTokenMarkOf(o.tenants, req.headers) : undefined;
+    const used = (status: number, reason?: string): void => {
+      if (mark) o.keyUses?.upgrade(mark, { method: req.method ?? 'GET', path: RELAY_PATH, status, ...(reason ? { reason } : {}), ...(url.searchParams.get('target') ? { target: `target=${url.searchParams.get('target')}` } : {}), from: req.socket.remoteAddress ?? '' });
+    };
+    const no = (status: number, why: string): void => { used(status, why); refuse(socket, status, why); };
+    if (String(req.headers.upgrade ?? '').toLowerCase() !== RELAY_PROTOCOL) return no(400, `the relay takes Upgrade: ${RELAY_PROTOCOL}`);
     const reach = classifyRequest({ host: req.headers.host, peer: req.socket.remoteAddress }, o.port(), o.lan, peers);
-    if ('refuse' in reach) return refuse(socket, reach.refuse, reach.why);
+    if ('refuse' in reach) return no(reach.refuse, reach.why);
     const parts = parseProxyToken(BEARER.exec(req.headers.authorization ?? '')?.[1] ?? '');
     const t = parts ? o.tenants.user(parts.userId) : undefined;
     const job = parts && t?.githubProxy.user.holds(parts) ? t.githubProxy.user.job(parts.jobId) : undefined;
-    if (!t || !job) return refuse(socket, 401, 'the token is not a job\'s of this hopper. A job connects with its own HOPPER_TOKEN_FILE.');
-    if (!AT_WORK.includes(job.status)) return refuse(socket, 401, `job ${job.id} is ${job.status}, not at work: only a job at work uses its bastion.`);
+    if (!t || !job) return no(401, 'the token is not a job\'s of this hopper. A job connects with its own HOPPER_TOKEN_FILE.');
+    if (!AT_WORK.includes(job.status)) return no(401, `job ${job.id} is ${job.status}, not at work: only a job at work uses its bastion.`);
     const target = url.searchParams.get('target') ?? '';
-    if (!target) return refuse(socket, 400, 'name the target: ?target=<cluster>/<namespace>/<svc|pod|deploy>/<name>:<port>');
+    if (!target) return no(400, 'name the target: ?target=<cluster>/<namespace>/<svc|pod|deploy>/<name>:<port>');
     socket.pause();
     void t.bastions.relay(job.id, target).then((pipe) => {
-      if ('no' in pipe) return refuse(socket, pipe.status, pipe.no);
+      if ('no' in pipe) return no(pipe.status, pipe.no);
       if (socket.destroyed) { pipe.destroy(); return; }
+      used(101);
       socket.write(`HTTP/1.1 101 Switching Protocols\r\nupgrade: ${RELAY_PROTOCOL}\r\nconnection: Upgrade\r\n\r\n`);
       if ('setTimeout' in socket && typeof socket.setTimeout === 'function') socket.setTimeout(0);
       let first = head.subarray(0, FIRST_BYTES);
@@ -87,6 +98,6 @@ export function jobRelayRoutes(app: FastifyInstance, o: { tenants: Tenants; port
       socket.pipe(pipe);
       pipe.pipe(socket, { end: false });
       socket.resume();
-    }, (e: unknown) => refuse(socket, 502, e instanceof Error ? e.message : String(e)));
+    }, (e: unknown) => no(502, e instanceof Error ? e.message : String(e)));
   });
 }

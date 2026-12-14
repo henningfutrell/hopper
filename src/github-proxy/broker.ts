@@ -47,6 +47,11 @@ const AT_WORK: readonly JobStatus[] = ['running', 'waiting_answer', 'waiting_on'
 export interface ProxyUser {
   id: string;
   holds(parts: ProxyTokenParts): boolean;
+  /**
+   * Whether the hopper made this token for one of the user's jobs (issue #3407 part 3), honoured or not: its current one,
+   * or one a lost-machine move replaced. The key history records only such a token's requests, never a forged one's.
+   */
+  made?(parts: ProxyTokenParts): boolean;
   job(jobId: string): Job | undefined;
   /** The machine the job runs on now; undefined when it holds no lane. */
   machineOf(job: Job): string | undefined;

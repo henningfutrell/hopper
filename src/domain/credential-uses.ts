@@ -3,6 +3,7 @@
 // detected, revoked or ended). An entry names the credential by its id as it is listed and revoked, never by its value or
 // its full hash; its owner is the user, its label the grant's or the token's. Append-only: only the retention sweep removes
 // an entry. Each credential's last use (when and from where) is kept beside the entries, one row each. Pure.
+import { createHash } from 'node:crypto';
 
 /** A request made with the credential, or a step of its life. */
 export const CREDENTIAL_USE_KINDS = ['request', 'lifecycle'] as const;
@@ -52,23 +53,30 @@ export interface CredentialUseQuery extends CredentialUseFilter { cursor?: strin
 
 /**
  * What a credential is: a grant, an API token (an exchanged one, a box token, a grant's), or another key of the user's
- * (part 2): the metrics token, a lane pool key (the one the hopper issued, or the install's), a signed webhook's secret.
+ * (part 2): the metrics token, a lane pool key (the one the hopper issued, or the install's), a signed webhook's secret;
+ * and (part 3) a client target's machine key, and a job's proxy token.
  */
-export const CREDENTIAL_KINDS = ['grant', 'api-token', 'metrics-token', 'lane-pool-key', 'signal-webhook'] as const;
+export const CREDENTIAL_KINDS = ['grant', 'api-token', 'metrics-token', 'lane-pool-key', 'signal-webhook', 'machine-key', 'job-proxy-token'] as const;
 export type CredentialKind = typeof CREDENTIAL_KINDS[number];
 /** A key that is no grant or API token. */
 export type OtherKeyKind = Exclude<CredentialKind, 'grant' | 'api-token'>;
 
 /** The id of another key starts with its kind's prefix; a grant's and an API token's ids have none. */
-const KEY_PREFIXES: Record<OtherKeyKind, string> = { 'metrics-token': 'mt-', 'lane-pool-key': 'lpk-', 'signal-webhook': 'sw-' };
+const KEY_PREFIXES: Record<OtherKeyKind, string> = { 'metrics-token': 'mt-', 'lane-pool-key': 'lpk-', 'signal-webhook': 'sw-', 'machine-key': 'mk-', 'job-proxy-token': 'jp-' };
 
 /**
  * The id of another key: its kind's prefix and its own part. A key the hopper keeps hashed is named by the first 16 hex
- * digits of its SHA-256 (`keyHashPart`), never the whole hash; a signed webhook by its source's name.
+ * digits of its SHA-256 (`keyHashPart`), never the whole hash; a signed webhook by its source's name; a machine key by
+ * the first 16 hex digits of the SHA-256 of the machine key (its public half); a job's proxy token by its job's id: the
+ * hopper derives the token from the job and keeps none.
  */
 export const otherKeyId = (kind: OtherKeyKind, part: string): string => `${KEY_PREFIXES[kind]}${part}`;
+/** The id of a job's proxy token (part 3): its job's id. Each token the job had (one for each lost-machine move) is one key. */
+export const jobProxyKeyId = (jobId: string): string => otherKeyId('job-proxy-token', jobId);
 /** The part of a key's SHA-256 (hex) its id holds. */
 export const keyHashPart = (sha256Hex: string): string => sha256Hex.slice(0, 16);
+/** The id of a client target's machine key (part 3): the start of the SHA-256 of the machine key, the public half of its link key. */
+export const machineKeyId = (machineKey: string): string => otherKeyId('machine-key', keyHashPart(createHash('sha256').update(machineKey).digest('hex')));
 /** The kind of another key, by its id; undefined: a grant's or an API token's id. */
 export function otherKeyKindOf(id: string): OtherKeyKind | undefined {
   return (Object.keys(KEY_PREFIXES) as OtherKeyKind[]).find((k) => id.startsWith(KEY_PREFIXES[k]));

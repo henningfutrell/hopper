@@ -69,7 +69,7 @@ export interface UserMachineLink {
    * The client token of the client target holding this machine key; undefined when none does. `leave`: that machine
    * leaves (issue #1284): the jobs still on it, and whether it was retired.
    */
-  tokenFor(key: string): string | undefined; leave(key: string): Promise<MachineLeaveAnswer>;
+  tokenFor(key: string): string | undefined; leave(key: string): Promise<MachineLeaveAnswer>; /** `keys`: each client target's machine key and name, for the key history (issue #3407 part 3). */ keys(): { key: string; name: string }[];
   /** The client target named `machine`, reached down its link, where it dialled in, and which are (issue #708: a box on it). */
   client: Pick<UserLink, 'named' | 'dialled' | 'dialledIn'>;
 }
@@ -421,7 +421,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
     webhooksEditor: createWebhooksEditor({ store, secrets: webhookSecrets, logger }),
     secretProblem: (sub) => webhookSecrets.problem(sub), vault, topologyDiscovery: { ...createTopologyDiscovery({ store, topology: proxy.githubProxy.topology, reader: seams.topologyReader ?? createTopologyReader(), secrets: () => vault.view().secrets, mint: (asset) => vault.mintForDiscovery(asset), overrides: () => readClusters(store.config) }), discover: () => o.discoverTopology?.() ?? Promise.resolve(undefined) }, // issues #558, #585, #586; topology discovery (issue #1781 part 3)
     machineLink: { hopperKey: hopperLink.publicKey, join: (j) => host.joinMachine(j), client: link,
-      tokenFor: (key) => (host.targets().some((m) => 'client' in m && m.client.key === key) ? linkToken(hopperLink.privateKey, key) : undefined), leave: machineLeave({ userId: user.id, links: o.links, targets: () => host.targets(), jobsOn: (name) => jobsNeedingMachine(name), config: store.config, edit: (e) => host.edit(e) }) }, // issue #1284
+      tokenFor: (key) => (host.targets().some((m) => 'client' in m && m.client.key === key) ? linkToken(hopperLink.privateKey, key) : undefined), keys: () => host.targets().flatMap((m) => ('client' in m ? [{ key: m.client.key, name: m.name }] : [])), leave: machineLeave({ userId: user.id, links: o.links, targets: () => host.targets(), jobsOn: (name) => jobsNeedingMachine(name), config: store.config, edit: (e) => host.edit(e) }) }, // issue #1284
     async start() {
       if (started) return; started = true;
       search.start(); await engine.start(); // search first: every job event from here on marks its job for the index

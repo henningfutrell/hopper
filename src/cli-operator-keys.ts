@@ -98,8 +98,8 @@ export const TOKEN_USAGE = `  hopper token mint --label <who uses it> (--preset 
                                                      pull requests and items of these repositories and job sources (issue #892)
   hopper token scopes                                every scope a grant may hold, by area, with what it does, and the presets
   hopper token list                                  the user's live grants and exchanged API tokens, their other keys (the
-                                                     metrics token, lane pool keys, signed webhooks), and the scopes there
-                                                     are; never a token
+                                                     metrics token, lane pool keys, signed webhooks, machine keys, the proxy
+                                                     tokens of jobs at work), and the scopes there are; never a token
   hopper token edit <id> [--scope <scope>]... [--preset <id>] [--add-scope <scope>]... [--remove-scope <scope>]...
                     [--role viewer|operator|admin] [--box | --no-box] [--repo <owner/name>]... [--source <name>]... [--no-limits]
                                                      change a live grant's permissions in place (issue #3312): it keeps its

@@ -52,7 +52,7 @@ import { questionRoutes } from './questions.ts';
 import { createRealmsAdmin, realmRoutes } from './realms.ts';
 import { createLocalAccountsAdmin, localAccountRoutes } from './local-accounts.ts';
 import { createPasskeys } from '../auth/passkeys.ts';
-import { createApiGrants, grantStep } from './ui/api-grants.ts'; import { createCredentialRecorder, installCredentialRecorder } from './credential-uses.ts';
+import { createApiGrants, grantStep } from './ui/api-grants.ts'; import { createCredentialRecorder, installCredentialRecorder } from './credential-uses.ts'; import { installJobTokenMarks } from './job-token-marks.ts';
 import { createDpopProofs } from './ui/dpop.ts';
 import { actionFields, routeScopeRegistry } from './scopes.ts';
 import { sourceRoutes } from './sources.ts';
@@ -230,7 +230,7 @@ export function createServer(o: ServerOptions): FastifyInstance {
   // Through a tunnel only the API, and a limit per caller (issues #795, #968): the tunnel's edge, held here too.
   installTunnelEdge(app, { tunnel: o.remoteAccess.watch, domain: () => { const u = o.remoteAccess.url(); return u ? new URL(u).hostname : undefined; } });
   installTenancy(app, { tenants: o.tenants, sessions, grants, proofs, signIn: o.signIn, access: o.access, port: o.port, lan: o.lan, actionField });
-  installCredentialRecorder(app, credentialUses);
+  installCredentialRecorder(app, credentialUses); installJobTokenMarks(app, { tenants: o.tenants }); // a job's proxy token on /job/* (issue #3407 part 3)
   const tenant = { tenant: (req: Parameters<typeof tenantOf>[1]) => tenantOf(o.tenants, req) };
   apiReferenceRoutes(app, o.version);
   helpRoutes(app, o.version);
@@ -280,7 +280,7 @@ export function createServer(o: ServerOptions): FastifyInstance {
   const passkeys = createPasskeys({ accounts: o.instance.localAccounts, passkeys: o.instance.localAccountPasskeys, clock: o.clock });
   localAccountRoutes(app, { localAccounts, instanceAdmin });
   accessRoutes(app, { access: o.access, instanceAdmin });
-  clientLinkRoutes(app, { ...o.client, tenants: o.tenants, instance: o.instance, clock: o.clock, port: o.port, lan: o.lan, heldSince: loop.heldSince });
+  clientLinkRoutes(app, { ...o.client, tenants: o.tenants, instance: o.instance, clock: o.clock, port: o.port, lan: o.lan, heldSince: loop.heldSince, keyUses: credentialUses });
   // A running job asks the hopper for GitHub (issue #563), with its own proxy token.
   const { proxy: github, prWaits } = jobGitHubRoutes(app, { tenants: o.tenants, clock: o.clock });
   jobGitRoutes(app, { tenants: o.tenants, ...(o.gitPushes ? { pushes: o.gitPushes } : {}) });
@@ -308,7 +308,7 @@ export function createServer(o: ServerOptions): FastifyInstance {
   const artifactEdge = createArtifactEdge({ clock: o.clock, lan: o.lan, port: o.port, tenants: o.tenants, hostLinkBase: () => o.instance.settings.getHostLinkBase() });
   jobArtifactRoutes(app, { tenants: o.tenants, edge: artifactEdge, github });
   jobInfraPlanRoutes(app, { tenants: o.tenants }); // Infra plans (issue #870), with the same token
-  jobTopologyRoutes(app, { tenants: o.tenants }); jobRequirementsRoutes(app, { tenants: o.tenants }); jobHeavyRoutes(app, { tenants: o.tenants }); jobOtelRoutes(app, { tenants: o.tenants, clock: o.clock }); jobModelProxyRoutes(app, { tenants: o.tenants, clock: o.clock, ...(o.modelUpstream ? { upstream: o.modelUpstream } : {}) }); jobRelayRoutes(app, { tenants: o.tenants, port: o.port, lan: o.lan }); jobEgressRoutes(app, { tenants: o.tenants, port: o.port, lan: o.lan }); jobMcpPinRoutes(app, { tenants: o.tenants }); jobMcpRoutes(app, { tenants: o.tenants }); // the topology (issue #1905), push requirements (issue #2555), heavy steps (issue #2622), the usage receiver (issue #3019), the model proxy (issue #3108), the relay to a bastion (issue #2146), and the job's egress (issue #2849), the pin gateway's refused tools (issue #3176 part 14) and the MCP relay (part 15), with the same token
+  jobTopologyRoutes(app, { tenants: o.tenants }); jobRequirementsRoutes(app, { tenants: o.tenants }); jobHeavyRoutes(app, { tenants: o.tenants }); jobOtelRoutes(app, { tenants: o.tenants, clock: o.clock }); jobModelProxyRoutes(app, { tenants: o.tenants, clock: o.clock, ...(o.modelUpstream ? { upstream: o.modelUpstream } : {}) }); jobRelayRoutes(app, { tenants: o.tenants, port: o.port, lan: o.lan, keyUses: credentialUses }); jobEgressRoutes(app, { tenants: o.tenants, port: o.port, lan: o.lan, keyUses: credentialUses }); jobMcpPinRoutes(app, { tenants: o.tenants }); jobMcpRoutes(app, { tenants: o.tenants }); // the topology (issue #1905), push requirements (issue #2555), heavy steps (issue #2622), the usage receiver (issue #3019), the model proxy (issue #3108), the relay to a bastion (issue #2146), and the job's egress (issue #2849), the pin gateway's refused tools (issue #3176 part 14) and the MCP relay (part 15), with the same token
   jobParkRoutes(app, { tenants: o.tenants }); // park and pick up a proposal or a research report (issue #2167), with the same token
   jobSessionSendRoutes(app, { tenants: o.tenants }); // session_send (issue #3178 part 4): a session message to another job, with the same token
   jobStepRoutes(app, { tenants: o.tenants, skillWaits }); // sandbox steps, Windows (issue #731) and Linux (issue #1007), with the same token

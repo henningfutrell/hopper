@@ -196,7 +196,7 @@ export function createUserGitHubProxy(o: UserGitHubProxyOptions): { githubProxy:
       const job = o.store.jobs.get(parts.jobId);
       return holdsProxyToken(o.linkPrivateKey, parts, job?.movedAway ?? 0) && (job === undefined || o.store.jobs.opensDoors(job));
     },
-    job: (id) => o.store.jobs.get(id),
+    made: (parts) => { const job = parts.userId === o.user.id ? o.store.jobs.get(parts.jobId) : undefined; return job !== undefined && Array.from({ length: (job.movedAway ?? 0) + 1 }, (_, m) => m).some((m) => holdsProxyToken(o.linkPrivateKey, parts, m)); }, job: (id) => o.store.jobs.get(id), // made: issue #3407 part 3, any move's token
     machineOf: (job) => o.store.lanes.list().find((l) => l.id === job.laneId)?.machineId,
     record: (event) => { o.store.events.append(event); },
     // What the work-item ledger says of an issue (its key) or a pull request (issue #1074): beside a repo query's answer.
