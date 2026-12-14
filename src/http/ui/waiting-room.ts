@@ -10,6 +10,7 @@ import { signedInOf, type TenantParts } from '../tenants.ts';
 import { personOf } from './sessions.ts';
 import { registerRoomWatcherRoutes, ROOM_WATCHER_OPERATIONS } from './room-watcher.ts';
 import { registerSignalRoutes, SIGNAL_OPERATIONS } from './signals.ts';
+import { ORDER_SNAPSHOT_OPERATIONS, registerOrderSnapshotRoutes } from './order-snapshots.ts';
 
 type Guard = { onRequest: (req: FastifyRequest, reply: FastifyReply) => Promise<unknown> };
 
@@ -43,6 +44,7 @@ export const WAITING_ROOM_OPERATIONS: Operation[] = [
   { method: 'post', path: '/ui/api/waiting-room/join', tag: 'Jobs', summary: 'Join jobs into another job', description: 'Issue #3164 part 5: a person joins related jobs into one work item. Each job in the room joins the job `into` — in the room or at work, and not one of them —: it waits held in the room (`joinedInto`, "joined into job … by …"), and does not run as a job of its own until a person releases it or unjoins it. `reason`: why, shown in its hold reason. No chains: `into` must not itself be joined, and a job that others are joined into joins nothing. Recorded as `job.room_joined` on each job. 400: `into` is one of the jobs. 404: a job is unknown. 409: a job is not in the waiting room, or one of the rules above; then none is joined.', role: 'operator', body: roomJoinBody, returns: '`{ jobs: Job[] }`', errors: [400, 404, 409] },
   { method: 'post', path: '/ui/api/waiting-room/unjoin', tag: 'Jobs', summary: 'Unjoin jobs in the waiting room', description: 'Issue #3164 part 5: each job ends its join, a person\'s or the watcher\'s, and waits in the room again as anything else holds it (the default, a tag, a dependency). Recorded as `job.room_unjoined` on each job, with the job it was joined into. 404: a job is unknown. 409: a job is not joined into another job in the waiting room; then none is unjoined.', role: 'operator', body: roomJobsBody, returns: '`{ jobs: Job[] }`', errors: [400, 404, 409] },
   ...ROOM_WATCHER_OPERATIONS,
+  ...ORDER_SNAPSHOT_OPERATIONS,
   ...SIGNAL_OPERATIONS,
   { method: 'post', path: '/ui/api/waiting-room/settings', tag: 'Jobs', summary: 'Set the waiting room', description: `Issue #3025: the whole setting. \`disposition\`: what a job the queue gate would auto-accept does, \`wait\` in the room (the default) or \`auto-launch\` onto the queue; \`waitLabels\`, the wait tag's names (default \`hopper:wait\`, \`wait\`); \`hotLabels\`, the hot tag's (default \`hopper:hot\`, \`hot\`); \`dependencyHolds\`, whether an open dependency holds a job (default on); \`overrides\`, each \`{ scope, name, disposition?, waitLabels?, hotLabels? }\` for an organisation (\`org\`, the repositories' owner), a repository (\`repo\`, \`owner/name\`) or a job source (\`source\`, by its name) — a source's wins over a repository's, which wins over its organisation's; \`order\`, what orders the room after the room order, \`priority\` (the default: highest first, then oldest) or \`oldest\`; \`priorityLevels\`, each \`{ name, min }\`: a job is of the level with the highest \`min\` (a whole number, 0 to 100) at or below its priority (default \`high\` 75, \`normal\` 25, \`low\` 0). An absent \`order\` or \`priorityLevels\` is the default. A change applies at the next Decision; a job that runs already is not touched. 400: a label with spaces at its ends, two overrides of one scope and name, or a priority level with no name, a name or a \`min\` of another level, or a \`min\` out of 0 to 100. Recorded as \`waiting_room.changed\`. ${VIEW}`, role: 'admin', body: waitingRoomBody, returns: '`{ settings }`', errors: [400] },
 ];
@@ -85,5 +87,6 @@ export function registerWaitingRoomRoutes(app: FastifyInstance, o: { operator: G
     return { settings: o.tenant(req).engine.setWaitingRoom(room, by) };
   });
   registerRoomWatcherRoutes(app, { ...o, by: byOf });
+  registerOrderSnapshotRoutes(app, o);
   registerSignalRoutes(app, { ...o, by: byOf });
 }

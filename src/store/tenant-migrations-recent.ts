@@ -52,6 +52,7 @@ import { SIGNAL_TABLE } from './signals.ts';
 import { CONDUCTOR_TABLE } from './conductors.ts';
 import { WORKFLOW_DEFINITION_TABLE } from './workflow-definitions.ts'; import { UI_GRAPH_DEPLOYS_TABLE, UI_GRAPH_RUNS_TABLE, UI_GRAPH_TABLES } from './ui-graph.ts';
 import { WEBHOOK_SIGNING_HEALTH } from './webhooks.ts';
+import { ORDER_SNAPSHOT_TABLE } from './order-snapshots.ts';
 
 export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 48: Job checkpoints (issue #921): each job's latest patch and agent session. A table only: the build before runs on it.
@@ -333,4 +334,7 @@ export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 135: The agent routes of the jobs (issue #3329 part 4), `job` at `cheap` and `strong`, seeded with the shipped defaults: no
   // model, so model routing's models stay, as before the map. Rows only: the build before runs on them.
   seedAgentRoutes,
+  // 136: The room's ordering snapshots (issue #3374 part 2): one row per snapshot of the waiting room's order. A table only:
+  // the build before runs on it, and never reads it.
+  ORDER_SNAPSHOT_TABLE,
 ];

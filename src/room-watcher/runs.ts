@@ -19,7 +19,8 @@ import { nextRun, parseWatcherActs, RUN_ENDED, RUN_SKIPPED, RUN_STALE_MS, RUN_ST
 import { contextAfterRun, contextOf, fingerprintOf, watcherContext, type WatcherContext } from '../domain/room-watcher-context.ts';
 import type { UserStore } from '../domain/store.ts';
 import { TERMINAL_STATUSES, type DomainEvent, type Job } from '../domain/types.ts';
-import type { RoomEntry } from '../domain/waiting-room.ts';
+import type { RoomEntry, WaitingRoomView } from '../domain/waiting-room.ts';
+import { nextSnapshot } from '../domain/room-order.ts';
 import { relatedJobsOf, type RelatedJobs } from '../domain/signals.ts';
 import type { Engine } from '../engine/index.ts';
 import { WATCHER_BY } from '../engine/room-watcher.ts';
@@ -69,9 +70,9 @@ export function createWatcherRuns(o: WatcherRunsOptions): WatcherRuns {
       .map((j) => ({ jobId: j.id, status: j.status, ...(j.source?.title ? { title: j.source.title } : {}), ...(j.source?.repo ? { repo: j.source.repo } : {}), ...(j.source?.number !== undefined ? { number: j.source.number } : {}), ...(j.source?.labels ? { labels: j.source.labels } : {}) }));
   }
 
-  /** The room the watcher gardens, the jobs at work and its context now. */
-  function now(s: RoomWatcherSettings): { room: RoomEntry[]; atWork: AtWork[]; context: WatcherContext } {
-    const room = o.engine().waitingRoomView().jobs.filter((e) => gardens(s, { ...(e.repo ? { repo: e.repo } : {}), ...(e.source ? { source: e.source } : {}) }));
+  /** The room the watcher gardens, the jobs at work and its context now. `view`: the room read already. */
+  function now(s: RoomWatcherSettings, view = o.engine().waitingRoomView()): { room: RoomEntry[]; atWork: AtWork[]; context: WatcherContext } {
+    const room = view.jobs.filter((e) => gardens(s, { ...(e.repo ? { repo: e.repo } : {}), ...(e.source ? { source: e.source } : {}) }));
     const atWork = room.length ? atWorkNow() : [];
     return { room, atWork, context: watcherContext({ room, atWork, settings: s }) };
   }
@@ -134,6 +135,19 @@ export function createWatcherRuns(o: WatcherRunsOptions): WatcherRuns {
     });
   }
 
+  /**
+   * Keep a snapshot of the room's order when its context changed since the last one (issue #3374 part 2), watcher on or off;
+   * its cause is the newest trigger event since that one.
+   */
+  function snapshot(view: WaitingRoomView): void {
+    const before = store.orderSnapshots.latest();
+    const made = nextSnapshot({ room: view.jobs, order: view.settings.order, ...(before ? { before } : {}), at: o.clock.now().toISOString() });
+    if (!made) return;
+    const e = before ? store.events.between(WATCHER_TRIGGER_EVENTS, before.at).at(-1) : undefined;
+    const cause = e ? { event: e.type, ...(e.jobId ? { jobId: e.jobId } : {}), ...(typeof e.data.by === 'string' ? { by: e.data.by } : {}) } : undefined;
+    store.orderSnapshots.add({ ...made, ...(cause ? { cause } : {}) });
+  }
+
   async function pass(): Promise<void> {
     const s = store.settings.getRoomWatcher() ?? DEFAULT_ROOM_WATCHER;
     const runs = store.events.recent(OWN_RUNS, [STARTED]);
@@ -151,9 +165,11 @@ export function createWatcherRuns(o: WatcherRunsOptions): WatcherRuns {
       last = { jobId: started.jobId, startedAt: started.at, ...(ended ? { endedAt: ended.at } : {}) };
       baseline = contextOf(ended?.data.context) ?? contextOf(started.data.context);
     }
-    // Off, or a run at work: nothing of the room is read.
+    const view = o.engine().waitingRoomView();
+    snapshot(view);
+    // Off, or a run at work: no run starts.
     if (!watcherOn(s) || (last && !last.endedAt && o.clock.now().getTime() - Date.parse(last.startedAt) < RUN_STALE_MS)) return;
-    const at = now(s);
+    const at = now(s, view);
     if (at.room.length === 0) return;
     const skipped = store.events.recent(1, [SKIPPED])[0];
     const mark = [started, skipped].filter((e): e is DomainEvent => e !== undefined).sort((a, b) => b.seq - a.seq)[0];
