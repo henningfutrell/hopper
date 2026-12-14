@@ -44330,3 +44330,57 @@ Verification: `test/domain/job-agent-routes.test.ts` (the default, an edited ent
 tier of the job), `test/integration/job-agent-routes.test.ts` (the real daemon: the default on a job, an edited entry with
 model routing off and on, the fallback under an org guardrail, no route on an executor model routing does not route or for
 an item with its own model).
+
+## The key history (issue #3407, part 1, 2026-12-14)
+
+Owner request: for every API key and token, it can be worked out who it belongs to, what it did, and when. Before this, a
+grant kept only the time and caller of its last refresh, an API token the time it was last seen, and an action made with
+one recorded `via: api` under the user's name: the event log could not tell which key did what. The audit read log
+(issue #3323) named the credential, for audit reads only.
+
+- **What is an entry** (`CredentialUse`, `src/domain/credential-uses.ts`): a request made with an API token (`kind`
+  `request`: the method, the route as registered, the path asked, the named action of a route with several (the body field
+  `actionFields` names, issue #909), the target — the route's parameters and the body's ids —, the status, `allowed` or
+  `refused` with the answer's error as the reason, and `from`, the caller as the sign-in limit counts it), or a step of a
+  key's life (`kind` `lifecycle`: `api_grant.minted`, `api_grant.refreshed`, `api_grant.updated`,
+  `api_grant.reuse_detected` (refused), `api_grant.revoked`, `api_token.minted`, `api_token.ended` with its reason). Each names
+  its owner (the user), the API token's id and its grant's id as they are listed and revoked, and the label.
+- **Every API token** is one of these: a grant's (minted, refreshed or approved by device), an exchanged one, a box token. All
+  are `ui_sessions` rows of kind `api`, so one recorder covers them. The tenancy hook (`src/http/tenants.ts`) marks a request
+  that carries one (`markCredential`) before any check, and `installCredentialRecorder` (`src/http/credential-uses.ts`)
+  writes the entry once the answer is sent (`onResponse`), with the error of a refusal (`onSend`). So a refusal by the
+  tenancy hook (scopes, DPoP proof, Access), by a guard (role, box flag), by a route (an API token may not mint) and by a
+  grant limit is recorded too. A token that names no live session (expired, revoked) is recorded under the user its
+  history names (`ownerOf`, by its `api_token.minted` step): a token from before the history is not.
+- **The store** (`src/store/credential-uses.ts`, instance migration 53): `credential_uses`, one row per entry, in the
+  instance schema beside `ui_sessions` and `api_grants`, which it names; `credential_last_uses`, one row per token and grant
+  with its last request and where it came from, updated by each request. Append-only: no route changes or removes an entry.
+- **Last used**: `GET /api/api-tokens` (and `hopper token list`) says of each grant and exchanged token when and from where
+  it was last used: its last request, or its last refresh when that is later (`withLastUses`). A grant's idle end still
+  counts from its last refresh, as before.
+- **Reading it**: `GET /api/api-tokens/:id/usage` (the request's user's own keys only; scope area `api-tokens`), by a grant's
+  id (its steps and the requests of each of its tokens) or a token's id; newest first, a page at a time (50, at most 200,
+  cursor the time and id), filtered by `since`/`until`, `route` (a route as registered, a path's start, or a named action) and
+  `result` (`allowed`, `refused`, `lifecycle`). It names the credential: kind, owner, label, holder, made, last used and from
+  where, and whether it still lives. A revoked or expired key keeps its history. `hopper token usage <id>` with the same
+  filters; the **History** button of each row of Users & access → API tokens, and a lookup by id for a key no longer listed
+  (`ui/src/views/key-history.tsx`).
+- **Retention**: `usageRetentionDays` in the API token settings (`POST /ui/api/api-tokens/settings`, the instance admin's;
+  default 90, 1 to 3650). The recorder sweeps entries and last uses past it at most once an hour, and at once when the admin
+  saves a new retention. No environment variable.
+- **No secret.** An entry names a key only by its id; each text it keeps (path, target, reason, action, caller) is masked
+  (`maskSecrets`: a token by its prefix, an Authorization value, a long hex or base64url run). No event is added: the steps of
+  a grant's life were events already; a refusal is logged as before.
+
+Left for later parts: the metrics token, lane pool keys, machine keys of client targets, jobs' proxy tokens on `/job/*` and
+signed signal webhooks keep no history yet (help/api-tokens.md says so); the history of another user's keys for an admin.
+
+Decisions: one instance-level table, not one per user, because the sessions and grants it names are instance rows and an
+expired token's request must find its owner; a request entry for every request of an API token, reads too, as the issue asks
+(one insert and one upsert per request); the last use counts refused requests, so a stolen key's tries show; the knob is in the
+API token settings, beside the token lifetime.
+
+Verification: `test/integration/key-history.test.ts` (the real daemon: a grant's read, change and refusals by scope and by
+route, its steps, two grants told apart, last used and from where in the list, filters and pages, a revoked grant's history, a
+revoked token's 401 under its owner, `hopper token usage`, the retention, no token or full hash stored),
+`test/store/credential-uses.test.ts`, `test/domain/credential-uses.test.ts`, `test/ui/api-tokens.test.ts`.

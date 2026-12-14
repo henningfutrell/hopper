@@ -22,7 +22,7 @@ import { writeRules } from '../../questions/index.ts';
 import { signedInOf, userIdOf, type TenantParts, type Tenants } from '../tenants.ts';
 import { usageGraphViewBody } from '../usage-history.ts';
 import { mutationRefusal, sessionIn } from './guard.ts';
-import { apiTokenAnswer, registerApiTokenRoutes } from './api-tokens.ts';
+import { apiTokenAnswer, registerApiTokenRoutes } from './api-tokens.ts'; import { registerCredentialUseRoutes } from './credential-uses.ts';
 import { isBoxAction } from './box-actions.ts';
 import { loginCodeLive, mintLoginCode } from './login-code.ts';
 import { registerMachineJoinRoutes } from './machine-join.ts'; import { registerSandboxPlaygroundRoutes } from './sandbox-playground.ts'; import { registerHeaderBadgeRoutes } from './header-badges.ts'; import { registerMemoryAlertRoutes } from './memory-alert.ts'; import { registerDiskBudgetRoutes } from './disk-budget.ts'; import { registerDiskDefaultsRoutes } from './disk-defaults.ts'; import { registerLeftoverRoutes } from './leftovers.ts'; import { registerMachineDrainRoutes } from './machine-drains.ts'; import { registerSandboxHostRoutes } from './sandbox-host.ts'; import { registerWindowsLinkRoutes } from './windows-link.ts';
@@ -46,7 +46,7 @@ export interface UiRouteOptions extends Pick<Parameters<typeof registerInstanceR
   /** The request's user's parts (the session's user). */
   tenant: (req: FastifyRequest) => TenantParts;
   tenants: Tenants;
-  instance: Pick<InstanceStore, 'loginCodes' | 'joinCodes' | 'lanePoolKeys' | 'users' | 'settings'>; events?: Pick<import('../../domain/ports.ts').InstanceEvents, 'append'>; // the instance's events, every user's log (the routing policy's org changes, issue #3020)
+  instance: Pick<InstanceStore, 'loginCodes' | 'joinCodes' | 'lanePoolKeys' | 'users' | 'settings' | 'credentialUses'>; events?: Pick<import('../../domain/ports.ts').InstanceEvents, 'append'>; // the instance's events, every user's log (the routing policy's org changes, issue #3020)
   sessions: UiSessions;
   /** Grants (issue #881), and every scope a route needs. */
   grants: import('./api-grants.ts').ApiGrants; proofs: import('./dpop.ts').DpopProofs; scopeRegistry: import('../../domain/scope-registry.ts').ScopeRegistry;
@@ -320,7 +320,7 @@ export function registerUiRoutes(app: FastifyInstance, o: UiRouteOptions): void 
   registerAccessRoutes(app, { instance, access: o.access, by: (req) => personOf(signedInOf(req)!) });
   registerRoutingPolicyRoutes(app, { instance, admin, tenant: o.tenant, settings: o.instance.settings, ...(o.events ? { events: o.events } : {}), clock: o.clock }); registerUsageAlertPolicyRoutes(app, { instance, tenant: o.tenant, settings: o.instance.settings, ...(o.events ? { events: o.events } : {}), clock: o.clock }); // issues #3020, #3023 part 25
   registerSharedSecretRoutes(app, { instance, tenant: o.tenant }); registerWorkflowRoutes(app, { operator, admin, tenant: o.tenant, ...(o.workflows ? { workflows: o.workflows } : {}) }); // issue #3178 part 3
-  registerApiTokenRoutes(app, { allow, instance, sessions, grants: o.grants, proofs: o.proofs, registry: o.scopeRegistry, sessionOf, access: o.access, tenants: o.tenants, signIn, caller: o.caller, clock: o.clock });
+  registerApiTokenRoutes(app, { allow, instance, sessions, grants: o.grants, proofs: o.proofs, registry: o.scopeRegistry, sessionOf, access: o.access, tenants: o.tenants, signIn, caller: o.caller, clock: o.clock, uses: o.instance.credentialUses }); registerCredentialUseRoutes(app, { grants: o.grants, sessions, uses: o.instance.credentialUses });
 
   // design.md "Machines from the UI" (issues #18, #74): attach an ssh target as a new `ssh` instance
   // in the plugins config `machines:`; applies without a restart. Answers the new GET /api/machines/config.

@@ -23,5 +23,6 @@ export const API_GRANT_EVENT_SCHEMAS = {
   'api_tokens.settings_changed': strict({
     tokenMinutes: z.number().int(),
     grantEdits: strict({ on: z.boolean(), apiTokens: z.boolean(), fields: z.array(z.enum(GRANT_EDIT_FIELDS)) }).optional(),
+    usageRetentionDays: z.number().int().optional(),
   }),
 } as const;

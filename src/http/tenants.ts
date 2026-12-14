@@ -36,7 +36,7 @@ import type { Tldrs } from '../tldr/index.ts'; import type { Triage } from '../f
 import type { WebhooksEditor } from '../webhooks/edit.ts';
 import { HttpError } from './errors.ts';
 import type { BehaviorTaxonomy } from '../domain/behavior-taxonomy.ts'; import { atApiDoor, requestSession } from './host-guard.ts'; import { metricsTokenDoor } from './metrics-token-door.ts';
-import { apiTokenIn } from './ui/guard.ts';
+import { SESSION_HEADER, apiTokenIn } from './ui/guard.ts'; import { markCredential } from './credential-uses.ts';
 import { accessIdOf, grantActionRefusal, grantScopeRefusal, senderRefusal } from './ui/api-tokens.ts';
 import { apiTokenIdOf } from './ui/sessions.ts';
 import { grantLimitRefusal } from './ui/grant-limits.ts';
@@ -215,6 +215,9 @@ export function installTenancy(app: FastifyInstance, o: { tenants: Tenants; sess
   const emailOf = (userId: string) => (): string | undefined => o.tenants.list().find((u) => u.id === userId)?.email;
   app.addHook('onRequest', async (req, reply) => {
     const session = requestSession(req, o.sessions);
+    // The key history (issue #3407): a request with an API token is recorded once answered, a refused one too.
+    if (session?.kind === 'api') markCredential(req, { tokenId: apiTokenIdOf(session.token), userId: session.userId, ...(session.grantId === undefined ? {} : { grantId: session.grantId }), ...(session.label === undefined ? {} : { label: session.label }) });
+    else if (!session && req.headers[SESSION_HEADER] === undefined) { const gone = apiTokenIn(req.headers); if (gone !== undefined) markCredential(req, { tokenId: apiTokenIdOf(gone) }); }
     if (session) {
       // A bound grant's API token (issue #892, "Sender binding"): on every request, a DPoP proof of its grant's key.
       if (session.kind === 'api') {

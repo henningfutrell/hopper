@@ -4,7 +4,7 @@
 import { watchEventLoop, type EventLoopStall } from './event-loop.ts';
 import type { HeldWatch } from './event-loop-held.ts';
 import { join } from 'node:path';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { accessRoutes } from './access.ts';
 import { artifactLibRoutes } from '../artifacts/libs.ts';
 import { artifactRoutes, createArtifactEdge } from './artifacts.ts';
@@ -51,7 +51,7 @@ import { questionRoutes } from './questions.ts';
 import { createRealmsAdmin, realmRoutes } from './realms.ts';
 import { createLocalAccountsAdmin, localAccountRoutes } from './local-accounts.ts';
 import { createPasskeys } from '../auth/passkeys.ts';
-import { createApiGrants } from './ui/api-grants.ts';
+import { createApiGrants, grantStep } from './ui/api-grants.ts'; import { createCredentialRecorder, installCredentialRecorder } from './credential-uses.ts';
 import { createDpopProofs } from './ui/dpop.ts';
 import { actionFields, routeScopeRegistry } from './scopes.ts';
 import { sourceRoutes } from './sources.ts';
@@ -104,7 +104,7 @@ export type { TailnetSource } from './tailnet.ts';
 
 export interface ServerOptions {
   /** The instance store: UI sessions, login codes, the users and their identity links, the sign-in config. */
-  instance: Pick<InstanceStore, 'uiSessions' | 'apiGrants' | 'loginCodes' | 'joinCodes' | 'lanePoolKeys' | 'users' | 'identities' | 'localAccounts' | 'localAccountPasskeys' | 'signInConfig' | 'settings' | 'stackHistory' | 'tx'>;
+  instance: Pick<InstanceStore, 'uiSessions' | 'apiGrants' | 'credentialUses' | 'loginCodes' | 'joinCodes' | 'lanePoolKeys' | 'users' | 'identities' | 'localAccounts' | 'localAccountPasskeys' | 'signInConfig' | 'settings' | 'stackHistory' | 'tx'>;
   /** Every user's running parts (issue #158): a tenant route reads and changes the request's user's. */
   tenants: Tenants;
   /** Where each job's push is kept as a saga before it reaches GitHub (issue #1806). Absent: kept nowhere. */
@@ -194,13 +194,18 @@ export function createServer(o: ServerOptions): FastifyInstance {
     clock: o.clock, warn: (line) => console.warn(line), storeCalls: slowStoreCalls.totals, processes: startedProcesses.totals, ...(o.held ? { held: o.held } : {}),
     ...(events ? { raise: ({ at: _at, ...data }: EventLoopStall & { skipped: number }) => { events.append({ type: 'hopper.event_loop_stalled', data }); } } : {}),
   });
+  // The key history (issue #3407): each request made with an API token, and each step of a token's or a grant's life.
+  const caller = o.caller ?? ((req: FastifyRequest) => req.ip), actionField = actionFields();
+  const credentialUses = createCredentialRecorder({ uses: o.instance.credentialUses, clock: o.clock, caller, actionField });
   // Every end of a session is logged and is an event of its user's (issue #439): early logouts can be told apart.
   const sessions = createUiSessions({
     repo: o.instance.uiSessions, clock: o.clock, signIn: o.signIn,
-    ended: ({ userId, identity, reason }) => {
+    ended: ({ userId, identity, reason, apiToken }) => {
       console.warn(`hopper: UI session ended (${reason}): ${identity.realm} ${identityName(identity)} as user ${userId}`);
       o.tenants.user(userId)?.store.events.append({ type: 'ui_session.ended', data: { reason, realm: identity.realm } });
+      if (apiToken) credentialUses.step({ userId, credential: apiToken, action: 'api_token.ended', reason });
     },
+    apiTokenMade: (userId, t) => credentialUses.step({ userId, credential: t, action: 'api_token.minted' }),
     unknown: (why) => console.warn(`hopper: a request carried a UI session token that names no live session (${why}); the UI signs in again`),
   });
   // The sign-in config may have changed since the sessions were made: a realm removed or off, or a rule, ends them.
@@ -208,11 +213,12 @@ export function createServer(o: ServerOptions): FastifyInstance {
   if (r.dropped + r.changed > 0) console.warn(`hopper: the sign-in config applied to stored UI sessions: ${r.dropped} ended, ${r.changed} changed role`);
   // Grants (issue #881): each mint, refresh, reuse and end is logged and is an event of its user's, which notifiers pass on.
   const grants = createApiGrants({
-    repo: o.instance.apiGrants, sessions, clock: o.clock, roleOf: o.signIn.roleOf,
+    repo: o.instance.apiGrants, sessions, clock: o.clock, roleOf: o.signIn.roleOf, retention: credentialUses,
     recorded: (userId, e) => {
       if (e.type === 'api_grant.reuse_detected') console.warn(`hopper: grant ${e.data.grant} (${e.data.label}) of user ${userId}: a spent refresh token was sent again; the grant is revoked`);
       if (e.type === 'api_grant.revoked') console.warn(`hopper: grant ${e.data.grant} (${e.data.label}) of user ${userId} ended (${e.data.reason})`);
       o.tenants.user(userId)?.store.events.append(e);
+      credentialUses.step(grantStep(userId, e, grants));
     },
   });
   const g = grants.reconcile(o.signIn.roleOf);
@@ -222,7 +228,8 @@ export function createServer(o: ServerOptions): FastifyInstance {
   installHostGuard(app, { port: o.port, lan: o.lan, sessions });
   // Through a tunnel only the API, and a limit per caller (issues #795, #968): the tunnel's edge, held here too.
   installTunnelEdge(app, { tunnel: o.remoteAccess.watch, domain: () => { const u = o.remoteAccess.url(); return u ? new URL(u).hostname : undefined; } });
-  installTenancy(app, { tenants: o.tenants, sessions, grants, proofs, signIn: o.signIn, access: o.access, port: o.port, lan: o.lan, actionField: actionFields() });
+  installTenancy(app, { tenants: o.tenants, sessions, grants, proofs, signIn: o.signIn, access: o.access, port: o.port, lan: o.lan, actionField });
+  installCredentialRecorder(app, credentialUses);
   const tenant = { tenant: (req: Parameters<typeof tenantOf>[1]) => tenantOf(o.tenants, req) };
   apiReferenceRoutes(app, o.version);
   helpRoutes(app, o.version);
@@ -306,7 +313,7 @@ export function createServer(o: ServerOptions): FastifyInstance {
   staticRoutes(app, o.uiDir);
   artifactLibRoutes(app, join(o.uiDir, 'artifact-lib'));
   registerUiRoutes(app, {
-    ...tenant, tenants: o.tenants, instance: o.instance, ...(o.events ? { events: o.events } : {}), sessions, grants, proofs, scopeRegistry: routeScopeRegistry(), signIn: o.signIn, realms, localAccounts, passkeys, pluginStore: o.pluginStore, port: o.port, lan: o.lan, clock: o.clock, caller: o.caller ?? ((req) => req.ip),
+    ...tenant, tenants: o.tenants, instance: o.instance, ...(o.events ? { events: o.events } : {}), sessions, grants, proofs, scopeRegistry: routeScopeRegistry(), signIn: o.signIn, realms, localAccounts, passkeys, pluginStore: o.pluginStore, port: o.port, lan: o.lan, clock: o.clock, caller,
     updater: o.updater, instanceAdmin, access: o.access, playground: o.playground, artifacts: artifactEdge, masterKey: o.masterKey, rateLimiter: o.rateLimiter, remoteAccess: o.remoteAccess, githubDeliveries: o.githubDeliveries, solrCredentials: o.solrCredentials, allowedHosts: o.allowedHosts, telemetrySettings: o.telemetrySettings, sourceEmailMatch: o.sourceEmailMatch, infraApplies: o.infraApplies, cloudLink: o.cloudLink, displayName: o.displayName, hostLink: o.instance.settings, wsl: o.wsl, ...(o.workflows ? { workflows: o.workflows } : {}),
   });
   return app;
