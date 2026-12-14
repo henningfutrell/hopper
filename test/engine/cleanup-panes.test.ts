@@ -3,17 +3,17 @@
 // no pane: failed, with why. A person who marks a deferred cleanup done (closed by hand): reaped, with that reason.
 import { describe, expect, it } from 'vitest';
 import { createCleanups } from '../../src/engine/cleanup.ts';
-import { PANE_CLOSED_BY_HAND, PANE_NOT_REACHED, type LedgerEntry } from '../../src/domain/resource-ledger.ts';
+import { CLEANUP_CLOSED_BY_HAND, PANE_CLOSED_BY_HAND, PANE_NOT_REACHED, type LedgerEntry } from '../../src/domain/resource-ledger.ts';
 
 const PANE: LedgerEntry = { jobId: 'j', machineId: 'm1', kind: 'herdr_pane', locator: 'w1-3', createdAt: '2026-10-22T00:00:00.000Z', state: 'live' };
 
-function setup(o: { route: 'own' | 'machine' | 'none'; deferred?: boolean }) {
+function setup(o: { route: 'own' | 'machine' | 'none'; deferred?: boolean; status?: string; entries?: LedgerEntry[] }) {
   let job: Record<string, unknown> = {
-    id: 'j', status: 'finished', spec: { executor: 'herdr' }, source: { key: 'gh:o/r#1' },
+    id: 'j', status: o.status ?? 'finished', spec: { executor: 'herdr' }, source: { key: 'gh:o/r#1' },
     executorState: { cwd: '/w', laneId: 'm1/lane-1', paneId: 'w1-3' },
     ...(o.deferred ? { cleanupDeferred: { at: '2026-10-20T00:00:00.000Z', error: 'herdr: not reached' } } : {}),
   };
-  let entries: LedgerEntry[] = [PANE];
+  let entries: LedgerEntry[] = o.entries ?? [PANE];
   const closes: unknown[][] = [];
   const store = {
     jobs: { list: () => [job], get: () => job, update: (_id: string, patch: Record<string, unknown>) => { job = { ...job, ...patch }; return job; } },
@@ -55,5 +55,23 @@ describe('the cleanup closes the job\'s herdr pane entries', () => {
     expect(t.entries().map((e) => e.state)).toEqual(['live']);
     t.cleanups.markCleanedUp('j');
     expect(t.entries().map((e) => [e.kind, e.state, e.reason])).toEqual([['herdr_pane', 'reaped', PANE_CLOSED_BY_HAND]]);
+  });
+});
+
+describe('an ended job\'s failed cleanup entries closed by hand (issue #3418)', () => {
+  const DIR: LedgerEntry = { jobId: 'j', machineId: 'm1', kind: 'scratch_dir', locator: '/w/s/j', createdAt: PANE.createdAt, state: 'failed', reason: '/w/s/j is still there' };
+  const LIVE: LedgerEntry = { ...DIR, kind: 'job_worktree', locator: '/w/t/j', state: 'live', reason: undefined };
+
+  it('closes each failed entry, the pane the cleanup did not reach too, with no deferred cleanup; a live one stays', () => {
+    const t = setup({ route: 'own', entries: [{ ...PANE, state: 'failed', reason: PANE_NOT_REACHED }, DIR, LIVE] });
+    t.cleanups.markCleanedUp('j');
+    expect(t.entries().map((e) => [e.kind, e.state, e.reason])).toEqual([
+      ['herdr_pane', 'reaped', PANE_CLOSED_BY_HAND], ['scratch_dir', 'reaped', CLEANUP_CLOSED_BY_HAND], ['job_worktree', 'live', undefined],
+    ]);
+  });
+
+  it('refuses a job that has not ended, and an ended job with nothing failed', () => {
+    expect(() => setup({ route: 'own', status: 'running', entries: [DIR] }).cleanups.markCleanedUp('j')).toThrow(/has no deferred cleanup/);
+    expect(() => setup({ route: 'own', entries: [LIVE] }).cleanups.markCleanedUp('j')).toThrow(/has no deferred cleanup and no failed cleanup entry/);
   });
 });
