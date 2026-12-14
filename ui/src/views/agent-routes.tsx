@@ -64,13 +64,21 @@ function Row({ entry, what, tierModels, onSaved }: { entry: AgentRouteEntry; wha
   );
 }
 
+/** What a caller with its own entry is: one plugin's, or one escalation level's. */
+const ownWhat = (caller: string): string => {
+  const [kind, name] = [caller.slice(0, caller.indexOf(':')), caller.slice(caller.indexOf(':') + 1)];
+  if (kind === 'questions') return `The escalation level ${name}'s answer to a question`;
+  if (kind === 'review') return `The reviewer level ${name}'s review`;
+  return `The plugin ${name}'s model call`;
+};
+
 /** Read when shown; each row keyed by its saved entry, so a save starts it from the saved values. */
 export function AgentRoutesSettingsView() {
   const [view, setView] = useState<AgentRoutesView | null>(null);
   useEffect(() => {
     get<AgentRoutesView>('/api/agent-routes').then((v) => { if (Array.isArray(v?.routes)) setView(v); }, () => {});
   }, []);
-  const whatOf = (caller: string) => view?.callers.find((c) => c.caller === caller)?.what ?? `The plugin ${caller.slice('plugin:'.length)}'s model call`;
+  const whatOf = (caller: string) => view?.callers.find((c) => c.caller === caller)?.what ?? ownWhat(caller);
   return (
     <Panel title="Agent routes" icon={Signpost} className="max-w-3xl">
       <div data-slot="agent-routes" className="space-y-3 text-sm">

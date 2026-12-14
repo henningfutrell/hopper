@@ -5,7 +5,7 @@ import type { DoneCriterion } from '../domain/conditional-skills.ts';
 import type { z } from 'zod';
 import type { IntakeContext, IntakeTrust } from '../domain/intake.ts'; import type { SignalRepository } from '../domain/signals.ts';
 import type {
-  AnswerRequest, Clock, ConnectedAccountTokens, EscalationLevel, ExecutionContext, ExecutionOutcome, Executor, JobSource, LevelReply,
+  AnswerRequest, Clock, ConnectedAccountTokens, EscalationLevel, ExecutionContext, ExecutionOutcome, Executor, JobSource, LevelAgent, LevelReply,
   MachineSource, Notifier, NotifierEvents, QueueEntry, QueueSorter, ReviewReply, ReviewRequest, Router, SourceItem, SourceReport, SourceSignal, UsageSource,
 } from '../domain/ports.ts';
 import type { VaultBackend } from '../domain/vault.ts';
@@ -28,7 +28,7 @@ import type { GitMirrors } from '../git-mirror/mirrors.ts';
 import type { GitLabAccount } from '../gitlab/account.ts';
 
 export type {
-  CollectedCall, UsageCollected, UsageCollector, HarnessAdapter, Advice, AdviceAction, AnswerRequest, AttachedMachine, Clock, ConnectedAccountTokens, Detection, DomainEvent, EscalationLevel, ExecutionContext, LevelReply,
+  CollectedCall, UsageCollected, UsageCollector, HarnessAdapter, Advice, AdviceAction, AnswerRequest, AttachedMachine, Clock, ConnectedAccountTokens, Detection, DomainEvent, EscalationLevel, ExecutionContext, LevelAgent, LevelReply,
   ExecutionOutcome, Executor, InfraPlanNotice, Job, JobSource, MachineSnapshot, MachineSource, Notifier, NotifierActionResult, NotifierEvents, PreSortReject, Question, QuestionAttempt, QueueEntry, RaisedBy,
   QueueSorter, ReviewReply, ReviewRequest, Role, Router, SourceItem, SourceReport, SourceSignal, ToolSignIn, UsageReading, UsageSource, VaultBackend, MemoryBackend, Monitor, MonitorField, MonitorObservation, BrowserDriverPlugin, BrowserDriver, UiAction, UiElement, UiObservation, Gateway, GatewayBoundary, GatewayRemoval, GatewayRequest, GatewayVerdict, Policy, PolicyDecision, PolicyEntity, PolicyPoint, PolicyRequest, BehaviorTaxonomy, TaxonomyPlugin,
   Advisor, AdvisorFinding, AdvisorFocus, AdvisorPersona, AdvisorReference, AdvisorReview, AdvisorSubject, AdvisorSubjectKind,

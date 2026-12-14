@@ -1,7 +1,8 @@
 // One escalation level's call (design.md "Question pipeline"): aborted by cancel, a human answer, shutdown, or the stage
 // timeout; a throw is an error. `inflight` holds its abort controller while it runs, so the service can abort it.
-import { isAgentCallSubsystem, jobCallScope, type AgentCalls, type AgentCallScope } from '../domain/agent-calls.ts';
-import type { AnswerRequest, ReviewRequest } from '../domain/escalation-ports.ts';
+import { isAgentCallSubsystem, jobCallScope, type AgentCalls, type AgentCallScope, type RoutedAgent } from '../domain/agent-calls.ts';
+import { EFFORTS, type Effort } from '../domain/routing-policy.ts';
+import type { AnswerRequest, LevelAgent, ReviewRequest } from '../domain/escalation-ports.ts';
 import type { UserStore } from '../domain/store.ts';
 
 /** Runs `fn` for question `id`; past `timeoutMs` it is aborted and counts as an error. */
@@ -23,24 +24,29 @@ export async function callLevel<T>(inflight: Map<string, AbortController>, id: s
   }
 }
 
-/** What a level's call record names: the recorder, the caller (`questions`, `review`), the level, and where the call belongs. */
-export interface LevelRecord { calls?: AgentCalls | undefined; subsystem: string; level: { name: string; model?: string }; scope: AgentCallScope; timeoutMs: number }
+/**
+ * What a level's call record names: the recorder, the caller (`questions`, `review`), the level, and where the call belongs.
+ * A level whose `harness` is `claude-code` is routed (issue #3329): the agent routes pick its agent, tier `strong`.
+ */
+export interface LevelRecord { calls?: AgentCalls | undefined; subsystem: string; level: { name: string; model?: string; harness?: string }; scope: AgentCallScope; timeoutMs: number }
 
 /**
  * A level's call, recorded through the recorded agent-call API (issue #3319): class `supporting`, caller `<subsystem>:<level>`
  * (the subsystem alone when the level's name does not fit), the hopper as actor; its prompt what the level was given (`ask`,
  * as JSON), its answer the reply; a reply `{ error }` is recorded as an error, or a timeout or a cancel by its signal. The
- * call and its reply are as without the record. No recorder: `fn` alone.
+ * call and its reply are as without the record. A routed level gets the agent the routes picked (`fn`'s `agent`): its model
+ * and effort, else its fallback's after an error. No recorder: `fn` alone, on the level's own agent.
  */
-export function recordedLevel<T extends object>(r: LevelRecord, ask: Record<string, unknown>, fn: (signal: AbortSignal) => Promise<T | { error: string }>): (signal: AbortSignal) => Promise<T | { error: string }> {
+export function recordedLevel<T extends object>(r: LevelRecord, ask: Record<string, unknown>, fn: (signal: AbortSignal, agent?: LevelAgent) => Promise<T | { error: string }>): (signal: AbortSignal) => Promise<T | { error: string }> {
   const calls = r.calls;
-  if (!calls) return fn;
-  const named = `${r.subsystem}:${r.level.name}`;
+  if (!calls) return (signal) => fn(signal);
+  const named = `${r.subsystem}:${r.level.name}`, routed = r.level.harness === 'claude-code' && isAgentCallSubsystem(named);
   return (signal) => calls.record({
     class: 'supporting', caller: { subsystem: isAgentCallSubsystem(named) ? named : r.subsystem, actor: { kind: 'hopper' } },
-    callee: r.level.model ? { requestedModel: r.level.model } : {}, scope: r.scope, prompt: JSON.stringify(ask, null, 2), timeoutMs: r.timeoutMs,
-  }, async (s) => {
-    const reply = await fn(s);
+    callee: { ...(r.level.harness ? { harness: r.level.harness } : {}), ...(r.level.model ? { requestedModel: r.level.model } : {}) }, scope: r.scope, prompt: JSON.stringify(ask, null, 2), timeoutMs: r.timeoutMs,
+    ...(routed ? { route: { tier: 'strong' as const, own: { model: r.level.model } } } : {}),
+  }, async (s, agent) => {
+    const reply = await fn(s, agent ? levelAgent(agent) : undefined);
     if ('error' in reply && typeof reply.error === 'string') {
       const outcome = s.aborted ? (s.reason === 'timeout' ? 'timeout' : 'cancelled') : 'error';
       return { value: reply, outcome, error: reply.error };
@@ -49,6 +55,9 @@ export function recordedLevel<T extends object>(r: LevelRecord, ask: Record<stri
     return { value: reply, text: JSON.stringify(said), ...(typeof model === 'string' ? { callee: { model } } : {}) };
   }, signal);
 }
+
+/** The level's agent from the routed one: its model, and its effort when it is one a level takes. */
+const levelAgent = (a: RoutedAgent): LevelAgent => ({ model: a.model, ...((EFFORTS as readonly string[]).includes(a.effort ?? '') ? { effort: a.effort as Effort } : {}) });
 
 /** Where a level's call for a job belongs: the job, with its repository and issue while the store has it. */
 export function jobScopeIn(store: Pick<UserStore, 'jobs'>, jobId: string): AgentCallScope {

@@ -211,7 +211,7 @@ export function createQuestionService(o: QuestionServiceOptions): QuestionServic
     const req = levelRequest(o, entered, number, of, level.name, () => !stopped);
     const startedAt = iso();
     const callKey = store.tx(() => startCall(store, id, level, startedAt));
-    const replied = await call(id, recordedLevel({ calls: o.calls, subsystem: 'questions', level, scope: jobScopeIn(store, entered.jobId), timeoutMs: o.stageTimeoutMs }, questionAsked(req), (signal) => level.answer(req, signal)));
+    const replied = await call(id, recordedLevel({ calls: o.calls, subsystem: 'questions', level, scope: jobScopeIn(store, entered.jobId), timeoutMs: o.stageTimeoutMs }, questionAsked(req), (signal, agent) => level.answer(agent ? { ...req, agent } : req, signal)));
     if (stopped) return undefined;
     const reply = check(REPLY, 'reply', replied);
     // The risk call (issue #679) on an answer the level does not escalate: before the tx, as it calls out.

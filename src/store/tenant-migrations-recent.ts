@@ -46,7 +46,7 @@ import { usageMeterOption } from './migration-usage-meter.ts';
 import { USAGE_EVENT_PRUNE_AFTER, USAGE_EVENT_SERVICE_TIER, USAGE_EVENT_PROMPT_HASH, USAGE_EVENT_TABLE, USAGE_EVENT_TOOL_HASH } from './usage-events.ts'; import { USAGE_EVENT_SEQ } from './usage-stats.ts';
 import { WATCHER_ACT_TABLE } from './watcher-acts.ts'; import { AGENT_CALL_TABLE } from './agent-calls.ts'; import { TRANSCRIPT_ARCHIVE_TABLE } from './transcript-archives.ts';
 import { addAgentCallSearchText } from './agent-calls.ts';
-import { agentRoutesMigration } from './agent-routes.ts';
+import { agentRoutesMigration, seedAgentRoutes } from './agent-routes.ts';
 import { TOKEN_LEDGER_PRICED_PARTS_COLUMN } from './token-ledger.ts';
 import { SIGNAL_TABLE } from './signals.ts';
 import { CONDUCTOR_TABLE } from './conductors.ts';
@@ -324,4 +324,7 @@ export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // what each caller ran before; and `agent_calls.route`, which entry picked a call's agent. A table and a nullable column:
   // the build before runs on them, and never reads them.
   agentRoutesMigration,
+  // 133: The agent routes of the question and reviewer levels (issue #3329 part 2), `questions:*` and `review:*`, seeded
+  // with the shipped defaults: each level's own model, as before the map. Rows only: the build before runs on them.
+  seedAgentRoutes,
 ];

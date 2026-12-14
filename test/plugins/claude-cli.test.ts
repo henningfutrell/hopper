@@ -110,6 +110,16 @@ describe('claude-cli (escalation level)', () => {
     expect(argvAndSchema().argv).toEqual(['-p', '--model', 'sonnet', '--effort', 'low', '--output-format', 'json', '--json-schema', '<schema>', ...LOCKDOWN_TAIL]);
   });
 
+  it('is harness claude-code: the agent a request names (the agent routes, #3329) wins over its model and effort', async () => {
+    const l = await level({ effort: 'low', model: 'sonnet' });
+    expect(l.harness).toBe('claude-code');
+    await l.answer(req({ agent: { model: 'haiku', effort: 'high' } }), signal());
+    expect(argvAndSchema().argv).toEqual(['-p', '--model', 'haiku', '--effort', 'high', '--output-format', 'json', '--json-schema', '<schema>', ...LOCKDOWN_TAIL]);
+    // an agent with no effort keeps the level's own
+    await l.answer(req({ agent: { model: 'opus' } }), signal());
+    expect(argvAndSchema().argv).toEqual(['-p', '--model', 'opus', '--effort', 'low', '--output-format', 'json', '--json-schema', '<schema>', ...LOCKDOWN_TAIL]);
+  });
+
   it('puts rules, job prompt, output, question, the trail and its place in the levels on stdin', async () => {
     const previous = [{ tier: 'haiku', role: 'level' as const, startedAt: 'a', answer: 'use sqlite', escalate: true, outcome: 'escalated' as const, reason: 'unsure about scale' }];
     await (await level()).answer(req({ previous, level: { number: 2, of: 3 } }), signal());
