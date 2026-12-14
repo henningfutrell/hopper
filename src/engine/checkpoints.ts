@@ -14,7 +14,7 @@ import { withTurnUse, type SessionTokenUse } from '../domain/token-usage.ts';
 import { withPricedParts } from '../domain/priced-parts.ts';
 import { PROVIDER, requestedModelOf, retentionCut, usageEvent, usageEventSettingsOf, type Harness, type UsageSource } from '../domain/usage-events.ts';
 import { usageGuardOf } from '../domain/routing-policy.ts';
-import { CHECKPOINT_COMMITS } from '../domain/checkpoints.ts';
+import { CHECKPOINT_COMMITS, type SessionAnswer } from '../domain/checkpoints.ts';
 import { PROXY_PUSH_EVENTS, PUSHES_READ, pushedBranchOf } from '../domain/kept-work.ts';
 import { TERMINAL_STATUSES, type Job } from '../domain/types.ts';
 import { scrubCheckpoint } from './checkpoint-scrub.ts';
@@ -49,10 +49,11 @@ export interface Checkpoints {
    */
   soon(jobId: string): void;
   /**
-   * The job's token use read on its machine now, as its run ends, and kept in the token ledger: no checkpoint. With the
-   * transcript archives (issue #3320), the session read then is written to the job's archive too, scrubbed. Never throws.
+   * The job's token use read on its machine now, as its run ends, and kept in the token ledger: no checkpoint. Never throws.
+   * `answer` (issue #3328): the agent's final answer in its session too, masked, or why there is none. With the transcript
+   * archives (issue #3320), the session read then is written to the job's archive too, scrubbed.
    */
-  tokens(jobId: string): Promise<void>;
+  tokens(jobId: string, o?: { answer?: boolean }): Promise<SessionAnswer>;
   /** The usage alerts of the job checked now, as at a checkpoint, with no checkpoint (issue #3023 part 9). Never throws. */
   alert(jobId: string): void;
   /** The content alerts of one export of the job's prompts (issue #3023 parts 24, 25); `prompts` is called only while a content rule is on. Never throws. */
@@ -174,23 +175,29 @@ export function createCheckpoints(c: Pick<EngineContext, 'store' | 'executors' |
     alert: (jobId) => alerts?.(jobId),
     content: (job, prompts) => { alertContent(c, job, prompts); },
     preview: (rules, range) => previewUsageAlerts(c.store, rules, range, c),
-    async tokens(jobId) {
+    async tokens(jobId, o = {}) {
       const job = store.jobs.get(jobId);
       const executor = job ? c.executors.get(job.spec.executor) : undefined;
-      if (!job?.agentSession || !executor?.checkpoint || inFlight.has(jobId)) return;
+      if (!job?.agentSession) return { none: 'the job has no agent session' };
+      if (!executor?.checkpoint) return { none: `its executor ${job.spec.executor} reads no agent session` };
+      if (inFlight.has(jobId)) return { none: 'a checkpoint of it is being taken' };
       inFlight.add(jobId);
       try {
         const got = await executor.checkpoint(job);
-        if (!got || 'none' in got || !got.taken.session || c.stopping()) return;
+        if (!got) return { none: 'it has no worktree of its own to read its agent session in' };
+        if ('none' in got) return { none: got.none };
+        if (!got.taken.session) return { none: 'its machine found no agent session file' };
+        if (c.stopping()) return { none: 'the hopper stops' };
         // With the archives, the session and its subagents' logs scrubbed for the job's transcript archive too (issue #3320).
-        const held = archives ? await c.deliveredSecrets(jobId) : [];
+        const held = o.answer || archives ? await c.deliveredSecrets(jobId) : [];
         const readAt = nowIso(c);
-        const { use, session, subagents } = await scrubCheckpoint({ patch: Buffer.alloc(0), session: got.taken.session, ...(got.taken.subagents ? { subagents: got.taken.subagents } : {}), ...(archives ? { archive: true, held } : { countOnly: true }) });
-        if (c.stopping()) return;
-        store.tx(() => { const now = store.jobs.get(jobId); if (now) keepUse(now, use); });
-        if (archives && session) void archives.write(jobId, { session, ...(subagents ? { subagents } : {}), readAt }).catch((e: unknown) => console.warn(`hopper: no transcript archive of job ${jobId} as its run ends: ${(e as Error).message}`));
+        const { use, answer, session, subagents } = await scrubCheckpoint({ patch: Buffer.alloc(0), session: got.taken.session, ...(got.taken.subagents ? { subagents: got.taken.subagents } : {}), ...(archives ? { archive: true } : { countOnly: true }), held, ...(o.answer ? { answer: true } : {}) });
+        if (!c.stopping()) store.tx(() => { const now = store.jobs.get(jobId); if (now) keepUse(now, use); });
+        if (archives && session && !c.stopping()) void archives.write(jobId, { session, ...(subagents ? { subagents } : {}), readAt }).catch((e: unknown) => console.warn(`hopper: no transcript archive of job ${jobId} as its run ends: ${(e as Error).message}`));
+        return answer !== undefined ? { answer } : { none: o.answer ? 'its agent session holds no answer' : 'no answer asked' };
       } catch (e) {
         console.warn(`hopper: no token use read for job ${jobId} as its run ends: ${(e as Error).message}`);
+        return { none: `its agent session could not be read: ${(e as Error).message}` };
       } finally {
         inFlight.delete(jobId);
       }
