@@ -179,6 +179,24 @@ another way is not in the audit.
   outcome (`answered`, `error`, `timeout`, `cancelled`). An admin turns recording off, or sets the retention and the size cap,
   in Settings → Agent calls. Off, the call still runs.
 
+A plugin that must make a model call itself — a process of its own that asks a model, as the gate router's Python shim does
+— wraps it in `ctx.recordCall(ask, run)` (issue #3319). It is only for a call that `agentCall` cannot make.
+
+- `ask`: `prompt` (what the model is asked, with the facts it is given), `harness`, `provider`, `model` and `effort` (what
+  it asks, each optional), `timeoutMs` (default 1800000), `signal`, and `jobId`, `repo`, `issue`, `project` when the call is
+  made for one job.
+- `run(signal)` makes the call and answers `{ value, text, error, outcome, model, costUsd }`: `value` is what `recordCall`
+  answers; `text` is the answer as the record keeps it; `outcome` is `answered`, `error`, `timeout` or `cancelled` (default:
+  `error` when `error` is set, else `answered`).
+- The record is as for `agentCall`: class `supporting`, caller `plugin:<id>`. A throw of `run` is recorded (`timeout` for an
+  error named `TimeoutError`) and thrown again.
+
+The rule: a plugin calls an agent or a model only through `agentCall` or `recordCall`. The hopper cannot stop a plugin in its
+own process from starting a model CLI or calling a provider, so the rule is checked for the built-in plugins:
+`test/plugins/model-starters.test.ts` lists each built-in plugin file that starts a model itself, with the reason its calls
+are recorded (the executors are job agents, the escalation levels are recorded at their services, the gate router uses
+`recordCall`). A new file that starts a model fails that test until it is routed or listed with its reason.
+
 ## Secrets
 
 A plugin reads a secret from the runtime: `ctx.env(name)` in `create` (call it at each use, not once,

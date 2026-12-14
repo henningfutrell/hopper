@@ -13,7 +13,10 @@
 //     Then a run starts on an event, and its promotion of the tagged job is skipped: the job stays in the room
 //     And every run's job has ended, each with a recorded end
 //     And the watcher read lists each run, newest first, with its end (part 3)
+//     And each run is one supporting agent-call record of its job, with its brief and its result (issue #3319)
+import { gunzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { AgentCallDialogue } from '../../src/domain/agent-calls.ts';
 import type { DomainEvent, Job } from '../../src/domain/types.ts';
 import { ADMIN_ID, TERMINAL_STATUSES } from '../../src/domain/types.ts';
 import type { RoomEntry } from '../../src/domain/waiting-room.ts';
@@ -60,6 +63,13 @@ describe('the waiting room watcher\'s runs (issue #3026 part 2)', () => {
     expect(runJob.source).toMatchObject({ source: 'direct', labels: ['direct:query', 'hopper:room-watcher'] });
     expect(runJob.priority).toBe(90);
     expect((await a.events('types=job.accepted')).find((e) => e.jobId === runJob.id)?.data).toEqual({ by: 'watcher' });
+    // Issue #3319: the run is one supporting agent-call record of its job, completed with its end: the brief and the result.
+    const rec = await waitFor(() => a.user(ADMIN_ID).store.agentCalls.list({ jobId: runJob.id }).find((r) => r.outcome !== 'started'), { what: 'the run\'s agent-call record' });
+    expect(a.user(ADMIN_ID).store.agentCalls.list({ jobId: runJob.id })).toHaveLength(1);
+    expect(rec).toMatchObject({ class: 'supporting', caller: { subsystem: 'room-watcher', actor: { kind: 'hopper' } }, scope: { jobId: runJob.id }, callee: { harness: 'scripted' }, outcome: 'answered' });
+    const dialogue = JSON.parse(gunzipSync(a.user(ADMIN_ID).store.agentCalls.dialogue(rec.id)!).toString('utf8')) as AgentCallDialogue;
+    expect(dialogue.turns[0]!.prompt).toContain('You are the waiting room watcher of this hopper.');
+    expect(dialogue.turns[0]!.parts).toEqual([{ kind: 'text', text: expect.stringContaining('Promoted what was ready.') }]);
     const trail = (await a.api<{ acts: WatcherAct[] }>('GET', `/api/waiting-room/watcher?jobId=${ready.id}`)).body.acts;
     expect(trail).toMatchObject([{ kind: 'promote', outcome: 'applied', trigger: 'event', level: 'auto-promote', reason: 'ready, and nothing at work touches it' }]);
 

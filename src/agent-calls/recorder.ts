@@ -9,8 +9,8 @@
 import { randomUUID } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import {
-  AGENT_CALL_DEADLINE_MS, AGENT_CALL_GRACE_MS, agentCallRetentionCut, agentCallSettingsOf, cappedDialogue, oneTurnDialogue,
-  type AgentCallAnswer, type AgentCallAsk, type AgentCallCallee, type AgentCallDialogue, type AgentCallEnd, type AgentCallRepository, type AgentCalls,
+  AGENT_CALL_DEADLINE_MS, AGENT_CALL_GRACE_MS, AGENT_CALL_RUN_DEADLINE_MS, agentCallRetentionCut, agentCallSettingsOf, cappedDialogue, oneTurnDialogue,
+  type AgentCallAnswer, type AgentCallAsk, type AgentCallBegin, type AgentCallCallee, type AgentCallDialogue, type AgentCallEnd, type AgentCallRepository, type AgentCalls,
   type AgentCallScope, type AgentCallSettings, type RoutedAgent,
 } from '../domain/agent-calls.ts';
 import { agentCallSearchText } from '../domain/agent-call-audit.ts';
@@ -54,11 +54,14 @@ function endOf(e: unknown, signal: AbortSignal): AgentCallEnd {
 }
 
 /** The dialogue of an answer: its turns with the ask's prompt first, else the prompt and its text as one turn. */
-function dialogueOf<T>(ask: AgentCallAsk, a: Partial<AgentCallAnswer<T>>, at: string): AgentCallDialogue {
-  if (!a.turns?.length) return oneTurnDialogue(ask.prompt, a.text, at);
+function dialogueOf<T>(prompt: string, a: Partial<AgentCallAnswer<T>>, at: string): AgentCallDialogue {
+  if (!a.turns?.length) return oneTurnDialogue(prompt, a.text, at);
   const [first, ...rest] = a.turns;
-  return { turns: [{ ...first!, prompt: first!.prompt ?? ask.prompt }, ...rest] };
+  return { turns: [{ ...first!, prompt: first!.prompt ?? prompt }, ...rest] };
 }
+
+/** What completing a record needs of its call: the prompt, its job, the secrets its caller held and its subsystem (for a warning). */
+type Completing = Pick<AgentCallAsk, 'prompt' | 'held'> & { jobId?: string | undefined; subsystem: string };
 
 export function createAgentCalls(o: AgentCallOptions): AgentCalls {
   const id = o.id ?? randomUUID, warn = o.warn ?? ((line: string) => { console.warn(line); });
@@ -72,11 +75,11 @@ export function createAgentCalls(o: AgentCallOptions): AgentCalls {
   }
 
   /** The record completed: the dialogue scrubbed, capped and packed. Never throws: a record not completed is said. */
-  async function complete<T>(callId: string, ask: AgentCallAsk, s: AgentCallSettings, a: Partial<AgentCallAnswer<T>>, outcome: AgentCallEnd, startedAt: string, route?: AgentRouteUse): Promise<void> {
+  async function complete<T>(callId: string, ask: Completing, s: AgentCallSettings, a: Partial<AgentCallAnswer<T>>, outcome: AgentCallEnd, startedAt: string, route?: AgentRouteUse): Promise<void> {
     try {
-      const fromJob = ask.scope?.jobId && o.held ? await o.held(ask.scope.jobId) : [];
+      const fromJob = ask.jobId && o.held ? await o.held(ask.jobId) : [];
       const held = [...fromJob, ...(ask.held ?? [])];
-      const scrubbed = JSON.parse(scrubSessionLog(JSON.stringify(dialogueOf(ask, a, startedAt)), held)) as AgentCallDialogue;
+      const scrubbed = JSON.parse(scrubSessionLog(JSON.stringify(dialogueOf(ask.prompt, a, startedAt)), held)) as AgentCallDialogue;
       const kept = cappedDialogue(scrubbed, s.maxRecordBytes), json = Buffer.from(JSON.stringify(kept), 'utf8');
       const error = a.error ? maskHeld(a.error, held).slice(0, ERROR_MAX) : undefined;
       o.repo.finish(callId, {
@@ -85,7 +88,7 @@ export function createAgentCalls(o: AgentCallOptions): AgentCalls {
         searchText: agentCallSearchText(kept, error), ...(route ? { route } : {}),
       });
     } catch (e) {
-      warn(`hopper: the record of agent call ${callId} (${ask.caller.subsystem}) was not completed: ${message(e)}`);
+      warn(`hopper: the record of agent call ${callId} (${ask.subsystem}) was not completed: ${message(e)}`);
     }
   }
 
@@ -125,15 +128,28 @@ export function createAgentCalls(o: AgentCallOptions): AgentCalls {
     return run(stop, route.fallback);
   }
 
+  /** A sweep when the last is an hour old; never throws. */
+  function sweepNow(): void {
+    if (o.clock.now().getTime() - lastSweep < AGENT_CALL_SWEEP_MS) return;
+    try { sweep(); } catch (e) { warn(`hopper: the agent-call sweep failed: ${message(e)}`); }
+  }
+
+  /** The `started` record of a call, kept now: answers its id and start time. */
+  function started(ask: AgentCallBegin, defaultMs: number): { callId: string; startedAt: string } {
+    sweepNow();
+    const callId = id(), startedAt = now();
+    const deadlineAt = new Date(Date.parse(startedAt) + (ask.timeoutMs ?? defaultMs) + AGENT_CALL_GRACE_MS).toISOString();
+    o.repo.start({ id: callId, class: ask.class, caller: ask.caller, callee: ask.callee, scope: ask.scope ?? {}, startedAt, deadlineAt });
+    return { callId, startedAt };
+  }
+
   return {
     sweep,
     async record<T>(ask: AgentCallAsk, run: (signal: AbortSignal, agent?: RoutedAgent) => Promise<AgentCallAnswer<T>>, signal?: AbortSignal): Promise<T> {
       const s = agentCallSettingsOf(o.settings()), stop = signal ?? new AbortController().signal;
       const route = resolve(ask);
       if (!s.on) return (await routed(route, run, stop, () => {})).value;
-      if (o.clock.now().getTime() - lastSweep >= AGENT_CALL_SWEEP_MS) {
-        try { sweep(); } catch (e) { warn(`hopper: the agent-call sweep failed: ${message(e)}`); }
-      }
+      sweepNow();
       const callId = id(), startedAt = now();
       const deadlineAt = new Date(Date.parse(startedAt) + (ask.timeoutMs ?? AGENT_CALL_DEADLINE_MS) + AGENT_CALL_GRACE_MS).toISOString();
       // Written before the call: a call the hopper's stop cuts off still leaves its record.
@@ -142,17 +158,32 @@ export function createAgentCalls(o: AgentCallOptions): AgentCalls {
       let fellBack: string | undefined;
       const callee = (said?: AgentCallCallee): AgentCallCallee | undefined => (fellBack !== undefined && route?.fallback ? { ...calleeOf(route.fallback), ...said } : said);
       const routeUse = (): AgentRouteUse | undefined => (route && fellBack !== undefined ? { ...route.use, fallback: { reason: maskHeld(fellBack, ask.held ?? []).slice(0, ERROR_MAX) } } : undefined);
+      const done: Completing = { prompt: ask.prompt, jobId: ask.scope?.jobId, subsystem: ask.caller.subsystem, ...(ask.held ? { held: ask.held } : {}) };
       let answer: AgentCallAnswer<T>;
       try {
         answer = await routed(route, run, stop, (reason) => { fellBack = reason; });
       } catch (e) {
         const c = callee();
-        await complete(callId, ask, s, { error: message(e), ...(c ? { callee: c } : {}) }, endOf(e, stop), startedAt, routeUse());
+        await complete(callId, done, s, { error: message(e), ...(c ? { callee: c } : {}) }, endOf(e, stop), startedAt, routeUse());
         throw e;
       }
       const c = callee(answer.callee);
-      await complete(callId, ask, s, { ...answer, ...(c ? { callee: c } : {}) }, answer.outcome ?? (answer.error ? 'error' : 'answered'), startedAt, routeUse());
+      await complete(callId, done, s, { ...answer, ...(c ? { callee: c } : {}) }, answer.outcome ?? (answer.error ? 'error' : 'answered'), startedAt, routeUse());
       return answer.value;
+    },
+    begin(ask) {
+      if (!agentCallSettingsOf(o.settings()).on) return;
+      try { started(ask, AGENT_CALL_RUN_DEADLINE_MS); } catch (e) { warn(`hopper: the record of a ${ask.caller.subsystem} run was not started: ${message(e)}`); }
+    },
+    async end(run, done) {
+      try {
+        const open = o.repo.list({ jobId: run.jobId, subsystem: run.subsystem, outcome: 'started', limit: 1 })[0];
+        if (!open) return;
+        const { prompt, held, outcome, ...answer } = done;
+        await complete(open.id, { prompt, jobId: run.jobId, subsystem: run.subsystem, ...(held ? { held } : {}) }, agentCallSettingsOf(o.settings()), answer, outcome, open.startedAt);
+      } catch (e) {
+        warn(`hopper: the record of the ${run.subsystem} run of job ${run.jobId} was not completed: ${message(e)}`);
+      }
     },
   };
 }

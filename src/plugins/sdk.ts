@@ -102,6 +102,31 @@ export interface PluginContext {
    * outcome —, as an admin's Settings allow. Never throws: a call that fails answers `{ error }`.
    */
   agentCall(ask: PluginAgentCallAsk): Promise<PluginAgentCallAnswer>;
+  /**
+   * A model call the plugin makes itself, recorded (issue #3319, docs/plugins.md "Agent and model calls"): only for a call
+   * `agentCall` cannot make, such as a process of the plugin's own that asks a model (the gate router's shim). The hopper keeps
+   * a `started` record, runs `run`, and completes the record with what it answers — caller `plugin:<id>`, the prompt and the
+   * answer scrubbed of secrets, the model, the cost, the time and the outcome. Answers `run`'s value; a throw of `run` is
+   * recorded and thrown again.
+   */
+  recordCall<T>(ask: PluginRecordAsk, run: (signal: AbortSignal) => Promise<PluginRecordAnswer<T>>): Promise<T>;
+}
+
+/**
+ * What a plugin's own model call is (`PluginContext.recordCall`): its prompt (what the model is asked, with the facts it is
+ * given), the agent CLI or provider and the model it asks, how long it may take (default 1 800 000), and where it belongs.
+ */
+export interface PluginRecordAsk {
+  prompt: string; harness?: string; provider?: string; model?: string; effort?: string; timeoutMs?: number;
+  jobId?: string; repo?: string; issue?: string; project?: string; signal?: AbortSignal;
+}
+
+/**
+ * What the call answered: `value`, what `recordCall` answers; `text`, the answer as the record keeps it; `error` and `outcome`
+ * when it failed (default `error` when `error` is set, else `answered`); the model that served it and the cost where known.
+ */
+export interface PluginRecordAnswer<T> {
+  value: T; text?: string; error?: string; outcome?: 'answered' | 'error' | 'timeout' | 'cancelled'; model?: string; costUsd?: number;
 }
 
 /**
