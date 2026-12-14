@@ -1100,13 +1100,14 @@ Version 1 (`docs/schemas/job.cleanup_deferred.v1.json`). The job ended, but its 
 
 ## `job.cleaned_up`
 
-Version 1 (`docs/schemas/job.cleaned_up.v1.json`). A deferred cleanup went through: the job's pane is closed and its work reaped. `deferredAt` is when it was deferred. `by: "user"`: the user marked it cleaned up (they closed the pane by hand, or its machine is gone for good), and it is no longer tried. `dueAt` (issue #1570): a stop of the hopper came between the job's end and its cleanup, which the next start did from its record; `dueAt` is when the record was written, at the job's end. Recorded only for a deferred cleanup, or one done after a stop.
+Version 1 (`docs/schemas/job.cleaned_up.v1.json`). A deferred cleanup went through: the job's pane is closed and its work reaped. `deferredAt` is when it was deferred. `by: "user"`: the user marked it cleaned up (they closed the pane by hand, or its machine is gone for good), and it is no longer tried. `dueAt` (issue #1570): a stop of the hopper came between the job's end and its cleanup, which the next start did from its record; `dueAt` is when the record was written, at the job's end. `closed` (issue #3418): the user marked an ended job's cleanup done that was not deferred but left failed entries, which no reap retries; that many failed entries are closed by hand. Recorded only for a deferred cleanup, one done after a stop, or failed entries closed by hand.
 
 | field | type | required |
 |---|---|---|
 | `deferredAt` | string | no |
 | `dueAt` | string | no |
 | `by` | `user` | no |
+| `closed` | integer | no |
 
 ```json
 {

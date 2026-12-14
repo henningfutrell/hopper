@@ -11,7 +11,7 @@ import { jobScratchOf } from '../domain/job-layout.ts';
 import type { MachineShell, Reaped } from '../domain/ports.ts';
 import { keptData, keptPushedOf, keptScratchOf, keptWorkOf, machineRanOn, PROXY_PUSH_EVENTS, proxyPushedOf, PUSHES_READ, TERMINAL_STATUSES, WORK_EVENTS, type CleanupDue, type Job, type MachineSnapshot } from '../domain/types.ts';
 import { EngineError } from './errors.ts';
-import { closeLedger, closePanesByHand, retainLedger } from './resource-ledger.ts';
+import { closeFailedByHand, closeLedger, closePanesByHand, retainLedger } from './resource-ledger.ts';
 import { retainedUntilOf, retainsAtEnd } from '../domain/retention.ts';
 import type { SweepSettings } from '../domain/machines.ts';
 import { nowIso, type EngineContext } from './context.ts';
@@ -170,6 +170,20 @@ export function createCleanups(c: Pick<EngineContext, 'store' | 'executors' | 'm
     c.trigger('cleanup');
   };
 
+  // Issue #3418: an ended job whose cleanup went through but left failed entries. No reap retries a pane, so a person who
+  // removed the things by hand, or whose machine is gone, closes them here, and the cleanup drift clears.
+  const markFailedByHand = (job: Job): Job => {
+    const ended = TERMINAL_STATUSES.includes(job.status);
+    if (!ended || !c.store.resourceLedger.forJob(job.id).some((e) => e.state === 'failed')) {
+      throw new EngineError('conflict', `job ${job.id} has no deferred cleanup${ended ? ' and no failed cleanup entry' : ''}`);
+    }
+    c.store.tx(() => {
+      const closed = closeFailedByHand(c.store, job.id, nowIso(c));
+      c.store.events.append({ type: 'job.cleaned_up', jobId: job.id, data: { by: 'user', closed } });
+    });
+    return job;
+  };
+
   return {
     run,
     async resume() {
@@ -198,7 +212,7 @@ export function createCleanups(c: Pick<EngineContext, 'store' | 'executors' | 'm
       const job = c.store.jobs.get(jobId);
       if (!job) throw new EngineError('not_found', `job ${jobId} not found`);
       const was = job.cleanupDeferred;
-      if (!was) throw new EngineError('conflict', `job ${jobId} has no deferred cleanup`);
+      if (!was) return markFailedByHand(job);
       if (running.has(jobId)) throw new EngineError('conflict', `job ${jobId}'s cleanup is being tried now: try again`);
       deferred.delete(jobId);
       const next = c.store.tx(() => {

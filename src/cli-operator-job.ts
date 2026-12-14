@@ -82,6 +82,7 @@ ${JOB_LIST_USAGE}
   hopper job pick-up <id>                            pick a parked job up: it waits again where it was parked, or resumes its session
   hopper job rerun <id>                              run a failed, finished, rejected or cancelled job again; it runs its item's approved text
   hopper job cleaned-up <id>                         an ended job whose cleanup cannot reach its machine: its pane is closed, or its machine is gone for good; its item's jobs may run
+                                                     — or whose cleanup left failed entries: they are removed by hand, or gone with their machine
   hopper job end-wait <id> [--note <text>]           end a job's own wait: it goes on, told the note; a stranded one resumes its session
   hopper job release-wait <id>                       end the agent of a job on its own wait and keep its checkpoint: it no longer holds its machine
   hopper job rework <id> --notes <text>              send a done job's open pull request back: it becomes a draft, a new job reworks it, told the notes

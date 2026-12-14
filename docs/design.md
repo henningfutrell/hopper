@@ -28204,8 +28204,16 @@ a person's chore. It reads the resource ledger's cleanup leftovers ("The resourc
 ended job whose entry still failed once the grace period after its end passed is one item, its key the job's id, in one
 kind per cause the reap named — `cleanup_mount`, `cleanup_process`, `cleanup_userns`, `cleanup_permission`,
 `cleanup_cause_unknown` (no cause: an older client, or a failure before issue #2715), `cleanup_reap_failed` (the reap
-did not run to its end). An entry whose machine is offline, or that no executor reaches, is no drift: the machine shows
+did not run to its end), `cleanup_pane_not_reached` (issue #3418: the cleanup reaped through the machine and did not
+reach the job's herdr, so its pane may still be open). An entry whose machine is offline, or that no executor reaches, is no drift: the machine shows
 it, and bringing a machine online is the one act a person has. No path and no machine goes in an item.
+
+No reap retries a failed pane close, and a removal can fail for good. So a person who removed the things by hand, or whose
+machine is gone, marks the ended job's cleanup done (issue #3418): `hopper job cleaned-up <id>`, the same act as Mark
+closed (`POST /ui/api/jobs/:id/cleaned-up`), closes each failed entry of an ended job with no deferred cleanup `reaped`,
+with why, and records `job.cleaned_up { by: "user", closed }`; a live entry stays for the reaps. On the health list a
+cleanup drift is a warning until its oldest job ended a day ago, then critical (`cleanupSeverityOf`): its age, not its
+count, says how much it costs, as many jobs that end together share one cause. Its fix names the command.
 
 **The integration branch: default branches vs checks** (`branch-checks`; `src/component-watchers/branch-stack.ts`, every
 15 minutes; the comparison `src/domain/drift-branches.ts`, pure). The hopper merges jobs into each job repository's
