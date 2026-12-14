@@ -112,6 +112,8 @@ describe('the job transcript on the job view (issue #1169)', () => {
     await boot('r1');
     await vi.waitFor(() => expect(button(/Open transcript/)).toBeDefined());
     expect(transcriptPosts()).toHaveLength(0);
+    // Issue #3322: the job view links to every agent call made for the job, in the agent-call audit.
+    expect(document.querySelector('a[data-slot="job-agent-calls"]')!.getAttribute('href')).toBe('#agent-calls/job=r1');
     await act(async () => { button(/Open transcript/)!.click(); });
     await vi.waitFor(() => expect(messages().length).toBe(4));
     expect(transcriptPosts()[0]!.body).toEqual({ limit: 20, fresh: true });
