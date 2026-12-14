@@ -43877,7 +43877,7 @@ review read its model from its own setting, and a plugin named a model in its as
 changed code or a separate setting. The agent routes are one central map, kept in the database and edited in Settings → Agent
 routes, of which agent answers each caller and tier.
 
-- **The map** (`src/domain/agent-routes.ts`, table `agent_routes`, tenant migration 130). The key is the **caller** (the
+- **The map** (`src/domain/agent-routes.ts`, table `agent_routes`, tenant migration 132). The key is the **caller** (the
   agent-call record's subsystem) and the **tier** (`cheap` or `strong`). The value is the agent — `harness`, `provider`, `model`
   and `effort` — and a **fallback**, an agent of the same shape or none. `model` absent: the model the caller itself names (the
   completion review's setting, a plugin's ask), else the tier's (`haiku`, `sonnet`). Callers in this part: `fencing`,

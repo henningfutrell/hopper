@@ -56,7 +56,7 @@ describe('the agent-call audit\'s search and pages (issue #3322)', () => {
     gzipSync(JSON.stringify(dialogue)).toString('base64'));
     db.run(`INSERT INTO agent_calls (id, class, subsystem, caller, callee, scope, started_at, deadline_at, outcome)
       VALUES ('open', 'supporting', 'tldr', '{"subsystem":"tldr","actor":{"kind":"hopper"}}', '{}', '{}', '2026-12-01T00:00:00.000Z', '2026-12-01T01:00:00.000Z', 'started')`);
-    migrateTenant(db, VERSION);
+    migrateTenant(db, TENANT_SCHEMA_VERSION); // through the search text, and the migrations after it the repository reads
     const repo = createAgentCallRepository(c);
     expect(repo.list({ words: ['lexer', 'rate'] }).map((r) => r.id)).toEqual(['old']);
     expect(repo.list({ words: ['lexer'], olderThan: { startedAt: '2026-12-01T00:00:00.000Z', id: 'old' } })).toEqual([]);
