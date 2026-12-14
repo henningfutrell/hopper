@@ -77,7 +77,7 @@ function fakeDaemon() {
   const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
   return vi.fn(async (input: string, init: RequestInit = {}) => {
     const path = String(input).split('?')[0]!;
-    if (path === '/api/usage/daily') calls.push({ method: 'GET', path: String(input) });
+    if (path === '/api/usage/daily' || path === '/api/usage/tokens') calls.push({ method: 'GET', path: String(input) });
     const body = init.body ? JSON.parse(String(init.body)) as { action: string; value?: string } : undefined;
     calls.push({ method: init.method ?? 'GET', path, ...(body ? { body } : {}) });
     if (init.method === 'POST' && path === '/ui/api/claude-analytics-key' && body!.action === 'test') return json({ ...key, test: TEST });
@@ -159,7 +159,8 @@ describe('the Usage page of the claude-analytics source (issue #2966)', () => {
     expect(text('usage-daily-unmatched')).toMatch(/alias@example\.com: no account matched/);
     expect(document.body.textContent).not.toMatch(/no readings now/);
     expect(slot('usage-account-ledger')).toBeNull();
-    expect(calls.some((c) => c.path === '/api/usage/tokens')).toBe(false);
+    // The job and supporting calls panel (issue #3321) reads the ledger by class and by caller; no account's ledger is read.
+    expect(calls.some((c) => c.path.startsWith('/api/usage/tokens') && c.path.includes('split=account'))).toBe(false);
   });
 
   it('shows the not-configured state and its steps, and an admin sets the key there', async () => {
