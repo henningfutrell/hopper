@@ -36,7 +36,6 @@
   "required": [
     "by",
     "level",
-    "sweepMinutes",
     "overrides",
     "sources",
     "quietHours"

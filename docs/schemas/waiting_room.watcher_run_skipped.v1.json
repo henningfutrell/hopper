@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "event": {
+      "type": "string"
+    },
+    "events": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "fingerprint": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "event",
+    "events",
+    "fingerprint"
+  ],
+  "additionalProperties": false
+}

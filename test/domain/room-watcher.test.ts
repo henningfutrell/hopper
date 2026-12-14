@@ -92,7 +92,6 @@ describe('what is wrong', () => {
 
   it('with a setting', () => {
     expect(roomWatcherProblem(s())).toBeUndefined();
-    expect(roomWatcherProblem(s({ sweepMinutes: 0 }))).toBe('the sweep is a whole number of minutes from 1 to 1440');
     expect(roomWatcherProblem(s({ quietHours: { from: '9:00', to: '17:00' } }))).toBe('quiet hours are HH:MM to HH:MM');
     expect(roomWatcherProblem(s({ quietHours: { from: '09:00', to: '09:00' } }))).toBe('quiet hours start and end at different times');
     expect(roomWatcherProblem(s({ overrides: [{ scope: 'repo', name: 'a/b', level: 'off' }, { scope: 'repo', name: 'A/B', level: 'advisory' }] }))).toBe('repo a/b has two overrides');

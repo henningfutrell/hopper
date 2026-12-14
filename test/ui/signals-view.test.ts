@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const J1 = 'aaaaaaaa-0000-4000-8000-000000000001';
 const J2 = 'aaaaaaaa-0000-4000-8000-000000000002';
 const SETTINGS = { disposition: 'wait', waitLabels: ['hopper:wait'], hotLabels: ['hopper:hot'], dependencyHolds: true, overrides: [], order: 'priority', priorityLevels: [] };
-const WATCHER_DEFAULTS = { level: 'advisory', sweepMinutes: 5, overrides: [], sources: [] };
+const WATCHER_DEFAULTS = { level: 'advisory', overrides: [], sources: [] };
 const entry = (jobId: string, number: number) => ({
   jobId, title: `Step ${number}`, url: `https://github.com/octo/app/issues/${number}`, repo: 'octo/app', number, source: 'github', priority: 50,
   queuedAt: '2026-12-03T10:00:00.000Z', kind: 'default', reason: 'waiting room: the default is to wait', ready: true, on: [], dependsOn: [],

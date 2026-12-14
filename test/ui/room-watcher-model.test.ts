@@ -3,7 +3,7 @@
 // watcher's settings form.
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ROOM_WATCHER, type WatcherAct, type WatcherRunView } from '../../src/domain/room-watcher.ts';
-import { actAnswers, actText, actsOfJob, roomLog, runText, watcherDraftOf, watcherSettingsOf } from '../../ui/src/model/room-watcher.ts';
+import { actAnswers, actText, actsOfJob, roomLog, runText, skipText, watcherDraftOf, watcherSettingsOf } from '../../ui/src/model/room-watcher.ts';
 
 const act = (id: string, o: Partial<WatcherAct> = {}): WatcherAct => ({
   id, runId: 'run1', at: '2026-12-02T10:00:00.000Z', trigger: 'sweep', level: 'advisory', kind: 'promote', reason: 'ready', jobId: 'j1', outcome: 'suggested', ...o,
@@ -33,11 +33,19 @@ describe('the waiting room watcher in the UI (issue #3026 part 3)', () => {
   });
 
   it('says a run in plain words: its trigger, the room it saw, and how it ended', () => {
-    expect(runText(run('r1'))).toBe('run on the sweep: 3 in the room, 1 at work · at work now');
+    expect(runText(run('r1'))).toBe('run on the old timer: 3 in the room, 1 at work · at work now');
     expect(runText(run('r1', { trigger: 'event', event: 'job.queued', ended: { at: '2026-12-02T10:02:00.000Z', outcome: 'recorded', acts: 2, dropped: 1 } })))
       .toBe('run on an event (job.queued): 3 in the room, 1 at work · 2 acts kept, 1 line dropped');
-    expect(runText(run('r1', { ended: { at: '2026-12-02T10:02:00.000Z', outcome: 'failed', acts: 0, dropped: 0, error: 'cancelled' } }))).toBe('run on the sweep: 3 in the room, 1 at work · failed: cancelled');
-    expect(runText(run('r1', { ended: { at: '2026-12-02T10:02:00.000Z', outcome: 'unread', acts: 0, dropped: 0 } }))).toBe('run on the sweep: 3 in the room, 1 at work · its answer had no acts block');
+    expect(runText(run('r1', { ended: { at: '2026-12-02T10:02:00.000Z', outcome: 'failed', acts: 0, dropped: 0, error: 'cancelled' } }))).toBe('run on the old timer: 3 in the room, 1 at work · failed: cancelled');
+    expect(runText(run('r1', { ended: { at: '2026-12-02T10:02:00.000Z', outcome: 'unread', acts: 0, dropped: 0 } }))).toBe('run on the old timer: 3 in the room, 1 at work · its answer had no acts block');
+    expect(runText(run('r1', { trigger: 'change', changed: ['entered the room: octo/app#3', 'the watcher setting changed'] })))
+      .toBe('run on a change: 3 in the room, 1 at work · changed: entered the room: octo/app#3; the watcher setting changed · at work now');
+  });
+
+  it('counts the runs the watcher skipped (issue #3374), and says nothing with none in the last day', () => {
+    expect(skipText({ sinceLastRun: 1, lastDay: 12 })).toBe('1 run skipped since the last run, 12 runs in the last 24 hours: nothing the watcher reads changed.');
+    expect(skipText({ sinceLastRun: 0, lastDay: 0 })).toBeUndefined();
+    expect(skipText(undefined)).toBeUndefined();
   });
 
   it('the room log: acts and runs, newest first, at most the limit', () => {
@@ -47,11 +55,10 @@ describe('the waiting room watcher in the UI (issue #3026 part 3)', () => {
   });
 
   it('the settings form: reads back the setting it was made from, and says what is wrong', () => {
-    const s = { level: 'auto-promote' as const, sweepMinutes: 10, overrides: [{ scope: 'repo' as const, name: 'octo/app', level: 'off' as const }], sources: ['github'], harness: 'claude', model: 'opus', quietHours: { from: '22:00', to: '06:00' } };
+    const s = { level: 'auto-promote' as const, overrides: [{ scope: 'repo' as const, name: 'octo/app', level: 'off' as const }], sources: ['github'], harness: 'claude', model: 'opus', quietHours: { from: '22:00', to: '06:00' } };
     expect(watcherSettingsOf(watcherDraftOf(s))).toEqual({ ok: true, settings: s });
     expect(watcherSettingsOf(watcherDraftOf(DEFAULT_ROOM_WATCHER))).toEqual({ ok: true, settings: DEFAULT_ROOM_WATCHER });
     const d = watcherDraftOf(DEFAULT_ROOM_WATCHER);
-    expect(watcherSettingsOf({ ...d, sweepMinutes: '0' })).toMatchObject({ ok: false });
     expect(watcherSettingsOf({ ...d, quietFrom: '22:00' })).toEqual({ ok: false, error: 'Quiet hours need a start and an end, as HH:MM.' });
     expect(watcherSettingsOf({ ...d, overrides: [{ scope: 'org', name: ' ', level: 'off' }] })).toMatchObject({ ok: false });
     expect(watcherSettingsOf({ ...d, overrides: [{ scope: 'org', name: 'octo', level: 'off' }, { scope: 'org', name: 'Octo', level: 'advisory' }] })).toMatchObject({ ok: false });

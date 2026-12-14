@@ -5,7 +5,7 @@
 // the watcher promotes only a job nothing but the default disposition holds.
 import type { Job } from '../domain/types.ts';
 import { DEFAULT_ROOM_WATCHER, gardens, inQuietHours, judgeAct, leastLevel, parseDependency, watcherActProblem, watcherLevelOf, type RoomWatcherSettings, type RoomWatcherView, type WatcherAct, type WatcherActInput, type WatcherLevel, type WatcherTrigger } from '../domain/room-watcher.ts';
-import { RUN_ENDED, RUN_STARTED, watcherRunsOf } from '../domain/room-watcher-run.ts';
+import { RUN_ENDED, RUN_SKIPPED, RUN_STARTED, watcherRunsOf } from '../domain/room-watcher-run.ts';
 import type { EngineContext } from './context.ts';
 import { nowIso } from './context.ts';
 import { EngineError } from './errors.ts';
@@ -33,6 +33,16 @@ export interface RoomWatcherCommands {
 
 /** The user's watcher: the setting, else the default. */
 export const roomWatcherOf = (c: Pick<EngineContext, 'store'>): RoomWatcherSettings => c.store.settings.getRoomWatcher() ?? DEFAULT_ROOM_WATCHER;
+
+const DAY_MS = 86_400_000;
+
+/** The runs the watcher skipped (issue #3374): since the last run started, and in the last 24 hours. */
+function skipsOf(c: EngineContext): RoomWatcherView['skipped'] {
+  const { store } = c;
+  const day = store.events.between([RUN_SKIPPED], new Date(c.clock.now().getTime() - DAY_MS).toISOString());
+  const started = store.events.recent(1, [RUN_STARTED])[0];
+  return { sinceLastRun: started ? store.events.between([RUN_SKIPPED], started.at).filter((e) => e.seq > started.seq).length : day.length, lastDay: day.length };
+}
 
 const notStarted = (j: Job): boolean => isWaiting(j) && j.attempts === 0 && j.pendingAnswer === undefined && j.resumeOn === undefined;
 const refKey = (repo: string, number: number): string => `${repo.toLowerCase()}#${number}`;
@@ -136,12 +146,13 @@ export function createRoomWatcherCommands(c: EngineContext): RoomWatcherCommands
     roomWatcherView: (q = {}) => ({
       settings: roomWatcherOf(c), defaults: DEFAULT_ROOM_WATCHER, acts: store.watcherActs.list(q),
       runs: watcherRunsOf([...store.events.recent(ROOM_LOG_RUNS, [RUN_STARTED]), ...store.events.recent(ROOM_LOG_RUNS + 1, [RUN_ENDED])]),
+      skipped: skipsOf(c),
     }),
 
     setRoomWatcher(watcher, by) {
       store.tx(() => {
         store.settings.setRoomWatcher(watcher);
-        store.events.append({ type: 'waiting_room.watcher_changed', data: { by, level: watcher.level, sweepMinutes: watcher.sweepMinutes, overrides: watcher.overrides.length, sources: watcher.sources.length, quietHours: watcher.quietHours !== undefined } });
+        store.events.append({ type: 'waiting_room.watcher_changed', data: { by, level: watcher.level, overrides: watcher.overrides.length, sources: watcher.sources.length, quietHours: watcher.quietHours !== undefined } });
       });
       return watcher;
     },

@@ -57,14 +57,15 @@ describe('the waiting room watcher\'s answer (issue #3328)', () => {
     const a = t;
     const token = await a.login();
     // Off until the job is in the room and the session names it.
-    expect((await a.ui('/ui/api/waiting-room/watcher/settings', { level: 'off', sweepMinutes: 60, overrides: [], sources: [] }, { token })).status).toBe(200);
+    expect((await a.ui('/ui/api/waiting-room/watcher/settings', { level: 'off', overrides: [], sources: [] }, { token })).status).toBe(200);
     const ready: Job = await a.pull({ op: 'echo' }, { key: 'https://github.com/octo/app/issues/1', repo: 'octo/app', number: 1, labels: ['hopper'], body: 'work' });
     await waitFor(async () => (await a.job(ready.id)).status === 'held', { what: 'the job in the room' });
     machine.checkpoint = capture(sessionOf(ready.id));
-    expect((await a.ui('/ui/api/waiting-room/watcher/settings', { level: 'auto-promote', sweepMinutes: 60, overrides: [], sources: [], harness: 'herdr-claude' }, { token })).status).toBe(200);
+    expect((await a.ui('/ui/api/waiting-room/watcher/settings', { level: 'auto-promote', overrides: [], sources: [], harness: 'herdr-claude' }, { token })).status).toBe(200);
 
     const [ended] = await waitFor(() => { const e = runEvents(a, 'waiting_room.watcher_run_ended'); return e.length ? e : undefined; }, { what: 'the run\'s end', timeoutMs: 15_000 });
-    expect(ended!.data).toEqual({ outcome: 'recorded', acts: 1, dropped: 0 });
+    // Issue #3374: the run leaves the room as its promotion left it, so its own act starts no run.
+    expect(ended!.data).toEqual({ outcome: 'recorded', acts: 1, dropped: 0, context: expect.objectContaining({ room: {} }) });
     expect(herdr.checkpoints.map((k) => k.jobId)).toContain(ended!.jobId);
     const trail = (await a.api<{ acts: WatcherAct[] }>('GET', `/api/waiting-room/watcher?jobId=${ready.id}`)).body.acts;
     expect(trail).toMatchObject([{ kind: 'promote', outcome: 'applied', level: 'auto-promote', reason: REASON }]);

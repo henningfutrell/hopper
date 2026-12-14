@@ -52,7 +52,7 @@ Fastify for HTTP, Postgres (`pg`) for storage, the only store (issue #53) ("Depl
 | `src/failures/` | the failure assessor (issue #509, "Failure assessment"): the signature (`signature.ts`, pure), the known causes (`causes.ts`, pure), the judgement of one failed job (`assess.ts`, pure), a timed-out job's rules (`timed-out.ts`, pure), what the assessor reads of a job's chain (`chain.ts`), its pull request lookup and Continue (`timeouts.ts`, issue #630), the machine it ran on and its evidence (`evidence.ts`, pure), the profile (`profile.ts`, pure), the service — assessing on `job.failed`, the pending runs again through the sync loop's Run again, the checks, the prune (`service.ts`) —, the check before any run again that finishes a job whose work is done at its source in its place, and a done-check miss's look again before it is assessed (`done-at-source.ts`, issue #637), the done-check backfill (`backfill.ts`, issue #637), a poison failure, whose assessment throws, handed to a person with the reason (`poison.ts`, issue #1961), a heap abort pattern — the pattern, pure (`heap-pattern.ts`), and what the assessor reads and holds for it, and the heap retry of a failure handed to a person (`heap-holds.ts`) — (issue #2722), the hand-offs to a person (issue #516: when one opens, `handoff.ts`, pure; opening, closing and a person's resolution, `handoffs.ts`; what a pass over many of them finds stale, with a fixed number of reads of the jobs (`pass-reads.ts`, issue #1411); what a job that follows one is told, `brief.ts`, pure — issue #551; the work check, asking the source what an open hand-off's work shows, `work-check.ts`, and its card, `card.ts`, pure — issue #621) and what the Failures view reads, with each action's refusal (`view.ts`), and a stuck cause's bulk action (`stuck.ts`, issue #1010), and the check of each give-back it runs — Retry, Continue, I fixed it, Push it, Tend again — from what the act names, which the sync loop asks at the answer and at the send of its GitHub outbox row (`give-backs.ts`, issue #1238 part 5). Its records, problems and hand-offs through the `FailureRepository`, `ProblemRepository` and `HandoffRepository` ports | engine, http, store, plugins, executors, decider, questions |
 | `src/minor-decisions/` | decider calls through Jev first (issue #550, "Decider calls"): Jev at its seam (`jev.ts`, `jev_pick.py`: one TypeSafe Choice, or several in one call, through `typesafe_sdk`), the service — each point's settings, the pick and whether it is applied, the comparison with what was decided after it, the override, the view (`service.ts`) —, the risk call on a level's answer (`risk.ts`, issue #679), a call's ceiling (`deadline.ts`), what makes a decision consequential and which of it are the guards (`guard.ts`, over the question risk rules), the view from the events (`view.ts`), the user's TypeSafe API key — checked, kept in the vault's system scope, imported once from the variable (`typesafe-key.ts`, issue #657); all but `jev.ts`, `service.ts`, `risk.ts` and `typesafe-key.ts` pure. Its ports (`JevChooser`, `JevFirst`, `QuestionRisk`) are in `src/domain/minor-decisions.ts`; the question pipeline (the risk call, `QuestionRisk`) and the failure assessor (`src/failures/jev.ts`) ask it | engine, http, store, plugins, executors, decider |
 | `src/completion-reviews/` | the model review of a completion review (issue #2846 part 3, "Completion reviews"): the sweep that asks the model the settings name for each kept review with none, under the daily cost cap, and keeps its answer with the review; its model, Claude through the `claude` CLI (`model.ts`, composed by the user runtime alone) | engine, http, executors, decider; plugins but `claude-print.ts` |
-| `src/room-watcher/` | the waiting room watcher's runs (issue #3026 part 2, "The waiting room watcher: its runs"): the service that ends the last run — the acts of its answer judged and kept through the engine's `recordWatcherRun` — and starts the next on an event or the sweep, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); what starts a run, its brief and the acts read back are `src/domain/room-watcher-run.ts` | http, executors, decider, plugins, sources |
+| `src/room-watcher/` | the waiting room watcher's runs (issue #3026 part 2, "The waiting room watcher: its runs"): the service that ends the last run — the acts of its answer judged and kept through the engine's `recordWatcherRun` — and starts the next only when what the watcher reads changed (issue #3374, its context in `src/domain/room-watcher-context.ts`), as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); what starts a run, its brief and the acts read back are `src/domain/room-watcher-run.ts` | http, executors, decider, plugins, sources |
 | `src/conductors/` | the conductors' turns (issue #3177, "Conductors"): the service that ends a conductor's last turn — its report kept in the trail, the workers it asked for delegated (part 3) —, settles its workers' ends, records a quiet heartbeat, and starts a turn on a person's wake, a worker or a change, as a look-only direct query accepted at once (`runs.ts`, composed by the user runtime alone); a conductor's own memory store, learned into at a turn's end and offered to its turns only (part 6, `memory.ts`, through `src/repo-memory/`); the setting, the wake decision and the brief are `src/domain/conductors.ts` | http, executors, decider, plugins, sources, engine |
 | `src/tldr/` | the TL;DR (issue #569, "TL;DR"): its rules — the text a card's TL;DR is written from, which cards get one, the prompt, the answer made plain text, the agent's summary as the fallback, which stored one a card shows (`text.ts`, pure but for the hash) —, the sweep that writes them (`service.ts`), its model: Claude Haiku through the `claude` CLI and the sweep with it (`haiku.ts`, composed by the user runtime alone) | engine, http, executors, decider; plugins but in `haiku.ts` |
 | `src/fencing/` | tool-less fencing (issue #3176 part 2, "Tool-less fencing"): the untrusted part of a job's prompt, the step's prompt and the fenced prompt (`text.ts`, pure), the sweep that runs the step for each job fencing holds and keeps its fence on the job, the prompt filters and the gateway plugins first (`service.ts`, issue #3231 part 4: the gateways through a seam the user runtime gives), its model: the `claude` CLI in print mode with no tools, no MCP and no settings (`model.ts`, composed by the user runtime alone); the note a job is told when a comment ends its own wait, fenced while fencing is on (part 4, `comment.ts`); the text a job reads through the GitHub proxy — comments, reviews, an issue's or a pull request's body —, fenced while fencing is on (parts 5 and 6, `proxy-reads.ts`, given to the proxy by the user runtime; which reads, `src/domain/fencing.ts` `FENCED_READS`); read-only triage (part 3, "Read-only triage"): the step's prompt and answer for a request card (`triage-text.ts`, pure) and the queue that runs it for the cards a person asks for (`triage.ts`); which cards, what is kept and the ranked view are `src/domain/triage.ts`; when it holds a job and which prompt the agent is given are `src/domain/fencing.ts` | engine, http, executors, decider; plugins but `claude-print.ts` |
@@ -10452,7 +10452,8 @@ order it replaced, a link is taken off, a flag or a hold lifted, and a suggestio
 `GET /api/waiting-room/watcher` (`jobId`, `limit`), `hopper waiting trail [<job id>]`, reads the trail, newest first.
 
 **Settings** (`settings` row `roomWatcher`, absent → `level: auto-promote` (issue #3328; `advisory` before, which left every
-ready job in the room until a person confirmed it), `sweepMinutes: 5`, no overrides, every source):
+ready job in the room until a person confirmed it), no overrides, every source; `sweepMinutes`, the timer, is gone since
+issue #3374):
 `POST /ui/api/waiting-room/watcher/settings` (admin), `waiting_room.watcher_changed`. Also `harness` and `model`, what its
 runs use (absent: the routing's choice), and `quietHours`.
 
@@ -10472,13 +10473,9 @@ service:
    `waiting_room.watcher_run_ended { outcome: recorded | unread | failed, acts, dropped, error? }` on the run's job. So a stop
    loses nothing and records nothing twice: the next check, on any host, ends what the last one started.
 2. **Starts a run** (`nextRun`) when the watcher is on for some job (its level or one override is not `off`), the room holds a
-   job of a source it gardens, the last run ended (or started more than two hours ago), and a minute passed since the last
-   start, on:
-   - an **event** since the last start: `job.queued` (a new item), `job.pull_request_merged`, `job.finished`, `job.failed`,
-     `job.cancelled` (a lane is free), `job.room_held`, `job.room_released`, `job.room_returned`, `waiting_room.changed` (a
-     wait or hot tag, the room's setting), `job.dependency_ended` (a hold that ends). Never an event of the watcher's own runs'
-     jobs or its own releases (`by: waiting room watcher`), so a run does not start the next;
-   - else the **sweep**: `sweepMinutes` passed since the last start.
+   job of a source it gardens, the last run ended (or started more than two hours ago), a minute passed since the last
+   start, and what the watcher reads changed since the last run: "The waiting room watcher runs on change" below (issue
+   #3374). Before it, any trigger event since the last start, or the sweep (`sweepMinutes` passed), started a run.
 
 **The run's job** is a direct query (design.md "Direct queries"; `by: waiting room watcher`, `via: api`): look-only — the
 GitHub and git proxies refuse its writes —, labelled `direct:query` and `hopper:room-watcher` (a routing rule can send it to a
@@ -10527,6 +10524,52 @@ Before: the watcher's setting, trail and runs were read and set through the API 
   overrides for an organisation, a repository or a job source. Saved whole (`POST /ui/api/waiting-room/watcher/settings`).
 
 The UI polls the watcher read with the room, every 5 s. Its pure parts are `ui/src/model/room-watcher.ts`.
+
+## The waiting room watcher runs on change (issue #3374, 2026-12-14)
+
+Before: a run started on any trigger event since the last run, even one that changed nothing the watcher reads (a job that
+finished that no held job depends on), and on a timer (`sweepMinutes`, default 5) even when nothing happened. One instance
+had 256 runs in a day, 205 of them by the timer, with the same 11 jobs in the room for most of it: each spent an agent
+session and changed nothing.
+
+**A run starts only when its context changed.** The **watcher context** (`watcherContext`, pure in
+`src/domain/room-watcher-context.ts`) is what a run reads, as a 12-hex hash each:
+
+- each job of the room the watcher gardens: its issue and title, source, priority and level, what holds it and why, its
+  dependencies and their states, its room rank, and the job it is joined into — never its last act or its age;
+- each job at work on an issue (its issue, title and labels; never a watcher run, never its status), counted only while the
+  room holds a ready job (`kind: default`): a lane that frees or fills matters to no other room;
+- the watcher's setting: its level, overrides, sources, harness, model and quiet hours.
+
+Every 30 s the service (`src/room-watcher/runs.ts`) reads the context, after the gates that do not need it (the watcher off,
+a run at work). It starts a run only when the context differs (`sameContext`) from the **baseline**, the context the last run
+left; with no baseline (no run yet, or a run of a build before it), it starts one. No code path starts a run because time
+passed, and no setting sets a timer: the 30 s check only looks. The least gap between two starts (a minute) stays, so a burst
+of changes starts one run.
+
+**The baseline.** A run keeps the context it read on its start event (`context`). A run that applied an act keeps on its end
+event the context **after** its acts (`contextAfterRun`): each job its applied acts named (`jobId`, `jobIds`, `into`) as it is
+then, every other job as the run read it. So the run's own promotion, reorder, link, flag, hold or join starts no run, and a
+change of any other job while it ran still does. A run that applied nothing leaves its start context.
+
+**The cause.** `waiting_room.watcher_run_started` keeps `trigger` — `event` with the newest trigger event since the last run
+or skip that is not the watcher's own (`WATCHER_TRIGGER_EVENTS`; a person's order, hold, release or join and the watcher's
+setting are among them now), else `change` (it changed with no such event: a sync read a new title, priority or label) —,
+`fingerprint`, the context's digest, and `changed`, the change in words, at most 20 lines (`contextChanges`: `entered the
+room: octo/app#3`, `changed in the room: …`, `left the room: …`, `started work: …`, `ended work: …`, `the room holds a ready
+job`, `the watcher setting changed`). The run's brief lists `changed` too, under `[what changed since the last run]`.
+
+**A skip.** When trigger events happened since the last run or skip but the context is the baseline, the check records one
+`waiting_room.watcher_run_skipped { event, events, fingerprint }` (no job) and starts nothing. `GET /api/waiting-room/watcher`
+answers `skipped { sinceLastRun, lastDay }`, and the room log shows the count above its lines.
+
+**The old setting.** `sweepMinutes` is gone from the setting, its API and its form (a body that names it is refused, 400). A
+setting kept before stays as it is in its row; the store drops the field on read and writes `sweepMinutes: 1440` for a build
+before this one (a steadier update channel runs it on this store and reads the field as a number), so such a build starts few
+timer runs. `sweep` stays a trigger only on the runs and acts such a build kept.
+
+**Left for a later part: ordering snapshots.** The room order as a stored, versioned record tied to a context fingerprint —
+each job's position and the reason for it, its history, on the job page, the Queue order view, the API and the CLI.
 
 ## Signals (issue #3164, part 1, 2026-12-03)
 

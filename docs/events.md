@@ -11991,13 +11991,13 @@ Version 1 (`docs/schemas/waiting_room.ordered.v1.json`). A person set the waitin
 
 ## `waiting_room.watcher_changed`
 
-Version 1 (`docs/schemas/waiting_room.watcher_changed.v1.json`). An admin set the waiting room watcher (issue #3026, `POST /ui/api/waiting-room/watcher/settings`): `level`, its autonomy level (`off`, `advisory`, `auto-promote` or `auto-reorder`); `sweepMinutes`, how often a sweep starts a run; `overrides`, how many organisation, repository and source levels there are; `sources`, how many job sources it gardens (0: every source); `quietHours`, whether quiet hours are set. `by` is who.
+Version 1 (`docs/schemas/waiting_room.watcher_changed.v1.json`). An admin set the waiting room watcher (issue #3026, `POST /ui/api/waiting-room/watcher/settings`): `level`, its autonomy level (`off`, `advisory`, `auto-promote` or `auto-reorder`); `sweepMinutes`, on events of a build before issue #3374 only, how often its timer started a run; `overrides`, how many organisation, repository and source levels there are; `sources`, how many job sources it gardens (0: every source); `quietHours`, whether quiet hours are set. `by` is who.
 
 | field | type | required |
 |---|---|---|
 | `by` | string | yes |
 | `level` | `off` \| `advisory` \| `auto-promote` \| `auto-reorder` | yes |
-| `sweepMinutes` | integer | yes |
+| `sweepMinutes` | integer | no |
 | `overrides` | integer | yes |
 | `sources` | integer | yes |
 | `quietHours` | boolean | yes |
@@ -12006,7 +12006,6 @@ Version 1 (`docs/schemas/waiting_room.watcher_changed.v1.json`). An admin set th
 {
   "by": "Pat",
   "level": "advisory",
-  "sweepMinutes": 5,
   "overrides": 1,
   "sources": 0,
   "quietHours": false
@@ -12023,7 +12022,7 @@ Version 1 (`docs/schemas/waiting_room.watcher_acted.v1.json`). A run of the wait
 | `runId` | string | yes |
 | `kind` | `promote` \| `reorder` \| `link` \| `flag` \| `hold` \| `join` \| `skip` | yes |
 | `outcome` | `applied` \| `suggested` \| `skipped` | yes |
-| `trigger` | `event` \| `sweep` \| `person` | yes |
+| `trigger` | `event` \| `change` \| `person` \| `sweep` | yes |
 | `event` | string | no |
 | `level` | `off` \| `advisory` \| `auto-promote` \| `auto-reorder` | yes |
 | `reason` | string | yes |
@@ -12069,27 +12068,42 @@ Version 1 (`docs/schemas/waiting_room.watcher_act_settled.v1.json`). A person an
 
 ## `waiting_room.watcher_run_started`
 
-Version 1 (`docs/schemas/waiting_room.watcher_run_started.v1.json`). The hopper started a run of the waiting room watcher (issue #3026 part 2): its look-only job (a direct query labelled `hopper:room-watcher`, accepted at once), on the run's job. `trigger` `event` with its `event` type (a new job, a merged pull request, a job that ended, a wait or hot tag, the room's setting, a dependency that ended), or `sweep` (`sweepMinutes` passed). `room`: how many jobs of the room it gardens; `atWork`: how many jobs were at work.
+Version 1 (`docs/schemas/waiting_room.watcher_run_started.v1.json`). The hopper started a run of the waiting room watcher (issue #3026 part 2): its look-only job (a direct query labelled `hopper:room-watcher`, accepted at once), on the run's job. A run starts only when what the watcher reads changed since the last run (issue #3374): `trigger` `event` with the `event` type that changed it (a new job, a merged pull request, a job that ended, a wait or hot tag, the room's or the watcher's setting, a dependency that ended, a person's order, hold, release or join), or `change` (it changed with no such event, as a sync read a title or a priority). `sweep`: the timer of a build before issue #3374, on its events only. `room`: how many jobs of the room it gardens; `atWork`: how many jobs were at work. `fingerprint`: the digest of what it read; `changed`: what changed since the last run, in words; `context`: what it read as a hash for each job of the room, each job at work and the setting, which the next check compares with.
 
 | field | type | required |
 |---|---|---|
-| `trigger` | `event` \| `sweep` | yes |
+| `trigger` | `event` \| `change` \| `sweep` | yes |
 | `event` | string | no |
 | `room` | integer | yes |
 | `atWork` | integer | yes |
+| `fingerprint` | string | no |
+| `changed` | string[] | no |
+| `context` | object | no |
 
 ```json
 {
   "trigger": "event",
-  "event": "job.pull_request_merged",
+  "event": "job.dependency_ended",
   "room": 4,
-  "atWork": 2
+  "atWork": 2,
+  "fingerprint": "3f9a0c1d2b7e",
+  "changed": [
+    "changed in the room: octo/app#31"
+  ],
+  "context": {
+    "room": {
+      "7d3c1e52-0000-4000-8000-000000000001": "9b1c4e0a7d22"
+    },
+    "atWork": {},
+    "settings": "a40c9e1f0b3d",
+    "ready": true
+  }
 }
 ```
 
 ## `waiting_room.watcher_run_ended`
 
-Version 1 (`docs/schemas/waiting_room.watcher_run_ended.v1.json`). A run of the waiting room watcher ended (issue #3026 part 2), on the run's job. `outcome` `recorded` — the acts of its answer's `watcher-acts` block were judged and kept (`acts`, each a `waiting_room.watcher_acted`) —, `unread` — its answer had no such block and no act, or, with `error`, its answer could not be read from its agent session (issue #3328: a pane's screen is never read for acts) —, or `failed` with `error` (its job failed, was cancelled or is gone). `dropped`: the block's lines that were no act, or past the most a run sends.
+Version 1 (`docs/schemas/waiting_room.watcher_run_ended.v1.json`). A run of the waiting room watcher ended (issue #3026 part 2), on the run's job. `outcome` `recorded` — the acts of its answer's `watcher-acts` block were judged and kept (`acts`, each a `waiting_room.watcher_acted`) —, `unread` — its answer had no such block and no act, or, with `error`, its answer could not be read from its agent session (issue #3328: a pane's screen is never read for acts) —, or `failed` with `error` (its job failed, was cancelled or is gone). `dropped`: the block's lines that were no act, or past the most a run sends. `context`, when the run applied an act (issue #3374): what it read, with each job its applied acts named as it is after them, so its own acts start no run.
 
 | field | type | required |
 |---|---|---|
@@ -12097,12 +12111,31 @@ Version 1 (`docs/schemas/waiting_room.watcher_run_ended.v1.json`). A run of the 
 | `acts` | integer | yes |
 | `dropped` | integer | yes |
 | `error` | string | no |
+| `context` | object | no |
 
 ```json
 {
   "outcome": "recorded",
   "acts": 3,
   "dropped": 0
+}
+```
+
+## `waiting_room.watcher_run_skipped`
+
+Version 1 (`docs/schemas/waiting_room.watcher_run_skipped.v1.json`). The waiting room watcher started no run (issue #3374): `events` events that may change what it reads happened since the last run or skip, the first of type `event`, but what it reads is the same as what the last run read (`fingerprint`). The room log counts these.
+
+| field | type | required |
+|---|---|---|
+| `event` | string | yes |
+| `events` | integer | yes |
+| `fingerprint` | string | yes |
+
+```json
+{
+  "event": "job.finished",
+  "events": 2,
+  "fingerprint": "3f9a0c1d2b7e"
 }
 ```
 
