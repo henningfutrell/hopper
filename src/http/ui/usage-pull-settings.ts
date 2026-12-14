@@ -11,10 +11,11 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { COLLECTOR_NAME, USAGE_OTLP_SIGNALS, USAGE_PULL_BOUNDS, USAGE_PULL_FORMATS, usageOtlpProblem, usageOtlpUrl, usagePullSettingsOf, usagePullSettingsPatch, type UsagePullSettings } from '../../domain/usage-pull-settings.ts';
 import { USAGE_GRAINS, USAGE_RANGES } from '../../domain/usage-stats.ts';
-import { metricsTokenView, mintMetricsToken, type UsageMetricsTokenView } from '../../domain/usage-metrics-token.ts';
+import { metricsTokenId, metricsTokenView, mintMetricsToken, type UsageMetricsTokenView } from '../../domain/usage-metrics-token.ts';
+import { credentialStepOf } from '../credential-uses.ts';
 import { HttpError, parseWith } from '../errors.ts';
 import type { Operation } from '../openapi-operation.ts';
-import { signedInOf, type TenantParts } from '../tenants.ts';
+import { signedInOf, userIdOf, type TenantParts } from '../tenants.ts';
 import { personOf } from './sessions.ts';
 
 type Guard = { onRequest: (req: FastifyRequest, reply: FastifyReply) => Promise<unknown> };
@@ -70,12 +71,15 @@ export function registerUsagePullSettingsRoutes(app: FastifyInstance, o: { admin
   app.post('/ui/api/usage-pull-settings/metrics-token', o.admin, async (req) => {
     const s = signedInOf(req);
     if (!s) throw new HttpError(401, 'sign in to mint the metrics token');
-    const t = o.tenant(req), by = personOf(s);
+    const t = o.tenant(req), by = personOf(s), userId = userIdOf(req)!;
     const { token, record } = mintMetricsToken(o.clock.now().toISOString(), by);
     t.store.tx(() => {
-      const replaced = t.store.settings.getUsageMetricsToken() !== undefined;
+      const was = t.store.settings.getUsageMetricsToken();
       t.store.settings.setUsageMetricsToken(record);
-      t.store.events.append({ type: 'usage_pull.metrics_token_minted', data: { by, replaced } });
+      t.store.events.append({ type: 'usage_pull.metrics_token_minted', data: { by, replaced: was !== undefined } });
+      // The key history (issue #3407 part 2): the new token's mint, and the end of the one it replaced.
+      if (was) credentialStepOf(req, { userId, credential: { tokenId: metricsTokenId(was.hash), label: 'metrics token' }, action: 'metrics_token.revoked', reason: 'replaced by a new metrics token' });
+      credentialStepOf(req, { userId, credential: { tokenId: metricsTokenId(record.hash), label: 'metrics token' }, action: 'metrics_token.minted', reason: `by ${by}` });
     });
     return { token, mintedAt: record.mintedAt, by };
   });
@@ -84,9 +88,11 @@ export function registerUsagePullSettingsRoutes(app: FastifyInstance, o: { admin
     if (!s) throw new HttpError(401, 'sign in to revoke the metrics token');
     const t = o.tenant(req);
     t.store.tx(() => {
-      if (t.store.settings.getUsageMetricsToken() === undefined) throw new HttpError(404, 'no metrics token is set');
+      const was = t.store.settings.getUsageMetricsToken();
+      if (was === undefined) throw new HttpError(404, 'no metrics token is set');
       t.store.settings.setUsageMetricsToken(undefined);
       t.store.events.append({ type: 'usage_pull.metrics_token_revoked', data: { by: personOf(s) } });
+      credentialStepOf(req, { userId: userIdOf(req)!, credential: { tokenId: metricsTokenId(was.hash), label: 'metrics token' }, action: 'metrics_token.revoked', reason: `by ${personOf(s)}` });
     });
     return { token: null };
   });

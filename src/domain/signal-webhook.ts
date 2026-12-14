@@ -11,6 +11,7 @@ import type { IntakeOutcome } from './intake.ts';
 import { linksOfUrl, SIGNAL_LINK_KINDS, type IntakeSignal, type SignalDraft, type SignalLink } from './signals.ts';
 import type { SourceItem } from './source-item.ts';
 import type { SystemSecretName } from './vault.ts';
+import { otherKeyId } from './credential-uses.ts';
 
 /** The plugin, and the kind of each of its sources and their Signals. */
 export const SIGNED_WEBHOOK = 'signed-webhook';
@@ -23,6 +24,9 @@ export const SIGNAL_SIGNATURE_HEADER = 'x-hopper-signature-256';
 
 /** The signing secret of the instance `source`: a system secret of the user's vault, made by the hopper, shown once. */
 export const signalWebhookSecret = (source: string): SystemSecretName => `signal-webhook.${source}.signing-secret`;
+
+/** A signed webhook's id in the key history (issue #3407 part 2): its source's name; its secret's rotations are steps of its life. */
+export const signalWebhookKeyId = (source: string): string => otherKeyId('signal-webhook', source);
 
 /**
  * Part 12 (`signal-mcp.ts`): the MCP-backed signal source, whose items are deliveries too: the same Signal, request card and

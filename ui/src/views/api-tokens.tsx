@@ -15,8 +15,8 @@ import { Confirm } from '@/components/confirm';
 import { Empty, Panel } from '@/components/panel';
 import { Label } from '@/components/vault-fields';
 import { get, post, SessionRejected } from '@/lib/api';
-import { apiTokenLine, boxPermissions, grantLine, mintableRoles, typedLimits } from '@/model/api-tokens';
-import type { ApiGrantMinted, ApiGrantView, ApiTokenSettings, ApiTokenView, GrantLimits, ScopeRegistry, UiRole } from '@/model/wire';
+import { apiTokenLine, boxPermissions, grantLine, isKeyId, mintableRoles, otherKeyLine, typedLimits } from '@/model/api-tokens';
+import type { ApiGrantMinted, ApiGrantView, ApiTokenSettings, ApiTokenView, CredentialSummary, GrantLimits, ScopeRegistry, UiRole } from '@/model/wire';
 import { ScopeChecklist } from './scope-checklist';
 import { DeviceApproval } from './device-approval';
 import { KeyHistory } from './key-history';
@@ -56,10 +56,12 @@ export function ApiTokens() {
   const [history, setHistory] = useState<string | undefined>();
   const [retention, setRetention] = useState(90);
   const [lookup, setLookup] = useState('');
+  const [keys, setKeys] = useState<CredentialSummary[]>([]);
   const [looked, setLooked] = useState<string | undefined>();
   const roles = mintableRoles(role);
-  const reload = () => get<Listed & { settings: ApiTokenSettings }>('/api/api-tokens').then((r) => {
+  const reload = () => get<Listed & { keys?: CredentialSummary[]; settings: ApiTokenSettings }>('/api/api-tokens').then((r) => {
     setListed({ grants: r.grants, tokens: r.tokens });
+    setKeys(r.keys ?? []);
     setSettings(r.settings);
     setLifetime(r.settings.tokenMinutes);
     setRetention(r.settings.usageRetentionDays);
@@ -218,10 +220,22 @@ export function ApiTokens() {
           ))}
         </ul>
       )}
+      {keys.length > 0 && (
+        <ul data-slot="other-keys" className="space-y-2">
+          {keys.map((k) => (
+            <li key={k.id} className="flex flex-wrap items-center gap-2 rounded-md border p-3">
+              <span className="text-sm font-medium break-all">{k.label}</span>
+              <span className="text-xs text-muted-foreground">{otherKeyLine(k)}</span>
+              <Button size="sm" variant="outline" className="ml-auto" aria-expanded={history === k.id} onClick={() => setHistory(history === k.id ? undefined : k.id)}><History />History</Button>
+              {history === k.id && <KeyHistory id={k.id} />}
+            </li>
+          ))}
+        </ul>
+      )}
       <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); setLooked(lookup.trim() || undefined); }}>
         <label className="block space-y-1"><Label>History of a revoked or expired key — its id</Label>
-          <Input className="h-9 w-48 font-mono text-xs" name="key-history-id" value={lookup} maxLength={16} placeholder="0123456789abcdef" onChange={(e) => setLookup(e.target.value.trim())} /></label>
-        <Button type="submit" size="sm" variant="outline" disabled={!/^[0-9a-f]{16}$/.test(lookup)}><History />Show</Button>
+          <Input className="h-9 w-48 font-mono text-xs" name="key-history-id" value={lookup} maxLength={103} placeholder="0123456789abcdef" onChange={(e) => setLookup(e.target.value.trim())} /></label>
+        <Button type="submit" size="sm" variant="outline" disabled={!isKeyId(lookup)}><History />Show</Button>
       </form>
       {looked && <KeyHistory key={looked} id={looked} />}
       {count > 1 && (

@@ -3,18 +3,25 @@
 // route and result —, and names the credential: its owner, label, holder, when it was made, when and from where it was last
 // used, and whether it still lives. A revoked or expired one keeps its history until the retention removes it. Only the
 // user's own credentials; never a token or a full hash. The list of grants and API tokens takes each one's last request too.
+// Part 2: the user's other keys too — the metrics token, a lane pool key, a signed webhook —, by the id `keys` lists.
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
   CREDENTIAL_USE_PAGE, CREDENTIAL_USE_PAGE_MAX, CREDENTIAL_USE_RESULTS, credentialUseCursor, credentialUseCursorOf, credentialUseFilterProblem,
-  type CredentialLastUse, type CredentialSummary, type CredentialUsePage, type CredentialUseRepository,
+  otherKeyKindOf, type CredentialKind, type CredentialLastUse, type CredentialSummary, type CredentialUsePage, type CredentialUseRepository,
 } from '../../domain/credential-uses.ts';
+
+/** The step of each kind's life that made it: what a key that no longer lives was made at. */
+const MADE: Record<CredentialKind, string> = {
+  grant: 'api_grant.minted', 'api-token': 'api_token.minted', 'metrics-token': 'metrics_token.minted', 'lane-pool-key': 'lane_pool_key.issued', 'signal-webhook': 'signal_webhook.secret_made',
+};
 import type { ApiGrantView, ApiTokenView } from '../../domain/types.ts';
 import { HttpError, parseWith } from '../errors.ts';
 import type { Operation } from '../openapi-operation.ts';
 import { userIdOf } from '../tenants.ts';
 import type { ApiGrants } from './api-grants.ts';
 import type { UiSessions } from './sessions.ts';
+import type { OtherKeys } from './other-keys.ts';
 
 const text = (what: string) => z.string().min(1).max(300).optional().describe(what);
 export const credentialUsesQuery = z.strictObject({
@@ -40,7 +47,7 @@ export function withLastUses(l: { grants: ApiGrantView[]; tokens: ApiTokenView[]
   return { grants: l.grants.map((g) => later(g, last.get(g.id))), tokens: l.tokens.map((t) => later(t, last.get(t.id))) };
 }
 
-export function registerCredentialUseRoutes(app: FastifyInstance, o: { grants: Pick<ApiGrants, 'list'>; sessions: Pick<UiSessions, 'apiTokens'>; uses: CredentialUseRepository }): void {
+export function registerCredentialUseRoutes(app: FastifyInstance, o: { grants: Pick<ApiGrants, 'list'>; sessions: Pick<UiSessions, 'apiTokens'>; uses: CredentialUseRepository; otherKeys: OtherKeys }): void {
   /** The credential `id` of the user's, as it lives or as its history names it; undefined: neither. */
   const summaryOf = (userId: string, id: string): CredentialSummary | undefined => {
     const live = withLastUses({ grants: o.grants.list(userId), tokens: o.sessions.apiTokens(userId) }, o.uses.lastUses(userId));
@@ -48,11 +55,13 @@ export function registerCredentialUseRoutes(app: FastifyInstance, o: { grants: P
     if (g) return { id, kind: 'grant', userId, label: g.label, ...(g.holder ? { holder: g.holder } : {}), live: true, createdAt: g.createdAt, ...(g.lastUsedAt ? { lastUsedAt: g.lastUsedAt } : {}), ...(g.lastUsedFrom ? { lastUsedFrom: g.lastUsedFrom } : {}) };
     const t = live.tokens.find((x) => x.id === id);
     if (t) return { id, kind: 'api-token', userId, label: t.label, live: true, createdAt: t.startedAt, lastUsedAt: t.lastUsedAt, ...(t.lastUsedFrom ? { lastUsedFrom: t.lastUsedFrom } : {}) };
-    // Not live (revoked, expired, or a grant's own API token): what its history says.
+    const other = o.otherKeys(userId).find((k) => k.id === id);
+    if (other) return other;
+    // Not live (revoked, expired, replaced, or a grant's own API token): what its history says.
     const any = o.uses.list({ userId, id, limit: 1 })[0];
     if (!any) return undefined;
-    const kind = any.credential.tokenId === id ? 'api-token' : 'grant';
-    const made = o.uses.list({ userId, id, limit: 1, route: kind === 'grant' ? 'api_grant.minted' : 'api_token.minted' })[0];
+    const kind = otherKeyKindOf(id) ?? (any.credential.tokenId === id ? 'api-token' : 'grant');
+    const made = o.uses.list({ userId, id, limit: 1, route: MADE[kind] })[0];
     const lastUse = o.uses.lastUses(userId).get(id);
     const label = any.credential.label;
     return {

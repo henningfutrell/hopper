@@ -30,7 +30,8 @@ import { HELD_CREDIT_MS, REQUEST_HEADER, WINDOW_MS, createNonceCache, nonceOf, v
 import { askOf, sealAnswer, VAULT_CONTENT_TYPE, VAULT_PATH } from '../client/vault.ts';
 import type { Clock, InstanceStore, JoinCodePlace } from '../domain/ports.ts';
 import { useJoinCode } from '../machines/join-code.ts';
-import { isLanePoolKey, issuedLanePoolUser, lanePoolUser } from '../machines/lane-pool.ts';
+import { isLanePoolKey, issuedLanePoolUser, lanePoolKeyIdOf, lanePoolUser } from '../machines/lane-pool.ts';
+import { markCredential } from './credential-uses.ts';
 import type { MachineLinks } from '../machines/links.ts';
 import { HttpError, parseWith } from './errors.ts';
 import { classifyRequest, peerList, publicOriginOf, type Lan } from './reach.ts';
@@ -91,6 +92,10 @@ export function clientLinkRoutes(app: FastifyInstance, o: ClientLinkOptions): vo
     const issued = installed ? undefined : issuedLanePoolUser(o.instance, b.code);
     const pool = installed || issued !== undefined;
     const first = installed ? lanePoolUser(o.instance.users) : undefined;
+    // The key history (issue #3407 part 2): a join with a lane pool key, the install's or an issued one, is its user's. A code
+    // of that shape no live key holds is recorded only under the user whose history names it (a revoked key); a join code never.
+    const poolKeyId = lanePoolKeyIdOf(b.code), poolUser = first ?? issued;
+    if (poolKeyId !== undefined) markCredential(req, { tokenId: poolKeyId, label: installed ? 'lane pool key (install)' : 'lane pool key', ...(poolUser === undefined ? {} : { userId: poolUser }) });
     if (installed && first === undefined) throw new HttpError(409, NOBODY_YET);
     const taken: ({ userId: string } & JoinCodePlace) | undefined = first !== undefined ? { userId: first } : issued !== undefined ? { userId: issued } : useJoinCode(o.instance, o.clock, b.code, b.key);
     if (taken === undefined) throw new HttpError(403, 'the join code is not valid: another machine used it, it expired, or it was never minted. Add machine shows a fresh line');

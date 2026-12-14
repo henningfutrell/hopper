@@ -50,9 +50,35 @@ export interface CredentialUseFilter {
 }
 export interface CredentialUseQuery extends CredentialUseFilter { cursor?: string; limit?: number }
 
+/**
+ * What a credential is: a grant, an API token (an exchanged one, a box token, a grant's), or another key of the user's
+ * (part 2): the metrics token, a lane pool key (the one the hopper issued, or the install's), a signed webhook's secret.
+ */
+export const CREDENTIAL_KINDS = ['grant', 'api-token', 'metrics-token', 'lane-pool-key', 'signal-webhook'] as const;
+export type CredentialKind = typeof CREDENTIAL_KINDS[number];
+/** A key that is no grant or API token. */
+export type OtherKeyKind = Exclude<CredentialKind, 'grant' | 'api-token'>;
+
+/** The id of another key starts with its kind's prefix; a grant's and an API token's ids have none. */
+const KEY_PREFIXES: Record<OtherKeyKind, string> = { 'metrics-token': 'mt-', 'lane-pool-key': 'lpk-', 'signal-webhook': 'sw-' };
+
+/**
+ * The id of another key: its kind's prefix and its own part. A key the hopper keeps hashed is named by the first 16 hex
+ * digits of its SHA-256 (`keyHashPart`), never the whole hash; a signed webhook by its source's name.
+ */
+export const otherKeyId = (kind: OtherKeyKind, part: string): string => `${KEY_PREFIXES[kind]}${part}`;
+/** The part of a key's SHA-256 (hex) its id holds. */
+export const keyHashPart = (sha256Hex: string): string => sha256Hex.slice(0, 16);
+/** The kind of another key, by its id; undefined: a grant's or an API token's id. */
+export function otherKeyKindOf(id: string): OtherKeyKind | undefined {
+  return (Object.keys(KEY_PREFIXES) as OtherKeyKind[]).find((k) => id.startsWith(KEY_PREFIXES[k]));
+}
+
 /** What a credential is, as its history page names it. */
 export interface CredentialSummary {
-  id: string; kind: 'grant' | 'api-token'; userId: string; label?: string; holder?: string; grantId?: string;
+  id: string; kind: CredentialKind; userId: string; label?: string; holder?: string; grantId?: string;
+  /** Who made another key: who minted the metrics token, who made or set a signed webhook's secret. */
+  madeBy?: string;
   /** Whether it still lives: a revoked or expired one keeps its history until the retention removes it. */
   live: boolean;
   createdAt?: string; lastUsedAt?: string; lastUsedFrom?: string;

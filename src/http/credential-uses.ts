@@ -26,8 +26,16 @@ export const markCredential = (req: FastifyRequest, m: CredentialMark): void => 
 /** A step of a credential's life, as the key history keeps it. */
 export interface CredentialStep { userId: string; credential: CredentialRef; action: string; outcome?: CredentialUseOutcome; reason?: string; from?: string }
 
+const pending = new WeakMap<FastifyRequest, Omit<CredentialStep, 'from'>[]>();
+
+/**
+ * The request makes a step of a key's life (part 2: a metrics token minted, a lane pool key revoked, a signed webhook's
+ * secret made): recorded once its answer is sent, only when that answer is below 400, from where the request came.
+ */
+export const credentialStepOf = (req: FastifyRequest, s: Omit<CredentialStep, 'from'>): void => { pending.set(req, [...(pending.get(req) ?? []), s]); };
+
 export interface CredentialRecorder {
-  /** The request's answer, when it carried a credential: one entry. */
+  /** The request's answer, when it carried a credential: one entry; and each step of a key's life it made (`credentialStepOf`). */
   request(req: FastifyRequest, reply: FastifyReply): void;
   /** A step of a credential's life: one entry. */
   step(s: CredentialStep): void;
@@ -55,8 +63,16 @@ export function createCredentialRecorder(o: {
   const safely = (what: string, fn: () => void): void => {
     try { fn(); sweep(); } catch (e) { console.warn(`hopper: the key history did not record ${what}: ${(e as Error).message}`); }
   };
+  const step = (s: CredentialStep): void => {
+    safely(s.action, () => o.uses.add({
+      id: randomUUID(), at: o.clock.now().toISOString(), userId: s.userId, kind: 'lifecycle', credential: s.credential,
+      action: s.action, outcome: s.outcome ?? 'allowed', ...(s.reason ? { reason: maskSecrets(s.reason) } : {}), ...(s.from ? { from: maskSecrets(s.from, 200) } : {}),
+    }));
+  };
   return {
     request(req, reply) {
+      const steps = pending.get(req);
+      if (steps && reply.statusCode < 400) for (const st of steps) step({ ...st, from: o.caller(req) });
       const m = marks.get(req);
       if (!m) return;
       safely(`${req.method} ${req.url.split('?')[0]}`, () => {
@@ -76,12 +92,7 @@ export function createCredentialRecorder(o: {
         });
       });
     },
-    step(s) {
-      safely(s.action, () => o.uses.add({
-        id: randomUUID(), at: o.clock.now().toISOString(), userId: s.userId, kind: 'lifecycle', credential: s.credential,
-        action: s.action, outcome: s.outcome ?? 'allowed', ...(s.reason ? { reason: maskSecrets(s.reason) } : {}), ...(s.from ? { from: maskSecrets(s.from, 200) } : {}),
-      }));
-    },
+    step,
     retentionDays,
     setRetentionDays(days) {
       o.uses.setRetentionDays(days);

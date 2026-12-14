@@ -97,8 +97,9 @@ export const TOKEN_USAGE = `  hopper token mint --label <who uses it> (--preset 
                                                      --repo, --source: limit what its tokens act on to the jobs, questions,
                                                      pull requests and items of these repositories and job sources (issue #892)
   hopper token scopes                                every scope a grant may hold, by area, with what it does, and the presets
-  hopper token list                                  the user's live grants and exchanged API tokens, and the scopes there are;
-                                                     never a token
+  hopper token list                                  the user's live grants and exchanged API tokens, their other keys (the
+                                                     metrics token, lane pool keys, signed webhooks), and the scopes there
+                                                     are; never a token
   hopper token edit <id> [--scope <scope>]... [--preset <id>] [--add-scope <scope>]... [--remove-scope <scope>]...
                     [--role viewer|operator|admin] [--box | --no-box] [--repo <owner/name>]... [--source <name>]... [--no-limits]
                                                      change a live grant's permissions in place (issue #3312): it keeps its
@@ -109,10 +110,11 @@ export const TOKEN_USAGE = `  hopper token mint --label <who uses it> (--preset 
                                                      changes; checked as a mint is, the role at most yours
   hopper token usage <id> [--since <time>] [--until <time>] [--route <route|path|action>] [--result allowed|refused|lifecycle]
                      [--cursor <next>] [--limit <n>]
-                                                     the key history of a grant or API token (issue #3407): who it belongs
-                                                     to, when and from where it was last used, and each request made with it
-                                                     and each step of its life, newest first; next is the --cursor of the next
-                                                     page. A revoked or expired one keeps its history until the retention
+                                                     the key history of a grant, API token or other key (issue
+                                                     #3407): who it belongs to, when and from where it was last used,
+                                                     and each request made with it and each step of its life, newest
+                                                     first; next is the --cursor of the next page. A revoked or
+                                                     expired one keeps its history until the retention
   hopper token revoke <id>                           end one grant or API token, and every API token of it
   hopper token revoke-all                            end every grant and API token of the user
   hopper token device <code>                         the device grant request an agent shows this user code for (issue #892):

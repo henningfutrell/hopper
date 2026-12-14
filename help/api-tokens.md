@@ -311,7 +311,15 @@ Over the API: `GET /api/api-tokens/<id>/usage`, with the query parameters `resul
 
 The hopper's admin sets how many days the history keeps an entry: **Key history kept, in days**, from 1 to 3650. The default is 90. Older entries are removed at once, and then each hour.
 
-These credentials have no key history yet: the metrics token, lane pool keys, the machine keys of client targets, the proxy tokens of jobs, and the signing secrets of signed webhooks. They come in a later change.
+Your other keys have a key history too. They are listed below the grants and tokens, each with a **History** button:
+
+- the **metrics token**: each read of the usage metrics, each refused try (a revoked token, or a route it may not read), its mint and its revoke;
+- the **lane pool key** the hopper issued you, and the install's lane pool key when you are the hopper's first user: each join of a lane pod, its issue and its revoke;
+- each **signed webhook** whose signing secret is set: each delivery, each delivery whose signature does not hold, and each make, set and remove of its secret.
+
+Their ids start with `mt-`, `lpk-` and `sw-`. A metrics token or a lane pool key is named by the start of its hash, never by the key or its whole hash. A signed webhook is named by its source.
+
+These credentials have no key history yet: the machine keys of client targets and the proxy tokens of jobs. They come in a later change.
 
 ## Reach the hopper from anywhere
 

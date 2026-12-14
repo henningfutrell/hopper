@@ -9,6 +9,8 @@ export interface LanePoolKeyRepository {
   replace(keyHash: string, userId: string, issuedAt: string): void;
   /** The user of the key with this hash; undefined when none is. */
   userOf(keyHash: string): string | undefined;
+  /** The SHA-256 of `userId`'s key (hex), which names it in the key history (issue #3407); undefined when it has none. */
+  hashOf(userId: string): string | undefined;
   /** When `userId`'s key was issued; undefined when it has none. */
   issuedAt(userId: string): string | undefined;
   /** `userId`'s key is gone. False when it had none. */

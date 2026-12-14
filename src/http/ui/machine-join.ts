@@ -7,7 +7,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Clock, InstanceStore } from '../../domain/ports.ts';
 import { mintJoinCode } from '../../machines/join-code.ts';
-import { issueLanePoolKey } from '../../machines/lane-pool.ts';
+import { issueLanePoolKey, lanePoolKeyId } from '../../machines/lane-pool.ts';
+import { credentialStepOf } from '../credential-uses.ts';
 import { HttpError, parseWith } from '../errors.ts';
 import type { Operation } from '../openapi-operation.ts';
 import { roleAllows } from '../../domain/types.ts';
@@ -52,7 +53,13 @@ export function registerMachineJoinRoutes(app: FastifyInstance, o: {
     const id = userIdOf(req);
     if (id === undefined) throw new HttpError(401, 'sign in to add lane pods');
     const body = parseWith(lanePoolKeyBody, req.body ?? {});
+    // The key history (issue #3407 part 2): the end of the key the user had, and a new one's issue.
+    const was = o.instance.lanePoolKeys.hashOf(id), label = 'lane pool key';
+    if (was !== undefined) credentialStepOf(req, { userId: id, credential: { tokenId: lanePoolKeyId(was), label }, action: 'lane_pool_key.revoked', ...(body.action === 'issue' ? { reason: 'replaced by a new lane pool key' } : {}) });
     if (body.action === 'revoke') return { revoked: o.instance.lanePoolKeys.remove(id) };
-    return issueLanePoolKey(o.instance, o.clock, id);
+    const issued = issueLanePoolKey(o.instance, o.clock, id);
+    const now = o.instance.lanePoolKeys.hashOf(id);
+    if (now !== undefined) credentialStepOf(req, { userId: id, credential: { tokenId: lanePoolKeyId(now), label }, action: 'lane_pool_key.issued' });
+    return issued;
   });
 }
