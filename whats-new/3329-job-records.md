@@ -1,0 +1,1 @@
+- The agent-call audit now shows, for each run of a job, which agent route picked the job's model, and whether it used the fallback and why.
