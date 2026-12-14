@@ -15,7 +15,7 @@ import type { DirectJobs } from '../direct-jobs/index.ts';
 import { soleLease, type SweepLease } from '../domain/leases.ts';
 import type { Clock } from '../domain/ports.ts';
 import { DEFAULT_ROOM_WATCHER, gardens, type RoomWatcherSettings, type WatcherTrigger } from '../domain/room-watcher.ts';
-import { nextRun, parseWatcherActs, RUN_ENDED, RUN_SKIPPED, RUN_STALE_MS, RUN_STARTED, WATCHER_RUN_LABEL, WATCHER_TRIGGER_EVENTS, watcherBrief, watcherOn, type AtWork, type WatcherRunMark } from '../domain/room-watcher-run.ts';
+import { nextRun, parseWatcherActs, RUN_ENDED, RUN_SKIPPED, RUN_STALE_MS, RUN_STARTED, WATCHER_RUN_LABEL, WATCHER_TRIGGER_EVENTS, unreadWhy, watcherBrief, watcherOn, type AtWork, type WatcherRunMark } from '../domain/room-watcher-run.ts';
 import { contextAfterRun, contextOf, fingerprintOf, watcherContext, type WatcherContext } from '../domain/room-watcher-context.ts';
 import type { UserStore } from '../domain/store.ts';
 import { TERMINAL_STATUSES, type DomainEvent, type Job } from '../domain/types.ts';
@@ -88,13 +88,11 @@ export function createWatcherRuns(o: WatcherRunsOptions): WatcherRuns {
       }
       const read = parseWatcherActs(job.result);
       const kept = read.acts.length ? o.engine().recordWatcherRun({ ...startOf(started), jobId, acts: read.acts }, WATCHER_BY) : [];
-      // Its answer read from no agent session (issue #3328): why, for the room log.
-      const unread = (job.result as { answerUnread?: unknown } | undefined)?.answerUnread;
       // What the next check compares with (issue #3374): the jobs its applied acts named, as they are after them.
       const touched = new Set(kept.filter((a) => a.outcome === 'applied').flatMap((a) => [...(a.jobId ? [a.jobId] : []), ...(a.jobIds ?? []), ...(a.into ? [a.into] : [])]));
       const read0 = contextOf(started.data.context);
       const after = read0 && touched.size ? contextAfterRun(read0, now(s).context, touched) : undefined;
-      store.events.append({ type: ENDED, jobId, data: { outcome: read.found ? 'recorded' : 'unread', acts: kept.length, dropped: read.dropped, ...(typeof unread === 'string' ? { error: unread.slice(0, 300) } : {}), ...(after ? { context: after } : {}) } });
+      store.events.append({ type: ENDED, jobId, data: { outcome: read.found ? 'recorded' : 'unread', acts: kept.length, dropped: read.dropped, ...(read.found ? {} : { error: unreadWhy(job.result).slice(0, 300) }), ...(after ? { context: after } : {}) } });
     });
   }
 

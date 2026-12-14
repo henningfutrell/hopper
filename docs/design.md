@@ -10489,6 +10489,13 @@ dependent chain, thin or stale specs, and promotion of a ready job that conflict
 message starts with a fenced `watcher-acts` block, one act per line as JSON, at most 30 (an executor keeps the start of a long
 answer). A line that is no well-formed act is dropped and counted.
 
+**Nothing to do is a run that worked** (issue #3419). The brief asks for the block even with nothing to do: an empty
+block. An empty block, or with no block a line that says only `no acts` or `nothing to do`, ends the run `recorded` with
+no act, so it clears the watcher's red item. Only an answer with neither ends it `unread`, and its `error` says why: why
+its agent session was not read (an agent whose pane says "Not logged in" is named so), else the start of what the answer
+said (`unreadWhy`), so an agent's own error shows on the health list and in the room log in place of one message for
+every such run.
+
 **The answer comes from the agent session, never the pane** (issue #3328). A pane's screen shows a code block with no
 fence and wraps a long line, so an answer read from it lost every act. As a run on a pane ends, the read of its token use
 (`Checkpoints.tokens`, the checkpoint script on its machine) also takes the agent's final answer from its session file
@@ -10516,7 +10523,7 @@ Before: the watcher's setting, trail and runs were read and set through the API 
   the recent trail that names the job. The daemon answers the act on the row: `GET /api/waiting-room` gives each job its
   `lastAct`, read from the newest 300 acts, and none when the room is empty. So `hopper waiting` shows it too.
 - **The room log**, under the room, lists the watcher's acts and its runs, newest first, at most 40: each run with its
-  trigger, how many jobs the room and the work held, and its end (acts kept, lines dropped, no acts block, or failed and
+  trigger, how many jobs the room and the work held, and its end (acts kept, lines dropped, no act read and why, or failed and
   why), a link to the run's job. `GET /api/waiting-room/watcher` answers `runs`, the newest 20 runs, read from the two run
   events (`watcherRunsOf`, `src/domain/room-watcher-run.ts`): no new table.
 - **Settings → Waiting room** has a second panel, **Waiting room watcher** (`ui/src/views/room-watcher-settings.tsx`), an
