@@ -1,6 +1,7 @@
 // Every job view's data, from the one job store: which group each status is in, the groups as
 // lists, the dashboard's numbers counted off those lists, the lane board, the waiting order, and how a lane,
 // a machine or an event's subject is named.
+import { isHelperRun } from './helper-runs.ts';
 import { highFirst, isHighJob } from './priority.ts';
 import { raisedByOf, raisedName } from './questions.ts';
 import { jobHref } from './job.ts';
@@ -92,10 +93,17 @@ export function waitOnLinkOf(on: WaitOn | undefined, ownRepo: string | undefined
   }
 }
 
-/** `waitingOrder`: the queue order of the waiting jobs as /api/queue gave it; a job it lacks follows, oldest first. */
+/**
+ * `waitingOrder`: the queue order of the waiting jobs as /api/queue gave it; a job it lacks follows, oldest first. An ended
+ * helper run (issue #3362) is no ended job: the Finished count, the Ended list and Ended per hour leave it out. A running one
+ * stays in `running`, as its lane holds it.
+ */
 export function jobBoard(jobs: Iterable<Job>, waitingOrder: readonly string[]): JobBoard {
   const board: JobBoard = { waiting: [], waitingAnswer: [], operatorLed: [], parked: [], waitingOn: [], running: [], ended: [] };
-  for (const j of jobs) board[GROUP[j.status]].push(j);
+  for (const j of jobs) {
+    const group = GROUP[j.status];
+    if (group !== 'ended' || !isHelperRun(j)) board[group].push(j);
+  }
   const place = new Map(waitingOrder.map((id, i) => [id, i]));
   const at = (j: Job) => place.get(j.id) ?? Infinity;
   const oldest = (a: Job, b: Job) => a.createdAt.localeCompare(b.createdAt);
