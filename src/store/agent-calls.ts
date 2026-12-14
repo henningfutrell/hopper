@@ -1,4 +1,4 @@
-// The agent-call records (issue #3317, tenant migration 128): one row per agent or model call, written `started` before the
+// The agent-call records (issue #3317, tenant migration 128; `route`, issue #3329, migration 132): one row per agent or model call, written `started` before the
 // call and completed once after it. The caller, callee, scope, use and usage event links as JSON; the dialogue gzip-compressed,
 // as base64 text (as `job_checkpoints` keeps a session). Append-only: `finish` completes only a `started` row, and only `prune`
 // removes one.
@@ -34,7 +34,7 @@ export function addAgentCallSearchText(db: Db): void {
 export const AGENT_CALL_LIST_MAX = 500;
 
 const CUT_OFF = 'the hopper stopped during the call';
-const COLUMNS = 'id, class, subsystem, caller, callee, scope, job_id, started_at, deadline_at, ended_at, outcome, error, use_json, usage_events, dialogue_bytes, truncated';
+const COLUMNS = 'id, class, subsystem, caller, callee, scope, job_id, started_at, deadline_at, ended_at, outcome, error, use_json, usage_events, dialogue_bytes, truncated, route';
 
 function recordOf(r: Row): AgentCallRecord {
   const ended = r.ended_at === null ? undefined : String(r.ended_at);
@@ -44,6 +44,7 @@ function recordOf(r: Row): AgentCallRecord {
     ...(ended ? { endedAt: ended, durationMs: Math.max(0, Date.parse(ended) - Date.parse(String(r.started_at))) } : {}),
     ...(r.error !== null ? { error: String(r.error) } : {}), ...(r.use_json !== null ? { use: parse(r.use_json) } : {}),
     usageEvents: parse(r.usage_events), ...(r.dialogue_bytes !== null ? { dialogueBytes: Number(r.dialogue_bytes) } : {}), ...(Number(r.truncated) === 1 ? { truncated: true as const } : {}),
+    ...(r.route !== null && r.route !== undefined ? { route: parse(r.route) } : {}),
   };
 }
 
@@ -65,18 +66,18 @@ function auditWhere(q: AgentCallQuery, where: string[], params: Param[]): void {
 export function createAgentCallRepository(c: StoreContext): AgentCallRepository {
   return {
     start(s) {
-      c.db.run(`INSERT INTO agent_calls (id, class, subsystem, caller, callee, scope, job_id, started_at, deadline_at, outcome) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'started')`,
-        s.id, s.class, s.caller.subsystem, JSON.stringify(s.caller), JSON.stringify(s.callee), JSON.stringify(s.scope), s.scope.jobId ?? null, s.startedAt, s.deadlineAt);
+      c.db.run(`INSERT INTO agent_calls (id, class, subsystem, caller, callee, scope, job_id, started_at, deadline_at, outcome, route) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'started', ?)`,
+        s.id, s.class, s.caller.subsystem, JSON.stringify(s.caller), JSON.stringify(s.callee), JSON.stringify(s.scope), s.scope.jobId ?? null, s.startedAt, s.deadlineAt, s.route ? JSON.stringify(s.route) : null);
     },
     finish(id, f: AgentCallFinish) {
       return c.tx(() => {
-        const r = c.db.get("SELECT callee FROM agent_calls WHERE id = ? AND outcome = 'started'", id);
+        const r = c.db.get("SELECT callee, route FROM agent_calls WHERE id = ? AND outcome = 'started'", id);
         if (!r) return false;
         const callee = f.callee ? JSON.stringify({ ...parse<object>(r.callee), ...f.callee }) : String(r.callee);
-        c.db.run(`UPDATE agent_calls SET ended_at = ?, outcome = ?, error = ?, callee = ?, use_json = ?, usage_events = ?, dialogue = ?, dialogue_bytes = ?, truncated = ?, search_text = ?
+        c.db.run(`UPDATE agent_calls SET ended_at = ?, outcome = ?, error = ?, callee = ?, use_json = ?, usage_events = ?, dialogue = ?, dialogue_bytes = ?, truncated = ?, search_text = ?, route = ?
           WHERE id = ? AND outcome = 'started'`,
         f.endedAt, f.outcome, f.error ?? null, callee, f.use ? JSON.stringify(f.use) : null, JSON.stringify(f.usageEvents ?? []),
-        f.dialogue ? f.dialogue.toString('base64') : null, f.dialogueBytes ?? null, f.truncated ? 1 : 0, f.searchText ?? (f.error ? f.error.toLowerCase() : null), id);
+        f.dialogue ? f.dialogue.toString('base64') : null, f.dialogueBytes ?? null, f.truncated ? 1 : 0, f.searchText ?? (f.error ? f.error.toLowerCase() : null), f.route ? JSON.stringify(f.route) : (r.route === null || r.route === undefined ? null : String(r.route)), id);
         return true;
       });
     },

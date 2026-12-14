@@ -107,10 +107,12 @@ export interface PluginContext {
 /**
  * A plugin's model call (`PluginContext.agentCall`). `jsonSchema`: the literal draft-07 JSON Schema of the answer, an object.
  * `jobId`, `repo` (`owner/name`), `issue`, `project`: where the call belongs, when it is made for one job. `timeoutMs`:
- * default 180000.
+ * default 180000. `tier` (issue #3329): `cheap` (default) or `strong`; the hopper's agent routes (Settings → Agent routes,
+ * caller `plugin:<id>`, else `plugin:*`) pick the agent for it. `model` and `effort`: the plugin's own wish, used only where
+ * the route names none; with no model anywhere, the tier's (`haiku`, `sonnet`).
  */
 export interface PluginAgentCallAsk {
-  prompt: string; model: string; effort?: string; jsonSchema: Record<string, unknown>; timeoutMs?: number;
+  prompt: string; tier?: 'cheap' | 'strong'; model?: string; effort?: string; jsonSchema: Record<string, unknown>; timeoutMs?: number;
   jobId?: string; repo?: string; issue?: string; project?: string; signal?: AbortSignal;
 }
 

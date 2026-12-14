@@ -1,0 +1,143 @@
+// Agent routes (issue #3329, design.md "Agent routes"): one central map of which agent answers each supporting call. The key
+// is a caller (an agent-call record's caller: `fencing`, `triage`, `tldr`, `plugin:<id>`, …) and a tier (`cheap`, `strong`);
+// the value, the agent: harness, provider, model and effort, and a fallback the call takes when that agent is unavailable.
+// The recorded agent-call API (src/agent-calls/) resolves the agent from it: a caller names only its caller and tier. Kept in
+// `agent_routes`, seeded with the shipped defaults, which match what each caller ran before the map; an admin edits it in
+// Settings → Agent routes. The map stays inside the routing policy's guardrails (issue #3020): an agent they do not allow is
+// unavailable, and the call takes its fallback. Local, signed-in harnesses only: no API key, no `.env`. Pure.
+import { z } from 'zod';
+import { glob } from './glob.ts';
+import { EFFORTS, modelAllowed, type Effort, type EffectiveGuard } from './routing-policy.ts';
+
+/** The tiers a caller names: the cheap agent for a summary or a check, the strong one for a judgment. */
+export const AGENT_ROUTE_TIERS = ['cheap', 'strong'] as const;
+export type AgentRouteTier = (typeof AGENT_ROUTE_TIERS)[number];
+
+/** The harnesses a routed call runs on: the local, signed-in `claude` CLI in print mode (src/plugins/claude-print.ts). */
+export const AGENT_ROUTE_HARNESSES = ['claude-code'] as const;
+/** The providers of those harnesses. */
+export const AGENT_ROUTE_PROVIDERS = ['anthropic'] as const;
+
+/**
+ * The agent a route names. `model` absent: the model the caller itself names (a setting of its own, or a plugin's ask), else
+ * the tier's model (`TIER_MODELS`). `effort` absent: the harness's own.
+ */
+export interface AgentChoice { harness: string; provider: string; model?: string; effort?: Effort }
+
+/** One entry of the map. `edited`: when and by whom an admin last changed it; absent, the shipped default. */
+export interface AgentRoute { caller: string; tier: AgentRouteTier; agent: AgentChoice; fallback?: AgentChoice; edited?: { at: string; by: string } }
+
+/** A caller of the map: its name, the tiers it names, and what it is, for Settings. */
+export interface AgentRouteCaller { caller: string; tiers: readonly AgentRouteTier[]; what: string }
+
+/** The callers that resolve their agent through the map. `plugin:*`: every plugin with no entry of its own. */
+export const AGENT_ROUTE_CALLERS: readonly AgentRouteCaller[] = [
+  { caller: 'fencing', tiers: ['cheap'], what: "Tool-less fencing of a job's prompt" },
+  { caller: 'fencing:proxy-read', tiers: ['cheap'], what: 'Fencing of a read through the GitHub proxy' },
+  { caller: 'fencing:comment', tiers: ['cheap'], what: 'Fencing of an issue comment' },
+  { caller: 'triage', tiers: ['cheap'], what: 'Read-only triage of an item' },
+  { caller: 'tldr', tiers: ['cheap'], what: "A card's TL;DR" },
+  { caller: 'completion-review', tiers: ['strong'], what: 'The model review of a completion review (its model: Settings → Completion review)' },
+  { caller: 'plugin:*', tiers: ['cheap', 'strong'], what: "A plugin's model call (its model: the plugin's own ask)" },
+];
+
+/** The model of a tier when neither the route nor the caller names one. */
+export const TIER_MODELS: Record<AgentRouteTier, string> = { cheap: 'haiku', strong: 'sonnet' };
+
+const CLAUDE: AgentChoice = { harness: 'claude-code', provider: 'anthropic' };
+
+/** The shipped defaults: what each caller ran before the map (fencing, triage and the TL;DR on Haiku; the others their own model). */
+export const DEFAULT_AGENT_ROUTES: readonly AgentRoute[] = [
+  ...['fencing', 'fencing:proxy-read', 'fencing:comment', 'triage', 'tldr'].map((caller): AgentRoute => ({ caller, tier: 'cheap', agent: { ...CLAUDE, model: 'haiku' } })),
+  { caller: 'completion-review', tier: 'strong', agent: { ...CLAUDE } },
+  { caller: 'plugin:*', tier: 'cheap', agent: { ...CLAUDE } },
+  { caller: 'plugin:*', tier: 'strong', agent: { ...CLAUDE } },
+];
+
+/** A caller the map takes: one of `AGENT_ROUTE_CALLERS`, or one plugin's (`plugin:<id>`). */
+export const isAgentRouteCaller = (c: string): boolean => AGENT_ROUTE_CALLERS.some((x) => x.caller === c) || /^plugin:[A-Za-z0-9._-]{1,128}$/.test(c);
+
+/** The tiers a caller names. */
+export const tiersOf = (caller: string): readonly AgentRouteTier[] =>
+  AGENT_ROUTE_CALLERS.find((x) => x.caller === caller)?.tiers ?? (caller.startsWith('plugin:') ? AGENT_ROUTE_TIERS : []);
+
+const MODEL = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:[\]/-]{0,127}$/, 'a model name');
+export const AGENT_CHOICE = z.strictObject({
+  harness: z.enum(AGENT_ROUTE_HARNESSES), provider: z.enum(AGENT_ROUTE_PROVIDERS), model: MODEL.optional(), effort: z.enum(EFFORTS).optional(),
+});
+
+/**
+ * Which entry picked a call's agent, kept on its agent-call record. `entry`: the caller of the entry that matched (`plugin:*`
+ * for a plugin with none of its own); `source`: `edited` (an admin's entry), `default` (a shipped default as kept) or `shipped`
+ * (a shipped default the map did not hold); `fallback`: the call took the entry's fallback, and why.
+ */
+export interface AgentRouteUse { caller: string; tier: AgentRouteTier; entry: string; source: 'edited' | 'default' | 'shipped'; fallback?: { reason: string } }
+
+/** What the map resolved for one call: the agent, its fallback, and how it was picked. `blocked`: why the agent is unavailable before the call. */
+export interface ResolvedRoute { agent: AgentChoice & { model: string }; fallback?: AgentChoice & { model: string }; use: AgentRouteUse; blocked?: string }
+
+/** The caller's own wishes, used where the route leaves them open: its model and effort. */
+export interface RouteOwn { model?: string | undefined; effort?: string | undefined }
+
+const isEffort = (e: string | undefined): e is Effort => e !== undefined && (EFFORTS as readonly string[]).includes(e);
+
+function filled(a: AgentChoice, tier: AgentRouteTier, own: RouteOwn): AgentChoice & { model: string } {
+  const effort = a.effort ?? (isEffort(own.effort) ? own.effort : undefined);
+  return { harness: a.harness, provider: a.provider, model: a.model ?? (own.model || TIER_MODELS[tier]), ...(effort ? { effort } : {}) };
+}
+
+/** Why the routing policy's guardrails do not allow the agent; undefined: they allow it. */
+export function guardBlocks(g: EffectiveGuard | undefined, a: AgentChoice & { model: string }): string | undefined {
+  if (!g) return undefined;
+  if (!modelAllowed(g, a.model)) return `the routing policy does not allow model ${a.model}`;
+  const cap = Object.entries(g.maxEffort).filter(([m]) => glob(m, a.model)).map(([, e]) => e).sort((x, y) => EFFORTS.indexOf(x) - EFFORTS.indexOf(y))[0];
+  if (cap && a.effort && EFFORTS.indexOf(a.effort) > EFFORTS.indexOf(cap)) return `the routing policy caps the effort of ${a.model} at ${cap}`;
+  return undefined;
+}
+
+/** The entry for a caller and tier: its own, else `plugin:*` for a plugin; from the map, else the shipped defaults. */
+function entryOf(routes: readonly AgentRoute[], caller: string, tier: AgentRouteTier): { route: AgentRoute; source: AgentRouteUse['source'] } | undefined {
+  const keys = caller.startsWith('plugin:') && caller !== 'plugin:*' ? [caller, 'plugin:*'] : [caller];
+  for (const k of keys) {
+    const kept = routes.find((r) => r.caller === k && r.tier === tier);
+    if (kept) return { route: kept, source: kept.edited ? 'edited' : 'default' };
+    const shipped = DEFAULT_AGENT_ROUTES.find((r) => r.caller === k && r.tier === tier);
+    if (shipped) return { route: shipped, source: 'shipped' };
+  }
+  return undefined;
+}
+
+/**
+ * The agent for a caller and tier: the entry's, its open model and effort from the caller's own (`own`), then the tier's
+ * model. An agent the guardrails do not allow is `blocked`, and so is its fallback, which is left out then. Undefined: the
+ * map holds no entry for the caller, and the call runs as the caller asks.
+ */
+export function resolveAgentRoute(routes: readonly AgentRoute[], caller: string, tier: AgentRouteTier, own: RouteOwn = {}, guard?: EffectiveGuard): ResolvedRoute | undefined {
+  const e = entryOf(routes, caller, tier);
+  if (!e) return undefined;
+  const agent = filled(e.route.agent, tier, own), fallback = e.route.fallback ? filled(e.route.fallback, tier, own) : undefined;
+  const blocked = guardBlocks(guard, agent), fallbackOk = fallback && !guardBlocks(guard, fallback) ? fallback : undefined;
+  return { agent, ...(fallbackOk ? { fallback: fallbackOk } : {}), use: { caller, tier, entry: e.route.caller, source: e.source }, ...(blocked ? { blocked } : {}) };
+}
+
+/** The map as Settings shows it: every caller's tiers, the kept entry or the shipped default. */
+export type AgentRouteEntry = AgentRoute & { source: AgentRouteUse['source'] };
+export function agentRouteMap(routes: readonly AgentRoute[]): AgentRouteEntry[] {
+  const keys = [...AGENT_ROUTE_CALLERS.flatMap((c) => c.tiers.map((tier) => ({ caller: c.caller, tier }))),
+    ...routes.filter((r) => !AGENT_ROUTE_CALLERS.some((c) => c.caller === r.caller)).map((r) => ({ caller: r.caller, tier: r.tier }))];
+  return keys.flatMap(({ caller, tier }): AgentRouteEntry[] => {
+    const kept = routes.find((r) => r.caller === caller && r.tier === tier);
+    if (kept) return [{ ...kept, source: kept.edited ? 'edited' : 'default' }];
+    const shipped = DEFAULT_AGENT_ROUTES.find((r) => r.caller === caller && r.tier === tier);
+    return shipped ? [{ ...shipped, source: 'shipped' }] : [];
+  });
+}
+
+export interface AgentRouteRepository {
+  /** Every kept entry. */
+  list(): AgentRoute[];
+  /** Keeps the entry for its caller and tier, over the one kept. */
+  put(r: AgentRoute): void;
+  /** Puts the shipped default back for a caller and tier (a plugin's own entry is removed). */
+  reset(caller: string, tier: AgentRouteTier): void;
+}

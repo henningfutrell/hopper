@@ -11021,6 +11021,48 @@ Version 1 (`docs/schemas/agent_calls.settings_changed.v1.json`). An admin change
 }
 ```
 
+## `agent_routes.changed`
+
+Version 1 (`docs/schemas/agent_routes.changed.v1.json`). An admin changed one agent route (issue #3329, `POST /ui/api/agent-routes`): which agent answers the supporting calls of `caller` at `tier` — its harness, provider, model and effort — and the fallback a call takes when that agent is unavailable. `from` and `to` are the entry before and after; `reset` is true when the shipped default was put back; `by` is who.
+
+| field | type | required |
+|---|---|---|
+| `caller` | string | yes |
+| `tier` | string | yes |
+| `from` | object | no |
+| `to` | object | no |
+| `reset` | boolean | yes |
+| `by` | string | yes |
+
+```json
+{
+  "caller": "triage",
+  "tier": "cheap",
+  "from": {
+    "agent": {
+      "harness": "claude-code",
+      "provider": "anthropic",
+      "model": "haiku"
+    }
+  },
+  "to": {
+    "agent": {
+      "harness": "claude-code",
+      "provider": "anthropic",
+      "model": "sonnet",
+      "effort": "low"
+    },
+    "fallback": {
+      "harness": "claude-code",
+      "provider": "anthropic",
+      "model": "haiku"
+    }
+  },
+  "reset": false,
+  "by": "Pat"
+}
+```
+
 ## `red.settings_changed`
 
 Version 1 (`docs/schemas/red.settings_changed.v1.json`). An admin changed the health list settings (issue #3341, `POST /ui/api/red-settings`): `off`, the sources whose red items do not count; `criticalAt`, from how many failures an item is critical; `clearedMinutes`, how long a cleared item stays listed; `windowHours`, how far back the records and events are read. `from` and `to` are the settings before and after; `by` is who.
