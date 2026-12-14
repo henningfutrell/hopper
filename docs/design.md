@@ -28113,7 +28113,8 @@ repository (`REPORT_REPO`), through the user's own GitHub connection, as a bug r
 `user-report`, no assignee, so it never starts a job. Its body ends with its **drift key** (`Drift key:
 <watcher>/<kind>`). Before it files, the runner looks for the open issue with that key in its body (`GET
 /search/issues`, then the line itself), so a restart or a second hopper updates the issue it finds instead of filing
-again. While the drift lasts, the issue's body is edited (`PATCH`) when what it lists changed; once it is gone, the
+again. The search names no label (issue #3370): a person or intake may triage the issue and change its labels, and it
+is still the drift's issue. While the drift lasts, the issue's body is edited (`PATCH`) when what it lists changed; once it is gone, the
 body says no item is in it now. A person closes it. Each write is one event: `drift.issue_filed` or
 `drift.issue_updated { watcher, kind, number, url }`. A write that fails is stored (`issueError`) and tried again at
 the next check. The text names no item, repository or person: an item's repository may be private, so each item is the
