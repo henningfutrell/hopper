@@ -43929,3 +43929,28 @@ Verification: `test/domain/agent-routes.test.ts` (the shipped defaults, an edite
 Settings shows), `test/agent-calls/routes.test.ts` (the real store: the seeded defaults, an edited entry and a reset, a fallback
 after a failure and before a blocked agent, a plugin's tier, recording off), `test/integration/agent-routes.test.ts` (the real
 daemon: read, save, the next call, the event, reset, refusals), `test/ui/agent-routes-model.test.ts`.
+
+## Agent routes, part 2: the escalation levels (issue #3329, 2026-12-14)
+
+The question and reviewer escalation levels now take their agent from the map.
+
+- **Callers.** `questions:<level>` and `review:<level>`, tier `strong`, the level named as in the plugins config. A level with
+  no entry of its own takes its kind's, `questions:*` or `review:*`. Tenant migration 133 seeds the two kinds' entries, with no
+  model: each level keeps its own model (its options), as before the map. An admin can add an entry for one level through
+  `POST /ui/api/agent-routes`; Settings shows the kinds' rows and any level's own.
+- **Which levels.** Only a level that runs the local `claude` CLI is routed: its instance says `harness: 'claude-code'`
+  (`EscalationLevel.harness`; the built-in `claude-cli` does). Its request (`AnswerRequest`, `ReviewRequest`) then carries
+  `agent`, the model and effort the route picked, which win over its options; an `agent` with no effort keeps the level's own.
+  The fallback runs the same level once more with the fallback's agent. A level of another harness (`anthropic-api`, which uses
+  an API key) runs as its options say and is recorded with no route: the map takes only local, signed-in harnesses.
+- **Where.** `recordedLevel` (`src/questions/level-call.ts`) names the route; the recorder resolves it, inside the routing
+  policy's guardrails, as for the other callers.
+- **Jev is outside the map.** Jev's decider calls run one model through TypeSafe with the user's TypeSafe key, not a local
+  harness. The map takes no API-key harness (the rule above), so Jev stays recorded only (`jev:<point>`), with no route.
+
+Left: the callers #3319 routes in its next parts — the job agents (`job`), the watcher runs and conductor turns, issue
+drafting and the gate router — each get an entry when #3319 routes them.
+
+Verification: `test/agent-calls/level-routes.test.ts` (the real store: the default, a kind's and a level's edited entry, the
+fallback, a reviewer level, a level of another harness), `test/domain/agent-routes.test.ts`, `test/plugins/claude-cli.test.ts`
+(the request's agent wins).

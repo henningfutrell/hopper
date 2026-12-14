@@ -16,7 +16,7 @@ import { commandOn } from '../../../executors/command.ts';
 import { CLAUDE_TIMEOUT_MS, claudeModelChoices, claudePrint, failureOf, ON_MACHINE, parsePrint, type ClaudePrintOptions } from '../../claude-print.ts';
 import { containerRefusal, notConfigured, offlineNote, pickMachine } from '../../../domain/machine-pick.ts';
 import { CONFIDENCES, REVIEW_KINDS, type RunLogins } from '../../../domain/types.ts';
-import type { LevelReply, MachineSnapshot, PluginDefinition, ReviewReply } from '../../sdk.ts';
+import type { LevelAgent, LevelReply, MachineSnapshot, PluginDefinition, ReviewReply } from '../../sdk.ts';
 import { buildLevelPrompt } from './prompt.ts';
 import { buildReviewPrompt, REVIEW_REPLY_JSON_SCHEMA, REVIEW_REPLY_SCHEMA } from './review-prompt.ts';
 
@@ -51,6 +51,12 @@ const REPLY: z.ZodType<LevelReply> = z.object({
 /** A reviewer level's reply (issues #537, #651). */
 const REVIEW_JSON_SCHEMA = REVIEW_REPLY_JSON_SCHEMA;
 const REVIEW: z.ZodType<ReviewReply> = REVIEW_REPLY_SCHEMA;
+
+/** What a run takes of its request: the job's machine, where it reports a login, and the agent the agent routes picked. */
+interface LevelRun { jobMachine?: string; logins?: RunLogins; agent?: LevelAgent }
+
+/** The model and effort of the picked agent over the options' (issue #3329); the options' effort when it names none. */
+const agentOf = (a: LevelAgent | undefined): Partial<ClaudePrintOptions> => (a ? { model: a.model, ...(a.effort ? { effort: a.effort } : {}) } : {});
 
 /** One print-mode run: its prompt, and the reply it must give. */
 interface Call<T> { prompt: string; jsonSchema: Record<string, unknown>; schema: z.ZodType<T> }
@@ -89,8 +95,9 @@ const claudeCli: PluginDefinition<'escalation-level', ClaudeCliOptions> = {
     const run: ClaudePrintOptions = { bin: o.bin, model: o.model, ...(o.effort ? { effort: o.effort } : {}), cwd: ctx.dataDir, timeoutMs: o.timeoutMs, jsonSchema: JSON_SCHEMA, userEnv: ctx.userEnv };
     const sshControlDir = join(ctx.dataDir, 'ssh');
     /** On a client target, its client runs its own claude (`bin` names the hopper's), locked down the same way. */
-    const onClient = async <T extends object>(id: string, t: ClientTransport, c: Call<T>, signal: AbortSignal): Promise<T | { error: string }> => {
-      const call = { model: o.model, ...(o.effort ? { effort: o.effort } : {}), jsonSchema: c.jsonSchema, prompt: c.prompt };
+    const onClient = async <T extends object>(id: string, t: ClientTransport, c: Call<T>, agent: LevelAgent | undefined, signal: AbortSignal): Promise<T | { error: string }> => {
+      const effort = agent?.effort ?? o.effort;
+      const call = { model: agent?.model ?? o.model, ...(effort ? { effort } : {}), jsonSchema: c.jsonSchema, prompt: c.prompt };
       try {
         const r = await unlessAborted(clientLevel(t, call, o.timeoutMs), signal);
         if (r === 'aborted') return { error: 'aborted' };
@@ -101,15 +108,15 @@ const claudeCli: PluginDefinition<'escalation-level', ClaudeCliOptions> = {
         return { error: `machine ${id}: ${e instanceof Error ? e.message : String(e)}` };
       }
     };
-    const on = async <T extends object>(id: string, c: Call<T>, logins: RunLogins | undefined, signal: AbortSignal): Promise<T | { error: string }> => {
+    const on = async <T extends object>(id: string, c: Call<T>, req: LevelRun, signal: AbortSignal): Promise<T | { error: string }> => {
       const m = await ctx.machine(id);
       const refused = refusal(id, m);
       if (refused) return { error: refused };
       if (m!.client) {
         const t = ctx.client(id);
-        return t ? onClient(id, t, c, signal) : { error: `machine ${id}: client ${id} is not dialled in` };
+        return t ? onClient(id, t, c, req.agent, signal) : { error: `machine ${id}: client ${id} is not dialled in` };
       }
-      const here = { ...run, jsonSchema: c.jsonSchema, ...(logins ? { logins } : {}) };
+      const here = { ...run, ...agentOf(req.agent), jsonSchema: c.jsonSchema, ...(req.logins ? { logins: req.logins } : {}) };
       if (!m!.ssh) return claudePrint(here, c.schema, c.prompt, signal);
       mkdirSync(sshControlDir, { recursive: true, mode: 0o700 });
       const wrap = (argv: string[]) => commandOn(m!, ['sh', '-c', ON_MACHINE, 'sh', ...argv], {
@@ -122,18 +129,20 @@ const claudeCli: PluginDefinition<'escalation-level', ClaudeCliOptions> = {
       }
     };
     /** On the level's machine, else the one picked for this run (issue #442); none: `none` says why. */
-    const ask = async <T extends object>(c: Call<T>, req: { jobMachine?: string; logins?: RunLogins }, signal: AbortSignal, none: (why: string) => T): Promise<T | { error: string }> => {
-      if (o.machine) return on(o.machine, c, req.logins, signal);
+    const ask = async <T extends object>(c: Call<T>, req: LevelRun, signal: AbortSignal, none: (why: string) => T): Promise<T | { error: string }> => {
+      if (o.machine) return on(o.machine, c, req, signal);
       const fallback = ctx.escalationMachine();
       const picked = pickMachine({ reach: 'no-container', machines: await ctx.machines(), ...(req.jobMachine ? { jobMachine: req.jobMachine } : {}), ...(fallback ? { fallback } : {}) });
       if ('none' in picked) return none(picked.none);
       const machine = { id: picked.machine, why: picked.why };
-      const reply = await on(picked.machine, c, req.logins, signal);
+      const reply = await on(picked.machine, c, req, signal);
       return 'error' in reply ? { error: `${reply.error} (picked as ${machine.why})` } : { ...reply, machine };
     };
     return {
       name: 'claude-cli',
       model: o.model,
+      // The agent routes pick its model and effort per call (issue #3329): a request's `agent` wins over the options.
+      harness: 'claude-code',
       answer: (req, signal) => ask({ prompt: buildLevelPrompt(req), jsonSchema: JSON_SCHEMA, schema: REPLY }, req, signal, (why) => ({ escalate: true, reason: why })),
       // A review item's review — a proposal, a research report (issues #537, #543): the same claude, locked down the same way, with the reviewer's prompt.
       review: (req, signal) => ask({ prompt: buildReviewPrompt(req), jsonSchema: REVIEW_JSON_SCHEMA, schema: REVIEW }, req, signal, (why) => ({ verdict: 'escalate', notes: why })),

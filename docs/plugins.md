@@ -205,6 +205,10 @@ machine (issue #174). A config stored before a machine was picked may lack it: t
 escalation level also gets `escalationMachine()`, the default escalation machine, and the request's
 `jobMachine`; a level that picked its machine returns it on its reply as `machine: { id, why }`. A usage
 source and an escalation level also get `client(machine)`, how to reach a client target's client (issues #366, #482).
+An escalation level that runs the local, signed-in `claude` CLI sets `harness: 'claude-code'` on its instance (issue #3329,
+design.md "Agent routes, part 2"): the agent routes then pick its agent per call, and its request carries `agent` — `model`,
+and `effort` when the route names one —, which it must run in place of its own model and effort. A level with no `harness`,
+or another one, runs as its options say, and gets no `agent`.
 
 ## Detection
 

@@ -1,0 +1,1 @@
+- The same Settings map now also chooses which model answers questions and reviews at each escalation level, with a fallback when that model is not available.

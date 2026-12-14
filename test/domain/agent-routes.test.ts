@@ -25,6 +25,20 @@ describe('resolveAgentRoute', () => {
     expect(resolveAgentRoute([], 'questions', 'cheap')).toBeUndefined();
   });
 
+  it('an escalation level takes its kind\'s entry, questions:* or review:*, on its own model; its own entry wins (part 2)', () => {
+    expect(resolveAgentRoute([], 'questions:level-1', 'strong', { model: 'opus' })).toEqual({
+      agent: { ...CLAUDE, model: 'opus' }, use: { caller: 'questions:level-1', tier: 'strong', entry: 'questions:*', source: 'shipped' },
+    });
+    expect(resolveAgentRoute([], 'review:level-2', 'strong', { model: 'sonnet' })?.use.entry).toBe('review:*');
+    const own: AgentRoute = { caller: 'review:level-2', tier: 'strong', agent: { ...CLAUDE, model: 'haiku' }, edited: { at: 'x', by: 'admin' } };
+    expect(resolveAgentRoute([own], 'review:level-2', 'strong', { model: 'sonnet' })).toMatchObject({ agent: { model: 'haiku' }, use: { entry: 'review:level-2', source: 'edited' } });
+    expect(isAgentRouteCaller('questions:level-1')).toBe(true);
+    expect(isAgentRouteCaller('review:*')).toBe(true);
+    expect(isAgentRouteCaller('questions:a b')).toBe(false);
+    expect(tiersOf('questions:level-1')).toEqual(['strong']);
+    expect(tiersOf('review:level-1')).toEqual(['strong']);
+  });
+
   it('takes a kept entry: a seeded one is `default`, an admin\'s `edited`; a plugin\'s own entry over plugin:*', () => {
     const kept = ([
       ...DEFAULT_AGENT_ROUTES,
@@ -58,7 +72,7 @@ describe('the map Settings shows', () => {
     const map = agentRouteMap([{ caller: 'plugin:grader', tier: 'strong', agent: { ...CLAUDE, model: 'opus' }, edited: { at: 'x', by: 'a' } }]);
     expect(map.map((r) => `${r.caller}/${r.tier}/${r.source}`)).toEqual([
       'fencing/cheap/shipped', 'fencing:proxy-read/cheap/shipped', 'fencing:comment/cheap/shipped', 'triage/cheap/shipped', 'tldr/cheap/shipped',
-      'completion-review/strong/shipped', 'plugin:*/cheap/shipped', 'plugin:*/strong/shipped', 'plugin:grader/strong/edited',
+      'completion-review/strong/shipped', 'plugin:*/cheap/shipped', 'plugin:*/strong/shipped', 'questions:*/strong/shipped', 'review:*/strong/shipped', 'plugin:grader/strong/edited',
     ]);
   });
 

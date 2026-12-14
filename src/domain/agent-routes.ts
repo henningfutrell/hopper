@@ -39,7 +39,13 @@ export const AGENT_ROUTE_CALLERS: readonly AgentRouteCaller[] = [
   { caller: 'tldr', tiers: ['cheap'], what: "A card's TL;DR" },
   { caller: 'completion-review', tiers: ['strong'], what: 'The model review of a completion review (its model: Settings → Completion review)' },
   { caller: 'plugin:*', tiers: ['cheap', 'strong'], what: "A plugin's model call (its model: the plugin's own ask)" },
+  { caller: 'questions:*', tiers: ['strong'], what: "A question escalation level's answer (its model: the level's own, Settings → Plugins)" },
+  { caller: 'review:*', tiers: ['strong'], what: "A reviewer level's review of a proposal or a research report (its model: the level's own)" },
 ];
+
+/** The callers named per instance (`<kind>:<name>`) that fall back to the kind's `<kind>:*` entry: plugins and the escalation levels. */
+const WILDCARD_KINDS = ['plugin', 'questions', 'review'] as const;
+const kindOf = (caller: string): string | undefined => WILDCARD_KINDS.find((k) => caller.startsWith(`${k}:`));
 
 /** The model of a tier when neither the route nor the caller names one. */
 export const TIER_MODELS: Record<AgentRouteTier, string> = { cheap: 'haiku', strong: 'sonnet' };
@@ -52,14 +58,18 @@ export const DEFAULT_AGENT_ROUTES: readonly AgentRoute[] = [
   { caller: 'completion-review', tier: 'strong', agent: { ...CLAUDE } },
   { caller: 'plugin:*', tier: 'cheap', agent: { ...CLAUDE } },
   { caller: 'plugin:*', tier: 'strong', agent: { ...CLAUDE } },
+  { caller: 'questions:*', tier: 'strong', agent: { ...CLAUDE } },
+  { caller: 'review:*', tier: 'strong', agent: { ...CLAUDE } },
 ];
 
-/** A caller the map takes: one of `AGENT_ROUTE_CALLERS`, or one plugin's (`plugin:<id>`). */
-export const isAgentRouteCaller = (c: string): boolean => AGENT_ROUTE_CALLERS.some((x) => x.caller === c) || /^plugin:[A-Za-z0-9._-]{1,128}$/.test(c);
+/** A caller the map takes: one of `AGENT_ROUTE_CALLERS`, one plugin's (`plugin:<id>`) or one escalation level's (`questions:<level>`, `review:<level>`). */
+export const isAgentRouteCaller = (c: string): boolean => AGENT_ROUTE_CALLERS.some((x) => x.caller === c) || /^(plugin|questions|review):[A-Za-z0-9._-]{1,128}$/.test(c);
 
-/** The tiers a caller names. */
-export const tiersOf = (caller: string): readonly AgentRouteTier[] =>
-  AGENT_ROUTE_CALLERS.find((x) => x.caller === caller)?.tiers ?? (caller.startsWith('plugin:') ? AGENT_ROUTE_TIERS : []);
+/** The tiers a caller names: its own, else its kind's (`plugin:*`, `questions:*`, `review:*`). */
+export const tiersOf = (caller: string): readonly AgentRouteTier[] => {
+  const kind = kindOf(caller);
+  return AGENT_ROUTE_CALLERS.find((x) => x.caller === caller)?.tiers ?? (kind ? AGENT_ROUTE_CALLERS.find((x) => x.caller === `${kind}:*`)?.tiers ?? [] : []);
+};
 
 const MODEL = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:[\]/-]{0,127}$/, 'a model name');
 export const AGENT_CHOICE = z.strictObject({
@@ -68,7 +78,7 @@ export const AGENT_CHOICE = z.strictObject({
 
 /**
  * Which entry picked a call's agent, kept on its agent-call record. `entry`: the caller of the entry that matched (`plugin:*`
- * for a plugin with none of its own); `source`: `edited` (an admin's entry), `default` (a shipped default as kept) or `shipped`
+ * for a plugin with none of its own, `questions:*` for a level); `source`: `edited` (an admin's entry), `default` (a shipped default as kept) or `shipped`
  * (a shipped default the map did not hold); `fallback`: the call took the entry's fallback, and why.
  */
 export interface AgentRouteUse { caller: string; tier: AgentRouteTier; entry: string; source: 'edited' | 'default' | 'shipped'; fallback?: { reason: string } }
@@ -95,9 +105,10 @@ export function guardBlocks(g: EffectiveGuard | undefined, a: AgentChoice & { mo
   return undefined;
 }
 
-/** The entry for a caller and tier: its own, else `plugin:*` for a plugin; from the map, else the shipped defaults. */
+/** The entry for a caller and tier: its own, else its kind's (`plugin:*`, `questions:*`, `review:*`); from the map, else the shipped defaults. */
 function entryOf(routes: readonly AgentRoute[], caller: string, tier: AgentRouteTier): { route: AgentRoute; source: AgentRouteUse['source'] } | undefined {
-  const keys = caller.startsWith('plugin:') && caller !== 'plugin:*' ? [caller, 'plugin:*'] : [caller];
+  const kind = kindOf(caller);
+  const keys = kind && caller !== `${kind}:*` ? [caller, `${kind}:*`] : [caller];
   for (const k of keys) {
     const kept = routes.find((r) => r.caller === k && r.tier === tier);
     if (kept) return { route: kept, source: kept.edited ? 'edited' : 'default' };

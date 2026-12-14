@@ -2,6 +2,7 @@
 // answer a question, and to review a review item — a proposal or a research report (issues #537, #543, design.md
 // "Sections"); the document an executor reports; the review.
 import type { RunLogins } from './logins.ts';
+import type { Effort } from './routing-policy.ts';
 import type { Confidence, PathAmendments, PathPick, Question, QuestionAttempt, ReviewDecisionId, ReviewEntry, ReviewItem, ReviewKind, ReviewVerdict, ReviewVersion, ShiftThen } from './types.ts';
 
 /** Everything an escalation level is given. */
@@ -20,7 +21,12 @@ export interface AnswerRequest {
   jobMachine?: string;
   /** Where the level's run reports a login it waits on (issue #476): never an answer, never a climb of its own. */
   logins?: RunLogins;
+  /** The agent the agent routes picked for this call (issue #3329): its model and effort over the level's own. Only to a level whose `harness` is `claude-code`. */
+  agent?: LevelAgent;
 }
+
+/** The agent of one level call, as the agent routes picked it (issue #3329). `effort` absent: the level's own. */
+export interface LevelAgent { model: string; effort?: Effort }
 
 /**
  * An escalation level's reply: answer the question (`escalate: false`, with the `answer` to type
@@ -54,6 +60,12 @@ export interface EscalationLevel {
   readonly name: string;
   /** The model it runs, for the trail. */
   readonly model?: string;
+  /**
+   * The harness it runs on (issue #3329). `claude-code`: it runs the local `claude` CLI and takes the `agent` of a request in
+   * place of its own model and effort, so the agent routes pick its agent (`questions:<level>`, `review:<level>`). Any other,
+   * or absent: it runs as its options say, and its calls are recorded with no route.
+   */
+  readonly harness?: string;
   answer(req: AnswerRequest, signal: AbortSignal): Promise<LevelReply | { error: string }>;
   /**
    * Review a review item — a proposal or a research report — as a reviewer level (issues #537, #543). Never throws by
@@ -88,6 +100,8 @@ export interface ReviewRequest {
   level: { number: number; of: number };
   jobMachine?: string;
   logins?: RunLogins;
+  /** The agent the agent routes picked for this call (issue #3329): its model and effort over the level's own. Only to a level whose `harness` is `claude-code`. */
+  agent?: LevelAgent;
 }
 
 /** A reviewer level's verdict on a review item, and its notes: for `request_changes`, what the job is to change. */
