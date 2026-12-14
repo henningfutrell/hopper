@@ -307,6 +307,7 @@
  "job.pull_request_seen": "The follow saw what a followed pull request waits on change",
  "work_item.issue_closed": "GitHub closed the issue of a work item",
  "work_item.issue_reopened": "GitHub reopened the issue of a work item",
+ "work_item.pull_request_read": "The ledger's fallback read found GitHub's state of a work item's pull request differs from the ledger's",
  "work_item.reconciled": "The item reconciler corrected a work item that broke its state's promise",
  "work_item.dropped": "A person pressed Won't do on a blocked work item in Intake",
  "work_item.person_asked": "The one notice of a blocked work item",
