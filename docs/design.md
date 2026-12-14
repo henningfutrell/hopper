@@ -44026,3 +44026,34 @@ routing policy (#3020), which is its own central map with guardrails.
 Verification: `test/agent-calls/run-routes.test.ts` (the real store: the default, an edited entry, a blocked agent and its
 fallback, and the entry on each record, for a watcher run, a conductor turn, a draft and the gate router),
 `test/domain/agent-routes.test.ts`.
+
+## Agent routes, part 4: the job agents (issue #3329, 2026-12-14)
+
+A job's agent now also takes its model from the map, under the caller `job`.
+
+- **Key.** Caller `job`, tiers `cheap` and `strong`: the two **model choices** of model routing. It applies at intake to a
+  job on an executor that model routing routes (`ModelRoutingSettings.executors`, whose agent takes the models' names: the
+  Claude Code executors by default), whether model routing is on or off. A job whose item names its own model takes no route.
+- **Models.** Each tier's routed model takes the place of model routing's model of that choice
+  (`src/engine/job-agent-route.ts`, `jobRoutedModels`). So model routing picks the choice, and the map says which model that
+  choice runs. With model routing off, or not routing the job, the `strong` entry's model is the job's model.
+- **Open.** `job` is an open caller. The shipped entries name no model, so model routing's models and the job's routing stay
+  as before the map (tenant migration 135 seeds them). Nothing changes until an admin edits them.
+- **How it fits the routing policy (#3020).** The map gives the base models; the routing policy sits on top. Its preferences
+  (`frontier`, `efficient`, a strategy) still win over the map's models, as they win over model routing's, and its
+  guardrails hold for the result. A routed model the guardrails of the policy that holds for the item do not allow takes the
+  entry's fallback, and the job keeps why. With no fallback, the job asks for the agent still, and the policy narrows it or
+  refuses the job, as for any job.
+- **Effort.** A route's effort is kept with the job as advisory, as a routing policy's effort: a job's agent takes no effort
+  at its start yet.
+- **Attribution.** The job keeps the entry that picked its agent (`spec.agentRoute`, in `job.queued` too): the entry of the
+  model choice it starts on (model routing's, else its strategy's side, else `strong`), its source, the agent and any
+  fallback with its reason.
+
+Left: the `job` agent-call record of a job run (#3319 part 3) keeps `spec.agentRoute` as its `route`, once that record exists
+on `main`.
+
+Verification: `test/domain/job-agent-routes.test.ts` (the default, an edited entry, a blocked agent and its fallback, the
+tier of the job), `test/integration/job-agent-routes.test.ts` (the real daemon: the default on a job, an edited entry with
+model routing off and on, the fallback under an org guardrail, no route on an executor model routing does not route or for
+an item with its own model).
