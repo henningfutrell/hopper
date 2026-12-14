@@ -134,16 +134,20 @@ const STEPS: Record<string, string> = {
   'api_grant.revoked': 'grant ended', 'api_token.minted': 'API token issued', 'api_token.ended': 'API token ended',
   'metrics_token.minted': 'metrics token minted', 'metrics_token.revoked': 'metrics token revoked', 'lane_pool_key.issued': 'lane pool key issued',
   'lane_pool_key.revoked': 'lane pool key revoked', 'signal_webhook.secret_made': 'signing secret made', 'signal_webhook.secret_set': 'signing secret set',
-  'signal_webhook.secret_removed': 'signing secret removed',
+  'signal_webhook.secret_removed': 'signing secret removed', 'machine_key.joined': 'machine joined',
 };
 
 /** What each kind of key is called (issue #3407 part 2). */
 export const KEY_KINDS: Record<CredentialSummary['kind'], string> = {
   grant: 'Grant', 'api-token': 'API token', 'metrics-token': 'Metrics token', 'lane-pool-key': 'Lane pool key', 'signal-webhook': 'Signed webhook',
+  'machine-key': 'Machine key', 'job-proxy-token': 'Job proxy token',
 };
 
-/** A key's id as the list names it: a grant's or a token's 16 hex digits, or another key's (`mt-`, `lpk-` and 16 hex digits, `sw-` and its source). */
-export const isKeyId = (id: string): boolean => /^(?:(?:mt-|lpk-)?[0-9a-f]{16}|sw-[A-Za-z0-9._-]{1,100})$/.test(id);
+/**
+ * A key's id as the list names it: a grant's or a token's 16 hex digits, or another key's (`mt-`, `lpk-`, `mk-` and 16 hex
+ * digits, `sw-` and its source, `jp-` and its job's id).
+ */
+export const isKeyId = (id: string): boolean => /^(?:(?:mt-|lpk-|mk-)?[0-9a-f]{16}|sw-[A-Za-z0-9._-]{1,100}|jp-[A-Za-z0-9_-]{1,200})$/.test(id);
 
 /** Another key's line: when it was made and by whom, and when and from where it was last used. */
 export const otherKeyLine = (k: CredentialSummary): string => [

@@ -3,7 +3,8 @@
 // route and result —, and names the credential: its owner, label, holder, when it was made, when and from where it was last
 // used, and whether it still lives. A revoked or expired one keeps its history until the retention removes it. Only the
 // user's own credentials; never a token or a full hash. The list of grants and API tokens takes each one's last request too.
-// Part 2: the user's other keys too — the metrics token, a lane pool key, a signed webhook —, by the id `keys` lists.
+// Part 2: the user's other keys too — the metrics token, a lane pool key, a signed webhook —, by the id `keys` lists. Part 3:
+// a client target's machine key (`mk-`) and a job's proxy token (`jp-<job id>`).
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
@@ -11,9 +12,13 @@ import {
   otherKeyKindOf, type CredentialKind, type CredentialLastUse, type CredentialSummary, type CredentialUsePage, type CredentialUseRepository,
 } from '../../domain/credential-uses.ts';
 
-/** The step of each kind's life that made it: what a key that no longer lives was made at. */
-const MADE: Record<CredentialKind, string> = {
+/**
+ * The step of each kind's life that made it: what a key that no longer lives was made at. A job's proxy token has none: the
+ * hopper derives it, and its job's start is when it was made (`jobStartedAt`).
+ */
+const MADE: Record<Exclude<CredentialKind, 'job-proxy-token'>, string> = {
   grant: 'api_grant.minted', 'api-token': 'api_token.minted', 'metrics-token': 'metrics_token.minted', 'lane-pool-key': 'lane_pool_key.issued', 'signal-webhook': 'signal_webhook.secret_made',
+  'machine-key': 'machine_key.joined',
 };
 import type { ApiGrantView, ApiTokenView } from '../../domain/types.ts';
 import { HttpError, parseWith } from '../errors.ts';
@@ -47,7 +52,10 @@ export function withLastUses(l: { grants: ApiGrantView[]; tokens: ApiTokenView[]
   return { grants: l.grants.map((g) => later(g, last.get(g.id))), tokens: l.tokens.map((t) => later(t, last.get(t.id))) };
 }
 
-export function registerCredentialUseRoutes(app: FastifyInstance, o: { grants: Pick<ApiGrants, 'list'>; sessions: Pick<UiSessions, 'apiTokens'>; uses: CredentialUseRepository; otherKeys: OtherKeys }): void {
+export function registerCredentialUseRoutes(app: FastifyInstance, o: { grants: Pick<ApiGrants, 'list'>; sessions: Pick<UiSessions, 'apiTokens'>; uses: CredentialUseRepository; otherKeys: OtherKeys;
+  /** When the user's job started (part 3): when its proxy token was made. */
+  jobStartedAt?: (userId: string, jobId: string) => string | undefined;
+}): void {
   /** The credential `id` of the user's, as it lives or as its history names it; undefined: neither. */
   const summaryOf = (userId: string, id: string): CredentialSummary | undefined => {
     const live = withLastUses({ grants: o.grants.list(userId), tokens: o.sessions.apiTokens(userId) }, o.uses.lastUses(userId));
@@ -61,12 +69,12 @@ export function registerCredentialUseRoutes(app: FastifyInstance, o: { grants: P
     const any = o.uses.list({ userId, id, limit: 1 })[0];
     if (!any) return undefined;
     const kind = otherKeyKindOf(id) ?? (any.credential.tokenId === id ? 'api-token' : 'grant');
-    const made = o.uses.list({ userId, id, limit: 1, route: MADE[kind] })[0];
+    const made = kind === 'job-proxy-token' ? { at: o.jobStartedAt?.(userId, id.slice('jp-'.length)) } : o.uses.list({ userId, id, limit: 1, route: MADE[kind] })[0];
     const lastUse = o.uses.lastUses(userId).get(id);
     const label = any.credential.label;
     return {
       id, kind, userId, ...(label ? { label } : {}), ...(kind === 'api-token' && any.credential.grantId ? { grantId: any.credential.grantId } : {}), live: false,
-      ...(made ? { createdAt: made.at } : {}), ...(lastUse ? { lastUsedAt: lastUse.at, ...(lastUse.from ? { lastUsedFrom: lastUse.from } : {}) } : {}),
+      ...(made?.at ? { createdAt: made.at } : {}), ...(lastUse ? { lastUsedAt: lastUse.at, ...(lastUse.from ? { lastUsedFrom: lastUse.from } : {}) } : {}),
     };
   };
 

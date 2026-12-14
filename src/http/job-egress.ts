@@ -24,6 +24,8 @@ import { parseProxyToken } from '../github-proxy/token.ts';
 import { JOB_EGRESS_PATH, JOB_EGRESS_PROTOCOL } from '../sandbox/egress-script.ts';
 import { classifyRequest, peerList, type Lan } from './reach.ts';
 import type { Tenants } from './tenants.ts';
+import type { CredentialRecorder } from './credential-uses.ts';
+import { jobTokenMarkOf } from './job-token-marks.ts';
 
 
 const AT_WORK: readonly JobStatus[] = ['running', 'waiting_answer', 'waiting_on'];
@@ -71,34 +73,42 @@ function dial(address: string, port: number): Promise<Socket | { failed: string 
   });
 }
 
-export function jobEgressRoutes(app: FastifyInstance, o: { tenants: Tenants; port: () => number; lan: Lan }): void {
+export function jobEgressRoutes(app: FastifyInstance, o: { tenants: Tenants; port: () => number; lan: Lan;
+  /** The key history (issue #3407 part 3): each egress connection with a job's proxy token, joined or refused. */
+  keyUses?: Pick<CredentialRecorder, 'upgrade'>;
+}): void {
   const peers = peerList(o.lan.peers);
   const denied = new Set<string>();
   app.server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const url = new URL(req.url ?? '/', 'http://hopper');
     if (url.pathname !== JOB_EGRESS_PATH) return;
     socket.on('error', () => socket.destroy());
-    if (String(req.headers.upgrade ?? '').toLowerCase() !== JOB_EGRESS_PROTOCOL) return refuse(socket, 400, `the job's egress takes Upgrade: ${JOB_EGRESS_PROTOCOL}`);
+    const mark = o.keyUses ? jobTokenMarkOf(o.tenants, req.headers) : undefined;
+    const used = (status: number, reason?: string): void => {
+      if (mark) o.keyUses?.upgrade(mark, { method: req.method ?? 'GET', path: JOB_EGRESS_PATH, status, ...(reason ? { reason } : {}), ...(url.searchParams.get('to') ? { target: `to=${url.searchParams.get('to')}` } : {}), from: req.socket.remoteAddress ?? '' });
+    };
+    const no = (status: number, why: string): void => { used(status, why); refuse(socket, status, why); };
+    if (String(req.headers.upgrade ?? '').toLowerCase() !== JOB_EGRESS_PROTOCOL) return no(400, `the job's egress takes Upgrade: ${JOB_EGRESS_PROTOCOL}`);
     const reach = classifyRequest({ host: req.headers.host, peer: req.socket.remoteAddress }, o.port(), o.lan, peers);
-    if ('refuse' in reach) return refuse(socket, reach.refuse, reach.why);
+    if ('refuse' in reach) return no(reach.refuse, reach.why);
     const parts = parseProxyToken(BEARER.exec(req.headers.authorization ?? '')?.[1] ?? '');
     const t = parts ? o.tenants.user(parts.userId) : undefined;
     const job = parts && t?.githubProxy.user.holds(parts) ? t.githubProxy.user.job(parts.jobId) : undefined;
-    if (!t || !job) return refuse(socket, 401, 'the token is not a job\'s of this hopper. A job connects with its own HOPPER_TOKEN_FILE.');
-    if (!AT_WORK.includes(job.status)) return refuse(socket, 401, `job ${job.id} is ${job.status}, not at work: only a job at work connects out.`);
+    if (!t || !job) return no(401, 'the token is not a job\'s of this hopper. A job connects with its own HOPPER_TOKEN_FILE.');
+    if (!AT_WORK.includes(job.status)) return no(401, `job ${job.id} is ${job.status}, not at work: only a job at work connects out.`);
     const m = TARGET.exec(url.searchParams.get('to') ?? '');
-    if (!m || Number(m[3]) > 65535) return refuse(socket, 400, 'name the host: ?to=<host>:<port>');
+    if (!m || Number(m[3]) > 65535) return no(400, 'name the host: ?to=<host>:<port>');
     const host = m[1]!.toLowerCase().replace(/\.$/, '');
     const port = Number(m[3]);
     const repo = job.source?.repo;
-    const deny = (reason: 'not_listed' | 'local_address', no: string): void => {
+    const deny = (reason: 'not_listed' | 'local_address', why: string): void => {
       const key = `${parts!.userId}/${job.id}/${host}:${port}`;
       if (!denied.has(key)) {
         if (denied.size >= DENIALS_KEPT) denied.clear();
         denied.add(key);
         t.store.events.append({ type: 'job.egress_denied', jobId: job.id, data: { host, port, ...(repo ? { repo } : {}), reason } });
       }
-      refuse(socket, 403, no);
+      no(403, why);
     };
     if (!jobEgressAllows(jobEgressList(t.store.settings.getJobEgress(), repo), host, port)) {
       return deny('not_listed', `${host}:${port} is not on the egress allowlist of job ${job.id}. A person approves it in Needs you (Settings → Job egress), for ${repo ?? 'every job'}; then try again.`);
@@ -106,10 +116,11 @@ export function jobEgressRoutes(app: FastifyInstance, o: { tenants: Tenants; por
     socket.pause();
     void addressOf(host).then(async (at) => {
       if ('local' in at) return deny('local_address', `${host}:${port} resolves to a loopback or link-local address, which a job never reaches by a name.`);
-      if ('failed' in at) return refuse(socket, 502, `${host}:${port}: ${at.failed}`);
+      if ('failed' in at) return no(502, `${host}:${port}: ${at.failed}`);
       const out = await dial(at.address, port);
-      if ('failed' in out) return refuse(socket, 502, `${host}:${port} did not take the connection: ${out.failed}`);
+      if ('failed' in out) return no(502, `${host}:${port} did not take the connection: ${out.failed}`);
       if (socket.destroyed) { out.destroy(); return; }
+      used(101);
       socket.write(`HTTP/1.1 101 Switching Protocols\r\nupgrade: ${JOB_EGRESS_PROTOCOL}\r\nconnection: Upgrade\r\n\r\n`);
       if ('setTimeout' in socket && typeof socket.setTimeout === 'function') socket.setTimeout(0);
       if (head.length) out.write(head);

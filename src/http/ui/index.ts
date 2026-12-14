@@ -324,7 +324,7 @@ export function registerUiRoutes(app: FastifyInstance, o: UiRouteOptions): void 
   registerSharedSecretRoutes(app, { instance, tenant: o.tenant }); registerWorkflowRoutes(app, { operator, admin, tenant: o.tenant, ...(o.workflows ? { workflows: o.workflows } : {}) }); // issue #3178 part 3
   // The user's other keys (issue #3407 part 2): the metrics token, lane pool keys, signed webhooks.
   const otherKeys = createOtherKeys({ tenants: o.tenants, instance: o.instance, uses: o.instance.credentialUses, ...(o.poolKey ? { poolKey: o.poolKey } : {}) });
-  registerApiTokenRoutes(app, { allow, instance, sessions, grants: o.grants, proofs: o.proofs, registry: o.scopeRegistry, sessionOf, access: o.access, tenants: o.tenants, signIn, caller: o.caller, clock: o.clock, uses: o.instance.credentialUses, otherKeys }); registerCredentialUseRoutes(app, { grants: o.grants, sessions, uses: o.instance.credentialUses, otherKeys });
+  registerApiTokenRoutes(app, { allow, instance, sessions, grants: o.grants, proofs: o.proofs, registry: o.scopeRegistry, sessionOf, access: o.access, tenants: o.tenants, signIn, caller: o.caller, clock: o.clock, uses: o.instance.credentialUses, otherKeys }); registerCredentialUseRoutes(app, { grants: o.grants, sessions, uses: o.instance.credentialUses, otherKeys, jobStartedAt: (userId, jobId) => { const j = o.tenants.user(userId)?.store.jobs.get(jobId); return j?.startedAt ?? j?.createdAt; } });
 
   // design.md "Machines from the UI" (issues #18, #74): attach an ssh target as a new `ssh` instance
   // in the plugins config `machines:`; applies without a restart. Answers the new GET /api/machines/config.
