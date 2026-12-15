@@ -458,13 +458,15 @@ const isDoneIssueOpen = (i: Pick<WorkItem, 'state' | 'issueState' | 'stateSince'
  * `partly_done`, `failed`, `dropped`: its issue may have closed as completed since, issue #1105; `waiting_outside`, issue
  * #1356), and the items done in the last `FALLBACK_READ_DONE_MS` whose issue the ledger holds open (issue #3347), whose key is
  * a GitHub issue, those with no news for `quietMs` — no event moved them and the read did not read them — , the one read longest
- * ago (never first, then the oldest news), at most `limit`.
+ * ago (never first, then the oldest news), at most `limit`. A done item whose issue the ledger holds open needs no quiet time
+ * (issue #3438): no job or person acts on it, and read only after 30 quiet minutes, its issue's close stayed out of the ledger
+ * past the ledger-vs-GitHub watcher's 10-minute grace, and the watcher filed drift.
  */
 export function fallbackReadPick(items: readonly WorkItem[], lastRead: ReadonlyMap<string, string>, now: string, o: { quietMs: number; limit: number }): string[] {
   const before = new Date(Date.parse(now) - o.quietMs).toISOString();
   const doneSince = new Date(Date.parse(now) - FALLBACK_READ_DONE_MS).toISOString();
-  const quiet = items.filter((i) => (FALLBACK_READ_STATES.includes(i.state) || isDoneIssueOpen(i, doneSince)) && GITHUB_ISSUE.test(i.key)
-    && i.eventAt <= before && (lastRead.get(i.key) ?? '') <= before);
+  const quiet = items.filter((i) => GITHUB_ISSUE.test(i.key) && (isDoneIssueOpen(i, doneSince)
+    || (FALLBACK_READ_STATES.includes(i.state) && i.eventAt <= before && (lastRead.get(i.key) ?? '') <= before)));
   const since = (i: WorkItem) => lastRead.get(i.key) ?? '';
   return quiet.sort((a, b) => since(a).localeCompare(since(b)) || a.eventAt.localeCompare(b.eventAt)).slice(0, o.limit).map((i) => i.key);
 }

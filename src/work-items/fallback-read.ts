@@ -4,7 +4,8 @@
 // done (`pr_open`, `partly_done`, `failed`, `dropped`, issue #1105), or whose job waits on something outside
 // (`waiting_outside`, issue #1356: a batch run's merge closes its issue, and the close wakes the job), or that are done
 // in the last week while the ledger holds their issue open (issue #3347: its issue closes later, by a person or a batch run
-// whose delivery the hopper missed, and the ledger-vs-GitHub watcher reported drift), with no news for `FALLBACK_READ_QUIET_MS` — no event
+// whose delivery the hopper missed, and the ledger-vs-GitHub watcher reported drift; these at each read, issue #3438, so the close is
+// in the ledger before the watcher's 10-minute grace ends), the others with no news for `FALLBACK_READ_QUIET_MS` — no event
 // moved them and this read did not read them —, their issues are read on
 // GitHub in one batched call (the component watchers' `states`, through the shared rate limiter), and a close or a reopen
 // is recorded as the event a delivery records (`work_item.issue_closed`, `work_item.issue_reopened`, `via: read`). The

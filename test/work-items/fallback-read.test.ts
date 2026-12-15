@@ -50,6 +50,13 @@ describe('which items the fallback read reads', () => {
     ];
     expect(fallbackReadPick(items, new Map(), NOW, { quietMs: QUIET, limit: 50 })).toEqual([url(1)]);
   });
+
+  it('a done item whose issue the ledger holds open is read at each round, news or not (issue #3438): its close is in the ledger before the watcher\'s grace ends', () => {
+    const done = item(1, 'done', NEW, { issueState: 'open' });
+    expect(fallbackReadPick([done, item(2, 'pr_open', NEW)], new Map([[url(1), NEW]]), NOW, { quietMs: QUIET, limit: 50 })).toEqual([url(1)]);
+    // The limit still holds: the item read longest ago first.
+    expect(fallbackReadPick([done, item(3, 'failed', OLD)], new Map([[url(1), NEW]]), NOW, { quietMs: QUIET, limit: 1 })).toEqual([url(3)]);
+  });
 });
 
 describe('the fallback read', () => {
