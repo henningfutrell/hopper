@@ -26718,7 +26718,9 @@ after its job failed, stayed `pr_open` or `failed` until the next read happened 
   `failed`, `dropped`; issue #1105: a part merged or a dropped item may close as completed too), and the items done in
   the last week whose issue the ledger holds open (`FALLBACK_READ_DONE_MS`, issue #3347: the merge did the work, and the
   issue closed later with no delivery the hopper heard, so the ledger-vs-GitHub watcher reported `issue_state` drift), of a GitHub issue, with
-  no news for 30 minutes — no event moved them and it did not read them — (`fallbackReadPick`). Its first read, a minute
+  no news for 30 minutes — no event moved them and it did not read them — (`fallbackReadPick`). The done items with their issue
+  open need no quiet time: it reads them at each read, the one read longest ago first (issue #3438: after 30 quiet minutes, a
+  close stayed out of the ledger past the watcher's 10-minute grace, and the watcher filed `issue_state` drift for it). Its first read, a minute
   after the start, reads every such item, quiet or not and past the limit: the rows the ledger holds are reconciled with
   GitHub at each start (issue #1105; a migration cannot read GitHub). It reads their issues in one GraphQL call through the component
   watchers' `states` (the user's own connection, the shared rate limiter, a reconcile call), and records each close or
