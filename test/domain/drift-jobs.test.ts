@@ -65,6 +65,14 @@ describe('ledger-vs-jobs drift', () => {
       { item: item(8, 'failed', 'j8', { eventAt: MINUTE_AGO }), job: job('j8', 'running') },
     ], NOW, GRACE)).toEqual([]);
   });
+
+  it('finds no drift for a joined item that follows another item while its job is over (issue #3441)', () => {
+    // Its job finished when the job it joined finished; it waits on the item it follows, which moves it (issue #3164 part 13).
+    const follows = { follows: 'https://github.com/o/r/issues/9', waitingOn: 'the work item it was joined into' };
+    expect(ledgerJobsDrift([
+      { item: item(1, 'waiting_outside', 'j1', follows), job: job('j1', 'finished', { finishedAt: HOUR_AGO }) },
+    ], NOW, GRACE)).toEqual([]);
+  });
 });
 
 describe('lanes-vs-jobs drift', () => {
