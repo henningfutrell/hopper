@@ -34,7 +34,7 @@ const group = (watcher: string, found: [string, DriftItem][]): Drift[] => {
 /**
  * The drift between each work item and the job it names (`job` undefined: no such job), one per kind, in the order given:
  * `active_but_job_ended` (stale: the ledger says a job or a person acts on it, the job is over — a hand-off on that failed
- * job excepted), `ended_but_job_active` (the ledger missed a start), `state_differs` (an active state the job's status
+ * job, and a joined item that follows another item (issue #3441), excepted), `ended_but_job_active` (the ledger missed a start), `state_differs` (an active state the job's status
  * does not give). An item or a job that changed in `graceMs` is no drift yet.
  */
 export function ledgerJobsDrift(pairs: readonly { item: WorkItem; job: Job | undefined }[], now: string, graceMs: number): Drift[] {
@@ -49,8 +49,9 @@ export function ledgerJobsDrift(pairs: readonly { item: WorkItem; job: Job | und
     }
     const truth = `job ${job.status}`;
     if (ended(job)) {
+      // A hand-off on the failed job waits on a person; a joined item follows the item it joined, which moves it (issue #3441).
       const handOff = item.state === 'needs_you' && item.failedJobId === job.id;
-      if (isActive(item.state) && !handOff) found.push(['active_but_job_ended', { ...at, truth, ...since(job.finishedAt) }]);
+      if (isActive(item.state) && !handOff && item.follows === undefined) found.push(['active_but_job_ended', { ...at, truth, ...since(job.finishedAt) }]);
       continue;
     }
     const expected = LEDGER_FOR[job.status];
