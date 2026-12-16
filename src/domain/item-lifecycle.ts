@@ -58,6 +58,13 @@ export const JOB_HELD: readonly WorkItemState[] = ['queued', 'working', 'waiting
 export const ENDED_STATES: readonly WorkItemState[] = ['done', 'dropped'];
 
 /**
+ * The steps of a job's run that change no job status (issue #3441): a reattach once its machine is back, a poll seen, an
+ * escalation to a person. One can be recorded after the job ended — its run waited on its machine while a person cancelled
+ * it —, so after its end it moves no item: the job is over, and only an event that makes it live again moves the item.
+ */
+export const RUN_STEP_EVENTS: readonly EventType[] = ['job.reattached', 'job.wait_polled', 'question.escalated_to_human', 'proposal.escalated_to_human', 'research.escalated_to_human'];
+
+/**
  * The owner, the next check and the deadline of an item in `state` whose last move was at `movedAt` (its `eventAt`), checked
  * at `at`; undefined for an ended state. Each transition sets them (issue #1892): a move within a state starts them again.
  */

@@ -8,7 +8,7 @@ import type { DomainEvent, EventType } from './types.ts';
 import { applyLanding, isLandingUndone, LANDING_LEDGER_EVENTS, landingOf, type ItemLanding } from './work-item-landing.ts';
 import type { ChangeKind } from './change-kinds.ts';
 import { waitOnLabel, type WaitOn } from './wait-on.ts';
-import { BLOCKED_CAUSES, BLOCKED_WORDS, closedOnGitHub, hasReference, noPullRequestEndsAfter, ROW_ENDS, transitionOwner, type BlockedCause, type ItemOwner } from './item-lifecycle.ts';
+import { BLOCKED_CAUSES, BLOCKED_WORDS, closedOnGitHub, hasReference, noPullRequestEndsAfter, ROW_ENDS, RUN_STEP_EVENTS, transitionOwner, type BlockedCause, type ItemOwner } from './item-lifecycle.ts';
 
 /**
  * Where a work item stands, in the words every view uses. `waiting_for_approval`: a request card in Intake. `queued`: a job
@@ -306,8 +306,9 @@ export function applyEvent(item: WorkItem | undefined, event: Pick<DomainEvent, 
     // the hopper's own close (part 22) while its issue is open; a close because another pull request closed it put `hopper:done` on.
     const closedBy = event.type !== 'job.pull_request_closed' ? {} : d.person !== undefined ? (d.superseded === undefined ? { closedByPerson: true as const } : {}) : d.superseded !== undefined && base.issueState !== 'closed' ? { closedByHopper: true as const } : {}; return closedOnGitHub(event) ? move('blocked', { ...change, blockedCause: 'pr_closed', waitingOn: BLOCKED_WORDS.pr_closed, closedWithoutMerge: (base.closedWithoutMerge ?? 0) + 1 }) : move('dropped', { ...change, ...closedBy });
   }
-  // Everything else is the current job's: an older job's end moves nothing.
-  if (!current) return undefined;
+  // Everything else is the current job's: an older job's end moves nothing. A step of its run recorded after its end moves
+  // nothing either (issue #3441): the job ended (the item out of work, or following the item it joined), and the step is late.
+  if (!current || (RUN_STEP_EVENTS.includes(event.type) && (!isActive(base.eventState) || base.follows !== undefined))) return undefined;
   /** What an open pull request waits on: what the follow saw of it, until it says. */
   const prWait = (url: string | undefined): string => (url !== undefined && url === base.pullRequest && base.pullRequestWait ? PULL_REQUEST_WAIT_WORDS[base.pullRequestWait] : 'its pull request: checks and the merge');
   // A join in the waiting room (issue #3164 part 13): its item waits on that work; a join that ended finished follows its item.

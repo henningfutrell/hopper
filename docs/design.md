@@ -26621,7 +26621,10 @@ pull request is done, and an issue closed as completed is done, as not planned o
 issue older than the item's newest event says nothing new. A new job of the item (`job.queued`) takes it over and
 clears what GitHub said before. A job a Decision held (`job.held`, issue #3417) puts its item back in `queued`, waiting on the hold
 reason (a join in the waiting room keeps its own wait), as the ledger-vs-jobs check expects of a held job. An older job's end moves nothing; an older job's merge does (a tend hands a pull
-request to a newer job). A job's own run status stays on the job: the item's lifecycle is only the ledger's.
+request to a newer job). A step of a job's run that changes no job status (`RUN_STEP_EVENTS`: a reattach, a poll seen, an
+escalation to a person) recorded after the job's end moves nothing either (issue #3441): a run that waited on its machine while
+a person cancelled the job recorded its reattach late, and put the item back in `working` with its job over. The ledger-vs-jobs
+watcher does not read a joined item that follows another item as drift: the item it follows moves it, as the item reconciler skips it too. A job's own run status stays on the job: the item's lifecycle is only the ledger's.
 
 **The states.** `waiting_for_approval` (a request card), `queued`, `working` (its own background command too),
 `needs_you` (a question, a proposal or a research report escalated to a person — issue #1174: `waitingOn` `a proposal`,
