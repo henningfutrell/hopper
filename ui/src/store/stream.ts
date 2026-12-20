@@ -11,9 +11,16 @@ import { ARTIFACTS_REREAD_MS, refreshArtifacts, refreshArtifactsSoon } from './a
 import { refreshLineage, refreshLineageSoon } from './lineage';
 import { onGiveBackEvent } from './give-back';
 import { onPullRequestActEvent } from './pull-request-acts';
-import { onDelivery, onDomainEvent, onRecorded, onSource, refreshFailures, refreshHealth, refreshLive, refreshLogins, refreshQuestions, refreshUpdate, setConn, useHopper } from './index';
+import { onDelivery, onDomainEvent, onRecorded, onSessionRenewed, onSource, refreshFailures, refreshHealth, refreshLive, refreshLogins, refreshQuestions, refreshUpdate, setConn, useHopper } from './index';
 
+/** The event stream, connected again with the new session when the page took one (issue #3444). */
 export function connect(): () => void {
+  let close = open();
+  onSessionRenewed(() => { close(); close = open(); });
+  return () => { onSessionRenewed(() => {}); close(); };
+}
+
+function open(): () => void {
   const after = useHopper.getState().events[0]?.seq ?? 0;
   // EventSource sends no headers: across the LAN the session rides in the query.
   const token = readToken();

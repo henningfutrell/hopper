@@ -22,21 +22,25 @@ const EXECUTORS = [{ name: 'test', plugin: 'test' }, { name: 'herdr-claude', plu
 const item = { executor: 'herdr-claude', prompt: 'Paint the shed', env: {} };
 const tree = (): string => `${homedir()}/shed`;
 const SECRET_TEXT = 'the prompt text of the job';
+// The day of the calls, 40 days back: past a 30-day retention, inside a 60-day one and the settings' 90 days. The daemon
+// prunes by the real clock, so a fixed date would fail once its retention ended.
+const dayAfter = (from: number, days: number): string => new Date(from + days * 86_400_000).toISOString().slice(0, 10);
+const DAY = dayAfter(Date.now(), -40);
 
-const assistant = (id: string, model: string, usage: object, at = '2026-10-21T08:00:00.000Z', content: object[] = [{ type: 'text', text: SECRET_TEXT }]): string =>
+const assistant = (id: string, model: string, usage: object, at = `${DAY}T08:00:00.000Z`, content: object[] = [{ type: 'text', text: SECRET_TEXT }]): string =>
   JSON.stringify({ type: 'assistant', timestamp: at, requestId: `req_${id}`, message: { id, model, content, usage } });
 const capture = (lines: string[]): CheckpointCapture => ({
   taken: { branch: 'hopper/shed', base: 'b'.repeat(40), head: 'c'.repeat(40), commits: [], patch: gzipSync(''), session: gzipSync(`${lines.join('\n')}\n`) },
 });
 const ONE = [
   JSON.stringify({ type: 'user', message: { content: SECRET_TEXT } }),
-  assistant('m1', 'claude-opus-5-5', { input_tokens: 10, output_tokens: 100, cache_read_input_tokens: 1000, cache_creation_input_tokens: 500, service_tier: 'priority' }, '2026-10-21T08:00:00.000Z',
+  assistant('m1', 'claude-opus-5-5', { input_tokens: 10, output_tokens: 100, cache_read_input_tokens: 1000, cache_creation_input_tokens: 500, service_tier: 'priority' }, `${DAY}T08:00:00.000Z`,
     [{ type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: `echo ${SECRET_TEXT}` } }]),
 ];
 const TWO = [...ONE,
   // The same message again, as it streamed: one call.
   ONE[1]!,
-  assistant('m2', 'claude-haiku-4-5', { input_tokens: 5, output_tokens: 50, cache_read_input_tokens: 2000, cache_creation_input_tokens: 0 }, '2026-10-21T08:05:00.000Z'),
+  assistant('m2', 'claude-haiku-4-5', { input_tokens: 5, output_tokens: 50, cache_read_input_tokens: 2000, cache_creation_input_tokens: 0 }, `${DAY}T08:05:00.000Z`),
 ];
 
 async function boot(herdr: FakeHerdrClient): Promise<TestApp> {
@@ -66,7 +70,7 @@ describe('the usage events', () => {
     const { store } = a.user();
 
     await a.user().engine.checkpoints.take(job.id);
-    expect(store.usageEvents.list({ jobId: job.id })).toMatchObject([{ id: 'req_m1', session: agentSession, harness: 'claude-code', source: 'log', provider: 'anthropic', model: 'claude-opus-5-5', at: '2026-10-21T08:00:00.000Z', machineId: 'local', input: 10, output: 100, cacheRead: 1000, cacheWrite: 500, toolCalls: 1, serviceTier: 'priority' }]);
+    expect(store.usageEvents.list({ jobId: job.id })).toMatchObject([{ id: 'req_m1', session: agentSession, harness: 'claude-code', source: 'log', provider: 'anthropic', model: 'claude-opus-5-5', at: `${DAY}T08:00:00.000Z`, machineId: 'local', input: 10, output: 100, cacheRead: 1000, cacheWrite: 500, toolCalls: 1, serviceTier: 'priority' }]);
 
     machine.checkpoint = capture(TWO);
     await a.user().engine.checkpoints.take(job.id);
@@ -100,15 +104,15 @@ describe('the usage events', () => {
     const first = await a.api<Page>('GET', '/api/usage/events?limit=1');
     expect(first.status).toBe(200);
     expect(first.body.events.map((e) => e.id)).toEqual(['req_m2']);
-    expect(first.body.next).toBe('2026-10-21T08:05:00.000Z|req_m2');
+    expect(first.body.next).toBe(`${DAY}T08:05:00.000Z|req_m2`);
     const second = await a.api<Page>('GET', `/api/usage/events?limit=1&before=${encodeURIComponent(first.body.next!)}`);
     expect(second.body.events.map((e) => e.id)).toEqual(['req_m1']);
     expect(second.body.next).toBeUndefined();
 
     expect((await a.api<Page>('GET', '/api/usage/events?model=claude-haiku-4-5')).body.events.map((e) => e.id)).toEqual(['req_m2']);
     expect((await a.api<Page>('GET', '/api/usage/events?harness=codex')).body.events).toEqual([]);
-    expect((await a.api<Page>('GET', '/api/usage/events?since=2026-10-21T08:01:00Z')).body.events.map((e) => e.id)).toEqual(['req_m2']);
-    expect((await a.api<Page>('GET', '/api/usage/events?until=2026-10-21T08:01:00Z')).body.events.map((e) => e.id)).toEqual(['req_m1']);
+    expect((await a.api<Page>('GET', `/api/usage/events?since=${DAY}T08:01:00Z`)).body.events.map((e) => e.id)).toEqual(['req_m2']);
+    expect((await a.api<Page>('GET', `/api/usage/events?until=${DAY}T08:01:00Z`)).body.events.map((e) => e.id)).toEqual(['req_m1']);
     expect((await a.api<Page>(`GET`, `/api/usage/events?job=${job.id}`)).body.events).toHaveLength(2);
     // The test job names no repository.
     expect((await a.api<Page>('GET', '/api/usage/events?repo=o/shed')).body.events).toEqual([]);
@@ -150,7 +154,7 @@ describe('the usage events', () => {
       { from: { off: [], retentionDays: 90, receiver: [], proxy: [] }, to: { off: ['claude-code'], retentionDays: 90, receiver: [], proxy: [] }, by: expect.any(String) },
     ]);
 
-    // The events are from October: a 30-day retention drops them at once.
+    // The events are 40 days old: a 30-day retention drops them at once.
     const short = await a.ui<Settings>('/ui/api/usage/event-settings', { off: [], retentionDays: 30 }, { token });
     expect(short.body).toEqual({ off: [], retentionDays: 30, receiver: [], proxy: [], pruned: 1 });
     expect(store.usageEvents.list({ jobId: job.id })).toEqual([]);
@@ -172,7 +176,7 @@ describe('the usage events', () => {
     const herdr = createFakeHerdrClient({ session: 'jh-test', turns: [WORKING], repositories: [tree()], checkpoint: capture(TWO) });
     const a = await boot(herdr);
     const token = await a.login();
-    // The events are from 2026-10-21: a 60-day retention keeps them until 2026-12-20; the settings' 90 days are longer.
+    // A 60-day retention keeps the events of DAY for 20 days more; the settings' 90 days are longer.
     expect((await a.ui('/ui/api/routing-policy/org', { rules: [{ name: 'short', layer: 'org', guard: { usageRetentionDays: 60 } }] }, { token })).status).toBe(200);
     const job = await a.pull({}, item);
     await a.waitForStatus(job.id, 'running');
@@ -181,9 +185,10 @@ describe('the usage events', () => {
     const { store } = a.user();
     await a.user().engine.checkpoints.take(job.id);
     expect(store.usageEvents.list({ jobId: job.id })).toHaveLength(2);
+    const end = dayAfter(Date.parse(DAY), 60);
     // The settings' cut keeps them; their own retention ends 60 days after each one.
-    expect(store.usageEvents.prune('2026-01-01T00:00:00.000Z', '2026-12-20T07:59:00.000Z')).toBe(0);
-    expect(store.usageEvents.prune('2026-01-01T00:00:00.000Z', '2026-12-20T08:01:00.000Z')).toBe(1);
+    expect(store.usageEvents.prune('2026-01-01T00:00:00.000Z', `${end}T07:59:00.000Z`)).toBe(0);
+    expect(store.usageEvents.prune('2026-01-01T00:00:00.000Z', `${end}T08:01:00.000Z`)).toBe(1);
     expect(store.usageEvents.list({ jobId: job.id }).map((e) => e.id)).toEqual(['req_m2']);
   });
 
