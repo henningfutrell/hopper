@@ -12,10 +12,40 @@ export const clearToken = (): void => { try { localStorage.removeItem(TOKEN_KEY)
 
 export class SessionRejected extends Error {}
 
-/** What the store does when the daemon says the stored session is over (issue #439): sign in again. */
-let sessionEnded: () => void = () => {};
-export const onSessionEnded = (fn: () => void): void => { sessionEnded = fn; };
-const rejected = (why: string): SessionRejected => { clearToken(); sessionEnded(); return new SessionRejected(why); };
+/** What the store does when the daemon refuses the stored session (issue #439): sign in again. True: the page has a live session. */
+let sessionEnded: () => Promise<boolean> = () => Promise.resolve(false);
+export const onSessionEnded = (fn: () => Promise<boolean>): void => { sessionEnded = fn; };
+let regaining: Promise<boolean> | undefined;
+/** Ask the store for a live session, once for every call refused meanwhile. */
+export const regainSession = (): Promise<boolean> => (regaining ??= sessionEnded().finally(() => { regaining = undefined; }));
+
+/** The daemon refused the session a call was sent with. */
+class SessionRefused extends Error {
+  /** The daemon's guard said the session ended; a refused read does not say why. */
+  readonly ended: boolean;
+  constructor(why: string, ended: boolean) { super(why); this.ended = ended; }
+}
+const over = (why: string): SessionRejected => { clearToken(); return new SessionRejected(why); };
+
+/**
+ * Send a call with the stored session. Refused, it is sent once more when the page has a live session then (issue #3444):
+ * one taken again, or the same one. A read refused again fails alone and the session stays; with no live session, or a
+ * change the guard refuses again, it is over.
+ */
+async function withSession<T>(send: (token: string | null) => Promise<T>): Promise<T> {
+  if (regaining) await regaining;
+  const sent = readToken();
+  try {
+    return await send(sent);
+  } catch (e) {
+    if (!(e instanceof SessionRefused)) throw e;
+    const kept = readToken();
+    // Another call got a new session since this one was sent: only the old one was refused.
+    const renewed = kept !== null && kept !== sent;
+    if (!renewed && !(await regainSession())) throw over(e.message);
+    return send(readToken()).catch((again: unknown) => { throw again instanceof SessionRefused && again.ended ? over(again.message) : again; });
+  }
+}
 /** A live session whose role is short of what the mutation needs: the session stays. */
 export class RoleRefused extends Error {}
 
@@ -29,9 +59,14 @@ export class ReadTimedOut extends Error {}
  * A read. It fails with ReadTimedOut when the answer is not all in after `timeoutMs`; `signal` cancels it, and then it
  * fails with the AbortError fetch throws.
  */
-export async function get<T>(path: string, { signal, timeoutMs = READ_TIMEOUT_MS }: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<T> {
+export function get<T>(path: string, o: ReadOptions = {}): Promise<T> {
+  return withSession((token) => read<T>(path, token, o));
+}
+
+interface ReadOptions { signal?: AbortSignal; timeoutMs?: number }
+
+async function read<T>(path: string, token: string | null, { signal, timeoutMs = READ_TIMEOUT_MS }: ReadOptions): Promise<T> {
   refuseOtherHopper();
-  const token = readToken();
   const ctrl = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, timeoutMs);
@@ -42,7 +77,7 @@ export async function get<T>(path: string, { signal, timeoutMs = READ_TIMEOUT_MS
     checkInstance(res.headers.get(INSTANCE_HEADER));
     const body = await res.json().catch((e: unknown) => { if (ctrl.signal.aborted) throw e; return {}; });
     // Across the LAN a read needs a live session: 401 with one sent means it ended.
-    if (res.status === 401 && token) throw rejected(body.error || 'session ended');
+    if (res.status === 401 && token) throw new SessionRefused(body.error || 'session ended', false);
     if (!res.ok) throw new Error(body.error || `${res.status} ${path}`);
     return body as T;
   } catch (e) {
@@ -74,18 +109,22 @@ export async function download(path: string, fallback: string): Promise<void> {
 }
 
 /** A mutation; `signal` cancels it (the request closes, and the daemon ends what it ran for it), failing with fetch's AbortError. */
-export async function post<T = unknown>(path: string, body: unknown = {}, { signal }: { signal?: AbortSignal } = {}): Promise<T> {
+export function post<T = unknown>(path: string, body: unknown = {}, o: { signal?: AbortSignal } = {}): Promise<T> {
+  return withSession((token) => change<T>(path, token, body, o));
+}
+
+async function change<T>(path: string, token: string | null, body: unknown, { signal }: { signal?: AbortSignal }): Promise<T> {
   refuseOtherHopper();
   const res = await fetch(path, {
     method: 'POST', ...(signal ? { signal } : {}),
-    headers: { 'content-type': 'application/json', 'x-hopper-session': readToken() ?? '' },
+    headers: { 'content-type': 'application/json', 'x-hopper-session': token ?? '' },
     body: JSON.stringify(body),
   });
   checkInstance(res.headers.get(INSTANCE_HEADER));
   const out = await res.json().catch(() => ({}));
   // Only the session guard's own refusal ends the session (issue #696): a 403 or 503 for anything else — Access denied,
   // OpenFGA down — is that change failing, and the person stays signed in.
-  if (res.status === 403 && out.session === 'ended') throw rejected(out.error || 'session rejected');
+  if (res.status === 403 && out.session === 'ended') throw new SessionRefused(out.error || 'session rejected', true);
   if (res.status === 403 && out.needs) throw new RoleRefused(out.error);
   if (!res.ok) throw new Error(out.error || `${res.status} ${path}`);
   return out as T;
@@ -102,6 +141,7 @@ export async function readSession(): Promise<SessionView> {
   checkInstance(res.headers.get(INSTANCE_HEADER));
   const out = await res.json().catch(() => ({})) as Partial<SessionView>;
   if (!res.ok || !out.signIn) throw new Error(`${res.status} /ui/api/session`);
-  if (out.authenticated !== true && token) clearToken();
+  // Only the token this asked with: another tab may have kept a new one since.
+  if (out.authenticated !== true && token && readToken() === token) clearToken();
   return out as SessionView;
 }

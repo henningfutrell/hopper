@@ -7995,7 +7995,12 @@ re-check of the gateway's token for a gateway realm's sessions:
 - **The UI signs in again at once.** A refused call (a 403 without `needs`, or a 401 on a read that sent a
   session), or its own check of `GET /ui/api/session` every minute and when the page is shown again, sends
   it to sign-in with the session's realm (`ui/src/lib/reauth.ts`): the identity provider for an OIDC, SAML
-  or redirecting GitHub realm, a reload through the gateway, else the landing page. The page it was on is
+  or redirecting GitHub realm, the gateway, else the landing page. Behind a gateway (issue #3444) the page takes a new
+  session from the forwarded token in place (`POST /ui/auth/gateway`), sends the refused call once more and connects the event
+  stream again; it loads again only when that fails (the gateway must ask the person) or the new session is another
+  user's. A call refused while `GET /ui/api/session` says the session lives fails alone. On the daemon, a refused renewal
+  does not end a session that another request's check renewed meanwhile: a view change sends many reads at once, and
+  some may carry the token from before the gateway's refresh. The page it was on is
   kept in `localStorage` (`jh_return`) across the round trip and opened once signed in.
 
 ### The API door: a token reads as the user it signs in as (issue #255, 2026-10-06)

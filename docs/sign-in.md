@@ -519,8 +519,9 @@ in. `HOPPER_PUBLIC_URL` is the address people reach through the gateway.
 - **The gateway stays the authority.** The session is the hopper's own, as for every realm, but it renews
   only while the token the gateway forwards still checks out for the same person: at most once a minute,
   on a request of the session's, the hopper checks that token again. Refused (expired, revoked, no token,
-  another person's), the session ends (`refresh-refused`) and the page goes through the gateway again. An
-  issuer that cannot be reached does not end it at once: it ends only 5 minutes after the last good check
+  another person's), the session ends (`refresh-refused`), unless another request of the session was checked
+  well meanwhile. The page then takes a new session from the gateway's token in place: the view stays, and the
+  refused call is sent again. It loads again only when the gateway must ask the person to sign in. An issuer that cannot be reached does not end it at once: it ends only 5 minutes after the last good check
   (`provider-unreachable`), and until then it is not renewed. Logging out of the hopper ends the hopper
   session only; with the gateway still signed in, the next visit takes a new one.
 - **The gateway's own settings decide how long people stay signed in at the gateway.** The token it
@@ -1192,8 +1193,8 @@ The same for every realm, no sign-in and the login code:
 - A session a [gateway realm](#behind-an-auth-gateway) made renews only while the gateway's token checks out.
 - **When a session ends while the page is open**, the page notices at its next call or within a minute,
   and goes straight to sign-in with the realm the session was made with: the identity provider of an OIDC
-  or SAML realm (or GitHub, when the hopper can send the browser there), the gateway again, or the sign-in
-  page for a directory, a GitHub code or the login code. Signed in, it opens the page you were on.
+  or SAML realm (or GitHub, when the hopper can send the browser there), the gateway (in place, when it
+  still has the person signed in), or the sign-in page for a directory, a GitHub code or the login code. Signed in, it opens the page you were on.
 - **Every end has a reason**, logged to the journal (`hopper: UI session ended (<reason>): …`) and recorded as
   the event `ui_session.ended` of the session's user ([events](events.md)): `expired-idle`,
   `expired-absolute`, `refresh-refused` and `provider-unreachable` (a gateway realm's), `realm-changed` (the

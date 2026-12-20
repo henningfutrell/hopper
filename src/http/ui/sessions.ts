@@ -237,6 +237,10 @@ export function createUiSessions(o: {
         if (now() - Date.parse(r.checkedAt) >= GATEWAY_GRACE_MS) end(r, 'provider-unreachable');
         return;
       }
+      // Another request of the session was checked well while this one was (issue #3444): a page sends many at once, some
+      // with the token from before the gateway's refresh. That check stands; the next renewal decides again.
+      const current = o.repo.get(hash);
+      if (!current || Date.parse(current.checkedAt) > Date.parse(r.checkedAt)) return;
       end(r, 'refresh-refused');
     },
     drop(token, reason) {
