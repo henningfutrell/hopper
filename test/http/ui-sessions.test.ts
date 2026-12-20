@@ -181,6 +181,29 @@ describe('a session a gateway realm made: the gateway stays the authority', () =
     expect(ended.map((e) => [e.userId, e.reason])).toEqual([['u1', 'refresh-refused'], ['u2', 'refresh-refused']]);
   });
 
+  // Issue #3444: a view change sends many reads at once, some with the token from before the gateway's refresh.
+  it('a refused token does not end a session another request renewed while it was checked', async () => {
+    setUp();
+    const s = sessions.create({ role: 'viewer', identity: edgeAda, userId: 'u1' });
+    const fresh = await forwarded();
+    const stale = await forwarded({ exp: Math.floor(Date.now() / 1000) - 3600 });
+    let refuse = (): void => {};
+    const held = new Promise<void>((done) => { refuse = done; });
+    const check = signIn.checkGateway;
+    signIn.checkGateway = async (headers) => { if (headers === stale) await held; return check(headers); };
+    at(HOUR);
+    const late = sessions.renew(s.token, stale);
+    await sessions.renew(s.token, fresh);
+    refuse();
+    await late;
+    expect(sessions.find(s.token)).toBeDefined();
+    expect(ended).toEqual([]);
+    // The gateway stays the authority: the next renewal with a refused token ends it.
+    at(2 * HOUR);
+    await sessions.renew(s.token, stale);
+    expect(ended.map((e) => e.reason)).toEqual(['refresh-refused']);
+  });
+
   it('a renewal takes the role the check gives now (issue #2986: a role provider\'s answer changes)', async () => {
     setUp();
     const s = sessions.create({ role: 'admin', identity: edgeAda, userId: 'u1' });
