@@ -4,7 +4,7 @@
 import type { SessionView } from '../model/wire.ts';
 import { loginCodeFromHash } from './login.ts';
 
-/** How to sign in again: at the realm's identity provider, through the auth gateway (a reload), or on the landing page. */
+/** How to sign in again: at the realm's identity provider, through the auth gateway (in place, else a reload), or on the landing page. */
 export type Reauth = { kind: 'redirect'; realm: string } | { kind: 'gateway' } | { kind: 'landing' };
 
 /** How the person signs in again after their session with `realm` ended, by what the hopper offers now. */

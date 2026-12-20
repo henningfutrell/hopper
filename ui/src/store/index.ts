@@ -4,18 +4,19 @@
 // events costs one round of requests.
 import { toast } from 'sonner';
 import { create } from 'zustand';
-import { get, onSessionEnded, post, SessionRejected, clearToken, readSession } from '@/lib/api';
-import { beginSignIn, signInThroughGateway, signInWithoutCredential, wantsGatewaySignIn, wantsNoSignIn } from '@/lib/login';
-import { reauthFor, rememberReturn, takeReturn } from '@/lib/reauth';
+import { get, post, SessionRejected, clearToken } from '@/lib/api';
 import { HISTORY_TYPES } from '@/model/event-types';
 import { clockOffset } from '@/model/logins';
 import { reloadNeeded } from '@/model/update';
 import type { BlastRadiusView, FailureSettings, FailuresView, LoginSettings, LoginsRead, LoginView, PriorityLanesView, QuestionView, SessionUser, SessionView } from '@/model/wire';
 import { refreshPriorityLanes, refreshPriorityLanesSoon } from './priority-lanes';
 import { refreshAllReviews, refreshReviewsSoon } from './reviews';
+import { checkSession } from './session';
 import { EMPTY_REVIEWS, REVIEW_KINDS, REVIEW_UI, type ReviewState } from '@/model/reviews';
 import type { ReviewKind } from '@/model/wire';
 import type { Decision, DomainEvent, Health, Job, MachineView, PartAccount, PluginsReport, PreSort, Queue, QueueGate, RoutingReport, SourceStatus, UpdateStatus, UsageReport, InFlight, WebhookDelivery, WebhookView, WebhooksView, WindowsLink, WorkItemState } from '@/model/wire';
+
+export { checkSession, onSessionRenewed, recheckSession, SESSION_CHECK_MS } from './session';
 
 export const CAP = { events: 500, history: 5000, decisions: 100, deliveries: 100 };
 export type Conn = 'connecting' | 'live' | 'reconnecting';
@@ -239,60 +240,6 @@ const refreshLoginsSoon = debounced(refreshLogins);
 const refreshFailuresSoon = debounced(refreshFailures);
 /** What the assessor writes, and what changes what it shows (a job run again, a job failed). */
 const FAILURE_EVENTS = new Set(['job.assessed', 'failure.grouped', 'failure.resolved', 'failure.released', 'handoff.opened', 'handoff.closed', 'handoff.checked', 'job.rerun', 'job.failed', 'job.dismissed', 'job.work_kept', 'job.work_removed', 'job.work_discard_failed', 'job.continued']);
-
-export async function checkSession() {
-  try {
-    let s = await readSession();
-    // The sign-in config's `none`: nobody signs in; take the session at once (design.md "Sign-in", issue #53).
-    // A gateway realm: the auth gateway in front signed the person in; take the session from its token (issue #215).
-    let gatewayRefusal: string | null = null;
-    if (wantsGatewaySignIn(s.authenticated, s.signIn)) {
-      gatewayRefusal = await signInThroughGateway();
-      if (gatewayRefusal === null) s = await readSession();
-    }
-    if (wantsNoSignIn(s.authenticated, s.signIn) && (await signInWithoutCredential()) === null) s = await readSession();
-    set({ authed: s.authenticated, user: s.user ?? null, signIn: s.signIn, gatewayRefusal: s.authenticated ? null : gatewayRefusal });
-    // Signed in again after a session ended (issue #439): back to the page the person was on.
-    const back = s.authenticated ? takeReturn() : null;
-    if (back && (location.hash === '' || location.hash === '#')) location.hash = back;
-  } catch { /* daemon unreachable: the landing page says so */ }
-  set({ sessionRead: true });
-}
-
-let ending = false;
-/**
- * The daemon says the session is over (issue #439): its idle timeout or maximum passed, its realm changed, or
- * the gateway's token no longer checks out. Straight to sign-in with the realm it was made with, keeping the
- * page to come back to; never a page whose calls fail one by one.
- */
-export async function sessionEnded(): Promise<void> {
-  if (ending) return;
-  ending = true;
-  const realm = state().user?.realm ?? null;
-  rememberReturn(location.hash);
-  set({ authed: false, user: null });
-  try {
-    const offer = (await readSession()).signIn;
-    set({ signIn: offer });
-    const next = reauthFor(realm, offer);
-    if (next.kind === 'redirect') { beginSignIn(next.realm, offer.origin); return; }
-    if (next.kind === 'gateway') { location.reload(); return; }
-  } catch { /* daemon unreachable: the landing page says so */ }
-  ending = false;
-}
-onSessionEnded(() => { void sessionEnded(); });
-
-/** How often an open page asks whether its session still lives, so one that ended is noticed without a failing call. */
-export const SESSION_CHECK_MS = 60_000;
-/** Ask now: a session that ended while the page was open goes to sign-in. */
-export async function recheckSession(): Promise<void> {
-  if (!state().authed || ending) return;
-  try {
-    const s = await readSession();
-    if (!s.authenticated) await sessionEnded();
-    else set({ user: s.user ?? null });
-  } catch { /* daemon unreachable: the stream says so */ }
-}
 
 /** A UI mutation. Failures toast; a rejected session drops to the landing page. Resolves true on success. */
 export const act = async (path: string, body: unknown = {}, done?: string): Promise<boolean> => (await actFor(path, body, done)).ok;
