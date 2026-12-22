@@ -16,7 +16,8 @@ beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), 'jh-mcp-attach-'));
   mkdirSync(join(dir, 'work'));
   process.env.FAKE_AGENT_DIR = dir;
-  process.env.FAKE_AGENT_REPLY = 'Done.\nHOPPER_DONE';
+  process.env.FAKE_CURSOR_DIR = dir;
+  process.env.FAKE_CURSOR_REPLY = process.env.FAKE_AGENT_REPLY = 'Done.\nHOPPER_DONE';
   useStandInPodman(dir);
   writeFileSync(join(dir, 'token'), 'hpt_job-token\n');
 });
@@ -32,9 +33,9 @@ async function turn(agent: PrintAgent) {
     mcpServers: (harness, given, leftOut) => { told.push({ harness, given, leftOut }); },
     credentials: async () => ({ HOPPER_TOKEN_FILE: join(dir, 'token'), HOPPER_MCP_ATTACH: join(dir, 'mcp-attach', '.mcp.json'), HOPPER_MCP_ATTACH_SERVERS: JSON.stringify(servers) }),
   };
-  const ex = createPrintAgentExecutor({ agent, name: agent, bin: join(import.meta.dirname, 'fake-print-agent.mjs'), args: [], sshAuth: () => { throw new Error('no ssh in this test'); } });
+  const ex = createPrintAgentExecutor({ agent, name: agent, bin: join(import.meta.dirname, agent === 'cursor-agent' ? 'fake-cursor-agent.mjs' : 'fake-print-agent.mjs'), args: [], sshAuth: () => { throw new Error('no ssh in this test'); } });
   expect((await ex.run(ctx)).kind).toBe('finished');
-  const call = JSON.parse(readFileSync(join(dir, 'agent-calls.jsonl'), 'utf8').trim().split('\n').at(-1)!) as { argv: string[]; mcpToken?: string; proxy: { config?: string } };
+  const call = JSON.parse(readFileSync(join(dir, agent === 'cursor-agent' ? 'cursor-calls.jsonl' : 'agent-calls.jsonl'), 'utf8').trim().split('\n').at(-1)!) as { argv: string[]; mcpToken?: string; proxy: { config?: string } };
   expect(call.argv.join(' ')).not.toContain('hpt_job-token');
   return { call, told };
 }

@@ -10988,6 +10988,31 @@ Version 1 (`docs/schemas/mcp_registry.changed.v1.json`). An admin set the user's
 }
 ```
 
+## `job.mcp_servers_attached`
+
+Version 1 (`docs/schemas/job.mcp_servers_attached.v1.json`). The job's agent started with servers of the MCP registry attached to it (issue #3456, a server's `attach`), beside the servers it has already: `given`, the names of those it got; `leftOut`, those its agent CLI cannot take, each with `why` — the job runs without them. `harness`, the agent CLI. Recorded at a start, and at a turn or a resume only when it changed. Not recorded while the `mcpRegistry` or the `toolPinning` security control is on for the job's work. Shows on the job's timeline.
+
+| field | type | required |
+|---|---|---|
+| `harness` | `claude-code` \| `codex` \| `cursor-agent` \| `opencode` \| `omp` | yes |
+| `given` | string[] | yes |
+| `leftOut` | object[] | yes |
+
+```json
+{
+  "harness": "codex",
+  "given": [
+    "code-graph"
+  ],
+  "leftOut": [
+    {
+      "server": "tickets",
+      "why": "codex: it takes no legacy SSE server"
+    }
+  ]
+}
+```
+
 ## `monitor_settings.changed`
 
 Version 1 (`docs/schemas/monitor_settings.changed.v1.json`). An admin set the wake-on-change monitors' settings (issue #3175 part 7, `POST /ui/api/monitor-settings`): `orgs`, `repos` and `sources`, how many of each scope set something of their own; `off`, the monitor kinds off in any scope (`pull_request`, `issue`, `branch`, `deployment`, `signal`); `narrowed` (part 8), the kinds that wake a job on some of their changes only in any scope (`pull_request`, `issue`, `branch`, `deployment`). `by` is who. Never the scopes themselves: GET /api/monitor-settings answers them.

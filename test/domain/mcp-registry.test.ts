@@ -108,7 +108,7 @@ describe('a server attached to jobs', () => {
       ...registry.servers, fs: { type: 'stdio', command: 'mcp-fs', args: ['--read-only'], attach: true, pins: { read: 'a'.repeat(64) } },
       far: { type: 'http', url: 'https://mcp.example/far', headers: ['authorization'], attach: true },
     },
-    all: ['docs'], orgs: { octo: ['docs', 'fs', 'far'] }, repos: { 'octo/bare': ['docs'] }, machines: {},
+    all: ['docs'], orgs: { octo: ['docs', 'far', 'fs'] }, repos: { 'octo/bare': ['docs'] }, machines: {},
   };
 
   it('is one the job\'s most specific scope allows', () => {

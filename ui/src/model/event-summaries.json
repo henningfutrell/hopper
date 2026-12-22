@@ -456,6 +456,7 @@
  "job_egress.changed": "An admin set the user's job egress allowlist",
  "security_controls.changed": "An admin set the user's security controls",
  "mcp_registry.changed": "An admin set the user's MCP registry",
+ "job.mcp_servers_attached": "The job's agent started with servers of the MCP registry attached to it, beside the servers it has already",
  "monitor_settings.changed": "An admin set the wake-on-change monitors' settings",
  "agent_calls.settings_changed": "An admin changed the agent-call record settings",
  "agent_routes.changed": "An admin changed one agent route",

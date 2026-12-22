@@ -40,7 +40,7 @@ describe('mcpConfigPathOf', () => {
 describe('jobMcpArgs', () => {
   const own = ['--mcp-config', 'a.json', '--verbose'];
   it('adds the attached config beside the instance\'s own, not strict', () => {
-    expect(jobMcpArgs(own, { HOPPER_MCP_ATTACH: PATH, HOPPER_MCP_ATTACH_SERVERS: '[]' })).toEqual([...own, '--mcp-config', PATH]);
+    expect(jobMcpArgs(own, { HOPPER_MCP_ATTACH: PATH, HOPPER_MCP_ATTACH_SERVERS: JSON.stringify([{ name: 'fs', type: 'stdio', command: 'mcp-fs', args: [] }]) })).toEqual([...own, '--mcp-config', PATH]);
   });
   it('is strict while the control is on, and changes nothing with neither', () => {
     expect(jobMcpArgs(own, { HOPPER_MCP_CONFIG: PATH })).toEqual(['--verbose', '--strict-mcp-config', '--mcp-config', PATH]);

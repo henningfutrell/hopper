@@ -3,8 +3,10 @@
 // beside its proxy token), and its agent starts with that config as its only MCP config. Claude Code takes it with
 // `--strict-mcp-config`, which drops every server of the repository's `.mcp.json`, the machine's user config and any
 // plugin; an `--mcp-config` the instance's own arguments name is dropped too. An agent the hopper cannot hold to one MCP
-// config does not start while the control is on: fail closed. With the control off, no variable, and nothing changes.
+// config does not start while the control is on: fail closed. With the control off, no variable, and nothing changes, but for
+// the servers attached to the job (issue #3456, mcp-attach.ts), which its agent takes beside its own.
 import { MCP_CONFIG_VARIABLE } from '../domain/mcp-registry.ts';
+import { attachedMcp } from './mcp-attach.ts';
 
 /** The job's MCP config file, from its variables; undefined: the control is off for the job. */
 export const mcpConfigPathOf = (env: Readonly<Record<string, string | undefined>>): string | undefined => env[MCP_CONFIG_VARIABLE] || undefined;
@@ -25,6 +27,12 @@ export function withMcpRegistry(args: readonly string[], path: string): string[]
     rest.push(a);
   }
   return [...rest, STRICT, MCP_CONFIG, path];
+}
+
+/** Claude's arguments for a job with variables `env`: held to the registry's config while the control is on, else with the attached servers' beside its own. */
+export function jobMcpArgs(args: readonly string[], env: Readonly<Record<string, string | undefined>>): string[] {
+  const path = mcpConfigPathOf(env);
+  return path ? withMcpRegistry(args, path) : [...args, ...(attachedMcp('claude', env)?.args ?? [])];
 }
 
 /** Why a print-mode agent does not start while the control is on: the hopper cannot hold it to one MCP config. */

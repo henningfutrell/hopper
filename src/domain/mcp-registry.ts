@@ -2,7 +2,9 @@
 // allows, each defined once by the hopper, and which of them each org, repository or machine may use. With the
 // `mcpRegistry` security control on for a job, its agent starts with the allowed servers' definitions as its only MCP
 // config: a server the repository's `.mcp.json`, the machine's own config or the instance's arguments name is not
-// loaded. With the control off (the default), nothing here is read and the agent starts as it did before.
+// loaded. With the control off (the default), only a server marked `attach` (issue #3456, design.md "Shared tools attached
+// to jobs") is given to a job whose scope allows it, beside the servers its agent has already; with none, the agent starts
+// as it did before.
 import type { SystemSecretName } from './vault.ts';
 
 /**
@@ -11,12 +13,13 @@ import type { SystemSecretName } from './vault.ts';
  * and adds at its relay, never in the agent's config. The
  * `pins` of a local command (part 8, design.md "MCP tool pinning") or a Streamable HTTP server (part 13): each tool's name
  * → the SHA-256 of its definition, read only while the `toolPinning` control is on. A legacy SSE server takes them too
- * (part 16, design.md "MCP tool pinning of SSE servers"), but no headers.
+ * (part 16, design.md "MCP tool pinning of SSE servers"), but no headers. `attach` (issue #3456): given to each job whose
+ * scope allows it, with the `mcpRegistry` control off too; absent: only while the control is on.
  */
-export type McpServer =
+export type McpServer = { attach?: boolean | undefined } & (
   | { type: 'stdio'; command: string; args: string[]; pins?: Record<string, string> | undefined }
   | { type: 'http'; url: string; pins?: Record<string, string> | undefined; headers?: string[] | undefined }
-  | { type: 'sse'; url: string; pins?: Record<string, string> | undefined };
+  | { type: 'sse'; url: string; pins?: Record<string, string> | undefined });
 
 /** A tool's pin: the SHA-256 of its definition (its keys sorted, as JSON), in lowercase hex. */
 export const MCP_TOOL_PIN = /^[0-9a-f]{64}$/;
@@ -43,6 +46,20 @@ export const MCP_SERVER_NAME = /^[A-Za-z0-9_-]{1,64}$/;
 /** The job's MCP config file, beside its proxy token, and the variable that names it on the machine. */
 export const MCP_CONFIG_FILE = 'hopper/mcp.json';
 export const MCP_CONFIG_VARIABLE = 'HOPPER_MCP_CONFIG';
+
+/**
+ * The attached servers' config (issue #3456), used while the agent keeps its own servers: a plugin directory in Claude Code's
+ * form, whose `.mcp.json` Claude takes as an `--mcp-config` and omp with its directory. The variable names that file.
+ */
+export const MCP_ATTACH_FILE = 'hopper/mcp-attach/.mcp.json';
+export const MCP_ATTACH_PLUGIN_FILE = 'hopper/mcp-attach/.claude-plugin/plugin.json';
+export const MCP_ATTACH_VARIABLE = 'HOPPER_MCP_ATTACH';
+/** The attached servers as JSON (`AttachedMcpServer[]`), for an agent CLI that takes them another way. No token, no secret. */
+export const MCP_ATTACH_SERVERS_VARIABLE = 'HOPPER_MCP_ATTACH_SERVERS';
+/** An attached server as an executor reads it; `relay`: its URL is the hopper's relay, which needs the job's token. */
+export type AttachedMcpServer = { name: string } & ({ type: 'stdio'; command: string; args: string[] } | { type: 'http' | 'sse'; url: string; relay?: true });
+/** An attached server a job's agent was not given, and why. */
+export interface McpServerLeftOut { server: string; why: string }
 
 /** A server as the agent's config gives it: never its pins or a secret; a relayed one with the job's token only. */
 export type McpConfigServer =
@@ -91,11 +108,17 @@ function normalScopes(scopes: Record<string, string[]>, lower: boolean): Record<
   return out;
 }
 
+/** A server as it is kept: its headers in lowercase, sorted, absent when none; `attach` only when it is on. */
+function normalServer({ attach, ...v }: McpServer): McpServer {
+  const on = attach ? { attach } : {};
+  if (v.type !== 'http' || v.headers === undefined) return { ...v, ...on };
+  const { headers, ...rest } = v;
+  return { ...rest, ...(headers.length > 0 ? { headers: sortedUnique(headers.map((h) => h.toLowerCase())) } : {}), ...on };
+}
+
 /** The registry as it is kept: orgs and repositories in lowercase, each list sorted with no name twice. */
 export function normalMcpRegistry(s: McpRegistrySettings): McpRegistrySettings {
-  const servers = Object.fromEntries(Object.entries(s.servers).map(([n, v]) => [n, v.type === 'http' && v.headers !== undefined
-    ? (v.headers.length > 0 ? { ...v, headers: sortedUnique(v.headers.map((h) => h.toLowerCase())) } : { type: v.type, url: v.url, ...(v.pins ? { pins: v.pins } : {}) })
-    : v]));
+  const servers = Object.fromEntries(Object.entries(s.servers).map(([n, v]) => [n, normalServer(v)]));
   return {
     servers, ...(s.all ? { all: sortedUnique(s.all) } : {}),
     orgs: normalScopes(s.orgs, true), repos: normalScopes(s.repos, true), machines: normalScopes(s.machines, false),
@@ -124,6 +147,9 @@ export function allowedMcpServers(s: McpRegistrySettings, at: McpRegistryAt): { 
   const hit = layers.find(([, list]) => list !== undefined);
   return hit ? { servers: hit[1]!.filter((n) => Object.hasOwn(s.servers, n)), from: hit[0] } : { servers: [], from: 'unset' };
 }
+
+/** The servers given to work of `at.repo` on `at.machine` with the `mcpRegistry` control off (issue #3456): the allowed ones marked `attach`. */
+export const attachedMcpServers = (s: McpRegistrySettings, at: McpRegistryAt): string[] => allowedMcpServers(s, at).servers.filter((n) => s.servers[n]!.attach);
 
 /**
  * Whether work of `at.repo` on `at.machine` may use server `name` (the relay's check, part 15). With no machine known (a
@@ -177,19 +203,29 @@ export function mcpRegistryCounts(s: McpRegistrySettings): { servers: number; al
   return { servers: Object.keys(s.servers).length, all: s.all !== undefined, orgs: Object.keys(s.orgs).length, repos: Object.keys(s.repos).length, machines: Object.keys(s.machines).length };
 }
 
+/** The attached servers' files and variables (issue #3456), from their config. */
+function attachedConfig(config: { mcpServers: Record<string, McpConfigServer> }): ReturnType<typeof jobMcpConfig> {
+  const servers = Object.entries(config.mcpServers).map(([name, c]): AttachedMcpServer => (c.type === 'stdio' ? { name, ...c } : { name, type: c.type, url: c.url, ...(c.headers ? { relay: true } : {}) }));
+  return {
+    files: { [MCP_ATTACH_FILE]: JSON.stringify(config), [MCP_ATTACH_PLUGIN_FILE]: JSON.stringify({ name: 'hopper-tools', version: '1.0.0', description: 'The shared tools the hopper attached to this job.' }) },
+    paths: { [MCP_ATTACH_VARIABLE]: MCP_ATTACH_FILE }, vars: { [MCP_ATTACH_SERVERS_VARIABLE]: JSON.stringify(servers) }, pinning: false,
+  };
+}
+
 /** Which of the two MCP controls are on for a job's work. */
 export interface McpControlsOn { mcpRegistry: boolean; toolPinning: boolean }
 
 /**
  * A job's MCP config file and the variable that names it. With `mcpRegistry` on: the allowed servers' definitions, none
  * when no scope allows one. With `toolPinning` on too: each one behind the pin gateway (`pinning` true: the caller
- * places the gateway beside the file). With `toolPinning` on and `mcpRegistry` off: no server, as no definition is the
- * hopper's to pin. Nothing while both are off: the agent starts as before. `relay`: where the job reaches the hopper's relay,
+ * places the gateway beside the file). With `toolPinning` on and `mcpRegistry` off: only the attached servers (issue #3456),
+ * as no other definition is the hopper's to pin. While both are off: the attached servers, in the file of
+ * `MCP_ATTACH_VARIABLE`, which the agent takes beside its own; with none attached, nothing, and the agent starts as before. `relay`: where the job reaches the hopper's relay,
  * for a server with secrets (part 15); with none, such a server is left out.
  */
-export function jobMcpConfig(on: McpControlsOn, s: McpRegistrySettings, at: McpRegistryAt, relay?: McpRelay): { files: Record<string, string>; paths: Record<string, string>; pinning: boolean } {
-  if (!on.mcpRegistry && !on.toolPinning) return { files: {}, paths: {}, pinning: false };
-  const names = on.mcpRegistry ? allowedMcpServers(s, at).servers : [];
+export function jobMcpConfig(on: McpControlsOn, s: McpRegistrySettings, at: McpRegistryAt, relay?: McpRelay): { files: Record<string, string>; paths: Record<string, string>; vars?: Record<string, string>; pinning: boolean } {
+  const names = on.mcpRegistry ? allowedMcpServers(s, at).servers : attachedMcpServers(s, at);
+  if (!on.mcpRegistry && !on.toolPinning) return names.length > 0 ? attachedConfig(mcpConfigOf(s, names, relay)) : { files: {}, paths: {}, pinning: false };
   const config = on.toolPinning ? pinnedMcpConfigOf(s, names, relay) : mcpConfigOf(s, names, relay);
   return { files: { [MCP_CONFIG_FILE]: JSON.stringify(config) }, paths: { [MCP_CONFIG_VARIABLE]: MCP_CONFIG_FILE }, pinning: on.toolPinning };
 }
