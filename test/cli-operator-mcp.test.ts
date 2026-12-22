@@ -22,4 +22,20 @@ describe('hopper mcp', () => {
     expect(sent).toEqual([{ server: 'echo' }, {}]);
     expect(() => mcpCall(['list'])).toThrow(/^usage: hopper mcp/);
   });
+
+  it('saves, runs, grants and lists the refresh of a shared index (part 4)', async () => {
+    const body = async (args: string[]) => mcpCall(['refresh', ...args]).body!(async () => ({}));
+    expect(await body(['save', 'graph', 'octo/tools', '--template', 'writer', '--env', 'A=b=c', '--file', 'K=WRITER', '--secret', 'T=TOK', '--scip', 'x', '--timeout', '60', '--off']))
+      .toEqual({ action: 'save', server: 'graph', repo: 'octo/tools', template: 'writer', env: { A: { value: 'b=c' }, K: { file: 'WRITER' }, T: { secret: 'TOK' } }, scip: ['x'], timeoutSeconds: 60, on: false });
+    expect(await body(['save', 'graph', 'octo/tools', '--on'])).toEqual({ action: 'save', server: 'graph', repo: 'octo/tools', on: true });
+    for (const action of ['run', 'grant', 'revoke', 'remove']) {
+      expect(mcpCall(['refresh', action, 'graph', 'octo/tools'])).toMatchObject({ role: 'admin', path: '/ui/api/mcp-registry/refresh' });
+      expect(await body([action, 'graph', 'octo/tools'])).toEqual({ action, server: 'graph', repo: 'octo/tools' });
+    }
+    expect(mcpCall(['refresh', 'runs', 'graph', 'octo/tools']).path).toBe('/api/mcp-registry/refresh?server=graph&repo=octo%2Ftools');
+    const view = (outcome: string) => async () => ({ refreshes: [{ on: true, lastRun: { outcome } }] });
+    expect(await perform(mcpCall(['refresh']), view('failed'), { out: () => {} })).toBe(1);
+    expect(await perform(mcpCall(['refresh']), view('succeeded'), { out: () => {} })).toBe(0);
+    for (const bad of [['run', 'graph'], ['nope', 'graph', 'a/b'], ['save', 'graph', 'a/b', '--on', '--off'], ['save', 'graph', 'a/b', '--env', 'x'], ['run', 'graph', 'a/b', '--on']]) expect(() => mcpCall(['refresh', ...bad])).toThrow(/^usage: hopper mcp refresh/);
+  });
 });
