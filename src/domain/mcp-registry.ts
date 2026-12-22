@@ -67,6 +67,8 @@ export type AttachedMcpServer = { name: string } & ({ type: 'stdio'; command: st
 export interface McpServerLeftOut { server: string; why: string }
 /** The attached servers the hopper itself left out (`McpServerLeftOut[]`, JSON), for the agent CLI's start to record. */
 export const MCP_LEFT_OUT_VARIABLE = 'HOPPER_MCP_LEFT_OUT';
+/** Why the job's first start fails: an attached server failed its last check, and the setting says so (issue #3456 part 3). */
+export const MCP_FAIL_JOB_VARIABLE = 'HOPPER_MCP_FAIL_JOB';
 
 /** A server as the agent's config gives it: never its pins or a secret; a relayed one with the job's token only. */
 export type McpConfigServer =
@@ -239,6 +241,9 @@ function attachedConfig(s: McpRegistrySettings, config: { mcpServers: Record<str
 /** Which of the two MCP controls are on for a job's work. */
 export interface McpControlsOn { mcpRegistry: boolean; toolPinning: boolean }
 
+/** The attached servers whose last check failed for the job's machine, each with why (mcp-health.ts), and whether one fails the job. */
+export interface McpFailing { servers: Readonly<Record<string, string>>; failJob: boolean }
+
 /**
  * A job's MCP config file and the variable that names it. With `mcpRegistry` on: the allowed servers' definitions, none
  * when no scope allows one. With `toolPinning` on too: each one behind the pin gateway (`pinning` true: the caller
@@ -247,14 +252,19 @@ export interface McpControlsOn { mcpRegistry: boolean; toolPinning: boolean }
  * `MCP_ATTACH_VARIABLE`, which the agent takes beside its own; with none attached, nothing, and the agent starts as before. `relay`: where the job reaches the hopper's relay,
  * for a server with secrets (part 15); with none, such a server is left out. `vault`: the job has the vault's helper; with
  * none, an attached server that needs a vault secret is left out and told to the job (issue #3456 part 2). While a control is
- * on the agent's config stays the registry's: such a server is in it, and its launcher says why it does not start.
+ * on the agent's config stays the registry's: such a server is in it, and its launcher says why it does not start. `failing`:
+ * an attached server whose last check failed is left out the same way, or fails the job (part 3).
  */
-export function jobMcpConfig(on: McpControlsOn, s: McpRegistrySettings, at: McpRegistryAt, relay?: McpRelay, vault = false): JobMcpConfig {
+export function jobMcpConfig(on: McpControlsOn, s: McpRegistrySettings, at: McpRegistryAt, relay?: McpRelay, vault = false, failing: McpFailing = { servers: {}, failJob: false }): JobMcpConfig {
   const names = on.mcpRegistry ? allowedMcpServers(s, at).servers : attachedMcpServers(s, at);
   if (!on.mcpRegistry && !on.toolPinning) {
-    const out = vault ? [] : names.filter((n) => needsVault(envOf(s, n))), given = names.filter((n) => !out.includes(n));
+    const leftOut = names.flatMap((server): McpServerLeftOut[] => {
+      if (!vault && needsVault(envOf(s, server))) return [{ server, why: NO_VAULT_HERE }];
+      return Object.hasOwn(failing.servers, server) ? [{ server, why: `its last check failed: ${failing.servers[server]!}` }] : [];
+    });
+    const given = names.filter((n) => !leftOut.some((l) => l.server === n)), failed = leftOut.find((l) => Object.hasOwn(failing.servers, l.server));
     const c = given.length > 0 ? withLauncher(attachedConfig(s, mcpConfigOf(s, given, relay)), s, given) : { files: {}, paths: {}, pinning: false };
-    return out.length === 0 ? c : { ...c, vars: { ...c.vars, [MCP_LEFT_OUT_VARIABLE]: JSON.stringify(out.map((server): McpServerLeftOut => ({ server, why: NO_VAULT_HERE }))) } };
+    return leftOut.length === 0 ? c : { ...c, vars: { ...c.vars, [MCP_LEFT_OUT_VARIABLE]: JSON.stringify(leftOut), ...(failing.failJob && failed ? { [MCP_FAIL_JOB_VARIABLE]: `the shared MCP server ${failed.server} is not usable: ${failed.why}` } : {}) } };
   }
   const config = on.toolPinning ? pinnedMcpConfigOf(s, names, relay) : mcpConfigOf(s, names, relay);
   return withLauncher({ files: { [MCP_CONFIG_FILE]: JSON.stringify(config) }, paths: { [MCP_CONFIG_VARIABLE]: MCP_CONFIG_FILE }, pinning: on.toolPinning }, s, names);

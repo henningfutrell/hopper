@@ -44199,7 +44199,8 @@ had to know each place.
   until `landing_batch.promoted` of its repository, `landing_batch.revert_failed` until `…reverted`,
   `landing_batch.back_merge_failed` until `…back_merged`; `update.failed` until `update.applied`. From a part's state now
   (`src/red/state.ts`): a job source whose state is `error`, a GitHub source's `detail.outboxFailed`, the plugins' load errors,
-  the machines' unhealthy lanes, a component watcher's failed check and each kind of drift it found, and the Failures page's
+  the machines' unhealthy lanes, a component watcher's failed check and each kind of drift it found, an attached MCP server
+  whose last check failed (`mcp-server`, issue #3456), and the Failures page's
   open problems and hand-offs — each an item that links to its card there (`#failures`, `hopper problem list`,
   `hopper handoff list`), never a copy of the Failures workflow.
 - **One item per part and cause.** A history's failures after the last time the part worked are red; failures of one cause —
@@ -44585,13 +44586,45 @@ SpannerCG otherwise starts a daemon that outlives the server and keeps its crede
 **Persisted state:** `env` is a new optional field of a stdio server in the `mcpRegistry` setting. The build before ignores it
 and starts the server with no variables. No migration.
 
-**Not done, and left for the next parts.** A health check of each server (the SpannerCG CLI and its Node.js too), and leaving a
-failing one out; which tools the agent called; the record on the job while a control is on; the refresh of a shared index after
-a merge; the freshness note.
+**Part 3: the check of each server** (`src/domain/mcp-health.ts`, `src/users/mcp-health.ts`). Before, a server that was down was
+given to every job, and only its agent saw that it failed.
+
+- **What a check does.** It lists the server's tools over MCP. A remote server is contacted by the hopper, with its header
+  secrets, as at the relay, and with no redirect followed. A stdio server is started on each online machine its jobs can run
+  on, and stopped (`src/executors/mcp-probe.ts`): through the machine's own connection — this machine, ssh, or a client
+  target's `/turn`, so no new route on a client —, in the sandbox a job's agent runs in where the machine has bubblewrap. A
+  Windows machine and a container target are not checked. The program that asks is a Node.js script with no dependency.
+- **The answer** is `reachable` (with the tools), `failing` or `unchecked`, with why in plain words. `failing` needs two tries in
+  a row. `unchecked`: the check could not say (no link, no Node.js for the check, a secret it cannot have). It changes nothing
+  for a job: only a server known to fail is left out.
+- **A server that needs a vault secret is not started.** The vault gives a secret only to a job, after its grant, and a check is
+  no job. On a box, only its command and Node.js are looked at. That finds a missing CLI, not a wrong credential.
+- **SpannerCG** (`commandNeeds`, `src/domain/mcp-presets.ts`): a missing `spannercg` names the package to install; a Node.js that is
+  absent or not 22.16 or later in version 22, or 24 or later, is said with the version found.
+- **The PATH** is the shell's, then the login shell's: an agent in a pane gets the second, and a CLI found by one of them only must
+  not read as missing.
+- **When.** Every `everyMinutes` (default 15; 0: only on demand), looked at each minute, so a new or changed server and a machine that
+  came back are checked within a minute. The schedule starts a stdio server only when it is attached: each start is a process
+  on each machine. On demand (`POST /ui/api/mcp-registry/check`, `hopper mcp check [<server>]`, **Check** in the UI), any server.
+  It runs a command on a machine, so it is a box action.
+- **At a job's start** (`jobMcpConfig`, `failing`), with both controls off: an attached server that fails for the job's machine is left
+  out, and `job.mcp_servers_attached` says why. With `onFailing` `fail-job`, the job fails at its first start instead
+  (`HOPPER_MCP_FAIL_JOB`); a job that resumes goes on without the server. With a control on, the config stays the registry's.
+- **Shown** as `health` in `GET /api/mcp-registry`, in Settings → Security controls, by `hopper mcp` (exit 1 while one fails), and, for an
+  attached server, on the health list (source `mcp-server`). `mcp_server.failing` and `mcp_server.recovered` record a change, once.
+- **Kept in memory**, for the definition it was made with. After a restart nothing is known until the first check, so a job that
+  starts in that minute gets the server as before. Two hoppers on one database each make their own checks.
+
+**Persisted state:** the settings row `mcpHealth` (`everyMinutes`, `onFailing`), absent until an admin changes it. No migration.
+
+**Not done, and left for the next parts.** Which tools the agent called; the record on the job while a control is on; the refresh
+of a shared index after a merge; the freshness note.
 
 Verification: `test/domain/mcp-registry.test.ts`, `test/users/mcp-registry-job-proxy.test.ts`,
 `test/domain/mcp-env.test.ts`, `test/github-proxy/mcp-env-script.test.ts` (the real launcher), `test/integration/mcp-env.test.ts`
 (a real box and the client's own vault helper, before and after the grant),
 `test/executors/mcp-attach.test.ts`, `test/executors/mcp-config.test.ts`, `test/adapters/print-agent-mcp-attach.test.ts` (turns
 of the stand-in CLIs), `test/herdr/mcp-attach.test.ts`, `test/engine/mcp-servers.test.ts`, `test/integration/mcp-relay.test.ts`
-and `test/integration/mcp-attach.test.ts` (an MCP client on the job's own config lists and calls the server's tool).
+and `test/integration/mcp-attach.test.ts` (an MCP client on the job's own config lists and calls the server's tool). The checks:
+`test/domain/mcp-health.test.ts`, `test/executors/mcp-probe.test.ts` (the real script), `test/users/mcp-health.test.ts` (a real server, then
+stopped), `test/integration/mcp-health.test.ts` (the daemon: a stopped server is red and left out of a job), `test/cli-operator-mcp.test.ts`.

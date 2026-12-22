@@ -1,13 +1,14 @@
 // The health list (issue #3341) as the UI reads it: GET /api/red read with care, the banner's line, each source's label,
 // and the settings patch a save sends. Pure.
 
-export const RED_SOURCES = ['agent-call', 'room-watcher', 'source-sync', 'outbox', 'plugin', 'lane', 'landing-batch', 'update', 'component-watcher', 'job-failure'] as const;
+export const RED_SOURCES = ['agent-call', 'room-watcher', 'source-sync', 'outbox', 'plugin', 'lane', 'landing-batch', 'update', 'component-watcher', 'job-failure', 'mcp-server'] as const;
 export type RedSource = (typeof RED_SOURCES)[number];
 
 /** Each source in plain words, as the page and Settings name it. */
 export const RED_SOURCE_LABEL: Record<RedSource, string> = {
   'agent-call': 'Agent calls', 'room-watcher': 'Waiting room watcher', 'source-sync': 'Job source syncs', outbox: 'GitHub writes of intake',
   plugin: 'Plugins', lane: 'Lanes', 'landing-batch': 'Landing batches', update: 'Self-update', 'component-watcher': 'Component watchers', 'job-failure': 'Job failures',
+  'mcp-server': 'Shared MCP servers',
 };
 
 export interface RedFix { text: string; command?: string; setting?: string }

@@ -91,7 +91,7 @@ export interface TenantParts {
   /** The Claude Analytics API key (issue #2966): its view, set and remove; never the key. */
   analyticsKey: AnalyticsKey;
   /** The memory backend key (issue #3174 part 7): its view, set and remove; never the key. */
-  memoryBackendKey: MemoryBackendKey; mcpSecrets: McpSecrets; // the MCP registry's server secrets (issue #3176 part 15): their view, set and remove; the relay opens them
+  memoryBackendKey: MemoryBackendKey; mcpHealth: import('../users/mcp-health.ts').McpHealth; mcpSecrets: McpSecrets; // the MCP registry's server secrets (issue #3176 part 15): their view, set and remove; the relay opens them
   /** The TL;DR of every long card (issue #569): its sweep, run at once when the setting turns on. */
   tldrs: Pick<Tldrs, 'sweep'>;
   /** Read-only triage of request cards (issue #3176 part 3): a person's ask, and the ranked answers. */

@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "from": {
+      "type": "object",
+      "properties": {
+        "everyMinutes": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "onFailing": {
+          "type": "string",
+          "enum": [
+            "leave-out",
+            "fail-job"
+          ]
+        }
+      },
+      "required": [
+        "everyMinutes",
+        "onFailing"
+      ],
+      "additionalProperties": false
+    },
+    "to": {
+      "type": "object",
+      "properties": {
+        "everyMinutes": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "onFailing": {
+          "type": "string",
+          "enum": [
+            "leave-out",
+            "fail-job"
+          ]
+        }
+      },
+      "required": [
+        "everyMinutes",
+        "onFailing"
+      ],
+      "additionalProperties": false
+    },
+    "by": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "from",
+    "to",
+    "by"
+  ],
+  "additionalProperties": false
+}

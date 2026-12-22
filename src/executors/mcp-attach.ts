@@ -5,7 +5,7 @@
 // from the job's config file; for codex and opencode a shell reads the token file into a variable just before the CLI
 // starts, so the token is in no argument. A server the CLI cannot take is left out, with why, and the job runs without it.
 import { dirname } from 'node:path';
-import { MCP_ATTACH_SERVERS_VARIABLE, MCP_ATTACH_VARIABLE, MCP_LEFT_OUT_VARIABLE, MCP_RELAY_TOKEN_HEADER, type AttachedMcpServer, type McpServerLeftOut } from '../domain/mcp-registry.ts';
+import { MCP_ATTACH_SERVERS_VARIABLE, MCP_ATTACH_VARIABLE, MCP_FAIL_JOB_VARIABLE, MCP_LEFT_OUT_VARIABLE, MCP_RELAY_TOKEN_HEADER, type AttachedMcpServer, type McpServerLeftOut } from '../domain/mcp-registry.ts';
 import { PROXY_TOKEN_VARIABLE } from '../github-proxy/script.ts';
 import type { PrintAgent } from './print-agents.ts';
 import { OPENCODE_CONFIG_VARIABLE } from './print-model-proxy.ts';
@@ -71,3 +71,6 @@ export function attachedMcp(agent: PrintAgent, env: Readonly<Record<string, stri
   if (agent === 'codex') return { ...out, args: taken.flatMap(codexArgs), exec };
   return { ...out, env: { [OPENCODE_CONFIG_VARIABLE]: opencodeConfig(taken, opencodeGiven) }, exec };
 }
+
+/** Why the job does not start: an attached server failed its last check, and the setting fails the job (issue #3456 part 3). Only a first start is asked. */
+export const mcpFailsJob = (env: Readonly<Record<string, string | undefined>>): string | undefined => env[MCP_FAIL_JOB_VARIABLE] || undefined;

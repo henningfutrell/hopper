@@ -19,7 +19,8 @@
               "landing-batch",
               "update",
               "component-watcher",
-              "job-failure"
+              "job-failure",
+              "mcp-server"
             ]
           }
         },
@@ -64,7 +65,8 @@
               "landing-batch",
               "update",
               "component-watcher",
-              "job-failure"
+              "job-failure",
+              "mcp-server"
             ]
           }
         },

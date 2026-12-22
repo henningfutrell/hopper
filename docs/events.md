@@ -10988,9 +10988,67 @@ Version 1 (`docs/schemas/mcp_registry.changed.v1.json`). An admin set the user's
 }
 ```
 
+## `mcp_server.failing`
+
+Version 1 (`docs/schemas/mcp_server.failing.v1.json`). A server of the MCP registry began to fail its check (issue #3456 part 3): `server`, its name; `machine`, where a stdio server was started, absent for a remote server; `why`, the reason in plain words. Recorded once while it keeps failing. While an attached server fails, a job that starts does not get it, or fails, as the setting says. GET /api/mcp-registry reads every check.
+
+| field | type | required |
+|---|---|---|
+| `server` | string | yes |
+| `machine` | string | no |
+| `why` | string | yes |
+
+```json
+{
+  "server": "code-graph",
+  "machine": "laptop",
+  "why": "laptop has no command spannercg: install @google-cloud/spannercg there"
+}
+```
+
+## `mcp_server.recovered`
+
+Version 1 (`docs/schemas/mcp_server.recovered.v1.json`). A server of the MCP registry that failed its check lists its tools again (issue #3456 part 3): `server`, and `machine` for a stdio server. New jobs get it again.
+
+| field | type | required |
+|---|---|---|
+| `server` | string | yes |
+| `machine` | string | no |
+
+```json
+{
+  "server": "code-graph",
+  "machine": "laptop"
+}
+```
+
+## `mcp_health.settings_changed`
+
+Version 1 (`docs/schemas/mcp_health.settings_changed.v1.json`). An admin changed the checks of the MCP registry's servers (issue #3456 part 3, `POST /ui/api/mcp-registry/health`): `everyMinutes`, how often a server is checked (0: only when a person asks), and `onFailing`, `leave-out` or `fail-job`, what a failing attached server does to a job that starts. `by` is who. It applies within a minute, with no restart.
+
+| field | type | required |
+|---|---|---|
+| `from` | object | yes |
+| `to` | object | yes |
+| `by` | string | yes |
+
+```json
+{
+  "from": {
+    "everyMinutes": 15,
+    "onFailing": "leave-out"
+  },
+  "to": {
+    "everyMinutes": 5,
+    "onFailing": "fail-job"
+  },
+  "by": "Pat"
+}
+```
+
 ## `job.mcp_servers_attached`
 
-Version 1 (`docs/schemas/job.mcp_servers_attached.v1.json`). The job's agent started with servers of the MCP registry attached to it (issue #3456, a server's `attach`), beside the servers it has already: `given`, the names of those it got; `leftOut`, those its agent CLI cannot take, each with `why` — the job runs without them. `harness`, the agent CLI. Recorded at a start, and at a turn or a resume only when it changed. Not recorded while the `mcpRegistry` or the `toolPinning` security control is on for the job's work. Shows on the job's timeline.
+Version 1 (`docs/schemas/job.mcp_servers_attached.v1.json`). The job's agent started with servers of the MCP registry attached to it (issue #3456, a server's `attach`), beside the servers it has already: `given`, the names of those it got; `leftOut`, those its agent CLI cannot take, that need a vault secret where the vault gives none, or whose last check failed, each with `why` — the job runs without them. `harness`, the agent CLI. Recorded at a start, and at a turn or a resume only when it changed. Not recorded while the `mcpRegistry` or the `toolPinning` security control is on for the job's work. Shows on the job's timeline.
 
 | field | type | required |
 |---|---|---|

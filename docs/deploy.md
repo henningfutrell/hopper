@@ -2080,6 +2080,9 @@ to jobs"). The hopper does not run or manage Spanner, and it does not index a re
 5. In Settings → Security controls → MCP registry, click **SpannerCG (Cloud Spanner)** or **SpannerCG (Spanner Omni)**. Fill in the
    project and the instance. Name `spannercg` in the list of the repositories that use it (`repo owner/name spannercg`). Save.
 6. Grant the job the vault when it asks (Vault, **Vault grants**).
+7. In **Server checks** there, click **Check**, or run `hopper mcp check spannercg`. It says when a machine has no `spannercg` command or
+   a Node.js that is too old. With a vault secret in its `env`, the server is not started: only the command and Node.js are checked.
+   A failing server is left out of new jobs until a check works.
 
 - The vault gives a secret only to a job on a box. On another machine the Cloud Spanner preset is left out of the job, and the
   job says why. To use that machine's own Google sign-in, take `GOOGLE_APPLICATION_CREDENTIALS` out of the server's `env`. The

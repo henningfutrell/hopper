@@ -7,7 +7,7 @@
 // never runs the agent twice. As a herdr-claude job (issue #410): its own scratch dir, each turn in the
 // job's systemd user scope where the machine has one (the turn before stopped first), and the reap when
 // the job ends, through the machine's connection. How each CLI is called and read is print-agents.ts's.
-import { printReceiver } from './print-receiver.ts'; import { mcpConfigPathOf, mcpRegistryRefusal, withMcpRegistry } from './mcp-config.ts'; import { attachedMcp } from './mcp-attach.ts'; import { OPENCODE_CONFIG_VARIABLE } from './print-model-proxy.ts';
+import { printReceiver } from './print-receiver.ts'; import { mcpConfigPathOf, mcpRegistryRefusal, withMcpRegistry } from './mcp-config.ts'; import { attachedMcp, mcpFailsJob } from './mcp-attach.ts'; import { OPENCODE_CONFIG_VARIABLE } from './print-model-proxy.ts';
 import { printModelProxy } from './print-model-proxy.ts';
 import { limitFailure, limitPromptIn } from '../domain/limit-prompts.ts';
 import { mkdirSync } from 'node:fs';
@@ -185,6 +185,8 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
     // The MCP registry (issue #3176 part 7): while it is on for the job, Claude's only MCP config is the job's; any other agent does not start.
     const mcpConfig = mcpConfigPathOf(credentials ?? {}), args = [...o.args, ...(receiver?.args ?? []), ...(mcp?.args ?? [])];
     if (mcpConfig && o.agent !== 'claude') return { kind: 'failed', error: mcpRegistryRefusal(o.agent) };
+    const unusable = chatId ? undefined : mcpFailsJob(credentials ?? {});
+    if (unusable) return { kind: 'failed', error: unusable };
     if (mcp) ctx.mcpServers?.(PRINT_AGENT_HARNESS[o.agent], mcp.given, mcp.leftOut);
     const argv = dialect.argv({ bin: o.bin, args: mcpConfig ? withMcpRegistry(args, mcpConfig) : args, cwd, ...(model ? { model } : {}), ...(chatId ? { session: chatId } : {}), text,
       ...(left !== undefined ? { maxBudgetUsd: Math.ceil(left * 10_000) / 10_000 } : {}) }).map(shellQuote);

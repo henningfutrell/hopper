@@ -9,9 +9,9 @@
  * the waiting room watcher's runs; `source-sync` a job source's sync; `outbox` the GitHub writes of intake that failed;
  * `plugin` a plugin that did not load; `lane` an unhealthy lane; `landing-batch` a landing batch, its revert or its back-merge;
  * `update` the self-update; `component-watcher` a component watcher's check or the drift it found; `job-failure` an open
- * problem or hand-off on the Failures page.
+ * problem or hand-off on the Failures page; `mcp-server` an MCP server attached to jobs whose last check failed (issue #3456).
  */
-export const RED_SOURCES = ['agent-call', 'room-watcher', 'source-sync', 'outbox', 'plugin', 'lane', 'landing-batch', 'update', 'component-watcher', 'job-failure'] as const;
+export const RED_SOURCES = ['agent-call', 'room-watcher', 'source-sync', 'outbox', 'plugin', 'lane', 'landing-batch', 'update', 'component-watcher', 'job-failure', 'mcp-server'] as const;
 export type RedSource = (typeof RED_SOURCES)[number];
 export const isRedSource = (v: unknown): v is RedSource => typeof v === 'string' && (RED_SOURCES as readonly string[]).includes(v);
 
