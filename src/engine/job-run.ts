@@ -34,7 +34,7 @@ import { recordOutcome } from './outcome.ts';
 import { recordBudgetPause, recordPark, releaseParked } from './park.ts';
 import { budgetLeftUsd } from './token-budget.ts';
 import { turnModelFor } from './routing-policy.ts';
-import { recordMcpServers } from './mcp-servers.ts';
+import { recordMcpServers, recordMcpTools } from './mcp-servers.ts';
 import { requeuePreempted } from './preemption.ts';
 import { requeue } from './recovery.ts';
 
@@ -247,8 +247,9 @@ export function contextOf(c: EngineContext, e: RunEntry, d: JobRunData, j: Job, 
     budgetLeftUsd: () => budgetLeftUsd(c, j.id),
     // The model of each turn after the first, for a job whose routing strategy chooses at each turn (issue #3020 part 4).
     turnModel: (signals) => turnModelFor(c, j.id, signals),
-    // The attached MCP servers its agent starts with (issue #3456), on the job's timeline.
-    mcpServers: (harness, given, leftOut) => { if (!left(c, e)) recordMcpServers(c, j.id, harness, given, leftOut); },
+    // The registry's MCP servers its agent starts with (issue #3456), and the tools of them it called (part 5), on the job's timeline.
+    mcpServers: (harness, given, leftOut, only) => { if (!left(c, e)) recordMcpServers(c, j.id, harness, given, leftOut, only); },
+    mcpTools: (tools) => { if (!left(c, e)) recordMcpTools(c, j.id, tools); },
   };
 }
 

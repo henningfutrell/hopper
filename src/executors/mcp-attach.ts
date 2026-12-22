@@ -27,6 +27,9 @@ const refusedBy: Readonly<Record<PrintAgent, (s: AttachedMcpServer) => string | 
   'cursor-agent': () => 'cursor-agent takes no MCP server for one run only',
 };
 
+/** The prefix of an attached server's name in codex's config. */
+export const CODEX_SERVER_PREFIX = 'hopper-';
+
 /** A TOML basic string: JSON's escapes are TOML's, but for DEL, which JSON leaves as it is. */
 const toml = (s: string): string => JSON.stringify(s).replaceAll('\u007f', '\\u007f');
 
@@ -38,7 +41,7 @@ const toml = (s: string): string => JSON.stringify(s).replaceAll('\u007f', '\\u0
 function codexArgs(s: AttachedMcpServer): string[] {
   const def = s.type === 'stdio' ? `command=${toml(s.command)},args=[${s.args.map(toml).join(',')}]${s.env ? `,env_vars=[${s.env.map(toml).join(',')}]` : ''}`
     : `url=${toml(s.url)}${s.relay ? `,env_http_headers={"${MCP_RELAY_TOKEN_HEADER}"="${MCP_TOKEN_VARIABLE}"}` : ''}`;
-  return ['-c', `mcp_servers.hopper-${s.name}={${def}}`];
+  return ['-c', `mcp_servers.${CODEX_SERVER_PREFIX}${s.name}={${def}}`];
 }
 
 type Json = Record<string, unknown>;

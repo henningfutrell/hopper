@@ -27,7 +27,7 @@ import { jobTmpOf, tmpCommand, tmpTooLong } from './job-tmp.ts';
 import { awaitOnScreen, shows } from './pane-wait.ts';
 import { seedClaudeConfig, settleStartup } from './startup.ts';
 import { shellQuote } from '../ssh.ts'; import { traceJobStep } from '../../telemetry/job-steps.ts';
-import { ENV_SCOPE_VARIABLE, withEnvKeep } from '../../sandbox/env-scope.ts'; import { EGRESS_ROUTE_VARIABLE } from '../../sandbox/egress-script.ts'; import { receiverOf, withUsageReceiver } from './usage-receiver.ts'; import { jobMcpArgs } from '../mcp-config.ts'; import { attachedMcp, mcpFailsJob } from '../mcp-attach.ts';
+import { ENV_SCOPE_VARIABLE, withEnvKeep } from '../../sandbox/env-scope.ts'; import { EGRESS_ROUTE_VARIABLE } from '../../sandbox/egress-script.ts'; import { receiverOf, withUsageReceiver } from './usage-receiver.ts'; import { jobMcpArgs, jobMcpServers } from '../mcp-config.ts'; import { attachedMcp, mcpFailsJob } from '../mcp-attach.ts';
 
 export const WORKSPACE_LABEL = 'hopper';
 const START_TIMEOUT_MS = 60000;
@@ -471,7 +471,7 @@ export async function startInPane(d: StartDeps, ctx: ExecutionContext, p: Claude
     if (refused) return refused;
     if (ctx.signal.aborted) return { interrupt: abortReason(ctx.signal) };
     const failed = await startClaude(d, ctx, s, p, h.resume, h.restore, receiverOf(env), env);
-    if (!failed) { const mcp = attachedMcp('claude', env); if (mcp) ctx.mcpServers?.('claude-code', mcp.given, mcp.leftOut); return ctx.signal.aborted ? { interrupt: abortReason(ctx.signal) } : s; }
+    if (!failed) { const mcp = jobMcpServers(env, attachedMcp('claude', env)); if (mcp) ctx.mcpServers?.('claude-code', mcp.given, mcp.leftOut, mcp.only); return ctx.signal.aborted ? { interrupt: abortReason(ctx.signal) } : s; }
     await h.close(s);
     if (!('startTimedOut' in failed)) return failed;
     if (attempt >= START_ATTEMPTS) return { kind: 'failed', error: `claude did not start in ${attempt} attempts: ${failed.startTimedOut}` };

@@ -45,6 +45,8 @@ appendFileSync(log, JSON.stringify({
   proxy: { config: process.env.OPENCODE_CONFIG_CONTENT, token: process.env.HOPPER_MODEL_PROXY_TOKEN },
 }) + '\n');
 const kind = process.env.FAKE_AGENT_KIND;
+// The MCP tools the turn calls (issue #3456 part 5), as JSON: claude's names, or codex's `{ server, tool }`.
+const mcpTools = process.env.FAKE_AGENT_MCP_TOOLS ? JSON.parse(process.env.FAKE_AGENT_MCP_TOOLS) : [];
 const mode = process.env.FAKE_AGENT_MODE ?? 'ok';
 const calls = readFileSync(log, 'utf8').trim().split('\n').length;
 const replies = process.env.FAKE_AGENT_REPLIES ? JSON.parse(process.env.FAKE_AGENT_REPLIES) : undefined;
@@ -94,6 +96,7 @@ else if (kind === 'codex') {
   // $FAKE_AGENT_TOOL_ERRORS (a JSON array): how many commands fail in each call (issue #3020 part 4, the stage strategy's signal).
   const failing = (process.env.FAKE_AGENT_TOOL_ERRORS ? JSON.parse(process.env.FAKE_AGENT_TOOL_ERRORS) : [])[calls - 1] ?? 0;
   for (let i = 0; i < failing; i++) out({ type: 'item.completed', item: { id: `item_e${i}`, type: 'command_execution', command: 'cat missing', aggregated_output: '', exit_code: 1, status: 'failed' } });
+  for (const t of mcpTools) out({ type: 'item.completed', item: { id: `item_m${t.tool}`, type: 'mcp_tool_call', ...t, arguments: {}, status: 'completed' } });
   out({ type: 'item.completed', item: { id: 'item_2', type: 'agent_message', text: answer } });
   // Its use (issue #3019 part 2), as codex-cli 0.160 prints it: input_tokens holds the cached input.
   out({ type: 'turn.completed', usage: { input_tokens: 120, cached_input_tokens: 100, cache_write_input_tokens: 0, output_tokens: 30, reasoning_output_tokens: 5 } });
@@ -132,6 +135,12 @@ else if (kind === 'codex') {
 } else if (kind === 'claude') {
   // One JSON result, as claude 2.1.292 prints it (fields the hopper does not read left out); its own error says so with is_error.
   const session = after('--resume') ?? 'claude-session-1';
+  // With `--output-format stream-json` its events come first, as claude 2.1.355 prints them (issue #3456 part 5).
+  if (after('--output-format') === 'stream-json') {
+    out({ type: 'system', subtype: 'init', session_id: session, tools: ['Bash', 'mcp__fs__never_called'], mcp_servers: [{ name: 'fs', status: 'connected' }] });
+    for (const name of mcpTools) out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: `toolu_${name}`, name, input: {} }] }, session_id: session });
+    begun();
+  }
   if (mode === 'error') {
     out({ type: 'result', subtype: 'success', is_error: true, api_error_status: 401, result: 'Invalid API key · Fix external API key', session_id: session, terminal_reason: 'api_error' });
     printed(1);

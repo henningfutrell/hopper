@@ -11214,13 +11214,14 @@ Version 1 (`docs/schemas/mcp_health.settings_changed.v1.json`). An admin changed
 
 ## `job.mcp_servers_attached`
 
-Version 1 (`docs/schemas/job.mcp_servers_attached.v1.json`). The job's agent started with servers of the MCP registry attached to it (issue #3456, a server's `attach`), beside the servers it has already: `given`, the names of those it got; `leftOut`, those its agent CLI cannot take, that need a vault secret where the vault gives none, or whose last check failed, each with `why` — the job runs without them. `harness`, the agent CLI. Recorded at a start, and at a turn or a resume only when it changed. Not recorded while the `mcpRegistry` or the `toolPinning` security control is on for the job's work. Shows on the job's timeline.
+Version 1 (`docs/schemas/job.mcp_servers_attached.v1.json`). The job's agent started with servers of the MCP registry attached to it (issue #3456, a server's `attach`), beside the servers it has already: `given`, the names of those it got; `leftOut`, those its agent CLI cannot take, that need a vault secret where the vault gives none, or whose last check failed, each with `why` — the job runs without them. `harness`, the agent CLI. Recorded at a start, and at a turn or a resume only when it changed. `only`: the `mcpRegistry` or the `toolPinning` security control is on for the job's work, so `given` are the agent's only MCP servers, attached or not. Shows on the job's timeline.
 
 | field | type | required |
 |---|---|---|
 | `harness` | `claude-code` \| `codex` \| `cursor-agent` \| `opencode` \| `omp` | yes |
 | `given` | string[] | yes |
 | `leftOut` | object[] | yes |
+| `only` | boolean | no |
 
 ```json
 {
@@ -11232,6 +11233,25 @@ Version 1 (`docs/schemas/job.mcp_servers_attached.v1.json`). The job's agent sta
     {
       "server": "tickets",
       "why": "codex: it takes no legacy SSE server"
+    }
+  ]
+}
+```
+
+## `job.mcp_tools_called`
+
+Version 1 (`docs/schemas/job.mcp_tools_called.v1.json`). The job's agent called tools of the MCP registry's servers it was given (issue #3456 part 5, `job.mcp_servers_attached`): `tools`, each a `server` and the `tool`, as the server names it. Read from what the agent CLI says: a print-mode turn's output as the turn ends, a Claude session's log at a checkpoint and as the run ends. Each tool is recorded once for a job, at most 100. Never an input or an answer, nor a tool of a server the agent has of its own. A call the pin gateway refused is here too, and in `job.mcp_tool_refused`. Shows on the job's timeline.
+
+| field | type | required |
+|---|---|---|
+| `tools` | object[] | yes |
+
+```json
+{
+  "tools": [
+    {
+      "server": "code-graph",
+      "tool": "spannercg_explore"
     }
   ]
 }

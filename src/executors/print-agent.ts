@@ -7,7 +7,7 @@
 // never runs the agent twice. As a herdr-claude job (issue #410): its own scratch dir, each turn in the
 // job's systemd user scope where the machine has one (the turn before stopped first), and the reap when
 // the job ends, through the machine's connection. How each CLI is called and read is print-agents.ts's.
-import { printReceiver } from './print-receiver.ts'; import { mcpConfigPathOf, mcpRegistryRefusal, withMcpRegistry } from './mcp-config.ts'; import { attachedMcp, mcpFailsJob } from './mcp-attach.ts'; import { OPENCODE_CONFIG_VARIABLE } from './print-model-proxy.ts';
+import { printReceiver } from './print-receiver.ts'; import { jobMcpServers, mcpConfigPathOf, mcpRegistryRefusal, withMcpRegistry } from './mcp-config.ts'; import { CLAUDE_EVENTS, claudeAnswerOf, printMcpTools } from './print-mcp-tools.ts'; import { attachedMcp, mcpFailsJob } from './mcp-attach.ts'; import { OPENCODE_CONFIG_VARIABLE } from './print-model-proxy.ts';
 import { printModelProxy } from './print-model-proxy.ts';
 import { limitFailure, limitPromptIn } from '../domain/limit-prompts.ts';
 import { mkdirSync } from 'node:fs';
@@ -187,8 +187,11 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
     if (mcpConfig && o.agent !== 'claude') return { kind: 'failed', error: mcpRegistryRefusal(o.agent) };
     const unusable = chatId ? undefined : mcpFailsJob(credentials ?? {});
     if (unusable) return { kind: 'failed', error: unusable };
-    if (mcp) ctx.mcpServers?.(PRINT_AGENT_HARNESS[o.agent], mcp.given, mcp.leftOut);
-    const argv = dialect.argv({ bin: o.bin, args: mcpConfig ? withMcpRegistry(args, mcpConfig) : args, cwd, ...(model ? { model } : {}), ...(chatId ? { session: chatId } : {}), text,
+    const servers = jobMcpServers(credentials ?? {}, mcp);
+    if (servers) ctx.mcpServers?.(PRINT_AGENT_HARNESS[o.agent], servers.given, servers.leftOut, servers.only);
+    // Claude's one result names no tool: with servers of the hopper's, the turn prints the MCP tools called before it (issue #3456 part 5).
+    const streamed = o.agent === 'claude' && (servers?.given.length ?? 0) > 0;
+    const argv = dialect.argv({ bin: o.bin, args: mcpConfig ? withMcpRegistry(args, mcpConfig) : args, cwd, ...(model ? { model } : {}), ...(chatId ? { session: chatId } : {}), text, events: streamed,
       ...(left !== undefined ? { maxBudgetUsd: Math.ceil(left * 10_000) / 10_000 } : {}) }).map(shellQuote);
     const textFile = `${scratch}/turn-text`;
     const writeText = dialect.textOnStdin ? `printf %s ${shellQuote(text)} >${shellQuote(textFile)} && ` : '';
@@ -196,7 +199,7 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
     // with the job's variables (its git through the hopper); what it says goes to stderr, never into the agent's answer.
     const checkout = !chatId && p.repo ? `( export ${vars.join(' ')}; ${makeJobWorktreeCommand(cwd, ctx.job.id, { repo: p.repo, ...(p.repoUrl ? { url: p.repoUrl } : {}), worktrees: false })} ) >&2; ` : '';
     // The job's own container runtime and its sandbox (issue #1295), in the turn's scope.
-    const isolated = isolatedTurn(ctx.job.id, scratch, `env ${vars.join(' ')} ${[...(receiver?.exec.map(shellQuote) ?? []), ...(proxy?.exec.map(shellQuote) ?? []), ...(mcp?.exec.map(shellQuote) ?? []), ...argv].join(' ')} <${dialect.textOnStdin ? shellQuote(textFile) : '/dev/null'}`);
+    const isolated = isolatedTurn(ctx.job.id, scratch, `env ${vars.join(' ')} ${[...(receiver?.exec.map(shellQuote) ?? []), ...(proxy?.exec.map(shellQuote) ?? []), ...(mcp?.exec.map(shellQuote) ?? []), ...(streamed ? CLAUDE_EVENTS.map(shellQuote) : []), ...argv].join(' ')} <${dialect.textOnStdin ? shellQuote(textFile) : '/dev/null'}`);
     const script = `${mkScratchCommand(cwd, ctx.job.id)} && ${writeText}${mkTmpCommand(scratch, ctx.job.id)} && cd ${shellQuote(cwd)} && ${checkout}{ ${turnCommand(ctx.job.id, `sh -c ${shellQuote(isolated)}`, limits)}; }`;
     const where = ctx.machine.id;
     try {
@@ -206,12 +209,15 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
       const first = new Date().toISOString();
       // A device code the agent's tools print goes to the logins while the turn waits on it (issue #476).
       const login = watchRunOutput(ctx.logins, { now: () => new Date() }, (line) => ctx.progress(line));
-      const r = await runOn(ctx, script, p.timeoutMs, login.feed).then((ran) => {
-        login.end(ran === 'aborted' || ran === 'timeout' ? { ok: false, reason: ran === 'aborted' ? 'aborted' : 'timed out' } : ran.exitCode === 0 ? { ok: true } : { ok: false, reason: `exited ${ran.exitCode}` });
-        return ran;
+      const ran = await runOn(ctx, script, p.timeoutMs, login.feed).then((r) => {
+        login.end(r === 'aborted' || r === 'timeout' ? { ok: false, reason: r === 'aborted' ? 'aborted' : 'timed out' } : r.exitCode === 0 ? { ok: true } : { ok: false, reason: `exited ${r.exitCode}` });
+        return r;
       });
-      if (r === 'aborted') return { kind: 'failed', error: 'aborted' };
-      if (r === 'timeout') return { kind: 'failed', error: `${label} on ${where} timed out after ${p.timeoutMs} ms` };
+      if (ran === 'aborted') return { kind: 'failed', error: 'aborted' };
+      if (ran === 'timeout') return { kind: 'failed', error: `${label} on ${where} timed out after ${p.timeoutMs} ms` };
+      const called = servers ? printMcpTools(o.agent, ran.stdout, servers.given) : [];
+      if (called.length > 0) ctx.mcpTools?.(called);
+      const r = streamed ? { ...ran, stdout: claudeAnswerOf(ran.stdout) } : ran;
       // What the turn printed goes on as an error, a question or progress: never with a device code (issue #476).
       // What the turn spent (issue #2302, part 6), whatever it answered.
       const spent = dialect.usage?.(r.stdout, { first, last: new Date().toISOString(), model: model || undefined });

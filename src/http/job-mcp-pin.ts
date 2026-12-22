@@ -15,15 +15,13 @@
 // webhook or setting: it only records.
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { MCP_SERVER_NAME, MCP_TOOL_PIN } from '../domain/mcp-registry.ts';
+import { MCP_SERVER_NAME, MCP_TOOL_NAME, MCP_TOOL_PIN } from '../domain/mcp-registry.ts';
 import { securityControlOnForWork } from '../domain/security-controls.ts';
 import type { JobStatus } from '../domain/types.ts';
 import { parseProxyToken } from '../github-proxy/token.ts';
 import type { Tenants } from './tenants.ts';
 
 export const JOB_MCP_PIN_PATH = '/job/mcp-pin';
-/** A tool's name the hopper records: MCP's own form of a name. Any other is recorded with no name. */
-export const MCP_TOOL_NAME = /^[A-Za-z0-9_./-]{1,128}$/;
 /** At most this many records for one job; past it, the gateway still refuses, and the hopper records no more. */
 export const JOB_RECORDS = 50;
 /** How many jobs the hopper keeps records of in memory; past it, it starts again. */

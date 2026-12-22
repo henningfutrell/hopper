@@ -45,9 +45,14 @@ export const NO_MCP_REGISTRY: McpRegistrySettings = { servers: {}, orgs: {}, rep
 /** A server's name: what Claude puts in its tools' names (`mcp__<name>__<tool>`). */
 export const MCP_SERVER_NAME = /^[A-Za-z0-9_-]{1,64}$/;
 
+/** A tool's name the hopper records: MCP's own form of a name. */
+export const MCP_TOOL_NAME = /^[A-Za-z0-9_./-]{1,128}$/;
+
 /** The job's MCP config file, beside its proxy token, and the variable that names it on the machine. */
 export const MCP_CONFIG_FILE = 'hopper/mcp.json';
 export const MCP_CONFIG_VARIABLE = 'HOPPER_MCP_CONFIG';
+/** The names of the servers in that file (a JSON list), for the agent CLI's start to record on the job (issue #3456 part 5). */
+export const MCP_SERVERS_VARIABLE = 'HOPPER_MCP_SERVERS';
 
 /**
  * The attached servers' config (issue #3456), used while the agent keeps its own servers: a plugin directory in Claude Code's
@@ -56,6 +61,8 @@ export const MCP_CONFIG_VARIABLE = 'HOPPER_MCP_CONFIG';
 export const MCP_ATTACH_FILE = 'hopper/mcp-attach/.mcp.json';
 export const MCP_ATTACH_PLUGIN_FILE = 'hopper/mcp-attach/.claude-plugin/plugin.json';
 export const MCP_ATTACH_VARIABLE = 'HOPPER_MCP_ATTACH';
+/** That plugin's name: omp names each of its servers `<plugin>:<server>`. */
+export const MCP_ATTACH_PLUGIN = 'hopper-tools';
 /** The attached servers as JSON (`AttachedMcpServer[]`), for an agent CLI that takes them another way. No token, no secret. */
 export const MCP_ATTACH_SERVERS_VARIABLE = 'HOPPER_MCP_ATTACH_SERVERS';
 /**
@@ -233,7 +240,7 @@ function withLauncher(c: JobMcpConfig, s: McpRegistrySettings, names: readonly s
 function attachedConfig(s: McpRegistrySettings, config: { mcpServers: Record<string, McpConfigServer> }): JobMcpConfig {
   const servers = Object.entries(config.mcpServers).map(([name, c]): AttachedMcpServer => (c.type === 'stdio' ? { name, ...c, ...(envOf(s, name) ? { env: [...MCP_ENV_VARIABLES] } : {}) } : { name, type: c.type, url: c.url, ...(c.headers ? { relay: true } : {}) }));
   return {
-    files: { [MCP_ATTACH_FILE]: JSON.stringify(config), [MCP_ATTACH_PLUGIN_FILE]: JSON.stringify({ name: 'hopper-tools', version: '1.0.0', description: 'The shared tools the hopper attached to this job.' }) },
+    files: { [MCP_ATTACH_FILE]: JSON.stringify(config), [MCP_ATTACH_PLUGIN_FILE]: JSON.stringify({ name: MCP_ATTACH_PLUGIN, version: '1.0.0', description: 'The shared tools the hopper attached to this job.' }) },
     paths: { [MCP_ATTACH_VARIABLE]: MCP_ATTACH_FILE }, vars: { [MCP_ATTACH_SERVERS_VARIABLE]: JSON.stringify(servers) }, pinning: false,
   };
 }
@@ -267,5 +274,5 @@ export function jobMcpConfig(on: McpControlsOn, s: McpRegistrySettings, at: McpR
     return leftOut.length === 0 ? c : { ...c, vars: { ...c.vars, [MCP_LEFT_OUT_VARIABLE]: JSON.stringify(leftOut), ...(failing.failJob && failed ? { [MCP_FAIL_JOB_VARIABLE]: `the shared MCP server ${failed.server} is not usable: ${failed.why}` } : {}) } };
   }
   const config = on.toolPinning ? pinnedMcpConfigOf(s, names, relay) : mcpConfigOf(s, names, relay);
-  return withLauncher({ files: { [MCP_CONFIG_FILE]: JSON.stringify(config) }, paths: { [MCP_CONFIG_VARIABLE]: MCP_CONFIG_FILE }, pinning: on.toolPinning }, s, names);
+  return withLauncher({ files: { [MCP_CONFIG_FILE]: JSON.stringify(config) }, paths: { [MCP_CONFIG_VARIABLE]: MCP_CONFIG_FILE }, vars: { [MCP_SERVERS_VARIABLE]: JSON.stringify(Object.keys(config.mcpServers)) }, pinning: on.toolPinning }, s, names);
 }

@@ -488,6 +488,7 @@
         "mcp_server.recovered",
         "mcp_health.settings_changed",
         "job.mcp_servers_attached",
+        "job.mcp_tools_called",
         "monitor_settings.changed",
         "agent_calls.settings_changed",
         "agent_routes.changed",
