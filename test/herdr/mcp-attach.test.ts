@@ -20,4 +20,12 @@ describe('a herdr-claude job with attached servers', () => {
     expect(args).not.toContain('--strict-mcp-config');
     expect(told).toEqual([{ harness: 'claude-code', given: ['fs'], leftOut: [] }]);
   });
+
+  it('does not start when a server fails its check and the setting fails the job (part 3)', async () => {
+    const { herdr, executor } = setup({ turns: [DONE] });
+    const { ctx } = contextFor(jobWith({ prompt: 'go' }));
+    ctx.credentials = async () => ({ HOPPER_MCP_FAIL_JOB: 'the shared MCP server fs is not usable: gone' });
+    expect(await executor.run(ctx)).toMatchObject({ kind: 'failed', error: 'the shared MCP server fs is not usable: gone' });
+    expect(herdr.agentStarts).toEqual([]);
+  });
 });

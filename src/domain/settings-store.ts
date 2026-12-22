@@ -56,7 +56,7 @@ export interface UserSettingsRepository {
   /** The hosts this user's jobs may connect out to (issue #2849); the hopper's defaults only when never set. */
   getJobEgress(): JobEgressSettings; setJobEgress(egress: JobEgressSettings): void;
   /** The security controls (issue #3176): every control off when never set. */
-  getSecurityControls(): SecurityControlsSettings; setSecurityControls(controls: SecurityControlsSettings): void; getMcpRegistry(): McpRegistrySettings; setMcpRegistry(registry: McpRegistrySettings): void;
+  getSecurityControls(): SecurityControlsSettings; setSecurityControls(controls: SecurityControlsSettings): void; getMcpHealth(): Partial<import('./mcp-health.ts').McpHealthSettings> | undefined; setMcpHealth(settings: import('./mcp-health.ts').McpHealthSettings): void; getMcpRegistry(): McpRegistrySettings; setMcpRegistry(registry: McpRegistrySettings): void;
   /** The wake-on-change monitors' settings (issue #3175 part 7): the defaults when never set. */
   getMonitorSettings(): import('./monitor-settings.ts').MonitorSettings; setMonitorSettings(settings: import('./monitor-settings.ts').MonitorSettings): void;
   /** The UI audit loop's settings (issue #3232 part 2): the loop on, no target, Playwright only, when never set. */

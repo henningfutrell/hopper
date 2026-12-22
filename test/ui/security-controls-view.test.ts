@@ -11,7 +11,7 @@ import { effectiveSecurityControls, NO_SECURITY_CONTROLS } from '../../src/domai
 
 const HASH_A = 'a'.repeat(64), HASH_B = 'b'.repeat(64);
 const REGISTRY = { servers: { docs: { type: 'http', url: 'https://mcp.example.com/', headers: ['authorization'] } }, all: ['docs'], orgs: {}, repos: {}, machines: {} };
-const REGISTRY_VIEW = { registry: REGISTRY, allowed: { servers: ['docs'], from: 'all' }, secrets: { docs: { authorization: { set: false } } }, presets: MCP_PRESETS };
+const REGISTRY_VIEW = { registry: REGISTRY, allowed: { servers: ['docs'], from: 'all' }, secrets: { docs: { authorization: { set: false } } }, presets: MCP_PRESETS, health: { settings: { everyMinutes: 15, onFailing: 'leave-out' }, checks: [{ server: 'docs', state: 'failing', why: 'fetch failed', at: '2026-12-22T10:00:00.000Z', since: '2026-12-22T10:00:00.000Z' }] } };
 const CANDIDATES = { candidates: [
   { server: 'docs', tool: 'search', hashes: [{ hash: HASH_A, jobs: 2, firstAt: '2026-12-04T09:00:00.000Z' }] },
   { server: 'docs', tool: 'fetch', hashes: [{ hash: HASH_A, jobs: 1, firstAt: '2026-12-04T09:00:00.000Z' }, { hash: HASH_B, jobs: 1, firstAt: '2026-12-04T09:10:00.000Z' }] },
@@ -38,6 +38,8 @@ function fakeDaemon() {
     if (path === '/api/security-controls') return json(200, { controls: NO_SECURITY_CONTROLS, effective: effectiveSecurityControls(NO_SECURITY_CONTROLS, {}) });
     if (path === '/ui/api/security-controls') return json(200, { controls: body, effective: effectiveSecurityControls(body as never, {}) });
     if (path === '/api/mcp-registry') return json(200, REGISTRY_VIEW);
+    if (path === '/ui/api/mcp-registry/check') return json(200, { ...REGISTRY_VIEW.health, checks: [{ server: 'docs', state: 'reachable', tools: ['search'], at: '2026-12-22T10:01:00.000Z', since: '2026-12-22T10:01:00.000Z' }] });
+    if (path === '/ui/api/mcp-registry/health') return json(200, { ...REGISTRY_VIEW.health, settings: body });
     if (path === '/ui/api/mcp-registry') return json(200, { ...REGISTRY_VIEW, registry: body });
     if (path === '/api/mcp-registry/pin-candidates') return json(200, CANDIDATES);
     if (path === '/ui/api/mcp-registry/pins') return json(200, { accepted: ['search'], registry: REGISTRY, candidates: [CANDIDATES.candidates[1]] });
@@ -135,6 +137,20 @@ describe('Settings → Security controls (issue #3176 part 20)', () => {
     expect(button(panel, 'Save')!.disabled).toBe(true);
     // Filled in once: the name is taken, so neither preset replaces it.
     expect(button(panel, 'SpannerCG (Spanner Omni)')!.disabled).toBe(true);
+  });
+
+  it('shows a server\'s last check, checks it again, and saves the check settings (issue #3456)', async () => {
+    const daemon = await boot();
+    const row = () => document.querySelector('[data-mcp-check="docs"]')!;
+    await vi.waitFor(() => expect(row()?.textContent).toContain('failing: fetch failed'));
+    await act(async () => { button(row(), 'Check')!.click(); });
+    await vi.waitFor(() => expect(row().textContent).toContain('reachable, 1 tool'));
+    expect(posted(daemon, '/ui/api/mcp-registry/check').at(-1)?.body).toEqual({ server: 'docs' });
+    const panel = document.querySelector('[data-slot="mcp-health"]')!;
+    expect(button(panel, 'Save checks')!.disabled).toBe(true);
+    await type(document.querySelector('[aria-label="Minutes between checks"]') as HTMLInputElement, '5');
+    await act(async () => { button(panel, 'Save checks')!.click(); });
+    await vi.waitFor(() => expect(posted(daemon, '/ui/api/mcp-registry/health').at(-1)?.body).toEqual({ everyMinutes: 5, onFailing: 'leave-out' }));
   });
 
   it('accepts a pin candidate, and offers no Accept for a tool in conflict', async () => {

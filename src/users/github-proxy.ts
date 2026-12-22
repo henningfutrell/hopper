@@ -38,7 +38,7 @@ import { heldPullRequests } from './delivery-holds.ts';
 import { createLedgerFallbackRead, type LedgerFallbackRead } from '../work-items/fallback-read.ts';
 import { SECRET_HELPER_VARIABLE } from '../client/vault.ts';
 import { LOGIN_SCRIPT, LOGIN_SCRIPT_FILE, LOGIN_SCRIPT_VARIABLE } from '../logins/script.ts';
-import { jobMcpConfig } from '../domain/mcp-registry.ts'; import { MCP_PIN_CLIENT, MCP_PIN_CLIENT_FILE } from '../github-proxy/mcp-pin-script.ts'; import { MCP_ENV_CLIENT_FILE } from '../domain/mcp-env.ts'; import { MCP_ENV_CLIENT } from '../github-proxy/mcp-env-script.ts'; import { effectiveSecurityControls } from '../domain/security-controls.ts';
+import { jobMcpConfig, type McpFailing } from '../domain/mcp-registry.ts'; import { MCP_PIN_CLIENT, MCP_PIN_CLIENT_FILE } from '../github-proxy/mcp-pin-script.ts'; import { MCP_ENV_CLIENT_FILE } from '../domain/mcp-env.ts'; import { MCP_ENV_CLIENT } from '../github-proxy/mcp-env-script.ts'; import { effectiveSecurityControls } from '../domain/security-controls.ts';
 import { SKILL_SCRIPT, SKILL_SCRIPT_FILE, SKILL_SCRIPT_VARIABLE } from '../skills/script.ts'; import { RELAY_CLIENT, RELAY_CLIENT_FILE, RELAY_SCRIPT, RELAY_SCRIPT_FILE, RELAY_SCRIPT_VARIABLE } from '../sandbox/relay-script.ts'; import { EGRESS_CLIENT, EGRESS_CLIENT_FILE, EGRESS_SCRIPT, egressVars, EGRESS_SCRIPT_FILE, EGRESS_SCRIPT_VARIABLE } from '../sandbox/egress-script.ts'; import { ENV_SCOPE_FILE, envScopeScript, envScopeVars } from '../sandbox/env-scope.ts'; import { jobEnvKeep } from '../domain/job-egress.ts'; import { workSkillCredentials } from '../domain/skill-library.ts'; import { jobSkillsOf } from '../skill-library/index.ts'; import { conditionalSkillsCredentials } from '../domain/conditional-skills.ts'; import { createSkillSourceGitHub } from '../skill-library/github.ts'; import type { SkillSource } from '../skill-library/import.ts'; import { createScheduleSourceGitHub, type ScheduleSourceGitHub } from '../step-schedules/github.ts';
 import { ARTIFACT_SCRIPT, ARTIFACT_SCRIPT_FILE, ARTIFACT_SCRIPT_VARIABLE } from '../artifacts/script.ts';
 import { STEP_SCRIPT, STEP_SCRIPT_FILE, STEP_SCRIPT_VARIABLE } from '../windows-steps/script.ts';
@@ -107,7 +107,7 @@ export interface UserGitHubProxyOptions {
   user: User;
   store: UserStore;
   /** `alertRules`: the usage alert rules of the policy layers (issue #3023 part 25); absent: the user's own. */
-  clock: Clock; alertRules?: () => import('../domain/usage-alerts.ts').UsageAlertRule[];
+  clock: Clock; /** The attached MCP servers whose last check failed for work on `machine` (issue #3456 part 3); absent: none. */ mcpFailing?: (machine: string) => McpFailing; alertRules?: () => import('../domain/usage-alerts.ts').UsageAlertRule[];
   logger: { warn(line: string): void };
   /** The private half of the hopper's link key for this user (issue #308): the key its jobs' tokens are derived under. */
   linkPrivateKey: string;
@@ -240,7 +240,7 @@ export function createUserGitHubProxy(o: UserGitHubProxyOptions): { githubProxy:
       // Tool pinning (part 8): with `toolPinning` on, each local server runs behind the pin gateway, placed beside the config.
       // A server with secrets (part 15): reached at the hopper's relay with the job's token, which adds them; the job holds none.
       // A stdio server's vault secrets (issue #3456 part 2): asked for by its launcher through the vault's helper, on a box only.
-      const vault = machine.template ? machine.client?.vault : undefined, at = { repo: job.source?.repo, machine: machine.id }, controls = effectiveSecurityControls(o.store.settings.getSecurityControls(), at), token = proxyToken(o.linkPrivateKey, o.user.id, job.id, job.movedAway ?? 0), mcp = jobMcpConfig({ mcpRegistry: controls.mcpRegistry.on, toolPinning: controls.toolPinning.on }, o.store.settings.getMcpRegistry(), at, { url, token }, vault !== undefined);
+      const vault = machine.template ? machine.client?.vault : undefined, at = { repo: job.source?.repo, machine: machine.id }, controls = effectiveSecurityControls(o.store.settings.getSecurityControls(), at), token = proxyToken(o.linkPrivateKey, o.user.id, job.id, job.movedAway ?? 0), mcp = jobMcpConfig({ mcpRegistry: controls.mcpRegistry.on, toolPinning: controls.toolPinning.on }, o.store.settings.getMcpRegistry(), at, { url, token }, vault !== undefined, o.mcpFailing?.(machine.id));
       return {
         url,
         // `hopper-skill` (issue #582) asks with the same token: what the hopper can set up for this box; `hopper-artifact`

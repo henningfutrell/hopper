@@ -27,7 +27,7 @@ import { jobTmpOf, tmpCommand, tmpTooLong } from './job-tmp.ts';
 import { awaitOnScreen, shows } from './pane-wait.ts';
 import { seedClaudeConfig, settleStartup } from './startup.ts';
 import { shellQuote } from '../ssh.ts'; import { traceJobStep } from '../../telemetry/job-steps.ts';
-import { ENV_SCOPE_VARIABLE, withEnvKeep } from '../../sandbox/env-scope.ts'; import { EGRESS_ROUTE_VARIABLE } from '../../sandbox/egress-script.ts'; import { receiverOf, withUsageReceiver } from './usage-receiver.ts'; import { jobMcpArgs } from '../mcp-config.ts'; import { attachedMcp } from '../mcp-attach.ts';
+import { ENV_SCOPE_VARIABLE, withEnvKeep } from '../../sandbox/env-scope.ts'; import { EGRESS_ROUTE_VARIABLE } from '../../sandbox/egress-script.ts'; import { receiverOf, withUsageReceiver } from './usage-receiver.ts'; import { jobMcpArgs } from '../mcp-config.ts'; import { attachedMcp, mcpFailsJob } from '../mcp-attach.ts';
 
 export const WORKSPACE_LABEL = 'hopper';
 const START_TIMEOUT_MS = 60000;
@@ -387,6 +387,7 @@ async function startAgent(d: StartDeps, s: PaneState, args: string[]): Promise<A
  * #3176 part 7), else the attached servers' (issue #3456), beside its own.
  */
 export async function startClaude(d: StartDeps, ctx: ExecutionContext, s: PaneState, p: ClaudeJobPayload, resume?: string, restore?: string, receiver?: { url: string; prompts: boolean }, mcpEnv: Readonly<Record<string, string>> = {}): Promise<ExecutionOutcome | StartTimedOut | null> {
+  const unusable = resume ? undefined : mcpFailsJob(mcpEnv); if (unusable) return { kind: 'failed', error: unusable };
   const unmade = await makeScratch(d, ctx, s, p.makeWorkTree === true);
   if (unmade || ctx.signal.aborted) return unmade;
   const unscoped = await enterScope(d, ctx, s);

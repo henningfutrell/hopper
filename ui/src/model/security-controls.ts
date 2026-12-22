@@ -4,6 +4,7 @@
 // names each scope allows as a text line: `all docs`, `org octo docs search`, `repo octo/tools` (no server). Pure.
 import type { McpPinCandidate } from '../../../src/domain/mcp-pin-candidates.ts';
 import { mcpEnvProblem } from '../../../src/domain/mcp-env.ts';
+import type { McpCheck, McpHealthView } from '../../../src/domain/mcp-health.ts';
 import type { McpPreset } from '../../../src/domain/mcp-presets.ts';
 import type { McpRegistrySettings, McpServer } from '../../../src/domain/mcp-registry.ts';
 import { SECURITY_CONTROLS, type EffectiveSecurityControls, type SecurityControl, type SecurityControlSet, type SecurityControlsSettings } from '../../../src/domain/security-controls.ts';
@@ -21,10 +22,16 @@ export interface McpRegistryView {
   secrets: Record<string, Record<string, McpSecretView>>;
   /** Ready definitions a person fills in (issue #3456); a hopper from before has none. */
   presets?: McpPreset[];
+  /** The servers' last checks and their settings (issue #3456 part 3); a hopper from before has none. */
+  health?: McpHealthView;
   problem?: string;
 }
 
-export type { McpPinCandidate, McpPreset };
+export type { McpHealthView, McpPinCandidate, McpPreset };
+
+/** A server's last check in one line. */
+export const checkLine = (c: McpCheck): string =>
+  (c.state === 'reachable' ? `reachable, ${c.tools?.length === 1 ? '1 tool' : `${c.tools?.length ?? 0} tools`}` : `${c.state === 'failing' ? 'failing' : 'not checked'}: ${c.why ?? 'no reason'}`);
 
 /** Whether `v` is that answer: a fake answers `{}` for a route it does not know. */
 export const isSecurityControlsView = (v: unknown): v is SecurityControlsView =>

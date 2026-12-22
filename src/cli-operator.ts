@@ -35,7 +35,7 @@ import { LANES_USAGE, lanesCall } from './cli-operator-lanes.ts';
 import { MACHINE_USAGE, machineCall } from './cli-operator-machine.ts'; import { CLOUD_LINK_USAGE, cloudLinkCall } from './cli-operator-cloud-link.ts';
 import { PR_USAGE, prCall, prsCall, yoloCall } from './cli-operator-pr.ts'; import { INFRA_USAGE, infraCall } from './cli-operator-infra.ts'; import { SCHEDULE_USAGE, scheduleCall } from './cli-operator-schedule.ts'; import { WORKFLOW_USAGE, workflowCall } from './cli-operator-workflow.ts'; import { MEMORY_USAGE, memoryCall } from './cli-operator-memory.ts'; import { POLICY_USAGE, policyCall } from './cli-operator-policy.ts';
 import { REPO_USAGE, repoCall } from './cli-operator-repo.ts'; import { USAGE_USAGE, usageCall } from './cli-operator-usage.ts'; import { GRADES_USAGE, gradesCall } from './cli-operator-grades.ts'; import { PLAN_USAGE, planCall } from './cli-operator-plan.ts'; import { FORECAST_USAGE, forecastCall } from './cli-operator-forecast.ts'; import { DEPLOYMENT_USAGE, deploymentCall } from './cli-operator-deployment.ts'; import { INTAKE_USAGE, intakeCall } from './cli-operator-intake.ts';
-import { QUEUE_USAGE, queueCall } from './cli-operator-queue.ts'; import { WAITING_USAGE, waitingCall } from './cli-operator-waiting.ts'; import { RED_USAGE, redCall } from './cli-operator-red.ts'; import { AUDIT_USAGE, auditCall } from './cli-operator-audit.ts';
+import { QUEUE_USAGE, queueCall } from './cli-operator-queue.ts'; import { WAITING_USAGE, waitingCall } from './cli-operator-waiting.ts'; import { RED_USAGE, redCall } from './cli-operator-red.ts'; import { MCP_USAGE, mcpCall } from './cli-operator-mcp.ts'; import { AUDIT_USAGE, auditCall } from './cli-operator-audit.ts';
 import { DIRECT_USAGE } from './cli-operator-direct.ts'; import { DISMISS_USAGE } from './cli-operator-dismiss.ts'; import { TRANSCRIPT_ARCHIVE_USAGE } from './cli-operator-transcript-archive.ts';
 import { REPORT_USAGE, reportCall } from './cli-operator-report.ts';
 import { SEARCH_USAGE, searchCall } from './cli-operator-search.ts';
@@ -43,14 +43,14 @@ import { VAULT_USAGE, grantCall, sandboxCall, templateCall, vaultCall } from './
 import { driftCall } from './cli-update-drift.ts';
 import { WINDOWS_LINK_USAGE, windowsLinkCall } from './cli-operator-windows-link.ts';
 
-export const OPERATOR_COMMANDS = ['job', 'queue', 'question', 'problem', 'handoff', 'failure', 'prs', 'pr', 'repo', 'yolo', 'backfill', 'proposal', 'typesafe-key', 'claude-analytics-key', 'solr-credentials', 'artifact', 'master-key', 'lanes', 'machine', 'cloud-link', 'accounts', 'terminal', 'vault', 'grant', 'template', 'sandbox', 'token', 'report', 'search', 'windows-link', 'infra', 'intake', 'usage', 'grades', 'plan', 'forecast', 'deployment', 'schedule', 'memory', 'policy', 'waiting', 'workflow', 'red', 'audit'] as const;
+export const OPERATOR_COMMANDS = ['mcp', 'job', 'queue', 'question', 'problem', 'handoff', 'failure', 'prs', 'pr', 'repo', 'yolo', 'backfill', 'proposal', 'typesafe-key', 'claude-analytics-key', 'solr-credentials', 'artifact', 'master-key', 'lanes', 'machine', 'cloud-link', 'accounts', 'terminal', 'vault', 'grant', 'template', 'sandbox', 'token', 'report', 'search', 'windows-link', 'infra', 'intake', 'usage', 'grades', 'plan', 'forecast', 'deployment', 'schedule', 'memory', 'policy', 'waiting', 'workflow', 'red', 'audit'] as const;
 
 export const OPERATOR_USAGE = `${JOB_USAGE}
 ${DISMISS_USAGE}
 ${TRANSCRIPT_ARCHIVE_USAGE}
 ${DIRECT_USAGE}
 ${QUEUE_USAGE}
-${WAITING_USAGE}\n${RED_USAGE}\n${AUDIT_USAGE}
+${WAITING_USAGE}\n${RED_USAGE}\n${MCP_USAGE}\n${AUDIT_USAGE}
   hopper question list [--reason <reason>]           the open questions; --reason keeps those sent to a person for it: ${ESCALATION_REASONS.join(', ')}
   hopper question answer <id> <text>                 answer an open question; the job waiting on it resumes
   hopper question close <id>                         close an open question without answering
@@ -238,7 +238,7 @@ function callOf(command: string, args: string[], stdin: () => string): Call {
   if (command === 'yolo') return yoloCall(args);
   if (command === 'backfill') return backfillCall(args);
   if (command === 'job') return jobCall(args);
-  if (command === 'queue') return queueCall(args); if (command === 'waiting') return waitingCall(args); if (command === 'red') return redCall(args); if (command === 'audit') return auditCall(args);
+  if (command === 'queue') return queueCall(args); if (command === 'waiting') return waitingCall(args); if (command === 'red') return redCall(args); if (command === 'mcp') return mcpCall(args); if (command === 'audit') return auditCall(args);
   if (command === 'problem') return problemCall(args); if (command === 'handoff') return handoffCall(args);
   if (command === 'failure') return failureCall(args);
   return questionCall(args);

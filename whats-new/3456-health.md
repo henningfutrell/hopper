@@ -1,0 +1,1 @@
+- The hopper now checks your shared MCP servers and shows in Settings, Security controls which ones work and why one fails. A new job runs without a failing server and says so, or you can choose that it fails.

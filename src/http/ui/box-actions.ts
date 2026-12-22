@@ -41,6 +41,7 @@ export const BOX_ACTIONS: readonly BoxAction[] = [
   ...askFor, ...phaseShifts, ...reviewDecisions,
   { route: '/ui/api/blast-radius/discover', kind: 'run a command' },
   { route: '/ui/api/plugins', kind: 'run a command' },
+  { route: '/ui/api/mcp-registry/check', kind: 'run a command' }, // issue #3456: starts a stdio server on its machines
   { route: '/ui/api/pull-requests/merge', kind: 'approve or merge work' },
   { route: '/ui/api/delivery-tracks/release', kind: 'approve or merge work' }, // issue #2775: lets a held merge or promotion go on
   { route: '/ui/api/infra-plans', kind: 'approve or merge work' },
