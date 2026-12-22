@@ -7,7 +7,7 @@
 // never runs the agent twice. As a herdr-claude job (issue #410): its own scratch dir, each turn in the
 // job's systemd user scope where the machine has one (the turn before stopped first), and the reap when
 // the job ends, through the machine's connection. How each CLI is called and read is print-agents.ts's.
-import { printReceiver } from './print-receiver.ts'; import { mcpConfigPathOf, mcpRegistryRefusal, withMcpRegistry } from './mcp-config.ts';
+import { printReceiver } from './print-receiver.ts'; import { mcpConfigPathOf, mcpRegistryRefusal, withMcpRegistry } from './mcp-config.ts'; import { attachedMcp } from './mcp-attach.ts'; import { OPENCODE_CONFIG_VARIABLE } from './print-model-proxy.ts';
 import { printModelProxy } from './print-model-proxy.ts';
 import { limitFailure, limitPromptIn } from '../domain/limit-prompts.ts';
 import { mkdirSync } from 'node:fs';
@@ -172,7 +172,9 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
     const limits = scopeLimitsOf(ctx.machine);
     // The model proxy (issue #3108): with it on for the agent's harness, the turn calls its providers through the hopper.
     const proxy = printModelProxy(o.agent, credentials ?? {}, p.env);
-    const vars = Object.entries({ ...dialect.env, ...p.env, ...proxy?.env, ...credentials, TMPDIR: jobTmpOf(ctx.job.id), HOPPER_JOB_ID: ctx.job.id, ...jobToolEnv(p.env, limits, jobTmpOf(ctx.job.id)) }).map(([k, v]) => shellQuote(`${k}=${v}`));
+    // The registry servers attached to the job (issue #3456), beside the agent's own; what the CLI cannot take is recorded, and it runs.
+    const mcp = attachedMcp(o.agent, credentials ?? {}, proxy?.env[OPENCODE_CONFIG_VARIABLE] ?? p.env?.[OPENCODE_CONFIG_VARIABLE]);
+    const vars = Object.entries({ ...dialect.env, ...p.env, ...proxy?.env, ...mcp?.env, ...credentials, TMPDIR: jobTmpOf(ctx.job.id), HOPPER_JOB_ID: ctx.job.id, ...jobToolEnv(p.env, limits, jobTmpOf(ctx.job.id)) }).map(([k, v]) => shellQuote(`${k}=${v}`));
     // What is left of the job's cost budget (issue #2848 part 3), the CLI's own cap, since a turn has no park.
     const left = dialect.capReached ? ctx.budgetLeftUsd?.() : undefined;
     if (left !== undefined && left <= 0) return { kind: 'paused', why: 'none of the job\'s cost budget is left' };
@@ -181,8 +183,9 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
     // The usage receiver (issue #3019 part 5): with it on for the agent's harness, the turn exports its model calls to the hopper.
     const receiver = printReceiver(o.agent, credentials ?? {});
     // The MCP registry (issue #3176 part 7): while it is on for the job, Claude's only MCP config is the job's; any other agent does not start.
-    const mcpConfig = mcpConfigPathOf(credentials ?? {}), args = [...o.args, ...(receiver?.args ?? [])];
+    const mcpConfig = mcpConfigPathOf(credentials ?? {}), args = [...o.args, ...(receiver?.args ?? []), ...(mcp?.args ?? [])];
     if (mcpConfig && o.agent !== 'claude') return { kind: 'failed', error: mcpRegistryRefusal(o.agent) };
+    if (mcp) ctx.mcpServers?.(PRINT_AGENT_HARNESS[o.agent], mcp.given, mcp.leftOut);
     const argv = dialect.argv({ bin: o.bin, args: mcpConfig ? withMcpRegistry(args, mcpConfig) : args, cwd, ...(model ? { model } : {}), ...(chatId ? { session: chatId } : {}), text,
       ...(left !== undefined ? { maxBudgetUsd: Math.ceil(left * 10_000) / 10_000 } : {}) }).map(shellQuote);
     const textFile = `${scratch}/turn-text`;
@@ -191,7 +194,7 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
     // with the job's variables (its git through the hopper); what it says goes to stderr, never into the agent's answer.
     const checkout = !chatId && p.repo ? `( export ${vars.join(' ')}; ${makeJobWorktreeCommand(cwd, ctx.job.id, { repo: p.repo, ...(p.repoUrl ? { url: p.repoUrl } : {}), worktrees: false })} ) >&2; ` : '';
     // The job's own container runtime and its sandbox (issue #1295), in the turn's scope.
-    const isolated = isolatedTurn(ctx.job.id, scratch, `env ${vars.join(' ')} ${[...(receiver?.exec.map(shellQuote) ?? []), ...(proxy?.exec.map(shellQuote) ?? []), ...argv].join(' ')} <${dialect.textOnStdin ? shellQuote(textFile) : '/dev/null'}`);
+    const isolated = isolatedTurn(ctx.job.id, scratch, `env ${vars.join(' ')} ${[...(receiver?.exec.map(shellQuote) ?? []), ...(proxy?.exec.map(shellQuote) ?? []), ...(mcp?.exec.map(shellQuote) ?? []), ...argv].join(' ')} <${dialect.textOnStdin ? shellQuote(textFile) : '/dev/null'}`);
     const script = `${mkScratchCommand(cwd, ctx.job.id)} && ${writeText}${mkTmpCommand(scratch, ctx.job.id)} && cd ${shellQuote(cwd)} && ${checkout}{ ${turnCommand(ctx.job.id, `sh -c ${shellQuote(isolated)}`, limits)}; }`;
     const where = ctx.machine.id;
     try {

@@ -7,7 +7,8 @@
 //                    server's URL with its secrets, and its answer streamed back — status, `content-type`,
 //                    `mcp-session-id` and body. No other header goes either way, and no redirect is followed.
 //
-// 401 the token is no job's, or its job is not at work; 409 the `mcpRegistry` security control is off for the job's work;
+// 401 the token is no job's, or its job is not at work; 409 the `mcpRegistry` security control is off for the job's work and
+// the server is not attached to jobs (`attach`, issue #3456);
 // 403 the registry does not allow the server for the job's work, or it is no server with secrets, or, while the `policyHook`
 // security control is on for the job's work (issue #3176 part 19), the policy plugins forbid the call; 503 a secret is not set or
 // cannot be opened; 502 the server did not answer, or redirected. It changes no job, question, webhook or setting; the vault
@@ -43,9 +44,9 @@ export function jobMcpRoutes(app: FastifyInstance, o: { tenants: Tenants }): voi
       if (!AT_WORK.includes(job.status)) return say(401, `job ${job.id} is ${job.status}, not at work: only a job at work reaches an MCP server through the hopper.`);
       const { server } = req.params as { server: string };
       const at = { repo: job.source?.repo, machine: job.laneId?.split('/lane-')[0] };
-      if (!securityControlOnForWork(t.store.settings.getSecurityControls(), 'mcpRegistry', at)) return say(409, `the MCP registry is off for job ${job.id}: its agent reaches its MCP servers itself.`);
       const registry = t.store.settings.getMcpRegistry();
       const def = MCP_SERVER_NAME.test(server) && Object.hasOwn(registry.servers, server) ? registry.servers[server] : undefined;
+      if (!def?.attach && !securityControlOnForWork(t.store.settings.getSecurityControls(), 'mcpRegistry', at)) return say(409, `the MCP registry is off for job ${job.id}: its agent reaches its MCP servers itself.`);
       if (!def || def.type !== 'http' || !def.headers?.length || !mayUseMcpServer(registry, server, at)) return say(403, `the MCP registry gives job ${job.id} no server ${server} with secrets.`);
       const body = Buffer.isBuffer(req.body) && req.body.length > 0 ? new Uint8Array(req.body) : undefined;
       if (securityControlOnForWork(t.store.settings.getSecurityControls(), 'policyHook', at)) {

@@ -236,6 +236,7 @@ export function createUserGitHubProxy(o: UserGitHubProxyOptions): { githubProxy:
       const skills = jobSkillsOf(o.store, job); const work = workSkillCredentials(skills.work.skills); const egress = o.store.settings.getJobEgress();
       const more = conditionalSkillsCredentials(skills.conditional.map((c) => c.chosen), Object.fromEntries(skills.conditional.map((c) => [c.chosen.name, c.files]))); const skill = { files: { ...work.files, ...more.files }, paths: { ...work.paths, ...more.paths } };
       // The MCP registry (issue #3176 part 7): with `mcpRegistry` on for the job's work, the allowed servers are its agent's only MCP config.
+      // Off, the servers marked `attach` (issue #3456) are given beside the agent's own.
       // Tool pinning (part 8): with `toolPinning` on, each local server runs behind the pin gateway, placed beside the config.
       // A server with secrets (part 15): reached at the hopper's relay with the job's token, which adds them; the job holds none.
       const at = { repo: job.source?.repo, machine: machine.id }, controls = effectiveSecurityControls(o.store.settings.getSecurityControls(), at), token = proxyToken(o.linkPrivateKey, o.user.id, job.id, job.movedAway ?? 0), mcp = jobMcpConfig({ mcpRegistry: controls.mcpRegistry.on, toolPinning: controls.toolPinning.on }, o.store.settings.getMcpRegistry(), at, { url, token });
@@ -254,7 +255,7 @@ export function createUserGitHubProxy(o: UserGitHubProxyOptions): { githubProxy:
         // the vault gives nothing to any other machine (issue #652). It asks with this job's proxy token.
         // git's way to GitHub, through the hopper (issue #652): the job holds no GitHub token.
         vars: {
-          [PROXY_URL_VARIABLE]: url, ...(machine.client?.vault && machine.template ? { [SECRET_HELPER_VARIABLE]: machine.client.vault } : {}), ...egressVars(egress), ...envScopeVars(egress), ...receiverVars(url, usageEventSettingsOf(o.store.settings.getUsageEvents()).receiver, contentChecksOn(o.alertRules?.() ?? usageAlertsOf(o.store.settings.getUsageAlerts()).rules) && usageGuardOf(job.spec.routingPolicy).contentChecks), ...modelProxyVars(url, usageEventSettingsOf(o.store.settings.getUsageEvents()).proxy),
+          [PROXY_URL_VARIABLE]: url, ...mcp.vars, ...(machine.client?.vault && machine.template ? { [SECRET_HELPER_VARIABLE]: machine.client.vault } : {}), ...egressVars(egress), ...envScopeVars(egress), ...receiverVars(url, usageEventSettingsOf(o.store.settings.getUsageEvents()).receiver, contentChecksOn(o.alertRules?.() ?? usageAlertsOf(o.store.settings.getUsageAlerts()).rules) && usageGuardOf(job.spec.routingPolicy).contentChecks), ...modelProxyVars(url, usageEventSettingsOf(o.store.settings.getUsageEvents()).proxy),
           // The usage receiver's URL (issue #3019 part 4) and the harnesses it reads (part 5), and the model proxy's (issue #3108), read at each start: a job's harness uses each when it is named.
           // A GitLab job's git (issue #1448 part 3): to its user's GitLab, through the hopper too; the job holds no GitLab token.
           ...jobGitConfig(url, o.accounts.endpoints('github').url, gitlabOf(job), o.traceparent?.(job.id)), // the job's trace parent too (issue #1486 part 6)

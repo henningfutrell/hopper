@@ -477,6 +477,7 @@
         "job_egress.changed",
         "security_controls.changed",
         "mcp_registry.changed",
+        "job.mcp_servers_attached",
         "monitor_settings.changed",
         "agent_calls.settings_changed",
         "agent_routes.changed",
