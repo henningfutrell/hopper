@@ -119,4 +119,19 @@ describe('a registry server\'s secrets stay with the hopper (issue #3176 part 15
     expect((await secret({ server: 'tickets', header: 'authorization', action: 'remove' })).status).toBe(200);
     expect((await view()).secrets.tickets).toEqual({ authorization: { set: false } });
   }, 30_000);
+
+  // Issue #3456: an attached server is given with the control off, so the relay takes its calls then too.
+  it('takes a call to an attached server while the registry is off, and still refuses one out of scope', async () => {
+    const { t, r, token, call, secret } = await relayed(false);
+    const servers = { tickets: { type: 'http', url: r.url, headers: ['authorization'], attach: true }, other: { type: 'http', url: r.url, headers: ['x-key'], attach: true } };
+    const saved = await t.app.ui<{ registry: { servers: unknown }; attached: string[] }>('/ui/api/mcp-registry', { servers, repos: { 'octo/tools': ['tickets'] }, orgs: {}, machines: {} }, { token });
+    expect(saved.body.registry.servers).toEqual(servers);
+    expect(saved.body.attached).toEqual([]);
+    expect((await t.app.api<{ attached: string[] }>('GET', '/api/mcp-registry?repo=octo/tools')).body.attached).toEqual(['tickets']);
+    expect((await secret({ server: 'tickets', header: 'authorization', action: 'set', value: SECRET })).status).toBe(200);
+    expect((await call('tickets')).status).toBe(200);
+    expect(r.seen[0]!.headers.authorization).toBe(SECRET);
+    expect((await call('other')).status).toBe(403);
+    expect((await call('nope')).status).toBe(409);
+  }, 30_000);
 });

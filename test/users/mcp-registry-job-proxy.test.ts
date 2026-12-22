@@ -52,4 +52,16 @@ describe('a job\'s MCP config (issue #3176 part 7)', () => {
     const off = proxyWith({ ...NO_SECURITY_CONTROLS, all: { mcpRegistry: true } }, registry).jobProxy(job, machine)!;
     expect(off.files['hopper/mcp-pin.mjs']).toBeUndefined();
   });
+
+  it('is the attached servers, not strict, while the control is off (issue #3456); nothing out of their scope', () => {
+    const attached: McpRegistrySettings = { ...registry, servers: { ...registry.servers, fs: { type: 'stdio', command: 'mcp-fs', args: [], attach: true } } };
+    const p = proxyWith(NO_SECURITY_CONTROLS, attached).jobProxy(job, machine)!;
+    expect(p.paths.HOPPER_MCP_CONFIG).toBeUndefined();
+    expect(p.paths.HOPPER_MCP_ATTACH).toBe('hopper/mcp-attach/.mcp.json');
+    expect(Object.keys(JSON.parse(p.files['hopper/mcp-attach/.mcp.json']!).mcpServers)).toEqual(['fs']);
+    expect(JSON.parse(p.vars.HOPPER_MCP_ATTACH_SERVERS!)).toEqual([{ name: 'fs', type: 'stdio', command: 'mcp-fs', args: [] }]);
+    const other = proxyWith(NO_SECURITY_CONTROLS, attached).jobProxy({ ...job, source: { ...job.source, repo: 'octo/site' } } as Job, machine)!;
+    expect(other.paths.HOPPER_MCP_ATTACH).toBeUndefined();
+    expect(other.vars.HOPPER_MCP_ATTACH_SERVERS).toBeUndefined();
+  });
 });

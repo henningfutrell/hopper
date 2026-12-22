@@ -40,6 +40,7 @@ appendFileSync(log, JSON.stringify({
   sandbox: { sandboxed: process.env.HOPPER_SANDBOXED, containerHost: process.env.CONTAINER_HOST, pid: process.pid },
   // The usage receiver's header (issue #3019 part 5), when the turn exports.
   otelHeaders: process.env.OTEL_EXPORTER_OTLP_LOGS_HEADERS,
+  mcpToken: process.env.HOPPER_MCP_TOKEN, // the MCP relay's token (issue #3456)
   // The model proxy's config and token (issue #3108), when the turn calls through it.
   proxy: { config: process.env.OPENCODE_CONFIG_CONTENT, token: process.env.HOPPER_MODEL_PROXY_TOKEN },
 }) + '\n');
