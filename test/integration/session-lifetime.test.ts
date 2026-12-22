@@ -51,12 +51,14 @@ describe('session lengths in Settings → Sign-in', () => {
 });
 
 describe('renewal on activity', () => {
-  // 1.8 s idle, 6 s at most: a session renews at most every tenth of its idle timeout.
-  const short = { version: 1, sessions: { idleHours: 0.0005, maxHours: 6 / 3600 } };
+  // A session renews at most every tenth of its idle timeout. Each test keeps the end it does not test far away, so a
+  // slow request on a loaded CI shard cannot make that end come first (issue #3451).
+  const shortIdle = { version: 1, sessions: { idleHours: 1.8 / 3600, maxHours: 1 } };
+  const shortMax = { version: 1, sessions: { idleHours: 4.5 / 3600, maxHours: 6 / 3600 } };
   // Each test sleeps 5 to 7 s on top of a daemon start: 30 s, as a loaded CI shard ran them in 10 to 12 s (issue #2465).
 
   it('a session in use outlives its idle timeout; left alone it ends, as an expired-idle event', async () => {
-    const o = await startWithAuth(h, short);
+    const o = await startWithAuth(h, shortIdle);
     const token = await o.app.login();
     for (let i = 0; i < 6; i++) {
       await sleep(500);
@@ -69,7 +71,7 @@ describe('renewal on activity', () => {
   }, 30_000);
 
   it('in use, it still ends at the maximum', async () => {
-    const o = await startWithAuth(h, short);
+    const o = await startWithAuth(h, shortMax);
     const token = await o.app.login();
     const until = Date.now() + 6500;
     while (Date.now() < until) { await read(o.app, token); await sleep(400); }
