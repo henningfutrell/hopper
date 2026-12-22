@@ -44535,8 +44535,8 @@ repository is edited:
 
 Codex's name has a prefix because codex merges an override into the machine's server of the same name, and does not start when
 their kinds differ. For codex and opencode, the job's token for the relay goes in the variable `HOPPER_MCP_TOKEN`, read from
-the token file as the CLI starts, so it is in no argument. Checked by hand with claude, codex-cli 0.179, opencode 2.4 and
-omp 19.8 in an empty home: each kept a server of its own config beside the added one.
+the token file as the CLI starts, so it is in no argument. Checked by hand in an empty home, with no model turn: claude,
+codex-cli 0.179 and opencode 2.4 each kept a server of its own config beside the added one; omp 19.8 started the added one.
 
 **On the job.** `job.mcp_servers_attached`: `harness`, the servers `given`, and those `leftOut` with why. Recorded at a start,
 and at a later turn or resume only when it changed. A CLI that takes no server still runs. While a control is on, a CLI the
