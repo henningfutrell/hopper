@@ -7,6 +7,8 @@ import type { ComponentWatcherView } from '../domain/drift.ts';
 import { CLEANUP_LEDGER, cleanupSeverityOf } from '../domain/drift-cleanup.ts';
 import type { Handoff, Problem } from '../domain/failures.ts';
 import type { UnhealthyLane } from '../domain/machines.ts';
+import type { IndexRefreshView } from '../domain/index-refresh.ts';
+import type { McpCheck } from '../domain/mcp-health.ts';
 import { severityOf, type RedItem, type RedSettings } from '../domain/red.ts';
 import type { SourceStatus } from '../domain/sources.ts';
 import { normalise } from '../failures/signature.ts';
@@ -102,4 +104,23 @@ export function failureItems(problems: readonly Problem[], handoffs: readonly Ha
       fix: { text: 'Open its card on Failures and take the resolution it recommends.', command: 'hopper handoff list', setting: '#failures' },
     })),
   ];
+}
+
+/** The index refreshes that are on and whose newest run failed (issue #3456 part 4): one item for each. */
+export function indexRefreshItems(failed: readonly IndexRefreshView[], s: S, at: string): RedItem[] {
+  return failed.map((r) => ({
+    id: redIdOf('mcp-server', r.server, `refresh ${r.repo}`), source: 'mcp-server', subsystem: r.server, severity: severityOf(1, s),
+    what: `The refresh of the shared index of ${r.server} for ${r.repo} failed`, firstSeen: r.lastRun?.endedAt ?? at, lastSeen: r.lastRun?.endedAt ?? at, count: 1, related: {},
+    cause: r.lastRun?.problem ?? `exit code ${r.lastRun?.exit ?? 'unknown'}`,
+    fix: { text: 'Read the run\'s output, correct the cause, then run the refresh again. Until then jobs read the index of an older commit.', command: `hopper mcp refresh runs ${r.server} ${r.repo}`, setting: '#settings/security-controls' },
+  }));
+}
+
+/** The attached MCP servers whose last check failed (issue #3456 part 3): one item for each server, or for each of its machines. */
+export function mcpServerItems(failing: readonly McpCheck[], s: S): RedItem[] {
+  return failing.map((c) => ({
+    id: redIdOf('mcp-server', c.server, c.machine ?? 'remote'), source: 'mcp-server', subsystem: c.server, severity: severityOf(1, s),
+    what: `The shared MCP server ${c.server} fails its check${c.machine ? ` on ${c.machine}` : ''}`, firstSeen: c.since, lastSeen: c.at, count: 1, related: {}, cause: c.why ?? 'no reason',
+    fix: { text: 'Correct the server or its definition in the MCP registry, then check it again. Until a check works, new jobs do not get it.', command: `hopper mcp check ${c.server}`, setting: '#settings/security-controls' },
+  }));
 }

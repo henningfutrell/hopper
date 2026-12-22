@@ -9267,6 +9267,172 @@ Version 1 (`docs/schemas/step_schedule.run_failed.v1.json`). A run of a step sch
 }
 ```
 
+## `index_refresh.saved`
+
+Version 1 (`docs/schemas/index_refresh.saved.v1.json`). An admin saved an index refresh (issue #3456): while it is `on`, the hopper refreshes the shared index that the MCP server `server` answers from after each new commit on the landing branch of `repo`, in a new sandbox of `template`. `granted`: it keeps its vault grant; a save that changes the template, the command, the SCIP paths or the variables takes the grant back. `by` who saved it.
+
+| field | type | required |
+|---|---|---|
+| `server` | string | yes |
+| `repo` | string | yes |
+| `on` | boolean | yes |
+| `template` | string | yes |
+| `by` | string | yes |
+| `granted` | boolean | yes |
+
+```json
+{
+  "server": "spannercg",
+  "repo": "acme/app",
+  "on": true,
+  "template": "spannercg-writer",
+  "by": "Pat",
+  "granted": false
+}
+```
+
+## `index_refresh.removed`
+
+Version 1 (`docs/schemas/index_refresh.removed.v1.json`). An admin removed an index refresh and its runs (issue #3456). The index itself stays as it is.
+
+| field | type | required |
+|---|---|---|
+| `server` | string | yes |
+| `repo` | string | yes |
+| `by` | string | yes |
+
+```json
+{
+  "server": "spannercg",
+  "repo": "acme/app",
+  "by": "Pat"
+}
+```
+
+## `index_refresh.granted`
+
+Version 1 (`docs/schemas/index_refresh.granted.v1.json`). A person granted an index refresh the vault (issue #3456), after Access allowed it (OpenFGA `vault_grant#can_grant`, the key `refresh:<server>:<owner/name>`): its runs get the vault `secrets` its variables name, copied into their sandbox. No job gets them by it.
+
+| field | type | required |
+|---|---|---|
+| `server` | string | yes |
+| `repo` | string | yes |
+| `template` | string | yes |
+| `secrets` | string[] | yes |
+| `by` | string | yes |
+
+```json
+{
+  "server": "spannercg",
+  "repo": "acme/app",
+  "template": "spannercg-writer",
+  "secrets": [
+    "SPANNERCG_WRITER"
+  ],
+  "by": "Pat"
+}
+```
+
+## `index_refresh.revoked`
+
+Version 1 (`docs/schemas/index_refresh.revoked.v1.json`). A person took an index refresh's vault grant back (issue #3456): it starts no run that needs a vault secret until a person grants it again.
+
+| field | type | required |
+|---|---|---|
+| `server` | string | yes |
+| `repo` | string | yes |
+| `by` | string | yes |
+
+```json
+{
+  "server": "spannercg",
+  "repo": "acme/app",
+  "by": "Pat"
+}
+```
+
+## `index_refresh.run_started`
+
+Version 1 (`docs/schemas/index_refresh.run_started.v1.json`). A run of an index refresh started (issue #3456): the landing branch of `repo` has the new commit `commit` (`trigger` `due`), or a person ran it now (`now`). Its sandbox `box` of `template` runs the refresh command on a fresh checkout of `commit`; `secrets` the names of the vault secrets copied in, never a value.
+
+| field | type | required |
+|---|---|---|
+| `server` | string | yes |
+| `repo` | string | yes |
+| `run` | string | yes |
+| `commit` | string | yes |
+| `trigger` | `due` \| `now` | yes |
+| `box` | string | yes |
+| `template` | string | yes |
+| `secrets` | string[] | no |
+
+```json
+{
+  "server": "spannercg",
+  "repo": "acme/app",
+  "run": "7d3c1e2a-0000-4000-8000-000000003456",
+  "commit": "3f2a9c0d1e4b5a6c7d8e9f001122334455667788",
+  "trigger": "due",
+  "box": "hopper-need-spannercg-writer-7d3c1e2a",
+  "template": "spannercg-writer",
+  "secrets": [
+    "SPANNERCG_WRITER"
+  ]
+}
+```
+
+## `index_refresh.run_finished`
+
+Version 1 (`docs/schemas/index_refresh.run_finished.v1.json`). A run of an index refresh ended with exit code 0 (issue #3456): the shared index of `repo` is at `commit`. `seconds` how long it took.
+
+| field | type | required |
+|---|---|---|
+| `server` | string | yes |
+| `repo` | string | yes |
+| `run` | string | yes |
+| `commit` | string | yes |
+| `exit` | integer | yes |
+| `seconds` | integer | yes |
+| `problem` | string | no |
+
+```json
+{
+  "server": "spannercg",
+  "repo": "acme/app",
+  "run": "7d3c1e2a-0000-4000-8000-000000003456",
+  "commit": "3f2a9c0d1e4b5a6c7d8e9f001122334455667788",
+  "exit": 0,
+  "seconds": 95
+}
+```
+
+## `index_refresh.run_failed`
+
+Version 1 (`docs/schemas/index_refresh.run_failed.v1.json`). A run of an index refresh failed (issue #3456): the command exited non-zero, it timed out, or the hopper could not start it (`exit` 125 and `problem`). `outcome` `interrupted`: a hopper stopped while it ran; the same commit is tried again, 3 runs at most. The health list shows the refresh until a run of it succeeds. No job fails by it.
+
+| field | type | required |
+|---|---|---|
+| `server` | string | yes |
+| `repo` | string | yes |
+| `run` | string | yes |
+| `commit` | string | yes |
+| `exit` | integer | yes |
+| `seconds` | integer | yes |
+| `problem` | string | no |
+| `outcome` | `failed` \| `interrupted` | yes |
+
+```json
+{
+  "server": "spannercg",
+  "repo": "acme/app",
+  "run": "7d3c1e2a-0000-4000-8000-000000003456",
+  "commit": "3f2a9c0d1e4b5a6c7d8e9f001122334455667788",
+  "exit": 1,
+  "seconds": 12,
+  "outcome": "failed"
+}
+```
+
 ## `usage_alert.raised`
 
 Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised an alert (issue #3023): for a budget rule (`kind` `budget`, with `budget`), a share of a budget (`threshold`, in percent) the spend reached at a checkpoint — `used` of `cap` in `unit` —, before the budget pause or hold fires; for a runaway job rule (`kind` `runaway`, with `metric`, `windowMinutes` and `action`), a job whose `windowMinutes` up to its last model call held `used` of its `metric` — tokens, `costUsd`, model `calls`, `retries`, or `repeats` (part 20: the most calls with one tool hash, the same tool uses; `unit` `calls`), `noPush` (part 21: the calls of the window after the job's last git push through the hopper; `unit` `calls`), `cacheWrites` (part 34: the tokens written to the cache, cache-write churn; `unit` `tokens`) —, the rule's limit (`cap`, also `threshold`) or more; with the action `park` the job is parked as the budget pause parks it; for a spike rule (`kind` `spike`, with `metric` — tokens or `costUsd` —, `windowMinutes`, `baselineDays` and `baseline`), the jobs of its scope used `used` in the `windowMinutes` that end now, the rule's multiple (`threshold`) of `baseline` — the median of the same window on each of the `baselineDays` before — and its minimum or more (`cap`: the higher of the two); a spike rule per job (part 22, `subject` `job:<id>`, on the job's timeline) looked at one job: its `used` a minute in the `windowMinutes` up to its last model call, the multiple of `baseline` — the median of the minutes with use of the jobs of the job's repository, every job's when it has none, in the `baselineDays` before the window — and its minimum a minute or more; for a drift rule (`kind` `drift`, with `check`, `model` and `windowMinutes`), a job whose `windowMinutes` up to its last model call held `used` calls of `model`, a model its routing policy does not allow (`check` `policy`), with no price in the price book (`unpriced`), or other than the model the job asked for (`served`); `threshold` and `cap` are 1, one alert per model and job; for a rogue prompt rule (`kind` `prompt`, with `check` and `windowMinutes`), from token counts only, a job whose `windowMinutes` up to its last model call read `used` times as many fresh input tokens (input and cache writes) as it wrote output tokens, the rule's limit (`cap`, also `threshold`) or more, in `unit` `ratio` (`check` `bloat`, prompt bloat), or whose context grew at each of its last `used` model calls with no compaction, in `unit` `calls` (`growth`); one alert per check and job, never the text of a prompt; with `check` `reasoning` (part 16), with `model`, `baselineDays` and `baseline`, the job's calls of `model` used `used` reasoning tokens, the rule's minimum (`cap`, also `threshold`) or more, in `unit` `tokens`, where that model's `baseline` calls in the `baselineDays` before the window, of the jobs of the job's repository, used none; one alert per model and job; with `check` `size` (part 17), with `baselineDays` and `baseline`, the job's largest prompt (the context of a call: input, cache reads and cache writes) in the window was `used` times `baseline` — the median context of the calls in the `baselineDays` before the window, of the jobs of the job's repository —, the rule's limit (`cap`, also `threshold`) or more, in `unit` `ratio`; one alert per job. With `check` `new` (part 18), with `model` or `harness`, `baselineDays` and `baseline`, the job's calls of a `model` or `harness` that none of the `baseline` calls in the `baselineDays` before the window, of the jobs of the job's repository, used — `baseline` the rule's limit or more — used `used` tokens, the rule's minimum (`cap`, also `threshold`) or more, in `unit` `tokens`; one alert per model or harness and job. With `check` `tier` (part 19), with `model` and `routedModel`, a job whose model route chose the cheap model `routedModel` ran `model`, which does not serve it, at `used` times its price per input token, the rule's limit (`cap`, also `threshold`) or more, in `unit` `ratio`, for the rule's minimum of tokens at least; one alert per model and job. With `check` `repeat` (part 23), a job whose window held `used` calls that were the first to answer one prompt, by its prompt hash (never its text), the rule's limit (`cap`, also `threshold`) or more, in `unit` `calls`, and whose answers to it used the rule's minimum of tokens at least; one alert per job. For a reconciliation rule (`kind` `reconcile`, part 14), the token ledger said a usage-based account cost `used` dollars on the UTC day `period`, and the Analytics API's daily report said `cap`: the ledger over the report (or, with the direction `either`, under it) by more than the rule's share (`threshold`, in percent) and its minimum; `subject` `account:<hash>`, a short hash of the account, never its email; one alert per account and day; for a content rule (`kind` `content`, part 24, opt-in and off by default, with `check` `secret`, `override` or `url`), a prompt of the job whose text the rule's local pattern check matched on the usage receiver, in memory: `promptHash`, the prompt's hash, never its text, with `used` and `cap` 1 in `unit` `prompts`; one alert per prompt hash and job. `subject`: `job:<id>` (the event is on the job's timeline), `day` or `month` (a budget rule's, part 10: `period` its UTC day or month), `project:<name>` (a budget rule's, the month budget of a project, issue #3022 part 14), `all` (a spike rule's, every job), `repo:<owner/name>` or `account:<hash>` (a reconciliation rule's); `period`: the UTC day of a day budget. Raised once per cause: not again while it is open, nor within the rule's cool-down after it cleared, nor past the rule's daily cap. Webhooks and the outbound channels (the Grok Bot routine) take it; `quiet` (part 8): raised in the rule's quiet hours, so the outbound channels do not send it, and webhooks still get it.
@@ -10988,9 +11154,67 @@ Version 1 (`docs/schemas/mcp_registry.changed.v1.json`). An admin set the user's
 }
 ```
 
+## `mcp_server.failing`
+
+Version 1 (`docs/schemas/mcp_server.failing.v1.json`). A server of the MCP registry began to fail its check (issue #3456 part 3): `server`, its name; `machine`, where a stdio server was started, absent for a remote server; `why`, the reason in plain words. Recorded once while it keeps failing. While an attached server fails, a job that starts does not get it, or fails, as the setting says. GET /api/mcp-registry reads every check.
+
+| field | type | required |
+|---|---|---|
+| `server` | string | yes |
+| `machine` | string | no |
+| `why` | string | yes |
+
+```json
+{
+  "server": "code-graph",
+  "machine": "laptop",
+  "why": "laptop has no command spannercg: install @google-cloud/spannercg there"
+}
+```
+
+## `mcp_server.recovered`
+
+Version 1 (`docs/schemas/mcp_server.recovered.v1.json`). A server of the MCP registry that failed its check lists its tools again (issue #3456 part 3): `server`, and `machine` for a stdio server. New jobs get it again.
+
+| field | type | required |
+|---|---|---|
+| `server` | string | yes |
+| `machine` | string | no |
+
+```json
+{
+  "server": "code-graph",
+  "machine": "laptop"
+}
+```
+
+## `mcp_health.settings_changed`
+
+Version 1 (`docs/schemas/mcp_health.settings_changed.v1.json`). An admin changed the checks of the MCP registry's servers (issue #3456 part 3, `POST /ui/api/mcp-registry/health`): `everyMinutes`, how often a server is checked (0: only when a person asks), and `onFailing`, `leave-out` or `fail-job`, what a failing attached server does to a job that starts. `by` is who. It applies within a minute, with no restart.
+
+| field | type | required |
+|---|---|---|
+| `from` | object | yes |
+| `to` | object | yes |
+| `by` | string | yes |
+
+```json
+{
+  "from": {
+    "everyMinutes": 15,
+    "onFailing": "leave-out"
+  },
+  "to": {
+    "everyMinutes": 5,
+    "onFailing": "fail-job"
+  },
+  "by": "Pat"
+}
+```
+
 ## `job.mcp_servers_attached`
 
-Version 1 (`docs/schemas/job.mcp_servers_attached.v1.json`). The job's agent started with servers of the MCP registry attached to it (issue #3456, a server's `attach`), beside the servers it has already: `given`, the names of those it got; `leftOut`, those its agent CLI cannot take, each with `why` — the job runs without them. `harness`, the agent CLI. Recorded at a start, and at a turn or a resume only when it changed. Not recorded while the `mcpRegistry` or the `toolPinning` security control is on for the job's work. Shows on the job's timeline.
+Version 1 (`docs/schemas/job.mcp_servers_attached.v1.json`). The job's agent started with servers of the MCP registry attached to it (issue #3456, a server's `attach`), beside the servers it has already: `given`, the names of those it got; `leftOut`, those its agent CLI cannot take, that need a vault secret where the vault gives none, or whose last check failed, each with `why` — the job runs without them. `harness`, the agent CLI. Recorded at a start, and at a turn or a resume only when it changed. Not recorded while the `mcpRegistry` or the `toolPinning` security control is on for the job's work. Shows on the job's timeline.
 
 | field | type | required |
 |---|---|---|

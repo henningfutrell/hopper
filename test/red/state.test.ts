@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Handoff, Problem } from '../../src/domain/failures.ts';
 import type { SourceStatus } from '../../src/domain/sources.ts';
-import { failureItems, laneItems, pluginItems, sourceItems, watcherStateItems } from '../../src/red/state.ts';
+import { failureItems, laneItems, mcpServerItems, pluginItems, sourceItems, watcherStateItems } from '../../src/red/state.ts';
 
 const s = { criticalAt: 3 };
 const now = '2026-12-09T12:00:00.000Z';
@@ -71,4 +71,13 @@ describe('job failure items', () => {
       ['job-failure', 1, 'warning', 'j-9', '#failures', 'hopper handoff list'],
     ]);
   });
+});
+
+it('a failing shared MCP server is one item for each machine it fails on (issue #3456)', () => {
+  const c = { server: 'graph', state: 'failing' as const, why: 'no command', at: now, since: '2026-12-09T11:00:00.000Z' };
+  expect(mcpServerItems([{ ...c, machine: 'a' }, { ...c, machine: 'b' }], s)).toEqual([
+    expect.objectContaining({ source: 'mcp-server', subsystem: 'graph', severity: 'warning', what: 'The shared MCP server graph fails its check on a', firstSeen: c.since, lastSeen: now, cause: 'no command', fix: expect.objectContaining({ command: 'hopper mcp check graph' }) }),
+    expect.objectContaining({ what: 'The shared MCP server graph fails its check on b' }),
+  ]);
+  expect(mcpServerItems([], s)).toEqual([]);
 });

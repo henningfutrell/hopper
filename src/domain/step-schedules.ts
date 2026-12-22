@@ -52,6 +52,8 @@ export interface ScheduledRun {
   trigger: ScheduledRunTrigger;
   /** Who ran it now. */
   by?: string;
+  /** The commit an index refresh runs on (issue #3456, index-refresh.ts), whose `due` names its claim and is no time. */
+  commit?: string;
   /** The saga that runs it. */
   saga?: string;
   /** The sandbox it runs in (`hopper-need-…`). */

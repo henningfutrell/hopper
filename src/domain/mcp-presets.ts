@@ -23,3 +23,19 @@ export const MCP_PRESETS: readonly McpPreset[] = [
     server: spannercg({ SPANNERCG_SPANNER_BACKEND: { value: 'omni' }, SPANNERCG_SPANNER_ENDPOINT: { value: 'localhost:15000' }, SPANNERCG_REGISTRY_DATABASE: { value: 'codegraph-registry' } }),
   },
 ];
+
+/** What a known server's command needs on its machine: the package to install, and why a Node.js version (undefined: none there) does not run it. */
+export interface McpCommandNeeds { install: string; node(version: string | undefined): string | undefined }
+
+/** SpannerCG runs on Node.js 22.16 or later in version 22, and on 24 or later. */
+function spannercgNode(version: string | undefined): string | undefined {
+  const needs = 'needs Node.js 22.16 or later in version 22, or 24 or later';
+  const m = /^v?(\d+)\.(\d+)\./.exec(version ?? '');
+  if (!m) return `${needs}, and ${version === undefined ? 'there is no Node.js there' : `its version ${version} cannot be read`}`;
+  const major = Number(m[1]), minor = Number(m[2]);
+  return major >= 24 || (major === 22 && minor >= 16) ? undefined : `${needs}, and the machine has ${version}`;
+}
+
+/** What `command` needs, by its file name; undefined: a server the hopper knows nothing of. */
+export const commandNeeds = (command: string): McpCommandNeeds | undefined =>
+  (command.split('/').at(-1) === 'spannercg' ? { install: '@google-cloud/spannercg', node: spannercgNode } : undefined);

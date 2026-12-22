@@ -2070,8 +2070,8 @@ to jobs"). The hopper does not run or manage Spanner, and it does not index a re
      another account with more rights to index. Never give that one to jobs.
    - **Spanner Omni**, for one machine: its container on that machine, on `localhost:15000`, then
      `spannercg setup --backend omni`.
-2. Index each repository once: `spannercg census`, then `spannercg index`. Keep it new with `spannercg sync` in the CI of the main
-   branch. The graph shows the last indexed commit, not a job's own changes.
+2. Index each repository once: `spannercg census`, then `spannercg index`. The hopper can keep it new (step 8), or your CI can, with
+   `spannercg sync` on the main branch. The graph shows the last indexed commit, not a job's own changes.
 3. Put the `spannercg` command and its Node.js (22.16 or later in version 22, or 24 or later) on the machines that run the jobs.
    For a box, put them in its image.
 4. For Cloud Spanner: on Vault, keep the reader's key file (JSON) as the secret `SPANNERCG_READER`. Name the secret in the
@@ -2080,6 +2080,19 @@ to jobs"). The hopper does not run or manage Spanner, and it does not index a re
 5. In Settings → Security controls → MCP registry, click **SpannerCG (Cloud Spanner)** or **SpannerCG (Spanner Omni)**. Fill in the
    project and the instance. Name `spannercg` in the list of the repositories that use it (`repo owner/name spannercg`). Save.
 6. Grant the job the vault when it asks (Vault, **Vault grants**).
+7. In **Server checks** there, click **Check**, or run `hopper mcp check spannercg`. It says when a machine has no `spannercg` command or
+   a Node.js that is too old. With a vault secret in its `env`, the server is not started: only the command and Node.js are checked.
+   A failing server is left out of new jobs until a check works.
+8. To keep the graph new, let the hopper refresh it after each new commit on the landing branch:
+   1. On Vault, keep the key file of the account that indexes as the secret `SPANNERCG_WRITER`. It is not the reader's.
+   2. Make a sandbox template for the refresh only: an image with `spannercg`, its Node.js and git, the secret `SPANNERCG_WRITER`, and the
+      Google hosts as egress hosts. Approve it. Give no job this template.
+   3. In **Index refreshes** (Settings → Security controls → MCP registry), choose the server, name the repository and the template, and
+      give the variables: the server's plain values and `"GOOGLE_APPLICATION_CREDENTIALS": { "file": "SPANNERCG_WRITER" }`. Or run
+      `hopper mcp refresh save spannercg owner/name --template <template> --env NAME=value --file GOOGLE_APPLICATION_CREDENTIALS=SPANNERCG_WRITER`.
+   4. Click **Grant the vault**, then **Refresh now**. `hopper mcp refresh runs spannercg owner/name` shows the output.
+   - A SCIP path must be a file in the checkout: committed, or made by your own command before `spannercg sync`. A graph that was
+     indexed with SCIP needs it at each refresh.
 
 - The vault gives a secret only to a job on a box. On another machine the Cloud Spanner preset is left out of the job, and the
   job says why. To use that machine's own Google sign-in, take `GOOGLE_APPLICATION_CREDENTIALS` out of the server's `env`. The

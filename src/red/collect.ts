@@ -5,6 +5,8 @@
 // says the problem is gone. Each source is read apart: one that cannot be read is skipped, never the whole list.
 import type { AgentCallOutcome, AgentCallRecord } from '../domain/agent-calls.ts';
 import type { ComponentWatcherView } from '../domain/drift.ts';
+import type { IndexRefreshView } from '../domain/index-refresh.ts';
+import type { McpCheck } from '../domain/mcp-health.ts';
 import type { UnhealthyLane } from '../domain/machines.ts';
 import { redListOf, redSettingsOf, redWindowStart, type RedItem, type RedList, type RedSettings, type RedSource } from '../domain/red.ts';
 import { RUN_ENDED } from '../domain/room-watcher-run.ts';
@@ -12,7 +14,7 @@ import type { SourceStatus } from '../domain/sources.ts';
 import type { UserStore } from '../domain/store.ts';
 import type { DomainEvent, EventType } from '../domain/types.ts';
 import { agentCallItems, landingItems, updateItems, watcherItems } from './history.ts';
-import { failureItems, laneItems, pluginItems, sourceItems, watcherStateItems } from './state.ts';
+import { failureItems, indexRefreshItems, laneItems, mcpServerItems, pluginItems, sourceItems, watcherStateItems } from './state.ts';
 
 /** What the collector reads: the user's store, and the parts that keep their state in memory. */
 export interface RedReads {
@@ -21,6 +23,7 @@ export interface RedReads {
   pluginErrors(): readonly { path: string; error: string }[];
   unhealthyLanes(): Promise<readonly UnhealthyLane[]>;
   componentWatchers(): readonly ComponentWatcherView[];
+  failingMcpServers(): readonly McpCheck[]; failedIndexRefreshes(): readonly IndexRefreshView[];
 }
 
 const FAILED: readonly AgentCallOutcome[] = ['error', 'timeout', 'cut_off'];
@@ -64,6 +67,8 @@ export async function collectRed(r: RedReads, now: Date): Promise<RedList> {
     read('lane', async () => laneItems(await r.unhealthyLanes(), s, at)),
     read('component-watcher', () => watcherStateItems(r.componentWatchers(), s, at)),
     read('job-failure', () => failureItems(r.store.problems.list({ status: 'open' }), r.store.handoffs.list({ status: 'open' }), s)),
+    read('mcp-server', () => mcpServerItems(r.failingMcpServers(), s)),
+    read('mcp-server', () => indexRefreshItems(r.failedIndexRefreshes(), s, at)),
   ]);
   return redListOf(parts.flat(), s, now);
 }

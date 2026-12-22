@@ -2,7 +2,7 @@
 // the servers as one JSON object, the server names each scope allows as text lines, the pin candidates jobs saw — accepted
 // per tool or all of a server at once — and each Streamable HTTP server's header secrets, set or removed, never shown.
 // Read only while the `mcpRegistry` control is on for the work, but for a server marked `attach` (issue #3456), and the pins only while `toolPinning` is on.
-import { Check, KeyRound, Plug, Trash2 } from 'lucide-react';
+import { Activity, Check, KeyRound, Plug, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Confirm } from '@/components/confirm';
@@ -12,9 +12,10 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { get, post, RoleRefused, SessionRejected } from '@/lib/api';
 import {
-  formatServerLists, isMcpRegistryView, parseServerLists, parseServers, secretLine, serversText, withPreset, type McpPinCandidate, type McpRegistryView,
+  checkLine, formatServerLists, isMcpRegistryView, parseServerLists, parseServers, secretLine, serversText, withPreset, type McpHealthView, type McpPinCandidate, type McpRegistryView,
 } from '@/model/security-controls';
 import { useHopper } from '@/store';
+import { IndexRefreshes } from '@/views/index-refreshes';
 import { useCanAdmin } from '@/store/selectors';
 
 /** The error text of a refused change; a rejected session signs the person out. */
@@ -75,6 +76,67 @@ function Registry({ view, onSaved }: { view: McpRegistryView; onSaved: (v: McpRe
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
       <p className="text-xs text-muted-foreground">For all the work: {view.allowed.servers.length ? view.allowed.servers.join(', ') : 'no server'}.</p>
       <Button size="sm" disabled={off || !changed || error !== undefined} onClick={() => void save()}>Save</Button>
+    </section>
+  );
+}
+
+function Health({ health, servers, onSaved }: { health: McpHealthView; servers: string[]; onSaved: (h: McpHealthView) => void }) {
+  const admin = useCanAdmin();
+  const [busy, setBusy] = useState(false);
+  const [minutes, setMinutes] = useState(String(health.settings.everyMinutes));
+  const [onFailing, setOnFailing] = useState(health.settings.onFailing);
+  const valid = /^\d{1,4}$/.test(minutes.trim()) && Number(minutes) <= 1440;
+  const changed = Number(minutes) !== health.settings.everyMinutes || onFailing !== health.settings.onFailing;
+  const send = async (path: string, body: unknown, done: string, what: string) => {
+    setBusy(true);
+    try {
+      onSaved(await post<McpHealthView>(path, body));
+      toast.success(done);
+    } catch (e) {
+      toast.error(refusedText(e, what));
+    }
+    setBusy(false);
+  };
+  const check = (server?: string) => void send('/ui/api/mcp-registry/check', server ? { server } : {}, 'Checked', 'checks an MCP server');
+  return (
+    <section data-slot="mcp-health" className="space-y-2">
+      <div className="flex items-center gap-2">
+        <h3 className="font-medium">Server checks</h3>
+        {admin && servers.length > 0 && <Button size="sm" variant="outline" className="ml-auto" disabled={busy} onClick={() => check()}><Activity />{busy ? 'Working…' : 'Check all now'}</Button>}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        The hopper contacts each remote server, and starts each attached command on the machines its jobs run on, and lists its tools. An attached server that fails is left
+        out of new jobs, and the job says why. <strong>Check all now</strong> also starts the commands that are not attached.
+      </p>
+      <ul className="space-y-1 text-xs">
+        {servers.map((server) => {
+          const checks = health.checks.filter((c) => c.server === server);
+          return (
+            <li key={server} data-mcp-check={server} className="flex flex-wrap items-center gap-2">
+              <code className="font-mono">{server}</code>
+              {checks.length === 0 && <span className="text-muted-foreground">no check yet</span>}
+              {checks.map((c) => (
+                <span key={c.machine ?? ''} data-state={c.state} className={c.state === 'failing' ? 'text-destructive' : 'text-muted-foreground'} title={c.tools?.join(', ')}>
+                  {c.machine ? `${c.machine}: ` : ''}{checkLine(c)} ({new Date(c.at).toLocaleString()})
+                </span>
+              ))}
+              {admin && <Button size="xs" variant="ghost" disabled={busy} onClick={() => check(server)}>Check</Button>}
+            </li>
+          );
+        })}
+      </ul>
+      {admin && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <label className="flex items-center gap-2">Check every<Input inputMode="numeric" className="h-7 w-16" aria-label="Minutes between checks" value={minutes} onChange={(e) => setMinutes(e.target.value)} />minutes (0: only on demand).</label>
+          <label className="flex items-center gap-2">A failing attached server
+            <select aria-label="When an attached server fails" className="h-7 rounded-md border bg-transparent px-2" value={onFailing} onChange={(e) => setOnFailing(e.target.value === 'fail-job' ? 'fail-job' : 'leave-out')}>
+              <option value="leave-out">is left out of new jobs</option>
+              <option value="fail-job">fails a new job</option>
+            </select>
+          </label>
+          <Button size="xs" disabled={busy || !valid || !changed} onClick={() => void send('/ui/api/mcp-registry/health', { everyMinutes: Number(minutes), onFailing }, 'Server checks saved', 'changes the MCP server checks')}>Save checks</Button>
+        </div>
+      )}
     </section>
   );
 }
@@ -175,8 +237,9 @@ function Secrets({ view, onSaved }: { view: McpRegistryView; onSaved: (s: Pick<M
 export function McpRegistryPanel() {
   const [view, setView] = useState<McpRegistryView | null>(null);
   const [candidates, setCandidates] = useState<McpPinCandidate[]>([]);
+  const reload = () => get<unknown>('/api/mcp-registry').then((v) => { if (isMcpRegistryView(v)) setView(v); }, () => {});
   useEffect(() => {
-    get<unknown>('/api/mcp-registry').then((v) => { if (isMcpRegistryView(v)) setView(v); }, () => {});
+    void reload();
     get<{ candidates?: McpPinCandidate[] }>('/api/mcp-registry/pin-candidates').then((v) => { if (Array.isArray(v?.candidates)) setCandidates(v.candidates); }, () => {});
   }, []);
   return (
@@ -188,6 +251,8 @@ export function McpRegistryPanel() {
             own. With MCP tool pinning on too, each server runs behind the pin gateway.
           </p>
           <Registry key={JSON.stringify(view.registry)} view={view} onSaved={setView} />
+          {view.health && <Health key={JSON.stringify(view.health.settings)} health={view.health} servers={Object.keys(view.registry.servers).sort()} onSaved={(health) => setView({ ...view, health })} />}
+          {view.refreshes && <IndexRefreshes refreshes={view.refreshes} servers={Object.keys(view.registry.servers).sort()} onChanged={reload} />}
           <Candidates candidates={candidates} onAccepted={(registry, c) => { setView({ ...view, registry }); setCandidates(c); }} />
           <Secrets view={view} onSaved={(s) => { const { problem: _was, ...rest } = view; setView({ ...rest, secrets: s.secrets, ...(s.problem ? { problem: s.problem } : {}) }); }} />
         </div>

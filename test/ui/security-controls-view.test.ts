@@ -11,7 +11,12 @@ import { effectiveSecurityControls, NO_SECURITY_CONTROLS } from '../../src/domai
 
 const HASH_A = 'a'.repeat(64), HASH_B = 'b'.repeat(64);
 const REGISTRY = { servers: { docs: { type: 'http', url: 'https://mcp.example.com/', headers: ['authorization'] } }, all: ['docs'], orgs: {}, repos: {}, machines: {} };
-const REGISTRY_VIEW = { registry: REGISTRY, allowed: { servers: ['docs'], from: 'all' }, secrets: { docs: { authorization: { set: false } } }, presets: MCP_PRESETS };
+const REFRESH = {
+  server: 'docs', repo: 'octo/tools', on: true, template: 'writer', command: 'spannercg sync', scip: [], env: { K: { file: 'WRITER' } }, timeoutSeconds: 1800, savedBy: 'alice', savedAt: '2026-12-22T09:00:00.000Z',
+  landing: { commit: 'b'.repeat(40), at: '2026-12-22T10:00:00.000Z' }, indexed: { commit: 'a'.repeat(40), at: '2026-12-22T09:30:00.000Z' }, stale: true,
+  lastRun: { id: 'r1', outcome: 'failed', exit: 1, endedAt: '2026-12-22T10:00:00.000Z' },
+};
+const REGISTRY_VIEW = { refreshes: [REFRESH], registry: REGISTRY, allowed: { servers: ['docs'], from: 'all' }, secrets: { docs: { authorization: { set: false } } }, presets: MCP_PRESETS, health: { settings: { everyMinutes: 15, onFailing: 'leave-out' }, checks: [{ server: 'docs', state: 'failing', why: 'fetch failed', at: '2026-12-22T10:00:00.000Z', since: '2026-12-22T10:00:00.000Z' }] } };
 const CANDIDATES = { candidates: [
   { server: 'docs', tool: 'search', hashes: [{ hash: HASH_A, jobs: 2, firstAt: '2026-12-04T09:00:00.000Z' }] },
   { server: 'docs', tool: 'fetch', hashes: [{ hash: HASH_A, jobs: 1, firstAt: '2026-12-04T09:00:00.000Z' }, { hash: HASH_B, jobs: 1, firstAt: '2026-12-04T09:10:00.000Z' }] },
@@ -38,6 +43,8 @@ function fakeDaemon() {
     if (path === '/api/security-controls') return json(200, { controls: NO_SECURITY_CONTROLS, effective: effectiveSecurityControls(NO_SECURITY_CONTROLS, {}) });
     if (path === '/ui/api/security-controls') return json(200, { controls: body, effective: effectiveSecurityControls(body as never, {}) });
     if (path === '/api/mcp-registry') return json(200, REGISTRY_VIEW);
+    if (path === '/ui/api/mcp-registry/check') return json(200, { ...REGISTRY_VIEW.health, checks: [{ server: 'docs', state: 'reachable', tools: ['search'], at: '2026-12-22T10:01:00.000Z', since: '2026-12-22T10:01:00.000Z' }] });
+    if (path === '/ui/api/mcp-registry/health') return json(200, { ...REGISTRY_VIEW.health, settings: body });
     if (path === '/ui/api/mcp-registry') return json(200, { ...REGISTRY_VIEW, registry: body });
     if (path === '/api/mcp-registry/pin-candidates') return json(200, CANDIDATES);
     if (path === '/ui/api/mcp-registry/pins') return json(200, { accepted: ['search'], registry: REGISTRY, candidates: [CANDIDATES.candidates[1]] });
@@ -135,6 +142,38 @@ describe('Settings → Security controls (issue #3176 part 20)', () => {
     expect(button(panel, 'Save')!.disabled).toBe(true);
     // Filled in once: the name is taken, so neither preset replaces it.
     expect(button(panel, 'SpannerCG (Spanner Omni)')!.disabled).toBe(true);
+  });
+
+  it('shows a server\'s last check, checks it again, and saves the check settings (issue #3456)', async () => {
+    const daemon = await boot();
+    const row = () => document.querySelector('[data-mcp-check="docs"]')!;
+    await vi.waitFor(() => expect(row()?.textContent).toContain('failing: fetch failed'));
+    await act(async () => { button(row(), 'Check')!.click(); });
+    await vi.waitFor(() => expect(row().textContent).toContain('reachable, 1 tool'));
+    expect(posted(daemon, '/ui/api/mcp-registry/check').at(-1)?.body).toEqual({ server: 'docs' });
+    const panel = document.querySelector('[data-slot="mcp-health"]')!;
+    expect(button(panel, 'Save checks')!.disabled).toBe(true);
+    await type(document.querySelector('[aria-label="Minutes between checks"]') as HTMLInputElement, '5');
+    await act(async () => { button(panel, 'Save checks')!.click(); });
+    await vi.waitFor(() => expect(posted(daemon, '/ui/api/mcp-registry/health').at(-1)?.body).toEqual({ everyMinutes: 5, onFailing: 'leave-out' }));
+  });
+
+  it('shows an index refresh with its commits and its failed run, runs it, and saves a new one (issue #3456 part 4)', async () => {
+    const daemon = await boot();
+    const row = () => document.querySelector('[data-index-refresh="docs octo/tools"]')!;
+    await vi.waitFor(() => expect(row()?.textContent).toContain('indexed at aaaaaaa, stale: the landing branch is at bbbbbbb; the last refresh failed: exit code 1'));
+    expect(button(row(), 'Grant the vault')).toBeTruthy();
+    await act(async () => { button(row(), 'Refresh now')!.click(); });
+    await vi.waitFor(() => expect(posted(daemon, '/ui/api/mcp-registry/refresh').at(-1)?.body).toEqual({ action: 'run', server: 'docs', repo: 'octo/tools' }));
+    const panel = document.querySelector('[data-slot="index-refreshes"]')!, field = (name: string) => panel.querySelector(`[aria-label="${name}"]`) as HTMLInputElement;
+    await vi.waitFor(() => expect(field('Repository of the index')).toBeTruthy());
+    expect(button(panel, 'Save refresh')!.disabled).toBe(true);
+    await type(field('Repository of the index'), 'octo/site');
+    await type(field('Sandbox template of the refresh'), 'writer');
+    await type(field('SCIP paths'), 'a.scip b.scip');
+    await vi.waitFor(() => expect(button(panel, 'Save refresh')!.disabled).toBe(false));
+    await act(async () => { button(panel, 'Save refresh')!.click(); });
+    await vi.waitFor(() => expect(posted(daemon, '/ui/api/mcp-registry/refresh').at(-1)?.body).toEqual({ action: 'save', server: 'docs', repo: 'octo/site', template: 'writer', scip: ['a.scip', 'b.scip'] }));
   });
 
   it('accepts a pin candidate, and offers no Accept for a tool in conflict', async () => {

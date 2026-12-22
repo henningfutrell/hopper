@@ -23,7 +23,7 @@ beforeAll(() => {
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-async function turn(agent: PrintAgent) {
+async function turn(agent: PrintAgent, over: Record<string, string> = {}) {
   process.env.FAKE_AGENT_KIND = agent;
   const told: unknown[] = [];
   const job: Job = { id: `job-attach-${process.pid}`, spec: { executor: 'agent', payload: { prompt: 'Fix it', cwd: join(dir, 'work') }, machineId: HERE.id }, priority: 50, status: 'running', approved: false, createdAt: '', updatedAt: '', attempts: 1 };
@@ -31,13 +31,15 @@ async function turn(agent: PrintAgent) {
   const ctx: ExecutionContext = {
     job, laneId: 'local/lane-1', machine: HERE, signal: new AbortController().signal, progress: () => undefined, saveState: () => undefined, workTree() {},
     mcpServers: (harness, given, leftOut) => { told.push({ harness, given, leftOut }); },
-    credentials: async () => ({ HOPPER_TOKEN_FILE: join(dir, 'token'), HOPPER_MCP_ATTACH: join(dir, 'mcp-attach', '.mcp.json'), HOPPER_MCP_ATTACH_SERVERS: JSON.stringify(servers) }),
+    credentials: async () => ({ HOPPER_TOKEN_FILE: join(dir, 'token'), HOPPER_MCP_ATTACH: join(dir, 'mcp-attach', '.mcp.json'), HOPPER_MCP_ATTACH_SERVERS: JSON.stringify(servers), ...over }),
   };
   const ex = createPrintAgentExecutor({ agent, name: agent, bin: join(import.meta.dirname, agent === 'cursor-agent' ? 'fake-cursor-agent.mjs' : 'fake-print-agent.mjs'), args: [], sshAuth: () => { throw new Error('no ssh in this test'); } });
-  expect((await ex.run(ctx)).kind).toBe('finished');
+  const out = await ex.run(ctx);
+  if (over.HOPPER_MCP_FAIL_JOB) return { call: undefined as never, told, out };
+  expect(out.kind).toBe('finished');
   const call = JSON.parse(readFileSync(join(dir, agent === 'cursor-agent' ? 'cursor-calls.jsonl' : 'agent-calls.jsonl'), 'utf8').trim().split('\n').at(-1)!) as { argv: string[]; mcpToken?: string; proxy: { config?: string } };
   expect(call.argv.join(' ')).not.toContain('hpt_job-token');
-  return { call, told };
+  return { call, told, out };
 }
 
 describe('a print-mode turn with attached servers', () => {
@@ -64,5 +66,11 @@ describe('a print-mode turn with attached servers', () => {
   it('cursor-agent: runs without them, and says so', async () => {
     const { told } = await turn('cursor-agent');
     expect(told).toEqual([{ harness: 'cursor-agent', given: [], leftOut: [{ server: 'fs', why: expect.any(String) }, { server: 'far', why: expect.any(String) }] }]);
+  });
+
+  it('fails when a server fails its check and the setting says so (part 3)', async () => {
+    const { out, told } = await turn('codex', { HOPPER_MCP_FAIL_JOB: 'the shared MCP server fs is not usable: gone' });
+    expect(out).toEqual({ kind: 'failed', error: 'the shared MCP server fs is not usable: gone' });
+    expect(told).toEqual([]);
   });
 });
