@@ -44674,8 +44674,8 @@ ignores the row; a run of a refresh it finds open and never begun, it ends as a 
   `--output-format stream-json --verbose` into a file of the job's temp dir (`CLAUDE_EVENTS`). The turn prints the names of the MCP
   tools called, then the result, which is the same object, with Claude's exit code. So a long turn does not reach the limit on a
   run's output. With no such server, Claude runs as before.
-- **Limits.** A print-mode turn that is stopped or times out says no tool. A tool that omp calls from its `eval` tool, not from `bash`,
-  is not seen.
+- **Limits.** A print-mode turn that is stopped or times out says no tool. For omp only the calls its `bash` tool lists are
+  read, not one made from its `eval` tool.
 - Checked by hand with a stand-in model and a real stdio server: claude 2.1.355, codex-cli 0.179, opencode 2.4.2 and omp 19.8.9 each
   called its tool, and the hopper's reader named the server and the tool.
 
