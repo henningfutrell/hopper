@@ -37126,7 +37126,7 @@ the same kind (its `type`, with its `item`'s or `part`'s type); the check names 
 - The omp fake printed `errorMessage: null` on an answer with no error; omp 18.7 prints no such field. The fake no longer
   does.
 - opencode 2.1 retries a 429, a 5xx answer and a cut stream with a growing backoff and no limit (1.19: not a 429), and omp 18.7 a 429 and a 5xx
-  (still at it after 150 s): only the turn's timeout (`timeoutMs`) ends such a job. The test says so for each
+  (still at it after 150 s), and omp 19.8 a malformed stream too (19.6 failed at once on it): only the turn's timeout (`timeoutMs`) ends such a job. The test says so for each
   (`retriesPastTimeout`), so a change in it shows.
 - claude, after a cut stream, asks again with no stream: the `cut` fault ends that connection too.
 - claude, on a malformed stream, asks again with no stream; codex reads an item whole from `response.output_item.done`,
