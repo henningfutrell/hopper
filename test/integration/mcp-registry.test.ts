@@ -4,8 +4,9 @@
 // Feature: MCP registry verification is configurable and off by default
 //   Scenario: a fresh hopper has no server and no list, and the control is off
 //   Scenario: an admin defines servers and allows them for all work, an org and a repository; the next read applies them
-//   Scenario: a list that names a server the registry does not define, or a server with a variable or a header's value, is refused
+//   Scenario: a list that names a server the registry does not define, or a server with a bare variable or a header's value, is refused
 import { afterEach, describe, expect, it } from 'vitest';
+import { MCP_PRESETS } from '../../src/domain/mcp-presets.ts';
 import type { McpAllowedFrom, McpRegistrySettings } from '../../src/domain/mcp-registry.ts';
 import type { EffectiveSecurityControls } from '../../src/domain/security-controls.ts';
 import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
@@ -33,7 +34,7 @@ const SERVERS = { docs: { type: 'http', url: 'https://mcp.example/docs' }, fs: {
 describe('the MCP registry (issue #3176 part 7)', () => {
   it('has no server and no list on a fresh hopper, and the control is off', async () => {
     const a = await boot();
-    expect(await read(a, '?repo=octo/tools&machine=local')).toEqual({ registry: { servers: {}, orgs: {}, repos: {}, machines: {} }, allowed: { servers: [], from: 'unset' }, attached: [], secrets: {} });
+    expect(await read(a, '?repo=octo/tools&machine=local')).toEqual({ registry: { servers: {}, orgs: {}, repos: {}, machines: {} }, allowed: { servers: [], from: 'unset' }, attached: [], presets: MCP_PRESETS, secrets: {} });
     const controls = (await a.api<{ effective: EffectiveSecurityControls }>('GET', '/api/security-controls?repo=octo/tools')).body;
     expect(controls.effective.mcpRegistry).toEqual({ on: false, from: 'unset' });
   });
@@ -62,7 +63,7 @@ describe('the MCP registry (issue #3176 part 7)', () => {
     expect((await read(a)).registry.servers).toEqual({ fs: { type: 'stdio', command: 'mcp-fs', args: [], pins }, docs, tickets });
   });
 
-  it('refuses an unknown server in a list, a variable or a header, and a bad URL; the registry stays as it was', async () => {
+  it('refuses an unknown server in a list, a bare variable or a header value, and a bad URL; the registry stays as it was', async () => {
     const a = await boot();
     const token = await a.login();
     expect((await a.ui('/ui/api/mcp-registry', { servers: SERVERS, repos: { 'octo/tools': ['nope'] } }, { token })).status).toBe(400);
