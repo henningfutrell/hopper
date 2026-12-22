@@ -54,4 +54,16 @@ describe('attachedMcp', () => {
     expect(a).toMatchObject({ args: [], env: {}, exec: [], given: [] });
     expect(a.leftOut).toEqual([{ server: 'fs', why: expect.stringContaining('cursor-agent') }, { server: 'docs', why: expect.stringContaining('cursor-agent') }]);
   });
+
+  it('codex passes a launched server the variables its launcher reads, by name', () => {
+    const graph = { name: 'graph', type: 'stdio', command: 'sh', args: ['-c', 'x'], env: ['HOPPER_MCP_ENV', 'HOPPER_SECRET'] };
+    expect(attachedMcp('codex', envWith([graph]))!.args).toEqual(['-c', 'mcp_servers.hopper-graph={command="sh",args=["-c","x"],env_vars=["HOPPER_MCP_ENV","HOPPER_SECRET"]}']);
+  });
+
+  it('says what the hopper left out, beside what the CLI does not take, and with no server given too', () => {
+    const left = { HOPPER_MCP_LEFT_OUT: JSON.stringify([{ server: 'graph', why: 'no vault here' }]) };
+    expect(attachedMcp('claude', { ...envWith([FS]), ...left })).toMatchObject({ given: ['fs'], leftOut: [{ server: 'graph', why: 'no vault here' }] });
+    expect(attachedMcp('codex', { ...envWith([OLD]), ...left })!.leftOut.map((l) => l.server)).toEqual(['graph', 'old']);
+    expect(attachedMcp('claude', left)).toEqual({ args: [], env: {}, exec: [], given: [], leftOut: [{ server: 'graph', why: 'no vault here' }] });
+  });
 });

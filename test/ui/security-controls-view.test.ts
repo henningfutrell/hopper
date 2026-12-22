@@ -6,11 +6,12 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MCP_PRESETS } from '../../src/domain/mcp-presets.ts';
 import { effectiveSecurityControls, NO_SECURITY_CONTROLS } from '../../src/domain/security-controls.ts';
 
 const HASH_A = 'a'.repeat(64), HASH_B = 'b'.repeat(64);
 const REGISTRY = { servers: { docs: { type: 'http', url: 'https://mcp.example.com/', headers: ['authorization'] } }, all: ['docs'], orgs: {}, repos: {}, machines: {} };
-const REGISTRY_VIEW = { registry: REGISTRY, allowed: { servers: ['docs'], from: 'all' }, secrets: { docs: { authorization: { set: false } } } };
+const REGISTRY_VIEW = { registry: REGISTRY, allowed: { servers: ['docs'], from: 'all' }, secrets: { docs: { authorization: { set: false } } }, presets: MCP_PRESETS };
 const CANDIDATES = { candidates: [
   { server: 'docs', tool: 'search', hashes: [{ hash: HASH_A, jobs: 2, firstAt: '2026-12-04T09:00:00.000Z' }] },
   { server: 'docs', tool: 'fetch', hashes: [{ hash: HASH_A, jobs: 1, firstAt: '2026-12-04T09:00:00.000Z' }, { hash: HASH_B, jobs: 1, firstAt: '2026-12-04T09:10:00.000Z' }] },
@@ -121,6 +122,19 @@ describe('Settings → Security controls (issue #3176 part 20)', () => {
     await vi.waitFor(() => expect(posted(daemon, '/ui/api/mcp-registry').at(-1)?.body).toEqual({
       servers: REGISTRY.servers, all: ['docs'], orgs: {}, repos: { 'octo/tools': [] }, machines: {},
     }));
+  });
+
+  it('fills in a SpannerCG preset beside the servers there, to be completed before it is saved (issue #3456)', async () => {
+    await boot();
+    await vi.waitFor(() => expect(document.querySelector('[data-slot="mcp-registry"]')).not.toBeNull());
+    const panel = document.querySelector('[data-slot="mcp-registry"]')!, servers = () => JSON.parse((document.querySelector('[aria-label="MCP servers"]') as HTMLTextAreaElement).value);
+    await act(async () => { button(panel, 'SpannerCG (Cloud Spanner)')!.click(); });
+    expect(Object.keys(servers())).toEqual(['docs', 'spannercg']);
+    expect(servers().spannercg).toEqual(MCP_PRESETS[0]!.server);
+    expect(panel.querySelector('[role="alert"]')!.textContent).toContain('give SPANNERCG_SPANNER_PROJECT a value');
+    expect(button(panel, 'Save')!.disabled).toBe(true);
+    // Filled in once: the name is taken, so neither preset replaces it.
+    expect(button(panel, 'SpannerCG (Spanner Omni)')!.disabled).toBe(true);
   });
 
   it('accepts a pin candidate, and offers no Accept for a tool in conflict', async () => {

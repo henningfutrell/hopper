@@ -2059,6 +2059,34 @@ host path, so it is ready where a host machine that holds user credentials is no
   so the hopper takes it, and see a job start on `runner-hopper-lanes-0`. `kubectl -n hopper-runner get pod
   runner-hopper-lanes-0 -o yaml` shows no `hostPath` volume.
 
+## A shared code graph: SpannerCG (optional)
+
+SpannerCG (`@google-cloud/spannercg` on npm) keeps a graph of your repositories' symbols and calls in one Spanner instance.
+Agents ask it over MCP. The hopper gives it to jobs as an attached server of the MCP registry (design.md "Shared tools attached
+to jobs"). The hopper does not run or manage Spanner, and it does not index a repository.
+
+1. Run a backend. One of:
+   - **Cloud Spanner**, for a team: an instance, and a service account with `roles/spanner.databaseReader` for the jobs. Use
+     another account with more rights to index. Never give that one to jobs.
+   - **Spanner Omni**, for one machine: its container on that machine, on `localhost:15000`, then
+     `spannercg setup --backend omni`.
+2. Index each repository once: `spannercg census`, then `spannercg index`. Keep it new with `spannercg sync` in the CI of the main
+   branch. The graph shows the last indexed commit, not a job's own changes.
+3. Put the `spannercg` command and its Node.js (22.16 or later in version 22, or 24 or later) on the machines that run the jobs.
+   For a box, put them in its image.
+4. For Cloud Spanner: on Vault, keep the reader's key file (JSON) as the secret `SPANNERCG_READER`. Name the secret in the
+   sandbox template of the box, name the Google hosts in the template's egress hosts when the box has an egress list, and
+   approve the template.
+5. In Settings → Security controls → MCP registry, click **SpannerCG (Cloud Spanner)** or **SpannerCG (Spanner Omni)**. Fill in the
+   project and the instance. Name `spannercg` in the list of the repositories that use it (`repo owner/name spannercg`). Save.
+6. Grant the job the vault when it asks (Vault, **Vault grants**).
+
+- The vault gives a secret only to a job on a box. On another machine the Cloud Spanner preset is left out of the job, and the
+  job says why. To use that machine's own Google sign-in, take `GOOGLE_APPLICATION_CREDENTIALS` out of the server's `env`. The
+  job can then use that sign-in too.
+- The Spanner Omni preset needs no secret, so it works on any machine that reaches the container.
+- To give the agent more tools, add `"SPANNERCG_MCP_TOOLS": { "value": "explore,node,search,callers" }` to `env`.
+
 ## Vault backends (optional)
 
 The vault keeps its secrets itself. It can also keep a secret in HashiCorp Vault, 1Password or Bitwarden (issue #585,

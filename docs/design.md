@@ -44546,11 +44546,52 @@ hopper cannot hold to one config does not start, as before.
 the policy hook and the secrets apply as before. **Persisted state:** `attach` is a new optional field of a server in the
 `mcpRegistry` setting; the build before ignores it. No migration.
 
-**Not done, and left for the next parts.** A stdio server's environment and files from the vault; a health check of each
-server, and leaving a failing one out; which tools the agent called; the record on the job while a control is on; the SpannerCG
-preset; the refresh of a shared index after a merge; the freshness note.
+**Part 2: a stdio server's environment** (`src/domain/mcp-env.ts`). Before, a stdio server was a command and arguments, so one
+that reads its connection from variables or a credentials file could not be set up in one place. Its definition takes `env`, a
+variable's name → one of:
+
+| | the server gets |
+|---|---|
+| `{ "value": "…" }` | the value. Not a secret: every person who can read the registry reads it |
+| `{ "secret": "NAME" }` | the vault secret `NAME` (or `shared/NAME`) |
+| `{ "file": "NAME" }` | the path of a file that holds the vault secret |
+
+- **The launcher.** The agent's config starts `hopper-mcp-env` (`src/github-proxy/mcp-env-script.ts`) in place of the server,
+  and names only the server and its command. The launcher reads `hopper/mcp-env.json` beside it (plain values and the names of
+  secrets), asks the vault's helper (`$HOPPER_SECRET get NAME`) for each secret, and starts the server. So no secret's value is
+  in the agent's config, an argument, the agent's environment, the API or an event. A file has mode 600, in a directory of its
+  own under the job's `TMPDIR`, and goes when the server ends. A kill that cannot be caught leaves it to the job's reap. With
+  `toolPinning` on, the pin gateway starts the launcher.
+- **The vault's rules hold as they are.** The secret is a vault secret, not a system secret: a stdio server runs on the job's
+  machine as the job's user, so the job can read what the server holds. It is given only where every vault secret is: on a box
+  whose approved template gives it, after the job's vault grant ("Vault grants"). The ask makes the grant ask, and
+  `vault.delivered` and `vault.refused` record it.
+- **Where the vault gives none** (a machine that is no box of a template), an attached server that needs a secret is left out,
+  and the job says why (`job.mcp_servers_attached`, `leftOut`). While `mcpRegistry` or `toolPinning` is on, the config stays the
+  registry's: the server is in it, and its launcher says why it does not start. A server of plain values runs on any machine.
+- **A refused secret starts no server.** The launcher ends with the vault's reason on stderr. The job runs without the server.
+  After the grant, the agent's next start (a turn, a resume) has it.
+- **codex** passes its servers few of its own variables, so its override names the three the launcher reads (`env_vars`). Claude
+  Code, opencode and omp pass all. Checked by hand with a stand-in for the vault's helper: claude 2.1.355, codex-cli 0.179,
+  opencode 2.4 (`--standalone`) and omp each started a server with a value, a secret and a file.
+- **Names.** Letters, digits and `_`. A name that starts with `HOPPER_` or an empty value is refused at the save (400).
+
+**The SpannerCG presets** (`src/domain/mcp-presets.ts`, `presets` in `GET /api/mcp-registry`, buttons in the UI): `spannercg serve
+--mcp` with its variables for Cloud Spanner (the reader's credentials a file from the vault secret `SPANNERCG_READER`) or for
+Spanner Omni. The project and the instance are empty, so a person fills them in before the save. `SPANNERCG_NO_DAEMON=1`:
+SpannerCG otherwise starts a daemon that outlives the server and keeps its credentials. The hopper runs no Spanner
+(`docs/deploy.md` "A shared code graph: SpannerCG").
+
+**Persisted state:** `env` is a new optional field of a stdio server in the `mcpRegistry` setting. The build before ignores it
+and starts the server with no variables. No migration.
+
+**Not done, and left for the next parts.** A health check of each server (the SpannerCG CLI and its Node.js too), and leaving a
+failing one out; which tools the agent called; the record on the job while a control is on; the refresh of a shared index after
+a merge; the freshness note.
 
 Verification: `test/domain/mcp-registry.test.ts`, `test/users/mcp-registry-job-proxy.test.ts`,
+`test/domain/mcp-env.test.ts`, `test/github-proxy/mcp-env-script.test.ts` (the real launcher), `test/integration/mcp-env.test.ts`
+(a real box and the client's own vault helper, before and after the grant),
 `test/executors/mcp-attach.test.ts`, `test/executors/mcp-config.test.ts`, `test/adapters/print-agent-mcp-attach.test.ts` (turns
 of the stand-in CLIs), `test/herdr/mcp-attach.test.ts`, `test/engine/mcp-servers.test.ts`, `test/integration/mcp-relay.test.ts`
 and `test/integration/mcp-attach.test.ts` (an MCP client on the job's own config lists and calls the server's tool).
