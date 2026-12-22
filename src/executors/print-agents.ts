@@ -15,9 +15,10 @@ export const PRINT_AGENT_HARNESS: Readonly<Record<PrintAgent, Harness>> = { 'cur
 
 /**
  * One turn's call: the CLI, its own arguments, the model, the session to resume, the text to send, and the most the turn
- * may spend in US dollars, for a CLI that takes such a cap (issue #2848 part 3).
+ * may spend in US dollars, for a CLI that takes such a cap (issue #2848 part 3). `events`: Claude prints its events, not only
+ * its result (issue #3456 part 5, `CLAUDE_EVENTS`).
  */
-export interface TurnCall { bin: string; args: readonly string[]; cwd: string; model?: string; session?: string; text: string; maxBudgetUsd?: number }
+export interface TurnCall { bin: string; args: readonly string[]; cwd: string; model?: string; session?: string; text: string; maxBudgetUsd?: number; events?: boolean }
 
 /**
  * What a turn's output says: the agent's last message and the session to resume; an error the agent
@@ -112,7 +113,7 @@ const cursor: Dialect = {
  */
 const claude: Dialect = {
   ...dialect(
-    (c) => [c.bin, '-p', '--output-format', 'json', ...c.args, ...model(c), ...(c.maxBudgetUsd !== undefined ? ['--max-budget-usd', String(c.maxBudgetUsd)] : []),
+    (c) => [c.bin, '-p', '--output-format', ...(c.events ? ['stream-json', '--verbose'] : ['json']), ...c.args, ...model(c), ...(c.maxBudgetUsd !== undefined ? ['--max-budget-usd', String(c.maxBudgetUsd)] : []),
       ...(c.session ? ['--resume', c.session] : []), '--', c.text],
     readResult, 'chat id',
   ),

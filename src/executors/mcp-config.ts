@@ -5,8 +5,8 @@
 // plugin; an `--mcp-config` the instance's own arguments name is dropped too. An agent the hopper cannot hold to one MCP
 // config does not start while the control is on: fail closed. With the control off, no variable, and nothing changes, but for
 // the servers attached to the job (issue #3456, mcp-attach.ts), which its agent takes beside its own.
-import { MCP_CONFIG_VARIABLE } from '../domain/mcp-registry.ts';
-import { attachedMcp } from './mcp-attach.ts';
+import { MCP_CONFIG_VARIABLE, MCP_SERVERS_VARIABLE, type McpServerLeftOut } from '../domain/mcp-registry.ts';
+import { attachedMcp, type AttachedMcp } from './mcp-attach.ts';
 
 /** The job's MCP config file, from its variables; undefined: the control is off for the job. */
 export const mcpConfigPathOf = (env: Readonly<Record<string, string | undefined>>): string | undefined => env[MCP_CONFIG_VARIABLE] || undefined;
@@ -33,6 +33,16 @@ export function withMcpRegistry(args: readonly string[], path: string): string[]
 export function jobMcpArgs(args: readonly string[], env: Readonly<Record<string, string | undefined>>): string[] {
   const path = mcpConfigPathOf(env);
   return path ? withMcpRegistry(args, path) : [...args, ...(attachedMcp('claude', env)?.args ?? [])];
+}
+
+/**
+ * The registry's servers the agent starts with, for the record on the job (issue #3456 part 5): while a control is on, the ones
+ * of its only config; else the attached ones (`attached`). Undefined: there is nothing to record.
+ */
+export function jobMcpServers(env: Readonly<Record<string, string | undefined>>, attached: Pick<AttachedMcp, 'given' | 'leftOut'> | undefined): { given: string[]; leftOut: McpServerLeftOut[]; only?: true } | undefined {
+  if (!mcpConfigPathOf(env)) return attached;
+  const names = env[MCP_SERVERS_VARIABLE];
+  return names ? { given: JSON.parse(names) as string[], leftOut: [], only: true } : undefined;
 }
 
 /** Why a print-mode agent does not start while the control is on: the hopper cannot hold it to one MCP config. */

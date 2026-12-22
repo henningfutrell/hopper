@@ -467,6 +467,7 @@
  "mcp_server.recovered": "A server of the MCP registry that failed its check lists its tools again",
  "mcp_health.settings_changed": "An admin changed the checks of the MCP registry's servers",
  "job.mcp_servers_attached": "The job's agent started with servers of the MCP registry attached to it, beside the servers it has already",
+ "job.mcp_tools_called": "The job's agent called tools of the MCP registry's servers it was given",
  "monitor_settings.changed": "An admin set the wake-on-change monitors' settings",
  "agent_calls.settings_changed": "An admin changed the agent-call record settings",
  "agent_routes.changed": "An admin changed one agent route",

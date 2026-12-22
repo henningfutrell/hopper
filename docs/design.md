@@ -44652,7 +44652,34 @@ repository, and is kept in the setting `indexRefreshes`.
 **Persisted state:** the settings row `indexRefreshes`, and `commit` in a scheduled run's body. No migration. A build before this one
 ignores the row; a run of a refresh it finds open and never begun, it ends as a step schedule's.
 
-**Not done, and left for the next part.** Which tools the agent called; the record on the job while a control is on.
+**Part 5: what the agent used** (`src/domain/mcp-called.ts`, `src/engine/mcp-servers.ts`).
+
+- **While a control is on**, `job.mcp_servers_attached` is recorded too, with `only: true`: `given` are the agent's only MCP servers,
+  attached or not, and none when the scope allows none. The names come from `HOPPER_MCP_SERVERS`, set beside `HOPPER_MCP_CONFIG`; the
+  config itself is as before.
+- **`job.mcp_tools_called`**: the tools the agent called of the servers it was given, each a server and a tool, once for a job, at most
+  100. Never an input or an answer, and never a tool of the agent's own servers. A call the pin gateway refused is here and in
+  `job.mcp_tool_refused`.
+- **Read from what each CLI says already**, so no server gets a proxy in front of it:
+
+| agent | where a call is read |
+|---|---|
+| Claude Code in a pane | its session log and its subagents', at each checkpoint and as the run ends (`sessionTokenUse`, `mcpTools`) |
+| Claude Code in print mode | its events; see below |
+| codex | `mcp_tool_call` items; the `hopper-` prefix is taken off, so a server of the machine with the same name does not count |
+| opencode | the `toolCalls` its `execute` tool lists: opencode 2.4 calls MCP tools from code |
+| omp | the `toolCommands` of its `bash` tool: omp 19.8 gives MCP tools as commands; `--help` of one is no call |
+
+- **Claude in print mode** answers one JSON result, which names no tool. When the job has a server of the hopper's, it runs with
+  `--output-format stream-json --verbose` into a file of the job's temp dir (`CLAUDE_EVENTS`). The turn prints the names of the MCP
+  tools called, then the result, which is the same object, with Claude's exit code. So a long turn does not reach the limit on a
+  run's output. With no such server, Claude runs as before.
+- **Limits.** A print-mode turn that is stopped or times out says no tool. A tool that omp calls from its `eval` tool, not from `bash`,
+  is not seen.
+- Checked by hand with a stand-in model and a real stdio server: claude 2.1.355, codex-cli 0.179, opencode 2.4.2 and omp 19.8.9 each
+  called its tool, and the hopper's reader named the server and the tool.
+
+**Persisted state:** none. `only` is an additive field of the event.
 
 Verification: `test/domain/mcp-registry.test.ts`, `test/users/mcp-registry-job-proxy.test.ts`,
 `test/domain/mcp-env.test.ts`, `test/github-proxy/mcp-env-script.test.ts` (the real launcher), `test/integration/mcp-env.test.ts`
@@ -44665,4 +44692,6 @@ stopped), `test/integration/mcp-health.test.ts` (the daemon: a stopped server is
 The index refresh: `test/domain/index-refresh.test.ts`, `test/step-schedules/index-refresh.test.ts` (the real database: one run for each
 commit, two hoppers, a failure, a stop), `test/git-mirror/landing-checkout.test.ts` (real git), `test/integration/index-refresh.test.ts` (the
 daemon, the CLI, a fake GitHub with real git: a new landing commit runs one box on its checkout, and a job is told the commit).
+The tools called: `test/domain/mcp-called.test.ts`, `test/executors/print-mcp-tools.test.ts`, `test/adapters/print-agent-mcp-attach.test.ts`
+(real turns of the stand-in CLIs), `test/engine/mcp-servers.test.ts`, `test/integration/token-ledger.test.ts` (the daemon, a session log).
 Not run against a real Spanner.

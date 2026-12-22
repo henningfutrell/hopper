@@ -18,6 +18,8 @@ import { CHECKPOINT_COMMITS, type SessionAnswer } from '../domain/checkpoints.ts
 import { PROXY_PUSH_EVENTS, PUSHES_READ, pushedBranchOf } from '../domain/kept-work.ts';
 import { TERMINAL_STATUSES, type Job } from '../domain/types.ts';
 import { scrubCheckpoint } from './checkpoint-scrub.ts';
+import { claudeMcpTools } from '../domain/mcp-called.ts';
+import { givenMcpServers, recordMcpTools } from './mcp-servers.ts';
 import type { TranscriptArchives } from '../agent-calls/archives.ts';
 import { nowIso, type EngineContext } from './context.ts';
 import { bookOfStore } from './usage-pricing.ts';
@@ -125,7 +127,11 @@ export function createCheckpoints(c: Pick<EngineContext, 'store' | 'executors' |
   /** The jobs near their budget. */
   const near = new Set<string>();
 
-  const keepUse = (job: Job, use: SessionTokenUse | undefined): void => { if (use && job.agentSession) keepTokenUse(c, job, job.agentSession, use); };
+  /** What a read of the job's session says: its token use, and the shared MCP tools it called (issue #3456 part 5). */
+  const keepUse = (job: Job, use: SessionTokenUse | undefined): void => {
+    if (use && job.agentSession) keepTokenUse(c, job, job.agentSession, use);
+    if (use?.mcpTools) recordMcpTools(c, job.id, claudeMcpTools(use.mcpTools, givenMcpServers(c, job.id)));
+  };
 
   async function take(jobId: string): Promise<JobCheckpoint | string> {
     const job = store.jobs.get(jobId);
