@@ -3,6 +3,8 @@
 // text line: `repo octo/tools on:fencing off:toolPinning`. The registry's servers as one JSON object, and the server
 // names each scope allows as a text line: `all docs`, `org octo docs search`, `repo octo/tools` (no server). Pure.
 import type { McpPinCandidate } from '../../../src/domain/mcp-pin-candidates.ts';
+import { mcpEnvProblem } from '../../../src/domain/mcp-env.ts';
+import type { McpPreset } from '../../../src/domain/mcp-presets.ts';
 import type { McpRegistrySettings, McpServer } from '../../../src/domain/mcp-registry.ts';
 import { SECURITY_CONTROLS, type EffectiveSecurityControls, type SecurityControl, type SecurityControlSet, type SecurityControlsSettings } from '../../../src/domain/security-controls.ts';
 
@@ -17,10 +19,12 @@ export interface McpRegistryView {
   registry: McpRegistrySettings;
   allowed: { servers: string[]; from: string };
   secrets: Record<string, Record<string, McpSecretView>>;
+  /** Ready definitions a person fills in (issue #3456); a hopper from before has none. */
+  presets?: McpPreset[];
   problem?: string;
 }
 
-export type { McpPinCandidate };
+export type { McpPinCandidate, McpPreset };
 
 /** Whether `v` is that answer: a fake answers `{}` for a route it does not know. */
 export const isSecurityControlsView = (v: unknown): v is SecurityControlsView =>
@@ -141,7 +145,23 @@ export function parseServers(text: string): { servers: Record<string, McpServer>
   let v: unknown;
   try { v = JSON.parse(text); } catch (e) { return { error: `The servers are not JSON: ${(e as Error).message}` }; }
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return { error: 'The servers are one JSON object: a name → its definition' };
-  return { servers: v as Record<string, McpServer> };
+  const servers = v as Record<string, McpServer>;
+  // A variable a preset leaves empty is said here, before the hopper refuses it; every other check is the hopper's.
+  for (const [name, s] of Object.entries(servers)) {
+    const env = s?.type === 'stdio' ? s.env : undefined;
+    const whole = env && typeof env === 'object' && Object.values(env).every((x) => typeof x === 'object' && x !== null);
+    const problem = whole ? mcpEnvProblem(env) : undefined;
+    if (problem) return { error: `Server ${name}: ${problem}` };
+  }
+  return { servers };
+}
+
+/** The servers' text with a preset's added; undefined when its name is taken or the text is no JSON object. */
+export function withPreset(text: string, p: McpPreset): string | undefined {
+  let v: unknown;
+  try { v = text.trim() ? JSON.parse(text) : {}; } catch { return undefined; }
+  if (typeof v !== 'object' || v === null || Array.isArray(v) || Object.hasOwn(v, p.name)) return undefined;
+  return JSON.stringify({ ...v, [p.name]: p.server }, null, 2);
 }
 
 /** A server's secret in one line: never its value. */
