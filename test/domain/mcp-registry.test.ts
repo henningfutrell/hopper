@@ -1,7 +1,7 @@
 // Issue #3176 part 7: the MCP registry — the servers the hopper defines, and which of them each scope allows. The most
 // specific scope that names a list wins; no list anywhere is no server. With the control off, a job gets nothing of it.
 import { describe, expect, it } from 'vitest';
-import { MCP_CONFIG_FILE, MCP_CONFIG_VARIABLE, NO_MCP_REGISTRY, allowedMcpServers, jobMcpConfig, mcpConfigOf, mcpRegistryCounts, normalMcpRegistry, unknownMcpServers, type McpRegistrySettings } from '../../src/domain/mcp-registry.ts';
+import { MCP_ATTACH_FILE, MCP_ATTACH_PLUGIN_FILE, MCP_ATTACH_SERVERS_VARIABLE, MCP_ATTACH_VARIABLE, MCP_CONFIG_FILE, MCP_CONFIG_VARIABLE, NO_MCP_REGISTRY, allowedMcpServers, attachedMcpServers, jobMcpConfig, mcpConfigOf, mcpRegistryCounts, normalMcpRegistry, unknownMcpServers, type McpRegistrySettings } from '../../src/domain/mcp-registry.ts';
 
 const registry: McpRegistrySettings = {
   servers: { docs: { type: 'http', url: 'https://mcp.example/docs' }, fs: { type: 'stdio', command: 'mcp-fs', args: ['--read-only'] }, tickets: { type: 'sse', url: 'https://mcp.example/sse' } },
@@ -97,5 +97,62 @@ describe('a job\'s MCP config with tool pinning on', () => {
     expect(servers.fs).toEqual({ type: 'stdio', command: 'mcp-fs', args: ['--read-only'] });
     expect(servers.docs).toEqual({ type: 'http', url: 'https://mcp.example/docs' });
     expect(servers.tickets).toEqual({ type: 'sse', url: 'https://mcp.example/sse' });
+  });
+});
+
+// Issue #3456: a server with `attach` is given to a job whose scope allows it, with the control off, beside the agent's own.
+describe('a server attached to jobs', () => {
+  const RELAY = { url: 'http://hopper.test/', token: 'hpt_token' };
+  const attached: McpRegistrySettings = {
+    servers: {
+      ...registry.servers, fs: { type: 'stdio', command: 'mcp-fs', args: ['--read-only'], attach: true, pins: { read: 'a'.repeat(64) } },
+      far: { type: 'http', url: 'https://mcp.example/far', headers: ['authorization'], attach: true },
+    },
+    all: ['docs'], orgs: { octo: ['docs', 'far', 'fs'] }, repos: { 'octo/bare': ['docs'] }, machines: {},
+  };
+
+  it('is one the job\'s most specific scope allows', () => {
+    expect(attachedMcpServers(attached, { repo: 'octo/tools' })).toEqual(['far', 'fs']);
+    expect(attachedMcpServers(attached, { repo: 'octo/bare' })).toEqual([]);
+    expect(attachedMcpServers(attached, {})).toEqual([]);
+  });
+
+  it('is given while both controls are off, with no strict config, and its definition names no token and no secret', () => {
+    const c = jobMcpConfig(OFF, attached, { repo: 'octo/tools' }, RELAY);
+    expect(c.paths).toEqual({ [MCP_ATTACH_VARIABLE]: MCP_ATTACH_FILE });
+    expect(c.pinning).toBe(false);
+    expect(JSON.parse(c.files[MCP_ATTACH_FILE]!)).toEqual({ mcpServers: {
+      far: { type: 'http', url: 'http://hopper.test/job/mcp/far', headers: { 'x-hopper-job-token': 'hpt_token' } },
+      fs: { type: 'stdio', command: 'mcp-fs', args: ['--read-only'] },
+    } });
+    expect(JSON.parse(c.files[MCP_ATTACH_PLUGIN_FILE]!).name).toBe('hopper-tools');
+    expect(JSON.parse(c.vars![MCP_ATTACH_SERVERS_VARIABLE]!)).toEqual([
+      { name: 'far', type: 'http', url: 'http://hopper.test/job/mcp/far', relay: true },
+      { name: 'fs', type: 'stdio', command: 'mcp-fs', args: ['--read-only'] },
+    ]);
+  });
+
+  it('is not given out of its scope', () => {
+    expect(jobMcpConfig(OFF, attached, { repo: 'octo/bare' }, RELAY)).toEqual({ files: {}, paths: {}, pinning: false });
+  });
+
+  it('changes nothing while the registry control is on: the allowed servers, attached or not', () => {
+    const c = jobMcpConfig(REGISTRY, attached, { repo: 'octo/tools' }, RELAY);
+    expect(c.paths).toEqual({ [MCP_CONFIG_VARIABLE]: MCP_CONFIG_FILE });
+    expect(c.vars).toBeUndefined();
+    expect(Object.keys(JSON.parse(c.files[MCP_CONFIG_FILE]!).mcpServers)).toEqual(['docs', 'far', 'fs']);
+  });
+
+  it('runs behind the pin gateway while only tool pinning is on, in the strict config', () => {
+    const c = jobMcpConfig({ mcpRegistry: false, toolPinning: true }, attached, { repo: 'octo/tools' }, RELAY);
+    const servers = JSON.parse(c.files[MCP_CONFIG_FILE]!).mcpServers;
+    expect(c.pinning).toBe(true);
+    expect(Object.keys(servers)).toEqual(['far', 'fs']);
+    expect(servers.fs.args[2]).toBe('hopper-mcp-pin');
+  });
+
+  it('keeps attach only when it is on', () => {
+    const kept = normalMcpRegistry({ servers: { a: { type: 'stdio', command: 'a', args: [], attach: false }, b: { type: 'http', url: 'https://b.example', headers: [], attach: true } }, orgs: {}, repos: {}, machines: {} });
+    expect(kept.servers).toEqual({ a: { type: 'stdio', command: 'a', args: [] }, b: { type: 'http', url: 'https://b.example', attach: true } });
   });
 });

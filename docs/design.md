@@ -37126,7 +37126,7 @@ the same kind (its `type`, with its `item`'s or `part`'s type); the check names 
 - The omp fake printed `errorMessage: null` on an answer with no error; omp 18.7 prints no such field. The fake no longer
   does.
 - opencode 2.1 retries a 429, a 5xx answer and a cut stream with a growing backoff and no limit (1.19: not a 429), and omp 18.7 a 429 and a 5xx
-  (still at it after 150 s): only the turn's timeout (`timeoutMs`) ends such a job. The test says so for each
+  (still at it after 150 s), and omp 19.8 a malformed stream too (19.6 failed at once on it): only the turn's timeout (`timeoutMs`) ends such a job. The test says so for each
   (`retriesPastTimeout`), so a change in it shows.
 - claude, after a cut stream, asks again with no stream: the `cut` fault ends that connection too.
 - claude, on a malformed stream, asks again with no stream; codex reads an item whole from `response.output_item.done`,
@@ -44501,3 +44501,56 @@ Verification: `test/integration/key-history.test.ts` (the real daemon: a grant's
 route, its steps, two grants told apart, last used and from where in the list, filters and pages, a revoked grant's history, a
 revoked token's 401 under its owner, `hopper token usage`, the retention, no token or full hash stored),
 `test/store/credential-uses.test.ts`, `test/domain/credential-uses.test.ts`, `test/ui/api-tokens.test.ts`.
+
+## Shared tools attached to jobs (issue #3456, 2026-12-22)
+
+**Why.** The MCP registry ("MCP registry verification") was only a restriction: read while the `mcpRegistry` security control
+is on, and then the agent's only MCP config. A team that runs one shared MCP server, for example a code graph of its
+repositories, had no way to give it to every job. The registry stays the one list of servers; `attach` makes one a shared tool.
+
+**Part 1: `attach`.** A server's definition takes `attach` (`McpServer`, off when absent, so nothing changes for a registry
+kept before). At each start the job's config is (`jobMcpConfig`):
+
+| `mcpRegistry` | `toolPinning` | the job's MCP servers |
+|---|---|---|
+| off | off | its own, and the attached servers its scope allows; none attached: exactly as before |
+| on | off or on | only the servers its scope allows, attached or not, as before |
+| off | on | only the attached servers its scope allows, each behind the pin gateway; none attached: no server, as before |
+
+The scope is the registry's own: the most specific list that names servers for the job's work (`attachedMcpServers`). A server
+that is attached and in no list is given to no job.
+
+**At the agent** (`src/executors/mcp-attach.ts`). The hopper places `hopper/mcp-attach/.mcp.json` (named by
+`HOPPER_MCP_ATTACH`) in a small plugin directory beside the job's proxy token, and says the servers in
+`HOPPER_MCP_ATTACH_SERVERS`, with no token. Each CLI takes them for the one run; no config of the machine, the user or the
+repository is edited:
+
+| agent | how | not taken |
+|---|---|---|
+| Claude Code (a pane or a print-mode turn) | `--mcp-config <file>`, without `--strict-mcp-config` | |
+| codex | `-c mcp_servers.hopper-<name>={…}` | an `sse` server |
+| opencode | `mcp.servers` in `OPENCODE_CONFIG_CONTENT`, over the model proxy's or the payload's | an `sse` server |
+| omp | `--plugin-dir=<directory>` | |
+| cursor-agent | none: its servers come only from its own or the repository's file | every server |
+
+Codex's name has a prefix because codex merges an override into the machine's server of the same name, and does not start when
+their kinds differ. For codex and opencode, the job's token for the relay goes in the variable `HOPPER_MCP_TOKEN`, read from
+the token file as the CLI starts, so it is in no argument. Checked by hand in an empty home, with no model turn: claude,
+codex-cli 0.179 and opencode 2.4 each kept a server of its own config beside the added one; omp 19.8 started the added one.
+
+**On the job.** `job.mcp_servers_attached`: `harness`, the servers `given`, and those `leftOut` with why. Recorded at a start,
+and at a later turn or resume only when it changed. A CLI that takes no server still runs. While a control is on, a CLI the
+hopper cannot hold to one config does not start, as before.
+
+**The relay** ("MCP server secrets") takes a job's call to an attached server with the control off too; the registry's scope,
+the policy hook and the secrets apply as before. **Persisted state:** `attach` is a new optional field of a server in the
+`mcpRegistry` setting; the build before ignores it. No migration.
+
+**Not done, and left for the next parts.** A stdio server's environment and files from the vault; a health check of each
+server, and leaving a failing one out; which tools the agent called; the record on the job while a control is on; the SpannerCG
+preset; the refresh of a shared index after a merge; the freshness note.
+
+Verification: `test/domain/mcp-registry.test.ts`, `test/users/mcp-registry-job-proxy.test.ts`,
+`test/executors/mcp-attach.test.ts`, `test/executors/mcp-config.test.ts`, `test/adapters/print-agent-mcp-attach.test.ts` (turns
+of the stand-in CLIs), `test/herdr/mcp-attach.test.ts`, `test/engine/mcp-servers.test.ts`, `test/integration/mcp-relay.test.ts`
+and `test/integration/mcp-attach.test.ts` (an MCP client on the job's own config lists and calls the server's tool).

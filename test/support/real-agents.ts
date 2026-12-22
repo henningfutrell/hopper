@@ -69,8 +69,8 @@ export const REAL_AGENTS: readonly RealAgent[] = [
     agent: 'omp', model: 'fake/fake-1',
     args: () => ['--auto-approve'],
     env: (url) => ({ ...proxied(url), FAKE_MODEL_KEY: KEY }),
-    // omp 18.7 retries a 429 and a 5xx with no limit (still at it after 150 s).
-    retriesPastTimeout: ['rate-limited', 'overloaded', 'server-error'],
+    // omp 18.7 retries a 429 and a 5xx with no limit (still at it after 150 s); omp 19.8 a malformed stream too (19.6 failed at once).
+    retriesPastTimeout: ['rate-limited', 'overloaded', 'server-error', 'malformed'],
     // omp 18.12 on a cut stream: some runs end at once on ECONNRESET, others retry until the timeout.
     eitherWay: ['cut'],
     files: (url) => ({

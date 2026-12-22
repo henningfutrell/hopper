@@ -1,7 +1,7 @@
 // The MCP registry (issue #3176 part 20; parts 7, 8, 13, 15–17 for the routes), in Settings → Security controls, an admin's:
 // the servers as one JSON object, the server names each scope allows as text lines, the pin candidates jobs saw — accepted
 // per tool or all of a server at once — and each Streamable HTTP server's header secrets, set or removed, never shown.
-// Read only while the `mcpRegistry` control is on for the work, and the pins only while `toolPinning` is on.
+// Read only while the `mcpRegistry` control is on for the work, but for a server marked `attach` (issue #3456), and the pins only while `toolPinning` is on.
 import { Check, KeyRound, Plug, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -52,6 +52,7 @@ function Registry({ view, onSaved }: { view: McpRegistryView; onSaved: (v: McpRe
           One JSON object, a server&apos;s name → its definition: <code>{'{ "type": "stdio", "command": "…", "args": [] }'}</code>, a command the job&apos;s machine runs;
           <code>{' { "type": "http", "url": "https://…", "headers": ["authorization"] }'}</code>, a remote server whose header values are secrets set below;
           or <code>{' { "type": "sse", "url": "https://…" }'}</code>. Each takes <code>pins</code>, a tool&apos;s name → the SHA-256 of its definition. No secret in a definition.
+          With <code>&quot;attach&quot;: true</code>, each job whose scope allows the server gets it, also while the MCP registry control is off.
         </span>
         <Textarea aria-label="MCP servers" rows={8} className="font-mono text-xs" placeholder='{ "docs": { "type": "http", "url": "https://mcp.example.com/" } }' disabled={off} value={servers} onChange={(e) => setServers(e.target.value)} />
       </label>

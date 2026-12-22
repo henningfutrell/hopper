@@ -2,7 +2,7 @@
 // `--strict-mcp-config` drops the repository's `.mcp.json`, the machine's own servers and plugins — and an `--mcp-config`
 // the instance's arguments name is dropped. With it off (no HOPPER_MCP_CONFIG), the arguments are as before.
 import { describe, expect, it } from 'vitest';
-import { mcpConfigPathOf, mcpRegistryRefusal, withMcpRegistry } from '../../src/executors/mcp-config.ts';
+import { jobMcpArgs, mcpConfigPathOf, mcpRegistryRefusal, withMcpRegistry } from '../../src/executors/mcp-config.ts';
 import { claudeArgsFor } from '../../src/executors/herdr/start.ts';
 
 const PATH = '/w/.worktrees/@scratch/job-1/hopper/mcp.json';
@@ -33,5 +33,17 @@ describe('mcpConfigPathOf', () => {
   it('a refusal names the agent and the control', () => {
     expect(mcpRegistryRefusal('codex')).toContain('codex');
     expect(mcpRegistryRefusal('codex')).toContain('MCP registry');
+  });
+});
+
+// Issue #3456: with the control off and servers attached, Claude keeps its own servers, and the instance's `--mcp-config`.
+describe('jobMcpArgs', () => {
+  const own = ['--mcp-config', 'a.json', '--verbose'];
+  it('adds the attached config beside the instance\'s own, not strict', () => {
+    expect(jobMcpArgs(own, { HOPPER_MCP_ATTACH: PATH, HOPPER_MCP_ATTACH_SERVERS: JSON.stringify([{ name: 'fs', type: 'stdio', command: 'mcp-fs', args: [] }]) })).toEqual([...own, '--mcp-config', PATH]);
+  });
+  it('is strict while the control is on, and changes nothing with neither', () => {
+    expect(jobMcpArgs(own, { HOPPER_MCP_CONFIG: PATH })).toEqual(['--verbose', '--strict-mcp-config', '--mcp-config', PATH]);
+    expect(jobMcpArgs(own, {})).toEqual(own);
   });
 });
