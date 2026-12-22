@@ -5,10 +5,12 @@
 // loaded. With the control off (the default), only a server marked `attach` (issue #3456, design.md "Shared tools attached
 // to jobs") is given to a job whose scope allows it, beside the servers its agent has already; with none, the agent starts
 // as it did before.
+import { MCP_ENV_CLIENT_FILE, MCP_ENV_CLIENT_VARIABLE, MCP_ENV_FILE, MCP_ENV_VARIABLES, NO_VAULT_HERE, launched, needsVault, type McpEnv } from './mcp-env.ts';
 import type { SystemSecretName } from './vault.ts';
 
 /**
- * One MCP server as the hopper defines it: a local command, or a remote URL. No variables, and no secret: a Streamable HTTP
+ * One MCP server as the hopper defines it: a local command, or a remote URL. No secret: a local command's `env` (issue #3456
+ * part 2, mcp-env.ts) holds plain values and the names of vault secrets; a Streamable HTTP
  * server's `headers` (part 15, design.md "MCP server secrets") are only names, each value a system secret the hopper keeps
  * and adds at its relay, never in the agent's config. The
  * `pins` of a local command (part 8, design.md "MCP tool pinning") or a Streamable HTTP server (part 13): each tool's name
@@ -17,7 +19,7 @@ import type { SystemSecretName } from './vault.ts';
  * scope allows it, with the `mcpRegistry` control off too; absent: only while the control is on.
  */
 export type McpServer = { attach?: boolean | undefined } & (
-  | { type: 'stdio'; command: string; args: string[]; pins?: Record<string, string> | undefined }
+  | { type: 'stdio'; command: string; args: string[]; env?: McpEnv | undefined; pins?: Record<string, string> | undefined }
   | { type: 'http'; url: string; pins?: Record<string, string> | undefined; headers?: string[] | undefined }
   | { type: 'sse'; url: string; pins?: Record<string, string> | undefined });
 
@@ -56,10 +58,15 @@ export const MCP_ATTACH_PLUGIN_FILE = 'hopper/mcp-attach/.claude-plugin/plugin.j
 export const MCP_ATTACH_VARIABLE = 'HOPPER_MCP_ATTACH';
 /** The attached servers as JSON (`AttachedMcpServer[]`), for an agent CLI that takes them another way. No token, no secret. */
 export const MCP_ATTACH_SERVERS_VARIABLE = 'HOPPER_MCP_ATTACH_SERVERS';
-/** An attached server as an executor reads it; `relay`: its URL is the hopper's relay, which needs the job's token. */
-export type AttachedMcpServer = { name: string } & ({ type: 'stdio'; command: string; args: string[] } | { type: 'http' | 'sse'; url: string; relay?: true });
+/**
+ * An attached server as an executor reads it; `relay`: its URL is the hopper's relay, which needs the job's token; `env`: the
+ * names of the job's variables its launcher reads (mcp-env.ts).
+ */
+export type AttachedMcpServer = { name: string } & ({ type: 'stdio'; command: string; args: string[]; env?: string[] } | { type: 'http' | 'sse'; url: string; relay?: true });
 /** An attached server a job's agent was not given, and why. */
 export interface McpServerLeftOut { server: string; why: string }
+/** The attached servers the hopper itself left out (`McpServerLeftOut[]`, JSON), for the agent CLI's start to record. */
+export const MCP_LEFT_OUT_VARIABLE = 'HOPPER_MCP_LEFT_OUT';
 
 /** A server as the agent's config gives it: never its pins or a secret; a relayed one with the job's token only. */
 export type McpConfigServer =
@@ -108,9 +115,10 @@ function normalScopes(scopes: Record<string, string[]>, lower: boolean): Record<
   return out;
 }
 
-/** A server as it is kept: its headers in lowercase, sorted, absent when none; `attach` only when it is on. */
+/** A server as it is kept: its headers in lowercase, sorted, absent when none, as an empty `env`; `attach` only when it is on. */
 function normalServer({ attach, ...v }: McpServer): McpServer {
   const on = attach ? { attach } : {};
+  if (v.type === 'stdio' && v.env && Object.keys(v.env).length === 0) { const { env: _none, ...rest } = v; return { ...rest, ...on }; }
   if (v.type !== 'http' || v.headers === undefined) return { ...v, ...on };
   const { headers, ...rest } = v;
   return { ...rest, ...(headers.length > 0 ? { headers: sortedUnique(headers.map((h) => h.toLowerCase())) } : {}), ...on };
@@ -161,12 +169,16 @@ export function mayUseMcpServer(s: McpRegistrySettings, name: string, at: McpReg
   return allowedMcpServers(s, at).servers.includes(name) || Object.keys(s.machines).some((m) => allowedMcpServers(s, { ...at, machine: m }).servers.includes(name));
 }
 
+/** How a local server is started: its command, behind the launcher when it has an environment (issue #3456 part 2). */
+const commandOf = (name: string, s: Extract<McpServer, { type: 'stdio' }>): { command: string; args: string[] } =>
+  (s.env ? launched(name, s.command, s.args) : { command: s.command, args: s.args });
+
 /**
  * A server's definition as the agent's config gives it: its pins are the hopper's, never the agent's. A relayed one is the
  * hopper's relay with the job's token; with no relay it is left out (undefined): the hopper cannot add its secrets.
  */
 function configOf(name: string, server: McpServer, relay: McpRelay | undefined): McpConfigServer | undefined {
-  if (server.type === 'stdio') return { type: 'stdio', command: server.command, args: server.args };
+  if (server.type === 'stdio') return { type: 'stdio', ...commandOf(name, server) };
   if (!relayed(server)) return { type: server.type, url: server.url };
   return relay ? { type: 'http', url: mcpRelayUrl(relay.url, name), headers: { [MCP_RELAY_TOKEN_HEADER]: relay.token } } : undefined;
 }
@@ -190,7 +202,7 @@ export function pinnedMcpConfigOf(s: McpRegistrySettings, names: readonly string
     const server = s.servers[n]!;
     if (relayed(server) && !relay) continue;
     const gateway = ['-c', PIN_GATEWAY, 'hopper-mcp-pin', n, JSON.stringify(server.pins ?? {})];
-    if (server.type === 'stdio') out[n] = { type: 'stdio', command: 'sh', args: [...gateway, server.command, ...server.args] };
+    if (server.type === 'stdio') { const c = commandOf(n, server); out[n] = { type: 'stdio', command: 'sh', args: [...gateway, c.command, ...c.args] }; }
     // Part 15: a server with secrets is reached at the hopper's relay; the gateway sends the job's token from its token file.
     else if (relayed(server)) out[n] = { type: 'stdio', command: 'sh', args: [...gateway, '--relay', mcpRelayUrl(relay!.url, n)] };
     else out[n] = { type: 'stdio', command: 'sh', args: [...gateway, server.type === 'sse' ? '--sse' : '--url', server.url] };
@@ -203,9 +215,21 @@ export function mcpRegistryCounts(s: McpRegistrySettings): { servers: number; al
   return { servers: Object.keys(s.servers).length, all: s.all !== undefined, orgs: Object.keys(s.orgs).length, repos: Object.keys(s.repos).length, machines: Object.keys(s.machines).length };
 }
 
+const envOf = (s: McpRegistrySettings, name: string): McpEnv | undefined => { const v = s.servers[name]!; return v.type === 'stdio' ? v.env : undefined; };
+
+/** What the hopper places for a job's MCP servers; `pinning`, `launcher`: the caller places that script beside them. */
+export interface JobMcpConfig { files: Record<string, string>; paths: Record<string, string>; vars?: Record<string, string>; pinning: boolean; launcher?: true }
+
+/** `c` with the environments of the servers `names` that have one, for the launcher (issue #3456 part 2). */
+function withLauncher(c: JobMcpConfig, s: McpRegistrySettings, names: readonly string[]): JobMcpConfig {
+  const envs = Object.fromEntries(names.flatMap((n) => { const env = envOf(s, n); return env ? [[n, env]] : []; }));
+  if (Object.keys(envs).length === 0) return c;
+  return { ...c, files: { ...c.files, [MCP_ENV_FILE]: JSON.stringify(envs) }, paths: { ...c.paths, [MCP_ENV_CLIENT_VARIABLE]: MCP_ENV_CLIENT_FILE }, launcher: true };
+}
+
 /** The attached servers' files and variables (issue #3456), from their config. */
-function attachedConfig(config: { mcpServers: Record<string, McpConfigServer> }): ReturnType<typeof jobMcpConfig> {
-  const servers = Object.entries(config.mcpServers).map(([name, c]): AttachedMcpServer => (c.type === 'stdio' ? { name, ...c } : { name, type: c.type, url: c.url, ...(c.headers ? { relay: true } : {}) }));
+function attachedConfig(s: McpRegistrySettings, config: { mcpServers: Record<string, McpConfigServer> }): JobMcpConfig {
+  const servers = Object.entries(config.mcpServers).map(([name, c]): AttachedMcpServer => (c.type === 'stdio' ? { name, ...c, ...(envOf(s, name) ? { env: [...MCP_ENV_VARIABLES] } : {}) } : { name, type: c.type, url: c.url, ...(c.headers ? { relay: true } : {}) }));
   return {
     files: { [MCP_ATTACH_FILE]: JSON.stringify(config), [MCP_ATTACH_PLUGIN_FILE]: JSON.stringify({ name: 'hopper-tools', version: '1.0.0', description: 'The shared tools the hopper attached to this job.' }) },
     paths: { [MCP_ATTACH_VARIABLE]: MCP_ATTACH_FILE }, vars: { [MCP_ATTACH_SERVERS_VARIABLE]: JSON.stringify(servers) }, pinning: false,
@@ -221,11 +245,17 @@ export interface McpControlsOn { mcpRegistry: boolean; toolPinning: boolean }
  * places the gateway beside the file). With `toolPinning` on and `mcpRegistry` off: only the attached servers (issue #3456),
  * as no other definition is the hopper's to pin. While both are off: the attached servers, in the file of
  * `MCP_ATTACH_VARIABLE`, which the agent takes beside its own; with none attached, nothing, and the agent starts as before. `relay`: where the job reaches the hopper's relay,
- * for a server with secrets (part 15); with none, such a server is left out.
+ * for a server with secrets (part 15); with none, such a server is left out. `vault`: the job has the vault's helper; with
+ * none, an attached server that needs a vault secret is left out and told to the job (issue #3456 part 2). While a control is
+ * on the agent's config stays the registry's: such a server is in it, and its launcher says why it does not start.
  */
-export function jobMcpConfig(on: McpControlsOn, s: McpRegistrySettings, at: McpRegistryAt, relay?: McpRelay): { files: Record<string, string>; paths: Record<string, string>; vars?: Record<string, string>; pinning: boolean } {
+export function jobMcpConfig(on: McpControlsOn, s: McpRegistrySettings, at: McpRegistryAt, relay?: McpRelay, vault = false): JobMcpConfig {
   const names = on.mcpRegistry ? allowedMcpServers(s, at).servers : attachedMcpServers(s, at);
-  if (!on.mcpRegistry && !on.toolPinning) return names.length > 0 ? attachedConfig(mcpConfigOf(s, names, relay)) : { files: {}, paths: {}, pinning: false };
+  if (!on.mcpRegistry && !on.toolPinning) {
+    const out = vault ? [] : names.filter((n) => needsVault(envOf(s, n))), given = names.filter((n) => !out.includes(n));
+    const c = given.length > 0 ? withLauncher(attachedConfig(s, mcpConfigOf(s, given, relay)), s, given) : { files: {}, paths: {}, pinning: false };
+    return out.length === 0 ? c : { ...c, vars: { ...c.vars, [MCP_LEFT_OUT_VARIABLE]: JSON.stringify(out.map((server): McpServerLeftOut => ({ server, why: NO_VAULT_HERE }))) } };
+  }
   const config = on.toolPinning ? pinnedMcpConfigOf(s, names, relay) : mcpConfigOf(s, names, relay);
-  return { files: { [MCP_CONFIG_FILE]: JSON.stringify(config) }, paths: { [MCP_CONFIG_VARIABLE]: MCP_CONFIG_FILE }, pinning: on.toolPinning };
+  return withLauncher({ files: { [MCP_CONFIG_FILE]: JSON.stringify(config) }, paths: { [MCP_CONFIG_VARIABLE]: MCP_CONFIG_FILE }, pinning: on.toolPinning }, s, names);
 }

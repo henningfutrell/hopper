@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { get, post, RoleRefused, SessionRejected } from '@/lib/api';
 import {
-  formatServerLists, isMcpRegistryView, parseServerLists, parseServers, secretLine, serversText, type McpPinCandidate, type McpRegistryView,
+  formatServerLists, isMcpRegistryView, parseServerLists, parseServers, secretLine, serversText, withPreset, type McpPinCandidate, type McpRegistryView,
 } from '@/model/security-controls';
 import { useHopper } from '@/store';
 import { useCanAdmin } from '@/store/selectors';
@@ -52,10 +52,19 @@ function Registry({ view, onSaved }: { view: McpRegistryView; onSaved: (v: McpRe
           One JSON object, a server&apos;s name → its definition: <code>{'{ "type": "stdio", "command": "…", "args": [] }'}</code>, a command the job&apos;s machine runs;
           <code>{' { "type": "http", "url": "https://…", "headers": ["authorization"] }'}</code>, a remote server whose header values are secrets set below;
           or <code>{' { "type": "sse", "url": "https://…" }'}</code>. Each takes <code>pins</code>, a tool&apos;s name → the SHA-256 of its definition. No secret in a definition.
+          A command takes <code>env</code>, a variable&apos;s name → <code>{'{ "value": "…" }'}</code>, a plain value every viewer reads, or a vault secret:{' '}
+          <code>{'{ "secret": "NAME" }'}</code>, or <code>{'{ "file": "NAME" }'}</code> for a file that holds it. A server with a vault secret runs only on a box whose
+          sandbox template gives it, after the job&apos;s vault grant.
           With <code>&quot;attach&quot;: true</code>, each job whose scope allows the server gets it, also while the MCP registry control is off.
         </span>
         <Textarea aria-label="MCP servers" rows={8} className="font-mono text-xs" placeholder='{ "docs": { "type": "http", "url": "https://mcp.example.com/" } }' disabled={off} value={servers} onChange={(e) => setServers(e.target.value)} />
       </label>
+      {admin && view.presets && view.presets.length > 0 && (
+        <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          Add a server:
+          {view.presets.map((p) => { const next = withPreset(servers, p); return <Button key={p.id} size="xs" variant="outline" disabled={off || next === undefined} onClick={() => { if (next !== undefined) setServers(next); }}>{p.label}</Button>; })}
+        </p>
+      )}
       <label className="block space-y-1">
         <span className="text-xs text-muted-foreground">
           The servers each scope allows, a scope a line: <code>all docs</code>, <code>org octo docs search</code>, <code>repo octo/tools</code> (no server), <code>machine &lt;id&gt; search</code>.

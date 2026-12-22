@@ -5,7 +5,7 @@
 // from the job's config file; for codex and opencode a shell reads the token file into a variable just before the CLI
 // starts, so the token is in no argument. A server the CLI cannot take is left out, with why, and the job runs without it.
 import { dirname } from 'node:path';
-import { MCP_ATTACH_SERVERS_VARIABLE, MCP_ATTACH_VARIABLE, MCP_RELAY_TOKEN_HEADER, type AttachedMcpServer, type McpServerLeftOut } from '../domain/mcp-registry.ts';
+import { MCP_ATTACH_SERVERS_VARIABLE, MCP_ATTACH_VARIABLE, MCP_LEFT_OUT_VARIABLE, MCP_RELAY_TOKEN_HEADER, type AttachedMcpServer, type McpServerLeftOut } from '../domain/mcp-registry.ts';
 import { PROXY_TOKEN_VARIABLE } from '../github-proxy/script.ts';
 import type { PrintAgent } from './print-agents.ts';
 import { OPENCODE_CONFIG_VARIABLE } from './print-model-proxy.ts';
@@ -32,10 +32,11 @@ const toml = (s: string): string => JSON.stringify(s).replaceAll('\u007f', '\\u0
 
 /**
  * codex's override of one server. Its name gets a prefix: codex merges an override into the machine's own server of the same
- * name, and does not start when the two are of different kinds.
+ * name, and does not start when the two are of different kinds. codex passes a server few of its own variables: `env_vars`
+ * names the ones a launcher reads (issue #3456 part 2).
  */
 function codexArgs(s: AttachedMcpServer): string[] {
-  const def = s.type === 'stdio' ? `command=${toml(s.command)},args=[${s.args.map(toml).join(',')}]`
+  const def = s.type === 'stdio' ? `command=${toml(s.command)},args=[${s.args.map(toml).join(',')}]${s.env ? `,env_vars=[${s.env.map(toml).join(',')}]` : ''}`
     : `url=${toml(s.url)}${s.relay ? `,env_http_headers={"${MCP_RELAY_TOKEN_HEADER}"="${MCP_TOKEN_VARIABLE}"}` : ''}`;
   return ['-c', `mcp_servers.hopper-${s.name}={${def}}`];
 }
@@ -53,11 +54,11 @@ function opencodeConfig(servers: readonly AttachedMcpServer[], given: string | u
   return JSON.stringify({ ...config, mcp: { ...mcp, servers: { ...obj(mcp.servers), ...ours } } });
 }
 
-/** How `agent`'s run takes the servers attached to its job, given the job's variables; undefined: none is attached. */
+/** How `agent`'s run takes the servers attached to its job, given the job's variables, and what the hopper or the CLI left out; undefined: none is attached. */
 export function attachedMcp(agent: PrintAgent, env: Readonly<Record<string, string | undefined>>, opencodeGiven?: string): AttachedMcp | undefined {
   const path = env[MCP_ATTACH_VARIABLE], text = env[MCP_ATTACH_SERVERS_VARIABLE];
-  if (!path || !text) return undefined;
-  const taken: AttachedMcpServer[] = [], leftOut: McpServerLeftOut[] = [];
+  const taken: AttachedMcpServer[] = [], leftOut = JSON.parse(env[MCP_LEFT_OUT_VARIABLE] || '[]') as McpServerLeftOut[];
+  if (!path || !text) return leftOut.length > 0 ? { args: [], env: {}, exec: [], given: [], leftOut } : undefined;
   for (const s of JSON.parse(text) as AttachedMcpServer[]) {
     const why = refusedBy[agent](s);
     if (why === undefined) taken.push(s); else leftOut.push({ server: s.name, why });
