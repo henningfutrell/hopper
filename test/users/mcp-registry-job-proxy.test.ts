@@ -64,4 +64,17 @@ describe('a job\'s MCP config (issue #3176 part 7)', () => {
     expect(other.paths.HOPPER_MCP_ATTACH).toBeUndefined();
     expect(other.vars.HOPPER_MCP_ATTACH_SERVERS).toBeUndefined();
   });
+
+  it('places the launcher of a server with a vault secret on a box of a template only; elsewhere the server is left out (issue #3456)', () => {
+    const graph: McpRegistrySettings = { ...registry, servers: { fs: { type: 'stdio', command: 'graph', args: [], env: { KEY: { secret: 'GRAPH_KEY' } }, attach: true } }, all: [] };
+    const box = { ...machine, template: 'graph', client: { vault: '/client/hopper-secret' } } as unknown as MachineSnapshot;
+    const on = proxyWith(NO_SECURITY_CONTROLS, graph).jobProxy(job, box)!;
+    expect(on.paths.HOPPER_MCP_ENV).toBe('hopper/mcp-env.mjs');
+    expect(on.files['hopper/mcp-env.mjs']).toContain('hopper-mcp-env');
+    expect(JSON.parse(on.files['hopper/mcp-env.json']!)).toEqual({ fs: { KEY: { secret: 'GRAPH_KEY' } } });
+    const off = proxyWith(NO_SECURITY_CONTROLS, graph).jobProxy(job, machine)!;
+    expect(off.paths.HOPPER_MCP_ENV).toBeUndefined();
+    expect(off.paths.HOPPER_MCP_ATTACH).toBeUndefined();
+    expect(off.vars.HOPPER_MCP_LEFT_OUT).toContain('"server":"fs"');
+  });
 });
