@@ -21,6 +21,17 @@ describe('a herdr-claude job with attached servers', () => {
     expect(told).toEqual([{ harness: 'claude-code', given: ['fs'], leftOut: [] }]);
   });
 
+  it('says the registry\'s servers are its only ones while a control is on (part 5)', async () => {
+    const { herdr, executor } = setup({ turns: [DONE] });
+    const told: unknown[] = [];
+    const { ctx } = contextFor(jobWith({ prompt: 'go' }));
+    ctx.credentials = async () => ({ HOPPER_MCP_CONFIG: '/w/s/credentials/hopper/mcp.json', HOPPER_MCP_SERVERS: '["docs"]' });
+    ctx.mcpServers = (harness, given, leftOut, only) => { told.push({ harness, given, leftOut, only }); };
+    expect(await executor.run(ctx)).toMatchObject({ kind: 'finished' });
+    expect(herdr.agentStarts[0]!.args).toContain('--strict-mcp-config');
+    expect(told).toEqual([{ harness: 'claude-code', given: ['docs'], leftOut: [], only: true }]);
+  });
+
   it('does not start when a server fails its check and the setting fails the job (part 3)', async () => {
     const { herdr, executor } = setup({ turns: [DONE] });
     const { ctx } = contextFor(jobWith({ prompt: 'go' }));
