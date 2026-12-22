@@ -144,7 +144,7 @@ export interface TenantParts {
   /** Bastions (issue #2146): each job's one need box that outlives a step, forwarding to its targets. */
   bastions: Bastions;
   /** Step schedules (issue #2716): box steps a person scheduled, run with no job. */
-  stepSchedules: StepSchedules;
+  stepSchedules: StepSchedules; indexRefreshes: import('../step-schedules/index-refresh.ts').IndexRefreshes; // the refreshes of shared indexes (issue #3456 part 4)
   /** Direct jobs (issue #901): jobs a person submits straight to the hopper, with no GitHub issue. */
   directJobs: DirectJobs;
   /** The signed webhooks (issue #3164 part 3): each one's signing secret, and the deliveries kept as Signals. */

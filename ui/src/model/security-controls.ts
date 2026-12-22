@@ -4,6 +4,7 @@
 // names each scope allows as a text line: `all docs`, `org octo docs search`, `repo octo/tools` (no server). Pure.
 import type { McpPinCandidate } from '../../../src/domain/mcp-pin-candidates.ts';
 import { mcpEnvProblem } from '../../../src/domain/mcp-env.ts';
+import type { IndexRefreshView } from '../../../src/domain/index-refresh.ts';
 import type { McpCheck, McpHealthView } from '../../../src/domain/mcp-health.ts';
 import type { McpPreset } from '../../../src/domain/mcp-presets.ts';
 import type { McpRegistrySettings, McpServer } from '../../../src/domain/mcp-registry.ts';
@@ -24,14 +25,25 @@ export interface McpRegistryView {
   presets?: McpPreset[];
   /** The servers' last checks and their settings (issue #3456 part 3); a hopper from before has none. */
   health?: McpHealthView;
+  /** The refreshes of the shared indexes (issue #3456 part 4); a hopper from before has none. */
+  refreshes?: IndexRefreshView[];
   problem?: string;
 }
 
-export type { McpHealthView, McpPinCandidate, McpPreset };
+export type { IndexRefreshView, McpHealthView, McpPinCandidate, McpPreset };
 
 /** A server's last check in one line. */
 export const checkLine = (c: McpCheck): string =>
   (c.state === 'reachable' ? `reachable, ${c.tools?.length === 1 ? '1 tool' : `${c.tools?.length ?? 0} tools`}` : `${c.state === 'failing' ? 'failing' : 'not checked'}: ${c.why ?? 'no reason'}`);
+
+/** An index refresh's state in one line: the indexed commit, the landing branch and the newest run. */
+export function refreshLine(r: IndexRefreshView): string {
+  const short = (c: string) => c.slice(0, 7), run = r.lastRun;
+  const index = r.indexed ? `indexed at ${short(r.indexed.commit)}` : 'not indexed by the hopper yet';
+  const landing = !r.landing ? '' : 'problem' in r.landing ? `, the landing branch cannot be read: ${r.landing.problem}` : r.stale ? `, stale: the landing branch is at ${short(r.landing.commit)}` : ', up to date';
+  const last = !run ? '' : run.endedAt === undefined ? '; a refresh runs now' : run.outcome === 'succeeded' ? '' : `; the last refresh ${run.outcome}: ${run.problem ?? `exit code ${run.exit}`}`;
+  return `${index}${landing}${last}`;
+}
 
 /** Whether `v` is that answer: a fake answers `{}` for a route it does not know. */
 export const isSecurityControlsView = (v: unknown): v is SecurityControlsView =>

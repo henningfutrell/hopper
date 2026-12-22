@@ -8,7 +8,7 @@ import { receiverVars } from '../domain/otel-usage.ts'; import { contentChecksOn
 import { createOutOfBandChanges, type OutOfBandChanges } from '../infra-plans/out-of-band.ts'; import { createTopology, type Topology } from '../infra-plans/topology.ts';
 import type { Clock, ConnectedAccountTokens, JobProxyCredentials, UserStore } from '../domain/ports.ts';
 import { DEFAULT_SHRINK_GUARD, shrinkReason, shrunkFiles } from '../domain/shrink-guard.ts';
-import type { CheckFastForward, CountPushLines } from '../git-mirror/push-lines.ts';
+import type { CheckFastForward, CountPushLines } from '../git-mirror/push-lines.ts'; import type { GitRemote } from '../git-mirror/mirrors.ts';
 import type { HoldsRequirements } from '../git-mirror/push-requirements-at.ts';
 import { REQUIREMENTS_CLIENT, REQUIREMENTS_CLIENT_FILE, REQUIREMENTS_SCRIPT, REQUIREMENTS_SCRIPT_FILE, REQUIREMENTS_SCRIPT_VARIABLE } from '../github-proxy/requirements-script.ts'; import { HEAVY_CLIENT, HEAVY_CLIENT_FILE, HEAVY_SCRIPT, HEAVY_SCRIPT_FILE, HEAVY_SCRIPT_VARIABLE } from '../github-proxy/heavy-script.ts';
 import { PUSH_REQUIREMENTS_EVALUATED, pushRequirementsGate, storeSummaries } from './push-requirements.ts'; import { pushRequirementOverride } from '../domain/direct-jobs.ts'; import { instructionFilterGate } from './instruction-filter.ts'; import type { ReadInstructionLines } from '../git-mirror/instruction-lines.ts';
@@ -100,7 +100,7 @@ export interface UserGitHubProxy {
   /** The out-of-band changes (issue #871): what this user's jobs' checks report, a person's marks, the controller identities. The infrastructure topology (issue #1781). */
   outOfBand: OutOfBandChanges; topology: Topology;
   /** A library skill's folder read from a repository (issue #1911); a step schedule's folder (issue #2716): this user's own connection, the account of the repository. */
-  skillSource: SkillSource; scheduleSource(repo: string): ScheduleSourceGitHub | { problem: string };
+  skillSource: SkillSource; scheduleSource(repo: string): ScheduleSourceGitHub | { problem: string }; /** An index refresh's git remote (issue #3456), the same connection. */ indexRemote(repo: string): (() => Promise<GitRemote>) | { problem: string };
 }
 
 export interface UserGitHubProxyOptions {
@@ -273,7 +273,7 @@ export function createUserGitHubProxy(o: UserGitHubProxyOptions): { githubProxy:
       },
       reports,
       skillSource: (repo) => { const key = keyOf(repo); return !o.accounts.account(key) ? { problem: notMineAt(key, notMine) } : createSkillSourceGitHub({ apiUrl: o.accounts.endpoints(key).apiUrl, token: () => o.accounts.token(key), renew: (refused) => o.accounts.renew(key, refused) }); },
-      scheduleSource: (repo) => { const key = keyOf(repo); return !o.accounts.account(key) ? { problem: notMineAt(key, notMine) } : createScheduleSourceGitHub({ apiUrl: o.accounts.endpoints(key).apiUrl, token: () => o.accounts.token(key), renew: (refused) => o.accounts.renew(key, refused) }); },
+      indexRemote: (repo) => { const key = keyOf(repo); return o.accounts.account(key) ? mirrorRemote(repo) : { problem: notMineAt(key, notMine) }; }, scheduleSource: (repo) => { const key = keyOf(repo); return !o.accounts.account(key) ? { problem: notMineAt(key, notMine) } : createScheduleSourceGitHub({ apiUrl: o.accounts.endpoints(key).apiUrl, token: () => o.accounts.token(key), renew: (refused) => o.accounts.renew(key, refused) }); },
       reads: (repo) => {
         const key = keyOf(repo);
         return !o.accounts.account(key) ? { problem: notMineAt(key, notMine) } : createProxyApi({ apiUrl: o.accounts.endpoints(key).apiUrl, token: () => o.accounts.token(key), renew: (refused) => o.accounts.renew(key, refused), kind: 'per_job_read' });
