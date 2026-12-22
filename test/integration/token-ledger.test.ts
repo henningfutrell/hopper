@@ -65,6 +65,22 @@ describe('the token ledger', () => {
     expect(a.user().store.tokenLedger.list({ jobId: job.id })).toMatchObject([{ turns: 2, input: 15, output: 150, cacheRead: 3000, cacheWrite: 500 }]);
   });
 
+  it('records which shared MCP tools the session called, each once, and no tool of another server (issue #3456 part 5)', async () => {
+    const graph = (id: string, name: string): string => JSON.stringify({ type: 'assistant', requestId: `r-${id}`, message: { id, model: 'claude-opus-5-5', content: [{ type: 'tool_use', id: `t-${id}`, name, input: { q: SECRET_TEXT } }], usage: { input_tokens: 1, output_tokens: 1 } } });
+    const machine: { checkpoint: CheckpointCapture } = { checkpoint: capture([graph('m1', 'mcp__graph__explore'), graph('m2', 'mcp__own__read')]) };
+    const herdr = createFakeHerdrClient(Object.assign(machine, { session: 'jh-test', turns: [WORKING], repositories: [tree()] }));
+    const a = await boot(herdr);
+    a.user().store.settings.setMcpRegistry({ servers: { graph: { type: 'stdio', command: 'mcp-graph', args: [], attach: true } }, all: ['graph'], orgs: {}, repos: {}, machines: {} });
+    const job = await a.pull({}, item);
+    await a.waitForStatus(job.id, 'running');
+    await waitFor(() => herdr.prompts.length > 0, { what: 'the prompt sent' });
+    await a.user().engine.checkpoints.take(job.id);
+    machine.checkpoint = capture([graph('m1', 'mcp__graph__explore'), graph('m3', 'mcp__graph__search')]);
+    await a.user().engine.checkpoints.take(job.id);
+    const events = a.user().store.events.recent(10, ['job.mcp_tools_called'], job.id).map((e) => e.data).reverse();
+    expect(events).toEqual([{ tools: [{ server: 'graph', tool: 'explore' }] }, { tools: [{ server: 'graph', tool: 'search' }] }]);
+  });
+
   it('reads it once more as the run ends, and answers a job\'s totals and the rollups with counts only', async () => {
     const herdr = createFakeHerdrClient({ session: 'jh-test', turns: [DONE], repositories: [tree()], checkpoint: capture(TWO) });
     const a = await boot(herdr);

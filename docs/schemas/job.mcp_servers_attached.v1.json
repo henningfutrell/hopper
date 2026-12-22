@@ -36,6 +36,10 @@
         ],
         "additionalProperties": false
       }
+    },
+    "only": {
+      "type": "boolean",
+      "const": true
     }
   },
   "required": [

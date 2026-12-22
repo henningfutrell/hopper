@@ -6,6 +6,7 @@ import { isBilled, SHIPPED_PRICING, type Pricing } from './price-book.ts';
 import { UNATTRIBUTED, type TagKey, type UsageAttribution, type UsageTags } from './usage-attribution.ts';
 import { mergedParts, useCostUsd, type PricedPart } from './priced-parts.ts';
 import { callerOfRow, classOfRow } from './call-spend.ts';
+import { CLAUDE_MCP_PREFIX } from './mcp-called.ts';
 
 /** Token counts. `cacheWrite1h`: the part of `cacheWrite` written to the one-hour cache, which costs more. */
 export interface TokenCounts { input: number; output: number; cacheRead: number; cacheWrite: number; cacheWrite1h?: number }
@@ -20,8 +21,9 @@ export interface ModelTokenUse extends TokenCounts { model: string; turns: numbe
 /**
  * An agent session's token use: per model, by model name, and the times of its first and last counted message. `calls`:
  * the same use one model call at a time (issue #3019, the usage events), counts and ids only; they sum to `models`.
+ * `mcpTools`: the names of the MCP tools a session log says it called (issue #3456 part 5), each once; absent when none.
  */
-export interface SessionTokenUse { models: ModelTokenUse[]; first?: string; last?: string; calls?: import('./usage-events.ts').UsageCall[] }
+export interface SessionTokenUse { models: ModelTokenUse[]; first?: string; last?: string; calls?: import('./usage-events.ts').UsageCall[]; mcpTools?: string[] }
 
 /**
  * What token use cost (issue #3021). `equivalentUsd`: at list price, always; `billedUsd`: the part of it on accounts whose
@@ -97,7 +99,7 @@ export function sessionTokenUse(log: string): SessionTokenUse {
   let prompt: string | undefined;
   /** Each test run started, by its tool use id: the model that ran it. */
   const testRuns = new Map<string, string>();
-  const failed = new Set<string>();
+  const failed = new Set<string>(), mcpTools = new Set<string>();
   for (const text of log.split('\n')) {
     if (text.includes('"tool_result"') && text.includes('"is_error":true')) {
       try {
@@ -127,6 +129,7 @@ export function sessionTokenUse(log: string): SessionTokenUse {
     if (Array.isArray(content)) {
       for (const b of content as { type?: unknown; id?: unknown; name?: unknown; input?: { command?: unknown } }[]) {
         if (b.type === 'tool_use' && typeof b.id === 'string') tools.set(b.id, `${String(b.name)}\n${JSON.stringify(b.input ?? null)}`);
+        if (b.type === 'tool_use' && typeof b.name === 'string' && b.name.startsWith(CLAUDE_MCP_PREFIX)) mcpTools.add(b.name);
         if (b.type === 'tool_use' && b.name === 'Bash' && typeof b.id === 'string' && typeof b.input?.command === 'string' && TEST_RUN.test(b.input.command)) testRuns.set(b.id, m.model);
       }
     }
@@ -159,7 +162,7 @@ export function sessionTokenUse(log: string): SessionTokenUse {
     const toolHash = toolHashOf(tools.values());
     return { id, model, ...(at ? { at } : {}), ...(speed ? { speed } : {}), ...counts, ...(tools.size ? { toolCalls: tools.size } : {}), ...(tier ? { serviceTier: tier } : {}), ...(toolHash ? { toolHash } : {}), ...(promptHash ? { promptHash } : {}) };
   });
-  return { models: [...models.values()].sort((a, b) => a.model.localeCompare(b.model)), ...(first ? { first } : {}), ...(last ? { last } : {}), calls };
+  return { models: [...models.values()].sort((a, b) => a.model.localeCompare(b.model)), ...(first ? { first } : {}), ...(last ? { last } : {}), calls, ...(mcpTools.size ? { mcpTools: [...mcpTools].sort() } : {}) };
 }
 
 function addCounts<T extends TokenCounts>(a: T, b: TokenCounts): T {

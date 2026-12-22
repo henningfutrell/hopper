@@ -1,7 +1,7 @@
 // Issue #3176 part 7: the MCP registry — the servers the hopper defines, and which of them each scope allows. The most
 // specific scope that names a list wins; no list anywhere is no server. With the control off, a job gets nothing of it.
 import { describe, expect, it } from 'vitest';
-import { MCP_ATTACH_FILE, MCP_ATTACH_PLUGIN_FILE, MCP_ATTACH_SERVERS_VARIABLE, MCP_ATTACH_VARIABLE, MCP_CONFIG_FILE, MCP_CONFIG_VARIABLE, MCP_FAIL_JOB_VARIABLE, MCP_LEFT_OUT_VARIABLE, NO_MCP_REGISTRY, allowedMcpServers, attachedMcpServers, jobMcpConfig, mcpConfigOf, mcpRegistryCounts, normalMcpRegistry, unknownMcpServers, type McpRegistrySettings } from '../../src/domain/mcp-registry.ts';
+import { MCP_ATTACH_FILE, MCP_ATTACH_PLUGIN_FILE, MCP_ATTACH_SERVERS_VARIABLE, MCP_ATTACH_VARIABLE, MCP_CONFIG_FILE, MCP_CONFIG_VARIABLE, MCP_FAIL_JOB_VARIABLE, MCP_LEFT_OUT_VARIABLE, MCP_SERVERS_VARIABLE, NO_MCP_REGISTRY, allowedMcpServers, attachedMcpServers, jobMcpConfig, mcpConfigOf, mcpRegistryCounts, normalMcpRegistry, unknownMcpServers, type McpRegistrySettings } from '../../src/domain/mcp-registry.ts';
 
 const registry: McpRegistrySettings = {
   servers: { docs: { type: 'http', url: 'https://mcp.example/docs' }, fs: { type: 'stdio', command: 'mcp-fs', args: ['--read-only'] }, tickets: { type: 'sse', url: 'https://mcp.example/sse' } },
@@ -139,7 +139,8 @@ describe('a server attached to jobs', () => {
   it('changes nothing while the registry control is on: the allowed servers, attached or not', () => {
     const c = jobMcpConfig(REGISTRY, attached, { repo: 'octo/tools' }, RELAY);
     expect(c.paths).toEqual({ [MCP_CONFIG_VARIABLE]: MCP_CONFIG_FILE });
-    expect(c.vars).toBeUndefined();
+    // Part 5: only the names, for the record on the job.
+    expect(c.vars).toEqual({ [MCP_SERVERS_VARIABLE]: '["docs","far","fs"]' });
     expect(Object.keys(JSON.parse(c.files[MCP_CONFIG_FILE]!).mcpServers)).toEqual(['docs', 'far', 'fs']);
   });
 

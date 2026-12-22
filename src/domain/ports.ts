@@ -82,9 +82,10 @@ export interface ExecutionContext {
    * (it has no park); 0: none is left; undefined: no cost cap.
    * `turnModel` (issue #3020 part 4): asked before each turn after a job's first, with what the turn before showed (no
    * signals after a resume): the model the job's per-turn routing strategy picks for it, recorded; undefined: none, keep the job's.
-   * `mcpServers` (issue #3456): the MCP registry's attached servers the agent starts with, and those it was not given, with why.
+   * `mcpServers` (issue #3456): the MCP registry's attached servers the agent starts with, and those it was not given, with why;
+   * `only`: they are its only servers, since a security control is on. `mcpTools` (part 5): the tools of them a print-mode turn called.
    */
-  tokenUse?(session: string, use: import('./token-usage.ts').SessionTokenUse, harness: import('./usage-events.ts').Harness): void; budgetLeftUsd?(): number | undefined; turnModel?(signals: import('./routing-stage.ts').TurnSignals): string | undefined; mcpServers?(harness: import('./usage-events.ts').Harness, given: string[], leftOut: import('./mcp-registry.ts').McpServerLeftOut[]): void;
+  tokenUse?(session: string, use: import('./token-usage.ts').SessionTokenUse, harness: import('./usage-events.ts').Harness): void; budgetLeftUsd?(): number | undefined; turnModel?(signals: import('./routing-stage.ts').TurnSignals): string | undefined; mcpServers?(harness: import('./usage-events.ts').Harness, given: string[], leftOut: import('./mcp-registry.ts').McpServerLeftOut[], only?: boolean): void; mcpTools?(tools: import('./mcp-called.ts').McpToolCalled[]): void;
 }
 
 /**
