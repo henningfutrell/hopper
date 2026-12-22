@@ -34,7 +34,7 @@ const SERVERS = { docs: { type: 'http', url: 'https://mcp.example/docs' }, fs: {
 describe('the MCP registry (issue #3176 part 7)', () => {
   it('has no server and no list on a fresh hopper, and the control is off', async () => {
     const a = await boot();
-    expect(await read(a, '?repo=octo/tools&machine=local')).toEqual({ registry: { servers: {}, orgs: {}, repos: {}, machines: {} }, allowed: { servers: [], from: 'unset' }, attached: [], presets: MCP_PRESETS, secrets: {} });
+    expect(await read(a, '?repo=octo/tools&machine=local')).toEqual({ registry: { servers: {}, orgs: {}, repos: {}, machines: {} }, allowed: { servers: [], from: 'unset' }, attached: [], presets: MCP_PRESETS, health: { settings: { everyMinutes: 15, onFailing: 'leave-out' }, checks: [] }, secrets: {} });
     const controls = (await a.api<{ effective: EffectiveSecurityControls }>('GET', '/api/security-controls?repo=octo/tools')).body;
     expect(controls.effective.mcpRegistry).toEqual({ on: false, from: 'unset' });
   });

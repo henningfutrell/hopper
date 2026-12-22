@@ -29,4 +29,17 @@ describe('the check of a shared MCP server (issue #3456)', () => {
     expect(await post('/ui/api/mcp-registry/health', { onFailing: 'fail-job' })).toMatchObject({ status: 200, body: { settings: { everyMinutes: 15, onFailing: 'fail-job' } } });
     expect((await post('/ui/api/mcp-registry/health', {})).status).toBe(400);
   }, 60_000);
+
+  it('checks a stdio server on the machine its jobs run on', async () => {
+    const t = await start();
+    const token = await t.app.login();
+    const server = "const l=require('readline').createInterface({input:process.stdin});l.on('line',(x)=>{const m=JSON.parse(x);if(m.id)console.log(JSON.stringify({jsonrpc:'2.0',id:m.id,result:{tools:[{name:'read'}]}}))})";
+    const registry = { servers: { fs: { type: 'stdio', command: 'node', args: ['-e', server], attach: true }, gone: { type: 'stdio', command: 'no-such-mcp-server', args: [] } }, orgs: {}, repos: {}, machines: {} };
+    expect((await t.app.ui('/ui/api/mcp-registry', registry, { token })).status).toBe(200);
+    const { checks } = (await t.app.ui('/ui/api/mcp-registry/check', {}, { token })).body as Health;
+    expect(checks).toEqual([
+      expect.objectContaining({ server: 'fs', machine: expect.any(String), state: 'reachable', tools: ['read'] }),
+      expect.objectContaining({ server: 'gone', state: 'failing', why: expect.stringContaining('has no command no-such-mcp-server') }),
+    ]);
+  }, 60_000);
 });
