@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "server": {
+      "type": "string"
+    },
+    "repo": {
+      "type": "string"
+    },
+    "run": {
+      "type": "string"
+    },
+    "commit": {
+      "type": "string"
+    },
+    "trigger": {
+      "type": "string",
+      "enum": [
+        "due",
+        "now"
+      ]
+    },
+    "box": {
+      "type": "string"
+    },
+    "template": {
+      "type": "string"
+    },
+    "secrets": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "server",
+    "repo",
+    "run",
+    "commit",
+    "trigger",
+    "box",
+    "template"
+  ],
+  "additionalProperties": false
+}

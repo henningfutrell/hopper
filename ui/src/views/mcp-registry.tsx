@@ -15,6 +15,7 @@ import {
   checkLine, formatServerLists, isMcpRegistryView, parseServerLists, parseServers, secretLine, serversText, withPreset, type McpHealthView, type McpPinCandidate, type McpRegistryView,
 } from '@/model/security-controls';
 import { useHopper } from '@/store';
+import { IndexRefreshes } from '@/views/index-refreshes';
 import { useCanAdmin } from '@/store/selectors';
 
 /** The error text of a refused change; a rejected session signs the person out. */
@@ -236,8 +237,9 @@ function Secrets({ view, onSaved }: { view: McpRegistryView; onSaved: (s: Pick<M
 export function McpRegistryPanel() {
   const [view, setView] = useState<McpRegistryView | null>(null);
   const [candidates, setCandidates] = useState<McpPinCandidate[]>([]);
+  const reload = () => get<unknown>('/api/mcp-registry').then((v) => { if (isMcpRegistryView(v)) setView(v); }, () => {});
   useEffect(() => {
-    get<unknown>('/api/mcp-registry').then((v) => { if (isMcpRegistryView(v)) setView(v); }, () => {});
+    void reload();
     get<{ candidates?: McpPinCandidate[] }>('/api/mcp-registry/pin-candidates').then((v) => { if (Array.isArray(v?.candidates)) setCandidates(v.candidates); }, () => {});
   }, []);
   return (
@@ -250,6 +252,7 @@ export function McpRegistryPanel() {
           </p>
           <Registry key={JSON.stringify(view.registry)} view={view} onSaved={setView} />
           {view.health && <Health key={JSON.stringify(view.health.settings)} health={view.health} servers={Object.keys(view.registry.servers).sort()} onSaved={(health) => setView({ ...view, health })} />}
+          {view.refreshes && <IndexRefreshes refreshes={view.refreshes} servers={Object.keys(view.registry.servers).sort()} onChanged={reload} />}
           <Candidates candidates={candidates} onAccepted={(registry, c) => { setView({ ...view, registry }); setCandidates(c); }} />
           <Secrets view={view} onSaved={(s) => { const { problem: _was, ...rest } = view; setView({ ...rest, secrets: s.secrets, ...(s.problem ? { problem: s.problem } : {}) }); }} />
         </div>

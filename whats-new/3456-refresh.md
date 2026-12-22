@@ -1,0 +1,1 @@
+- The hopper can now keep a shared map of your code up to date: after each merge it refreshes the map, shows in Settings, Security controls how fresh it is, and tells each agent that its own changes are not in it yet.

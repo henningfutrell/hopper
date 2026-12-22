@@ -19,7 +19,7 @@ export function redReadsOf(t: TenantParts, instanceAdmin: boolean): RedReads {
     pluginErrors: () => t.plugins.report().errors,
     unhealthyLanes: async () => (await t.engine.getMachines()).flatMap((m) => m.unhealthyLanes ?? []),
     componentWatchers: () => viewFor(t.githubProxy.componentWatchers.view(), instanceAdmin).watchers,
-    failingMcpServers: () => t.mcpHealth.failingAttached(),
+    failingMcpServers: () => t.mcpHealth.failingAttached(), failedIndexRefreshes: () => t.indexRefreshes.failed(),
   };
 }
 

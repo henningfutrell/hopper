@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "server": {
+      "type": "string"
+    },
+    "repo": {
+      "type": "string"
+    },
+    "template": {
+      "type": "string"
+    },
+    "secrets": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "by": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "server",
+    "repo",
+    "template",
+    "secrets",
+    "by"
+  ],
+  "additionalProperties": false
+}

@@ -63,7 +63,9 @@ export function createStepScheduleRepository(c: StoreContext): StepScheduleRepos
       });
     },
     sweep(keep) {
-      c.db.run(`DELETE FROM scheduled_runs WHERE ended_at IS NOT NULL AND id IN (SELECT id FROM (SELECT id, row_number() OVER (PARTITION BY schedule ORDER BY started_at DESC, id) AS n
+      // The newest run that succeeded stays: it says which commit a shared index is at (issue #3456).
+      c.db.run(`DELETE FROM scheduled_runs WHERE ended_at IS NOT NULL
+        AND id NOT IN (SELECT DISTINCT ON (schedule) id FROM scheduled_runs WHERE body::jsonb ->> 'outcome' = 'succeeded' ORDER BY schedule, started_at DESC, id) AND id IN (SELECT id FROM (SELECT id, row_number() OVER (PARTITION BY schedule ORDER BY started_at DESC, id) AS n
         FROM scheduled_runs) ranked WHERE n > ?)`, keep);
     },
   };
