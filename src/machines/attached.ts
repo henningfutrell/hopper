@@ -19,7 +19,6 @@ import { RESOURCES_COMMAND, readOomKills, readResources } from './resources.ts';
 import { oomWatch, type OomCount } from '../client/resources.ts';
 import { INFRA_CREDENTIALS_COMMAND, isInfraCredentialsLine, readInfraCredentials } from '../client/infra-credentials.ts';
 import { scrubbedEnv } from '../executors/env.ts';
-import type { ClientTransport } from '../executors/client.ts';
 import { HerdrError, createHerdrCliClient } from '../executors/herdr/index.ts';
 import { herdrMismatch, readHerdrStatus } from './herdr-version.ts';
 import { REMOTE_PATH, SSH_FAILED, isPlainTarget, resolveDestination, shellQuote, sshArgv, type SshAuth, HOST_KEY } from '../executors/ssh.ts';
@@ -253,11 +252,6 @@ const HOME_COMMAND = `[ -n "$HOME" ] || HOME=$(getent passwd "$(id -un)" 2>/dev/
 /** What the work tree check prints last: made and writable, or not. */
 const WORK_TREE_OK = 'hopper-work-tree-ok';
 const WORK_TREE_UNUSABLE = 'hopper-work-tree-unusable';
-
-/** Whether a client target's herdr session runs: `status server` through its tunnel, signed. Rejects when the client cannot be reached or does not prove itself. */
-export async function probeClient(t: ClientTransport): Promise<boolean> {
-  return /^status: running$/m.test(await createHerdrCliClient({ client: t, timeoutMs: 15000 }).exec(['status', 'server']));
-}
 
 /**
  * How the hopper reaches its attached machines (issue #74: the machine-source context's `target`): one

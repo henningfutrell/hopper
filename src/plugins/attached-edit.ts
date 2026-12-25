@@ -51,8 +51,12 @@ export const IN_A_CONTAINER = 'the hopper runs in a container, and the container
 /** The sections whose parts run on a machine they name (issue #174). */
 const ON_A_MACHINE = ['escalationLevels', 'usageSources'] as const;
 
-/** The executor plugin that runs in a machine's herdr: a machine one of whose executors is an instance of it runs herdr. */
+/** The executor plugin that runs in a machine's herdr. */
 const HERDR_EXECUTOR = 'herdr-claude';
+
+/** Whether a machine with these executors runs herdr: one of them is an instance of a plugin that needs it. */
+export const needsHerdr = (executors: readonly string[], instances: readonly InstanceSpec[]): boolean =>
+  executors.some((x) => instances.find((i) => i.name === x)?.plugin === HERDR_EXECUTOR);
 
 const refuse = (code: EditRefusal['code'], error: string): EditRefusal => ({ ok: false, code, error });
 
@@ -94,7 +98,7 @@ export async function applyMachineEdit(e: MachineEdit, ctx: MachineEditContext):
   if (!parsed.ok) return refuse('invalid', parsed.error);
   const bad = unknownExecutors(executors, ctx.executors);
   if (bad) return refuse('invalid', bad);
-  const herdr = executors.some((x) => ctx.executors.find((i) => i.name === x)?.plugin === HERDR_EXECUTOR);
+  const herdr = needsHerdr(executors, ctx.executors);
   let resolved: ResolvedTarget;
   try {
     resolved = await ctx.resolveTarget(e.ssh, { herdr, ...(e.hostKey !== undefined ? { hostKey: e.hostKey } : {}) });
@@ -127,7 +131,7 @@ async function addThisMachine(e: MachineEdit, ctx: MachineEditContext, target?: 
   const parsed = parseOptions(local, options);
   if (!parsed.ok) return refuse('invalid', parsed.error);
   if (e.executors) { const bad = unknownExecutors(e.executors, ctx.executors); if (bad) return refuse('invalid', bad); }
-  const herdr = (e.executors ?? ctx.executors.map((x) => x.name)).some((x) => ctx.executors.find((i) => i.name === x)?.plugin === HERDR_EXECUTOR);
+  const herdr = needsHerdr(e.executors ?? ctx.executors.map((x) => x.name), ctx.executors);
   if (herdr) {
     try {
       await ctx.startSession(session);

@@ -21,7 +21,8 @@ import type { Executor } from '../domain/ports.ts';
 import type { Job } from '../domain/types.ts';
 import { ClientError, clientRunningRelease, clientWorkTree, loadClientRelease, type ClientTransport } from '../executors/client.ts';
 import { DEFAULT_WORK_TREE } from '../client/work-tree.ts';
-import { probeClient, type MachineProbe } from './attached.ts';
+import { HerdrError, createHerdrCliClient } from '../executors/herdr/index.ts';
+import type { MachineProbe } from './attached.ts';
 import { bridgeRelease, fixedNamesOf } from './client-bridge.ts';
 
 interface Logger { info(line: string): void; warn(line: string): void }
@@ -29,9 +30,10 @@ interface Logger { info(line: string): void; warn(line: string): void }
 /**
  * `jobs`: the jobs on the machine now, their waiting panes included (the client stops them when cut off); `atWork`: those
  * of them at work on a lane, absent the same as `jobs`. While any is at work, no release is loaded, but by the update swap
- * once each rides the client's restart (`rides`, absent: none does).
+ * once each rides the client's restart (`rides`, absent: none does). `herdrNeeded`: whether one of the machine's executors
+ * needs herdr (issue #3466), absent: yes; else it is online with none.
  */
-export type ClientReleaseKeeper = (t: ClientTransport, jobs: () => string[], atWork?: () => string[], rides?: (jobId: string) => boolean) => Promise<MachineProbe>;
+export type ClientReleaseKeeper = (t: ClientTransport, jobs: () => string[], atWork?: () => string[], rides?: (jobId: string) => boolean, herdrNeeded?: () => boolean) => Promise<MachineProbe>;
 
 /** How long a client may run another release than the hopper's while jobs are at work there before it holds new jobs off (issue #2715). */
 export const CLIENT_UPDATE_HOLD_MS = 60 * 60_000;
@@ -54,6 +56,24 @@ const MAX_LOADS = 3;
 
 /** A machine's loads since its client last ran another release: how many, why the last one failed, and since when (ms) it is behind. */
 interface Tries { from: string; loads: number; failed?: string; since: number }
+
+/**
+ * Whether a client target can run its executors: its herdr session runs — `status server` through its tunnel, signed —,
+ * or none of its executors needs herdr (`herdrNeeded` false, issue #3466) and its client answered, signed, whatever herdr
+ * said. Rejects when the client cannot be reached or does not prove itself, and when a herdr it needs is not installed.
+ */
+async function probeClient(t: ClientTransport, herdrNeeded = true): Promise<boolean> {
+  try {
+    const running = /^status: running$/m.test(await createHerdrCliClient({ client: t, timeoutMs: 15000 }).exec(['status', 'server']));
+    return running || !herdrNeeded;
+  } catch (e) {
+    // `client`: no signed answer. Any other error is what herdr there said, in an answer the client signed.
+    if (!(e instanceof HerdrError) || e.code === 'client') throw e;
+    if (!herdrNeeded) return true;
+    if (/^spawn .*\bENOENT$/.test(e.message)) throw new Error('herdr is not installed there, and one of its executors needs it: install herdr and run the install line again, or give the machine only executors that need no herdr', { cause: e });
+    throw e;
+  }
+}
 
 /** What the client said, without the `client <machine>: ` the transport puts first. */
 const cause = (e: unknown, machine: string): string => (e instanceof Error ? e.message : String(e)).replace(`client ${machine}: `, '');
@@ -105,8 +125,8 @@ export function createClientReleaseKeeper(o: { release: ClientRelease; logger: L
     }
   }
 
-  return async (t, jobs, atWork = jobs, rides = () => false) => {
-    if (!(await probeClient(t))) return { online: false };
+  return async (t, jobs, atWork = jobs, rides = () => false, herdrNeeded = () => true) => {
+    if (!(await probeClient(t, herdrNeeded()))) return { online: false };
     let answer: Awaited<ReturnType<typeof clientRunningRelease>>;
     try {
       answer = await clientRunningRelease(t, jobs());

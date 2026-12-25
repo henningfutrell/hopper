@@ -4,7 +4,7 @@
 // its install dir and asks to be restarted (its unit restarts it). /api/machines says which release each
 // client target runs and whether it is the hopper's. The client joined with a join code (issue #308).
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -172,5 +172,70 @@ describe('the install line without a join code: a joined computer\'s client rein
     expect(run.code).toBe(1);
     expect(run.out).toMatch(/has not joined.*Add machine/);
     expect(readRelease(join(home, '.local', 'lib', 'hopper-client')).id).not.toBe(HOPPERS.id);
+  });
+});
+
+describe('the install on a computer with no herdr (issue #3466): print-mode executors need none', () => {
+  const SCRIPT = fileURLToPath(new URL('../../scripts/client-install.sh', import.meta.url));
+
+  /** A computer with a systemd user session (a stand-in that only answers) and `omp` in a directory of its own; its PATH holds nothing else. */
+  function computer(o: { herdr: boolean }): { home: string; units: string; env: NodeJS.ProcessEnv } {
+    const home = mkdtempSync(join(tmpdir(), 'jh-print-only-'));
+    cleanups.push(() => rmSync(home, { recursive: true, force: true }));
+    const bin = join(home, 'bin');
+    const agents = join(home, 'my agents');
+    mkdirSync(bin);
+    mkdirSync(agents);
+    symlinkSync(process.execPath, join(bin, 'node'));
+    for (const tool of ['mkdir', 'cat', 'dirname', 'id']) symlinkSync(['/usr/bin', '/bin'].map((d) => join(d, tool)).find((f) => existsSync(f))!, join(bin, tool));
+    writeFileSync(join(bin, 'systemctl'), `#!/bin/sh\necho "$*" >> '${home}/systemctl.log'\n`, { mode: 0o755 });
+    writeFileSync(join(agents, 'omp'), '#!/bin/sh\n', { mode: 0o755 });
+    if (o.herdr) symlinkSync(HERDR, join(bin, 'herdr'));
+    return { home, units: join(home, '.config', 'systemd', 'user'), env: { HOME: home, PATH: `${bin}:${agents}` } };
+  }
+  const install = (env: NodeJS.ProcessEnv, line: string): Promise<{ code: number; out: string }> => new Promise((r) => {
+    execFile('/bin/sh', [SCRIPT, line, 'studio'], { env, encoding: 'utf8', timeout: 30000 }, (e, stdout, stderr) => r({ code: e ? Number((e as { code?: number }).code ?? 1) : 0, out: stdout + stderr }));
+  });
+  async function line(): Promise<string> {
+    const db = tempDbPath();
+    cleanups.push(db.cleanup);
+    t = await startTestApp({ dbPath: db.dbPath });
+    return `${t.url}#${(await t.ui<{ code: string }>('/ui/api/machines/join', {}, { token: await t.login() })).body.code}`;
+  }
+
+  it('joins, says which executors do not run there, and runs the client with no herdr unit', async () => {
+    const { home, units, env } = computer({ herdr: false });
+    const run = await install(env, await line());
+    expect(run.code, run.out).toBe(0);
+    expect(run.out).toMatch(/joined/);
+    expect(run.out).toMatch(/herdr is not on PATH.*herdr-claude/);
+    expect(existsSync(join(units, 'hopper-client-herdr.service'))).toBe(false);
+    const unit = readFileSync(join(units, 'hopper-client.service'), 'utf8');
+    expect(unit).not.toContain('herdr');
+    // The agent's directory is on the client's PATH: its turns run in the client's own process.
+    expect(unit).toContain(`Environment="PATH=${join(home, 'bin')}:${join(home, '.local', 'bin')}:${join(home, 'my agents')}:/usr/local/bin:/usr/bin:/bin"`);
+    const calls = readFileSync(join(home, 'systemctl.log'), 'utf8');
+    expect(calls).toContain('--user restart hopper-client.service');
+    expect(calls).not.toContain('herdr');
+  });
+
+  it('with herdr there, its session is a unit as before', async () => {
+    const { home, units, env } = computer({ herdr: true });
+    const run = await install(env, await line());
+    expect(run.code, run.out).toBe(0);
+    expect(run.out).not.toMatch(/herdr is not on PATH/);
+    expect(readFileSync(join(units, 'hopper-client-herdr.service'), 'utf8')).toContain(`ExecStart=${join(home, 'bin', 'herdr')} --session hopper-client server`);
+    expect(readFileSync(join(units, 'hopper-client.service'), 'utf8')).toContain('Wants=hopper-client-herdr.service');
+    expect(readFileSync(join(home, 'systemctl.log'), 'utf8')).toContain('--user enable --now hopper-client-herdr.service');
+  });
+
+  it('a computer that runs a herdr session for the hopper, herdr now missing from PATH: refused, nothing changed', async () => {
+    const { home, units, env } = computer({ herdr: false });
+    mkdirSync(units, { recursive: true });
+    writeFileSync(join(units, 'hopper-client-herdr.service'), '[Unit]\n');
+    const run = await install(env, await line());
+    expect(run.code).toBe(1);
+    expect(run.out).toMatch(/herdr is not on PATH.*hopper-client-herdr/);
+    expect(existsSync(join(home, '.local', 'lib', 'hopper-client'))).toBe(false);
   });
 });

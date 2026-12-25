@@ -356,7 +356,9 @@ To keep the machine online, also do <a href="#windows-keep-running">Keep Ubuntu 
 sudo loginctl enable-linger "$USER"</pre><button type="button" data-copy="systemctl --user enable --now podman.socket &amp;&amp; sudo loginctl enable-linger &quot;$USER&quot;">Copy</button></div></li>
 <li><p>In the hopper's UI, open <strong>Machines</strong> → <strong>Add machine</strong>, and run the line it shows in
 Ubuntu, not in PowerShell. For a computer, Ubuntu needs Node.js 24, herdr and a signed-in <code>claude</code> first,
-as for any Linux computer. The WSL distro then shows in Machines as one machine.</p></li>
+as for any Linux computer. A machine that runs only another agent (<code>codex</code>, <code>cursor-agent</code>,
+<code>omp</code> or <code>opencode</code>) needs that agent and no herdr: after it joins, give it only that executor in
+<strong>Machines</strong> → <strong>Edit</strong>. The WSL distro then shows in Machines as one machine.</p></li>
 </ol>
 <p class="note">A client on Windows itself starts its own herdr session, and its panes open in Git Bash: install Git
 for Windows first. If a herdr session of the same name already runs, stop it, and the client starts it again.</p>
