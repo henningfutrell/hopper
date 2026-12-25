@@ -9,7 +9,16 @@ import type { PluginDefinition } from '../sdk.ts';
 
 export interface PrintAgentOptions { bin: string; args: string[]; sshBin: string }
 
-export function printAgentPlugin(p: { id: PrintAgent; describe: string; bin: string; binIs: string; args: string[]; argsAre: string }): PluginDefinition<'executor', PrintAgentOptions> {
+/** The CLI found at `path`, with its version against `oldest` (`x.y.z`): it runs whatever its version, so detection only says it (issue #3467). */
+function versionDetail(path: string, version: string | undefined, oldest: string): string {
+  const said = /\d+\.\d+\.\d+/.exec(version ?? '')?.[0];
+  if (!said) return `${path}: its version cannot be read; the hopper supports ${oldest} and later`;
+  const old = said.localeCompare(oldest, 'en', { numeric: true }) < 0;
+  return `${path} (${version})${old ? `: older than ${oldest}, the oldest version the hopper supports` : ''}`;
+}
+
+/** `oldestVersion`: the oldest version of the CLI the hopper supports; with it, detection asks the CLI its version. */
+export function printAgentPlugin(p: { id: PrintAgent; describe: string; bin: string; binIs: string; args: string[]; argsAre: string; oldestVersion?: string }): PluginDefinition<'executor', PrintAgentOptions> {
   return {
     id: p.id,
     role: 'executor',
@@ -23,6 +32,7 @@ export function printAgentPlugin(p: { id: PrintAgent; describe: string; bin: str
     }),
     async detect(sys, o) {
       const here = await sys.which(o.bin);
+      if (here && p.oldestVersion) return { status: 'available', detail: versionDetail(here, await sys.version(here), p.oldestVersion) };
       return { status: 'available', detail: here ?? `${o.bin} is not on this machine: its jobs run only on machines that have it` };
     },
     create: (ctx, o) => createPrintAgentExecutor({

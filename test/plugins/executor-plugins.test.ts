@@ -93,6 +93,32 @@ describe.each([
   });
 });
 
+// Issue #3467: omp's events and flags change between its releases, so detection says which version is here.
+describe('omp says its version (issue #3467)', () => {
+  const found = (version: string | undefined) => omp.detect(fakeKit({ which: async () => '/usr/bin/omp', version: async () => version }), options(omp));
+
+  it.each(['omp/16.0.0', 'omp/17.2.11', 'omp/19.8.9'])('%s: supported', async (version) => {
+    expect(await found(version)).toEqual({ status: 'available', detail: `/usr/bin/omp (${version})` });
+  });
+
+  it('a version older than the oldest supported one: still available, and said so', async () => {
+    expect(await found('omp/15.13.0')).toEqual({ status: 'available', detail: '/usr/bin/omp (omp/15.13.0): older than 16.0.0, the oldest version the hopper supports' });
+  });
+
+  it.each([undefined, 'no number'])('a version it cannot read (%s): still available, and said so', async (version) => {
+    expect(await found(version)).toEqual({ status: 'available', detail: '/usr/bin/omp: its version cannot be read; the hopper supports 16.0.0 and later' });
+  });
+
+  it('asks the CLI its options name, once found', async () => {
+    const version = vi.fn(async () => 'omp/19.8.9');
+    await omp.detect(fakeKit({ which: async (b) => b, version }), options(omp, { bin: '/opt/omp' }));
+    expect(version).toHaveBeenCalledWith('/opt/omp');
+    version.mockClear();
+    await omp.detect(fakeKit({ which: async () => undefined, version }), options(omp));
+    expect(version).not.toHaveBeenCalled();
+  });
+});
+
 describe('herdr-claude', () => {
   it('options default to what the env defaulted to before plugins', () => {
     expect(options(herdrClaude)).toEqual({

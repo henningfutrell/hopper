@@ -141,6 +141,7 @@ function ShippedPlugins({ report }: { report: PluginsReport }) {
               <span className="text-muted-foreground">{roleTitle(report, p.role)}</span>
             </div>
             <div className="text-muted-foreground">{p.describe}</div>
+            {p.found && <div className="break-words text-muted-foreground">On the hopper's host: {p.found}</div>}
             {p.blocked && <div className="text-warn">{p.blocked}</div>}
           </div>
         </div>
