@@ -5658,7 +5658,9 @@ published loopback port, a laptop through a LAN name or the public URL. A revers
 the upgrade. Nothing listens on the machine.
 
 **Install** (`GET /client/install`, `scripts/client-install.sh`; `GET /client/release`, the release as
-JSON). Checks node ≥ 24 and herdr on `PATH`, writes the release to `~/.local/lib/hopper-client`, joins,
+JSON). Checks node ≥ 24 and herdr on `PATH`. With no node there, or an older one, it takes the newest version nvm
+holds (`$NVM_DIR`, `$XDG_CONFIG_HOME/nvm`, `~/.nvm`): nvm puts it on `PATH` in interactive shells only (issue #3468). The
+units name that version's path, so after nvm removes it, run the install again. Then it writes the release to `~/.local/lib/hopper-client`, joins,
 writes the units `hopper-client` and `hopper-client-herdr` (session `hopper-client`) with `PATH` holding
 herdr's dir — herdr is called from `PATH`, never a configured path (#311) — and starts them. Without a
 systemd user session it prints the two commands to run. Re-running keeps the link key: the same machine. With the hopper's URL and no join code it only reinstalls a joined computer's client (issue #545, "Client releases" → "When it cannot update").

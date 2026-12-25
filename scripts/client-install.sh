@@ -4,7 +4,7 @@
 #
 #   curl -fsSL '<hopper URL>/client/install' | sh -s -- '<hopper URL>#<join code>' [name]
 #
-# Checks node >= 24 and herdr, installs the hopper's own client release to ~/.local/lib/hopper-client,
+# Checks node >= 24 (on PATH, else from nvm) and herdr, installs the hopper's own client release to ~/.local/lib/hopper-client,
 # joins the hopper with the code (the machine's link key stays in ~/.config/hopper-client, mode 600),
 # and runs the client and its herdr session as the user units hopper-client and hopper-client-herdr.
 # Nothing inbound: the client dials in to the hopper's URL. Re-running installs the release again and
@@ -31,9 +31,20 @@ if [ -n "$reinstall" ] && [ ! -f "${HOPPER_CLIENT_DIR:-$HOME/.config/hopper-clie
   die "this computer has not joined a hopper: run the line from Add machine, with its join code"
 fi
 
-command -v node >/dev/null 2>&1 || die 'node is not installed: install Node.js 24 or later (https://nodejs.org)'
-node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 24 ? 0 : 1)' \
-  || die "node $(node --version) is too old: install Node.js 24 or later (https://nodejs.org)"
+new_enough() { command -v node >/dev/null 2>&1 && node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 24 ? 0 : 1)'; }
+# nvm puts its node on PATH in interactive shells only, and this is a plain sh (issue #3468): with no node on
+# PATH, or an old one, the newest version nvm holds goes first on PATH.
+if ! new_enough; then
+  for nvm in "${NVM_DIR:-}" "${XDG_CONFIG_HOME:+$XDG_CONFIG_HOME/nvm}" "$HOME/.nvm"; do
+    [ -n "$nvm" ] || continue
+    newest=$(for bin in "$nvm"/versions/node/v*/bin; do
+      if [ -x "$bin/node" ]; then bin="${bin%/bin}"; printf '%s\n' "${bin##*/v}"; fi
+    done | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
+    if [ -n "$newest" ]; then PATH="$nvm/versions/node/v$newest/bin:$PATH"; export PATH; break; fi
+  done
+fi
+command -v node >/dev/null 2>&1 || die 'node is not installed, or not on the PATH of this shell: install Node.js 24 or later (https://nodejs.org)'
+new_enough || die "node $(node --version) is too old: install Node.js 24 or later (https://nodejs.org)"
 herdr=$(command -v herdr 2>/dev/null) || die 'herdr is not on PATH: install it (curl -fsSL https://herdr.dev/install.sh | sh)'
 node=$(command -v node)
 
