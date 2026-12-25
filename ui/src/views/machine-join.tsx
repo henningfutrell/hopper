@@ -62,7 +62,7 @@ function ComputerForm({ onDone, onSsh }: { onDone: () => void; onSsh: () => void
   return (
     <div className="grid gap-3">
       <p className="text-xs text-muted-foreground">
-        A computer: this one or another one. Its jobs run as you there. It needs Node.js 24 or later and herdr.
+        A computer: this one or another one. Its jobs run as you there. It needs Node.js 24 or later, and herdr for herdr-claude jobs. Without herdr, give it only other executors under Edit once it joined.
       </p>
       {!line && (
         <div className="flex flex-wrap items-center gap-2">

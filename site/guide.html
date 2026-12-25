@@ -262,7 +262,7 @@ fails, the bridge puts the previous release back.</p>
 cannot be updated from here</em>, with the reason and a line to copy. Run that line in a terminal on that computer:</p>
 <div class="cmd"><pre>curl -fsSL '&lt;hopper URL&gt;/client/install' | sh -s -- '&lt;hopper URL&gt;'</pre><button type="button" data-copy="curl -fsSL '&lt;hopper URL&gt;/client/install' | sh -s -- '&lt;hopper URL&gt;'">Copy</button></div>
 <p>It reinstalls the client in place: the computer stays the same machine and its running jobs keep going. It needs Node.js 24 or
-later, on the <code>PATH</code> or from nvm, and herdr. Without a systemd user session (for example WSL without systemd) it says so: restart the client yourself. On a
+later, on the <code>PATH</code> or from nvm, and herdr when the machine runs <code>herdr-claude</code>. Without a systemd user session (for example WSL without systemd) it says so: restart the client yourself. On a
 sandbox box, remove <code>~/.local/lib/hopper-client</code> in the box and restart it. A client too old to report any release
 shows <em>none: older than releases</em>: add it again with Add machine. Errors from an older client now say it runs an older
 client release.</p>

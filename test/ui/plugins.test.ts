@@ -162,6 +162,19 @@ describe('shipped plugins', () => {
   });
 });
 
+// Issue #3467: what detection found on this host, an agent CLI's version with it, is shown with the plugin.
+describe('a shipped plugin says what was found of it', () => {
+  const plugin = (id: string, detection: object) => ({ id, role: 'executor', describe: id, builtin: true, detection, options: { type: 'object', properties: {} } });
+  const report = {
+    config: { version: 'v1' }, instances: [],
+    plugins: [plugin('omp', { status: 'available', detail: '/usr/bin/omp (omp/19.8.9)' }), plugin('test', { status: 'available' }), plugin('command', { status: 'unavailable', reason: 'not here' })],
+  } as unknown as PluginsReport;
+
+  it('the detail of an available plugin; none when detection gives none', () => {
+    expect(shippedPlugins(report).map((p) => p.found)).toEqual(['/usr/bin/omp (omp/19.8.9)', undefined, undefined]);
+  });
+});
+
 // Issue #174: a plugin with a machine option is never added without its machine.
 describe('a shipped plugin that runs on a machine', () => {
   const report = {

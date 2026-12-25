@@ -10,6 +10,7 @@
 //     And a machine runs the client's join with the hopper's URL and that code, then starts the client
 //     Then the Machines view lists the machine under its own name, a client target, online
 //     And the hopper's herdr calls run in the machine's herdr session
+//   Scenario: a machine with no herdr is online while none of its executors needs it (issue #3466)
 //   Scenario: a join code joins one machine, once
 //   Scenario: a machine whose join answer was lost joins again with the same line (issue #1628)
 //   Scenario: a machine started again from its own files dials in as the same machine
@@ -52,12 +53,12 @@ afterEach(async () => {
   restoreEnv(saved);
 });
 
-async function boot(): Promise<{ a: TestApp; session: string }> {
+async function boot(executors: { name: string; plugin: string }[] = []): Promise<{ a: TestApp; session: string }> {
   const db = tempDbPath();
   cleanups.push(db.cleanup);
   process.env.FAKE_HERDR_DIR = join(db.dbPath, '..');
   process.env.FAKE_HERDR_RUNNING = '1';
-  t = await startTestApp({ dbPath: db.dbPath, plugins: { executors: [{ name: 'test', plugin: 'test' }], machines: [], machineDefaults: { lanes: 2, executors: ['test'] } } });
+  t = await startTestApp({ dbPath: db.dbPath, plugins: { executors: [{ name: 'test', plugin: 'test' }, ...executors], machines: [], machineDefaults: { lanes: 2, executors: ['test'] } } });
   return { a: t, session: await t.login() };
 }
 
@@ -104,6 +105,23 @@ describe('adding a machine with one line', () => {
     // The plugins config records its machine key, never a secret.
     const cfg = (await a.api('GET', '/api/machines/config')).body;
     expect(JSON.stringify(cfg)).not.toContain(readFileSync(join(dir, 'link-key.pem'), 'utf8').split('\n')[1]);
+  });
+
+  it('a machine with no herdr is online while none of its executors needs it, and offline once one does (issue #3466)', async () => {
+    const { a, session } = await boot([{ name: 'panes', plugin: 'herdr-claude' }]);
+    const dir = machineDir();
+    await joinHopper({ line: `${a.url}#${await joinCode(a, session)}`, name: 'studio', dir });
+    const dialIn = (): void => { clients.push(startLinkedClient({ dir, herdrBin: join(dir, 'no-herdr'), session: 'hopper', installDir: testInstallDir(), backoffMs: [50] })); };
+    dialIn();
+    expect(await online(a, 'studio')).toMatchObject({ executors: ['test'] });
+    // Given herdr-claude, it needs herdr: the next probe, at its next dial-in, finds none.
+    const config = readConfig(a.dbPath, 'plugins') as { machines: { name: string; options: object }[] };
+    const version = (await a.api('GET', '/api/machines/config')).body.version as string;
+    const options = { ...config.machines.find((m) => m.name === 'studio')!.options, executors: ['test', 'panes'] };
+    expect((await a.ui('/ui/api/plugins', { action: 'options', role: 'machine-source', name: 'studio', options, version }, { token: session })).status).toBe(200);
+    await clients.pop()!.stop();
+    dialIn();
+    await waitFor(async () => (await machinesOf(a)).find((m) => m.id === 'studio' && !m.online), { timeoutMs: 10000, what: 'studio offline' });
   });
 
   it('a join code joins one machine, once: a join of another machine with it is refused', async () => {

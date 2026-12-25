@@ -5100,7 +5100,10 @@ the prompt on stdin, the same fresh dir and cleanup, killed at the timeout (at m
 prompt is 400 and claude never runs.
 
 **Online** while `status server` through the tunnel says `status: running`, answered and signed by
-the client; offline when there is no tunnel, the token is missing, or the answer does not prove
+the client; or, when none of the machine's executors is a herdr-claude instance (issue #3466, as for an ssh target,
+issue #142), while the client answers that call signed, whatever herdr said: a machine for print-mode executors needs no
+herdr. One whose executors need a herdr that is not installed is offline, and the log says so. A job pod always needs its
+herdr. Offline when there is no tunnel, the token is missing, or the answer does not prove
 itself.
 
 **Installing one** (on this machine, as the daemon's user): `bash scripts/attach-client.sh <name>
@@ -5241,8 +5244,24 @@ Plugins `codex`, `opencode`, `omp`, `claude` (`src/plugins/executor/<id>/`, each
 `PATH`), `args`, `cwd` (the jobs directory) and `sshBin`, every one command-bearing. Default `args` run the
 agent's tools without asking: codex `--dangerously-bypass-approvals-and-sandbox --skip-git-repo-check`
 (its sandbox would refuse the network a push needs; the machine is the sandbox), opencode `--auto`, omp
-`--auto-approve`, claude `--dangerously-skip-permissions`. Opt-in, as `cursor-agent`: switched on in Plugins. Detection is `which` only and always `available`. Each agent signs in on the machine it
+`--auto-approve`, claude `--dangerously-skip-permissions`. Opt-in, as `cursor-agent`: switched on in Plugins. Detection is `which` only and always `available`; for omp it also asks the version (below). Each agent signs in on the machine it
 runs on; the hopper holds no credential of theirs. opencode runs its own free models with no sign-in.
+
+**Supported omp versions** (issue #3467): 16.0.0 and later (`oldestVersion` in `src/plugins/executor/omp/index.ts`).
+Checked with the real CLI against the fake model server ("Acceptance tests"): 16.0.0, 17.0.0, 17.2.11, 18.0.0, 18.1.6,
+18.7.0, 18.12.0, 18.22.2, 19.1.0 and 19.8.14. Each completes a job, resumes its session after a question, fails on each
+fault, and prints the `session` and `agent_end` fields the hopper reads. Older versions were not run. The nightly run
+tests the latest release only. What differs in the range:
+
+| versions | difference |
+|---|---|
+| before 19.1 | no `toolCommands` in the output, so `job.mcp_tools_called` names no tool of an attached server |
+| 18.1.6 | starts no server of `--plugin-dir`, so a job gets no attached server (18.1.3 and 18.1.10 start them) |
+| 19.6 and before | a malformed stream fails the job at once; 19.8 retries until the turn's timeout |
+
+Detection runs `omp --version` on the hopper's host and puts the answer in its `detail`, which `GET /api/plugins` answers
+and Plugins shows under Shipped plugins. An older version, or one that cannot be read, is said there and stays `available`:
+the job may run on another machine. The version on another machine is not read.
 
 **Verification:** `test/adapters/print-agent-executors.test.ts` (each CLI a stand-in printing the real
 CLI's events and reading its stdin to the end as the real ones do: done, question and resume, failed,
@@ -5658,12 +5677,15 @@ published loopback port, a laptop through a LAN name or the public URL. A revers
 the upgrade. Nothing listens on the machine.
 
 **Install** (`GET /client/install`, `scripts/client-install.sh`; `GET /client/release`, the release as
-JSON). Checks node ≥ 24 and herdr on `PATH`. With no node there, or an older one, it takes the newest version nvm
+JSON). Checks node ≥ 24 on `PATH`. With no node there, or an older one, it takes the newest version nvm
 holds (`$NVM_DIR`, `$XDG_CONFIG_HOME/nvm`, `~/.nvm`): nvm puts it on `PATH` in interactive shells only (issue #3468). The
 units name that version's path, so after nvm removes it, run the install again. Then it writes the release to `~/.local/lib/hopper-client`, joins,
 writes the units `hopper-client` and `hopper-client-herdr` (session `hopper-client`) with `PATH` holding
-herdr's dir — herdr is called from `PATH`, never a configured path (#311) — and starts them. Without a
-systemd user session it prints the two commands to run. Re-running keeps the link key: the same machine. With the hopper's URL and no join code it only reinstalls a joined computer's client (issue #545, "Client releases" → "When it cannot update").
+herdr's dir, node's, `~/.local/bin` and the dir of each agent CLI found (a print-mode turn runs in the client's own process) — herdr is called from `PATH`, never a configured path (#311) — and starts them. With no herdr on
+`PATH` (issue #3466) it warns that herdr-claude does not run there and writes only `hopper-client`; where the unit
+`hopper-client-herdr` is already set up it stops instead, since that session may hold jobs. Herdr installed later: the
+line with no join code adds the unit. Without a
+systemd user session it prints the commands to run. Re-running keeps the link key: the same machine. With the hopper's URL and no join code it only reinstalls a joined computer's client (issue #545, "Client releases" → "When it cannot update").
 
 **Sandbox box** (`scripts/box/`, published by the image workflow as tags `box-<agent>` and
 `box-<agent>-sha-<commit>` of the public `hopper` package). One agent CLI (claude: the agent an executor

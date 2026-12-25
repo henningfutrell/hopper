@@ -227,3 +227,26 @@ describe('keeping a client target on the hopper\'s release', () => {
     expect(stuck.client?.update?.problem).toMatch(/refused the hopper's release: .*id 0123456789abcdef/);
   });
 });
+
+describe('a client target with no herdr (issue #3466)', () => {
+  async function noHerdr(): Promise<{ transport: ClientTransport; keep: ReturnType<typeof createClientReleaseKeeper> }> {
+    dir = mkdtempSync(join(tmpdir(), 'jh-keeper-'));
+    client = await startTestClient({ token: () => TOKEN, herdrBin: join(dir, 'herdr'), session: 'hopper' });
+    return { transport: client.transport(TOKEN), keep: createClientReleaseKeeper({ release: HOPPERS, logger: { info: () => {}, warn: () => {} } }) };
+  }
+
+  it('none of its executors needs herdr: online while its client answers', async () => {
+    const { transport, keep } = await noHerdr();
+    expect(await keep(transport, () => [], undefined, undefined, () => false)).toMatchObject({ online: true, client: { release: HOPPERS.id, current: true } });
+  });
+
+  it('one of its executors needs herdr: not online, and it says what to do', async () => {
+    const { transport, keep } = await noHerdr();
+    await expect(keep(transport, () => [], undefined, undefined, () => true)).rejects.toThrow(/herdr is not installed there.*executors/);
+  });
+
+  it('a client that does not answer is not online, whatever its executors need', async () => {
+    const { transport, keep } = await noHerdr();
+    await expect(keep({ ...transport, link: () => undefined }, () => [], undefined, undefined, () => false)).rejects.toThrow(/not dialled in/);
+  });
+});
