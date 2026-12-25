@@ -53,12 +53,12 @@ afterEach(async () => {
   restoreEnv(saved);
 });
 
-async function boot(): Promise<{ a: TestApp; session: string }> {
+async function boot(executors: { name: string; plugin: string }[] = []): Promise<{ a: TestApp; session: string }> {
   const db = tempDbPath();
   cleanups.push(db.cleanup);
   process.env.FAKE_HERDR_DIR = join(db.dbPath, '..');
   process.env.FAKE_HERDR_RUNNING = '1';
-  t = await startTestApp({ dbPath: db.dbPath, plugins: { executors: [{ name: 'test', plugin: 'test' }], machines: [], machineDefaults: { lanes: 2, executors: ['test'] } } });
+  t = await startTestApp({ dbPath: db.dbPath, plugins: { executors: [{ name: 'test', plugin: 'test' }, ...executors], machines: [], machineDefaults: { lanes: 2, executors: ['test'] } } });
   return { a: t, session: await t.login() };
 }
 
@@ -108,7 +108,7 @@ describe('adding a machine with one line', () => {
   });
 
   it('a machine with no herdr is online while none of its executors needs it, and offline once one does (issue #3466)', async () => {
-    const { a, session } = await boot();
+    const { a, session } = await boot([{ name: 'panes', plugin: 'herdr-claude' }]);
     const dir = machineDir();
     await joinHopper({ line: `${a.url}#${await joinCode(a, session)}`, name: 'studio', dir });
     const dialIn = (): void => { clients.push(startLinkedClient({ dir, herdrBin: join(dir, 'no-herdr'), session: 'hopper', installDir: testInstallDir(), backoffMs: [50] })); };
@@ -116,10 +116,9 @@ describe('adding a machine with one line', () => {
     expect(await online(a, 'studio')).toMatchObject({ executors: ['test'] });
     // Given herdr-claude, it needs herdr: the next probe, at its next dial-in, finds none.
     const config = readConfig(a.dbPath, 'plugins') as { machines: { name: string; options: object }[] };
-    const edit = async (body: object) => a.ui('/ui/api/plugins', { ...body, version: (await a.api('GET', '/api/machines/config')).body.version as string }, { token: session });
-    expect((await edit({ action: 'add', role: 'executor', name: 'panes', plugin: 'herdr-claude' })).status).toBe(200);
+    const version = (await a.api('GET', '/api/machines/config')).body.version as string;
     const options = { ...config.machines.find((m) => m.name === 'studio')!.options, executors: ['test', 'panes'] };
-    expect((await edit({ action: 'options', role: 'machine-source', name: 'studio', options })).status).toBe(200);
+    expect((await a.ui('/ui/api/plugins', { action: 'options', role: 'machine-source', name: 'studio', options, version }, { token: session })).status).toBe(200);
     await clients.pop()!.stop();
     dialIn();
     await waitFor(async () => (await machinesOf(a)).find((m) => m.id === 'studio' && !m.online), { timeoutMs: 10000, what: 'studio offline' });
