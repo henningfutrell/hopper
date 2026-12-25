@@ -153,7 +153,7 @@ export const roleOff = (report: PluginsReport | undefined, role: Role): boolean 
  * A shipped plugin as the Plugins view's switch shows it (issue #142; owner decision: users never edit
  * the plugins config). `blocked`: why a click cannot change it here.
  */
-export interface ShippedPlugin { id: string; role: ListRole; describe: string; enabled: boolean; instances: string[]; blocked?: string }
+export interface ShippedPlugin { id: string; role: ListRole; describe: string; enabled: boolean; instances: string[]; blocked?: string; found?: string }
 
 /**
  * The built-in plugins of the list roles, machines left out (they are attached in the Machines view) and
@@ -171,7 +171,9 @@ export function shippedPlugins(report: PluginsReport): ShippedPlugin[] {
         : machineOptions(p.options as OptionsSchema).length
           ? `runs on a machine: add it under ${roleTitle(report, p.role)}, picking the machine`
           : newInstance(report, p.role, p.id, '').problem;
-    return [{ id: p.id, role: p.role, describe: p.describe, enabled, instances, ...(blocked ? { blocked } : {}) }];
+    // What detection found on the hopper's host: a CLI's path, its version (issue #3467).
+    const found = p.detection.status === 'available' ? p.detection.detail : undefined;
+    return [{ id: p.id, role: p.role, describe: p.describe, enabled, instances, ...(blocked ? { blocked } : {}), ...(found ? { found } : {}) }];
   });
 }
 

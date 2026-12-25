@@ -401,6 +401,11 @@ The `codex`, `opencode` and `omp` executors run a job in that agent's CLI, as `c
 Install the CLI on each machine that runs it and sign it in once there; opencode needs no sign-in. The `opencode`
 executor needs opencode 2 (`npm install -g @opencode/cli`); the `opencode-ai` package is the older 1.x line.
 
+The `omp` executor supports omp 16.0.0 and later; it is tested up to 19.8. Use 19.1 or later when you attach
+shared tool servers to jobs: older versions do not say which of those tools a job called, and 18.1.6 does not load the
+servers. The hopper shows the version on its own host in **Plugins → Shipped plugins**. For another machine, run
+`omp --version` there.
+
 The hopper publishes a box image of each agent: `ghcr.io/henningfutrell/hopper:box-<agent>`, for `claude`, `codex`,
 `cursor`, `omp` and `opencode`. The sandbox playground starts a box of the agent you pick, and the Helm chart's lane
 pods run the agent `lanes.agent` names.
