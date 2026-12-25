@@ -254,7 +254,7 @@ that is online, runs the job's executor, and has the most room left — unless a
 
 | Kind | Use it for | The hopper reaches it by | It needs |
 |---|---|---|---|
-| [a computer, with one line](#a-computer-one-line) | the computer the hopper's container runs on, a laptop, a desktop: it dials in | its own connection to the hopper's URL | Node.js ≥ 24, herdr, `claude` |
+| [a computer, with one line](#a-computer-one-line) | the computer the hopper's container runs on, a laptop, a desktop: it dials in | its own connection to the hopper's URL | Node.js ≥ 24; herdr and `claude`, or only [another agent](#other-agents-codex-opencode-and-omp) |
 | [this host](#this-host) | the start: jobs on the hopper's own machine | nothing to reach | herdr and `claude`; set up by the install |
 | [ssh target](#an-ssh-target) | a computer that cannot run the client (no Node.js 24) | ssh, with its own key | sshd, and herdr with `claude` or [Cursor's agent](#cursors-agent) |
 | [container target](#a-container-target) | plain shell commands, sandboxed: no network, no agent | a new sandbox box for each command | the container runtime the hopper starts sandboxes with |
@@ -284,8 +284,11 @@ shows in the Machines view, online, a few seconds later. Nothing is typed into t
 listens on the machine (it dials in to the hopper's own URL); no ssh, no keys to copy, no restart. The
 line carries a one-time join code: it works once, for 10 minutes.
 
-- **A computer**: run the line in a terminal there. It checks Node.js ≥ 24 and herdr, installs the
-  hopper's client, joins, and runs it as the user units `hopper-client` and `hopper-client-herdr`. Its
+- **A computer**: run the line in a terminal there. It checks Node.js ≥ 24, installs the
+  hopper's client, joins, and runs it as the user units `hopper-client` and `hopper-client-herdr`. With no
+  herdr there it says so and runs the client alone: then give the machine only executors that need no herdr
+  (`claude`, `codex`, `cursor-agent`, `omp`, `opencode`) under Machines → Edit; until then it shows offline. Install the
+  agent's CLI before you run the line, so that the client finds it. Its
   jobs run as you there. Sign `claude` in there once, and keep it running after you log out:
   `loginctl enable-linger`. For the computer a hopper container runs on, open the UI at
   `http://localhost:4790` there first: the line names the URL the page is open at.

@@ -16,7 +16,7 @@ import { createEngine, type Engine } from '../engine/index.ts'; import type { Jo
 import { logFailures } from '../engine/failure-log.ts'; import { createJobTerminal, type JobTerminal } from '../engine/terminal.ts'; import { createMachineTerminal, type MachineTerminal } from '../engine/machine-terminal.ts'; import { createHeavyGate, type HeavyGate } from '../engine/heavy-gate.ts'; import { HEAVY_HISTORY_DAYS, HEAVY_HISTORY_JOBS } from '../domain/heavy-steps.ts'; import { randomUUID } from 'node:crypto';
 import { linkToken } from '../client/link.ts';
 import type { MachineLinks } from '../machines/links.ts'; import { laneSignIn } from '../machines/lane-pool.ts'; import { cachedDiskDefaults } from '../store/disk-defaults-settings.ts';
-import type { MachineJoin } from '../plugins/attached-edit.ts'; import { machineLeave, type MachineLeaveAnswer } from './machine-leave.ts';
+import { needsHerdr, type MachineJoin } from '../plugins/attached-edit.ts'; import { machineLeave, type MachineLeaveAnswer } from './machine-leave.ts';
 import { hopperSshAuth, pinHostKeys } from '../executors/ssh.ts';
 import { createIndexRefreshes, type IndexRefreshes } from '../step-schedules/index-refresh.ts'; import type { ScheduledRuns, ScheduledRunsOptions } from '../step-schedules/runs.ts'; import { scheduledRunsOf } from '../step-schedules/saga.ts'; import { createLandingCheckouts } from '../git-mirror/landing-checkout.ts'; import { landingBranch } from '../domain/landing-batches.ts'; import { createTopologyDiscovery, type DiscoverAnswer, type TopologyDiscovery } from '../infra-plans/topology-discovery.ts'; import { createTopologyReader } from '../infra-plans/topology-reader.ts'; import { readClusters } from '../vault/clusters.ts'; import type { ContainerRuntime } from '../domain/sandboxes.ts'; import { readPodmanHosts } from '../sandbox/podman-hosts.ts'; import { createPodmanHostRuntime, podmanHostSocket } from '../sandbox/podman-host.ts'; import type { RuntimeSocket } from '../sandbox/socket-http.ts'; import { createSshStepHost, createWindowsSteps, NO_WINDOWS_STEPS, readWindowsHosts, type WindowsStepLedger, type WindowsSteps } from '../windows-steps/index.ts'; import { createNeedSteps, NO_NEED_STEPS, type NeedSteps } from '../sandbox/need-steps.ts'; import { createBastions, type Bastions } from '../sandbox/bastions.ts'; import { approvedTarget } from '../sandbox/bastion.ts'; import { userCommandBoxes } from './command-boxes.ts'; import { createStepSchedules, type StepSchedules } from '../step-schedules/service.ts';
 import { ensureOwnSshKey, type StoredSshKey } from '../executors/ssh-key.ts';
@@ -234,7 +234,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
   const { key: hopperLink, transport: clientTransport, named: clientNamed } = link; const mcpHealth = createMcpHealth({ store, secrets: mcpSecrets, machines: () => host.machines().list(), probe: (m, spec, signal) => probeMcpServer({ sshAuth, sshControlDir: join(dataDir, 'ssh'), userEnv: cliEnv, client: clientNamed }, m, spec, signal), clock, log: (line) => logger.warn(line) }); /* issue #3456 part 3 */ const backfilled = store.jobs.useStampKey(stampKeyOf(hopperLink.privateKey, user.id)); if (backfilled.length) logger.info(`hopper: ${backfilled.length} job(s) of ${user.id} had no trust stamp and were stamped by the rules`);
   // Client targets on the hopper's client release (issue #545); ssh targets on the hopper's own herdr (issue #741).
   const keepClient = createClientReleaseKeeper({ release: o.clientRelease, logger, now: () => clock.now().getTime() }), keepHerdr = createOwnedHerdrKeeper({ logger });
-  let executorNames = (): string[] => [];
+  let executorNames = (): string[] => [], herdrNeeded = (_executors: readonly string[]): boolean => true; // whether one of them needs herdr (issue #3466); a job pod names none, and its one job runs in its herdr
   let jobsOnMachine = (_name: string): string[] => [], jobsNeedingMachine = (_name: string): string[] => [], ridesRestart = (_jobId: string): boolean => false; // the update swap (issue #2738)
   let applyJobSources = (_built: BuiltJobSource[]): void => {};
   // How the hopper reaches each attached machine (issue #74: the machine-source context's `target`).
@@ -245,7 +245,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
     reachedAt: (m) => ('client' in m ? o.links.dialledAt(user.id, m.client.key) : 0),
     probe: seams.machineProbe
       ?? ((m) => ('client' in m
-        ? keepClient(clientTransport(m.name, m.client.key), () => jobsOnMachine(m.name), () => store.lanes.list(m.name).flatMap((l) => (l.state !== 'idle' && l.jobId ? [l.jobId] : [])), (id) => ridesRestart(id)).then((p) => withClientWorkTree(clientTransport(m.name, m.client.key), m.workTree, p))
+        ? keepClient(clientTransport(m.name, m.client.key), () => jobsOnMachine(m.name), () => store.lanes.list(m.name).flatMap((l) => (l.state !== 'idle' && l.jobId ? [l.jobId] : [])), (id) => ridesRestart(id), () => m.client.pod !== undefined || herdrNeeded(m.executors)).then((p) => withClientWorkTree(clientTransport(m.name, m.client.key), m.workTree, p))
         : 'image' in m
           // A container target (issue #865): online while a sandbox box can start for the user.
           ? (commandBoxes?.problem() ?? Promise.resolve('no sandbox module')).then((problem) => ({ online: problem === undefined }))
@@ -309,7 +309,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
   clientTargets = () => host.targets();
   // Executors follow the plugins config live (issue #142): every lookup reads the host's instances now.
   const executors = liveExecutors(host, seams.executors ?? []);
-  executorNames = () => executors.names();
+  executorNames = () => executors.names(); herdrNeeded = (names) => needsHerdr(names, host.executors().map((b) => b.spec));
   const plugins: PluginsView = seams.router ? seamPlugins(seams.router, host) : host;
   const router = seams.router ?? host.router;
   // Seam doubles win over the host's live instances (looked up per question).

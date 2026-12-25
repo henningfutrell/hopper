@@ -180,7 +180,7 @@ describe('the install on a computer with no herdr (issue #3466): print-mode exec
 
   /** A computer with a systemd user session (a stand-in that only answers) and `omp` in a directory of its own; its PATH holds nothing else. */
   function computer(o: { herdr: boolean }): { home: string; units: string; env: NodeJS.ProcessEnv } {
-    const home = mkdtempSync(join(tmpdir(), 'jh-no-herdr-'));
+    const home = mkdtempSync(join(tmpdir(), 'jh-print-only-'));
     cleanups.push(() => rmSync(home, { recursive: true, force: true }));
     const bin = join(home, 'bin');
     const agents = join(home, 'my agents');

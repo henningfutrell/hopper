@@ -5100,7 +5100,10 @@ the prompt on stdin, the same fresh dir and cleanup, killed at the timeout (at m
 prompt is 400 and claude never runs.
 
 **Online** while `status server` through the tunnel says `status: running`, answered and signed by
-the client; offline when there is no tunnel, the token is missing, or the answer does not prove
+the client; or, when none of the machine's executors is a herdr-claude instance (issue #3466, as for an ssh target,
+issue #142), while the client answers that call signed, whatever herdr said: a machine for print-mode executors needs no
+herdr. One whose executors need a herdr that is not installed is offline, and the log says so. A job pod always needs its
+herdr. Offline when there is no tunnel, the token is missing, or the answer does not prove
 itself.
 
 **Installing one** (on this machine, as the daemon's user): `bash scripts/attach-client.sh <name>
@@ -5674,12 +5677,15 @@ published loopback port, a laptop through a LAN name or the public URL. A revers
 the upgrade. Nothing listens on the machine.
 
 **Install** (`GET /client/install`, `scripts/client-install.sh`; `GET /client/release`, the release as
-JSON). Checks node ≥ 24 and herdr on `PATH`. With no node there, or an older one, it takes the newest version nvm
+JSON). Checks node ≥ 24 on `PATH`. With no node there, or an older one, it takes the newest version nvm
 holds (`$NVM_DIR`, `$XDG_CONFIG_HOME/nvm`, `~/.nvm`): nvm puts it on `PATH` in interactive shells only (issue #3468). The
 units name that version's path, so after nvm removes it, run the install again. Then it writes the release to `~/.local/lib/hopper-client`, joins,
 writes the units `hopper-client` and `hopper-client-herdr` (session `hopper-client`) with `PATH` holding
-herdr's dir — herdr is called from `PATH`, never a configured path (#311) — and starts them. Without a
-systemd user session it prints the two commands to run. Re-running keeps the link key: the same machine. With the hopper's URL and no join code it only reinstalls a joined computer's client (issue #545, "Client releases" → "When it cannot update").
+herdr's dir, node's, `~/.local/bin` and the dir of each agent CLI found (a print-mode turn runs in the client's own process) — herdr is called from `PATH`, never a configured path (#311) — and starts them. With no herdr on
+`PATH` (issue #3466) it warns that herdr-claude does not run there and writes only `hopper-client`; where the unit
+`hopper-client-herdr` is already set up it stops instead, since that session may hold jobs. Herdr installed later: the
+line with no join code adds the unit. Without a
+systemd user session it prints the commands to run. Re-running keeps the link key: the same machine. With the hopper's URL and no join code it only reinstalls a joined computer's client (issue #545, "Client releases" → "When it cannot update").
 
 **Sandbox box** (`scripts/box/`, published by the image workflow as tags `box-<agent>` and
 `box-<agent>-sha-<commit>` of the public `hopper` package). One agent CLI (claude: the agent an executor

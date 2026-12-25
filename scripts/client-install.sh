@@ -4,9 +4,11 @@
 #
 #   curl -fsSL '<hopper URL>/client/install' | sh -s -- '<hopper URL>#<join code>' [name]
 #
-# Checks node >= 24 (on PATH, else from nvm) and herdr, installs the hopper's own client release to ~/.local/lib/hopper-client,
+# Checks node >= 24 (on PATH, else from nvm), installs the hopper's own client release to ~/.local/lib/hopper-client,
 # joins the hopper with the code (the machine's link key stays in ~/.config/hopper-client, mode 600),
 # and runs the client and its herdr session as the user units hopper-client and hopper-client-herdr.
+# herdr is needed only by herdr-claude: with none on PATH it says so and runs the client alone, for the
+# print-mode executors (issue #3466).
 # Nothing inbound: the client dials in to the hopper's URL. Re-running installs the release again and
 # keeps the machine's link key, so it stays the same machine.
 #
@@ -45,8 +47,17 @@ if ! new_enough; then
 fi
 command -v node >/dev/null 2>&1 || die 'node is not installed, or not on the PATH of this shell: install Node.js 24 or later (https://nodejs.org)'
 new_enough || die "node $(node --version) is too old: install Node.js 24 or later (https://nodejs.org)"
-herdr=$(command -v herdr 2>/dev/null) || die 'herdr is not on PATH: install it (curl -fsSL https://herdr.dev/install.sh | sh)'
 node=$(command -v node)
+units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+if ! herdr=$(command -v herdr 2>/dev/null); then
+  herdr=
+  # A herdr session of the hopper's is set up here, and may hold jobs: never left half in place.
+  [ ! -f "$units/hopper-client-herdr.service" ] \
+    || die "herdr is not on PATH, and this computer runs the unit hopper-client-herdr: put herdr on PATH, or remove $units/hopper-client-herdr.service to run the client without it"
+  printf '%s\n' 'hopper-client install: herdr is not on PATH: herdr-claude does not run here, only executors that need no herdr (claude, codex, cursor-agent, omp, opencode).' \
+    "  Give this machine only those: in the hopper's UI, Machines, Edit. Until then it shows offline." \
+    '  To run herdr-claude here, install herdr (curl -fsSL https://herdr.dev/install.sh | sh), then run the install line again without the # and the join code.' >&2
+fi
 
 lib="$HOME/.local/lib/hopper-client"
 # The hopper's client release, written whole beside the install, then swapped in.
@@ -70,12 +81,24 @@ if ! command -v systemctl >/dev/null 2>&1 || ! systemctl --user show-environment
   [ -n "$reinstall" ] && printf '%s\n' 'hopper-client install: no systemd user session here; restart the client yourself to run it (stop it, and the loop that runs it starts it again)'
   # The client exits 75 after the hopper loads a new release into it: whatever runs it starts it again.
   printf '%s\n' 'hopper-client install: no systemd user session here; run the client yourself (restarted after a release load, exit 75):' \
-    "  $herdr --session hopper-client server &" "  cd && while :; do $node $lib/main.ts; [ \$? -eq 75 ] || break; done"
+    ${herdr:+"  $herdr --session hopper-client server &"} "  cd && while :; do $node $lib/main.ts; [ \$? -eq 75 ] || break; done"
   exit 0
 fi
-units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 mkdir -p "$units"
-path="$(dirname "$herdr"):$(dirname "$node"):/usr/local/bin:/usr/bin:/bin"
+# The client's PATH: herdr, node, and each agent CLI found here, whose print-mode turns run in the client's own process.
+path=
+add_dir() { case ":$path:" in *":$1:"*) ;; *) path="${path:+$path:}$1" ;; esac; }
+[ -z "$herdr" ] || add_dir "$(dirname "$herdr")"
+add_dir "$(dirname "$node")"
+add_dir "$HOME/.local/bin"
+for agent in claude codex cursor-agent omp opencode; do
+  if at=$(command -v "$agent" 2>/dev/null); then add_dir "$(dirname "$at")"; fi
+done
+for dir in /usr/local/bin /usr/bin /bin; do add_dir "$dir"; done
+wants=
+if [ -n "$herdr" ]; then
+wants='Wants=hopper-client-herdr.service
+'
 cat > "$units/hopper-client-herdr.service" <<UNIT
 [Unit]
 Description=hopper client's herdr session: where a hopper's jobs on this machine run (design.md "Joining a machine")
@@ -83,7 +106,7 @@ Description=hopper client's herdr session: where a hopper's jobs on this machine
 [Service]
 Type=simple
 ExecStart=$herdr --session hopper-client server
-Environment=PATH=$path
+Environment="PATH=$path"
 # The panes herdr opens must not inherit a Claude child-session marker.
 UnsetEnvironment=CLAUDECODE CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_SSE_PORT CLAUDE_CODE_CHILD_SESSION
 Restart=always
@@ -92,16 +115,16 @@ RestartSec=5
 [Install]
 WantedBy=default.target
 UNIT
+fi
 cat > "$units/hopper-client.service" <<UNIT
 [Unit]
 Description=hopper client: this machine dialled in to a hopper (design.md "Joining a machine")
-Wants=hopper-client-herdr.service
-After=network-online.target hopper-client-herdr.service
+${wants}After=network-online.target${herdr:+ hopper-client-herdr.service}
 
 [Service]
 Type=simple
 ExecStart=$node $lib/main.ts
-Environment=PATH=$path
+Environment="PATH=$path"
 Restart=always
 RestartSec=5
 KillSignal=SIGTERM
@@ -112,7 +135,7 @@ NoNewPrivileges=true
 WantedBy=default.target
 UNIT
 systemctl --user daemon-reload
-systemctl --user enable --now hopper-client-herdr.service
+[ -z "$herdr" ] || systemctl --user enable --now hopper-client-herdr.service
 systemctl --user enable hopper-client.service
 systemctl --user restart hopper-client.service
 if [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null || echo no)" != yes ]; then
