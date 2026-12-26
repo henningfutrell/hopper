@@ -17,11 +17,11 @@ import { refreshUsage, useHopper } from '@/store';
 import { useJobBoard, useJobName, useLaneSpans, useQuestionWaits } from '@/store/selectors';
 import { cn } from '@/lib/utils';
 
-// `show` is the breakpoint from which the legend fits beside the panel's other actions.
-const Legend = ({ items, show = 'sm:flex' }: { items: readonly { key: string; color: string }[]; show?: string }) => (
-  <div className={cn('hidden items-center gap-3', show)}>
+// A long legend goes in the panel's toolbar, where it wraps: a panel's header is one row, and cuts off what does not fit (issue #3474).
+const Legend = ({ items, className }: { items: readonly { key: string; color: string }[]; className?: string }) => (
+  <div className={cn('hidden flex-wrap items-center gap-x-3 gap-y-1 sm:flex', className)}>
     {items.map(({ key, color }) => (
-      <span key={key} className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><span className="size-2 rounded-sm" style={{ background: color }} />{key}</span>
+      <span key={key} className="flex items-center gap-1.5 text-[11px] whitespace-nowrap text-muted-foreground"><span className="size-2 rounded-sm" style={{ background: color }} />{key}</span>
     ))}
   </div>
 );
@@ -48,12 +48,11 @@ export function TimelinePanel({ window: win, onWindow }: { window: TimelineWindo
   const waits = useQuestionWaits(now - WINDOWS[win]);
   const lanes = machines.flatMap((m) => m.lanes.map((l) => l.id));
   return (
-    <Panel title="Lane timeline" icon={GanttChart} action={<>
-      <Legend items={OUTCOMES} show="xl:flex" />
+    <Panel title="Lane timeline" icon={GanttChart} toolbar={<Legend items={OUTCOMES} className="px-4 pb-2" />} action={
       <Tabs value={win} onValueChange={(v) => onWindow(v as TimelineWindow)}>
         <TabsList className="h-7">{TIMELINE_WINDOWS.map((w) => <TabsTrigger key={w} value={w} className="px-2 text-xs">{w}</TabsTrigger>)}</TabsList>
       </Tabs>
-    </>}>
+    }>
       <LaneTimeline spans={spans} waits={waits} now={now} windowMs={WINDOWS[win]} lanes={lanes} nameOf={nameOf} laneNameOf={(id) => (id === OPERATOR_LED_ROW ? 'operator-led' : laneName(id, machines))} />
     </Panel>
   );
@@ -70,14 +69,13 @@ export function UsagePanel({ source, onSource }: { source: string | undefined; o
   const readings = orderReadings((usage?.readings ?? []).filter((r) => !several || r.source === shown));
   const identity = several ? sources.find((s) => s.name === shown)?.account?.identity : undefined;
   return (
-    <Panel title="Usage" icon={GaugeIcon} count={readings.length || ''} action={<>
-      {several && (
-        <Tabs value={shown} onValueChange={onSource}>
-          <TabsList className="h-7">{sources.map((s) => <TabsTrigger key={s.name} value={s.name} className="px-2 text-xs" title={s.account?.identity}>{s.name}</TabsTrigger>)}</TabsList>
-        </Tabs>
-      )}
-      <a href="#usage" className="text-xs text-muted-foreground hover:text-foreground">details</a>
-    </>} bodyClassName="flex flex-wrap justify-around gap-x-2 gap-y-4">
+    <Panel title="Usage" icon={GaugeIcon} count={readings.length || ''} toolbar={several && (
+      <Tabs value={shown} onValueChange={onSource} className="px-4 pb-2">
+        <TabsList className="flex-wrap justify-start group-data-horizontal/tabs:h-auto">
+          {sources.map((s) => <TabsTrigger key={s.name} value={s.name} className="h-6 max-w-full flex-none px-2 text-xs" title={s.account?.identity ?? s.name}><span className="truncate">{s.name}</span></TabsTrigger>)}
+        </TabsList>
+      </Tabs>
+    )} action={<a href="#usage" className="text-xs text-muted-foreground hover:text-foreground">details</a>} bodyClassName="flex flex-wrap justify-around gap-x-2 gap-y-4">
       {identity && <div className="w-full truncate text-center font-mono text-xs text-muted-foreground">{identity}</div>}
       {readings.length ? readings.map((r) => <ReadingGauge key={readingKey(r)} r={r} now={now} showSource={!several} />)
         : <Empty>{usageEmpty(sources, shown, several)}</Empty>}
