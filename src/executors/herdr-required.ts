@@ -1,6 +1,7 @@
 // The herdr guard (issue #3477, design.md "omp needs herdr"): omp runs only on a machine where herdr is installed. The
 // check runs through the machine's own connection — this machine, ssh, or a client target's `/turn` — before each omp
 // turn, and before an edit of the plugins config that would let omp run there. It looks where every herdr call does.
+import type { HerdrInstall } from '../domain/herdr-install.ts';
 import type { MachineSnapshot } from '../domain/types.ts';
 import type { PrintAgent } from './print-agents.ts';
 import type { Ran } from './command.ts';
@@ -15,9 +16,12 @@ const CHECK_MS = 15_000;
 const YES = 'hopper-herdr-installed', NO = 'hopper-herdr-missing';
 const SCRIPT = `${REMOTE_PATH}; if [ -x "$HOME/.local/share/hopper/herdr/current/herdr" ] || command -v herdr >/dev/null 2>&1; then echo ${YES}; else echo ${NO}; fi`;
 
-/** What a refusal says: the known cause `herdr-required` reads its first words. `then`: what to do once herdr is there. */
-export const herdrRequiredError = (executor: string, machine: string, then: string): string =>
-  `herdr is required: ${executor} does not run on ${machine}, because herdr is not installed there. Install herdr on that machine (https://herdr.dev), or ask its user to install it, then ${then}.`;
+/**
+ * What a refusal says: the known cause `herdr-required` reads its first words. `then`: what to do
+ * once herdr is there. `install`: the line that installs it there (issue #3483); absent, only where herdr comes from.
+ */
+export const herdrRequiredError = (executor: string, machine: string, then: string, install?: HerdrInstall): string =>
+  `herdr is required: ${executor} does not run on ${machine}, because herdr is not installed there. ${install ? `Run this on that machine, or ask its user to run it: ${install.command} — then ${then}.` : `Install herdr on that machine (https://herdr.dev), or ask its user to install it, then ${then}.`}`;
 
 /** Whether herdr is missing on the machine `run` runs a script on. Rejects when the machine did not say. */
 export async function herdrMissing(run: (script: string, timeoutMs: number) => Promise<Ran | 'aborted' | 'timeout'>): Promise<boolean> {

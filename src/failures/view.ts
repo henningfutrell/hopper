@@ -11,7 +11,8 @@ import { HANDOFF_WAIT } from '../domain/work-items.ts';
 import { blockedStuck } from '../domain/item-lifecycle.ts';
 import { handoffCard, takenCard } from './card.ts';
 import { keptWorkViews, type Sessions } from './kept-work.ts';
-import { knownCauses, matchCause, NO_WAY_TO_HOPPER } from './causes.ts';
+import { herdrInstallIn, type HerdrInstall } from '../domain/herdr-install.ts';
+import { HERDR_REQUIRED, knownCauses, matchCause, NO_WAY_TO_HOPPER } from './causes.ts';
 import { RAN_AGAIN, SETTLED } from './handoff.ts';
 import { live, liveWhy } from './continued.ts';
 import { profileOf } from './profile.ts';
@@ -154,10 +155,17 @@ export function handoffView(store: Pick<UserStore, 'failures' | 'jobs'>, h: Hand
   return { ...h, ...learn, continueResumes, card: takenCard(card, actions), actions };
 }
 
-function problemView(store: Reads, p: Problem, settings: FailureSettings, now: Date): ProblemView {
-  const held = releasable(store, p.id);
+/** An open Herdr required problem's install pack (issue #3483): the one its newest failed job's error names, else `otherwise` (one failed before the pack). */
+function installOf(store: Reads, p: Problem, otherwise?: () => HerdrInstall): HerdrInstall | undefined {
+  if (p.causeId !== HERDR_REQUIRED || p.status !== 'open') return undefined;
+  for (const r of store.failures.list({ problemId: p.id })) { const named = herdrInstallIn(store.jobs.get(r.jobId)?.error ?? ''); if (named) return named; }
+  return otherwise?.();
+}
+
+function problemView(store: Reads, p: Problem, settings: FailureSettings, now: Date, herdrInstall?: () => HerdrInstall): ProblemView {
+  const held = releasable(store, p.id), install = installOf(store, p, herdrInstall);
   return {
-    ...p, held: held.map((r) => r.jobId), ...(p.limit ? { limitDid: limitDid(store, p) } : {}), ...(isStuck(p, settings, now) ? { stuck: true } : {}),
+    ...p, held: held.map((r) => r.jobId), ...(p.limit ? { limitDid: limitDid(store, p) } : {}), ...(isStuck(p, settings, now) ? { stuck: true } : {}), ...(install ? { install } : {}),
     actions: { resolve: p.status === 'open' ? OK : no('already resolved'), release: held.length > 0 ? OK : no('no job is held') },
   };
 }
@@ -176,7 +184,7 @@ function prOpenStale(store: Reads, now: Date): string[] {
   return store.workItems.list({ state: ['blocked'] }).filter((i) => blockedStuck(i, now.toISOString())).map((i) => i.jobId ?? i.key);
 }
 
-export function viewOf(store: Reads & Pick<UserStore, 'settings' | 'handoffs' | 'events' | 'connectedAccounts'>, settings: FailureSettings, now: Date, sessions: Sessions, takesBack: TakesBack, discarding?: (jobId: string) => Discarding | undefined): FailuresView {
+export function viewOf(store: Reads & Pick<UserStore, 'settings' | 'handoffs' | 'events' | 'connectedAccounts'>, settings: FailureSettings, now: Date, sessions: Sessions, takesBack: TakesBack, discarding?: (jobId: string) => Discarding | undefined, herdrInstall?: () => HerdrInstall): FailuresView {
   const dayAgo = new Date(now.getTime() - DAY_MS).toISOString();
   const handoffs = [...store.handoffs.list({ status: 'open' }), ...store.handoffs.list({ status: 'closed', closedSince: dayAgo, limit: 50 })];
   const resolved = store.problems.list({ status: 'resolved', limit: 50 }).filter((p) => (p.resolvedAt ?? '') >= dayAgo);
@@ -200,7 +208,7 @@ export function viewOf(store: Reads & Pick<UserStore, 'settings' | 'handoffs' | 
     keptWork,
     // Stuck work (issue #1010): each item that waits on a person, by its cause, with one bulk action or what to do.
     stuck: stuckOf({ handoffs: shownHandoffs, recent, keptWork, pullRequests: pullRequestCards(store, now), jobs: store.jobs.list({ status: ['waiting_on', 'queued', 'claimed', 'running'] }), prOpen: prOpenStale(store, now) }),
-    problems: [...store.problems.list({ status: 'open' }), ...resolved].map((p) => problemView(store, p, settings, now)),
+    problems: [...store.problems.list({ status: 'open' }), ...resolved].map((p) => problemView(store, p, settings, now, herdrInstall)),
     // Nothing waits on an ended one (issues #529, #618): out of the open failures, in Ended for a day, still in the profile.
     recent,
     ended: store.failures.list({ limit: SCAN }).filter((r) => (endedAt(store, r) ?? '') >= dayAgo).slice(0, RECENT).map(recordView),

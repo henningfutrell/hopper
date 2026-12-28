@@ -1,6 +1,7 @@
 // The herdr guard of a plugins config edit (issue #3477, design.md "omp needs herdr"): an edit after which omp would run on
 // a machine that did not run it before is refused when herdr is not installed there. A machine that has omp already is not
 // asked again, so its other options can still be edited; its omp jobs fail at their start (src/executors/herdr-required.ts).
+import type { HerdrInstall } from '../domain/herdr-install.ts';
 import type { ConfiguredInstance, InstanceSpec, PluginsEdit } from '../domain/types.ts';
 import { herdrRequiredError, requiresHerdr } from '../executors/herdr-required.ts';
 import type { EditRefusal } from './edit.ts';
@@ -13,7 +14,7 @@ export interface HerdrNeed { executor: string; machine: string }
 export const herdrExecutor = (names: readonly string[], executors: readonly InstanceSpec[]): string | undefined =>
   names.find((n) => requiresHerdr(executors.find((x) => x.name === n)?.plugin));
 
-export const herdrRequired = (n: HerdrNeed): EditRefusal => ({ ok: false, code: 'herdr-required', error: herdrRequiredError(n.executor, n.machine, 'save again') });
+export const herdrRequired = (n: HerdrNeed, install?: HerdrInstall): EditRefusal => ({ ok: false, code: 'herdr-required', error: herdrRequiredError(n.executor, n.machine, 'save again', install) });
 
 /** The executors a machine runs: those it names; this machine naming none runs every one. */
 function runs(machine: InstanceSpec, options: Record<string, unknown> | undefined, all: readonly string[]): readonly string[] {
@@ -37,11 +38,11 @@ export function newHerdrNeeds(e: PluginsEdit, configured: readonly ConfiguredIns
   return executor === undefined ? [] : [{ executor, machine: m.name }];
 }
 
-/** Why the edit is refused; undefined: herdr is on each machine it newly needs. `missing` asks the machine. */
-export async function herdrRefusal(e: PluginsEdit, configured: readonly ConfiguredInstance[], missing: (machine: string) => Promise<boolean>): Promise<EditRefusal | undefined> {
+/** Why the edit is refused; undefined: herdr is on each machine it newly needs. `missing` asks the machine; `install`: the pack for it (issue #3483). */
+export async function herdrRefusal(e: PluginsEdit, configured: readonly ConfiguredInstance[], missing: (machine: string) => Promise<boolean>, install?: (machine: string) => Promise<HerdrInstall>): Promise<EditRefusal | undefined> {
   for (const n of newHerdrNeeds(e, configured)) {
     try {
-      if (await missing(n.machine)) return herdrRequired(n);
+      if (await missing(n.machine)) return herdrRequired(n, await install?.(n.machine));
     } catch (err) {
       return { ok: false, code: 'conflict', error: `could not check that herdr is installed on ${n.machine}, which ${n.executor} needs: ${err instanceof Error ? err.message : String(err)}` };
     }

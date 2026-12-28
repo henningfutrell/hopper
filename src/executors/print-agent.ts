@@ -24,6 +24,7 @@ import { STATUS_NOTE_NUDGE, normaliseMarkerLine, protocolFooter, waitFields } fr
 import { jobScratchOf, jobTmpOf, jobToolEnv, mkScratchCommand, mkTmpCommand, tmpTooLong } from './herdr/start.ts';
 import { clientShell, localShell, sshShell } from './machine-shell.ts';
 import { clientTurn, type ClientTransport } from './client.ts';
+import type { HerdrInstall } from '../domain/herdr-install.ts';
 import { herdrMissing, herdrRequiredError, requiresHerdr } from './herdr-required.ts';
 import { DIALECTS, PRINT_AGENT_HARNESS, type PrintAgent } from './print-agents.ts';
 import { withPromptHash } from './print-usage.ts';
@@ -56,6 +57,8 @@ export interface PrintAgentExecutorOptions {
   userEnv?: Readonly<Record<string, string>>;
   /** A client target's link, by its machine id (issue #865); undefined while none has it. */
   client?: (machine: string) => ClientTransport | undefined;
+  /** The herdr install pack for a machine, by its id (issue #3483). Absent: the refusal names none. */
+  herdrInstall?: (machine: string) => Promise<HerdrInstall>;
 }
 
 /**
@@ -163,7 +166,7 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
     if (refused) return { kind: 'failed', error: refused };
     if (requiresHerdr(o.agent)) { // Issue #3477: before anything of the turn is made there.
       try {
-        if (await herdrMissing((script, ms) => runOn(ctx, script, ms, () => {}))) return { kind: 'failed', error: herdrRequiredError(label, ctx.machine.id, 'run the job again') };
+        if (await herdrMissing((script, ms) => runOn(ctx, script, ms, () => {}))) return { kind: 'failed', error: herdrRequiredError(label, ctx.machine.id, 'run the job again', await o.herdrInstall?.(ctx.machine.id)) };
       } catch (e) {
         return { kind: 'failed', error: ctx.signal.aborted ? 'aborted' : `${label} on ${ctx.machine.id}: ${(e as Error).message}` };
       }

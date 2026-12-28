@@ -35,7 +35,7 @@ import { createTimeouts } from './timeouts.ts'; import { createChecksRed, type C
 import { rerunRecordOf, retryable } from './rerun.ts'; import { settleLiveAgain } from './continued.ts';
 import { createHandoffs, type HandoffsOptions } from './handoffs.ts'; import { createPoison } from './poison.ts';
 import { createWorkCheck } from './work-check.ts'; import { createDoneAtSource, createWorkLook, DONE_NOTE, lookedAgain } from './done-at-source.ts';
-import { createBackfill } from './backfill.ts'; import { autoPush, type Sessions } from './kept-work.ts'; import { killPoint } from '../sagas/kill-points.ts';
+import { createBackfill } from './backfill.ts'; import { autoPush, type Sessions } from './kept-work.ts'; import { killPoint } from '../sagas/kill-points.ts'; import type { HerdrInstall } from '../domain/herdr-install.ts';
 import type { FailureAction, Failures } from './failures.ts'; import { signatureOf } from './signature.ts';
 import { fixLanded, HOPPER_BUG_CAUSE, ownReport, reportReason, reportSignature, reportsOf, reportTitle } from './hopper-bug.ts'; import { createHeapHolds } from './heap-holds.ts'; import { HEAP_ABORT_CAUSE } from './heap-pattern.ts';
 import { highestFirst, newerOf, releasable, viewOf } from './view.ts'; import { blockOf, createStuckProblems, holdsScope } from './stuck-problems.ts'; import { soleLease, type SweepLease } from '../domain/leases.ts';
@@ -68,7 +68,7 @@ export interface FailuresOptions extends Pick<HandoffsOptions, 'rerun' | 'contin
   /** When this hopper's build was made (its install record): a hopper bug's fix is in it only when it closed before (issue #1147). */
   installedAt?(): string | undefined;
   /** A discard of kept work under way or failed on its machine (issue #1194, `Engine.discarding`). Absent: none shown. */
-  discarding?(jobId: string): Discarding | undefined;
+  discarding?(jobId: string): Discarding | undefined; herdrInstall?(): HerdrInstall; // the herdr install pack of a problem whose failures name none (issue #3483)
 }
 
 const DAY_MS = 86_400_000;
@@ -348,7 +348,7 @@ export function createFailures(o: FailuresOptions): Failures {
     sweep,
     dismissStale: () => handoffs.dismissStale(),
     backfill,
-    view: () => viewOf(store, settings(), now(), { resumable: o.resumable, reopens: o.reopens }, o.takesBack, o.discarding),
+    view: () => viewOf(store, settings(), now(), { resumable: o.resumable, reopens: o.reopens }, o.takesBack, o.discarding, o.herdrInstall),
     blocks() {
       if (!settings().auto.hold) return [];
       // A Recurring problem (`general`), a hopper bug's and a heap abort pattern's hold only their own jobs (`holdsScope`). A stuck problem's probe job is not held (issue #3348).

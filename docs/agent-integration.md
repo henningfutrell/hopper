@@ -304,7 +304,9 @@ Each event's fields and its JSON Schema are in [docs/events.md](events.md) and `
 `job.failed` carries `failureCode: { status, code }` beside `error`, and so does the job in `GET /api/jobs/:id`:
 
 - `4xx`: a precondition, the set-up or the job's own work. Something must change before a new run can work. For example
-  `412 herdr-required`: install herdr on the machine the error names, or ask its user to.
+  `412 herdr-required`: run the line the error holds on the machine it names, or ask its user to. That line installs herdr
+  (`GET /client/herdr`, the herdr install pack). The open problem in `GET /api/failures` has it too, as
+  `install: { url, command }`.
 - `5xx`: the hopper, the machine or the run. `500 unknown`: the hopper does not know the cause.
 
 A refused edit of the plugins config or the machines answers the same way: the HTTP status, and `code` beside `error`.

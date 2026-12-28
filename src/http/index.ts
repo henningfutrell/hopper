@@ -171,7 +171,7 @@ export interface ServerOptions {
   /** The built UI bundle (ui/dist). */
   uiDir: string;
   /** Machines joining and dialling in (issue #308): their links, the client release, the install script. */
-  client: Pick<ClientLinkOptions, 'links' | 'release' | 'installScript' | 'poolKey'>;
+  client: Pick<ClientLinkOptions, 'links' | 'release' | 'installScript' | 'herdrInstallScript' | 'poolKey'>;
   /** Fastify logger; off by default. */
   logger?: boolean;
   /** The thread that reads where the event loop is held (issue #1383); absent: a stall does not say. */
