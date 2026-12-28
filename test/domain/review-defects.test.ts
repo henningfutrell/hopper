@@ -35,6 +35,16 @@ describe('bug-report recommendations of completion reviews (issue #2846 part 2)'
     expect(completionReviewOf(input({ events: requeues(REQUEUE_LOOP - 1, 'the lease ended') })).defect).toBeUndefined();
   });
 
+  it('names no requeue loop for a job that asked questions and got each answer; names one for the same answer again and again (issue #3478)', () => {
+    const answered = (min: number) => ev(min, 'job.requeued', { from: 'waiting_answer', reason: 'answered' });
+    const asks = Array.from({ length: REQUEUE_LOOP + 2 }, (_, k) => [ev(2 * k + 1, 'question.asked', { questionId: `q${k}` }), answered(2 * k + 2)]).flat();
+    const review = completionReviewOf(input({ events: asks }));
+    expect(review).toMatchObject({ questions: REQUEUE_LOOP + 2, restarts: [] });
+    expect(review.defect).toBeUndefined();
+    const loop = [ev(1, 'question.asked', { questionId: 'q1' }), ...Array.from({ length: REQUEUE_LOOP + 1 }, (_, k) => answered(k + 2))];
+    expect(completionReviewOf(input({ events: loop })).defect?.signature).toBe('requeue-loop:answered');
+  });
+
   it('takes the hopper\'s cause before a requeue loop', () => {
     expect(defectOf({ failure: { causeId: 'swept' }, restarts: [{ kind: 'requeued', count: 9, causes: [] }] })?.signature).toBe('cause:swept');
     expect(defectOf({ restarts: [{ kind: 'requeued', count: 9, causes: [] }] })?.signature).toBe('requeue-loop');

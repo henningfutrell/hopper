@@ -158,17 +158,30 @@ function causeOf(e: ReviewEvent): string | undefined {
   return d.reason;
 }
 
-/** The restarts of the run: each kind with how often and its first causes. A park a preemption made counts as the preemption. */
+/**
+ * The restarts of the run: each kind with how often and its first causes. A park a preemption made counts as the preemption.
+ * A job that asked goes back to the queue with its answer, and its next claim resumes it: that requeue (`from` `waiting_answer`)
+ * is the job's own stop, not a restart (issue #3478). Only a second one by an answer, with no question asked since, is.
+ */
 export function restartsOf(events: readonly ReviewEvent[]): Restart[] {
   const by = new Map<RestartKind, Restart>();
-  let preempted = false;
+  let preempted = false, asked = false;
   for (const e of events) {
+    if (e.type === 'question.asked') asked = true;
     const kind = e.type.slice('job.'.length) as RestartKind;
     if (!e.type.startsWith('job.') || !RESTART_KINDS.includes(kind)) continue;
     if (kind === 'parked' && preempted) { preempted = false; continue; }
     preempted = kind === 'preempted';
     // A park a person made is no restart of the hopper's: only an auto park counts.
     if (kind === 'parked' && (e.data as { auto?: boolean } | undefined)?.auto !== true) continue;
+    if (kind === 'requeued') {
+      const d = (e.data ?? {}) as { from?: string; reason?: string };
+      if (d.from === 'waiting_answer') {
+        const repeated = (d.reason === 'answered' || d.reason === 'closed') && !asked;
+        asked = false;
+        if (!repeated) continue;
+      }
+    }
     const r = by.get(kind) ?? { kind, count: 0, causes: [] };
     r.count++;
     const cause = causeOf(e);

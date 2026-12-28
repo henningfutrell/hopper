@@ -7,6 +7,8 @@ import type { BugReportRecommendation } from '../../src/domain/review-defects.ts
 import { DEFAULT_COMPLETION_REVIEW } from '../../src/domain/completion-review.ts';
 import { ADMIN_ID, type Job } from '../../src/domain/types.ts';
 import { createCompletionReviews } from '../../src/engine/completion-reviews.ts';
+import type { Executor } from '../../src/domain/ports.ts';
+import { createAskerExecutor } from '../support/doubles.ts';
 import { createFakeGitHub } from '../support/fake-forges.ts';
 import { connectGitHub } from '../support/github-account.ts';
 import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
@@ -24,14 +26,15 @@ const REPO = 'henningfutrell/hopper';
 const SWEPT = 'the hopper\'s sweep stopped its processes on m1 while it read the job as queued';
 const later = (): Date => new Date(Date.now() + 120_000);
 
-async function start(o: { publicReports?: boolean } = {}) {
+async function start(o: { publicReports?: boolean; env?: Record<string, string>; executors?: Executor[] } = {}) {
   const github = await createFakeGitHub({ clientId: 'gh-client-id' });
   cleanups.push(() => github.close());
   github.tokens.set('test-account-token', 'reporter');
   const db = tempDbPath();
   cleanups.push(db.cleanup);
   const app = await startTestApp({
-    dbPath: db.dbPath, env: { HOPPER_GITHUB_URL: github.url, HOPPER_GITHUB_CLIENT_ID: 'gh-client-id', HOPPER_GITHUB_APP_SLUG: 'hopper-test' },
+    dbPath: db.dbPath, env: { HOPPER_GITHUB_URL: github.url, HOPPER_GITHUB_CLIENT_ID: 'gh-client-id', HOPPER_GITHUB_APP_SLUG: 'hopper-test', ...o.env },
+    ...(o.executors ? { seams: { executors: o.executors, levels: [] } } : {}),
   });
   apps.push(app);
   connectGitHub(app, [], { login: 'reporter' });
@@ -111,6 +114,28 @@ describe('bug-report recommendations of completion reviews', () => {
     expect((await t.app.ui('/ui/api/completion-review/recommendations/approve', { signature: 'cause:swept' }, { token: t.token })).status).toBe(409);
     expect((await list(t.app))[0]).toMatchObject({ state: 'open' });
     expect(t.store.bugReports.list()).toEqual([]);
+  });
+
+  it('queues a job again once for each question answered, never for the same answer again, and recommends nothing (issue #3478)', async () => {
+    const asker = createAskerExecutor();
+    const t = await start({ env: { HOPPER_MAX_QUESTIONS: '3' }, executors: [asker] });
+    const job = await t.app.pull({}, { executor: 'asker' });
+    const asked: string[] = [];
+    for (let n = 1; n <= 3; n++) {
+      const q = await t.app.waitForQuestion(job.id, (x) => x.text === `Question number ${n}?` && x.tier === 'human');
+      const path = `/ui/api/questions/${q.id}/answer`;
+      expect((await t.app.ui(path, { answer: `answer ${n}` }, { token: t.token })).status).toBe(200);
+      expect((await t.app.ui(path, { answer: `answer ${n}` }, { token: t.token })).status).toBe(200);
+      asked.push(q.id);
+    }
+    await t.app.waitForStatus(job.id, 'failed'); // it asks a fourth: over its question budget
+    expect(asker.answers).toEqual(['answer 1', 'answer 2', 'answer 3']);
+    const requeued = events(t, 'job.requeued').filter((e) => e.jobId === job.id);
+    expect(requeued.map((e) => e.questionId).sort()).toEqual([...asked].sort());
+    const [review] = t.pass(later());
+    expect(review).toMatchObject({ jobId: job.id, questions: 3, restarts: [] });
+    expect(review!.defect).toBeUndefined();
+    expect(await list(t.app)).toEqual([]);
   });
 
   it('recommends nothing for a failure of the job\'s own work', async () => {
