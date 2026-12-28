@@ -41,6 +41,8 @@ export interface RepoChecksOptions {
   github(): { api: RepoChecksGitHub; login: string } | { problem: string };
   /** The job repositories, as chosen. */
   repos(): string[];
+  /** Whether it is a job repository of a further connected account (issue #1448), whose checks are not read. */
+  elsewhere?(repo: string): boolean;
   /** Each repository's last read, kept in the database. */
   reads: RepoChecksReadRepository;
   yolo(repo: string): boolean;
@@ -79,7 +81,7 @@ export function createRepoChecks(o: RepoChecksOptions): RepoChecksService {
 
   const jobRepo = (repo: string): string => {
     const name = o.repos().find((r) => key(r) === key(repo));
-    if (!name) throw new RepoChecksRefused(404, `${repo} is no job repository: choose it in Sources first`);
+    if (!name) throw new RepoChecksRefused(404, o.elsewhere?.(repo) ? `${repo} is a job repository of a further GitHub account: the checks of the first account's job repositories only are read` : `${repo} is no job repository: add it with hopper repo add ${repo}, or choose it in Sources; hopper repo list shows the job repositories`);
     return name;
   };
 

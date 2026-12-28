@@ -44760,3 +44760,39 @@ daemon, the CLI, a fake GitHub with real git: a new landing commit runs one box 
 The tools called: `test/domain/mcp-called.test.ts`, `test/executors/print-mcp-tools.test.ts`, `test/adapters/print-agent-mcp-attach.test.ts`
 (real turns of the stand-in CLIs), `test/engine/mcp-servers.test.ts`, `test/integration/token-ledger.test.ts` (the daemon, a session log).
 Not run against a real Spanner.
+
+## Job repositories from the CLI (issue #3489, 2026-12-28)
+
+Requirement: a script sets up a new project, so it must add a **job repository** with no person at the Sources page.
+`src/cli-operator-repo.ts`, beside `hopper repo checks`:
+
+- `hopper repo list` (viewer) prints each connected account from `GET /api/connected-accounts`: `source` (its connected account
+  key), its login, its state and its job repositories. It prints named fields only, so never a device code. An account that is
+  not connected shows the job repositories kept for it: its status carries `jobRepositories` then too.
+- `hopper repo add <owner/repo> [--source <name>]` and `hopper repo remove …` (admin) send
+  `POST /ui/api/connected-accounts` `{ action: 'add-repository' | 'remove-repository', provider, repository, account? }`: the
+  route, the role and the scope of `choose`. `--source` is the account's key, or its login.
+
+**The edit** (`src/connected-accounts/job-repositories.ts`) runs in the daemon, over the account set's own `choose`. So the
+source syncs at once, and the Sources page shows it. The list is read and written with nothing between, so two adds at once
+both stay; a CLI that read the list and sent it whole could lose one.
+
+- **Which account.** The one it is a job repository of already (then nothing changes). Else the only connected account that
+  reaches it. Else, of several, the one whose login owns the repository. Else a refusal (409) that lists them.
+- **Whether it is there.** What the account reached at its last read decides. When no account in question holds the repository
+  there, GitHub is read again for each, and once more when a read was under way already, as that one may have begun
+  before the repository was made. Not reached: 404. GitHub not read: 503, never "not there".
+- **Again.** An add of a job repository, or a remove of one that is none, answers `changed: false` and calls no `choose`.
+- **A remove that names the wrong account** is refused (409): an answer "removed" while it is another account's job
+  repository would mislead.
+- A refusal changes no job repository.
+
+The refusal of `hopper repo checks` for an unregistered repository names the commands. For a job repository of a further
+account it says that the checks of the first account's are read only ("More than one GitHub account").
+
+**Not built:** the GitLab account's **picked projects**. They are no job repositories, and Sources has a route of its own for
+them. **No event:** `choose` records none either; the log line is the same.
+
+Verification: `test/connected-accounts/job-repositories.test.ts` (which account, a new read, a read under way, each refusal,
+repeats, two adds at once), `test/integration/repo-cli.test.ts` (the CLI on the daemon, a fake GitHub: add, Intake takes its
+issue, list, remove; a repository made later; several accounts; an operator is refused; the help).

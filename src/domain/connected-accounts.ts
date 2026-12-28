@@ -57,6 +57,11 @@ export type ConnectedAccountStatus = {
    * access token, a further account, or a hopper with no app.
    */
   installUrl?: string;
+  /**
+   * The repositories this account's jobs may use, chosen in Sources (issue #321); empty: none, so no job. While it is not
+   * connected: the ones kept for when it is again, absent when there are none (issue #3489).
+   */
+  jobRepositories?: string[];
 } & (
   | {
     state: 'connected'; account: string; connectedAt: string;
@@ -113,6 +118,18 @@ export type ConnectedAccountStatus = {
   | { state: 'waiting'; userCode: string; verificationUri: string; expiresAt: string }
   | { state: 'failed'; error: string }
 );
+
+/** One job repository to add (`enabled`) or remove (issue #3489). `account`: a connected account's key or login; absent: the hopper finds it. */
+export interface JobRepositoryEdit { repository: string; enabled: boolean; account?: string }
+
+/**
+ * What the edit did: whether it is a job repository now, whether that changed, and the account it is (or was) one of — its
+ * key (`source`), its login and its job repositories now. No `source`: it was no account's.
+ */
+export interface JobRepositoryChange {
+  repository: string; enabled: boolean; changed: boolean;
+  source?: ConnectedAccountKey; account?: string; jobRepositories?: string[];
+}
 
 /**
  * Where the hopper's app is installed, as last read for a provider's connected `account` (issue #1250), kept in the
