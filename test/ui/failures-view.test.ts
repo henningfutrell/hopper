@@ -28,6 +28,14 @@ describe('the Failures view', () => {
     for (const part of ['claude: main', 'desk/lane-1', 'ask your admin to enable access', 'names no time', 'Job j1: rerouted to host']) expect(text).toContain(part);
   });
 
+  it('a Herdr required problem shows the line that installs herdr on its machine (issue #3483)', async () => {
+    const command = "curl -fsSL 'http://127.0.0.1:4790/client/herdr' | sh";
+    await boot('#failures', { failures: view({ problems: [problem({ install: { url: 'http://127.0.0.1:4790/client/herdr', command } })] }) });
+    const slot = problemCard()!.querySelector('[data-slot="install"]')!;
+    expect(slot.querySelector('code')!.textContent).toBe(command);
+    expect(slot.textContent).toContain('Run this on');
+  });
+
   it('an open problem: its cause, its jobs and the held ones; the nav badge counts open problems', async () => {
     await boot('#failures', { failures: view() });
     const c = problemCard()!;

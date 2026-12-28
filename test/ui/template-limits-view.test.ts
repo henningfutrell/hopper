@@ -97,7 +97,10 @@ describe('Add machine (issue #1349)', () => {
     await act(async () => { root = createRoot(document.getElementById('root')!); root.render(createElement(JoinMachineForm, { onDone: () => {}, onSsh: () => {} })); });
     expect(buttons().some((b) => b.textContent?.includes('sandbox'))).toBe(false);
     await click(button('Show the line'));
-    await vi.waitFor(() => expect(document.querySelector('code')?.textContent).toContain('/client/install'));
+    const lines = () => [...document.querySelectorAll('code')].map((c) => c.textContent ?? '');
+    await vi.waitFor(() => expect(lines()).toHaveLength(2));
+    expect(lines()[0]).toMatch(/^curl -fsSL 'http.*\/client\/herdr' \| sh$/); // herdr first (issue #3483)
+    expect(lines()[1]).toContain('/client/install');
     expect(daemon.calls.find((x) => x.path === '/ui/api/machines/join')!.body).toEqual({});
     expect(daemon.calls.some((x) => x.path.includes('sandbox'))).toBe(false);
   });
