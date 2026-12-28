@@ -15,7 +15,7 @@ beforeAll(() => {
   mkdirSync(join(homedir(), 'omp-work'), { recursive: true });
   // The PATH as it is, but for herdr.
   for (const from of path.split(delimiter).reverse()) {
-    let names: string[] = [];
+    let names: string[];
     try { names = readdirSync(from); } catch { continue; }
     for (const n of names) {
       if (n === 'herdr') continue;

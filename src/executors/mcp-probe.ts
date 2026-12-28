@@ -8,9 +8,8 @@ import { randomUUID } from 'node:crypto';
 import { SANDBOX_SUBDIR, sandboxCommand } from '../client/job-sandbox.ts';
 import type { McpProbeFound, McpProbeSpec } from '../domain/mcp-health.ts';
 import type { MachineSnapshot } from '../domain/types.ts';
-import { clientTurn, type ClientTransport } from './client.ts';
-import { commandOn, run } from './command.ts';
-import { shellQuote, type SshAuth } from './ssh.ts';
+import { runOnMachine, type MachineRunHost } from './run-on.ts';
+import { shellQuote } from './ssh.ts';
 
 /** How long the server may take to list its tools, and the whole check. */
 const ANSWER_MS = 20_000;
@@ -83,27 +82,11 @@ function foundIn(stdout: string): McpProbeFound | undefined {
   try { return JSON.parse(line.slice(FOUND.length)) as McpProbeFound; } catch { return undefined; }
 }
 
-export interface McpProbeHost {
-  sshAuth: () => SshAuth; sshControlDir: string;
-  /** Over the daemon's environment for what runs on this machine: the user's CLI config dirs. */
-  userEnv: Readonly<Record<string, string>>;
-  client(machine: string): ClientTransport | undefined;
-}
-
 /** The check of `spec` on `m`. Never throws: a check that could not run is a `problem`. */
-export async function probeMcpServer(host: McpProbeHost, m: MachineSnapshot, spec: McpProbeSpec, signal: AbortSignal): Promise<McpProbeFound> {
+export async function probeMcpServer(host: MachineRunHost, m: MachineSnapshot, spec: McpProbeSpec, signal: AbortSignal): Promise<McpProbeFound> {
   const script = probeScript(spec);
   try {
-    let out: { stdout: string; stderr: string } | 'aborted' | 'timeout';
-    if (m.client) {
-      const t = host.client(m.id);
-      if (!t?.link()) return { problem: 'its client is not dialled in' };
-      const r = await clientTurn(t, script, CHECK_MS, signal);
-      out = r.timedOut ? 'timeout' : r;
-    } else {
-      const [file, args] = commandOn(m, ['sh', '-c', script], { sshAuth: host.sshAuth, sshControlDir: host.sshControlDir });
-      out = await run(file, args, CHECK_MS, signal, host.userEnv);
-    }
+    const out = await runOnMachine(host, m, script, CHECK_MS, signal);
     if (out === 'aborted') return { problem: 'the hopper stopped it' };
     if (out === 'timeout') return { problem: `it did not end within ${CHECK_MS / 1000} s` };
     return foundIn(out.stdout) ?? { problem: `it said nothing: ${out.stderr.trim().slice(-300) || 'no error text'}` };

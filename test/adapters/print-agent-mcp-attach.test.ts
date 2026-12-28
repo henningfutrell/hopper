@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ExecutionContext } from '../../src/domain/ports.ts';
 import type { Job, MachineSnapshot } from '../../src/domain/types.ts';
 import { createPrintAgentExecutor, type PrintAgent } from '../../src/executors/index.ts';
+import { useStandInHerdr } from '../support/stand-in-herdr.ts';
 import { useStandInPodman } from '../support/stand-in-podman.ts';
 
 const HERE: MachineSnapshot = { id: 'local', label: 'here', maxLanes: 1, online: true, executors: ['agent'] };
@@ -19,6 +20,7 @@ beforeAll(() => {
   process.env.FAKE_CURSOR_DIR = dir;
   process.env.FAKE_CURSOR_REPLY = process.env.FAKE_AGENT_REPLY = 'Done.\nHOPPER_DONE';
   useStandInPodman(dir);
+  useStandInHerdr(dir); // omp runs only with herdr (issue #3477)
   writeFileSync(join(dir, 'token'), 'hpt_job-token\n');
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));

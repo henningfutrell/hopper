@@ -28,7 +28,7 @@ import { startHerdrSession } from '../plugins/machine-source/local/index.ts';
 import { createPluginHost, type BuiltJobSource, type PluginHost } from '../plugins/index.ts';
 import { splitSources } from './job-sources.ts';
 import { checksRedOf, createFailures, type Failures } from '../failures/index.ts'; import { giveBackChecks } from '../failures/give-backs.ts'; import { toolAccountOf, toolSignedIn } from '../failures/limits.ts';
-import { analyticsContext, userAnalyticsKey, type AnalyticsKey } from './analytics-key.ts'; import { createMcpSecrets, type McpSecrets } from './mcp-secrets.ts'; import { createMcpHealth, type McpHealth } from './mcp-health.ts'; import { probeMcpServer } from '../executors/mcp-probe.ts'; import { createMemoryBackendKey, memoryKeyOf, type MemoryBackendKey } from '../repo-memory/backend-key.ts'; import { createLastAccounts, createLogins, createSignIns, setupTokenSignIn, type Logins, type SignIns } from '../logins/index.ts';
+import { herdrMissingBy } from '../executors/herdr-required.ts'; import { analyticsContext, userAnalyticsKey, type AnalyticsKey } from './analytics-key.ts'; import { createMcpSecrets, type McpSecrets } from './mcp-secrets.ts'; import { createMcpHealth, type McpHealth } from './mcp-health.ts'; import { probeMcpServer } from '../executors/mcp-probe.ts'; import { createMemoryBackendKey, memoryKeyOf, type MemoryBackendKey } from '../repo-memory/backend-key.ts'; import { createLastAccounts, createLogins, createSignIns, setupTokenSignIn, type Logins, type SignIns } from '../logins/index.ts';
 import { createReviewServices } from '../review/index.ts';
 import { createMinorDecisions, type MinorDecisions, type TypesafeKey } from '../minor-decisions/index.ts';
 import { userTypesafeKey } from './typesafe-key.ts';
@@ -293,7 +293,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
       inUse: (name) => jobsNeedingMachine(name), pinned: (name) => notEnded().filter((j) => j.spec.machineId === name).map((j) => j.id),
       sshAuth, ...(seams.resolveTarget ? { resolveTarget: seams.resolveTarget } : {}), ...(seams.hostKeyOffer ? { hostKeyOffer: seams.hostKeyOffer } : {}),
       publicKey: () => (secret('HOPPER_SSH_KEY_FILE') ? undefined : ownKey?.publicKey), ...(o.actingPersonSsh ? { actingPersonCa: () => o.actingPersonSsh!.publicKey() } : {}),
-      startSession: seams.herdrSession ?? ((s) => startHerdrSession(s, cliEnv)),
+      herdrMissing: herdrMissingBy({ sshAuth, sshControlDir: join(dataDir, 'ssh'), userEnv: cliEnv, client: clientNamed }, () => host.machines().list()), startSession: seams.herdrSession ?? ((s) => startHerdrSession(s, cliEnv)),
       localMachine: config.localMachine,
     },
   });

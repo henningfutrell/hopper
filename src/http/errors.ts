@@ -5,11 +5,14 @@ import { EngineError } from '../engine/index.ts';
 /** A refused request: `status` is sent with `{ error: message }`. */
 export class HttpError extends Error {
   readonly status: number;
+  /** What went wrong, for a bot (issue #3477): in the answer beside `error`. */
+  readonly code: string | undefined;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.name = 'HttpError';
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -25,7 +28,7 @@ export function parseWith<S extends z.ZodType>(schema: S, value: unknown): z.out
 
 export function installErrorHandling(app: FastifyInstance): void {
   app.setErrorHandler((err: FastifyError | Error, req, reply) => {
-    if (err instanceof HttpError) return reply.code(err.status).send({ error: err.message });
+    if (err instanceof HttpError) return reply.code(err.status).send({ error: err.message, ...(err.code ? { code: err.code } : {}) });
     if (err instanceof EngineError) return reply.code(ENGINE_STATUS[err.code]).send({ error: err.message });
     const status = 'statusCode' in err && typeof err.statusCode === 'number' ? err.statusCode : 500;
     if (status >= 500) req.log.error(err);

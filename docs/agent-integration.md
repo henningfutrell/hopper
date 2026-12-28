@@ -299,6 +299,16 @@ Each event's fields and its JSON Schema are in [docs/events.md](events.md) and `
 | An approval needs a person to confirm it | `approval.confirmation_asked` |
 | Someone sent a spent refresh token | `api_grant.reuse_detected` |
 
+### When a job failed: the failure code
+
+`job.failed` carries `failureCode: { status, code }` beside `error`, and so does the job in `GET /api/jobs/:id`:
+
+- `4xx`: a precondition, the set-up or the job's own work. Something must change before a new run can work. For example
+  `412 herdr-required`: install herdr on the machine the error names, or ask its user to.
+- `5xx`: the hopper, the machine or the run. `500 unknown`: the hopper does not know the cause.
+
+A refused edit of the plugins config or the machines answers the same way: the HTTP status, and `code` beside `error`.
+
 ### What a delivery looks like
 
 The webhook dispatcher (`src/webhooks/dispatcher.ts`) follows the event log and sends each event to each active

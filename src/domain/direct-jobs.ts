@@ -2,7 +2,7 @@
 // session, an API token or the operator CLI — with no GitHub issue behind it. Its brief and its results stay in the
 // hopper's database; nothing about it goes to GitHub unless its work opens a pull request on purpose. The submission is
 // kept as a record, the job is made from it by the `direct` job source, and the record reads back with its job. Pure.
-import type { ActingPerson } from './failures.ts';
+import type { ActingPerson, FailureCode } from './failures.ts';
 import { promotionOffer, type PromotionArtifact, type PromotionView } from './promotions.ts';
 import type { FollowsPullRequests } from './pull-requests.ts';
 import type { PushRequirement } from './push-requirements.ts';
@@ -151,7 +151,7 @@ export interface DirectJobQuestion { id: string; text: string; tier: string; ask
 /** What a direct job reads back as: the record, and its newest job as it stands now. */
 export interface DirectJobView extends DirectJob {
   job?: {
-    id: string; status: JobStatus; result?: unknown; error?: string; finishedAt?: string;
+    id: string; status: JobStatus; result?: unknown; error?: string; failureCode?: FailureCode; finishedAt?: string;
     /** Its questions still open: answer one through `POST /ui/api/questions/:id/answer`. */
     questions: DirectJobQuestion[];
   };
@@ -175,7 +175,7 @@ export function directJobView(d: DirectJob, job: Job | undefined, questions: Dir
     job: {
       id: job.id, status: job.status,
       ...(job.result !== undefined ? { result: job.result } : {}),
-      ...(job.error !== undefined ? { error: job.error } : {}),
+      ...(job.error !== undefined ? { error: job.error } : {}), ...(job.failureCode ? { failureCode: job.failureCode } : {}),
       ...(job.finishedAt !== undefined ? { finishedAt: job.finishedAt } : {}),
       questions,
     },

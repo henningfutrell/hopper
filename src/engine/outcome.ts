@@ -9,6 +9,7 @@ import { suggestionIn } from '../domain/phase.ts';
 import type { Job, JobLiveness, Lane, LaneId, MachineSnapshot, ReviewKind } from '../domain/types.ts';
 import { planWaitEnd, settledAlready, waitOnLabel, waitOnOf, type WaitAsked, type WaitOn } from '../domain/wait-on.ts';
 import { maskGitHubTokens } from '../secrets/mask.ts';
+import { failedWith } from '../failures/causes.ts';
 import { nowIso, priorityTagOf, type EngineContext } from './context.ts';
 import { cleanupDue } from './cleanup.ts';
 import { recordReport } from './reviews.ts';
@@ -41,8 +42,8 @@ export function sweptError(c: Pick<EngineContext, 'store'>, job: Pick<Job, 'id'>
 function fail(c: EngineContext, job: Job, laneId: LaneId | undefined, error: string, at: string, tail?: string, liveness?: JobLiveness): Recorded {
   const maskedError = maskGitHubTokens(sweptError(c, job, error));
   const maskedTail = tail ? maskGitHubTokens(tail.slice(-TAIL_CHARS)) : undefined;
-  c.store.jobs.update(job.id, { status: 'failed', error: maskedError, finishedAt: at, pendingAnswer: undefined, liveness, ...cleanupDue(c), ...(maskedTail ? { errorTail: maskedTail } : {}) });
-  c.store.events.append({ type: 'job.failed', jobId: job.id, ...(laneId ? { laneId } : {}), data: { error: maskedError, ...priorityTagOf(c, job.id) } });
+  c.store.jobs.update(job.id, { status: 'failed', ...failedWith(maskedError), finishedAt: at, pendingAnswer: undefined, liveness, ...cleanupDue(c), ...(maskedTail ? { errorTail: maskedTail } : {}) });
+  c.store.events.append({ type: 'job.failed', jobId: job.id, ...(laneId ? { laneId } : {}), data: { ...failedWith(maskedError), ...priorityTagOf(c, job.id) } });
   return TERMINAL;
 }
 

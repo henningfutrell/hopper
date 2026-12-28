@@ -14,7 +14,7 @@ import {
   ROLES, type AttachedMachine, type ConfiguredInstance, type Detection, type InstanceSpec, type InstanceStatus, type MachineSnapshot, type OptionChoice, type PluginsReport, type RouterSelection, type RoutingRule,
 } from '../domain/types.ts';
 import { withMachineNote as withNote } from '../domain/machine-pick.ts';
-import { createMachinesEditor } from './attached-slot.ts';
+import { createMachinesEditor } from './attached-slot.ts'; import { herdrRefusal } from './herdr-guard.ts';
 import { createRoutingConfig } from './routing-config.ts';
 import { BUILTIN_PLUGINS } from './builtin.ts';
 import { createDetectionKit } from './detect.ts';
@@ -299,7 +299,8 @@ export function createPluginHost(o: PluginHostOptions): PluginHost {
       } else {
         // Act on what the config says now, not on a reload the watch timer has not run yet.
         if (sign() !== signature) await enqueue();
-        const r = applyEdit(e, {
+        const noHerdr = o.attached?.herdrMissing && await herdrRefusal(e, instances(), (machine) => o.attached!.herdrMissing!(machine)); // issue #3477
+        const r = noHerdr || applyEdit(e, {
           config: o.config, configured: instances(), escalationMachine: configured?.escalationMachine, find: (id) => entries.find((x) => x.definition.id === id), inUse: (role, name) => (role === 'machine-source' ? o.attached?.inUse?.(name) ?? [] : role === 'executor' ? o.executorInUse?.(name) ?? [] : []), pinned: (name) => o.attached?.pinned?.(name) ?? [],
         });
         if (!r.ok) return r;

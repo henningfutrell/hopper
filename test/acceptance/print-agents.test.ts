@@ -11,6 +11,7 @@ import type { Job, MachineSnapshot } from '../../src/domain/types.ts';
 import { createPrintAgentExecutor } from '../../src/executors/index.ts';
 import { startFakeModelServer, type FakeModelServer, type ModelFault, type ModelStep } from '../support/fake-model-server.ts';
 import { REAL_AGENTS, realBin, writeAgentFiles } from '../support/real-agents.ts';
+import { useStandInHerdr } from '../support/stand-in-herdr.ts';
 import { useStandInPodman } from '../support/stand-in-podman.ts';
 
 const HERE: MachineSnapshot = { id: 'local', label: 'here', maxLanes: 1, online: true, executors: ['agent'] };
@@ -26,6 +27,7 @@ let dir: string;
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), 'jh-acceptance-'));
   useStandInPodman(dir);
+  useStandInHerdr(dir); // omp runs only with herdr (issue #3477)
   delete process.env.HOPPER_URL;
 });
 afterAll(() => {

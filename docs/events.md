@@ -178,17 +178,22 @@ Version 1 (`docs/schemas/job.finished.v1.json`). A job ended successfully. `part
 
 ## `job.failed`
 
-Version 1 (`docs/schemas/job.failed.v1.json`). A job ended with an error. `priority`, `high` (issue #535): the job's live priority, and whether it is at or above the high-priority threshold. `tldr` (issue #569): for a long question, what a notification leads with — its TL;DR when written, else the agent's own summary; absent for a short one or with the TL;DR off.
+Version 1 (`docs/schemas/job.failed.v1.json`). A job ended with an error. `failureCode` (issue #3477): `code`, its known cause's id (`unknown`: none), and `status`, 4xx for a precondition, the set-up or the job's own work, 5xx for the hopper, the machine or the run. `priority`, `high` (issue #535): the job's live priority, and whether it is at or above the high-priority threshold. `tldr` (issue #569): for a long question, what a notification leads with — its TL;DR when written, else the agent's own summary; absent for a short one or with the TL;DR off.
 
 | field | type | required |
 |---|---|---|
 | `error` | string | yes |
+| `failureCode` | object | no |
 | `priority` | number | no |
 | `high` | boolean | no |
 
 ```json
 {
-  "error": "boom"
+  "error": "boom",
+  "failureCode": {
+    "status": 500,
+    "code": "unknown"
+  }
 }
 ```
 

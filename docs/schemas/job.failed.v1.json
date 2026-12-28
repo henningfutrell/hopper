@@ -5,6 +5,24 @@
     "error": {
       "type": "string"
     },
+    "failureCode": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "code": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "code"
+      ],
+      "additionalProperties": false
+    },
     "priority": {
       "type": "number"
     },

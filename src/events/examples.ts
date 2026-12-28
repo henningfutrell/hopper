@@ -15,7 +15,7 @@ export const EVENT_EXAMPLES: Record<EventType, Record<string, unknown>> = {
   'job.started': { attempts: 1 },
   'job.progressed': { message: 'Running the checks', tasks: { done: 2, total: 5 } },
   'job.finished': { result: { ok: true } },
-  'job.failed': { error: 'boom' },
+  'job.failed': { error: 'boom', failureCode: { status: 500, code: 'unknown' } },
   'job.cancelled': { reason: 'cancelled while queued' },
   'job.requeued': { from: 'waiting_answer', reason: 'answered' },
   'job.parked': { from: 'waiting_answer', machineId: 'laptop', auto: true, why: 'Parked automatically: the question waited 30 min.' },

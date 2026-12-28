@@ -27,6 +27,8 @@ export interface AttachedEditOptions {
   inUse?(name: string): string[];
   /** Jobs not ended that are pinned to the machine (`spec.machineId`): a rename is refused while any are (issue #205). */
   pinned?(name: string): string[];
+  /** Whether herdr is missing on a machine, by its id, or on this machine when none is given (issue #3477); rejects when it cannot be asked. Default: not asked. */
+  herdrMissing?(machine?: string): Promise<boolean>;
   /** Starts this machine's herdr session when it is added (issue #260); rejects with the reason. Default: none started. */
   startSession?(session: string): Promise<unknown>;
   /** Whether this host may be a machine (`HOPPER_LOCAL_MACHINE`); default true. False: the container (issues #141, #275). */
@@ -100,7 +102,7 @@ export function createMachinesEditor(o: AttachedEditOptions & {
       config: o.config, configured: c.machines.map((instance) => ({ role: 'machine-source' as const, instance })), executors: c.executors,
       defaults: machineDefaults(c.machineDefaults), sshTargets: () => readSshTargets(sshConfig), resolveTarget,
       startSession: o.startSession ?? (async () => undefined), machineOptionsOf: o.machineOptionsOf,
-      localMachine, isThisMachine: thisMachine,
+      localMachine, isThisMachine: thisMachine, herdrMissingHere: async () => (await o.herdrMissing?.()) ?? false,
     });
     if (!r.ok) return r;
     if (r.changed) {

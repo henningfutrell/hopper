@@ -202,7 +202,7 @@ export type PluginsEdit =
 
 export type PluginsEditOutcome =
   | { ok: true; report: PluginsReport }
-  | { ok: false; code: 'invalid' | 'not_found' | 'conflict'; error: string };
+  | { ok: false; code: 'invalid' | 'not_found' | 'conflict' | 'herdr-required'; error: string };
 
 /** GET /api/plugins. */
 export interface PluginsReport {

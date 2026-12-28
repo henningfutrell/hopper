@@ -8,7 +8,7 @@ import type { DeciderPolicy } from './decider-policy.ts';
 import type { SignedOutTool, UnreadUsage, UsageLimitPair, UsageReading } from './usage.ts';
 import type { ResourceReading } from './machine-history.ts'; import type { JobMachineLink, MachineDrained, MachineHerdr, MachineInfraCredentials, MachineLaneHealth, MachineLeaving, PendingLoad, UpdateSwap } from './machines.ts'; import type { MachineSandboxHost } from './sandbox-host.ts'; import type { JobRoomFields } from './waiting-room.ts';
 import type { ParkedElsewhere } from './checkpoints.ts'; import type { FailedProcessNote } from './failed-processes.ts';
-import type { ActingPerson, ContinuedBy, JobAssessment, JobLiveness, ProblemBlock } from './failures.ts';
+import type { ActingPerson, ContinuedBy, FailureCode, JobAssessment, JobLiveness, ProblemBlock } from './failures.ts';
 import type { PriorityLanesInput } from './priority.ts';
 import type { BlastRadiusInput, GatePass } from './blast-radius.ts';
 import type { OriginalKept, TextChange } from './item-snapshots.ts';
@@ -166,7 +166,7 @@ export interface Job extends JobPhaseFields, JobMachineLink, JobRoomFields {
   progressMessage?: string; result?: unknown;
   /** Finished partly done (issue #579): the URL of its own pull request that ships part of its item. */
   partlyDone?: string;
-  error?: string;
+  error?: string; failureCode?: FailureCode; // why it failed, and that failure's code (issue #3477; absent on a job that failed before it)
   createdAt: string; // ISO
   updatedAt: string;
   startedAt?: string; finishedAt?: string;

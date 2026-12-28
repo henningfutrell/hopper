@@ -134,7 +134,8 @@ export const EVENT_SCHEMAS = {
   'job.progressed': strict({ message: z.string().optional(), tasks: taskCount.optional() }),
   // `partlyDone` (issue #579, additive): the URL of the job's own pull request that ships part of its item.
   'job.finished': strict({ result: z.unknown(), partlyDone: z.string().optional() }),
-  'job.failed': strict({ error: z.string(), ...priority }),
+  // `failureCode` (issue #3477, additive).
+  'job.failed': strict({ error: z.string(), failureCode: strict({ status: z.number().int(), code: z.string() }).optional(), ...priority }),
   'job.cancelled': strict({ reason: z.string(), note: z.string().optional() }),
   'job.requeued': strict({ from: z.string(), reason: z.string() }),
   'job.parked': strict({ from: z.enum(['running', 'waiting_answer']), machineId: z.string().optional(), auto: z.literal(true).optional(), why: z.string().optional(), by: z.string().optional(), via: z.enum(PARK_VIAS).optional(), reason: z.string().optional(), until: z.string().optional(), move: z.enum(JOB_MOVES).optional() }),
