@@ -14,8 +14,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createHerdrCliClient, type HerdrCliClient } from '../../src/executors/herdr/index.ts';
-import { CHROME, apiKeyScreen, bypassDialog, importsDialog, trustDialog } from '../../src/executors/herdr/fake-screens.ts';
-import { isBypassDialog, isImportsDialog, isTrustDialog } from '../../src/executors/herdr/screen.ts';
+import { CHROME, apiKeyScreen, bypassDialog, folderTrustDialog, importsDialog } from '../../src/executors/herdr/fake-screens.ts';
+import { isBypassDialog, isImportsDialog } from '../../src/executors/herdr/screen.ts';
+import { isTrustDialog } from '../../src/executors/herdr/trust-dialog.ts';
 import { isApiKeyScreen, promptShown, startupStep } from '../../src/executors/herdr/startup-screens.ts';
 import { shellQuote } from '../../src/executors/ssh.ts';
 import { startFakeModelServer, type FakeModelServer } from '../support/fake-model-server.ts';
@@ -99,12 +100,12 @@ describe.skipIf(!ON || !CLAUDE)('the real Claude Code TUI in a real herdr pane, 
     // Each screen before the prompt: which recording it is, checked against it, then the hopper's step past it.
     // The imports dialog shows only where a CLAUDE.md above the temp dir imports files: it names the first of them.
     const RECORDED: { kind: string; is: (s: string) => boolean; lines: (s: string) => string[] }[] = [
-      { kind: 'trust', is: (s) => isTrustDialog(s, work), lines: () => trustDialog(work) },
+      { kind: 'trust', is: (s) => isTrustDialog(s, work), lines: () => folderTrustDialog(work) },
       { kind: 'imports', is: isImportsDialog, lines: (s) => importsDialog(/External imports:\s*\n\s*(\S+)/.exec(s)?.[1] ?? '') },
       { kind: 'apiKey', is: isApiKeyScreen, lines: apiKeyScreen },
       { kind: 'bypass', is: isBypassDialog, lines: bypassDialog },
     ];
-    const policy = { cwd: work, trustWorkdir: true, yolo: true, unattended: true };
+    const policy = { cwd: work, workspace: { here: work }, trustWorkdir: true, yolo: true, unattended: true };
     const seen: string[] = [];
     for (;;) {
       const screen = await screenWhen(pane, (s) => promptShown(s) || startupStep(s, policy) !== undefined, 'startup screen or prompt');

@@ -4,7 +4,7 @@
 
 import { HerdrError } from './client.ts';
 import { fakeMachineShell } from './fake-machine.ts';
-import { echoOf, seedSays, shellSays, type FakeClaudeConfig } from './fake-shell.ts';
+import { echoOf, jobRemoteOf, seedSays, shellSays, workspaceSays, type FakeClaudeConfig } from './fake-shell.ts';
 import { CTRL_END } from './screen.ts';
 import type { AgentInfo, AgentStatus, HerdrClient } from './client.ts';
 import { listedPanes, newPane, type Pane } from './fake-panes.ts';
@@ -287,6 +287,9 @@ export function createFakeHerdrClient(o: FakeHerdrOptions = {}): FakeHerdrClient
         p.lines.push(`$ ${command}`, seed.line, '$ ');
         return;
       }
+      const workspace = workspaceSays(command, o, p.jobRemote);
+      if (workspace) { p.lines.push(echoOf(command), ...workspace, '$ '); return; }
+      p.jobRemote = jobRemoteOf(command) ?? p.jobRemote;
       if (command.includes(' hopper-restore ')) fake.restores.push(command);
       const said = shellSays(command, o, p.scoped === true);
       if (said.scoped) p.scoped = true;

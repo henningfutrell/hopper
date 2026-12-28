@@ -26,6 +26,7 @@ import { jobScratchOf, worktreesOf } from '../../domain/job-layout.ts';
 import { jobTmpOf, tmpCommand, tmpTooLong } from './job-tmp.ts';
 import { awaitOnScreen, shows } from './pane-wait.ts';
 import { seedClaudeConfig, settleStartup } from './startup.ts';
+import { checkWorkspace, type TrustWorkspace } from './trust-workspace.ts';
 import { shellQuote } from '../ssh.ts'; import { traceJobStep } from '../../telemetry/job-steps.ts';
 import { ENV_SCOPE_VARIABLE, withEnvKeep } from '../../sandbox/env-scope.ts'; import { EGRESS_ROUTE_VARIABLE } from '../../sandbox/egress-script.ts'; import { receiverOf, withUsageReceiver } from './usage-receiver.ts'; import { jobMcpArgs, jobMcpServers } from '../mcp-config.ts'; import { attachedMcp, mcpFailsJob } from '../mcp-attach.ts';
 
@@ -95,6 +96,8 @@ export interface PaneState {
   jobWorktree?: string;
   /** The checkout of the job's repository its worktree was made of, when `cwd` is not the job's repository (issues #361, #1103). */
   checkout?: string;
+  /** Where Claude starts, checked as the job's own workspace (issue #3490): its trust dialog is answered there. */
+  workspace?: TrustWorkspace;
   /** The job's environment is scoped (issue #2849 part 5), or its connections routed (part 2): its user's setting asked it at the pane's start. */
   envScoped?: boolean; egressRouted?: boolean;
   /** The job's own container runtime's dir in its scratch dir (issue #1295), when it got one: its resource ledger names it (issue #2504). */
@@ -411,7 +414,8 @@ export async function startClaude(d: StartDeps, ctx: ExecutionContext, s: PaneSt
   }
   // Restoring a checkpoint needs the job's own worktree (issue #921): without one, the job fails here.
   if (restore && !d.jobWorktrees && !p.repo) return restoreCheckpoint(d, ctx, s, restore);
-  if (d.unattended) await seedClaudeConfig(d, ctx, s);
+  await checkWorkspace(d, ctx, s, p);
+  if (d.unattended && !ctx.signal.aborted) await seedClaudeConfig(d, ctx, s);
   if (ctx.signal.aborted) return null;
   const session = resume ?? (d.newSession ?? randomUUID)();
   const base = receiver ? withUsageReceiver(d.claudeArgs, receiver.url, receiver.prompts) : d.claudeArgs; const args = [...jobMcpArgs(base, mcpEnv), ...(p.model ? ['--model', p.model] : []), ...(resume ? ['--resume', resume] : ['--session-id', session])];

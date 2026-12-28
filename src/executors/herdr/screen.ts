@@ -341,19 +341,6 @@ export function inputBoxText(text: string): string {
 }
 
 /**
- * Claude's folder-trust dialog naming exactly `cwd`: the path printed between
- * "Accessing workspace:" and "Quick safety check", compared with all whitespace removed.
- */
-export function isTrustDialog(text: string, cwd: string): boolean {
-  if (!text.includes('trust this folder')) return false;
-  const head = text.lastIndexOf('Accessing workspace:');
-  const tail = text.indexOf('Quick safety check', head);
-  if (head < 0 || tail < 0) return false;
-  const shown = compact(text.slice(head + 'Accessing workspace:'.length, tail)).replace(/\/+$/, '');
-  return shown !== '' && shown === compact(cwd).replace(/\/+$/, '');
-}
-
-/**
  * Claude's warning when it starts with every permission granted (yolo, issue #267): its title, and
  * the option that accepts it. The status line under the input box ("bypass permissions on") is not it.
  */
@@ -398,7 +385,7 @@ export function dialogOption(text: string, answer: string): string | undefined {
 }
 
 /** A dialog's key hints under its options: "Enter to confirm · Esc to cancel", "Esc to cancel · Tab to amend". */
-const DIALOG_HINT = /^\s*(Enter to confirm|Esc to cancel)\b/;
+const DIALOG_HINT = /^\s*(Enter to confirm|Esc to cancel)\b/i;
 
 /**
  * Whether the screen shows a dialog of Claude's (issue #527): its cursor on a numbered option ("❯ 1. Yes"), or its

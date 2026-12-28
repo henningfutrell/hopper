@@ -1,8 +1,8 @@
 // Claude's select dialogs without numbers (issue #534): its startup dialogs — folder trust, external imports, the
 // bypass warning — list their options with the cursor (❯) on one and no digit to type, above the key hints "Enter
-// to confirm · Esc to cancel". Read as a question with its options numbered; answered with arrow keys and Enter.
+// to confirm · Esc to cancel" (in lower case since 2.1.358). Read as a question with its options numbered; answered with arrow keys and Enter.
 
-const HINT = /^\s*(Enter to confirm|Esc to cancel)\b/;
+const HINT = /^\s*(Enter to confirm|Esc to cancel)\b/i;
 const NUMBERED = /^\s*(❯\s*)?\d+\.\s+\S/;
 const CURSOR = /^\s*❯\s*\S/;
 /** The top of a dialog: its border. */
