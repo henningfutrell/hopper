@@ -103,11 +103,12 @@ export interface ConnectedAccountsOptions {
 export type { Renewal };
 
 /** One account's service: the ports by provider, not by key (account-set.ts holds a user's every account, issue #1448). */
-export type ConnectedAccountsService = ByProvider<Omit<ConnectedAccounts, 'add' | 'keys'> & ConnectedAccountTokens> & {
+export type ConnectedAccountsService = ByProvider<Omit<ConnectedAccounts, 'add' | 'keys' | 'editJobRepository'> & ConnectedAccountTokens> & {
   /** Starts the renewer (issue #441): it looks at once, then every `renewEveryMs`; and the installations' schedule (issue #1250). */
   start(): void;
   /** One look of the renewer; resolves once every renewal it started has settled. */
-  renewDue(): Promise<void>;
+  /** `readReached`: reads what the account reaches from GitHub now, or joins the read under way; resolves once it ended (issue #3489). */
+  renewDue(): Promise<void>; readReached(provider: ConnectedAccountProvider): Promise<void>;
   stop(): void;
 };
 
@@ -213,7 +214,7 @@ export function createConnectedAccounts(o: ConnectedAccountsOptions): ConnectedA
   const installations = createInstallationReads({ reads: o.store.appInstallations, account: accountOf, read: async (p, answers) => (live(p).account.grantedBy === 'token' ? o.tokenRepositories : o.installations)(await token(p), answers),
     now: () => o.clock.now().getTime(), log: (line) => o.logger.warn(line), found: (p, found) => newRepositories.found(p, found) });
   // New repositories (issue #2795): after each read, the new-repository policy adds one to the job repositories or asks.
-  const newRepositories = createNewRepositories({ settings: o.store.settings, reached: (p) => { const r = o.store.appInstallations.get(p); return r && r.account === accountOf(p) ? r.installations : undefined; }, ...(o.taken ? { taken: o.taken } : {}), now: () => o.clock.now(), log: (line) => o.logger.info(line), changed: (p) => o.onChange?.(p) }), withInstallations = (s: ConnectedAccountStatus): ConnectedAccountStatus => (s.state === 'connected' ? { ...s, ...installations.view(s.provider, s.account), ...newRepositories.view(s.provider) } : s);
+  const newRepositories = createNewRepositories({ settings: o.store.settings, reached: (p) => { const r = o.store.appInstallations.get(p); return r && r.account === accountOf(p) ? r.installations : undefined; }, ...(o.taken ? { taken: o.taken } : {}), now: () => o.clock.now(), log: (line) => o.logger.info(line), changed: (p) => o.onChange?.(p) }), withInstallations = (s: ConnectedAccountStatus): ConnectedAccountStatus => (s.state === 'connected' ? { ...s, ...installations.view(s.provider, s.account), ...newRepositories.view(s.provider) } : { ...s, ...((kept) => (kept.length > 0 ? { jobRepositories: kept } : {}))(o.store.settings.getJobRepositories(s.provider)) });
 
   /**
    * Delete the old access token at GitHub (issue #597, issue #514), unless it ended — GitHub holds it no
@@ -403,7 +404,7 @@ export function createConnectedAccounts(o: ConnectedAccountsOptions): ConnectedA
     token,
     endpoints: (provider) => ({ url: o.apps[provider].url, apiUrl: o.apps[provider].apiUrl, ...(o.apps[provider].slug ? { installUrl: installUrl(o.apps[provider])! } : {}) }),
     start: () => { startCheck(); renewer.start(); installations.start(); },
-    renewDue: () => renewer.renewDue(),
+    renewDue: () => renewer.renewDue(), readReached: (provider) => installations.refresh(provider),
     stop() {
       renewer.stop();
       void installations.stop();

@@ -216,7 +216,7 @@ Named so you know they are not missing steps. None is the path for a self-hosted
 
 ## Give it jobs
 
-1. Choose the job repositories in **Sources → GitHub account**. In them, an issue labelled `hopper` and assigned to you
+1. Choose the job repositories in **Sources → GitHub account**, or with `hopper repo add <owner/repo>`. In them, an issue labelled `hopper` and assigned to you
    becomes a job when a trusted actor wrote, labelled and assigned it, and nobody else edited it. Any other issue is a request card in Intake.
 2. Label an issue `hopper` and assign it to yourself. A job runs in the work tree of the machine that runs it
    ([Where jobs work](#where-jobs-work)).
@@ -460,7 +460,7 @@ authentication".
 | UI, `/` | the board, questions, machines, usage, plugins, routing, webhooks, events, decisions |
 | Help, `/help/` | how each feature works and how to use it, for the version that runs; Help in the user menu opens it. Agents read `/help/index.json` and `/help/<page>.md`; a job runs `sh "$HOPPER_SKILL" help` |
 | API reference, `/docs/` | every route, with parameters and bodies; try them from the page. The book icon in the UI's top bar opens it |
-| `hopper help` | the operator CLI: config records as JSON, users, join codes; and the operator's actions on the running hopper for a script — `hopper job accept\|reject\|rerun\|rework\|keep-original\|accept-new-text`, `hopper queue order\|gate`, `hopper question list\|answer\|close\|dismiss`, `hopper prs`, `hopper pr merge\|close`, `hopper repo checks`, `hopper yolo`, `hopper search` (its words, type-ahead, the index's state, Reindex); and the Failures actions with no UI sign-in — `hopper problem list\|release\|resolve`, `hopper handoff list\|continue\|fixed\|done-by-hand\|wont-do`, `hopper failure list\|retry` ([design](docs/design.md#failures-from-the-operator-cli-issue-623-2026-10-10)) |
+| `hopper help` | the operator CLI: config records as JSON, users, join codes; and the operator's actions on the running hopper for a script — `hopper job accept\|reject\|rerun\|rework\|keep-original\|accept-new-text`, `hopper queue order\|gate`, `hopper question list\|answer\|close\|dismiss`, `hopper prs`, `hopper pr merge\|close`, `hopper repo list\|add\|remove\|checks`, `hopper yolo`, `hopper search` (its words, type-ahead, the index's state, Reindex); and the Failures actions with no UI sign-in — `hopper problem list\|release\|resolve`, `hopper handoff list\|continue\|fixed\|done-by-hand\|wont-do`, `hopper failure list\|retry` ([design](docs/design.md#failures-from-the-operator-cli-issue-623-2026-10-10)) |
 | `node src/main.ts --help` | the daemon's settings, with defaults |
 
 Settings holds the rest: the job rules every job's prompt carries, the plugins, the routing, the

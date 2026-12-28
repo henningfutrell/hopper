@@ -57,7 +57,7 @@ For a person or an agent with no prior context. Each command below prints JSON.
 3. READ (the viewer role; these change nothing)
     hopper job list | hopper job show <id> | hopper job stamp <id>
     hopper queue list | hopper waiting list | hopper question list | hopper intake list
-    hopper problem list | hopper handoff list | hopper failure list | hopper prs
+    hopper problem list | hopper handoff list | hopper failure list | hopper prs | hopper repo list
   API: GET /api/queue, GET /api/jobs, GET /api/jobs/<id or short id>, GET /api/jobs/<id>/stamp.
 
 4. WHY A JOB IS HELD, AND WHAT CLEARS IT
