@@ -33,6 +33,10 @@ export interface FakeHerdrOptions {
   turns?: FakeTurn[];
   /** Startup blocks on the folder-trust dialog naming this path. */
   trustDialogFor?: string;
+  /** The dialog is "Trust this repository?", `trustDialogFor` the main checkout, opened from this worktree of it (issue #3490); null: one inside it, which Claude does not name. */
+  trustDialogFrom?: string | null;
+  /** The shell says the directory Claude starts in is outside the job's work tree (issue #3490). */
+  workspaceOutside?: boolean;
   /**
    * Startup shows Claude's bypass permissions warning (after the trust dialog, when both): herdr's agent
    * start answers `notReady` at it, or (`started`) reports Claude started while the warning is up.

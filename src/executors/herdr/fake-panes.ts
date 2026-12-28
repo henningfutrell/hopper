@@ -34,6 +34,8 @@ export interface Pane {
   dialogLines?: number;
   /** The shell runs in the job's scope (issue #410). */
   scoped?: boolean;
+  /** What the last job worktree command made here, for the workspace command (issue #3490): the job's repository's remote. */
+  jobRemote?: string;
   /** Looks left before Claude draws over its echoed launch line (FakeHerdrOptions.startupEcho). */
   echoPolls?: number;
   /** Looks left before the late dialog shows (FakeHerdrOptions.lateDialog). */

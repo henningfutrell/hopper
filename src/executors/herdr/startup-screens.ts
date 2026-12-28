@@ -4,13 +4,16 @@
 // documented default; any other screen that asks something is asked of a person (issue #534, before-send.ts), never
 // a wait nobody ends.
 
-import { isBypassDialog, isImportsDialog, isTrustDialog, showsDialog } from './screen.ts';
+import { isBypassDialog, isImportsDialog, showsDialog } from './screen.ts';
+import { isTrustDialog } from './trust-dialog.ts';
 import { LOGIN_SCREEN_MARK, NOT_SIGNED_IN } from '../../domain/types.ts';
 
 /** What decides the answer to a startup screen: the instance's options and the directory Claude starts in. */
 export interface StartupPolicy {
   /** The directory Claude starts in: the job worktree, else the work tree. */
   cwd: string;
+  /** That directory and its main checkout by their real paths, once checked as the job's own (issue #3490, trust-workspace.ts). Absent: a trust dialog is asked of a person. */
+  workspace?: { here: string; main?: string };
   trustWorkdir: boolean;
   yolo: boolean;
   /** Claude's first-run screens get their defaults (the theme, the machine's API key, notices); off, each is a question. */
@@ -42,8 +45,8 @@ export const isApiKeyScreen = (text: string): boolean => text.includes('Detected
 /** Claude asking how to sign in: it has no credential on this machine. */
 export const isLoginScreen = (text: string): boolean => text.includes(LOGIN_SCREEN_MARK);
 
-/** Claude at its prompt with no credential (its config seeded, so no login screen): "Not logged in · Run /login" under the input box. */
-export const notSignedIn = (text: string): boolean => /Not logged in · Run \/login/.test(text);
+/** Claude at its prompt with no credential (its config seeded, so no login screen): "Not logged in · Run /login" under the input box ("run" since 2.1.358). */
+export const notSignedIn = (text: string): boolean => /Not logged in · Run \/login/i.test(text);
 
 
 /** A cursor on an option outside Claude's input box: a select of Claude's, numbered or not. */
@@ -60,7 +63,8 @@ export const asksSomething = (text: string): boolean => showsDialog(text) || cur
  * the screen asks nothing: Claude is still drawing, or a launch or setup command is still on it (issue #527).
  */
 export function startupStep(text: string, o: StartupPolicy): StartupStep | undefined {
-  if (isTrustDialog(text, o.cwd)) return o.trustWorkdir ? { keys: DOWN_ENTER, did: `trusted workdir ${o.cwd}` } : { ask: 'the work tree is not trusted: trustWorkdir is off' };
+  const w = o.trustWorkdir ? o.workspace : undefined;
+  if (w && (isTrustDialog(text, w.here, w.main) || isTrustDialog(text, o.cwd, w.main))) return { keys: DOWN_ENTER, did: `trusted workdir ${o.cwd}` };
   if (isImportsDialog(text)) {
     return o.trustWorkdir ? { keys: DOWN_ENTER, did: 'allowed the external CLAUDE.md imports of the trusted work tree' } : { ask: 'the work tree is not trusted: trustWorkdir is off' };
   }

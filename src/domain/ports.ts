@@ -72,8 +72,10 @@ export interface ExecutionContext {
   /**
    * A missed heartbeat of the job's machine (issue #1569): a watch of its work that failed while the link is up, or a PING
    * of its link not answered in time. The engine takes the job's checkpoint at once, at most once a minute. Absent → none.
+   * `enabledRepository` (issue #3490): whether a remote (`remoteName`) is one of the user's job repositories or GitLab projects
+   * now; only then is Claude's trust dialog for it answered. Absent → none is.
    */
-  missedHeartbeat?(): void;
+  missedHeartbeat?(): void; enabledRepository?(remote: string): boolean;
   /**
    * A turn's token use the agent's own answer gave (issue #2302, part 6: a print-mode Claude turn, which keeps no agent
    * session the checkpoint reads), by its session: kept in the token ledger, added to that session's. Absent → not kept.

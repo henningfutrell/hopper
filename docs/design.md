@@ -735,8 +735,8 @@ again in a new pane in <s> s: <why>`, and the last failure is `claude did not st
 may not answer (asked of a person, "A dialog before the send"), an unusable work tree or a Windows shell is never tried again. **One pane per
 lane:** the executor refuses to map a pane already held by another lane (job `failed`,
 pane left untouched). `agent_not_ready` (blocked at startup): read the visible
-screen; if it is Claude's folder-trust dialog (contains `trust this folder`) **and the
-dialog names the job's cwd** and `HOPPER_TRUST_WORKDIR` is true → send `down enter`,
+screen; if it is Claude's trust dialog **and the dialog names the job's trusted workspace**
+("Startup screens") and `trustWorkdir` is on → send `down enter`,
 log it via progress message `trusted workdir <cwd>`, wait for `idle`. Another dialog of Claude's
 blocking startup → a question to a person ("A dialog before the send"); a screen that shows none is looked at again ("Startup screens").
 
@@ -765,7 +765,7 @@ is non-interactive by construction, and "A dialog before the send" below is the 
 instance in Plugins, stored in the `plugins` config record and applied without a restart, as every executor
 option is), the pane's own shell seeds Claude's config where the machine has none: `$CLAUDE_CONFIG_DIR/.claude.json`,
 else `~/.claude.json`, written only when absent (noclobber, mode 600), never the user's existing one — onboarding done,
-the dark theme, `autoUpdates: false`; with `trustWorkdir`, trust and the external imports approval for the work tree,
+the dark theme, `autoUpdates: false`; with a trusted workspace ("The trusted workspace" below), trust and the external imports approval for the work tree,
 the directory Claude starts in and its git top (each by its real path, only the work tree or inside it; Claude keys
 trust by a directory or one above it, the imports approval by the repository's top); with yolo,
 `bypassPermissionsModeAccepted`; with `ANTHROPIC_API_KEY` in the pane's environment, that key approved (its last 20
@@ -788,7 +788,7 @@ never judged). The screen just answered is not answered again until it changes; 
 
 | screen | how it is known | answered | when |
 |---|---|---|---|
-| folder trust naming the dir Claude starts in | `trust this folder`, `Accessing workspace:` that dir | `down enter` | `trustWorkdir` |
+| trust naming the dir Claude starts in, or its main checkout and `Opened from` that dir | `Trust this repository?`, `Trust this folder?`, or (up to 2.1.292) `Accessing workspace:` | `down enter` | `trustWorkdir`, and a trusted workspace |
 | external CLAUDE.md imports (issue #518: a job worktree lies inside the work tree, so the work tree's `CLAUDE.md` importing its `AGENTS.md` imports a file outside the job's cwd) | `Allow external CLAUDE.md file imports?` | `down enter` | `trustWorkdir` |
 | bypass permissions warning (issue #267) | `running in Bypass Permissions mode` | `down enter` | yolo |
 | first-run theme | `Choose the text style` | `enter` (its default) | unattended |
@@ -797,7 +797,21 @@ never judged). The screen just answered is not answered again until it changes; 
 | login method, or the prompt with `Not logged in · Run /login` | its text | — | never |
 | anything else that asks (`asksSomething`: a dialog's cursor or key hints, a cursor on an option outside the input box, Press Enter) | — | — | never |
 
-A screen the hopper may not answer — no default, or one the instance may not give (trust or imports without
+*The trusted workspace* (issue #3490, `src/executors/herdr/trust-workspace.ts`, `trust-dialog.ts`). Claude 2.1.358 asks
+`Trust this repository?` in a linked worktree and names its main checkout, then `Opened from` the worktree (left out when the worktree is inside that checkout); trust of a directory above no
+longer covers a repository. So before Claude starts — at a first start and at a resume, each in a new pane — the pane's
+shell says, by real paths, where Claude starts, the main checkout of it and that checkout's configured origin (never its
+sign-in). The hopper takes it as the job's workspace only when both paths are inside the job's work tree (a symlink that
+leads out is refused) and the origin is the job's repository, its host too; it keeps it in the pane's state. The dialog is
+answered only when it names exactly that workspace **and** the repository is one of the user's job repositories, or a
+project picked on their GitLab, at that moment (`ExecutionContext.enabledRepository`). A job with no repository goes by
+the origin its work tree has; a work tree with no origin is the machine's own, which `trustWorkdir` covers. The seed
+trusts the work tree under the same rule. Any other trust dialog — another path, a repository that is not enabled, one that
+also trusts the home folder — is asked of a person, and the `permissions` guard on it is as it was. Nothing is written into
+a config that exists: Claude itself records the trust under its own lock when the dialog is answered, so jobs that start
+together keep each other's entries and the user's settings.
+
+A screen the hopper may not answer — no default, or one the instance may not give (trust with no trusted workspace, imports without
 `trustWorkdir`, the warning when not yolo, a first-run screen when not unattended) — leaves Claude up at it: the send
 asks it of a person ("A dialog before the send"); with no credential the question says so first. **A screen that asks
 nothing is not one** (issue #527): on a Windows machine every job failed "blocked", the screen the base64
@@ -811,7 +825,7 @@ typed into a pane builds the marker it is waited on for when it runs (`printf 'h
 command never answers herdr's `wait-output`; `test/herdr/markers-not-echoed.test.ts` checks every one.
 
 Not covered by the seed: Claude on a Windows client keys its projects by Windows paths, which the POSIX shell's `pwd -P`
-does not give, so there its trust and imports dialogs are answered on screen; a home where Claude ran but never
+does not give, so there its imports dialog is answered on screen, and a trust dialog only when it names the work tree as the hopper does (else a person answers it once); a home where Claude ran but never
 finished onboarding keeps its config, and its theme picker is answered on screen. zsh's own new-user menu in an empty
 home eats the first command typed; the scratch command is typed again until it runs.
 
@@ -14103,8 +14117,8 @@ machine; a routing rule may still override it per repository, on the machine it 
   `jobWorktrees` off, the checkout is fetched or cloned and the job runs in the work tree. The print
   agents run the same command, worktrees off, before their first turn, its output on stderr.
 - **Scratch and trust.** The scratch dir is made first, as before; the machine's work tree is made by the
-  scratch command too (`mkdir -p`), a routing rule's never. Claude's folder-trust dialog for the job
-  worktree is accepted at startup (`trustWorkdir`, default on) — on a fresh box too; no trust is written
+  scratch command too (`mkdir -p`), a routing rule's never. Claude's trust dialog for the job
+  worktree is accepted at startup (`trustWorkdir`, default on; "The trusted workspace") — on a fresh box too; no trust is written
   into any file of Claude's, which running Claude processes also write.
 - **Migration.** Tenant migration 18 (`src/store/migration-machine-work-trees.ts`): the path jobs fell
   back to (the first job source's `defaultCwd`, else the first work tree executor's `cwd`) becomes the

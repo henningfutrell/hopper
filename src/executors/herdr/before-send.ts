@@ -33,7 +33,7 @@ export type PastDialog = { ready: true } | { gone: true } | { held: number };
  * its prompt (or the signal fired: the caller checks).
  */
 export async function pastDialog(d: StartDeps, ctx: ExecutionContext, s: PaneState): Promise<PastDialog> {
-  const policy = policyOf(d, s);
+  const policy = policyOf(d, ctx, s);
   let answered: string | undefined;
   let count = 0;
   for (let looks = 1; ; looks++) {
