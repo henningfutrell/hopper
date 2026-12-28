@@ -10,6 +10,7 @@
 import type { ConnectedAccounts, ConnectedAccountTokens } from '../domain/ports.ts';
 import { CONNECTED_ACCOUNT_PROVIDERS, CONNECTED_VIA, furtherAccount, providerOfKey, type ConnectedAccountKey, type ConnectedAccountProvider, type ConnectedAccountStatus } from '../domain/types.ts';
 import { PROVIDER_NAME } from './at-rest.ts';
+import { createJobRepositoryEdits } from './job-repositories.ts';
 import { keyedSecrets, keyedStore } from './keyed.ts';
 import { createConnectedAccounts, type ConnectedAccountsOptions, type ConnectedAccountsService } from './service.ts';
 
@@ -93,15 +94,26 @@ export function createAccountSet(o: ConnectedAccountsOptions): AccountSet {
     o.store.settings.setJobRepositories(key, []); // a key used again later starts with none
   };
 
+  const status = async (): Promise<ConnectedAccountStatus[]> => {
+    const all = await Promise.all(keys().map(async (key) => {
+      const [s, provider] = at(key);
+      return (await s.status()).filter((x) => x.provider === provider);
+    }));
+    return all.flat();
+  };
+  const choose = (key: ConnectedAccountKey, repositories: readonly string[]): Promise<ConnectedAccountStatus> => {
+    const [s, provider] = at(key);
+    const taken = keys().filter((k) => k !== key).flatMap((k) => at(k)[0].jobRepositories(providerOfKey(k)).filter((r) => repositories.some((x) => same(x, r))).map((r) => `${r} (${k})`));
+    if (taken.length > 0) return Promise.reject(new RepositoryTaken(`a repository is a job repository of one account only; chosen for another account already: ${taken.join(', ')}`));
+    return s.choose(provider, repositories);
+  };
+  // One job repository added or removed (issue #3489), through the same `choose`.
+  const editJobRepository = createJobRepositoryEdits({
+    status, choose, read: (key) => { const [s, p] = at(key); return s.readReached(p); }, chosen: (key) => { const [s, p] = at(key); return s.jobRepositories(p); },
+  });
+
   return {
-    keys, keyFor,
-    async status() {
-      const all = await Promise.all(keys().map(async (key) => {
-        const [s, provider] = at(key);
-        return (await s.status()).filter((x) => x.provider === provider);
-      }));
-      return all.flat();
-    },
+    keys, keyFor, status, choose, editJobRepository,
     refresh: (key) => { const [s, p] = at(key); return s.refresh(p); },
     adopt: (connection) => first.adopt(connection),
     connect: (key, by) => { const [s, p] = at(key); return s.connect(p, by); },
@@ -135,12 +147,6 @@ export function createAccountSet(o: ConnectedAccountsOptions): AccountSet {
       o.logger.info(`hopper: ${PROVIDER_NAME[provider]} account ${login ?? key} removed (${key})`);
       o.onChange?.(key); // no longer one of the keys: its job source stops
       return { provider, key, via: CONNECTED_VIA, state: 'not-connected' };
-    },
-    choose(key, repositories) {
-      const [s, provider] = at(key);
-      const taken = keys().filter((k) => k !== key).flatMap((k) => at(k)[0].jobRepositories(providerOfKey(k)).filter((r) => repositories.some((x) => same(x, r))).map((r) => `${r} (${k})`));
-      if (taken.length > 0) return Promise.reject(new RepositoryTaken(`a repository is a job repository of one account only; chosen for another account already: ${taken.join(', ')}`));
-      return s.choose(provider, repositories);
     },
     newRepositories: (key, change) => { const [s, p] = at(key); return s.newRepositories(p, change); },
     // What a job source asks: a removed account reads as ended, with no repositories, never as an error.

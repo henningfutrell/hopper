@@ -5,7 +5,7 @@ import type { UsageCollector } from './usage-collectors.ts'; import type { GiveB
 import type {
   Advice, DomainEvent, HostKeyOfferOutcome, PreSortReject, ExecutorUnavailable, Job, JobId, MachineDefaultsEdit, MachineEdit, MachineEditOutcome, MachinesConfig, PluginsEdit,
   NotifierAction, NotifierActionOutcome, NotifierActionResult, PluginsEditOutcome, PluginsReport, RouterStatus, RoutingEdit, RoutingEditOutcome, RoutingReport, RoutingRule, LaneId, MachineSnapshot,
-  Question, SourceStatus, AfterAnswerTimed, UsageReading, UsageSourceState, ToolSignInStart, WebhookDelivery, InstallInfo, UpdatePullRequest, UpdateSettings, UpdateStatus, VersionHistory, ContinuedBy, JobLiveness, ReviewKind, ConnectedAccountKey, ConnectedAccountProvider, ConnectedAccountStatus, PluginStoreEdit, PluginStoreEditOutcome, PluginStoreReport, HandoffResolution, ResolutionWrite, ActingPerson, WorkState, Allowed, RunLogins, TaskCount, ItemEdit, ItemText, HasThread, AnswersFromThread, OwnPullRequestChecks, FailedCheck, ChecksRerun,
+  Question, SourceStatus, AfterAnswerTimed, UsageReading, UsageSourceState, ToolSignInStart, WebhookDelivery, InstallInfo, UpdatePullRequest, UpdateSettings, UpdateStatus, VersionHistory, ContinuedBy, JobLiveness, ReviewKind, ConnectedAccountKey, ConnectedAccountProvider, ConnectedAccountStatus, JobRepositoryChange, JobRepositoryEdit, PluginStoreEdit, PluginStoreEditOutcome, PluginStoreReport, HandoffResolution, ResolutionWrite, ActingPerson, WorkState, Allowed, RunLogins, TaskCount, ItemEdit, ItemText, HasThread, AnswersFromThread, OwnPullRequestChecks, FailedCheck, ChecksRerun,
 } from './types.ts';
 import type { UserStore } from './store.ts'; import type { NewRepositoryChange } from './new-repositories.ts'; import type { NoteDelivery } from './job-notes.ts'; import type { ExecutorTerminal } from './terminal.ts'; export type { NoteDelivery } from './job-notes.ts';
 import type { RunsPasses, SourceItem, SourceRef } from './source-item.ts'; export type { SourceItem, SourceRef } from './source-item.ts';
@@ -881,9 +881,9 @@ export interface ConnectedAccounts {
    * `add`: a further account at `provider` with a personal access token (issue #1448): GitHub must take it, the source email
    * match applies, and its login must not be one connected already. With no first account, the token connects the first.
    * Answers its status: connected under its new key, or failed with why, and then nothing is kept. `keys`: every account's
-   * key, the first at each provider, then the further ones kept, in order.
+   * key, the first at each provider, then the further ones kept, in order. `editJobRepository`: one job repository added or removed (issue #3489).
    */
-  add(provider: ConnectedAccountProvider, token: string, by?: { email?: string }): Promise<ConnectedAccountStatus>; keys(): ConnectedAccountKey[];
+  add(provider: ConnectedAccountProvider, token: string, by?: { email?: string }): Promise<ConnectedAccountStatus>; keys(): ConnectedAccountKey[]; editJobRepository(edit: JobRepositoryEdit): Promise<JobRepositoryChange>;
 }
 
 /** What a connected account's job source asks (issue #214): who the account is, a token for a call, where its provider is. */
