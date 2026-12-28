@@ -63,6 +63,18 @@ describe('completion reviews (issue #2846)', () => {
     ]);
   });
 
+  it('counts no restart when a job is queued again with what it asked for: an answer, a close, a decision (issue #3478)', () => {
+    const asked = (min: number, reason: string) => [ev(min, 'question.asked', { questionId: `q${min}` }), ev(min + 1, 'job.requeued', { from: 'waiting_answer', reason })];
+    expect(restartsOf([...asked(1, 'answered'), ...asked(3, 'answered'), ...asked(5, 'closed'), ev(8, 'job.requeued', { from: 'waiting_answer', reason: 'proposal sent back' })])).toEqual([]);
+    // The hopper's own requeue among them counts, with its own cause.
+    expect(restartsOf([...asked(1, 'answered'), ev(3, 'job.requeued', { from: 'running', reason: 'lane gone' })])).toEqual([{ kind: 'requeued', count: 1, causes: ['lane gone'] }]);
+  });
+
+  it('counts a second requeue by an answer with no new question between them (issue #3478)', () => {
+    const again = (min: number) => ev(min, 'job.requeued', { from: 'waiting_answer', reason: 'answered' });
+    expect(restartsOf([ev(1, 'question.asked', { questionId: 'q1' }), again(2), again(3), again(4)])).toEqual([{ kind: 'requeued', count: 2, causes: ['answered'] }]);
+  });
+
   it('says what went well for a quick clean run', () => {
     const review = completionReviewOf(input({
       events: [ev(0, 'job.queued'), ev(1, 'job.started'), ev(50, 'job.pull_request_merged', { pullRequest: 'o/r#1' })], tokens: totals({}),
