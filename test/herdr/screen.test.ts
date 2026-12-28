@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FOOTER_ANCHOR, dialogOption, isBypassDialog, isTrustDialog, protocolFooter, readTurn, typedAfterQuestion } from '../../src/executors/herdr/screen.ts';
+import { FOOTER_ANCHOR, dialogOption, isBypassDialog, protocolFooter, readTurn, typedAfterQuestion } from '../../src/executors/herdr/screen.ts';
+import { isTrustDialog } from '../../src/executors/herdr/trust-dialog.ts';
 
 const CHROME = [
   '──────────────────────────────',

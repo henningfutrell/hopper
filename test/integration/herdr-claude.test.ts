@@ -1,5 +1,7 @@
 // A herdr-claude job pulled from a source end to end, with the scriptable fake herdr at the
 // executor's HerdrClient seam: question → opus answer typed into the pane → finished → pane closed.
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { SourceItem } from '../../src/domain/ports.ts';
 import { STATUS_NOTE_NUDGE, createFakeHerdrClient, type FakeHerdrClient } from '../../src/executors/herdr/index.ts';
@@ -51,6 +53,17 @@ describe('herdr-claude job through the daemon', () => {
     expect(done.workTree).toMatch(/\/hopper-jobs$/);
     const paneId = (done.executorState as { paneId: string }).paneId;
     await waitFor(() => herdr.closed.includes(paneId));
+  });
+
+  // Issue #3490: Claude's trust dialog for a repository is answered only while it is one of the user's job repositories.
+  it.each([[['Acme/Widget'], 'finished'], [[], 'waiting_answer']] as const)('the trust dialog of a checkout of acme/widget, job repositories %j: %s', async (repositories, status) => {
+    const tree = join(homedir(), 'hopper-jobs');
+    const herdr = createFakeHerdrClient({ session: 'jh-test', repositories: [tree], origins: { [tree]: 'acme/widget' }, trustDialogFor: tree, trustDialogFrom: null, turns: [DONE] });
+    const a = await start(herdr);
+    a.user().store.settings.setJobRepositories('github', [...repositories]);
+    const job = await a.pull({}, item());
+    await a.waitForStatus(job.id, status, 15000);
+    expect(herdr.keys.filter((k) => k.keys.includes('down'))).toHaveLength(repositories.length);
   });
 
   // Issue #533: on a machine whose home has no Claude config (a fresh container), the default instance (unattended)
