@@ -116,3 +116,25 @@ export function seedSays(command: string, config: FakeClaudeConfig): { args: str
   const said = config === 'absent' ? 'seeded' : config === 'unwritable' ? 'unwritable' : 'kept';
   return { args: seed.slice(1), line: `hopper-claude-config-${said}`, config: said === 'seeded' ? 'seeded' : config };
 }
+
+/** The remote of the job's repository a job worktree command names, without its scheme. */
+export const jobRemoteOf = (command: string): string | undefined => / hopper-worktree '[^']*' '[^']*' '[^']+' '[^':]+:\/\/([^']+)'/.exec(command)?.[1];
+
+/**
+ * What the workspace command (trust-workspace.ts, issue #3490) prints, when `command` is it: where Claude starts, and in a
+ * job worktree, or a work tree that is a repository's top, its main checkout and origin — `origins`' for the work tree, else
+ * the job's own.
+ */
+export function workspaceSays(command: string, o: Pick<FakeShellOptions, 'repositories' | 'origins'> & { workspaceOutside?: boolean }, remote?: string): string[] | undefined {
+  const m = /^sh -c '.*' hopper-claude-workspace '([^']*)' '([^']*)'$/s.exec(command);
+  if (!m) return undefined;
+  const say = (s: string): string => `hopper-claude-workspace-${s}`;
+  if (o.workspaceOutside) return [say('outside')];
+  const [, tree, here] = m;
+  const top = (o.repositories ?? []).includes(tree!);
+  const own = o.origins?.[tree!];
+  const mine = top && (own === undefined || remote === undefined || remote.toLowerCase().includes(`/${own.toLowerCase()}.`));
+  const main = mine || (top && here === tree) ? tree : here === tree ? undefined : `${tree}/workspace/${here!.split('/').at(-2)}`;
+  const origin = main === tree && own ? `github.com/${own}.git` : remote;
+  return [say(`here:${here}`), ...(main ? [say(`main:${main}`), ...(origin ? [say(`origin:${origin}`)] : [])] : []), say('said')];
+}

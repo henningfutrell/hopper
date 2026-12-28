@@ -85,6 +85,22 @@ describe.skipIf(!CLAUDE)('a fresh home: Claude starts with no key press (issue #
     expect(JSON.parse(readFileSync(join(home, '.claude.json'), 'utf8'))).toMatchObject({ hasCompletedOnboarding: true });
   }, 180000);
 
+  // Issue #3490: the user's own config, with no entry for the work tree: the dialog names its main checkout.
+  it('a config with no entry for the work tree: the trust dialog of the job worktree is answered', async () => {
+    const config = join(home, 'own'), file = join(config, '.claude.json');
+    mkdirSync(config);
+    writeFileSync(file, JSON.stringify({ hasCompletedOnboarding: true, theme: 'light', autoUpdates: false, projects: { '/mine': { hasTrustDialogAccepted: true } } }));
+    const id = 'c0000000-0000-0000-0000-000000003490';
+    const { out, screen, progress } = await start(id, { ANTHROPIC_API_KEY: API_KEY, CLAUDE_CONFIG_DIR: config });
+    expect(out, screen).toBeNull();
+    expect(promptShown(screen)).toBe(true);
+    expect(progress).toContain(`trusted workdir ${join(dir, 'work', '.worktrees', 'work', id)}`);
+    const after = JSON.parse(readFileSync(file, 'utf8')) as { theme: string; projects: Record<string, { hasTrustDialogAccepted?: boolean }> };
+    expect(after.theme).toBe('light');
+    expect(after.projects['/mine']).toMatchObject({ hasTrustDialogAccepted: true });
+    expect(after.projects[join(dir, 'work')]).toMatchObject({ hasTrustDialogAccepted: true });
+  }, 180000);
+
   it('no credential at all: the job asks it as a question, never a wait, nothing pressed and nothing sent', async () => {
     const real = createHerdrCliClient({ bin: BIN, session: SESSION, userEnv: env });
     const keys: string[][] = [];

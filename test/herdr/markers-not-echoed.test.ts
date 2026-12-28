@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { JOB_WORKTREE_MARK, JOB_WORKTREE_RUNNING, makeJobWorktreeCommand } from '../../src/executors/herdr/job-worktree.ts';
 import { SCOPE_MARK, enterScopeCommand, scopeCheckCommand } from '../../src/executors/herdr/job-scope.ts';
 import { DEPS_MARK, shareDepsCommand } from '../../src/executors/herdr/shared-deps.ts';
+import { WORKSPACE_MARK, workspaceCommand } from '../../src/executors/herdr/trust-workspace.ts';
 import { SCRATCH_READY, SCRATCH_UNUSABLE, scratchCommand } from '../../src/executors/herdr/start.ts';
 
 const JOB = 'abcdef12-3456-7890-abcd-ef1234567890';
@@ -17,6 +18,7 @@ const cases: [string, string, string[]][] = [
   ['the scope check', scopeCheckCommand(JOB), [SCOPE_MARK]],
   ['the job worktree command', makeJobWorktreeCommand(TREE, JOB), [JOB_WORKTREE_RUNNING, JOB_WORKTREE_MARK]],
   ['the job worktree command with a repository', makeJobWorktreeCommand(TREE, JOB, { repo: 'owner/hopper' }), [JOB_WORKTREE_RUNNING, JOB_WORKTREE_MARK]],
+  ['the workspace command', workspaceCommand(TREE, WORKTREE), [WORKSPACE_MARK]],
   ['the dependency-sharing command', shareDepsCommand(TREE, WORKTREE, 24), [DEPS_MARK]],
 ];
 

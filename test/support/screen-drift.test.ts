@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { bypassDialog } from '../../src/executors/herdr/fake-screens.ts';
 import { screenDrift } from './screen-drift.ts';
 
-/** The bypass warning as Claude Code 2.1.292 renders it in a 94-column pane: wrapped, indented, with lines the recording leaves out. */
+/** The bypass warning as Claude Code 2.1.358 renders it in a 94-column pane: wrapped, indented, with lines the recording leaves out. */
 const REAL_BYPASS = [
   '─'.repeat(94),
   '  WARNING: Claude Code running in Bypass Permissions mode', '',
@@ -13,7 +13,7 @@ const REAL_BYPASS = [
   '  access and can easily be restored if damaged.', '',
   '  By proceeding, you accept all responsibility for actions taken while running in Bypass',
   '  Permissions mode.', '', '  https://code.claude.com/docs/en/security', '',
-  '  ❯ No, exit', '    Yes, I accept', '', '  Enter to confirm · Esc to cancel',
+  '  ❯ No, exit', '    Yes, I accept', '', '  enter to confirm · esc to cancel',
 ].join('\n');
 
 describe('the screen-drift check', () => {

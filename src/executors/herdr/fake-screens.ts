@@ -31,12 +31,28 @@ export function trustDialog(path: string): string[] {
   ];
 }
 
+/** Claude Code's trust dialog as 2.1.358 shows it for a directory, or a repository's own checkout (issue #3490). */
+export function folderTrustDialog(path: string): string[] {
+  return newTrustDialog('folder', [` ${path}`]);
+}
+
+/** As 2.1.358 shows it for a linked worktree: its main checkout, then the worktree Claude was opened from, unless that is inside it. */
+export function repositoryTrustDialog(main: string, from?: string | null): string[] {
+  return newTrustDialog('repository', [` ${main}`, ...(from ? [` Opened from ${from}`] : [])]);
+}
+
+const newTrustDialog = (what: 'folder' | 'repository', paths: string[]): string[] => [
+  '─'.repeat(40), ` Trust this ${what}?`, '', ...paths, '',
+  ' Files here can run code without asking. Learn more: https://code.claude.com/docs/en/permissions', '',
+  ' ❯ No, exit', `   Yes, I trust this ${what}`, '', ' enter to confirm · esc to cancel',
+];
+
 export function bypassDialog(): string[] {
   return [
     '─'.repeat(40), ' WARNING: Claude Code running in Bypass Permissions mode', '',
     ' In Bypass Permissions mode, Claude Code will not ask for your approval before running potentially dangerous commands.', '',
     ' By proceeding, you accept all responsibility for actions taken while running in Bypass Permissions mode.', '',
-    ' ❯ No, exit', '   Yes, I accept', '', ' Enter to confirm · Esc to cancel',
+    ' ❯ No, exit', '   Yes, I accept', '', ' enter to confirm · esc to cancel',
   ];
 }
 
@@ -47,7 +63,7 @@ export function importsDialog(file: string): string[] {
     " This project's CLAUDE.md or .claude/rules imports files outside the current working directory. Never allow this for third-party repositories.", '',
     ' External imports:', `   ${file}`, '',
     ' Important: Only use Claude Code with files you trust. Accessing untrusted files may pose security risks https://code.claude.com/docs/en/security', '',
-    ' ❯ No, disable external imports', '   Yes, allow external imports', '', ' Enter to confirm · Esc to cancel',
+    ' ❯ No, disable external imports', '   Yes, allow external imports', '', ' enter to confirm · esc to cancel',
   ];
 }
 
@@ -73,7 +89,7 @@ export function loginScreen(): string[] {
 export function apiKeyScreen(): string[] {
   return [
     '─'.repeat(40), '  Detected a custom API key in your environment', '', '  ANTHROPIC_API_KEY: sk-ant-...0123456789abcdefghij', '',
-    '  Do you want to use this API key?', '', '    Yes', '  ❯ No (recommended)', '', '  Enter to confirm · Esc to cancel',
+    '  Do you want to use this API key?', '', '    Yes', '  ❯ No (recommended)', '', '  enter to confirm · esc to cancel',
   ];
 }
 
@@ -89,8 +105,8 @@ export const WINDOWS_SHELLS = { powershell: ['PS C:\\Users\\dev> ', "The token '
 export type StartupScreen = 'theme' | 'login' | 'apiKey' | 'notice' | 'trust' | 'imports' | 'bypass';
 
 /** The lines of a startup screen: the trust and imports dialogs name what the options give. */
-export function startupScreen(kind: StartupScreen, o: { trustDialogFor?: string; importsDialog?: string }): string[] {
-  if (kind === 'trust') return trustDialog(o.trustDialogFor!);
+export function startupScreen(kind: StartupScreen, o: { trustDialogFor?: string; trustDialogFrom?: string | null; importsDialog?: string }): string[] {
+  if (kind === 'trust') return o.trustDialogFrom !== undefined ? repositoryTrustDialog(o.trustDialogFor!, o.trustDialogFrom) : trustDialog(o.trustDialogFor!);
   if (kind === 'imports') return importsDialog(o.importsDialog!);
   return { theme: themeScreen, login: loginScreen, apiKey: apiKeyScreen, notice: noticeScreen, bypass: bypassDialog }[kind]();
 }

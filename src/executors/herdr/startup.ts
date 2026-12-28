@@ -7,6 +7,7 @@ import { exitedError } from './exited.ts';
 import { tail } from './monitor.ts';
 import { awaitOnScreen } from './pane-wait.ts';
 import type { PaneState, StartDeps, StartTimedOut } from './start.ts';
+import { trustedWorkspace } from './trust-workspace.ts';
 import { asksSomething, notSignedIn, promptShown, startupStep, type StartupPolicy } from './startup-screens.ts';
 
 /** How long Claude has to come up once started, its startup screens answered (issue #527: a Windows machine's PowerShell launch is slow). */
@@ -24,8 +25,8 @@ const PROMPT_STEADY_MS = 2000;
 const SEED_WAIT_MS = 10000;
 
 /** What decides the answer to a startup screen: the instance's options, and the directory Claude starts in. */
-export const policyOf = (d: Pick<StartDeps, 'trustWorkdir' | 'yolo' | 'unattended'>, s: PaneState): StartupPolicy => ({
-  cwd: s.jobWorktree ?? s.cwd, trustWorkdir: d.trustWorkdir, yolo: d.yolo, unattended: d.unattended,
+export const policyOf = (d: Pick<StartDeps, 'trustWorkdir' | 'yolo' | 'unattended'>, ctx: ExecutionContext, s: PaneState): StartupPolicy => ({
+  cwd: s.jobWorktree ?? s.cwd, workspace: trustedWorkspace(d, ctx, s), trustWorkdir: d.trustWorkdir, yolo: d.yolo, unattended: d.unattended,
 });
 
 /**
@@ -41,7 +42,7 @@ export const policyOf = (d: Pick<StartDeps, 'trustWorkdir' | 'yolo' | 'unattende
  */
 export async function settleStartup(d: StartDeps, ctx: ExecutionContext, s: PaneState, started: boolean): Promise<ExecutionOutcome | StartTimedOut | null> {
   const until = d.clock.now().getTime() + SETTLE_TIMEOUT_MS;
-  const policy = policyOf(d, s);
+  const policy = policyOf(d, ctx, s);
   const polls = (ms: number): number => Math.max(1, Math.ceil(ms / d.pollMs));
   let answered: string | undefined;
   let count = 0;
@@ -77,11 +78,11 @@ export async function settleStartup(d: StartDeps, ctx: ExecutionContext, s: Pane
 
 /**
  * Seed Claude's config in the pane's own shell where the machine has none (issue #533, claude-config.ts), so a fresh
- * home shows no first-run screen. Whatever it says, Claude starts: a config it kept or could not write leaves its
+ * home shows no first-run screen; the work tree trusted in it only as its dialog would be (trust-workspace.ts). Whatever it says, Claude starts: a config it kept or could not write leaves its
  * screens to `settleStartup`.
  */
 export async function seedClaudeConfig(d: StartDeps, ctx: ExecutionContext, s: PaneState): Promise<void> {
-  await d.herdr.runInPane(s.paneId, seedClaudeConfigCommand(s.cwd, d.trustWorkdir, d.yolo));
+  await d.herdr.runInPane(s.paneId, seedClaudeConfigCommand(s.cwd, trustedWorkspace(d, ctx, s) !== undefined, d.yolo));
   const { found } = await awaitOnScreen(d, ctx, s.paneId, CLAUDE_CONFIG_MARK, claudeConfigOutcome, SEED_WAIT_MS);
   if (found === 'seeded') ctx.progress("seeded claude's config: the machine had none");
   if (found === 'unwritable') ctx.progress("claude's config could not be seeded: its startup screens get their defaults");

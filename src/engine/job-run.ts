@@ -7,6 +7,7 @@
 // once. Without the saga (no coordinator), the runner drives the same steps itself, in memory.
 import type { ExecutionContext, ExecutionOutcome, Executor, MachineShell } from '../domain/ports.ts';
 import type { TaskCount } from '../domain/task-count.ts';
+import { isJobRemote } from '../domain/job-repositories.ts';
 import { keptTreeOf, keptWorkOf, WORK_EVENTS, type Job, type KeptTree, type LaneId, type MachineSnapshot } from '../domain/types.ts';
 import { readJobRules, withAsks } from '../job-rules/index.ts';
 import { repoJobRulesFor, withRepoJobRules } from '../job-rules/repo-rules.ts';
@@ -235,6 +236,8 @@ export function contextOf(c: EngineContext, e: RunEntry, d: JobRunData, j: Job, 
     ...(j.continued && 'keptWork' in j.continued ? withKeptTree(keptTreeOf(keptWorkOf(store.events.recent(1, [...WORK_EVENTS], j.id))[0])) : {}),
     // The session goes in its resource ledger too (issue #2504 part 11): the reap stops it with the job's processes.
     agentSession: (id) => { if (!left(c, e)) store.tx(() => { store.jobs.update(j.id, { agentSession: id }); recordAgentSession(store, j.id, m.id, id, nowIso(c)); }); },
+    // Claude's trust dialog is answered only for one of the user's job repositories (issue #3490), as they are now.
+    enabledRepository: (remote) => isJobRemote(store, remote),
     // A missed heartbeat of its machine (issue #1569): its checkpoint now, while the machine may still answer.
     missedHeartbeat: () => c.checkpoints?.soon(j.id),
     // A print-mode turn's token use (issue #2302, part 6), kept even when the job ended meanwhile.

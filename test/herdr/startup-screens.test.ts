@@ -14,7 +14,7 @@ const DONE = { output: ['● Wrote hello.txt.', '  HOPPER_DONE'] };
 const UPDATE = ['─'.repeat(40), ' Claude Code needs to update', '', ' ❯ 1. Update now', '   2. Exit', '', ' Enter to confirm · Esc to cancel'];
 const STUDIO: MachineSnapshot = { id: 'studio', label: 'studio', maxLanes: 1, online: true, executors: ['herdr-claude'], client: {}, workTree: CWD };
 const WSL: MachineSnapshot = { id: 'wsl', label: 'wsl', maxLanes: 1, online: true, executors: ['herdr-claude'], ssh: 'wsl', herdr: { session: 'jh-there' }, workTree: CWD };
-const POLICY = { cwd: CWD, trustWorkdir: true, yolo: true, unattended: true };
+const POLICY = { cwd: CWD, workspace: { here: CWD }, trustWorkdir: true, yolo: true, unattended: true };
 /** Keys the hopper sent other than the ones that close a pane. */
 const answered = (keys: { keys: string[] }[]): string[][] => keys.map((k) => k.keys).filter((k) => !k.includes('ctrl+c') && !(k.length === 1 && k[0] === 'esc'));
 
