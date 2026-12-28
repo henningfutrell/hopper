@@ -5,7 +5,7 @@ import type { RerunResult, SourceHost, SourceItem, SourceRef } from '../domain/p
 import { SPECIALTY_LABEL } from '../domain/elbow-in.ts'; import { followLabels, intakeDependencies } from './waiting-room.ts';
 import { asksOf, isRerunnable, machineRanOn, PUSHABLE_ENDS, reworkBrief, REVIEW_SECTIONS, TERMINAL_STATUSES } from '../domain/types.ts';
 import type { Job, JobSourceRef, JobSpec, RoutedBy, SpecFromConfig } from '../domain/types.ts';
-import { settleLiveAgain } from '../failures/continued.ts'; import { routeItem } from '../routing/index.ts';
+import { failedWith } from '../failures/causes.ts'; import { settleLiveAgain } from '../failures/continued.ts'; import { routeItem } from '../routing/index.ts';
 import { modelRouteOf, type ModelRoute, type ModelRoutingSettings } from '../domain/model-routing.ts'; import { policyFor, strategyRoute } from './routing-policy.ts'; import { agentRouteOf, jobRoutingFor } from './job-agent-route.ts';
 import type { Commands } from './commands.ts';
 import { nowIso, priorityTagOf, type EngineContext } from './context.ts';
@@ -210,8 +210,8 @@ export function createSourceHost(c: EngineContext, commands: Pick<Commands, 'can
         return store.jobs.get(job.id)!;
       }
       // Created and failed together: the source reports claimed, then failed — once.
-      store.events.append({ type: 'job.failed', jobId: job.id, data: { error: invalid, ...priorityTagOf(c, job.id) } });
-      return store.jobs.update(job.id, { status: 'failed', error: invalid, finishedAt: nowIso(c), ...(known ? { rerunOf: known.id } : {}) });
+      store.events.append({ type: 'job.failed', jobId: job.id, data: { ...failedWith(invalid), ...priorityTagOf(c, job.id) } });
+      return store.jobs.update(job.id, { status: 'failed', ...failedWith(invalid), finishedAt: nowIso(c), ...(known ? { rerunOf: known.id } : {}) });
     });
   }
 
@@ -328,7 +328,7 @@ export function createSourceHost(c: EngineContext, commands: Pick<Commands, 'can
     finishComplete(jobId, partlyDone) {
       return store.tx(() => {
         if (store.jobs.get(jobId)?.status !== 'failed') return false;
-        store.jobs.update(jobId, { status: 'finished', error: undefined, finishedAt: nowIso(c), ...(partlyDone ? { partlyDone } : {}) });
+        store.jobs.update(jobId, { status: 'finished', error: undefined, failureCode: undefined, finishedAt: nowIso(c), ...(partlyDone ? { partlyDone } : {}) });
         store.events.append({ type: 'job.finished', jobId, data: { result: partlyDone ? 'partly done' : 'pull request ready for review', ...(partlyDone ? { partlyDone } : {}) } });
         return true;
       });
@@ -340,7 +340,7 @@ export function createSourceHost(c: EngineContext, commands: Pick<Commands, 'can
         if (job?.status !== 'failed') return false;
         // Its end is told to its source again: finished, in place of a failure already reported.
         const sync = { ...(job.sourceState?.sync ?? {}), finalReported: false };
-        store.jobs.update(jobId, { status: 'finished', error: undefined, finishedAt: nowIso(c), sourceState: { ...job.sourceState, sync }, ...(result ? { result } : {}) });
+        store.jobs.update(jobId, { status: 'finished', error: undefined, failureCode: undefined, finishedAt: nowIso(c), sourceState: { ...job.sourceState, sync }, ...(result ? { result } : {}) });
         store.events.append({ type: 'job.finished', jobId, data: { result: result ?? 'issue closed as complete' } });
         return true;
       });
@@ -389,7 +389,7 @@ export function createSourceHost(c: EngineContext, commands: Pick<Commands, 'can
         const sync = { ...(job.sourceState?.sync ?? {}), claimReported: false, finalReported: false, cancelReason: undefined };
         const next = store.jobs.update(jobId, {
           status: 'queued', pendingAnswer: brief, continued: { at: nowIso(c), ...by }, ...(machineId ? { resumeOn: machineId } : {}),
-          error: undefined, errorTail: undefined, liveness: undefined, finishedAt: undefined, assessment: undefined, dismissedAt: undefined, result: undefined,
+          error: undefined, failureCode: undefined, errorTail: undefined, liveness: undefined, finishedAt: undefined, assessment: undefined, dismissedAt: undefined, result: undefined,
           holdReason: undefined, waitReason: undefined, laneId: undefined, sourceState: { ...job.sourceState, sync },
         });
         // Push it (issue #1777): its failure record waits on nothing now, so its problem's release runs nothing. A hand-off's

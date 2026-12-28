@@ -54,9 +54,9 @@ if ! herdr=$(command -v herdr 2>/dev/null); then
   # A herdr session of the hopper's is set up here, and may hold jobs: never left half in place.
   [ ! -f "$units/hopper-client-herdr.service" ] \
     || die "herdr is not on PATH, and this computer runs the unit hopper-client-herdr: put herdr on PATH, or remove $units/hopper-client-herdr.service to run the client without it"
-  printf '%s\n' 'hopper-client install: herdr is not on PATH: herdr-claude does not run here, only executors that need no herdr (claude, codex, cursor-agent, omp, opencode).' \
+  printf '%s\n' 'hopper-client install: herdr is not on PATH: herdr-claude does not run here, nor does omp, only executors that need no herdr (claude, codex, cursor-agent, opencode).' \
     "  Give this machine only those: in the hopper's UI, Machines, Edit. Until then it shows offline." \
-    '  To run herdr-claude here, install herdr (curl -fsSL https://herdr.dev/install.sh | sh), then run the install line again without the # and the join code.' >&2
+    '  To run herdr-claude or omp here, install herdr (curl -fsSL https://herdr.dev/install.sh | sh), then run the install line again without the # and the join code.' >&2
 fi
 
 lib="$HOME/.local/lib/hopper-client"

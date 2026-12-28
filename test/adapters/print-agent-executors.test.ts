@@ -17,6 +17,7 @@ import { createPrintAgentExecutor, type PrintAgent } from '../../src/executors/i
 import { STATUS_NOTE_NUDGE } from '../../src/executors/herdr/index.ts';
 import { userSystemd } from '../support/systemd.ts';
 import { withoutUse } from '../support/reap-said.ts';
+import { useStandInHerdr } from '../support/stand-in-herdr.ts';
 import { useStandInPodman } from '../support/stand-in-podman.ts';
 
 const FAKE = join(import.meta.dirname, 'fake-print-agent.mjs');
@@ -36,6 +37,7 @@ beforeAll(() => {
   work = join(dir, 'work');
   process.env.FAKE_AGENT_DIR = dir;
   useStandInPodman(dir);
+  useStandInHerdr(dir); // omp runs only with herdr (issue #3477)
   // A job's credential reaches the agent only from the hopper, never from the environment the tests run in.
   delete process.env.HOPPER_URL;
 });

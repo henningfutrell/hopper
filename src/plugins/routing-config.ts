@@ -49,7 +49,7 @@ export function createRoutingConfig(d: RoutingConfigDeps) {
         }
         return undefined;
       });
-      if (!r.ok) return { ok: false, code: r.code === 'not_found' ? 'invalid' : r.code, error: r.error };
+      if (!r.ok) return { ok: false, code: r.code === 'conflict' ? 'conflict' : 'invalid', error: r.error };
       await d.reload();
       return { ok: true, report: report() };
     },

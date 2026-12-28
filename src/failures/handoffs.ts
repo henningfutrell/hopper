@@ -377,7 +377,7 @@ export function createHandoffs(o: HandoffsOptions): Handoffs {
           // Its job ends finished: the work is done, by a person.
           if (store.jobs.get(c.jobId)?.status !== 'failed') return;
           const result = { summary: 'done by hand', ...(resolution.link ? { link: resolution.link } : {}) };
-          store.jobs.update(c.jobId, { status: 'finished', error: undefined, result, finishedAt: nowIso() });
+          store.jobs.update(c.jobId, { status: 'finished', error: undefined, failureCode: undefined, result, finishedAt: nowIso() });
           store.events.append({ type: 'job.finished', jobId: c.jobId, data: { result } });
         })));
       }

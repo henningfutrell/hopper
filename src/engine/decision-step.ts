@@ -1,4 +1,5 @@
 // One engine pass: gather inputs → decide() → skip a no-op → apply in one transaction.
+import { failedWith } from '../failures/causes.ts';
 import { decide } from '../decider/index.ts';
 import { retiredPins } from '../decider/retired.ts';
 import { signedOutOf } from '../decider/signed-out.ts';
@@ -231,8 +232,8 @@ function failRetiredPins(c: EngineContext, machines: readonly MachineSnapshot[])
   if (!retired.length) return;
   store.tx(() => {
     for (const r of retired) {
-      store.jobs.update(r.jobId, { status: 'failed', error: r.reason, finishedAt: nowIso(c), holdReason: undefined, waitReason: undefined, pendingAnswer: undefined });
-      store.events.append({ type: 'job.failed', jobId: r.jobId, data: { error: r.reason, ...priorityTagOf(c, r.jobId) } });
+      store.jobs.update(r.jobId, { status: 'failed', ...failedWith(r.reason), finishedAt: nowIso(c), holdReason: undefined, waitReason: undefined, pendingAnswer: undefined });
+      store.events.append({ type: 'job.failed', jobId: r.jobId, data: { ...failedWith(r.reason), ...priorityTagOf(c, r.jobId) } });
     }
   });
 }

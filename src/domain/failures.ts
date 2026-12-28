@@ -8,6 +8,12 @@ import type { ChecksState } from './pull-requests.ts';
 import type { StuckCause } from './stuck.ts';
 import type { Tldr } from './tldr.ts';
 
+/**
+ * A failure's code (issue #3477), for a bot: `code` is its known cause's id (`unknown`: none), `status` an HTTP-like
+ * number: 4xx a precondition, the set-up or the job's own work, 5xx the hopper, the machine or the run.
+ */
+export interface FailureCode { status: number; code: string }
+
 /** What the assessor decides for a failed job. `continue` (issue #630): a timed-out job still at work goes on. */
 export const FAILURE_DECISIONS = ['retry', 'hold', 'redirect', 'person', 'continue'] as const;
 export type FailureDecision = typeof FAILURE_DECISIONS[number];

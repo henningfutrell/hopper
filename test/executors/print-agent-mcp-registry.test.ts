@@ -1,10 +1,18 @@
 // Issue #3176 part 7: a print-mode turn while the MCP registry is on for its job. Claude's only MCP config is the job's
 // (its arguments: test/executors/mcp-config.test.ts; a real turn: test/adapters/print-agent-executors.test.ts). Another
 // agent, which the hopper cannot hold to one MCP config, does not start: the turn fails before anything runs.
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ExecutionContext } from '../../src/domain/ports.ts';
 import type { Job, MachineSnapshot } from '../../src/domain/types.ts';
 import { createPrintAgentExecutor } from '../../src/executors/index.ts';
+import { useStandInHerdr } from '../support/stand-in-herdr.ts';
+
+let dir: string;
+beforeAll(() => { dir = mkdtempSync(join(tmpdir(), 'jh-mcp-registry-')); useStandInHerdr(dir); }); // omp runs only with herdr (issue #3477)
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 const HERE: MachineSnapshot = { id: 'local', label: 'here', maxLanes: 1, online: true, executors: ['agent'] };
 

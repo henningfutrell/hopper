@@ -11,7 +11,8 @@ import { machineOptions, optionsJsonSchema, parseOptions } from './options.ts';
 import { PLUGINS, pluginsConfigProblem } from './plugins-config.ts';
 import type { PluginDefinition } from './sdk.ts';
 
-export type EditRefusal = { ok: false; code: 'invalid' | 'not_found' | 'conflict'; error: string };
+/** `herdr-required` (issue #3477): an executor of the edit needs herdr on a machine that has none. */
+export type EditRefusal = { ok: false; code: 'invalid' | 'not_found' | 'conflict' | 'herdr-required'; error: string };
 export type EditResult = { ok: true; changed: boolean } | EditRefusal;
 
 export interface EditContext {

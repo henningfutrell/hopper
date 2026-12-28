@@ -8,6 +8,7 @@
 // tells that person.
 import { DIRECT_SOURCE } from '../../../domain/direct-jobs.ts';
 import { BLOCKED_WORDS, type BlockedCause } from '../../../domain/item-lifecycle.ts';
+import type { FailureCode } from '../../../domain/failures.ts';
 import type { DomainEvent, InfraPlanNotice, Job, Question } from '../../sdk.ts';
 
 /** A direct job's id and submitter; nothing for a job of any other source. */
@@ -145,10 +146,10 @@ export function usageAlertPayload(e: DomainEvent, job: Job | undefined): Record<
 
 /** A job's end (issue #795): what it came to, so Grok Bot is woken by it instead of polling. */
 export function jobPayload(e: DomainEvent, job: Job | undefined): Record<string, unknown> {
-  const d = e.data as { result?: unknown; partlyDone?: string; error?: string };
+  const d = e.data as { result?: unknown; partlyDone?: string; error?: string; failureCode?: FailureCode };
   return {
     ...base(e.type, e.at, job, e.jobId), repo: job?.source?.repo ?? null, issueNumber: job?.source?.number ?? null, priority: job?.priority ?? null,
-    ...(e.type === 'job.failed' ? { error: d.error ?? null } : { result: d.result ?? null, ...(d.partlyDone ? { partlyDone: d.partlyDone } : {}) }),
+    ...(e.type === 'job.failed' ? { error: d.error ?? null, ...(d.failureCode ? { failureCode: d.failureCode } : {}) } : { result: d.result ?? null, ...(d.partlyDone ? { partlyDone: d.partlyDone } : {}) }),
   };
 }
 

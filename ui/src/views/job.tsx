@@ -161,6 +161,7 @@ export function JobView() {
               <Fact label="woken by"><a data-slot="job-woken-by-comment" href={woken} target="_blank" rel="noreferrer" className="underline underline-offset-4">a comment</a></Fact>
             )}
             {read.job.error && <Fact label="error"><span className="text-bad">{read.job.error}</span></Fact>}
+            {read.job.error && read.job.failureCode && <Fact label="failure code"><span className="font-mono">{read.job.failureCode.status} {read.job.failureCode.code}</span></Fact>}
             {directJobOf(read.job) && <JobPromotion directJobId={directJobOf(read.job)!} />}
           </>
         )}

@@ -24,6 +24,7 @@ import { STATUS_NOTE_NUDGE, normaliseMarkerLine, protocolFooter, waitFields } fr
 import { jobScratchOf, jobTmpOf, jobToolEnv, mkScratchCommand, mkTmpCommand, tmpTooLong } from './herdr/start.ts';
 import { clientShell, localShell, sshShell } from './machine-shell.ts';
 import { clientTurn, type ClientTransport } from './client.ts';
+import { herdrMissing, herdrRequiredError, requiresHerdr } from './herdr-required.ts';
 import { DIALECTS, PRINT_AGENT_HARNESS, type PrintAgent } from './print-agents.ts';
 import { withPromptHash } from './print-usage.ts';
 import { shellQuote, type SshAuth } from './ssh.ts';
@@ -160,6 +161,13 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
   async function turn(ctx: ExecutionContext, cwd: string, text: string, chatId?: string, notes = 0, signals: TurnSignals = NO_SIGNALS): Promise<ExecutionOutcome> {
     const refused = refusal(label, ctx);
     if (refused) return { kind: 'failed', error: refused };
+    if (requiresHerdr(o.agent)) { // Issue #3477: before anything of the turn is made there.
+      try {
+        if (await herdrMissing((script, ms) => runOn(ctx, script, ms, () => {}))) return { kind: 'failed', error: herdrRequiredError(label, ctx.machine.id, 'run the job again') };
+      } catch (e) {
+        return { kind: 'failed', error: ctx.signal.aborted ? 'aborted' : `${label} on ${ctx.machine.id}: ${(e as Error).message}` };
+      }
+    }
     const p = resolvePayload(ctx.job, ctx.machine);
     // The job's own scratch dir (issue #410), so the reap can remove it; the work tree's scratch dirs ignore themselves.
     // TMPDIR is its short temp dir (issue #506), a real directory, so a Unix socket path under TMPDIR fits.

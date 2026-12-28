@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { TokenTotals } from '../../src/domain/token-usage.ts';
 import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
+import { useStandInHerdr } from '../support/stand-in-herdr.ts';
 import { useStandInPodman } from '../support/stand-in-podman.ts';
 
 const FAKE = join(import.meta.dirname, '..', 'adapters', 'fake-print-agent.mjs');
@@ -19,6 +20,7 @@ beforeAll(() => {
   process.env.FAKE_AGENT_DIR = dir;
   process.env.FAKE_AGENT_KIND = 'claude';
   useStandInPodman(dir);
+  useStandInHerdr(dir); // omp runs only with herdr (issue #3477)
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 afterEach(async () => {

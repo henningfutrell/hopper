@@ -9,6 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { ExecutionContext, ExecutionOutcome } from '../../src/domain/ports.ts';
 import type { Job, MachineSnapshot } from '../../src/domain/types.ts';
 import { createPrintAgentExecutor, type PrintAgent } from '../../src/executors/index.ts';
+import { useStandInHerdr } from '../support/stand-in-herdr.ts';
 import { useStandInPodman } from '../support/stand-in-podman.ts';
 
 const FAKE = join(import.meta.dirname, 'fake-print-agent.mjs');
@@ -24,6 +25,7 @@ beforeAll(() => {
   work = join(dir, 'work');
   process.env.FAKE_AGENT_DIR = dir;
   useStandInPodman(dir);
+  useStandInHerdr(dir); // omp runs only with herdr (issue #3477)
   delete process.env.HOPPER_URL;
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
