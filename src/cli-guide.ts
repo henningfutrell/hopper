@@ -2,6 +2,7 @@
 // no prior context does in each case — how to run the CLI, how to name a job, what to read, why a job is held and the
 // command that clears each hold, who may run it, and how to update the hopper. Needs no database: it prints text only.
 import { holdActions } from './domain/hold-actions.ts';
+import { HERDR_INSTALL_PATH } from './domain/herdr-install.ts';
 import { QUARANTINED_HOLD, STAMP_MISSING } from './domain/trust-stamp.ts';
 import { SHORT_ID_LENGTH } from './domain/job-id-start.ts';
 import { PUBLISHED_IMAGE } from './update/update-commands.ts';
@@ -90,7 +91,17 @@ ${HOLDS}
     hopper update drift                   after an update: how the running stack differs from its compose file
   Channels and promotion: docs/deploy.md "Update channels and promotion".
 
-7. MORE
+7. ADD A MACHINE, AND INSTALL HERDR
+  herdr-claude and omp jobs run only where herdr is installed. Without it the hopper answers 412 with the code
+  "herdr-required", on a job, on a refused edit and as a problem. Each names the one line to run on that machine
+  (Linux, macOS, or a WSL2 distro), as the user its jobs run as:
+    curl -fsSL '<hopper URL>${HERDR_INSTALL_PATH}' | sh
+  It installs herdr, puts it on PATH and checks it. Run it as often as you like. It worked only when its last line
+  starts with "herdr-install: ok". Do not install herdr another way. Then do what the refusal says: save the edit
+  again, or hopper problem resolve <id>, which runs the held jobs again.
+  To add a computer: run that line there first, then the line that Machines, Add machine shows.
+
+8. MORE
   hopper help: every command. The API reference: /docs/ on the running hopper.
   docs/deploy.md, docs/design.md, docs/glossary.md.
 `;

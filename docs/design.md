@@ -5277,10 +5277,23 @@ a machine where herdr is installed. The other print-mode agents still need none 
   defaults name no machine, and a joining computer takes them unasked: there the job's check holds.
 - **At the start of each turn**, a resumed one too: with no herdr the job fails before anything of it is made there. Its
   known cause `herdr-required` redirects: the job runs on another machine that may take it, else it is held by the problem.
+- **The herdr install pack** (issue #3483, `scripts/herdr-install.sh`), served at `GET /client/herdr` to any machine that
+  reaches the hopper, with no session, as `/client/install` is. One line runs it: `curl -fsSL '<hopper URL>/client/herdr' | sh`
+  (`src/domain/herdr-install.ts`). Linux, macOS and WSL2; any other system is refused. It keeps a herdr that runs. Else it runs
+  herdr's own installer, which checks the release's SHA-256, into `~/.local/bin`, where the hopper looks. It puts that directory
+  on the `PATH` of new shells, once, in one marked line of the shell's file. It ends with exit 0 and `herdr-install: ok` only
+  after `herdr --version` answered. The hopper does not carry herdr's binaries: each platform has its own, and the pack
+  would go stale with the image.
+- **Where the line is**: in the text of each `herdr-required` refusal, a job's and an edit's (412); on the open Herdr required
+  problem (`install: { url, command }` in `GET /api/failures`, `hopper problem list`, its card in Failures); in Add machine,
+  before the join line; in what the client's install says with no herdr; and in `hopper guide`. Its URL is the hopper's as
+  that machine reaches it (`src/users/herdr-install.ts`): this machine, loopback; a client target, the URL it dialled in at
+  (its client door takes only `/job/`); an ssh target, the address its probe found; a machine not known yet, the first
+  address it may reach. A problem takes the line of its newest failed job, else that first address.
 - **Not changed**: with herdr there, omp still runs in print mode and its output is read as before.
 
 **Verification:** `test/adapters/print-agent-herdr.test.ts`, `test/plugins/herdr-guard.test.ts`,
-`test/integration/herdr-required.test.ts`; and `test/adapters/print-agent-executors.test.ts` (each CLI a stand-in printing the real
+`test/integration/herdr-required.test.ts`, `test/scripts/herdr-install.test.ts`; and `test/adapters/print-agent-executors.test.ts` (each CLI a stand-in printing the real
 CLI's events and reading its stdin to the end as the real ones do: done, question and resume, failed,
 status notes, the CLI's error, cancel, refusals),
 `test/adapters/cursor-executor.test.ts`, `test/plugins/executor-plugins.test.ts`.
@@ -5699,7 +5712,7 @@ holds (`$NVM_DIR`, `$XDG_CONFIG_HOME/nvm`, `~/.nvm`): nvm puts it on `PATH` in i
 units name that version's path, so after nvm removes it, run the install again. Then it writes the release to `~/.local/lib/hopper-client`, joins,
 writes the units `hopper-client` and `hopper-client-herdr` (session `hopper-client`) with `PATH` holding
 herdr's dir, node's, `~/.local/bin` and the dir of each agent CLI found (a print-mode turn runs in the client's own process) — herdr is called from `PATH`, never a configured path (#311) — and starts them. With no herdr on
-`PATH` (issue #3466) it warns that herdr-claude does not run there and writes only `hopper-client`; where the unit
+`PATH` (issue #3466), nor in `~/.local/bin` (issue #3483), it warns that herdr-claude does not run there, names the herdr install pack's line and writes only `hopper-client`; where the unit
 `hopper-client-herdr` is already set up it stops instead, since that session may hold jobs. Herdr installed later: the
 line with no join code adds the unit. Without a
 systemd user session it prints the commands to run. Re-running keeps the link key: the same machine. With the hopper's URL and no join code it only reinstalls a joined computer's client (issue #545, "Client releases" → "When it cannot update").
@@ -6241,7 +6254,7 @@ field review asked for a check run from inside the target, on every health check
   `bash --noprofile --norc -c "curl -fsS -m 5 -o /dev/null '<address>/client/install'"`. It runs in the box, as the
   box's user, under the sandbox flags, so it sees the network, the name resolution and the Host check exactly as the
   box's client will. A refusal (403 from a peer outside `HOPPER_LAN_PEERS`, 421 for a Host the hopper does not take)
-  fails it too. `/client/install` is the one route any machine may read with no session. The box images have bash and
+  fails it too. `/client/install` is a route any machine may read with no session, as `/client/herdr` and `/client/release` are. The box images have bash and
   curl.
 - **Run when the hopper asks.** Podman gets no interval, so no timer on the computer runs it: a computer with no user
   systemd (WSL) has none. The hopper runs it through the API (`GET /containers/{id}/healthcheck`) and reads what it

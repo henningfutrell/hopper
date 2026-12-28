@@ -39,7 +39,7 @@ export function printAgentPlugin(p: { id: PrintAgent; describe: string; bin: str
       agent: p.id, name: ctx.instanceName, bin: o.bin, args: o.args, sshBin: o.sshBin, sshControlDir: join(ctx.dataDir, 'ssh'),
       sshAuth: ctx.sshAuth, userEnv: ctx.userEnv,
       // A client target's link (issue #865), looked up at each call.
-      client: (machine) => ctx.client(machine),
+      client: (machine) => ctx.client(machine), ...(ctx.herdrInstall ? { herdrInstall: ctx.herdrInstall } : {}),
     }),
   };
 }

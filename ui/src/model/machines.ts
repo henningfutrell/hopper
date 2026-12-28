@@ -428,6 +428,9 @@ export function joinLine(o: { origin: string; code: string }): string {
   return `curl -fsSL '${o.origin}/client/install' | sh -s -- '${o.origin}#${o.code}'`;
 }
 
+/** The one line that installs herdr on the computer first (issue #3483, `src/domain/herdr-install.ts`), from the hopper at the URL this page is open at. */
+export const herdrInstallLine = (origin: string): string => `curl -fsSL '${origin}/client/herdr' | sh`;
+
 /**
  * The commands Add machine's Pod / Kubernetes shows (issue #1454, design.md "Lane pods of another release"): a Secret with
  * the lane pool key the hopper issued, then a runner-only release of the chart (from a checkout of the hopper's repository)

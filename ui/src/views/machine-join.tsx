@@ -7,8 +7,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { CommandLine } from '@/components/command-line';
 import { post } from '@/lib/api';
-import { joinLine } from '@/model/machines';
+import { herdrInstallLine, joinLine } from '@/model/machines';
 import { useHopper } from '@/store';
 import { PodMachineForm } from './machine-pool';
 
@@ -57,7 +58,6 @@ function ComputerForm({ onDone, onSsh }: { onDone: () => void; onSsh: () => void
       setBusy(false);
     }
   };
-  const copy = (text: string) => navigator.clipboard?.writeText(text).then(() => toast.success('Copied'), () => toast.error('Clipboard blocked'));
 
   return (
     <div className="grid gap-3">
@@ -72,11 +72,10 @@ function ComputerForm({ onDone, onSsh }: { onDone: () => void; onSsh: () => void
       )}
       {line && minted && (
         <div className="grid gap-2 text-xs">
-          <span className="font-medium text-foreground/90">Run this in a terminal on the computer:</span>
-          <div className="flex flex-wrap items-start gap-2">
-            <code className="min-w-0 flex-1 rounded-md border bg-muted/40 p-2 font-mono break-all">{line}</code>
-            <Button type="button" size="sm" variant="outline" className="min-h-9" onClick={() => void copy(line)}>Copy</Button>
-          </div>
+          <span className="font-medium text-foreground/90">For herdr-claude and omp jobs, run this first in a terminal on the computer. It installs herdr, or keeps the one there:</span>
+          <CommandLine command={herdrInstallLine(window.location.origin)} />
+          <span className="font-medium text-foreground/90">Then run this there. It joins the computer:</span>
+          <CommandLine command={line} />
           <span className="text-muted-foreground">
             The code in it works once, until {time(minted.expiresAt)}. The machine shows here, online, when it joins.
           </span>

@@ -17,6 +17,7 @@
 //                          (issue #563): the value answered only sealed to that one request under the client token,
 //                          never cached. It changes no job, question or setting: it records the delivery or refusal.
 //   GET  /client/install   the install script a computer's line pipes to sh (scripts/client-install.sh)
+//   GET  /client/herdr     the herdr install pack (scripts/herdr-install.sh, issue #3483): what a refusal for no herdr names
 //   GET  /client/release   the hopper's client release, {id, files}: what that script installs
 //
 // The upgrade bypasses Fastify's hooks, so the Host guard's rule is applied here too (classifyRequest).
@@ -28,6 +29,7 @@ import { CONNECT_PATH, JOIN_PATH, LEAVE_PATH, LINK_PROTOCOL, MACHINE_KEY_HEADER,
 import type { ClientRelease } from '../client/release.ts';
 import { HELD_CREDIT_MS, REQUEST_HEADER, WINDOW_MS, createNonceCache, nonceOf, verifyConnect, verifyLeave, verifyVault, type HeldSince } from '../client/signature.ts';
 import { askOf, sealAnswer, VAULT_CONTENT_TYPE, VAULT_PATH } from '../client/vault.ts';
+import { HERDR_INSTALL_PATH } from '../domain/herdr-install.ts';
 import type { Clock, InstanceStore, JoinCodePlace } from '../domain/ports.ts';
 import { useJoinCode } from '../machines/join-code.ts';
 import { isLanePoolKey, issuedLanePoolUser, lanePoolKeyIdOf, lanePoolUser } from '../machines/lane-pool.ts';
@@ -51,6 +53,8 @@ export interface ClientLinkOptions {
   release: ClientRelease;
   /** scripts/client-install.sh. */
   installScript: string;
+  /** scripts/herdr-install.sh. */
+  herdrInstallScript: string;
   /** The lane pool key (issue #1284), read at each join; undefined: this hopper has no lane pool. */
   poolKey?: () => string | undefined;
   /**
@@ -170,7 +174,9 @@ export function clientLinkRoutes(app: FastifyInstance, o: ClientLinkOptions): vo
     return tenant.machineLink.leave(key);
   });
 
-  app.get('/client/install', async (_req, reply) => reply.type('text/x-shellscript; charset=utf-8').header('cache-control', 'no-cache').send(o.installScript));
+  for (const [path, script] of [['/client/install', o.installScript], [HERDR_INSTALL_PATH, o.herdrInstallScript]] as const) {
+    app.get(path, async (_req, reply) => reply.type('text/x-shellscript; charset=utf-8').header('cache-control', 'no-cache').send(script));
+  }
   app.get('/client/release', async () => o.release);
 
   const peers = peerList(o.lan.peers);

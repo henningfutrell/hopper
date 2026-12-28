@@ -80,6 +80,21 @@ describe('client-install.sh and a Node.js from nvm', () => {
     expect(install().out).toContain(`do ${onPath} `);
   });
 
+  it('uses the herdr the herdr pack put in ~/.local/bin, before a new shell has it on PATH (issue #3483)', () => {
+    node(bin, '24.1.0');
+    rmSync(join(bin, 'herdr'));
+    const own = program(join(home, '.local', 'bin'), 'herdr', ':');
+    const r = install();
+    expect(r.err).toBe('');
+    expect(r.out).toContain(`${own} --session hopper-client server`);
+  });
+
+  it('with no herdr, names the herdr pack of the hopper it joins (issue #3483)', () => {
+    node(bin, '24.1.0');
+    rmSync(join(bin, 'herdr'));
+    expect(install().err).toContain("curl -fsSL 'http://127.0.0.1:1/client/herdr' | sh");
+  });
+
   it('says what is missing when there is none, or only an old one', () => {
     const none = install();
     expect(none.status).toBe(1);

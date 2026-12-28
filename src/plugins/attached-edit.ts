@@ -13,6 +13,7 @@
 import type { ConfigRecords } from '../domain/ports.ts';
 import type { ConfiguredInstance, InstanceSpec, MachineDefaults, MachineDefaultsEdit, MachineEdit } from '../domain/types.ts';
 import { isPlainTarget } from '../executors/ssh.ts';
+import type { HerdrInstall } from '../domain/herdr-install.ts';
 import { HERDR_NOT_FOUND, type ResolvedTarget } from '../machines/index.ts';
 import { herdrExecutor, herdrRequired } from './herdr-guard.ts';
 import { list, writePlugins, type EditRefusal, type EditResult } from './edit.ts';
@@ -35,6 +36,8 @@ export interface MachineEditContext {
   resolveTarget(ssh: string, o: { herdr: boolean; hostKey?: string }): Promise<ResolvedTarget>;
   /** Whether herdr is missing on this machine (issue #3477). */
   herdrMissingHere(): Promise<boolean>;
+  /** The herdr install pack for a machine by its name, or for this machine when none is given (issue #3483). */
+  herdrInstall?(machine?: string): Promise<HerdrInstall>;
   /** Starts this machine's herdr session (issue #260); rejects with the reason. */
   startSession(session: string): Promise<unknown>;
   /** A plugin's machine options: each part naming no machine runs on this machine once it is added. */
@@ -106,7 +109,7 @@ export async function applyMachineEdit(e: MachineEdit, ctx: MachineEditContext):
   try {
     resolved = await ctx.resolveTarget(e.ssh, { herdr: herdr || omp !== undefined, ...(e.hostKey !== undefined ? { hostKey: e.hostKey } : {}) });
   } catch (err) {
-    if (omp !== undefined && err instanceof Error && err.message.includes(HERDR_NOT_FOUND)) return herdrRequired({ executor: omp, machine: e.name });
+    if (omp !== undefined && err instanceof Error && err.message.includes(HERDR_NOT_FOUND)) return herdrRequired({ executor: omp, machine: e.name }, await ctx.herdrInstall?.(e.name));
     return refuse('conflict', `could not add ${e.name}: ${err instanceof Error ? err.message : String(err)}`);
   }
   // The probe takes seconds: writePlugins refuses a config that changed meanwhile.
@@ -137,7 +140,7 @@ async function addThisMachine(e: MachineEdit, ctx: MachineEditContext, target?: 
   if (e.executors) { const bad = unknownExecutors(e.executors, ctx.executors); if (bad) return refuse('invalid', bad); }
   const executors = e.executors ?? ctx.executors.map((x) => x.name);
   const herdr = needsHerdr(executors, ctx.executors), omp = herdrExecutor(executors, ctx.executors);
-  if (omp !== undefined && await ctx.herdrMissingHere()) return herdrRequired({ executor: omp, machine: e.name });
+  if (omp !== undefined && await ctx.herdrMissingHere()) return herdrRequired({ executor: omp, machine: e.name }, await ctx.herdrInstall?.());
   if (herdr) {
     try {
       await ctx.startSession(session);

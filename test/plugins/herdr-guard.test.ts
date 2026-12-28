@@ -2,6 +2,8 @@
 // code `herdr-required`. Only a machine that newly gets omp is asked: an edit of its lanes is not.
 import { describe, expect, it } from 'vitest';
 import type { ConfiguredInstance, PluginsEdit } from '../../src/domain/types.ts';
+import { herdrInstallAt, herdrInstallIn } from '../../src/domain/herdr-install.ts';
+import { herdrInstallFor } from '../../src/users/herdr-install.ts';
 import { applyMachineEdit, type MachineEditContext } from '../../src/plugins/attached-edit.ts';
 import { herdrRefusal, newHerdrNeeds } from '../../src/plugins/herdr-guard.ts';
 import { TEST_HOST_KEY } from '../support/ssh.ts';
@@ -44,13 +46,30 @@ describe('the refusal', () => {
   });
 });
 
+describe('the herdr install pack in a refusal (issue #3483)', () => {
+  it('names the line that installs herdr there, at the URL that machine reaches', async () => {
+    const r = await herdrRefusal(options('studio', { executors: ['pi'] }), CONFIGURED, async () => true, async (m) => herdrInstallAt(`http://${m}.test/`));
+    expect(r).toMatchObject({ code: 'herdr-required', error: expect.stringContaining("run it: curl -fsSL 'http://studio.test/client/herdr' | sh — then save again.") });
+    expect(herdrInstallIn(r!.error)).toEqual({ url: 'http://studio.test/client/herdr', command: "curl -fsSL 'http://studio.test/client/herdr' | sh" });
+    expect(herdrInstallIn('herdr is required: install it')).toBeUndefined();
+  });
+
+  it('a client target: the URL it dialled in at, never its door; one not known: the hopper\'s own address', async () => {
+    const studio = { id: 'studio', label: '', maxLanes: 1, online: true, executors: [], client: { door: 'http://127.0.0.1:9' } };
+    const pack = herdrInstallFor({ machines: async () => [studio], url: (m) => (m.client ? m.client.door ?? 'http://dialled.test' : 'http://127.0.0.1:1'), otherwise: () => 'http://lan.test:1' });
+    expect((await pack('studio')).url).toBe('http://dialled.test/client/herdr');
+    expect((await pack('box')).url).toBe('http://lan.test:1/client/herdr');
+    expect((await pack()).url).toBe('http://127.0.0.1:1/client/herdr');
+  });
+});
+
 describe('adding a machine with omp', () => {
   let written: unknown;
   const ctx = (o: Partial<MachineEditContext>): MachineEditContext => ({
     config: { read: () => ({ version: 1 }), version: () => 'v1', write: (_n, next) => { written = next; return true; } },
     configured: [], executors: [{ name: 'claude', plugin: 'claude' }, { name: 'pi', plugin: 'omp' }], defaults: { lanes: 1, executors: ['claude'] },
     sshTargets: () => ({ targets: ['box'] }), resolveTarget: async () => ({ hostKey: TEST_HOST_KEY }), startSession: async () => undefined, machineOptionsOf: () => [],
-    localMachine: true, isThisMachine: async () => false, herdrMissingHere: async () => false, ...o,
+    localMachine: true, isThisMachine: async () => false, herdrMissingHere: async () => false, herdrInstall: async (m = 'here') => herdrInstallAt(`http://${m}.test`), ...o,
   });
 
   it('an ssh target: herdr is looked for there, and none refuses the add', async () => {
@@ -59,7 +78,7 @@ describe('adding a machine with omp', () => {
       resolveTarget: async (_s, q) => { asked.push(q.herdr); throw new Error('box: herdr not found: not on its PATH, not in ~/.local/bin'); },
     }));
     expect(asked).toEqual([true]);
-    expect(r).toMatchObject({ ok: false, code: 'herdr-required', error: expect.stringContaining('herdr is required: pi does not run on box') });
+    expect(r).toMatchObject({ ok: false, code: 'herdr-required', error: expect.stringMatching(/^herdr is required: pi does not run on box.*'http:\/\/box\.test\/client\/herdr' \| sh/) });
   });
 
   it('an ssh target with herdr is added, with no herdr session of its own to keep', async () => {
@@ -69,6 +88,6 @@ describe('adding a machine with omp', () => {
 
   it('this machine: refused with no herdr here', async () => {
     const r = await applyMachineEdit({ action: 'add', name: 'here', executors: ['pi'], version: 'v1' } as never, ctx({ herdrMissingHere: async () => true }));
-    expect(r).toMatchObject({ ok: false, code: 'herdr-required' });
+    expect(r).toMatchObject({ ok: false, code: 'herdr-required', error: expect.stringContaining('http://here.test/client/herdr') });
   });
 });

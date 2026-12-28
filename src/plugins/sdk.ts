@@ -16,6 +16,7 @@ import type { BrowserDriver, UiAction, UiElement, UiObservation } from '../domai
 import type { HarnessAdapter } from '../domain/usage-events.ts';
 import type { CollectedCall, UsageCollected, UsageCollector } from '../domain/usage-collectors.ts';
 import type { CommandBoxes } from '../domain/sandboxes.ts';
+import type { HerdrInstall } from '../domain/herdr-install.ts';
 import type { InfraPlanNotice } from '../domain/infra-watchers.ts';
 import type { ClientTransport } from '../executors/client.ts';
 import type { SshAuth } from '../executors/ssh.ts';
@@ -276,6 +277,8 @@ export interface ExecutorContext extends Partial<Pick<MachineLookup, 'machine'>>
   pods?: JobPodHost;
   /** A container target's command boxes, through the sandbox module (issue #865). Absent: this hopper starts none. */
   boxes?: CommandBoxes;
+  /** The herdr install pack for a machine, by its id (issue #3483): what a refusal for no herdr names. Absent: none. */
+  herdrInstall?(machine: string): Promise<HerdrInstall>;
 }
 
 /** What the hopper does for a job pod (issue #1283, design.md "Job pods on Kubernetes"). */

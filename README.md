@@ -284,7 +284,8 @@ shows in the Machines view, online, a few seconds later. Nothing is typed into t
 listens on the machine (it dials in to the hopper's own URL); no ssh, no keys to copy, no restart. The
 line carries a one-time join code: it works once, for 10 minutes.
 
-- **A computer**: run the line in a terminal there. It checks Node.js ≥ 24, installs the
+- **A computer**: for `herdr-claude` and `omp` jobs, first run the herdr line that Add machine shows. Then run the join line
+  in a terminal there. It checks Node.js ≥ 24, installs the
   hopper's client, joins, and runs it as the user units `hopper-client` and `hopper-client-herdr`. With no
   herdr there it says so and runs the client alone: then give the machine only executors that need no herdr
   (`claude`, `codex`, `cursor-agent`, `opencode`) under Machines → Edit; until then it shows offline. Install the
@@ -405,8 +406,9 @@ Install the CLI on each machine that runs it and sign it in once there; opencode
 executor needs opencode 2 (`npm install -g @opencode/cli`); the `opencode-ai` package is the older 1.x line.
 
 The `omp` executor runs only on a machine where [herdr](https://herdr.dev) is installed. Without it, the hopper refuses to
-give `omp` to that machine, and an `omp` job placed there fails before omp starts. Both say to install herdr, with the code
-`herdr-required` (412).
+give `omp` to that machine, and an `omp` job placed there fails before omp starts. Both give the
+one line to run on that machine, which installs herdr (`curl -fsSL '<hopper URL>/client/herdr' | sh`), with the code
+`herdr-required` (412). It works on Linux, macOS and WSL2.
 
 The `omp` executor supports omp 16.0.0 and later; it is tested up to 19.8. Use 19.1 or later when you attach
 shared tool servers to jobs: older versions do not say which of those tools a job called, and 18.1.6 does not load the

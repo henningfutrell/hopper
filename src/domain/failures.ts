@@ -2,6 +2,7 @@
 // assessed — its error normalised to a signature, matched to a known cause, and decided: run again (transient),
 // grouped into a problem (a shared cause, held or redirected), handed to a person (job-specific), or — a timed-out
 // job still at work (issue #630) — continued.
+import type { HerdrInstall } from './herdr-install.ts';
 import type { KeptWorkView } from './kept-work.ts';
 import type { LimitFamily } from './limit-prompts.ts';
 import type { ChecksState } from './pull-requests.ts';
@@ -382,6 +383,8 @@ export interface ProblemView extends Problem {
   limitDid?: string[];
   /** Issue #3348: it holds jobs and its cause was not seen again for the stuck time: it lets a probe job through. */
   stuck?: boolean;
+  /** Issue #3483: an open Herdr required problem's herdr install pack: its URL, and the line to run on the machine. */
+  install?: HerdrInstall;
   actions: { resolve: Allowed; release: Allowed };
 }
 

@@ -1,6 +1,7 @@
 // The Machines view's part of the plugin host (design.md "Machines from the UI", issues #18, #74):
 // what GET /api/machines/config reports, and attaching an ssh target or adding this machine (issue #260) — written by attached-edit.ts,
 // then the plugins config reloaded, so the machines follow it without a restart.
+import type { HerdrInstall } from '../domain/herdr-install.ts';
 import type { ConfigRecords } from '../domain/ports.ts';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -29,6 +30,8 @@ export interface AttachedEditOptions {
   pinned?(name: string): string[];
   /** Whether herdr is missing on a machine, by its id, or on this machine when none is given (issue #3477); rejects when it cannot be asked. Default: not asked. */
   herdrMissing?(machine?: string): Promise<boolean>;
+  /** The herdr install pack for a machine, by its id, or for this machine when none is given (issue #3483). Default: a refusal names none. */
+  herdrInstall?(machine?: string): Promise<HerdrInstall>;
   /** Starts this machine's herdr session when it is added (issue #260); rejects with the reason. Default: none started. */
   startSession?(session: string): Promise<unknown>;
   /** Whether this host may be a machine (`HOPPER_LOCAL_MACHINE`); default true. False: the container (issues #141, #275). */
@@ -102,7 +105,7 @@ export function createMachinesEditor(o: AttachedEditOptions & {
       config: o.config, configured: c.machines.map((instance) => ({ role: 'machine-source' as const, instance })), executors: c.executors,
       defaults: machineDefaults(c.machineDefaults), sshTargets: () => readSshTargets(sshConfig), resolveTarget,
       startSession: o.startSession ?? (async () => undefined), machineOptionsOf: o.machineOptionsOf,
-      localMachine, isThisMachine: thisMachine, herdrMissingHere: async () => (await o.herdrMissing?.()) ?? false,
+      localMachine, isThisMachine: thisMachine, herdrMissingHere: async () => (await o.herdrMissing?.()) ?? false, ...(o.herdrInstall ? { herdrInstall: o.herdrInstall } : {}),
     });
     if (!r.ok) return r;
     if (r.changed) {
