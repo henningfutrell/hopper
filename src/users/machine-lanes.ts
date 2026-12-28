@@ -12,6 +12,6 @@ export function machineLanesEditor(plugins: Pick<PluginsView, 'report' | 'edit'>
     const r = await plugins.edit({
       action: 'options', role: 'machine-source', name: machineId, options: { ...found.instance.options, lanes }, version: report.config.version,
     });
-    if (!r.ok) throw new EngineError(r.code, r.error);
+    if (!r.ok) throw new EngineError(r.code === 'herdr-required' ? 'conflict' : r.code, r.error);
   };
 }

@@ -162,7 +162,7 @@ export { usageGraphViewBody };
 export const queueGateBody = z.strictObject({ mode: z.enum(QUEUE_GATE_MODES), autoAcceptPerHour: z.number().int().min(1).nullable() });
 // Connected accounts (issue #214): connect (start the device flow), cancel a waiting code, disconnect; take or drop a
 // sign-in's held grant (issue #647).
-const EDIT_STATUS = { invalid: 400, not_found: 404, conflict: 409 } as const;
+const EDIT_STATUS = { invalid: 400, not_found: 404, conflict: 409, 'herdr-required': 412 } as const;
 /** The rules themselves are validated by the plugin host (the plugins config schema), so a refusal names the field. */
 export const routingEditBody = z.strictObject({ rules: z.array(z.any()), version: z.string().min(1) });
 
@@ -285,7 +285,7 @@ export function registerUiRoutes(app: FastifyInstance, o: UiRouteOptions): void 
   // plugin filling a one-instance role, or a rescan. Answers the new GET /api/plugins report.
   app.post('/ui/api/plugins', admin, async (req) => {
     const r = await o.tenant(req).plugins.edit(knownTemplate(o.tenant(req).vault, parseWith(pluginsEditBody, req.body)));
-    if (!r.ok) throw new HttpError(EDIT_STATUS[r.code], r.error);
+    if (!r.ok) throw new HttpError(EDIT_STATUS[r.code], r.error, r.code);
     return r.report;
   });
 
@@ -293,7 +293,7 @@ export function registerUiRoutes(app: FastifyInstance, o: UiRouteOptions): void 
   // a plugin it lists, or remove a store install. Answers the new GET /api/plugin-store report.
   app.post('/ui/api/plugin-store', instance, async (req) => {
     const r = await o.pluginStore.edit(parseWith(pluginStoreBody, req.body));
-    if (!r.ok) throw new HttpError(EDIT_STATUS[r.code], r.error);
+    if (!r.ok) throw new HttpError(EDIT_STATUS[r.code], r.error, r.code);
     return r.report;
   });
 
@@ -302,7 +302,7 @@ export function registerUiRoutes(app: FastifyInstance, o: UiRouteOptions): void 
   app.post('/ui/api/rules', admin, async (req) => {
     const { text, version } = parseWith(rulesBody, req.body);
     const r = writeRules(o.tenant(req).store.config, text, version);
-    if (!r.ok) throw new HttpError(EDIT_STATUS[r.code], r.error);
+    if (!r.ok) throw new HttpError(EDIT_STATUS[r.code], r.error, r.code);
     return r.view;
   });
 
@@ -311,7 +311,7 @@ export function registerUiRoutes(app: FastifyInstance, o: UiRouteOptions): void 
   app.post('/ui/api/job-rules', admin, async (req) => {
     const { text, version } = parseWith(jobRulesBody, req.body);
     const r = writeJobRules(o.tenant(req).store.config, text, version);
-    if (!r.ok) throw new HttpError(EDIT_STATUS[r.code], r.error);
+    if (!r.ok) throw new HttpError(EDIT_STATUS[r.code], r.error, r.code);
     return r.view;
   });
 
@@ -330,7 +330,7 @@ export function registerUiRoutes(app: FastifyInstance, o: UiRouteOptions): void 
   // in the plugins config `machines:`; applies without a restart. Answers the new GET /api/machines/config.
   app.post('/ui/api/machines', admin, async (req) => {
     const r = await o.tenant(req).plugins.editMachines(parseWith(machinesEditBody, req.body));
-    if (!r.ok) throw new HttpError(EDIT_STATUS[r.code], r.error);
+    if (!r.ok) throw new HttpError(EDIT_STATUS[r.code], r.error, r.code);
     return r.config;
   });
 
@@ -338,7 +338,7 @@ export function registerUiRoutes(app: FastifyInstance, o: UiRouteOptions): void 
   // the one it presents now — with its fingerprint, for the person to confirm before the add. Writes nothing.
   app.post('/ui/api/machines/host-key', admin, async (req) => {
     const r = await o.tenant(req).plugins.machineHostKey(parseWith(machineHostKeyBody, req.body).ssh);
-    if (!r.ok) throw new HttpError(EDIT_STATUS[r.code], r.error);
+    if (!r.ok) throw new HttpError(EDIT_STATUS[r.code], r.error, r.code);
     return r.offer;
   });
 
@@ -348,7 +348,7 @@ export function registerUiRoutes(app: FastifyInstance, o: UiRouteOptions): void 
   // Issue #142: the plugins config `machineDefaults:`, what a machine attached here starts with. Answers the new GET /api/machines/config.
   app.post('/ui/api/machines/defaults', admin, async (req) => {
     const r = await o.tenant(req).plugins.editMachineDefaults(parseWith(machineDefaultsBody, req.body));
-    if (!r.ok) throw new HttpError(EDIT_STATUS[r.code], r.error);
+    if (!r.ok) throw new HttpError(EDIT_STATUS[r.code], r.error, r.code);
     return r.config;
   });
 
@@ -356,7 +356,7 @@ export function registerUiRoutes(app: FastifyInstance, o: UiRouteOptions): void 
   // Answers the new GET /api/routing report. A rule change applies to new jobs and, on the next sync, to waiting jobs that have not started (issue #375).
   app.post('/ui/api/routing', admin, async (req) => {
     const r = await o.tenant(req).plugins.editRouting(parseWith(routingEditBody, req.body));
-    if (!r.ok) throw new HttpError(EDIT_STATUS[r.code], r.error);
+    if (!r.ok) throw new HttpError(EDIT_STATUS[r.code], r.error, r.code);
     return r.report;
   });
 

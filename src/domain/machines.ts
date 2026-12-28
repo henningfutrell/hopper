@@ -261,7 +261,7 @@ export interface SandboxesView {
 
 export type MachineEditOutcome =
   | { ok: true; config: MachinesConfig }
-  | { ok: false; code: 'invalid' | 'not_found' | 'conflict'; error: string };
+  | { ok: false; code: 'invalid' | 'not_found' | 'conflict' | 'herdr-required'; error: string };
 
 /** A machine's disk (issue #401): bytes free and in all, and whether it is low by the machine's thresholds. */
 export type DiskReading = NonNullable<MachineSnapshot['disk']>;

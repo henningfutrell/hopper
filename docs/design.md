@@ -619,7 +619,7 @@ Every event: `{ seq, id, type, at, jobId?, laneId?, machineId?, decisionId?, dat
 | `job.started` | `{ attempts }` |
 | `job.progressed` | v2 `{ message?, tasks?: { done, total } }` (issue #794; v1 `{ progress, message? }`, a fraction of elapsed time, still reads) — at most one per job per 500 ms |
 | `job.finished` | `{ result }` |
-| `job.failed` | `{ error }` |
+| `job.failed` | `{ error, failureCode? }` |
 | `job.cancelled` | `{ reason }` |
 | `job.requeued` | `{ from, reason: "daemon restart" }` |
 | `job.reattached` | `{ reason: "daemon restart" }` — restart recovery kept a running job running on its lane (Phase 2 "Recovery at startup"); `{ reason: "link restored" }` — issue #752, the link came back during a link-lost hold; `{ reason: "its hopper stopped" }` — issue #1662, another hopper on the same database took over a running job whose lease ended |
@@ -5102,7 +5102,8 @@ prompt is 400 and claude never runs.
 **Online** while `status server` through the tunnel says `status: running`, answered and signed by
 the client; or, when none of the machine's executors is a herdr-claude instance (issue #3466, as for an ssh target,
 issue #142), while the client answers that call signed, whatever herdr said: a machine for print-mode executors needs no
-herdr. One whose executors need a herdr that is not installed is offline, and the log says so. A job pod always needs its
+herdr. One whose executors need a herdr that is not installed is offline, and the log says so. One with omp and no herdr
+stays online for its other executors: only its omp jobs fail (issue #3477, "omp needs herdr"). A job pod always needs its
 herdr. Offline when there is no tunnel, the token is missing, or the answer does not prove
 itself.
 
@@ -5263,7 +5264,23 @@ Detection runs `omp --version` on the hopper's host and puts the answer in its `
 and Plugins shows under Shipped plugins. An older version, or one that cannot be read, is said there and stays `available`:
 the job may run on another machine. The version on another machine is not read.
 
-**Verification:** `test/adapters/print-agent-executors.test.ts` (each CLI a stand-in printing the real
+**omp needs herdr** (issue #3477, owner decision). herdr is the layer agent CLIs are to run behind. An omp job runs only on
+a machine where herdr is installed. The other print-mode agents still need none (issue #3466).
+
+- **The check** (`src/executors/herdr-required.ts`): a script through the machine's own connection (this machine, ssh, a
+  client target's `/turn`), so a client needs no new release. It looks where every herdr call looks: the hopper's own herdr
+  (issue #741), `~/.local/bin`, then `PATH`. It asks that herdr is installed, not that a session runs.
+- **At set-up** (`src/plugins/herdr-guard.ts`): an edit after which omp newly runs on a machine asks that machine first —
+  a machine given an omp executor, an ssh target or this machine added with one, or an omp executor added while this machine
+  names no executors and so runs every one. With no herdr, nothing is written and the answer is 412. A machine that cannot be
+  asked refuses the edit (409). A machine that has omp already is not asked: its lanes can still be edited. The machine
+  defaults name no machine, and a joining computer takes them unasked: there the job's check holds.
+- **At the start of each turn**, a resumed one too: with no herdr the job fails before anything of it is made there. Its
+  known cause `herdr-required` redirects: the job runs on another machine that may take it, else it is held by the problem.
+- **Not changed**: with herdr there, omp still runs in print mode and its output is read as before.
+
+**Verification:** `test/adapters/print-agent-herdr.test.ts`, `test/plugins/herdr-guard.test.ts`,
+`test/integration/herdr-required.test.ts`; and `test/adapters/print-agent-executors.test.ts` (each CLI a stand-in printing the real
 CLI's events and reading its stdin to the end as the real ones do: done, question and resume, failed,
 status notes, the CLI's error, cancel, refusals),
 `test/adapters/cursor-executor.test.ts`, `test/plugins/executor-plugins.test.ts`.
@@ -9879,7 +9896,7 @@ supported; defaults must be configurable. Read as three changes; none breaks a d
   text is progress and the chat is resumed with the nudge, at most three in a row, then the job fails. A question saves `{ chatId, cwd }`; `resume` runs
   the next turn with `--resume <chatId>`. A non-zero exit, an error result, no JSON or no chat id fails the
   job with what Cursor said.
-- **Where it runs**: this machine, ssh targets and client targets (issue #865), with or without herdr. A
+- **Where it runs**: this machine, ssh targets and client targets (issue #865), with or without herdr (omp: only with, "omp needs herdr"). A
   container target (no agent, issue #58) is refused with the reason.
 - **Not idempotent, nothing to reattach**: the process ends with its turn, so a restart fails a running job
   and never runs the agent twice; a job on a question resumes its chat after a restart. Cancel kills the client process.
@@ -14349,6 +14366,14 @@ Two cases come before the rules and act on nothing (issue #517):
   recommendation (`auto: false`, `Retry recommended`, `Redirect recommended: <cause>`), and it waits on a person:
   its work may be stale, and a failure that old neither retries by itself nor opens or joins a problem that would
   hold other jobs.
+
+**Failure codes** (issue #3477). A failed job and its `job.failed` carry `failureCode: { status, code }` beside `error`
+(`failedWith`, `causes.ts`), so a bot can act without reading the text. `code` is the built-in known cause's id, or
+`unknown`. `status` is the cause's: 4xx a precondition, the set-up or the job's own work (`herdr-required` 412,
+`invalid-spec` 422, `login-expired` 401), 5xx the hopper, the machine or the run (`machine-offline` 503, `timed-out` 504;
+`unknown` 500). A cause a person named changes neither. A direct job's `job` and the Grok Bot payload carry it too. A job
+that failed before this has none. A refused plugins, machine, routing or rules edit answers its `code` beside `error`:
+`invalid` 400, `not_found` 404, `conflict` 409, `herdr-required` 412.
 
 **The same failure twice in a row** (issue #1461). The record of its item's run before it — the same job's, when it
 was continued, else that of the job it ran again (`rerunOf`), by whatever ran it again — has the same signature

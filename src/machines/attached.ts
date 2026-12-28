@@ -359,6 +359,9 @@ export async function hostKeyOffer(o: { target: string; sshBin?: string; keygenB
 /** A new ssh target as resolved: its pinned host key. */
 export interface ResolvedTarget { hostKey: string }
 
+/** What the check of an ssh target to add says when herdr is not there. */
+export const HERDR_NOT_FOUND = 'herdr not found';
+
 /**
  * Adding an ssh target from the UI (issues #18, #59): its pinned host key (knownHostKey), and, when it
  * is to run herdr, that every herdr call there will find herdr — by name, as `REMOTE_PATH` finds it
@@ -377,7 +380,7 @@ export async function resolveSshTarget(o: {
   const pinned = join(o.controlDir, `known_hosts.add-${randomBytes(6).toString('hex')}`);
   writeFileSync(pinned, `${o.target} ${hostKey}\n`, { mode: 0o600 });
   const command = o.herdr
-    ? `${REMOTE_PATH}; command -v herdr >/dev/null || { echo 'herdr not found: not on its PATH, not in ~/.local/bin' >&2; exit 3; }`
+    ? `${REMOTE_PATH}; command -v herdr >/dev/null || { echo '${HERDR_NOT_FOUND}: not on its PATH, not in ~/.local/bin' >&2; exit 3; }`
     : 'true';
   try {
     const argv = sshArgv({ target: o.target, ...(o.sshBin ? { bin: o.sshBin } : {}), auth: () => ({ ...o.auth(), knownHostsFile: pinned }) }, command);

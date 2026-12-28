@@ -8,6 +8,7 @@
 // holds a lease on is that hopper's, and so is its lane. A job whose lease ended later (its hopper stopped or crashed) is
 // taken over the same way (`takeOver`), from the next tick of any hopper on the database. A job on an open `job-run` saga
 // (issue #1662 part 4, job-run.ts) is its saga's, and so is its lane: the saga pass takes its run up, on whichever hopper.
+import { failedWith } from '../failures/causes.ts';
 import type { Job, Question } from '../domain/types.ts';
 import { nowIso, priorityTagOf, type EngineContext } from './context.ts';
 import { cleanupDue } from './cleanup.ts';
@@ -99,8 +100,8 @@ async function decide(c: EngineContext, taken: readonly string[], why: RecoveryR
 }
 
 function failJob(c: EngineContext, job: Job, error: string): void {
-  c.store.jobs.update(job.id, { status: 'failed', error, finishedAt: nowIso(c), laneId: undefined, pendingAnswer: undefined, ...cleanupDue(c) });
-  c.store.events.append({ type: 'job.failed', jobId: job.id, data: { error, ...priorityTagOf(c, job.id) } });
+  c.store.jobs.update(job.id, { status: 'failed', ...failedWith(error), finishedAt: nowIso(c), laneId: undefined, pendingAnswer: undefined, ...cleanupDue(c) });
+  c.store.events.append({ type: 'job.failed', jobId: job.id, data: { ...failedWith(error), ...priorityTagOf(c, job.id) } });
 }
 
 export function requeue(c: EngineContext, job: Job, from: string, reason: string, patch: Partial<Job> = {}): void {

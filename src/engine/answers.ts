@@ -2,6 +2,7 @@
 // the transaction that settles the question (design.md "Atomicity (B3)"), so question and job
 // change together. Both are compare-and-set: they act only on a job still waiting on that
 // question, and are a logged no-op otherwise.
+import { failedWith } from '../failures/causes.ts';
 import type { Job, Question } from '../domain/types.ts';
 import { cleanupDue, type Cleanup } from './cleanup.ts';
 import { nowIso, priorityTagOf, type EngineContext } from './context.ts';
@@ -53,8 +54,8 @@ export function createAnswerHandlers(c: EngineContext, cleanup: Cleanup): Answer
     onExpired(q) {
       if (!waitingOn(q)) return;
       const error = 'question unanswered';
-      store.jobs.update(q.jobId, { status: 'failed', error, finishedAt: nowIso(c), ...cleanupDue(c) });
-      store.events.append({ type: 'job.failed', jobId: q.jobId, questionId: q.id, data: { error, ...priorityTagOf(c, q.jobId) } });
+      store.jobs.update(q.jobId, { status: 'failed', ...failedWith(error), finishedAt: nowIso(c), ...cleanupDue(c) });
+      store.events.append({ type: 'job.failed', jobId: q.jobId, questionId: q.id, data: { ...failedWith(error), ...priorityTagOf(c, q.jobId) } });
       // After the surrounding tx commits.
       setImmediate(() => void cleanup(q.jobId));
     },

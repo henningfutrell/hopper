@@ -154,7 +154,7 @@ describe('GitHub done-check: a pull request ready for review', () => {
     expect(gh.issue(REPO, issue.number).labels).not.toContain('hopper:failed');
     const ends = (await a.events('types=job.failed,job.finished')).filter((e) => e.jobId === job.id);
     expect(ends.map((e) => [e.type, e.data])).toEqual([
-      ['job.failed', { error: 'pane ended', priority: 50, high: false }],
+      ['job.failed', { error: 'pane ended', failureCode: { status: 500, code: 'unknown' }, priority: 50, high: false }],
       ['job.finished', { result: 'issue closed as complete' }],
     ]);
     // The ledger decides (issue #1067): the read of the issue is its event first, and the item is done.
