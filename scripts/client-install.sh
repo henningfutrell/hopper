@@ -49,6 +49,8 @@ command -v node >/dev/null 2>&1 || die 'node is not installed, or not on the PAT
 new_enough || die "node $(node --version) is too old: install Node.js 24 or later (https://nodejs.org)"
 node=$(command -v node)
 units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+# herdr where the hopper's herdr pack puts it, which a shell opened before that has not on PATH (issue #3483).
+if ! command -v herdr >/dev/null 2>&1 && [ -x "$HOME/.local/bin/herdr" ]; then PATH="$HOME/.local/bin:$PATH"; export PATH; fi
 if ! herdr=$(command -v herdr 2>/dev/null); then
   herdr=
   # A herdr session of the hopper's is set up here, and may hold jobs: never left half in place.
@@ -56,7 +58,8 @@ if ! herdr=$(command -v herdr 2>/dev/null); then
     || die "herdr is not on PATH, and this computer runs the unit hopper-client-herdr: put herdr on PATH, or remove $units/hopper-client-herdr.service to run the client without it"
   printf '%s\n' 'hopper-client install: herdr is not on PATH: herdr-claude does not run here, nor does omp, only executors that need no herdr (claude, codex, cursor-agent, opencode).' \
     "  Give this machine only those: in the hopper's UI, Machines, Edit. Until then it shows offline." \
-    '  To run herdr-claude or omp here, install herdr (curl -fsSL https://herdr.dev/install.sh | sh), then run the install line again without the # and the join code.' >&2
+    '  To run herdr-claude or omp here, install herdr, then run the install line again without the # and the join code:' \
+    "    curl -fsSL '${url%/}/client/herdr' | sh" >&2
 fi
 
 lib="$HOME/.local/lib/hopper-client"

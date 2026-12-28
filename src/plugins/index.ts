@@ -88,7 +88,7 @@ export function createPluginHost(o: PluginHostOptions): PluginHost {
     target: o.machineContext?.target ?? createTargetPool({ probe: async () => ({ online: false }) }),
     machine: async (id) => (await liveMachines.list()).find((m) => m.id === id),
     machines: () => liveMachines.list(), escalationMachine: () => configured?.escalationMachine,
-    client: o.executorContext?.client ?? (() => undefined), ...(o.executorContext?.pods ? { pods: o.executorContext.pods } : {}), ...(o.executorContext?.boxes ? { boxes: o.executorContext.boxes } : {}), ...(o.usageSourceContext?.agentSignIn ? { agentSignIn: o.usageSourceContext.agentSignIn } : {}), ...(o.usageSourceContext?.analytics ? { analytics: o.usageSourceContext.analytics } : {}), ...(o.memoryDatabase ? { memoryDatabase: o.memoryDatabase } : {}), ...(o.memoryKey ? { memoryKey: o.memoryKey } : {}),
+    client: o.executorContext?.client ?? (() => undefined), ...(o.executorContext?.pods ? { pods: o.executorContext.pods } : {}), ...(o.executorContext?.herdrInstall ? { herdrInstall: o.executorContext.herdrInstall } : {}), ...(o.executorContext?.boxes ? { boxes: o.executorContext.boxes } : {}), ...(o.usageSourceContext?.agentSignIn ? { agentSignIn: o.usageSourceContext.agentSignIn } : {}), ...(o.usageSourceContext?.analytics ? { analytics: o.usageSourceContext.analytics } : {}), ...(o.memoryDatabase ? { memoryDatabase: o.memoryDatabase } : {}), ...(o.memoryKey ? { memoryKey: o.memoryKey } : {}),
   };
 
   /** The plugins config's version, and whether the implicit source runs: either changed, the host configures again. */
@@ -299,7 +299,7 @@ export function createPluginHost(o: PluginHostOptions): PluginHost {
       } else {
         // Act on what the config says now, not on a reload the watch timer has not run yet.
         if (sign() !== signature) await enqueue();
-        const noHerdr = o.attached?.herdrMissing && await herdrRefusal(e, instances(), (machine) => o.attached!.herdrMissing!(machine)); // issue #3477
+        const noHerdr = o.attached?.herdrMissing && await herdrRefusal(e, instances(), (machine) => o.attached!.herdrMissing!(machine), o.attached.herdrInstall); // issue #3477
         const r = noHerdr || applyEdit(e, {
           config: o.config, configured: instances(), escalationMachine: configured?.escalationMachine, find: (id) => entries.find((x) => x.definition.id === id), inUse: (role, name) => (role === 'machine-source' ? o.attached?.inUse?.(name) ?? [] : role === 'executor' ? o.executorInUse?.(name) ?? [] : []), pinned: (name) => o.attached?.pinned?.(name) ?? [],
         });

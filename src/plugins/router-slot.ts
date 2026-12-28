@@ -42,6 +42,8 @@ export interface SlotDeps {
   pods?: ExecutorContext['pods'];
   /** A container target's command boxes (RoleContext['executor'], issue #865). Absent: none. */
   boxes?: ExecutorContext['boxes'];
+  /** The herdr install pack for a machine (RoleContext['executor'], issue #3483). Absent: a refusal names none. */
+  herdrInstall?: ExecutorContext['herdrInstall'];
   /** The user's database store of the memory entries (RoleContext['memory-backend'], issue #3174 part 3). Absent: none. */
   memoryDatabase?: MemoryBackendContext['memoryDatabase'];
   /** The memory backend key (RoleContext['memory-backend'], issue #3174 part 7). Absent: none. */
@@ -88,7 +90,7 @@ function contextFor(deps: SlotDeps, id: string, instanceName: string) {
     agentCall: pluginAgentCall({ plugin: id, cwd: scratchDir, userEnv: deps.userEnv, calls: deps.agentCalls }),
     recordCall: pluginRecordCall({ plugin: id, calls: deps.agentCalls }),
     ...deps.jobSource, executors: deps.executors, target: deps.target, machine: deps.machine, machines: deps.machines, escalationMachine: deps.escalationMachine, client: deps.client,
-    ...(deps.pods ? { pods: deps.pods } : {}), ...(deps.boxes ? { boxes: deps.boxes } : {}), ...(deps.agentSignIn ? { agentSignIn: deps.agentSignIn } : {}),
+    ...(deps.pods ? { pods: deps.pods } : {}), ...(deps.boxes ? { boxes: deps.boxes } : {}), ...(deps.herdrInstall ? { herdrInstall: deps.herdrInstall } : {}), ...(deps.agentSignIn ? { agentSignIn: deps.agentSignIn } : {}),
     ...(deps.analytics ? { analytics: deps.analytics } : {}), ...(deps.memoryDatabase ? { memoryDatabase: deps.memoryDatabase } : {}), ...(deps.memoryKey ? { memoryKey: deps.memoryKey } : {}),
   };
 }

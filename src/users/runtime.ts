@@ -28,7 +28,7 @@ import { startHerdrSession } from '../plugins/machine-source/local/index.ts';
 import { createPluginHost, type BuiltJobSource, type PluginHost } from '../plugins/index.ts';
 import { splitSources } from './job-sources.ts';
 import { checksRedOf, createFailures, type Failures } from '../failures/index.ts'; import { giveBackChecks } from '../failures/give-backs.ts'; import { toolAccountOf, toolSignedIn } from '../failures/limits.ts';
-import { herdrMissingBy } from '../executors/herdr-required.ts'; import { analyticsContext, userAnalyticsKey, type AnalyticsKey } from './analytics-key.ts'; import { createMcpSecrets, type McpSecrets } from './mcp-secrets.ts'; import { createMcpHealth, type McpHealth } from './mcp-health.ts'; import { probeMcpServer } from '../executors/mcp-probe.ts'; import { createMemoryBackendKey, memoryKeyOf, type MemoryBackendKey } from '../repo-memory/backend-key.ts'; import { createLastAccounts, createLogins, createSignIns, setupTokenSignIn, type Logins, type SignIns } from '../logins/index.ts';
+import { herdrMissingBy } from '../executors/herdr-required.ts'; import { herdrInstallAt } from '../domain/herdr-install.ts'; import { herdrInstallFor } from './herdr-install.ts'; import { analyticsContext, userAnalyticsKey, type AnalyticsKey } from './analytics-key.ts'; import { createMcpSecrets, type McpSecrets } from './mcp-secrets.ts'; import { createMcpHealth, type McpHealth } from './mcp-health.ts'; import { probeMcpServer } from '../executors/mcp-probe.ts'; import { createMemoryBackendKey, memoryKeyOf, type MemoryBackendKey } from '../repo-memory/backend-key.ts'; import { createLastAccounts, createLogins, createSignIns, setupTokenSignIn, type Logins, type SignIns } from '../logins/index.ts';
 import { createReviewServices } from '../review/index.ts';
 import { createMinorDecisions, type MinorDecisions, type TypesafeKey } from '../minor-decisions/index.ts';
 import { userTypesafeKey } from './typesafe-key.ts';
@@ -275,7 +275,8 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
   } });
   const notEnded = () => store.jobs.list({ status: [...IN_FLIGHT_STATUSES] });
   const builtin = builtinInstances(config.answerTimeoutMs, config.localMachine); const lanePodSignIn = laneSignIn(() => host.targets(), (ask) => vault.podCredential(ask)); // a lane pod's agent sign-in, its jobs' and its usage reads' (issue #1287); reached only after `vault` exists
-  let searchChanged = (_keys: readonly string[]): void => undefined; const host = createPluginHost({ // searchChanged: set once search exists (issue #945)
+  // The herdr install pack's line for a machine (issue #3483): at the URL it reaches the hopper at, else the first address it may.
+  const anyUrl = (): string => sshCandidates(o.hopperUrls?.() ?? [])[0] ?? linkBase(), herdrInstall = herdrInstallFor({ machines: () => host.machines().list(), url: (m) => o.proxyUrl?.(m, link.dialled(m.id), store.artifacts.settings().linkBase), otherwise: anyUrl }); let searchChanged = (_keys: readonly string[]): void => undefined; const host = createPluginHost({ // searchChanged: set once search exists (issue #945)
     ...(config.pluginDir ? { pluginDir: config.pluginDir } : {}), installedDir: o.installedDir,
     config: store.config, dataDir, clock, logger, userEnv: cliEnv,
     defaultMachines: builtin.machines, defaultExecutors: builtin.executors,
@@ -283,7 +284,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
     builtins: withSeams(seams, outbound), agentCalls,
     jobSourceContext: { ...storeSourceContext(store, o.otherUsersKnow, o.access && ((login, actors) => o.access!.decideIntakeActor(user.id, login, actors)), { dataDir, logger }, (keys) => searchChanged(keys), () => clock.now(), lease, () => host.taxonomy(), (name) => host.changeClassifier(name)), connectedAccounts, gitlabAccount, mcpTools: createMcpToolCaller({ registry: () => store.settings.getMcpRegistry(), secrets: mcpSecrets }), keepSignal: (source, kind, d) => keepDelivery({ store, clock, received: (signal) => { engine.signalReceived(signal); } }, source, kind, d) }, // an MCP-backed signal source's calls and Signals (issue #3164 part 12)
     machineContext: { executors: () => executorNames(), target },
-    executorContext: { client: clientNamed, ...(commandBoxes ? { boxes: commandBoxes } : {}), ...(o.jobPods ? { pods: { join: o.jobPods.join, instanceId: o.jobPods.instanceId, leave: (pod: string) => host.leavePod(pod), agentCredential: (ask: Parameters<Vault['podCredential']>[0]) => vault.podCredential(ask) } } : {}) }, // job pods (issue #1283), their agent's sign-in (issue #1287)
+    executorContext: { client: clientNamed, herdrInstall, ...(commandBoxes ? { boxes: commandBoxes } : {}), ...(o.jobPods ? { pods: { join: o.jobPods.join, instanceId: o.jobPods.instanceId, leave: (pod: string) => host.leavePod(pod), agentCredential: (ask: Parameters<Vault['podCredential']>[0]) => vault.podCredential(ask) } } : {}) }, // job pods (issue #1283), their agent's sign-in (issue #1287)
     memoryDatabase: store.memoryDatabase, memoryKey: memoryKeyOf(system), usageSourceContext: { agentSignIn: (machine) => lanePodSignIn(machine), analytics: analyticsContext(system, () => host.usageSources(), { store: store.dailyUsage, clock }) }, intervalMs: o.pluginsConfigIntervalMs, diskDefaults: cachedDiskDefaults(() => store.settings.getDiskDefaults()), // the disk defaults (issue #2494)
     // The job sources follow the plugins config live (issue #356); reached only after `sync` exists.
     jobSourcesChanged: (built) => applyJobSources(built),
@@ -293,7 +294,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
       inUse: (name) => jobsNeedingMachine(name), pinned: (name) => notEnded().filter((j) => j.spec.machineId === name).map((j) => j.id),
       sshAuth, ...(seams.resolveTarget ? { resolveTarget: seams.resolveTarget } : {}), ...(seams.hostKeyOffer ? { hostKeyOffer: seams.hostKeyOffer } : {}),
       publicKey: () => (secret('HOPPER_SSH_KEY_FILE') ? undefined : ownKey?.publicKey), ...(o.actingPersonSsh ? { actingPersonCa: () => o.actingPersonSsh!.publicKey() } : {}),
-      herdrMissing: herdrMissingBy({ sshAuth, sshControlDir: join(dataDir, 'ssh'), userEnv: cliEnv, client: clientNamed }, () => host.machines().list()), startSession: seams.herdrSession ?? ((s) => startHerdrSession(s, cliEnv)),
+      herdrMissing: herdrMissingBy({ sshAuth, sshControlDir: join(dataDir, 'ssh'), userEnv: cliEnv, client: clientNamed }, () => host.machines().list()), herdrInstall, startSession: seams.herdrSession ?? ((s) => startHerdrSession(s, cliEnv)),
       localMachine: config.localMachine,
     },
   });
@@ -394,7 +395,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
     store, clock, logger, sweepMs: config.tickMs, lease: lease('failures'),
     // Continue (issue #551): the job's own agent session resumes where the engine says it can.
     rerun: sync.rerun, continueJob: sync.continueJob, takesBack: sync.takesBack, finishShipped: (jobId, result) => engine.sourceHost.finishShipped(jobId, result),
-    resumable: (job) => engine.resumable(job), reopens: (job) => engine.reopens(job), dismiss: (jobId, by) => { engine.dismiss(jobId, by); }, machines: () => host.machines().list(), discarding: (jobId) => engine.discarding(jobId),
+    resumable: (job) => engine.resumable(job), reopens: (job) => engine.reopens(job), dismiss: (jobId, by) => { engine.dismiss(jobId, by); }, machines: () => host.machines().list(), discarding: (jobId) => engine.discarding(jobId), herdrInstall: () => herdrInstallAt(anyUrl()),
     // Own PR checks red (issue #1230): the job's own pull request's checks, run again once, and their logs, by its source; Own PR unfinished (issue #1265): the step that finishes it.
     workState: async (job) => sourceOf(job)?.workState?.(job), pullRequestOpen: async (job) => sourceOf(job)?.pullRequestOpen?.(job), doneAtSource: (job) => doneAtSource(sourceOf(job), job), ...checksRedOf(sourceOf), checksWaitMs: config.checksWaitMs, unfinishedPullRequest: async (job) => sourceOf(job)?.unfinishedPullRequest?.(job),
     trigger: (reason) => engine.trigger(reason), accountOf: (machineId, executor) => toolAccountOf(engine.getUsageSources(), machineId, executor), signedIn: (machineId, executor) => toolSignedIn(engine.getUsageSources(), machineId, executor), minorDecisions: { first: minorDecisions, gated }, ...(o.installedAt ? { installedAt: o.installedAt } : {}),
