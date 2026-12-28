@@ -40441,7 +40441,9 @@ helped — and keeps that with the job, so improvements and hopper defects are n
   its work item (`idsOfItem`; with no item, 2 for a rerun, else 1); its questions; **what went well** and **where it stalled**
   (a stage other than running of 10 minutes and a fifth of the run or more, each restart, more than one job), in plain words;
   its **restarts** (`requeued`, `preempted`, an auto park, `link_lost`, `oom_killed`, `heap_retry`), each with its count and
-  first three causes (the park that follows a preemption is the preemption's, a person's park is no restart); its **waste
+  first three causes (the park that follows a preemption is the preemption's, a person's park is no restart; a requeue from
+  `waiting_answer` is how a job goes on with its answer or decision, so it is no restart, but a second one by an answer with no
+  question asked since the last is, issue #3478); its **waste
   signals** (`tokenWaste` on its token ledger, as `GET /api/jobs/:id/tokens`, its pushes counted from its own events); and
   **suggestions**, each with an `area` — `config`, `routing`, `lane`, `template`, `prompt` — by fixed rules: a long queue →
   lanes; two preemptions → routing; three questions → prompt (write the answers in the issue or the job rules); a long wait
@@ -40478,6 +40480,7 @@ person, and the same defect is not recommended twice.
   newest failure record names a cause that is the hopper's own act or fault — `swept` (the sweep stopped a job at work) or
   `no-way-to-hopper` (its session lost its way to the hopper) —, signature `cause:<cause id>`; or the hopper queued the job
   again 3 times or more (`REQUEUE_LOOP`), signature `requeue-loop:<its first cause, lower case, its numbers and ids out>`.
+  A job that asks three questions and gets three answers is in no loop (issue #3478): those requeues are no restarts.
   Any other failure is the job's own, or an outside one (a login, a machine, a disk): no defect. The review keeps it as
   `defect` — its `signature`, and the report's `title` and `description`, fixed text that names no job, person, machine or
   path.
