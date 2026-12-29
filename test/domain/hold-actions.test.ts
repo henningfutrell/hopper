@@ -43,11 +43,11 @@ describe('the next actions of a held job (issue #3403)', () => {
   });
 
   it('reads a hold kept with an em-dash before the copy changed (issue #3502)', () => {
-    const old = (r: string) => r.replaceAll('; ', ' — ');
-    expect(commands(old(QUARANTINED_HOLD))).toEqual(commands(QUARANTINED_HOLD));
-    expect(commands(old(STAMP_MISSING))).toEqual(commands(STAMP_MISSING));
-    expect(commands(old(STAMP_MISMATCH))).toEqual(commands(STAMP_MISMATCH));
-    expect([QUARANTINED_HOLD, STAMP_MISSING, STAMP_MISMATCH].map(old).every(isStampHold)).toBe(true);
+    const old = ['quarantined by a person: held — a person lifts the quarantine, or cancels it',
+      'no trust stamp: held — the hopper did not make this job, or made it before stamps; cancel it, or run its item again',
+      'its trust stamp does not match the job: held — the job changed outside the hopper; cancel it, or run its item again'];
+    expect(old.map(commands)).toEqual([QUARANTINED_HOLD, STAMP_MISSING, STAMP_MISMATCH].map(commands));
+    expect(old.every(isStampHold)).toBe(true);
   });
 
   it('knows the holds a trust stamp gives', () => {
