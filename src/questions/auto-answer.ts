@@ -1,7 +1,8 @@
 // Auto-answer (issue #632, design.md "Question pipeline"): whether a level's answer goes into the job with no person.
 // It does when auto-answer is on and the level's confidence meets the threshold, and nothing holds it for a person: a
 // risk — the Decider's risk call when it is active, else a risk rule (issue #679) —, a guard (src/minor-decisions/guard.ts),
-// or a high-priority job when the user holds those (issue #679). Every hold is recorded, not only the first (issue #679).
+// or a high-priority job when the user holds those (issue #679). A sure Decider decision clears the deploy keyword alone
+// for a highly confident answer (issue #3537). Every hold is recorded, not only the first (issue #679).
 // A hold below the threshold at a lower level climbs to the next level; every other hold goes to a person. The
 // settings, the agreement stats, the confidence spread and a person's correction of an auto-answer are here too.
 import type { Clock, UserStore } from '../domain/ports.ts';
@@ -62,7 +63,8 @@ export function answerHold(o: {
 }): { riskRules: string[]; riskCheck: RiskCheck; hold?: Hold } {
   const riskRules = riskRulesOf(`${o.q.text}\n${o.answer}`);
   const riskCheck = riskCheckOf(o.risk);
-  const found = holdsOf(o, riskRules, riskCheck, o.risk?.asked ? o.risk.threshold : 1);
+  const threshold = o.risk?.asked ? o.risk.threshold : 1;
+  const found = holdsOf(o, riskRules, riskCheck, threshold, clearedKeywords(o.risk, o.confidence));
   if (found.length === 0) return { riskRules, riskCheck };
   const holds = found.map((f) => f.hold);
   const guards = holds.flatMap((h) => h.guards ?? []);
@@ -89,17 +91,31 @@ function riskHold(riskRules: string[], check: RiskCheck, threshold: number): { h
   };
 }
 
+/**
+ * The keyword hits a sure Decider decision clears (issue #3537), in shadow or active: only `deploy`, and only when the level
+ * is highly confident, the Decider says none or low risk at its threshold, and names no publish risk. A local container
+ * check matches the deploy keyword ("deployment", "publish") and reaches nothing outside the job's own work.
+ */
+function clearedKeywords(call: QuestionRiskOutcome | undefined, confidence: Confidence | undefined): ReadonlySet<string> {
+  const d = call?.asked ? call.decision : undefined;
+  if (!call?.asked || !d || confidence !== 'high' || d.risk === 'real' || d.confidence < call.threshold || d.categories.includes('publish')) return NO_CLEARED;
+  return DECIDER_CLEARS;
+}
+const NO_CLEARED: ReadonlySet<string> = new Set();
+const DECIDER_CLEARS: ReadonlySet<string> = new Set(['deploy']);
+
 /** Every hold on the answer, strongest first, each with the text the trail and the events show. */
-function holdsOf(o: Parameters<typeof answerHold>[0], riskRules: string[], check: RiskCheck, threshold: number): { hold: AnswerHold; why: string }[] {
+function holdsOf(o: Parameters<typeof answerHold>[0], hits: string[], check: RiskCheck, threshold: number, cleared: ReadonlySet<string>): { hold: AnswerHold; why: string }[] {
   const { store, q } = o;
   const found: { hold: AnswerHold; why: string }[] = [];
+  const riskRules = hits.filter((h) => !cleared.has(h));
   const risk = riskHold(riskRules, check, threshold);
   if (risk) found.push(risk);
   const job = store.jobs.get(q.jobId);
   const machine = job?.resumeOn ?? job?.spec.machineId ?? q.raisedBy?.machineId;
   const gated = machine !== undefined && o.gated?.(machine) ? { gatedMachine: machine } : {};
   // With the risk rules, the guard names them too: those are held already. With the Decider, only the guards hold.
-  const consequential = check.by === 'rules' ? consequentialOf([q.text, o.answer], gated).filter((g) => !riskRules.includes(g)) : guardsOf([q.text, o.answer], gated);
+  const consequential = (check.by === 'rules' ? consequentialOf([q.text, o.answer], gated).filter((g) => !hits.includes(g)) : guardsOf([q.text, o.answer], gated)).filter((g) => !cleared.has(g));
   if (consequential.length > 0) found.push({ hold: { reason: 'guard', by: 'guard', guards: consequential }, why: `consequential: ${consequential.join(', ')}; a person answers` });
   const settings = autoAnswerSettings(store);
   if (settings.holdHighPriority && jobPriorityTag(store.jobs, store.settings.getPriorityLanes(), q.jobId)?.high) {

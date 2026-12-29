@@ -63,6 +63,23 @@ describe('riskRules', () => {
     expect(riskRules(text)).toContain(rule);
   });
 
+  // Issue #3537: a local container run is no deploy.
+  const local = [
+    'podman run -d --network stack --publish 127.0.0.1:8080:80 app',
+    'podman run --publish-all app',
+    'This is a local deployment check',
+    'deploy it locally and call the health endpoint',
+    'deploy to localhost',
+  ];
+  it.each(local)('does not match the local run %s', (text) => {
+    expect(riskRules(text)).toEqual([]);
+  });
+
+  const stillDeploys = ['publish the image', 'deploy to staging', 'deploy it to the local registry and publish', 'podman run --publish 80:80 app; then deploy'];
+  it.each(stillDeploys)('still matches %s as deploy', (text) => {
+    expect(riskRules(text)).toContain('deploy');
+  });
+
   it('returns each rule name once, in rule order', () => {
     expect(riskRules('deploy and delete and deploy; delete')).toEqual(['delete', 'deploy']);
   });
