@@ -60,7 +60,7 @@ async function render(module: string, name: string, props: Record<string, unknow
   // Browser code, type-checked by ui/tsconfig.json: imported by path.
   const m = (await import(module)) as Record<string, (p: Record<string, unknown>) => ReturnType<typeof createElement>>;
   // The shared reads (store/polled.ts) read only once signed in.
-  if (signedIn) ((await import('../../ui/src/store/index.ts')) as { useHopper: { setState: (s: object) => void } }).useHopper.setState({ authed: true });
+  if (signedIn) ((await import(STORE)) as { useHopper: { setState: (s: object) => void } }).useHopper.setState({ authed: true });
   await act(async () => { root = createRoot(document.getElementById('root')!); root.render(createElement(m[name]!, props)); });
   await settle();
 }
@@ -73,6 +73,7 @@ const click = async (b: HTMLButtonElement | undefined) => { expect(b).toBeDefine
 afterEach(() => { act(() => root?.unmount()); root = undefined; vi.unstubAllGlobals(); });
 
 const VIEW = '../../ui/src/views/usage-alerts.tsx';
+const STORE = '../../ui/src/store/index.ts';
 
 describe('the Alerts panel (issue #3023 part 4)', () => {
   it('lists a job\'s alerts, open first, each with its state, and hides when the job has none', async () => {

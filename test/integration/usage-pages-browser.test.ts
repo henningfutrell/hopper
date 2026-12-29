@@ -2,7 +2,7 @@
 // 1920x1080, against the real daemon and the real database. Usage's cards stretched to their column's height and left
 // empty boxes hundreds of pixels tall, and the alert rules filled a page 13,832 px tall. Only a real layout shows it, so
 // happy-dom cannot test it. Each page: nothing runs past the window's right edge, no card is much taller than what it
-// holds, and the rules are one table. A screenshot of each is kept in the run's temp dir. Needs the built UI (`npm run
+// holds, and the rules are one table. A screenshot of each is kept (HOPPER_TEST_SHOTS, else the run's temp dir). Needs the built UI (`npm run
 // build:ui`) and a Chromium (test/support/local-browser.ts). Without either the test is skipped, and says why.
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -37,7 +37,8 @@ let shots: string | undefined;
 beforeAll(async () => {
   if (SKIP) return;
   browserTmp = mkdtempSync(join(dirname(tmpdir()), 'cr-'));
-  shots = mkdtempSync(join(tmpdir(), 'usage-shots-'));
+  // HOPPER_TEST_SHOTS keeps the screenshots for a person to look at; else they go with the run's temp dir.
+  shots = process.env.HOPPER_TEST_SHOTS ?? mkdtempSync(join(tmpdir(), 'usage-shots-'));
   browser = await chromium.launch({ executablePath: CHROMIUM!, env: { ...process.env, TMPDIR: browserTmp } });
   const db = tempDbPath();
   cleanup = db.cleanup;
