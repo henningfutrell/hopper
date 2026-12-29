@@ -53,6 +53,7 @@ import { CONDUCTOR_TABLE } from './conductors.ts';
 import { WORKFLOW_DEFINITION_TABLE } from './workflow-definitions.ts'; import { UI_GRAPH_DEPLOYS_TABLE, UI_GRAPH_RUNS_TABLE, UI_GRAPH_TABLES } from './ui-graph.ts';
 import { WEBHOOK_SIGNING_HEALTH } from './webhooks.ts';
 import { ORDER_SNAPSHOT_TABLE } from './order-snapshots.ts';
+import { claudeModelDefault } from './migration-claude-model.ts';
 
 export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 48: Job checkpoints (issue #921): each job's latest patch and agent session. A table only: the build before runs on it.
@@ -340,4 +341,7 @@ export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 137: The audit read log (issue #3323): one row per read of the agent-call audit, a transcript, a transcript archive or the
   // read log itself. A table only: the build before runs on it, and never reads it.
   AUDIT_READ_TABLE,
+  // 138: The model setting's Claude default (issue #3500): `claude-opus-5-5` where the user never set the model setting. A
+  // row only: the build before runs on it, and never reads it.
+  claudeModelDefault,
 ];

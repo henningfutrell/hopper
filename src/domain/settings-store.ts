@@ -55,6 +55,8 @@ export interface UserSettingsRepository {
   setPublicBugReports(on: boolean): void;
   /** The hosts this user's jobs may connect out to (issue #2849); the hopper's defaults only when never set. */
   getJobEgress(): JobEgressSettings; setJobEgress(egress: JobEgressSettings): void;
+  /** Which model each harness's jobs run (issue #3500): only the chosen names, never a list of models; none when never set. */
+  getModelSettings(): import('./model-settings.ts').ModelSettings; setModelSettings(s: import('./model-settings.ts').ModelSettings): void;
   /** The security controls (issue #3176): every control off when never set. */
   getSecurityControls(): SecurityControlsSettings; setSecurityControls(controls: SecurityControlsSettings): void; getMcpHealth(): Partial<import('./mcp-health.ts').McpHealthSettings> | undefined; setMcpHealth(settings: import('./mcp-health.ts').McpHealthSettings): void; getIndexRefreshes(): import('./index-refresh.ts').IndexRefresh[]; setIndexRefreshes(refreshes: readonly import('./index-refresh.ts').IndexRefresh[]): void; getMcpRegistry(): McpRegistrySettings; setMcpRegistry(registry: McpRegistrySettings): void;
   /** The wake-on-change monitors' settings (issue #3175 part 7): the defaults when never set. */
