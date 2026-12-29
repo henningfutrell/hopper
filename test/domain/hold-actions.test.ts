@@ -13,14 +13,14 @@ const commands = (reason: string) => holdActions(ID, reason).map((a) => a.comman
 describe('the next actions of a held job (issue #3403)', () => {
   it('a quarantine is lifted by unquarantine; a lowered trust by approve-trust: two holds, two commands', () => {
     expect(commands(QUARANTINED_HOLD)).toEqual([`hopper job unquarantine ${ID}`, `hopper job cancel ${ID}`]);
-    expect(commands('trust stamp untrusted is below approved (edit:text): held — a person approves its trust on the job, or cancels it'))
+    expect(commands('trust stamp untrusted is below approved (edit:text): held; a person approves its trust on the job, or cancels it'))
       .toEqual([`hopper job approve-trust ${ID}`, `hopper job cancel ${ID}`]);
   });
 
   it('names the command of every other hold, and a hold that ends by itself says so', () => {
-    expect(commands('trust stamp untrusted is below approved: held — a person approves its item in Intake, or cancels it')[0]).toBe('hopper intake list, then hopper intake approve <key>');
+    expect(commands('trust stamp untrusted is below approved: held; a person approves its item in Intake, or cancels it')[0]).toBe('hopper intake list, then hopper intake approve <key>');
     expect(commands(ORIGIN_PENDING)[0]).toBe('hopper intake list, then hopper intake approve <key>');
-    expect(holdActions(ID, 'trust stamp approved is below trusted (intake strictness strict at the repository): held — an admin changes the intake strictness in Settings → Intake, or a person cancels it')[0]!.who).toBe(ADMIN_WHO);
+    expect(holdActions(ID, 'trust stamp approved is below trusted (intake strictness strict at the repository): held; an admin changes the intake strictness in Settings → Intake, or a person cancels it')[0]!.who).toBe(ADMIN_WHO);
     expect(commands(STAMP_MISSING)).toEqual([`hopper job cancel ${ID}`, `hopper job rerun ${ID}`]);
     expect(commands(STAMP_MISMATCH)).toEqual([`hopper job cancel ${ID}`, `hopper job rerun ${ID}`]);
     expect(commands(TEXT_CHANGED)).toEqual([`hopper job keep-original ${ID}`, `hopper job accept-new-text ${ID}`, `hopper job cancel ${ID}`]);
@@ -35,11 +35,19 @@ describe('the next actions of a held job (issue #3403)', () => {
   });
 
   it('says a box action needs a grant with --box exactly when its route is a box action', () => {
-    const reasons = [QUARANTINED_HOLD, 'trust stamp untrusted is below approved (edit:text): held — a person approves its trust on the job', TEXT_CHANGED, STAMP_MISSING, 'no free lane'];
+    const reasons = [QUARANTINED_HOLD, 'trust stamp untrusted is below approved (edit:text): held; a person approves its trust on the job', TEXT_CHANGED, STAMP_MISSING, 'no free lane'];
     for (const a of reasons.flatMap((r) => holdActions(ID, r)).filter((x) => x.route.startsWith(`POST /ui/api/jobs/${ID}/`))) {
       const route = a.route.replace('POST ', '').replace(ID, ':id');
       expect(a.who, route).toBe(isBoxAction(route) ? OPERATOR_BOX_WHO : OPERATOR_WHO);
     }
+  });
+
+  it('reads a hold kept with an em-dash before the copy changed (issue #3502)', () => {
+    const old = (r: string) => r.replaceAll('; ', ' — ');
+    expect(commands(old(QUARANTINED_HOLD))).toEqual(commands(QUARANTINED_HOLD));
+    expect(commands(old(STAMP_MISSING))).toEqual(commands(STAMP_MISSING));
+    expect(commands(old(STAMP_MISMATCH))).toEqual(commands(STAMP_MISMATCH));
+    expect([QUARANTINED_HOLD, STAMP_MISSING, STAMP_MISMATCH].map(old).every(isStampHold)).toBe(true);
   });
 
   it('knows the holds a trust stamp gives', () => {
