@@ -4,7 +4,8 @@
 // it is not taken now. Each repository says why it was kept: changes not committed, a stash, commits not pushed (issue
 // #2494). Shown only when there is some. A discard shows at once as removed on the machine (issue #1194): the
 // daemon answers before the removal, which the entry follows — under way, or failed with why and Discard again.
-import { GitBranch, Loader2, Trash2, Upload } from 'lucide-react';
+// Issue #3504: the optional note for Push it opens only when a person clicks Add a note.
+import { GitBranch, Loader2, MessageSquarePlus, Trash2, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Confirm } from '@/components/confirm';
@@ -29,6 +30,7 @@ function KeptWorkRow({ k }: { k: KeptWorkView }) {
   const job = useJobIndex().get(k.jobId);
   const now = useNow();
   const [note, setNote] = useState('');
+  const [noting, setNoting] = useState(false);
   const [busy, setBusy] = useState(false);
   // A discard sent shows as removing at once, until the daemon's answer and the view read after it.
   const [discardSent, setDiscardSent] = useState(false);
@@ -62,17 +64,18 @@ function KeptWorkRow({ k }: { k: KeptWorkView }) {
         {k.paths.map((p) => (
           <li key={p} className="flex flex-wrap items-center gap-1.5">
             <GitBranch className="size-3 shrink-0" aria-hidden /><span className="break-all font-mono">{p}</span>
-            {k.reasons?.[p]?.length ? <span data-slot="kept-why">— {k.reasons[p].map((r) => KEPT_WHY[r]).join(', ')}</span> : null}
+            {k.reasons?.[p]?.length ? <span data-slot="kept-why">({k.reasons[p].map((r) => KEPT_WHY[r]).join(', ')})</span> : null}
           </li>
         ))}
       </ul>
       {canAct && !removing && (
         <div className="space-y-2">
-          {k.actions.push.ok && <Textarea aria-label="Note for the job" placeholder="Note for the job (optional)" value={note} onChange={(e) => setNote(e.target.value)} rows={2} className="text-sm" />}
+          {k.actions.push.ok && noting && <Textarea aria-label="Note for the job" placeholder="Note for the job (optional)" value={note} onChange={(e) => setNote(e.target.value)} rows={2} className="text-sm" autoFocus />}
           <div className="flex flex-wrap items-center gap-2">
             {k.actions.push.ok
               ? <Button size="sm" disabled={busy || pushing} onClick={() => void push()}><Upload />{pushing ? PENDING.push : 'Push it'}</Button>
-              : <span data-slot="push-why" className="text-xs text-muted-foreground">Push it: not now — {k.actions.push.why}.</span>}
+              : <span data-slot="push-why" className="text-xs text-muted-foreground">Push it: not now, {k.actions.push.why}.</span>}
+            {k.actions.push.ok && !noting && <Button data-slot="kept-work-add-note" size="sm" variant="ghost" onClick={() => setNoting(true)}><MessageSquarePlus />Add a note</Button>}
             {k.actions.discard.ok && !pushing && (
               <Confirm title="Discard the work?" action="Discard" onConfirm={() => { setDiscardSent(true); void run('discard', {}, 'Discard sent: the work tree is removed on its machine').then(() => setDiscardSent(false)); }}
                 description="The job's work tree is removed on its machine with all its work that is not pushed. You cannot undo this.">

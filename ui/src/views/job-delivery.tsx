@@ -17,6 +17,7 @@ import { Empty, Panel } from '@/components/panel';
 import { Button } from '@/components/ui/button';
 import { get, post, RoleRefused, SessionRejected } from '@/lib/api';
 import { stepLabel } from '@/model/delivery-forecast';
+import { zonedTime } from '@/model/format';
 import { jobHref } from '@/model/job';
 import type { DeliveryTracksView, DeploymentRecord, Hop, Job, KeptTrack } from '@/model/wire';
 import { useHopper } from '@/store';
@@ -46,7 +47,7 @@ function Record({ d }: { d: DeploymentRecord }) {
   const o = d.outcome;
   return (
     <div data-slot="job-delivery-record">
-      No deployment expected: {OUTCOMES[o.status] ?? o.status}{o.report ? ` (a ${o.report} report)` : ''}{o.by ? `, by ${o.by}` : ''}{o.note ? ` — ${o.note}` : ''}. From {d.source}.{o.nextJob ? <> <a data-slot="job-delivery-next" href={jobHref(o.nextJob)} className="underline underline-offset-4">The new job's track</a>.</> : ''}
+      No deployment expected: {OUTCOMES[o.status] ?? o.status}{o.report ? ` (a ${o.report} report)` : ''}{o.by ? `, by ${o.by}` : ''}{o.note ? `: ${o.note}` : ''}. From {d.source}.{o.nextJob ? <> <a data-slot="job-delivery-next" href={jobHref(o.nextJob)} className="underline underline-offset-4">The new job's track</a>.</> : ''}
     </div>
   );
 }
@@ -123,19 +124,19 @@ export function JobDelivery({ job }: { job: Job }) {
           ) : track.deployment && <Record d={track.deployment} />}
           {track.hold && (
             <div data-slot="job-delivery-hold-state" className="text-xs">
-              {track.hold.owner === 'person' ? `${track.hold.by} owns this change` : `Held by ${track.hold.by}`} at {stepLabel(track.hold.step)} since <span className="num">{track.hold.at}</span>{track.hold.reason ? ` — ${track.hold.reason}` : ''}
+              {track.hold.owner === 'person' ? `${track.hold.by} owns this change` : `Held by ${track.hold.by}`} at {stepLabel(track.hold.step)} since <span className="num" title={track.hold.at}>{zonedTime(track.hold.at)}</span>{track.hold.reason ? `: ${track.hold.reason}` : ''}
             </div>
           )}
           <HoldActs track={track} onChanged={setTrack} />
           <Flips track={track} onFlipped={setTrack} />
           {track.expectations?.map((x) => (
             <div key={`${x.at}-${x.expect}`} data-slot="job-delivery-expectation" className="text-xs text-muted-foreground">
-              {x.expect === 'deploy' ? 'Expect a deployment' : 'No deploy'}, by {x.by} at <span className="num">{x.at}</span>{x.note ? ` — ${x.note}` : ''}
+              {x.expect === 'deploy' ? 'Expect a deployment' : 'No deploy'}, by {x.by} at <span className="num" title={x.at}>{zonedTime(x.at)}</span>{x.note ? `: ${x.note}` : ''}
             </div>
           ))}
           {track.interventions?.map((x) => (
             <div key={x.seq} data-slot="job-delivery-intervention" className="text-xs text-muted-foreground">
-              {x.act === 'hold' && x.owner === 'person' ? 'Ownership taken' : x.act === 'expedite' ? `Expedite ${x.expedite ? 'on' : 'off'}` : ACTS[x.act] ?? x.act}, by {x.by} at <span className="num">{x.at}</span>, in {stepLabel(x.step)}{x.reason ? ` — ${x.reason}` : ''}
+              {x.act === 'hold' && x.owner === 'person' ? 'Ownership taken' : x.act === 'expedite' ? `Expedite ${x.expedite ? 'on' : 'off'}` : ACTS[x.act] ?? x.act}, by {x.by} at <span className="num" title={x.at}>{zonedTime(x.at)}</span>, in {stepLabel(x.step)}{x.reason ? `: ${x.reason}` : ''}
             </div>
           ))}
           {track.textEdits?.map((x) => (
@@ -148,7 +149,7 @@ export function JobDelivery({ job }: { job: Job }) {
           ))}
           {track.steps.map((s) => (
             <div key={s.step} data-slot="job-delivery-step" className="text-xs text-muted-foreground">
-              {stepLabel(s.step)}: <span className="num">{s.start}</span>{s.end ? <> → <span className="num">{s.end}</span></> : ' → now'}
+              {stepLabel(s.step)}: <span className="num" title={s.start}>{zonedTime(s.start)}</span>{s.end ? <> to <span className="num" title={s.end}>{zonedTime(s.end)}</span></> : ' to now'}
             </div>
           ))}
         </>

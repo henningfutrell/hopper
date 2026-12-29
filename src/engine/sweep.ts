@@ -160,7 +160,7 @@ export interface Sweep {
 }
 
 const WHY: Record<WorkDiscardReason, string> = {
-  merged: 'its item is done', superseded: 'a newer job of its item finished', proposal: 'it finished a proposal', research: 'it finished a research report', pushed: 'the hopper pushed its work',
+  merged: 'its item is done', superseded: 'a newer job of its item finished', proposal: 'it finished a proposal', research: 'it finished a research report', pushed: 'the hopper pushed its work', cancelled: 'the job was cancelled',
 };
 
 const gb = (bytes: number): string => `${(bytes / 1e9).toFixed(1)} GB`;

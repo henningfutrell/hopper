@@ -14,7 +14,8 @@
 // sanitized (issue #569); the raw error stays as it was written. Each hand-off card and failure row has Report a bug on its
 // job (issue #694), for an operator or admin. Work not pushed (issue #1010, kept-work.tsx) after Needs a person.
 // A long page (issue #2353): the counts stay in view with Cards or Rows — in Rows a failure is one line —; Needs a
-// person, Recent failures and Ended each fold and page, with no scroll box of their own; the mode and folds are kept.
+// person, Recent failures and Ended each fold and page, with no scroll box of their own; the mode and folds are kept. An
+// empty section is not shown; when nothing waits at all, one empty state says so (issue #3504).
 import { ProblemInstall } from '../components/problem-install'; import { ProblemLimit } from '../components/problem-limit';
 import { ProblemStuck, resolvedByText } from '../components/problem-stuck';
 import { LogBlock } from '@/components/log-block';
@@ -251,10 +252,11 @@ function NeedsAPerson({ handoffs }: { handoffs: HandoffView[] }) {
   const count = open.length > 0 ? <span data-slot="handoff-count" className="num grid h-5 min-w-5 place-items-center rounded-full bg-bad px-1.5 text-[11px] font-semibold text-background">{open.length}</span> : '';
   const [shown, toggle] = useGroupOpen('failures.needs-a-person');
   const page = useSectionPage(open, false);
+  if (!open.length) return null;
   return (
     <div data-section="needs-a-person">
       <Panel title="Needs a person" icon={UserRound} count={count} bodyClassName="p-0" className={open.length ? 'border-bad/40' : ''} open={shown} onToggle={toggle}>
-        {open.length ? <ul className="divide-y">{page.shown.map((h) => <HandoffRow key={h.id} h={h} />)}</ul> : <Empty>no job waits on a person</Empty>}
+        <ul className="divide-y">{page.shown.map((h) => <HandoffRow key={h.id} h={h} />)}</ul>
         <Pager p={page} onPage={page.setPage} className="border-t px-4 py-2" />
       </Panel>
     </div>
@@ -317,7 +319,7 @@ export function Failures() {
   if (!failures) return <Panel title="Failures" icon={OctagonAlert}><Empty>failures not read yet</Empty></Panel>;
   const open = failures.problems.filter((p) => p.status === 'open');
   const resolved = failures.problems.filter((p) => p.status !== 'open');
-  const left = failures.counts.failed + failures.counts.needsPerson;
+  const left = failures.counts.failed + failures.counts.needsPerson, waiting = (failures.stuck?.length ?? 0) + failures.handoffs.filter((h) => h.status === 'open').length + failures.keptWork.length + open.length + failures.recent.length;
   return (
     <div className="space-y-3">
       <div data-slot="failures-bar" className="sticky top-14 z-20 -mx-1 flex flex-wrap items-center gap-2 bg-background/95 px-1 py-1.5 backdrop-blur-sm">
@@ -327,15 +329,14 @@ export function Failures() {
       <Stuck stuck={failures.stuck} />
       <NeedsAPerson handoffs={failures.handoffs} />
       <WorkNotPushed kept={failures.keptWork} />
-      {open.length
-        ? <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">{open.map((p) => <ProblemCard key={p.id} p={p} />)}</div>
-        : <Panel title="Open problems" icon={OctagonAlert}><Empty>no open problem</Empty></Panel>}
-      <div data-section="open-failures">
-        <Panel title="Recent failures" icon={History} count={failures.recent.length || ''} bodyClassName="p-0" open={recentOpen} onToggle={toggleRecent}>
-          {failures.recent.length ? <ul className="divide-y">{recent.shown.map((r) => <FailureRow key={r.id} r={r} />)}</ul> : <Empty>no failure left to look at</Empty>}
+      {open.length > 0 && <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">{open.map((p) => <ProblemCard key={p.id} p={p} />)}</div>}
+      {failures.recent.length > 0 && <div data-section="open-failures">
+        <Panel title="Recent failures" icon={History} count={failures.recent.length} bodyClassName="p-0" open={recentOpen} onToggle={toggleRecent}>
+          <ul className="divide-y">{recent.shown.map((r) => <FailureRow key={r.id} r={r} />)}</ul>
           <Pager p={recent} onPage={recent.setPage} className="border-t px-4 py-2" />
         </Panel>
-      </div>
+      </div>}
+      {waiting === 0 && <div data-section="nothing-failed"><Panel title="Failures" icon={CircleCheck}><Empty>Nothing failed that waits on you. No job needs a person, and no problem is open.</Empty></Panel></div>}
       <Ended handoffs={failures.handoffs} failures={failures.ended} />
       {resolved.length > 0 && <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">{resolved.map((p) => <ProblemCard key={p.id} p={p} />)}</div>}
       <FailureProfilePanel view={failures} />

@@ -3,6 +3,7 @@
 // stands and whether it can be cancelled. A direct query is a direct job with a `query`: the Direct jobs view leaves it out.
 import type { Tone } from './jobs-view.ts';
 import type { DirectJobView, DirectQueryState, DirectQueryView } from './wire.ts';
+import { HELPER_RUN_LABELS } from './helper-runs.ts';
 
 /** What the form keeps: every field as typed. Repositories and clusters split at commas and lines. */
 export interface DirectQueryDraft { question: string; callback: string; repos: string; clusters: string }
@@ -44,3 +45,21 @@ export const canCancelQuery = (q: DirectQueryView): boolean => q.job !== undefin
 
 /** The direct jobs that are no direct query: the Direct jobs view lists only these. */
 export const onlyDirectJobs = (list: readonly DirectJobView[]): DirectJobView[] => list.filter((d) => d.query === undefined);
+
+/**
+ * Whether the hopper asked the query for its own support work (issue #3504): a helper run, such as a waiting room watcher
+ * run. Ask a question hides these by default, so the questions people asked are not lost among them.
+ */
+export const isHelperQuery = (q: Pick<DirectQueryView, 'labels'>): boolean => q.labels.some((l) => HELPER_RUN_LABELS.includes(l));
+
+/**
+ * The answer as text to show as Markdown (issue #3504): a text result as it is; a result whose `summary` is text, that
+ * summary, not the whole object as escaped JSON; any other result as JSON in a code block. Undefined: no answer yet.
+ */
+export function answerOf(result: unknown): string | undefined {
+  if (result === undefined || result === null) return undefined;
+  if (typeof result === 'string') return result;
+  const summary = (result as { summary?: unknown }).summary;
+  if (typeof summary === 'string') return summary;
+  return `\`\`\`json\n${JSON.stringify(result, null, 2)}\n\`\`\``;
+}

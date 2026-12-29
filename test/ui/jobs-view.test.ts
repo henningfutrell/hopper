@@ -126,7 +126,9 @@ describe('the Jobs view (issue #434)', () => {
     const running = card('job-1');
     expect(running.dataset.stage).toBe('running');
     expect(slot(running, 'row-tasks')).toBe('2/5');
-    expect(slot(running, 'row-issue')).toBe('acme/site#1');
+    // The repository's own name and the number, so the number is never cut (issue #3504); the whole issue in its title.
+    expect(slot(running, 'row-issue')).toBe('site#1');
+    expect(running.querySelector<HTMLElement>('[data-slot="row-issue"]')?.title).toBe('acme/site#1');
     expect(running.querySelector<HTMLAnchorElement>('[data-slot="row-issue"] a')?.href).toBe('https://github.com/acme/site/issues/1');
     expect(slot(running, 'row-lane')).toBe('box (m1) · lane-1');
     await vi.waitFor(() => expect(slot(running, 'row-last-event')).toContain('job.queued'));
@@ -159,7 +161,7 @@ describe('the Jobs view (issue #434)', () => {
     expect(cards().map((c) => c.dataset.jobId)).toEqual(['job-21', 'job-6']);
     expect(document.querySelector('[data-slot="jobs-count"]')?.textContent).toContain('2 of 30');
     await choose('jobs-filter-stage', '');
-    expect(cards().every((c) => slot(c, 'row-issue').startsWith('acme/widgets#'))).toBe(true);
+    expect(cards().every((c) => c.querySelector<HTMLElement>('[data-slot="row-issue"]')!.title.startsWith('acme/widgets#'))).toBe(true);
     expect(cards()).toHaveLength(10);
   });
 

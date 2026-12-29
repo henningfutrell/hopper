@@ -125,4 +125,30 @@ describe('Direct queries', () => {
     await render('operator', []);
     expect(document.body.textContent).toContain('No questions yet');
   });
+
+  it('hides the hopper\'s own runs until a person shows them, and shows a summary as Markdown, not JSON (issue #3504)', async () => {
+    const watcher = {
+      ...Q0, id: 'query-w', title: 'Garden the waiting room', labels: ['direct:query', 'hopper:room-watcher'], query: { requestId: 'room-watcher-1' },
+      job: { id: 'jw', status: 'finished', result: { summary: '**Two** jobs moved.\n\n```watcher-acts\n{"kind":"order"}\n```' }, questions: [] },
+    };
+    await render('operator', [watcher, Q1, Q0]);
+    expect(rows()).toHaveLength(2);
+    const toggle = document.querySelector<HTMLInputElement>('[data-slot="direct-query-helpers"]')!;
+    expect(toggle.closest('label')!.textContent).toContain('(1,');
+    await act(async () => { toggle.click(); });
+    expect(rows()).toHaveLength(3);
+    const answer = rows()[0]!.querySelector('[data-slot="direct-query-answer"]')!;
+    expect(answer.querySelector('strong')?.textContent).toBe('Two');
+    expect(answer.querySelector('code')?.textContent).toContain('"kind":"order"');
+    expect(answer.textContent).not.toContain('"summary"');
+  });
+
+  it('shows 20 queries to a page (issue #3504)', async () => {
+    const many = Array.from({ length: 45 }, (_, i) => ({ ...Q0, id: `query-${i}`, title: `Question ${i}`, query: { requestId: `r-${i}` } }));
+    await render('operator', many);
+    expect(rows()).toHaveLength(20);
+    expect(document.querySelector('[data-slot="pager-range"]')!.textContent).toBe('1–20 of 45');
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-slot="pager-more"]')!.click(); });
+    expect(rows()[0]!.textContent).toContain('Question 20');
+  });
 });

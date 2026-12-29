@@ -31,3 +31,26 @@ export function decisionOutcome(d: Decision): string {
   if (held >= 0 && held < parts.length - 1) parts.push(...parts.splice(held, 1));
   return parts.join(', ');
 }
+
+/** What a Decision did, for the outcome filter (issue #3504): a Decision may do more than one. */
+export type DecisionOutcomeKind = 'started' | 'held' | 'waits' | 'parked' | 'lanes' | 'none';
+export const OUTCOME_KINDS: readonly DecisionOutcomeKind[] = ['started', 'held', 'waits', 'parked', 'lanes', 'none'];
+export const OUTCOME_LABEL: Record<DecisionOutcomeKind, string> = {
+  started: 'started a job', held: 'held a job', waits: 'a job waits for a lane', parked: 'parked a job', lanes: 'changed lanes', none: 'no change',
+};
+
+/** The outcome kinds of `d`: each thing it did; `none` when it did nothing. */
+export function outcomeKindsOf(d: Decision): DecisionOutcomeKind[] {
+  const out: DecisionOutcomeKind[] = [];
+  if (d.start.length) out.push('started');
+  if (d.hold.length) out.push('held');
+  if (d.wait?.length) out.push('waits');
+  if ((d.preempt?.length ?? 0) + (d.memoryPause?.length ?? 0) > 0) out.push('parked');
+  if (d.lanes.some((p) => p.target !== p.current)) out.push('lanes');
+  return out.length ? out : ['none'];
+}
+
+/** The Decisions of `kind` (a `decisionKind`) and `outcome`, in their order; an empty filter keeps all. */
+export function filterDecisions(list: readonly Decision[], kind: string, outcome: DecisionOutcomeKind | ''): Decision[] {
+  return list.filter((d) => (!kind || decisionKind(d) === kind) && (!outcome || outcomeKindsOf(d).includes(outcome)));
+}

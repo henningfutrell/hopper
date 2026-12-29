@@ -14941,6 +14941,8 @@ Now Failures lists it, and each has an action that moves it.
   work already on a remote under other commits as pushed ("The reap"), so the sweep's next pass removes such kept work
   with no reason at all. Each pass reads every kept entry again by these rules, so entries kept before them clear
   themselves. `pushed` (issue #2087): the hopper pushed each commit of it for the job ("The reap", kept tips).
+  `cancelled` (issue #3504): the job was cancelled, so its leftovers are the hopper's to clean up; Failures does not ask a
+  person to discard them.
 - **Never a push on the machine** (issue #2087). A job's machine holds no GitHub credentials, so a push there fails.
   No refusal, todo or brief tells a person to open the work tree on its machine and push it: Push it goes through the
   job, which pushes through the hopper; else Discard, or run its item again.

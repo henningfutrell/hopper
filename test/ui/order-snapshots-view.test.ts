@@ -89,6 +89,11 @@ describe('ordering snapshots in the UI (issue #3374 part 2)', () => {
     const tag = document.querySelector(`[data-room-job="${J2}"] [data-slot="room-place"]`)!;
     expect(tag.textContent).toBe('room place 1 · up from 2');
     expect(tag.getAttribute('title')).toBe('place 1 of 2 because placed 1 in the room order; priority 50: higher priority goes first; waiting room: the default is to wait');
+    // Folded at first (issue #3504), so the jobs that wait stay in view: its title opens it.
+    const history = await vi.waitFor(() => { const t = [...document.querySelectorAll<HTMLButtonElement>('[data-slot="panel-toggle"]')].find((b) => b.textContent?.includes('Room order history')); expect(t).toBeDefined(); return t!; });
+    expect(history.getAttribute('aria-expanded')).toBe('false');
+    expect(document.querySelector('[data-slot="order-history"]')).toBeNull();
+    await act(async () => { history.click(); });
     await vi.waitFor(() => expect(document.querySelectorAll('[data-slot="order-history"] [data-order-version]')).toHaveLength(2));
     const [v2, v1] = [...document.querySelectorAll('[data-slot="order-history"] [data-order-version]')] as HTMLElement[];
     expect(v2!.textContent).toContain('2 jobs · by waiting_room.ordered by alice');

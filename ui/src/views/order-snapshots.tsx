@@ -1,10 +1,12 @@
 // The room's ordering snapshots (issue #3374 part 2, design.md "Ordering snapshots"): the waiting room's order as a kept,
 // versioned record. The job page shows the job's place now and the reasons for it, and each snapshot that moved it; the
 // waiting room shows the history, each snapshot's cause and change, and opens one; the room's rows and the Queue order
-// view's cards show each job's place from the newest snapshot (`useRoomPlaces`). Read only.
+// view's cards show each job's place from the newest snapshot (`useRoomPlaces`). Read only. Issue #3504: the history
+// starts folded, so the jobs that wait stay in view, and shows 10 snapshots to a page.
 import { History, ListOrdered } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Empty, Panel } from '@/components/panel';
+import { Pager, usePaged } from '@/components/pager';
 import { Button } from '@/components/ui/button';
 import { useNow } from '@/hooks/use-now';
 import { usePoll } from '@/hooks/use-poll';
@@ -52,6 +54,9 @@ function SnapshotJobs({ snapshot }: { snapshot: OrderSnapshot }) {
   );
 }
 
+/** How many snapshots a page of the history shows. */
+export const SNAPSHOTS_PER_PAGE = 10;
+
 /** The history of the room order, newest first: each snapshot's cause and change; View opens its jobs. */
 export function OrderHistory() {
   const now = useNow();
@@ -60,12 +65,13 @@ export function OrderHistory() {
   const load = useCallback(() => get<{ snapshots: OrderSnapshotHead[] }>('/api/waiting-room/order-snapshots?limit=20').then((r) => { if (Array.isArray(r?.snapshots)) setHeads(r.snapshots); }), []);
   usePoll(load, 15_000);
   const view = (version: number) => void get<{ snapshot: OrderSnapshot }>(`/api/waiting-room/order-snapshots/${version}`).then((r) => setOpen(r.snapshot), () => {});
+  const page = usePaged(heads ?? [], SNAPSHOTS_PER_PAGE);
   if (!heads?.length) return null;
   return (
-    <Panel title="Room order history" icon={History} count={heads.length} fold="room-order-history" bodyClassName="space-y-2 text-xs">
+    <Panel title="Room order history" icon={History} count={heads.length} fold="room-order-history" foldedFirst summary={`newest ${ago(heads[0]!.at, now)}`} bodyClassName="space-y-2 text-xs">
       <p className="text-muted-foreground">A new snapshot of the room order is kept only when what orders the room changed.</p>
       <ul data-slot="order-history" className="divide-y">
-        {heads.map((h) => (
+        {page.shown.map((h) => (
           <li key={h.version} data-order-version={h.version} className="py-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono">v{h.version}</span>
@@ -78,6 +84,7 @@ export function OrderHistory() {
           </li>
         ))}
       </ul>
+      <Pager p={page} onPage={page.setPage} className="border-t pt-2" />
     </Panel>
   );
 }

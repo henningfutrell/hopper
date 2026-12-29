@@ -17,9 +17,10 @@ export const WORK_EVENTS = ['job.work_kept', 'job.work_removed'] as const;
 /**
  * Why the sweep discarded kept work with no person (issue #1187): its item is done (`merged`, issue #1105); a newer job of
  * its item finished, its cleanup done, with nothing kept (`superseded`); or it finished a proposal or a research report, never work to push
- * (`proposal`, `research`); or the hopper pushed each commit of it for the job (`pushed`, issue #2087).
+ * (`proposal`, `research`); or the hopper pushed each commit of it for the job (`pushed`, issue #2087); or a person or the
+ * hopper cancelled the job (`cancelled`, issue #3504: the hopper cleans up a cancelled job's leftovers, it asks nobody).
  */
-export const WORK_DISCARD_REASONS = ['merged', 'superseded', 'proposal', 'research', 'pushed'] as const;
+export const WORK_DISCARD_REASONS = ['merged', 'superseded', 'proposal', 'research', 'pushed', 'cancelled'] as const;
 export type WorkDiscardReason = typeof WORK_DISCARD_REASONS[number];
 
 /**
@@ -31,6 +32,7 @@ export function discardReasonOf(job: Job, itemDone: boolean, newest: Job | undef
   if (newest && newest.id !== job.id && newest.status === 'finished' && !newest.cleanupDeferred && !newest.cleanupDue && !kept.has(newest.id)) return 'superseded';
   if (job.status === 'finished' && job.spec.proposal) return 'proposal';
   if (job.status === 'finished' && job.spec.research) return 'research';
+  if (job.status === 'cancelled') return 'cancelled';
   return undefined;
 }
 
