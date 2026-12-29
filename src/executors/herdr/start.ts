@@ -391,6 +391,8 @@ async function startAgent(d: StartDeps, s: PaneState, args: string[]): Promise<A
  */
 export async function startClaude(d: StartDeps, ctx: ExecutionContext, s: PaneState, p: ClaudeJobPayload, resume?: string, restore?: string, receiver?: { url: string; prompts: boolean }, mcpEnv: Readonly<Record<string, string>> = {}): Promise<ExecutionOutcome | StartTimedOut | null> {
   const unusable = resume ? undefined : mcpFailsJob(mcpEnv); if (unusable) return { kind: 'failed', error: unusable };
+  // The model the launch passes (issue #3500), offered by the machine now; else the launch stops here.
+  const launch = ctx.launchModel ? await ctx.launchModel(p.model) : p.model ? { model: p.model } : {}; if ('error' in launch) return { kind: 'failed', error: launch.error }; if (ctx.signal.aborted) return null;
   const unmade = await makeScratch(d, ctx, s, p.makeWorkTree === true);
   if (unmade || ctx.signal.aborted) return unmade;
   const unscoped = await enterScope(d, ctx, s);
@@ -418,7 +420,7 @@ export async function startClaude(d: StartDeps, ctx: ExecutionContext, s: PaneSt
   if (d.unattended && !ctx.signal.aborted) await seedClaudeConfig(d, ctx, s);
   if (ctx.signal.aborted) return null;
   const session = resume ?? (d.newSession ?? randomUUID)();
-  const base = receiver ? withUsageReceiver(d.claudeArgs, receiver.url, receiver.prompts) : d.claudeArgs; const args = [...jobMcpArgs(base, mcpEnv), ...(p.model ? ['--model', p.model] : []), ...(resume ? ['--resume', resume] : ['--session-id', session])];
+  const base = receiver ? withUsageReceiver(d.claudeArgs, receiver.url, receiver.prompts) : d.claudeArgs; const args = [...jobMcpArgs(base, mcpEnv), ...(launch.model ? ['--model', launch.model] : []), ...(resume ? ['--resume', resume] : ['--session-id', session])];
   const until = d.clock.now().getTime() + START_TIMEOUT_MS;
   let started = await startAgent(d, s, args);
   // A pane spawned a moment ago is not at its shell prompt yet; herdr refuses `agent start` until it is.

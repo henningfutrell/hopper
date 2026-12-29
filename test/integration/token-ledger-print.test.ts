@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { TokenTotals } from '../../src/domain/token-usage.ts';
 import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
+import { createFakeModelOffers, TEST_MODELS } from '../support/fake-model-offers.ts';
 import { useStandInHerdr } from '../support/stand-in-herdr.ts';
 import { useStandInPodman } from '../support/stand-in-podman.ts';
 
@@ -36,8 +37,9 @@ async function boot(): Promise<TestApp> {
   const a = await startTestApp({
     dbPath: db.dbPath,
     plugins: { executors: [{ name: 'test', plugin: 'test' }, ...(['claude', 'codex', 'omp'] as const).map((p) => ({ name: p, plugin: p, options: { bin: FAKE, args: [] } }))], machines: [{ name: 'local', plugin: 'local', options: { lanes: 1, workTree: '~/print-work' } }] },
-    // No escalation level answers the question: a person does.
-    seams: { levels: [] },
+    // No escalation level answers the question: a person does. The machine offers the codex and omp models the jobs name
+    // (issue #3500).
+    seams: { levels: [], modelOffers: createFakeModelOffers([...TEST_MODELS, 'gpt-5.5', 'anthropic/claude-sonnet-4-5']) },
   });
   apps.push(a);
   return a;

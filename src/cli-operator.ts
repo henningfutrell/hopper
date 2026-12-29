@@ -34,7 +34,7 @@ import { TERMINAL_USAGE, terminalCall } from './cli-operator-terminal.ts';
 import { LANES_USAGE, lanesCall } from './cli-operator-lanes.ts';
 import { MACHINE_USAGE, machineCall } from './cli-operator-machine.ts'; import { CLOUD_LINK_USAGE, cloudLinkCall } from './cli-operator-cloud-link.ts';
 import { PR_USAGE, prCall, prsCall, yoloCall } from './cli-operator-pr.ts'; import { INFRA_USAGE, infraCall } from './cli-operator-infra.ts'; import { SCHEDULE_USAGE, scheduleCall } from './cli-operator-schedule.ts'; import { WORKFLOW_USAGE, workflowCall } from './cli-operator-workflow.ts'; import { MEMORY_USAGE, memoryCall } from './cli-operator-memory.ts'; import { POLICY_USAGE, policyCall } from './cli-operator-policy.ts';
-import { REPO_USAGE, repoCall } from './cli-operator-repo.ts'; import { USAGE_USAGE, usageCall } from './cli-operator-usage.ts'; import { GRADES_USAGE, gradesCall } from './cli-operator-grades.ts'; import { PLAN_USAGE, planCall } from './cli-operator-plan.ts'; import { FORECAST_USAGE, forecastCall } from './cli-operator-forecast.ts'; import { DEPLOYMENT_USAGE, deploymentCall } from './cli-operator-deployment.ts'; import { INTAKE_USAGE, intakeCall } from './cli-operator-intake.ts';
+import { REPO_USAGE, repoCall } from './cli-operator-repo.ts'; import { MODEL_USAGE, modelCall } from './cli-operator-model.ts'; import { USAGE_USAGE, usageCall } from './cli-operator-usage.ts'; import { GRADES_USAGE, gradesCall } from './cli-operator-grades.ts'; import { PLAN_USAGE, planCall } from './cli-operator-plan.ts'; import { FORECAST_USAGE, forecastCall } from './cli-operator-forecast.ts'; import { DEPLOYMENT_USAGE, deploymentCall } from './cli-operator-deployment.ts'; import { INTAKE_USAGE, intakeCall } from './cli-operator-intake.ts';
 import { QUEUE_USAGE, queueCall } from './cli-operator-queue.ts'; import { WAITING_USAGE, waitingCall } from './cli-operator-waiting.ts'; import { RED_USAGE, redCall } from './cli-operator-red.ts'; import { MCP_USAGE, mcpCall } from './cli-operator-mcp.ts'; import { AUDIT_USAGE, auditCall } from './cli-operator-audit.ts';
 import { DIRECT_USAGE } from './cli-operator-direct.ts'; import { DISMISS_USAGE } from './cli-operator-dismiss.ts'; import { TRANSCRIPT_ARCHIVE_USAGE } from './cli-operator-transcript-archive.ts';
 import { REPORT_USAGE, reportCall } from './cli-operator-report.ts';
@@ -43,7 +43,7 @@ import { VAULT_USAGE, grantCall, sandboxCall, templateCall, vaultCall } from './
 import { driftCall } from './cli-update-drift.ts';
 import { WINDOWS_LINK_USAGE, windowsLinkCall } from './cli-operator-windows-link.ts';
 
-export const OPERATOR_COMMANDS = ['mcp', 'job', 'queue', 'question', 'problem', 'handoff', 'failure', 'prs', 'pr', 'repo', 'yolo', 'backfill', 'proposal', 'typesafe-key', 'claude-analytics-key', 'solr-credentials', 'artifact', 'master-key', 'lanes', 'machine', 'cloud-link', 'accounts', 'terminal', 'vault', 'grant', 'template', 'sandbox', 'token', 'report', 'search', 'windows-link', 'infra', 'intake', 'usage', 'grades', 'plan', 'forecast', 'deployment', 'schedule', 'memory', 'policy', 'waiting', 'workflow', 'red', 'audit'] as const;
+export const OPERATOR_COMMANDS = ['mcp', 'job', 'queue', 'question', 'problem', 'handoff', 'failure', 'prs', 'pr', 'repo', 'yolo', 'backfill', 'proposal', 'typesafe-key', 'claude-analytics-key', 'solr-credentials', 'artifact', 'master-key', 'lanes', 'machine', 'cloud-link', 'accounts', 'terminal', 'vault', 'grant', 'template', 'sandbox', 'token', 'report', 'search', 'windows-link', 'infra', 'intake', 'usage', 'grades', 'plan', 'forecast', 'deployment', 'schedule', 'memory', 'policy', 'waiting', 'workflow', 'red', 'audit', 'model'] as const;
 
 export const OPERATOR_USAGE = `${JOB_USAGE}
 ${DISMISS_USAGE}
@@ -69,7 +69,7 @@ ${WAITING_USAGE}\n${RED_USAGE}\n${MCP_USAGE}\n${AUDIT_USAGE}
   hopper failure stuck [<cause>]                     the stuck work by cause (stranded: a wait whose agent session ended); with a cause, run its bulk action
   hopper prs                                         the Pull requests list: each waiting pull request, its state and its repository's yolo mode
 ${PR_USAGE}
-${REPO_USAGE}\n${USAGE_USAGE}\n${GRADES_USAGE}\n${PLAN_USAGE}\n${FORECAST_USAGE}\n${DEPLOYMENT_USAGE}
+${REPO_USAGE}\n${MODEL_USAGE}\n${USAGE_USAGE}\n${GRADES_USAGE}\n${PLAN_USAGE}\n${FORECAST_USAGE}\n${DEPLOYMENT_USAGE}
 ${INTAKE_USAGE}
   hopper yolo <owner/repo> on|off|default            yolo mode for one repository: the hopper merges its ready pull requests; default follows every repository's
   hopper backfill done-check                         judge again each done-check failure waiting on a person: done, PR waiting, or it stays
@@ -234,7 +234,7 @@ function callOf(command: string, args: string[], stdin: () => string): Call {
   if (command === 'proposal') return proposalCall(args);
   if (command === 'prs') return prsCall(args);
   if (command === 'pr') return prCall(args);
-  if (command === 'repo') return repoCall(args); if (command === 'intake') return intakeCall(args); if (command === 'usage') return usageCall(args); if (command === 'grades') return gradesCall(args); if (command === 'plan') return planCall(args); if (command === 'forecast') return forecastCall(args); if (command === 'deployment') return deploymentCall(args);
+  if (command === 'repo') return repoCall(args); if (command === 'model') return modelCall(args); if (command === 'intake') return intakeCall(args); if (command === 'usage') return usageCall(args); if (command === 'grades') return gradesCall(args); if (command === 'plan') return planCall(args); if (command === 'forecast') return forecastCall(args); if (command === 'deployment') return deploymentCall(args);
   if (command === 'yolo') return yoloCall(args);
   if (command === 'backfill') return backfillCall(args);
   if (command === 'job') return jobCall(args);

@@ -25254,6 +25254,62 @@ tuned to the strong model; a stalled cheap job paused and escalated at its pick 
 `test/integration/token-ledger-print.test.ts` (a print-mode job parked at its budget, its session resumed on the strong
 model), `test/ui/model-routing.test.ts` (the tuning fields).
 
+## The model setting (issue #3500, 2026-12-28)
+
+Before this, the hopper had no setting for the model its jobs run. A herdr-claude job started Claude Code with no
+`--model`, so the model was the machine's Claude Code default. That default moved to Opus 5.6, and jobs ran Opus 5.6 that
+nobody chose. The only pin was `--model` in the executor's `args`, which no view showed as the chosen model.
+
+**What is kept: the chosen model's name only** (`settings` row `modelSettings`, `src/domain/model-settings.ts`). Per
+**harness** that can say its models (`claude-code`, `codex`, `omp`, `opencode`): a `default`, and `repos`, an override per
+repository (`owner/name`, lowercase). A job's own model — its payload's `model`, which its item, a routing rule, model
+routing or the routing policy gave it — wins over both; then its repository's; then the default. Nothing chose a model:
+the launch passes none, as before. Tenant migration 138 sets the Claude default to `claude-opus-5-5` where the user never
+set the setting: a full model id, not an alias, since `default` and `opus` resolve to whatever the CLI's own default is.
+
+**The list of models is never kept.** No list is stored, cached, seeded or bundled: the same rule as for prices (no made-up
+data). The hopper asks the agent CLI on the machine, live, through the machine's own connection — this machine, ssh, or a
+client target's `/turn`, as the MCP check runs (`src/executors/model-offers.ts`): each time a person picks a model, and
+again at each launch. The PATH is the shell's own, then the login shell's, as a pane's agent gets it. How each CLI answers:
+
+| Harness | The ask | What is read |
+| --- | --- | --- |
+| `claude-code` | `claude -p --input-format stream-json --output-format stream-json --verbose`, one `initialize` control request on stdin, no prompt | the control response's `models`: `value` (the id `--model` takes), `displayName`, `description` |
+| `codex` | `codex debug models` | `models` with `visibility` `list`: `slug`, `display_name` |
+| `omp` | `omp models ls --json` | `models`; an empty list is no model offered, never filled in |
+| `opencode` | `opencode models` | one `provider/model` a line |
+
+An answer (`ModelOffer`) is `{ models }`, `{ unlisted }` (the CLI gives no list: none is guessed) or `{ problem }` (the CLI
+is not on the PATH, did not answer within 30 s, or its answer could not be read).
+
+**At each launch** (`ExecutionContext.launchModel`, `src/engine/launch-model.ts`): herdr-claude's Claude start and resume
+in a new pane, and each print-mode turn of `claude`, `codex`, `omp` and `opencode` (a turn after the first with the model
+its routing strategy picks, when it picks one). The hopper reads the chosen model and asks the job's machine. Offered: it
+is passed explicitly (`--model <id>`; Codex takes `--model` as `-m`). Not offered, or the CLI could not be asked: the launch
+stops, and the job fails with an error that names the model, where it came from, the machine and what the machine said.
+No fallback to another model, no guessed substitute, and no falling back to the CLI's default. A job whose executor has no
+such harness (cursor-agent, the `command` and `test` executors) and a job pod's start are not checked: their model is passed
+as before.
+
+**Picking a model.** `GET /api/model-settings` answers the choice only. `GET /api/models` (`?harness=`, `?machine=`) asks
+every machine for every harness, in parallel, and answers each machine's offer beside the choice; it keeps nothing.
+`POST /ui/api/model-settings` (an admin's) sets `model` for `harness` — the default, or `repo`'s — only when a machine
+(`machine`, else any) offers it now, asked again; else 400 names what each machine said. `model: null` takes it off.
+Settings → Models shows the choice, asks the machines when the person asks, and picks only from that answer.
+`hopper model list [--harness] [--machine]` prints the same live answer; `hopper model set <harness> <model> [--repo]
+[--machine]` and `hopper model clear <harness> [--repo]` change it.
+
+Residual: an ask runs the CLI on the machine, outside a job, with the user's CLI config dirs and no secret; Claude Code
+starts, answers the control request and ends when its stdin ends, and is sent no prompt. A launch costs one more ask, a
+second or two; a machine whose CLI hangs makes a launch wait up to 30 s before it fails.
+
+Verification: `test/domain/model-settings.test.ts` (the order of the choice, set and clear, the kept shape, the launch
+model and each error), `test/executors/model-offers.test.ts` (each CLI's answer read; an ask on this machine with a
+stand-in CLI; a CLI not on the PATH), `test/cli/model.test.ts` (the CLI), `test/integration/model-settings.test.ts` (the
+real daemon: the Claude default on a new store passed at launch after an ask; a repository's model and a job's own; a
+launch stopped when the model is no longer offered and when the CLI cannot be asked; a model set only when offered, the
+live list, a clear; a viewer refused).
+
 ## Routing policy (issue #3020, part 1, 2026-12-02)
 
 Owner request: move to a routing layer, with org rules and user rules, in the manner of Ramp's Router and its Switchyard
