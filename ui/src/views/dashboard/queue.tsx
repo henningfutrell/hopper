@@ -1,14 +1,12 @@
 // Waiting (queue order), the jobs on a question, the operator-led jobs, the parked jobs, the jobs on their own wait and the locked entries below it, and Ended (the last 24 hours, newest first).
 // Each row names its job group, as the cards count them (tested: test/ui/dashboard-counts.test.ts).
 import { AssessmentLine } from '@/components/assessment';
-import { Archive, Check, DoorOpen, Hourglass, Lock, Play, RotateCcw, SquareX, X } from 'lucide-react';
-import { Confirm } from '@/components/confirm';
+import { Archive, Hourglass, Lock, Play, RotateCcw, SquareX, X } from 'lucide-react';
 import { gateHoldText, heldAtGate } from '@/model/blast-radius';
-import { adviceText, goalOf } from '@/model/job';
+import { adviceText } from '@/model/job';
 import { FailedProcessesLine } from './failed-processes';
 import { Button } from '@/components/ui/button';
 import { JobTitle, Since, UnassignedFlag } from '@/components/job';
-import { RejectButton } from '@/components/reject';
 import { Empty, Panel } from '@/components/panel';
 import { StatusBadge } from '@/components/status';
 import { WaitsOnLink } from '@/components/waits-on';
@@ -19,10 +17,11 @@ import { REVIEW_KINDS, REVIEW_UI } from '@/model/reviews';
 import { memoryPausedLine, preemptedLine } from '@/model/preemption';
 import { act, useHopper } from '@/store';
 import { giveBack, useGivingBack } from '@/store/give-back';
-import { useCanAdmin, useCanOperate, useJobBoard } from '@/store/selectors';
+import { useCanOperate, useJobBoard } from '@/store/selectors';
 import type { Job } from '@/model/wire';
 import { TextChangeCard } from '@/components/text-change';
-import { AskButton, CancelButton, OperatorLedButton, ParkButton, PickUpButton } from './lanes';
+import { CancelButton, ParkButton, PickUpButton } from './lanes';
+import { WaitingActions, WaitingQuestion } from './waiting-actions';
 
 /** Run again: a new job for the item joins the queue once its source gave the item back (issues #354, #1194). */
 function RerunButton({ job }: { job: Job }) {
@@ -30,22 +29,6 @@ function RerunButton({ job }: { job: Job }) {
   return (
     <Button size="xs" variant="outline" disabled={sent} title="Run again: its source gives the item back, then a new job for it joins the queue"
       onClick={() => void giveBack(job.id, 'rerun')}><RotateCcw />{sent ? 'Running again' : 'Run again'}</Button>
-  );
-}
-
-/**
- * Issue #542: a job held at the blast-radius gate runs on a gated machine only once a person lets it through. An admin
- * does, after a confirmation that says what it widens; anyone else sees the hold and no button.
- */
-export function GatePassButton({ job }: { job: Job }) {
-  const admin = useCanAdmin();
-  const machines = useHopper((s) => s.machines);
-  if (!admin || !heldAtGate(job)) return null;
-  return (
-    <Confirm title="Let this job through the gate?" action="Let it through" onConfirm={() => act(`/ui/api/jobs/${job.id}/gate-pass`, {}, 'Job let through the gate')}
-      description={<>“{goalOf(job)}”. {gateHoldText(job.holdReason ?? '', machines)}</>}>
-      <Button size="xs" variant="outline" data-slot="gate-pass" title="Let through the blast-radius gate: it may run on a gated machine"><DoorOpen />Let through</Button>
-    </Confirm>
   );
 }
 
@@ -115,7 +98,7 @@ function PreemptedLine({ job, className }: { job: Job; className?: string }) {
 const WAITING_MEANING: Record<string, string> = {
   queued: 'Admitted: it starts as soon as a lane is free.',
   wait: 'Admitted, and every lane it may use is in use: it starts when one frees. The line below names the lane cap that binds.',
-  held: 'Kept out by a rule or a person — the router, the queue gate, or no machine able to run it. The line below says why.',
+  held: 'Kept out by a rule or a person: the router, the queue gate, or no machine able to run it. The line below says why.',
   approved: 'A person approved it: no router hold applies.',
 };
 
@@ -266,16 +249,7 @@ export function WaitingPanel() {
           {job.textChange && <div className="pl-7"><TextChangeCard job={job} /></div>}
           {job.status === 'queued' && job.waitReason && <div className="pl-7 text-xs text-muted-foreground [overflow-wrap:anywhere]">{job.waitReason.replace(/^waiting for a lane: /, '')}</div>}
           <PreemptedLine job={job} className="pl-7" />
-          <div data-slot="waiting-actions" className="flex flex-wrap items-center gap-1.5 pl-7 empty:hidden">
-            {job.accepted === false && <a href="#jobs/queue" className="text-xs text-warn hover:underline">accept in Queue →</a>}
-            {job.originPending && <a href="#intake" className="text-xs text-warn hover:underline" title="Its issue waits as a request card in Intake">approve in Intake →</a>}
-            <GatePassButton job={job} />
-            {approve && <Button size="xs" variant="outline" onClick={() => act(`/ui/api/jobs/${job.id}/approve`, {}, 'Job approved')}><Check />Approve</Button>}
-            {authed && <RejectButton job={job} />}
-            {REVIEW_KINDS.map((k) => <AskButton key={k} job={job} kind={k} />)}
-            <OperatorLedButton job={job} />
-            <CancelButton job={job} />
-          </div>
+          <WaitingActions job={job} approve={approve} authed={authed} />
         </div>
         );
       }) : <Empty>nothing waiting</Empty>}
@@ -290,6 +264,7 @@ export function WaitingPanel() {
               <a href="#questions"><StatusBadge status="waiting_answer" label="on a question →" title="Paused on a question: its lane is free until the question is answered." /></a>
               <span className="ml-auto">for <Since iso={job.updatedAt} /></span>
             </div>
+            <WaitingQuestion job={job} />
             <UnassignedFlag job={job} />
             </div>
         ))}

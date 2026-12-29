@@ -113,9 +113,11 @@ describe('a parked job\'s question', () => {
     expect(badge.getAttribute('title')).toBe('2 parked jobs wait to be picked up; 1 high priority');
   });
 
-  it('stays in Attention (issue #2634)', async () => {
+  it('stays in Attention (issue #2634); a job on a question shows its question in Waiting instead (issue #3503)', async () => {
     await boot('admin', '#dashboard');
-    for (const id of ['q-live', 'q-later', 'q-old']) expect(document.querySelector(`[data-notice="question:${id}"]`), id).not.toBeNull();
+    for (const id of ['q-later', 'q-old']) expect(document.querySelector(`[data-notice="question:${id}"]`), id).not.toBeNull();
+    expect(document.querySelector('[data-notice="question:q-live"]')).toBeNull();
+    expect(document.querySelector('[data-dashboard-panel="waiting"] [data-job-group="waitingAnswer"] [data-slot="waiting-question"]')).not.toBeNull();
   });
 });
 

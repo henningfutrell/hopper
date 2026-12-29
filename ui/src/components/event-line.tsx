@@ -117,7 +117,7 @@ function Subject({ e, nameOf, machines }: { e: DomainEvent; nameOf: (jobId: stri
   return (
     <>
       {e.jobId ? <a href={jobHref(e.jobId)} className="underline-offset-4 hover:underline">{subject}</a> : subject}
-      {detail && <span className="text-muted-foreground"> — {detail}</span>}
+      {detail && <span data-slot="event-detail" className="text-muted-foreground">: {detail}</span>}
     </>
   );
 }

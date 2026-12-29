@@ -31,7 +31,7 @@ import { act, useHopper } from '@/store';
 import { useAttentionNotices, useCriticalJobs, type TrackedJob } from '@/store/critical-jobs';
 import { useCanAdmin, useCanOperate, useJobName, useServerNow } from '@/store/selectors';
 import { sendVault, useVault, useVaultStore, viewAnswer } from '@/store/vault';
-import { GatePassButton } from '@/views/dashboard/queue';
+import { GatePassButton } from '@/views/dashboard/waiting-actions';
 import { HandoffRow } from '@/views/failures';
 import { useJobBom } from '@/views/job-bom';
 import { LoginCard } from '@/views/logins';

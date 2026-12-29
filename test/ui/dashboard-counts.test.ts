@@ -134,7 +134,7 @@ describe('Dashboard cards and lists', () => {
     await boot([job('x1', 'failed', { finishedAt: hoursAgo(4), error: 'boom' }), job('x2', 'failed', { finishedAt: hoursAgo(2), error: 'boom' })], 1);
     expect(card('failed')).toBe(1);
     expect(rows('ended', 'failed')).toBe(2);
-    expect(document.querySelector('[data-kpi="failed"]')!.textContent).toContain('work item failed now');
+    expect(document.querySelector('[data-kpi="failed"] [data-slot="kpi-sub"]')!.getAttribute('title')).toBe('work item failed now');
   });
 
   it('a parked job (issue #501) is in its own group: not running, not waiting, on no lane; a viewer is offered neither Park nor Re-queue', async () => {

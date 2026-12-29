@@ -89,6 +89,13 @@ describe('assignment in the Dashboard (issue #387)', () => {
   it('a waiting job is rejected from its row, with the reason the user gives', async () => {
     await boot();
     const row = document.querySelector<HTMLElement>('[data-job-group="waiting"][data-job-id="w1"]')!;
+    // Issue #3503: Reject, the asks and Operator-led sit behind More, so the row does not wrap five buttons.
+    const more = row.querySelector<HTMLElement>('[data-slot="waiting-more"]')!;
+    expect(more.hidden).toBe(true);
+    expect([...more.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual(['Reject', 'Research', 'Propose', 'Operator-led']);
+    await act(async () => button(row, 'More')!.click());
+    expect(more.hidden).toBe(false);
+    expect(button(row, 'Less')!.getAttribute('aria-expanded')).toBe('true');
     await act(async () => button(row, 'Reject')!.click());
     const input = await vi.waitFor(() => document.querySelector<HTMLInputElement>('[data-reject-reason]')!);
     await act(async () => setValue(input, '  not mine  '));

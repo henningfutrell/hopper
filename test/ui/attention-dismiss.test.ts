@@ -2,7 +2,8 @@
 // Issue #83: notices in the UI can be dismissed. Each Attention item and the update notice has a
 // Dismiss button; a dismissed notice leaves this browser's view and stays gone after a reload, and
 // nothing goes to the daemon — the question it pointed at stays open. "Show dismissed" brings the
-// Attention items back. The app renders against a fake of the daemon's HTTP surface and a fake SSE.
+// Attention items back. The app renders against a fake of the daemon's HTTP surface and a fake SSE. Issue #3503: a failed
+// job shows in Ended, so Attention lists it only while the Ended panel is hidden.
 import { createElement } from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -52,12 +53,13 @@ class FakeEventSource {
 
 let root: Root | undefined;
 
-async function boot(stored?: string, o: { notice: boolean } = { notice: true }) {
+async function boot(stored?: string, o: { notice: boolean; layout?: string } = { notice: true }) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   document.body.innerHTML = '<div id="root"></div>';
   window.location.hash = '#dashboard';
   localStorage.clear();
   if (stored !== undefined) localStorage.setItem(KEY, stored);
+  if (o.layout !== undefined) localStorage.setItem('jh_overview', o.layout);
   calls = [];
   vi.stubGlobal('fetch', fakeDaemon());
   vi.stubGlobal('EventSource', FakeEventSource);
@@ -72,8 +74,9 @@ async function boot(stored?: string, o: { notice: boolean } = { notice: true }) 
 
 async function reload(o?: { notice: boolean }) {
   const stored = localStorage.getItem(KEY) ?? undefined;
+  const layout = localStorage.getItem('jh_overview') ?? undefined;
   await act(async () => root?.unmount());
-  await boot(stored, o);
+  await boot(stored, { notice: true, ...o, ...(layout !== undefined ? { layout } : {}) });
 }
 
 const attention = () => document.querySelector<HTMLElement>('[data-dashboard-panel="attention"]');
@@ -93,16 +96,25 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+/** The dashboard with its Ended panel hidden: a failed job has no other home there, so Attention lists it. */
+const NO_ENDED = JSON.stringify({ panels: [{ id: 'ended', shown: false, width: 1 }], settings: {} });
+
 describe('Dismissing notices', () => {
-  it('every Attention item and the update notice offers Dismiss', async () => {
+  it('a failed job shown in Ended is no Attention item (issue #3503)', async () => {
     await boot();
+    expect(items()).toEqual(['question:q1', 'router:jev', 'source:gh:HTTP 401']);
+    expect(document.querySelector('[data-dashboard-panel="ended"] [data-job-id="j2"]')).not.toBeNull();
+  });
+
+  it('every Attention item and the update notice offers Dismiss', async () => {
+    await boot(undefined, { notice: true, layout: NO_ENDED });
     expect(items()).toEqual(['question:q1', 'router:jev', 'source:gh:HTTP 401', 'failed:j2']);
     for (const el of attention()!.querySelectorAll('[data-notice]')) expect(button(el, 'Dismiss')).toBeTruthy();
     expect(button(notice()!, 'Dismiss')).toBeTruthy();
   });
 
   it('a dismissed Attention item leaves the panel, stays gone after a reload, and changes nothing at the daemon', async () => {
-    await boot();
+    await boot(undefined, { notice: true, layout: NO_ENDED });
     await click(button(attention()!.querySelector('[data-notice="question:q1"]')!, 'Dismiss'));
     expect(items()).toEqual(['router:jev', 'source:gh:HTTP 401', 'failed:j2']);
     expect(calls.filter((c) => c.method !== 'GET')).toEqual([]);
@@ -112,7 +124,7 @@ describe('Dismissing notices', () => {
   });
 
   it('dismissing every item: the panel says so, and Show dismissed brings them back', async () => {
-    await boot();
+    await boot(undefined, { notice: true, layout: NO_ENDED });
     for (const key of ['question:q1', 'router:jev', 'source:gh:HTTP 401', 'failed:j2']) {
       await click(button(attention()!.querySelector(`[data-notice="${key}"]`)!, 'Dismiss'));
     }
