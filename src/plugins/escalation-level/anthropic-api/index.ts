@@ -34,7 +34,7 @@ const message = (e: unknown): string => (e instanceof Error ? e.message : String
 const anthropicApi: PluginDefinition<'escalation-level', AnthropicApiOptions> = {
   id: 'anthropic-api',
   role: 'escalation-level',
-  describe: 'Answers or escalates through the Claude API with an API key the runtime gives — no claude CLI needed; a model id such as claude-opus-5-5',
+  describe: 'Answers or escalates through the Claude API with an API key the runtime gives, with no claude CLI; a model id such as claude-opus-5-5',
   options: (zod) => zod.object({
     model: zod.string().min(1).default('claude-opus-5-5').meta({ description: 'the Claude model id' }),
     apiKeyEnv: zod.string().regex(/^[A-Z][A-Z0-9_]*$/).default('ANTHROPIC_API_KEY')

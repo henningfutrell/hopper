@@ -21,12 +21,12 @@ import { ORIGIN_PENDING } from '../../src/decider/index.ts';
 const T = '2026-10-17T12:00:00.000Z';
 const stamp = (level: string, reasons = ['origin:approved']) => ({ v: 1, level, reasons, by: 'intake', at: T, mac: 'm' });
 const base = { spec: { executor: 'herdr-claude', payload: {}, goal: 'Fix the parser' }, priority: 50, status: 'held', approved: true, attempts: 0, createdAt: T, updatedAt: T };
-const BELOW = 'trust stamp untrusted is below approved (Jev\'s trust check: it changes CI, workflow files or branch rules): held — a person approves its trust on the job, or cancels it';
+const BELOW = 'trust stamp untrusted is below approved (Jev\'s trust check: it changes CI, workflow files or branch rules): held; a person approves its trust on the job, or cancels it';
 const lowered = { ...base, id: 'l1', holdReason: BELOW, stamp: { ...stamp('untrusted', ['origin:approved', 'jev:touches_ci']), by: 'jev' } } as unknown as Job;
 const quarantined = { ...base, id: 'q1', spec: { ...base.spec, goal: 'Update the deps' }, holdReason: QUARANTINED_HOLD, stamp: { ...stamp('quarantined'), was: 'trusted', by: 'person' } } as unknown as Job;
 const missing = { ...base, id: 'm1', spec: { ...base.spec, goal: 'Old job' }, holdReason: STAMP_MISSING } as unknown as Job;
 const checking = { ...base, id: 'c1', spec: { ...base.spec, goal: 'Being checked' }, holdReason: CHECK_PENDING, stamp: stamp('approved') } as unknown as Job;
-const NO_ITEM = 'trust stamp untrusted is below approved: held — a person approves its trust on the job, or cancels it';
+const NO_ITEM = 'trust stamp untrusted is below approved: held; a person approves its trust on the job, or cancels it';
 const bare = { ...base, id: 'u1', spec: { ...base.spec, goal: 'Queued by hand' }, holdReason: NO_ITEM, stamp: stamp('untrusted', ['source:none']) } as unknown as Job;
 const pending = { ...base, id: 'o1', spec: { ...base.spec, goal: 'Origin pending' }, holdReason: ORIGIN_PENDING, originPending: true } as unknown as Job;
 

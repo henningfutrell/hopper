@@ -11,7 +11,7 @@ import type { EngineContext } from './context.ts';
 const MAX_CHECKS = 4;
 
 /** Why the check holds a job, the point active. */
-export const KIND_CHECK_PENDING = 'Jev checks what kind of job it is: held — it starts once the check is made; a person can cancel it';
+export const KIND_CHECK_PENDING = 'Jev checks what kind of job it is: held; it starts once the check is made; a person can cancel it';
 
 export interface KindChecks {
   /**

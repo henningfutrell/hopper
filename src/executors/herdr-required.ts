@@ -21,7 +21,7 @@ const SCRIPT = `${REMOTE_PATH}; if [ -x "$HOME/.local/share/hopper/herdr/current
  * once herdr is there. `install`: the line that installs it there (issue #3483); absent, only where herdr comes from.
  */
 export const herdrRequiredError = (executor: string, machine: string, then: string, install?: HerdrInstall): string =>
-  `herdr is required: ${executor} does not run on ${machine}, because herdr is not installed there. ${install ? `Run this on that machine, or ask its user to run it: ${install.command} — then ${then}.` : `Install herdr on that machine (https://herdr.dev), or ask its user to install it, then ${then}.`}`;
+  `herdr is required: ${executor} does not run on ${machine}, because herdr is not installed there. ${install ? `Run this on that machine, or ask its user to run it: ${install.command}, then ${then}.` : `Install herdr on that machine (https://herdr.dev), or ask its user to install it, then ${then}.`}`;
 
 /** Whether herdr is missing on the machine `run` runs a script on. Rejects when the machine did not say. */
 export async function herdrMissing(run: (script: string, timeoutMs: number) => Promise<Ran | 'aborted' | 'timeout'>): Promise<boolean> {
