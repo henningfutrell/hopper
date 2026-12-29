@@ -19,7 +19,7 @@ import type { RemoteAccessChange, RemoteAccessView } from '@/model/wire';
 import { useHopper } from '@/store';
 
 const STATE_TONE: Record<RemoteAccessView['status']['state'], string> = {
-  off: 'text-muted-foreground', up: 'text-emerald-600', down: 'text-destructive', 'no-service': 'text-amber-600',
+  off: 'text-muted-foreground', up: 'text-emerald-600', down: 'text-destructive', 'no-service': 'text-warn',
 };
 
 const copy = (value: string) => navigator.clipboard?.writeText(value).then(() => toast.success('Copied'), () => toast.error('Clipboard blocked: select and copy it'));
@@ -77,7 +77,7 @@ function Form({ view, onSaved }: { view: RemoteAccessView; onSaved: (v: RemoteAc
         it off. Only the API goes through it, and each caller is rate limited.{' '}
         <a className="underline" href="/help/remote-access" target="_blank" rel="noopener">Help: Remote access</a>
       </p>
-      {!view.service && <p role="note" className="text-xs text-amber-600">This hopper runs no tunnel service. The compose stack runs them: see docs/deploy.md &quot;Remote access&quot;.</p>}
+      {!view.service && <p role="note" className="text-xs text-warn">This hopper runs no tunnel service. The compose stack runs them: see docs/deploy.md &quot;Remote access&quot;.</p>}
       {view.problem && <p role="alert" className="text-xs text-destructive">{view.problem}</p>}
       {view.leftover && (
         <div role="alert" data-slot="remote-access-leftover" className="text-xs text-destructive">

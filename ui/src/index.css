@@ -81,7 +81,8 @@
     --brand: oklch(0.5 0.1 200);
     --ok: oklch(0.596 0.145 163.225);
     --busy: oklch(0.588 0.158 241.966);
-    --warn: oklch(0.666 0.179 58.318);
+    /* Warnings are orange-red, never yellow or amber (issue #3502). */
+    --warn: oklch(0.62 0.18 40);
     --bad: oklch(0.586 0.253 17.585);
     --question: oklch(0.541 0.281 293.009);
     --operator: oklch(0.591 0.293 322.896);
@@ -124,7 +125,7 @@
     --brand: oklch(0.77 0.13 199);
     --ok: oklch(0.765 0.177 163.223);
     --busy: oklch(0.746 0.16 232.661);
-    --warn: oklch(0.828 0.189 84.429);
+    --warn: oklch(0.75 0.16 40);
     --bad: oklch(0.712 0.194 13.428);
     --question: oklch(0.702 0.183 293.541);
     --operator: oklch(0.74 0.238 322.16);

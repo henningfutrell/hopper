@@ -71,7 +71,7 @@ export function PendingApprovals() {
   const v = usePendingApprovals();
   const ok = isPendingApprovalsView(v);
   return (
-    <div data-slot="pending-approvals-page" className="max-w-4xl">
+    <div data-slot="pending-approvals-page">
       <Panel title="Pending approvals" icon={Rocket} count={ok ? v.approvals.length : undefined}>
         {v === undefined ? <Empty>Loading pending approvals…</Empty> : ok ? <Content v={v} /> : <Empty>The pending approvals could not be read.</Empty>}
       </Panel>

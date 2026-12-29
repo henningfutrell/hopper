@@ -48,7 +48,7 @@ export function Health() {
   const list = useRedList();
   const now = useNow();
   return (
-    <Panel title="Health" icon={HeartPulse} count={list?.red} className="max-w-4xl">
+    <Panel title="Health" icon={HeartPulse} count={list?.red}>
       {!list ? <p className="text-sm text-muted-foreground">Loading…</p>
         : list.items.length === 0 ? <p data-red-none className="text-sm text-muted-foreground">Nothing is red. Each part of the hopper works.</p>
           : <ul className="text-sm">{list.items.map((i) => <Item key={i.id} item={i} now={now} />)}</ul>}
