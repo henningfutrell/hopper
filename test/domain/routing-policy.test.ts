@@ -70,9 +70,10 @@ describe('effectivePolicy and policyChoice', () => {
     expect(block && !block.ok && block.refused).toContain('blocks fast mode');
   });
 
-  it('takes the lowest job caps of every layer', () => {
-    const r = choose([rule({ name: 'org-cap', layer: 'org', guard: { jobCostUsd: 20 } })], [rule({ name: 'mine', layer: 'user', guard: { jobCostUsd: 5, jobTokens: 100 } })]);
-    expect(r).toMatchObject({ ok: true, decision: { budget: { jobCostUsd: 5, jobTokens: 100 } } });
+  it('takes the lowest job cap of every layer, in tokens', () => {
+    const r = choose([rule({ name: 'org-cap', layer: 'org', guard: { jobTokens: 2000 } })], [rule({ name: 'mine', layer: 'user', guard: { jobTokens: 100 } })]);
+    expect(r).toMatchObject({ ok: true, decision: { budget: { jobTokens: 100 } } });
+    expect(r?.ok && r.decision.budget).toEqual({ jobTokens: 100 });
   });
 });
 
@@ -80,7 +81,7 @@ describe('strategies and shadow runs (part 3)', () => {
   const models = { efficient: 'sonnet', frontier: 'opus' };
 
   it('with no strategy named, behaves as model routing chose (tiered) and records no strategy', () => {
-    const r = choose([rule({ name: 'cap', layer: 'org', guard: { jobCostUsd: 20 } })], [], { model: 'opus', choice: 'strong', models });
+    const r = choose([rule({ name: 'cap', layer: 'org', guard: { jobTokens: 20_000 } })], [], { model: 'opus', choice: 'strong', models });
     expect(r).toMatchObject({ ok: true, decision: { model: 'opus' } });
     expect(r?.ok && r.decision.strategy).toBeUndefined();
     expect(r?.ok && r.decision.shadow).toBeUndefined();
@@ -105,7 +106,7 @@ describe('strategies and shadow runs (part 3)', () => {
     const r = choose(stage, [], { executor: 'codex', model: 'opus', choice: 'strong', models, points: ['start', 'resume', 'turn'] });
     expect(r).toMatchObject({ ok: true, decision: { model: 'sonnet', strategy: {
       name: 'stage', side: 'efficient', needs: ['start', 'resume', 'turn'], applied: true, turn: { applied: true },
-      stage: { sensitivity: 'conservative', confidence: 0.7, priceRatio: 0.5, imageFrontier: true, models: { efficient: 'sonnet', frontier: 'opus' } },
+      stage: { sensitivity: 'conservative', confidence: 0.7, imageFrontier: true, models: { efficient: 'sonnet', frontier: 'opus' } },
     } } });
     // an interactive pane takes a model only at its start, and no proxy is on: per-turn choices are advisory only
     const pane = choose(stage, [], { executor: 'herdr-claude', models, points: ['start'] });
@@ -135,7 +136,8 @@ describe('strategies and shadow runs (part 3)', () => {
 
   it('checks the strategy and shadow preferences', () => {
     expect(ORG_RULES.safeParse([{ name: 's', layer: 'org', prefer: { strategy: 'switchyard' } }]).success).toBe(false);
-    expect(ORG_RULES.safeParse([{ name: 's', layer: 'org', prefer: { strategy: 'stage', stage: { sensitivity: 'conservative', priceRatio: 0.4 } } }]).success).toBe(true);
+    expect(ORG_RULES.safeParse([{ name: 's', layer: 'org', prefer: { strategy: 'stage', stage: { sensitivity: 'conservative', confidence: 0.8 } } }]).success).toBe(true);
+    expect(ORG_RULES.safeParse([{ name: 's', layer: 'org', prefer: { strategy: 'stage', stage: { priceRatio: 0.4 } } }]).success).toBe(false);
     expect(ORG_RULES.safeParse([{ name: 's', layer: 'org', prefer: { stage: { sensitivity: 'strict' } } }]).success).toBe(false);
     expect(ORG_RULES.safeParse([{ name: 's', layer: 'org', prefer: { shadow: { strategy: 'fixed', sample: 2 } } }]).success).toBe(false);
     expect(ORG_RULES.safeParse([{ name: 's', layer: 'org', prefer: { strategy: 'escalation', shadow: { strategy: 'fixed' } } }]).success).toBe(true);

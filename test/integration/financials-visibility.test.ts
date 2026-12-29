@@ -52,10 +52,8 @@ describe('who sees per-user financials (issue #3022 part 13)', () => {
     const r = await a.api<InstanceTotals>('GET', '/api/instance', undefined, session(admin));
     expect(r.status).toBe(200);
     const spend = r.body.spend;
-    expect(spend.current).toMatchObject({ month: at(now).slice(0, 7), tokens: 15_000, jobs: 2, costKnown: true });
-    expect(spend.current.equivalentUsd).toBeCloseTo(adminView.total.cost.equivalentUsd + beaView.total.cost.equivalentUsd, 12);
-    expect(spend.current.billedUsd).toBe(0);
-    expect(spend.previous).toMatchObject({ month: at(old).slice(0, 7), tokens: 200, jobs: 1 });
+    expect(spend.current).toEqual({ month: at(now).slice(0, 7), tokens: adminView.total.tokens + beaView.total.tokens, jobs: 2 });
+    expect(spend.previous).toEqual({ month: at(old).slice(0, 7), tokens: 200, jobs: 1 });
     expect(JSON.stringify(r.body)).not.toMatch(new RegExp(`${mine.id}|${hers.id}|octo/|\\bbea\\b|Bea|Paint|Fix the`));
     // Only the instance admin reads it.
     expect((await a.api('GET', '/api/instance', undefined, session(bea))).status).toBe(403);

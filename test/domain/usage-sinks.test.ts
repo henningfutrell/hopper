@@ -1,7 +1,7 @@
 // Usage sinks (issue #3076 part 3): a sink's checks, its due times, its waits before a try again, its quiet hours, and a
 // stored record read back; part 12 of issue #3022, a financials sink and a monthly one.
 import { describe, expect, it } from 'vitest';
-import { sinkAsAt, sinkDue, sinkDueOf, sinkQuiet, sinkRetryMs, USAGE_SINK_RETRY_MAX_MS, usageSinkProblem, usageSinkSettingsOf, type UsageSink } from '../../src/domain/usage-sinks.ts';
+import { sinkAsAt, sinkDue, sinkDueOf, sinkQueryValues, sinkQuiet, sinkRetryMs, USAGE_SINK_RETRY_MAX_MS, usageSinkProblem, usageSinkSettingsOf, type UsageSink } from '../../src/domain/usage-sinks.ts';
 
 const sink = (more: Partial<UsageSink> = {}): UsageSink => ({ name: 'models', on: true, webhook: 'warehouse', read: 'stats', query: 'range=day&groupBy=model', format: 'csv', everyMinutes: 60, retries: 3, ...more });
 
@@ -16,6 +16,12 @@ describe('usage sinks', () => {
     expect(usageSinkProblem(sink({ query: 'groupBy=colour' }), ['warehouse'])).toContain('groupBy');
     expect(usageSinkProblem(sink({ query: 'range=day&from=2026-12-01' }), ['warehouse'])).toContain('give range or from');
     expect(usageSinkProblem(sink({ quietHours: { from: '22:00', to: '06:00', timeZone: 'Mars/Base' } }), ['warehouse'])).toContain('time zone');
+  });
+
+  it('passes over the cost metric of a sink kept before the stats had none', () => {
+    expect(sinkQueryValues('range=day&metrics=tokens,cost')).toEqual({ range: 'day', metrics: 'tokens' });
+    expect(sinkQueryValues('metrics=cost&groupBy=model')).toEqual({ groupBy: 'model' });
+    expect(usageSinkProblem(sink({ query: 'range=day&metrics=cost,requests' }), ['warehouse'])).toBeUndefined();
   });
 
   it('is due at each multiple of its interval since 1970 UTC', () => {

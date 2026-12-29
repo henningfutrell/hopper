@@ -8,23 +8,23 @@ import { machineOfLane } from './raised-by.ts';
 import { workKindOf, type WorkKind } from './skill-library.ts';
 import type { ItemGradeRow } from './item-grades.ts';
 
-export const GRADE_SIGNALS = ['outcome', 'checks', 'pull_request', 'rework', 'cost', 'time', 'review'] as const;
+export const GRADE_SIGNALS = ['outcome', 'checks', 'pull_request', 'rework', 'time', 'review'] as const;
 export type GradeSignal = (typeof GRADE_SIGNALS)[number];
 
 /**
  * How the automatic grade weighs its signals: a weight of 0 leaves a signal out. `revertWindowDays`: a revert of a job's
  * pull request, or a fix issue for it, this long after its merge or sooner, and a reopen of its issue this long after its
- * end or sooner, lowers its grade. `costScaleUsd` and `timeScaleMinutes`: the estimated
- * cost and the wall time that give half the cost and time signal. `routing`: grade-aware routing (`grade-routing.ts`), off
- * by default; `minSamples`, the graded jobs of matching work each executor needs before intake compares them.
+ * end or sooner, lowers its grade. `timeScaleMinutes`: the wall time that gives half the time signal. `routing`:
+ * grade-aware routing (`grade-routing.ts`), off by default; `minSamples`, the graded jobs of matching work each executor
+ * needs before intake compares them.
  */
 export interface GradeSettings {
-  weights: Record<GradeSignal, number>; revertWindowDays: number; costScaleUsd: number; timeScaleMinutes: number;
+  weights: Record<GradeSignal, number>; revertWindowDays: number; timeScaleMinutes: number;
   routing: { on: boolean; minSamples: number };
 }
 
 export const DEFAULT_GRADE_SETTINGS: GradeSettings = {
-  weights: { outcome: 3, checks: 2, pull_request: 3, rework: 2, cost: 1, time: 1, review: 1 }, revertWindowDays: 7, costScaleUsd: 5, timeScaleMinutes: 120,
+  weights: { outcome: 3, checks: 2, pull_request: 3, rework: 2, time: 1, review: 1 }, revertWindowDays: 7, timeScaleMinutes: 120,
   routing: { on: false, minSamples: 10 },
 };
 
@@ -41,15 +41,14 @@ export interface GradeLater { reverts: ReadonlyMap<string, GradeRevert>; fixes?:
  * What a job's grade is made from. `fixChecks`: the times tending ran its item again to fix failing checks; `reworks`: a
  * person sent its pull request back; `reruns`: its item ran again after it; `attempts`: its claims; `reopens`: its item's
  * issue reopened after its end with no new job; `fixIssues`: a landing batch filed a fix issue for its merged pull request
- * (absent when none: a grade kept before they were read). `costUsd`: the token
- * ledger's estimated cost, when every model in it has a price. `queueMs`: from its queue to its start; `wallMs`: from its
+ * (absent when none: a grade kept before they were read). `queueMs`: from its queue to its start; `wallMs`: from its
  * start to its end. `waste`: the waste signals of its completion review (issue #2846 part 3), when it has one.
  */
 export interface GradeFacts {
   status: 'finished' | 'failed'; partlyDone?: true;
   pullRequest?: { url: string; state: 'open' | 'merged' | 'closed'; mergedAt?: string; reverted?: GradeRevert };
   fixChecks: number; reworks: number; reruns: number; attempts: number; reopens?: number; fixIssues?: number;
-  costUsd?: number; queueMs?: number; wallMs?: number; waste?: string[];
+  queueMs?: number; wallMs?: number; waste?: string[];
 }
 
 /** One signal of a grade: its value (0 to 1), its weight and why. */
@@ -127,8 +126,6 @@ function signalOf(signal: GradeSignal, f: GradeFacts, s: GradeSettings): { value
       const why = `${f.reworks} rework, ${f.reruns} run again, ${Math.max(0, f.attempts - 1)} retry${reopens ? `, ${reopens} reopened` : ''}${fixes ? `, ${fixes} fix issue` : ''}`;
       return { value: 1 / (1 + n), why: n === 0 ? 'none' : why };
     }
-    case 'cost':
-      return f.costUsd === undefined ? undefined : { value: halfAt(f.costUsd, s.costScaleUsd), why: `$${f.costUsd.toFixed(2)} estimated` };
     case 'time':
       return f.wallMs === undefined ? undefined : { value: halfAt(f.wallMs, s.timeScaleMinutes * 60_000), why: `${minutes(f.wallMs)} of work${f.queueMs !== undefined ? `, ${minutes(f.queueMs)} in the queue` : ''}` };
     case 'review':
@@ -178,13 +175,12 @@ const msBetween = (from: string | undefined, to: string | undefined): number | u
   (from && to ? Math.max(0, Date.parse(to) - Date.parse(from)) : undefined);
 
 /**
- * An ended job's facts, from its record, its own events (`GRADE_EVENTS`), its token cost, what came later — a revert or a
- * fix issue counts only within `windowDays` of its pull request's merge, a reopen only within `windowDays` after its end —
- * and the waste signals of its completion review.
+ * An ended job's facts, from its record, its own events (`GRADE_EVENTS`), what came later — a revert or a fix issue counts
+ * only within `windowDays` of its pull request's merge, a reopen only within `windowDays` after its end — and the waste
+ * signals of its completion review.
  */
 export function gradeFactsOf(
-  job: Job, events: readonly DomainEvent[], cost: { costUsd: number; costKnown: boolean } | undefined,
-  later: GradeLater, windowDays = DEFAULT_GRADE_SETTINGS.revertWindowDays, waste?: readonly string[],
+  job: Job, events: readonly DomainEvent[], later: GradeLater, windowDays = DEFAULT_GRADE_SETTINGS.revertWindowDays, waste?: readonly string[],
 ): GradeFacts {
   let pr: GradeFacts['pullRequest'];
   let fixChecks = 0, reworks = 0, reruns = 0;
@@ -208,7 +204,7 @@ export function gradeFactsOf(
     status: job.status === 'failed' ? 'failed' : 'finished', ...(job.partlyDone ? { partlyDone: true as const } : {}),
     ...(pr ? { pullRequest: pr } : {}), fixChecks, reworks, reruns, attempts: job.attempts,
     ...(reopens > 0 ? { reopens } : {}), ...(fixIssues > 0 ? { fixIssues } : {}),
-    ...(cost?.costKnown ? { costUsd: cost.costUsd } : {}), ...(queueMs !== undefined ? { queueMs } : {}), ...(wallMs !== undefined ? { wallMs } : {}),
+    ...(queueMs !== undefined ? { queueMs } : {}), ...(wallMs !== undefined ? { wallMs } : {}),
     ...(waste ? { waste: [...waste] } : {}),
   };
 }
@@ -217,7 +213,7 @@ export function gradeFactsOf(
 export const gradedEnd = (status: Job['status']): boolean => status === 'finished' || status === 'failed';
 
 /**
- * An ended job's keys: its executor, model (the costliest in its token ledger, else the one its payload names),
+ * An ended job's keys: its executor, model (the one with the most tokens in its token ledger, else the one its payload names),
  * machine (its lane's, else the one its token ledger was read on last, else its machine pin), model choice.
  */
 export function gradeKeysOf(job: Job, model: string | undefined, machine?: string): Pick<GradeRow, 'jobId' | 'endedAt' | 'executor' | 'model' | 'repo' | 'kind' | 'machine' | 'choice'> {

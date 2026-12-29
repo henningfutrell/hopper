@@ -50,7 +50,7 @@ const noUse = (u: AgentCallUse | undefined): boolean => !u || (u.input + u.outpu
 
 /**
  * The supporting records as rows beside the ledger's: one row each, at its start, its model the one that served it (else
- * the one asked for), its tokens and its reported cost; `unknown` when it reported no use. A helper run's record is left out.
+ * the one asked for), and its tokens; `unknown` when it reported no use. A helper run's record is left out.
  */
 export function supportingRows(records: readonly SupportingSpend[]): TokenLedgerEntry[] {
   return records.filter((r) => !isHelperRunCaller(r.subsystem)).map((r): TokenLedgerEntry => {
@@ -58,7 +58,7 @@ export function supportingRows(records: readonly SupportingSpend[]): TokenLedger
     return {
       jobId: r.jobId ?? '', session: `call:${r.id}`, readAt: r.startedAt, first: r.startedAt, last: r.startedAt, model: r.model ?? '(none)', turns: unknown ? 0 : 1,
       input: u?.input ?? 0, output: u?.output ?? 0, cacheRead: u?.cacheRead ?? 0, cacheWrite: u?.cacheWrite ?? 0,
-      call: { id: r.id, caller: r.subsystem, ...(u?.costUsd !== undefined ? { costUsd: u.costUsd } : {}), ...(unknown ? { unknown: true as const } : {}) },
+      call: { id: r.id, caller: r.subsystem, ...(unknown ? { unknown: true as const } : {}) },
     };
   });
 }
@@ -66,8 +66,8 @@ export function supportingRows(records: readonly SupportingSpend[]): TokenLedger
 /** Whether a group asks for the supporting records beside the ledger: `caller` and `class` do. */
 export const callGroup = (g: string | undefined): boolean => g === 'caller' || g === 'class';
 
-/** One supporting call made for a job, as its spend lists it: its record, caller, model, start, tokens and cost; `unknown`: its provider reported no use. */
-export interface SupportingCallLine { id: string; caller: string; model: string; at: string; tokens: number; costUsd?: number; unknown?: true }
+/** One supporting call made for a job, as its spend lists it: its record, caller, model, start and tokens; `unknown`: its provider reported no use. */
+export interface SupportingCallLine { id: string; caller: string; model: string; at: string; tokens: number; unknown?: true }
 
 /**
  * A job's spend apart and together (issue #3321): `own`, its agent's calls (the ledger's rows; a helper run's job's are its

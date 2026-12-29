@@ -65,19 +65,9 @@ describe('hopper usage limits (issue #2932)', () => {
     expect(() => usageCall(['no-limits', 'claude-l4', 'on'])).toThrow(/usage: hopper usage/);
   });
 
-  it('sets a usage source\'s account day budget, or takes it off (issue #2966)', async () => {
-    const set = usageCall(['day-budget', 'claude-l4', '25.5']);
-    expect(set).toMatchObject({ role: 'admin' });
-    expect(await set.post!(daemon)).toEqual({
-      path: '/ui/api/plugins',
-      body: { action: 'options', role: 'usage-source', name: 'claude-l4', version: 'v1', options: { machine: 'l4', dayCostUsd: 25.5 } },
-    });
-    expect(((await usageCall(['day-budget', 'claude-l4', 'off']).post!(daemon)).body as { options: unknown }).options).toEqual({ machine: 'l4' });
-    expect(((await usageCall(['day-budget', 'claude-l4', '0']).post!(daemon)).body as { options: unknown }).options).toEqual({ machine: 'l4' });
-    await expect(usageCall(['day-budget', 'nope', '5']).post!(daemon)).rejects.toThrow(/no usage source named nope/);
-    expect(() => usageCall(['day-budget', 'claude-l4'])).toThrow(/usage: hopper usage day-budget/);
-    expect(() => usageCall(['day-budget', 'claude-l4', '$5'])).toThrow(/usage: hopper usage day-budget/);
-    expect(() => usageCall(['day-budget', 'claude-l4', '-1'])).toThrow(/usage: hopper usage day-budget/);
+  // Issue #3499: the account day budget counted an estimated cost; it is gone, and so is its command.
+  it('has no account day budget command', () => {
+    expect(() => usageCall(['day-budget', 'claude-l4', '25.5'])).toThrow(/usage: hopper usage/);
   });
 
   it('refuses a bad call before any daemon', () => {

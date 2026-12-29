@@ -82,17 +82,20 @@ describe('grade-aware routing at intake', () => {
   it('keeps the settings across a restart, and refuses a bad one', async () => {
     const { a, dbPath } = await boot();
     const token = await a.login();
-    const r = await settings(a, { weights: { cost: 0 }, revertWindowDays: 3 }, token);
+    const r = await settings(a, { weights: { time: 0 }, revertWindowDays: 3 }, token);
     expect(r.status).toBe(200);
-    expect(r.body).toMatchObject({ weights: { cost: 0, outcome: 3 }, revertWindowDays: 3 });
+    expect(r.body).toMatchObject({ weights: { time: 0, outcome: 3 }, revertWindowDays: 3 });
     expect((await settings(a, { revertWindowDays: 0 }, token)).status).toBe(400);
     expect((await settings(a, { weights: { colour: 1 } }, token)).status).toBe(400);
+    // Issue #3499: no cost signal and no cost scale.
+    expect((await settings(a, { weights: { cost: 1 } } as never, token)).status).toBe(400);
+    expect((await settings(a, { costScaleUsd: 5 } as never, token)).status).toBe(400);
     expect((await settings(a, { routing: { minSamples: 0 } }, token)).status).toBe(400);
     await a.stop();
     apps.splice(apps.indexOf(a), 1);
 
     const { a: b } = await boot({ dbPath });
-    expect((await b.api<GradeSettings>('GET', '/api/grades/settings')).body).toMatchObject({ weights: { cost: 0 }, revertWindowDays: 3, routing: { on: false } });
+    expect((await b.api<GradeSettings>('GET', '/api/grades/settings')).body).toMatchObject({ weights: { time: 0 }, revertWindowDays: 3, routing: { on: false } });
   });
 
   it('grades the kept grades again at the next pass when a weight changes', async () => {

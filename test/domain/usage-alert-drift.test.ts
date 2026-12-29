@@ -1,6 +1,6 @@
-// Usage alerts (issue #3023, part 6): the model and price drift rule. A rule looks at the model calls of one job in a
+// Usage alerts (issue #3023, part 6): the model drift rule. A rule looks at the model calls of one job in a
 // window that ends at the job's last call, and names each model that drifts: one the routing policy does not allow (a
-// guardrail miss), one with no price in the price book, or one that served a call the job asked another model for. One
+// guardrail miss), or one that served a call the job asked another model for. One
 // alert per model and job; it clears when the window holds no call of that model. Model names only, never a prompt. Pure.
 import { describe, expect, it } from 'vitest';
 import { driftCrossings, windowCallsOf, type DriftAlertRule, type DriftCall } from '../../src/domain/usage-alert-drift.ts';
@@ -12,14 +12,13 @@ const rule = (check: DriftAlertRule['check'], o: Partial<DriftAlertRule> = {}): 
 });
 const job = { id: 'j1', repo: 'owner/a' };
 const call = (model: string, o: Partial<DriftCall> = {}): DriftCall => ({ model, at: '2026-12-02T10:00:00.000Z', readAt: '2026-12-02T10:05:00.000Z', ...o });
-const everything = { allowed: () => true, priced: () => true };
+const everything = { allowed: () => true };
 
 describe('the default drift rules (issue #3023, part 6)', () => {
-  it('add three drift rules that notify: a model the policy does not allow, a model with no price, a served model that differs', () => {
-    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'runaway-repeats', 'runaway-no-push', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served', 'prompt-bloat', 'prompt-growth', 'prompt-reasoning', 'prompt-size', 'prompt-new', 'prompt-tier', 'reconcile-cost', 'spike-job-tokens', 'prompt-repeat', 'runaway-cache-writes', 'content-secret', 'content-override', 'content-url']);
-    expect(DEFAULT_USAGE_ALERTS.rules.slice(7, 10)).toEqual([
+  it('add two drift rules that notify: a model the policy does not allow, a served model that differs', () => {
+    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-repeats', 'runaway-no-push', 'spike-tokens', 'drift-policy', 'drift-served', 'prompt-bloat', 'prompt-growth', 'prompt-reasoning', 'prompt-size', 'prompt-new', 'spike-job-tokens', 'prompt-repeat', 'runaway-cache-writes', 'content-secret', 'content-override', 'content-url']);
+    expect(DEFAULT_USAGE_ALERTS.rules.slice(5, 7)).toEqual([
       { id: 'drift-policy', kind: 'drift', on: true, severity: 'warning', scope: { kind: 'all' }, check: 'policy', windowMinutes: 60, cooldownMinutes: 60, dailyCap: 20 },
-      { id: 'drift-unpriced', kind: 'drift', on: true, severity: 'info', scope: { kind: 'all' }, check: 'unpriced', windowMinutes: 60, cooldownMinutes: 60, dailyCap: 20 },
       { id: 'drift-served', kind: 'drift', on: true, severity: 'info', scope: { kind: 'all' }, check: 'served', windowMinutes: 60, cooldownMinutes: 60, dailyCap: 20 },
     ]);
   });
@@ -56,7 +55,7 @@ describe('a job\'s window of calls', () => {
 describe('the drift crossings', () => {
   it('names a model the routing policy does not allow, one alert per model, with the count of its calls', () => {
     const allowed = (m: string): boolean => m.startsWith('claude-sonnet');
-    const r = driftCrossings(rule('policy'), { job, calls: [call('claude-opus-5-5'), call('claude-opus-5-5'), call('claude-sonnet-5-5')], allowed, priced: () => true });
+    const r = driftCrossings(rule('policy'), { job, calls: [call('claude-opus-5-5'), call('claude-opus-5-5'), call('claude-sonnet-5-5')], allowed });
     expect(r).toEqual({
       bases: ['drift-policy|policy|job:j1'],
       crossings: [{
@@ -69,21 +68,14 @@ describe('the drift crossings', () => {
 
   it('lets a served model through when the policy allows the model the job asked for and it serves it', () => {
     const allowed = (m: string): boolean => m === 'sonnet';
-    const r = driftCrossings(rule('policy'), { job, calls: [call('claude-sonnet-5-5', { requestedModel: 'sonnet' }), call('claude-opus-5-5', { requestedModel: 'sonnet' })], allowed, priced: () => true });
+    const r = driftCrossings(rule('policy'), { job, calls: [call('claude-sonnet-5-5', { requestedModel: 'sonnet' }), call('claude-opus-5-5', { requestedModel: 'sonnet' })], allowed });
     expect(r.crossings.map((c) => c.model)).toEqual(['claude-opus-5-5']);
   });
 
   it('tests the agent\'s own default as the empty model', () => {
     const asked: string[] = [];
-    driftCrossings(rule('policy'), { job, calls: [call('codex:default')], allowed: (m) => { asked.push(m); return true; }, priced: () => true });
+    driftCrossings(rule('policy'), { job, calls: [call('codex:default')], allowed: (m) => { asked.push(m); return true; } });
     expect(asked).toEqual(['']);
-  });
-
-  it('names a model with no price on the day of its call, but not the agent\'s own default', () => {
-    const priced = (m: string, at: string): boolean => m === 'claude-opus-5-5' && at.startsWith('2026-12-02');
-    const r = driftCrossings(rule('unpriced'), { job, calls: [call('claude-opus-5-5'), call('claude-mystery-9'), call('codex:default')], allowed: () => true, priced });
-    expect(r.crossings).toHaveLength(1);
-    expect(r.crossings[0]).toMatchObject({ check: 'unpriced', model: 'claude-mystery-9', used: 1, text: 'The job ran model claude-mystery-9, which has no price in the price book: 1 model call in 60 minutes.' });
   });
 
   it('names a served model that differs from the one the job asked for', () => {
@@ -94,14 +86,14 @@ describe('the drift crossings', () => {
   });
 
   it('looks only at a job in its scope; nothing drifts with no call', () => {
-    expect(driftCrossings(rule('unpriced', { scope: { kind: 'repo', repo: 'owner/b' } }), { job, calls: [call('x')], allowed: () => true, priced: () => false })).toEqual({ bases: [], crossings: [] });
-    expect(driftCrossings(rule('unpriced'), { job, calls: [], allowed: () => true, priced: () => false })).toEqual({ bases: ['drift-unpriced|unpriced|job:j1'], crossings: [] });
+    expect(driftCrossings(rule('policy', { scope: { kind: 'repo', repo: 'owner/b' } }), { job, calls: [call('x')], allowed: () => false })).toEqual({ bases: [], crossings: [] });
+    expect(driftCrossings(rule('policy'), { job, calls: [], allowed: () => false })).toEqual({ bases: ['drift-policy|policy|job:j1'], crossings: [] });
   });
 
   it('raises once per model while the window holds it, and clears when the window holds no call of it', () => {
-    const r = rule('unpriced'), now = '2026-12-02T10:00:00.000Z';
+    const r = rule('policy'), now = '2026-12-02T10:00:00.000Z';
     const gate = { now, lastClearedAt: () => undefined, raisedToday: 0 };
-    const input = (models: string[]) => ({ job, calls: models.map((m) => call(m)), allowed: () => true, priced: (m: string) => m === 'claude-opus-5-5' });
+    const input = (models: string[]) => ({ job, calls: models.map((m) => call(m)), allowed: (m: string) => m === 'claude-opus-5-5' });
     const two = driftCrossings(r, input(['x', 'y']));
     expect(planAlerts(r, two, [], gate).raise.map((c) => c.model)).toEqual(['x', 'y']);
     const open: UsageAlert[] = two.crossings.map((c, i) => ({ id: `a${i}`, ...c, raisedAt: now }));

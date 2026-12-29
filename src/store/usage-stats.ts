@@ -1,9 +1,8 @@
 // The usage pull's reads (issue #3076, design.md "Usage pull"): the sums of the usage events per bucket and group in one
-// statement — with the latency percentiles Postgres computes over each group's calls —, the token sums a price reads per
-// model, day, speed, service tier and account in a second, and the events in the order kept after a watermark (`seq`, tenant
-// migration 117). A job dimension (user, project, repository) is not a column: the caller gives each job's, as one JSON
+// statement — with the latency percentiles Postgres computes over each group's calls —, and the events in the order kept
+// after a watermark (`seq`, tenant migration 117). A job dimension (user, project, repository) is not a column: the caller gives each job's, as one JSON
 // value the statement joins. Counts and identifiers only.
-import { EVENT_DIMENSION_COLUMNS, isJobDimension, type EventDimension, type UsageDimension, type UsagePriceSums, type UsagePullQuery, type UsageStatsQuery, type UsageStatsSums } from '../domain/usage-stats.ts';
+import { EVENT_DIMENSION_COLUMNS, isJobDimension, type EventDimension, type UsageDimension, type UsagePullQuery, type UsageStatsQuery, type UsageStatsSums } from '../domain/usage-stats.ts';
 import type { UsageEvent } from '../domain/usage-events.ts';
 import type { Db, Param, Row } from './db.ts';
 
@@ -36,22 +35,21 @@ function whereOf(q: { from?: string; to?: string; filters: Partial<Record<EventD
 
 const num = (v: unknown): number => Number(v ?? 0);
 const maybe = (k: string, v: unknown): Record<string, number> => (v !== null && v !== undefined ? { [k]: Number(v) } : {});
-const text = (k: string, v: unknown): Record<string, string> => (v !== null && v !== undefined ? { [k]: String(v) } : {});
 
-/** The usage stats' sums, and with `cost` the price sums. */
-export function usageStatsSums(db: Db, q: UsageStatsQuery): { sums: UsageStatsSums[]; prices: UsagePriceSums[] } {
+/** The usage stats' sums. */
+export function usageStatsSums(db: Db, q: UsageStatsQuery): UsageStatsSums[] {
   const join = q.groupBy.some(isJobDimension) ? ' LEFT JOIN jsonb_to_recordset(?::jsonb) AS j(job_id text, u text, p text, r text) ON j.job_id = e.job_id' : '';
   const head: Param[] = join ? [JSON.stringify((q.jobs ?? []).map((j) => ({ job_id: j.jobId, u: j.user, p: j.project, r: j.repository ?? null })))] : [];
   const args: Param[] = [];
   const where = whereOf(q, args);
-  if (!where) return { sums: [], prices: [] };
+  if (!where) return [];
   const bucket = q.grain === 'range' ? `'${q.from.replace(/[^0-9TZ:.-]/g, '')}'::text AS bucket` : `to_char(date_trunc('${q.grain}', (${AT})::timestamptz AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS bucket`;
   const groups = q.groupBy.map((d, i) => `${columnOf(d)} AS g${i}`);
   const from = `FROM usage_events e${join}${where.length ? ` WHERE ${where.join(' AND ')}` : ''}`;
   const by = (n: number) => Array.from({ length: n }, (_, i) => i + 1).join(', ');
   const keys = (r: Row) => Object.fromEntries(q.groupBy.map((d, i) => [d, r[`g${i}`] === null || r[`g${i}`] === undefined ? null : String(r[`g${i}`])]));
   const tokens = 'SUM(input) AS input, SUM(output) AS output, SUM(cache_read) AS cache_read, SUM(cache_write) AS cache_write, SUM(LEAST(reasoning, output)) AS reasoning';
-  const sums = db.all(`SELECT ${[bucket, ...groups].join(', ')}, COUNT(*) AS calls, COUNT(DISTINCT NULLIF(e.job_id, '')) AS jobs,
+  return db.all(`SELECT ${[bucket, ...groups].join(', ')}, COUNT(*) AS calls, COUNT(DISTINCT NULLIF(e.job_id, '')) AS jobs,
       COUNT(DISTINCT e.job_id || '|' || session || '|' || COALESCE(turn, id)) AS turns, ${tokens},
       SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END) AS errors, SUM(CASE WHEN retries > 0 THEN 1 ELSE 0 END) AS retried, SUM(retries) AS retries,
       COUNT(duration_ms) AS timed, AVG(duration_ms) AS mean_ms, percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms) AS p50,
@@ -62,14 +60,6 @@ export function usageStatsSums(db: Db, q: UsageStatsQuery): { sums: UsageStatsSu
     errors: num(r.errors), retried: num(r.retried), retries: num(r.retries), timed: num(r.timed),
     ...maybe('meanMs', r.mean_ms), ...maybe('p50Ms', r.p50), ...maybe('p95Ms', r.p95), ...maybe('p99Ms', r.p99),
   }));
-  if (!q.cost) return { sums, prices: [] };
-  const prices = db.all(`SELECT ${[bucket, ...groups].join(', ')}, model, left(${AT}, 10) AS day, speed, service_tier, account AS price_account, COUNT(*) AS calls, ${tokens},
-      SUM(LEAST(cache_write_1h, cache_write)) AS cache_write_1h
-    ${from} GROUP BY ${by(groups.length + 6)}`, ...head, ...args).map((r): UsagePriceSums => ({
-    bucket: String(r.bucket), keys: keys(r), model: String(r.model), day: String(r.day), ...text('speed', r.speed), ...text('serviceTier', r.service_tier), ...text('account', r.price_account),
-    calls: num(r.calls), input: num(r.input), output: num(r.output), cacheRead: num(r.cache_read), cacheWrite: num(r.cache_write), cacheWrite1h: num(r.cache_write_1h), reasoning: num(r.reasoning),
-  }));
-  return { sums, prices };
 }
 
 /** The events kept after the watermark, in the order kept, at most `limit`. */

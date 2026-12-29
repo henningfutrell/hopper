@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 // Issue #3022 part 2: the Financials view, a tab of Usage (#usage/financials), and its Dashboard panel, rendered against a
 // fake of GET /api/usage/financials and GET /api/usage/tokens. The view picks a range and a group, sorts and filters the
-// rows, shows the forecast's and the unit cost's inputs on hover, drills down from a row to its jobs (each linked to its
-// job view, which holds its Tokens panel) and exports CSV or JSON. The panel shows this month so far, its change, the
-// forecast and the top spenders.
+// rows, shows the forecast's and the tokens per merged pull request's inputs on hover, drills down from a row to its jobs
+// (each linked to its job view, which holds its Tokens panel) and exports CSV or JSON. The panel shows this month's tokens
+// so far, their change, the forecast and the top repositories. Every figure is a token count.
 //
 // Feature: the Financials view
-//   Scenario: the model sorts, filters and words the rows, the forecast and the unit cost
+//   Scenario: the model sorts, filters and words the rows, the forecast and the tokens per merged pull request
 //   Scenario: the view reads this month by repository and shows the total, its change and forecast, and the rows
 //   Scenario: a group, a range or custom dates read again; the chart stacks the range's days
 //   Scenario: a column header sorts the rows, and the filter keeps the rows whose key holds its text
@@ -16,45 +16,30 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { FinancialRow, FinancialsView, Forecast, UnitCost } from '../../src/domain/financials.ts';
+import type { FinancialRow, FinancialsView, Forecast, UnitTokens } from '../../src/domain/financials.ts';
 import type { BudgetUse } from '../../src/domain/financials-budgets.ts';
 import { DEFAULT_FINANCIALS_SETTINGS } from '../../src/domain/financials-settings.ts';
 
-const totals = (costUsd: number, input = costUsd * 1000) => ({ turns: 1, input, output: 0, cacheRead: input, cacheWrite: 0, costUsd, costKnown: true, cost: { equivalentUsd: costUsd, billedUsd: 0, costKnown: true, unpricedTokens: 0 } });
-const forecast = (spentUsd: number): Forecast => ({ method: 'run_rate', spentUsd, elapsedDays: 2, days: 31, forecastUsd: (spentUsd / 2) * 31 });
-const row = (key: string, costUsd: number, extra: Partial<FinancialRow> = {}): FinancialRow => ({
-  key, ...totals(costUsd), jobs: 1, tokens: costUsd * 2000, share: 0, previousCostUsd: 0, previousTokens: 0, cacheReadRatio: 0.5, forecast: forecast(costUsd), ...extra,
+const totals = (input: number) => ({ turns: 1, input, output: 0, cacheRead: input, cacheWrite: 0 });
+const forecast = (usedTokens: number): Forecast => ({ method: 'run_rate', usedTokens, elapsedDays: 2, days: 31, forecastTokens: (usedTokens / 2) * 31 });
+const row = (key: string, tokens: number, extra: Partial<FinancialRow> = {}): FinancialRow => ({
+  key, ...totals(tokens / 2), jobs: 1, tokens, share: 0, previousTokens: 0, cacheReadRatio: 0.5, forecast: forecast(tokens), ...extra,
 });
-const UNIT: UnitCost = { key: 'all', count: 3, meanUsd: 1, medianUsd: 0.8, worstDecileUsd: 2.5, meanTokens: 1_200_000 };
+const UNIT: UnitTokens = { key: 'all', count: 3, mean: 1_200_000, median: 800_000, worstDecile: 2_500_000 };
 const VIEW: FinancialsView = {
   range: { range: 'month', from: '2026-12-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z', days: 31, previous: { from: '2026-11-01T00:00:00.000Z', to: '2026-12-01T00:00:00.000Z', days: 30 } },
   by: 'repo',
-  total: { ...totals(4), tokens: 8000, previousCostUsd: 2, change: 1, forecast: forecast(4) },
-  rows: [row('o/a', 3, { share: 0.75, previousCostUsd: 1, change: 2 }), row('o/b', 1, { share: 0.25, jobs: 2 })],
-  tiers: [row('strong', 3, { share: 0.75 }), row('cheap', 1, { share: 0.25 })],
-  unitCost: { all: UNIT, rows: [{ ...UNIT, key: 'o/a' }] },
-  oversized: [{ jobId: 'j9', title: 'small fix', repo: 'o/a', costUsd: 2, tokens: 4000, cheapModel: 'claude-sonnet-5-5', cheapCostUsd: 0.5, savingUsd: 1.5 }],
+  total: { ...totals(4000), tokens: 8000, previousTokens: 4000, change: 1, forecast: forecast(8000) },
+  rows: [row('o/a', 6000, { share: 0.75, previousTokens: 2000, change: 2 }), row('o/b', 2000, { share: 0.25, jobs: 2 })],
+  tiers: [row('strong', 6000, { share: 0.75 }), row('cheap', 2000, { share: 0.25 })],
+  unitTokens: { all: UNIT, rows: [{ ...UNIT, key: 'o/a' }] },
+  oversized: [{ jobId: 'j9', title: 'small fix', repo: 'o/a', tokens: 4000 }],
   cacheShifts: [{ key: 'o/b', cacheReadRatio: 0.1, previousCacheReadRatio: 0.6, why: 'The cache answered 10% of the input, against 60% in the period before.' }],
   budgets: [
-    { cap: 'repoMonthCostUsd', window: 'month', key: 'o/a', repo: 'o/a', period: '2026-12', unit: 'USD', limit: 2, used: 3, share: 1.5, reached: true, forecast: { method: 'run_rate', used: 3, elapsedDays: 2, days: 31, forecastUsed: 46.5 } },
-    { cap: 'jobTokens', window: 'job', key: 'j1', title: 'first job', repo: 'o/a', unit: 'tokens', limit: 1_000_000, used: 400_000, share: 0.4, reached: false },
+    { cap: 'repoMonthTokens', window: 'month', key: 'o/a', repo: 'o/a', period: '2026-12', limit: 2000, used: 3000, share: 1.5, reached: true, forecast: { method: 'run_rate', used: 3000, elapsedDays: 2, days: 31, forecastUsed: 46_500 } },
+    { cap: 'jobTokens', window: 'job', key: 'j1', title: 'first job', repo: 'o/a', limit: 1_000_000, used: 400_000, share: 0.4, reached: false },
   ],
-  routing: {
-    jobs: 2, actualUsd: 1, frontierUsd: 4, savingUsd: 3, savingShare: 0.75, unpriced: 1,
-    rows: [{ jobId: 'j7', title: 'routed fix', repo: 'o/a', frontier: 'claude-opus-5-5', models: ['claude-sonnet-5-5'], actualUsd: 1, frontierUsd: 4, savingUsd: 3 }],
-    shadow: [{ strategy: 'escalation', runs: 4, same: 3, differ: 1, refused: 0, actualUsd: 0.5, wouldUsd: 2, unpriced: 0 }],
-    turns: { efficient: 5, frontier: 1, signals: { routine: 5, 'repeated-tool-errors': 1 } },
-    shadowTurns: { efficient: 3, frontier: 2, signals: { routine: 3, 'tool-errors': 2 } },
-  },
   settings: DEFAULT_FINANCIALS_SETTINGS,
-  value: {
-    months: ['2026-12'], thresholds: { idleValue: 0.5, heavyValue: 2 }, idle: 1, heavy: 1,
-    seats: [
-      { account: 'quiet@example.com', month: '2026-12', equivalentUsd: 0, tokens: 0, jobs: 0, elapsedDays: 2, days: 31, seatFeeUsd: 100, seatValue: 0, paceValue: 0, use: 'idle' },
-      { account: 'busy@example.com', month: '2026-12', equivalentUsd: 40, tokens: 9000, jobs: 3, elapsedDays: 2, days: 31, seatFeeUsd: 200, seatValue: 0.2, paceValue: 3.1, use: 'heavy' },
-    ],
-    billed: [{ account: 'api@example.com', month: '2026-12', mode: 'api-key', equivalentUsd: 6, billedUsd: 6, tokens: 3000, jobs: 1 }],
-  },
   reasoning: {
     metered: true, thresholds: { riseFactor: 2, minShare: 0.1, minTokens: 100_000 },
     rows: [
@@ -64,12 +49,12 @@ const VIEW: FinancialsView = {
     shifts: [{ model: 'gpt-5', share: 0.5, previousShare: 0.1, why: 'Reasoning was 50% of the output, against 10% in the period before. Look for a model, harness or hopper update between the two periods.' }],
   },
   workUnits: [
-    { name: 'Reports', outcome: 'job_finished', kinds: ['research'], count: 2, costUsd: 3, costKnown: true, tokens: 6000, spread: { count: 2, meanUsd: 1.5, medianUsd: 1.5, worstDecileUsd: 2, meanTokens: 3000 } },
-    { name: 'Issues closed', outcome: 'issue_closed', kinds: [], count: 0, costUsd: 0, costKnown: true, tokens: 0 },
+    { name: 'Reports', outcome: 'job_finished', kinds: ['research'], count: 2, tokens: 6000, spread: { count: 2, mean: 3000, median: 3000, worstDecile: 4000 } },
+    { name: 'Issues closed', outcome: 'issue_closed', kinds: [], count: 0, tokens: 0 },
   ],
 };
-const DRILL: FinancialsView = { ...VIEW, jobs: [{ jobId: 'j1', title: 'first job', repo: 'o/a', ...totals(2), tokens: 4000 }, { jobId: 'j2', ...totals(1), tokens: 2000 }] };
-const TOKENS = { by: 'day', total: totals(4), groups: [{ key: '2026-12-02', jobs: 1, ...totals(4), parts: [{ key: 'o/a', jobs: 1, ...totals(3) }, { key: 'o/b', jobs: 1, ...totals(1) }] }], top: [], waste: [], perMerged: { pullRequests: 0 } };
+const DRILL: FinancialsView = { ...VIEW, jobs: [{ jobId: 'j1', title: 'first job', repo: 'o/a', ...totals(2000), tokens: 4000 }, { jobId: 'j2', ...totals(1000), tokens: 2000 }] };
+const TOKENS = { by: 'day', total: totals(4000), groups: [{ key: '2026-12-02', jobs: 1, ...totals(4000), parts: [{ key: 'o/a', jobs: 1, ...totals(3000) }, { key: 'o/b', jobs: 1, ...totals(1000) }] }], top: [], waste: [], perMerged: { pullRequests: 0 } };
 
 let calls: string[] = [];
 let saved: string[] = [];
@@ -133,10 +118,11 @@ interface Model {
   filterRows(rows: FinancialRow[], text: string): FinancialRow[];
   changeText(change: number | undefined): string;
   forecastTitle(f: Forecast): string;
-  spreadTitle(u: UnitCost): string;
+  spreadTitle(u: UnitTokens): string;
   chartSplit(by: string): string;
   budgetText(u: BudgetUse): string;
   budgetTitle(u: BudgetUse): string | undefined;
+  GROUPS: readonly string[];
 }
 
 describe('the financials model', () => {
@@ -145,12 +131,13 @@ describe('the financials model', () => {
     expect(financialsPath({ range: 'month', by: 'repo' })).toBe('/api/usage/financials?range=month&by=repo');
     expect(financialsPath({ range: 'custom', from: '2026-11-01', to: '2026-11-30', by: 'model', repo: 'o/a', key: 'claude-opus-5-5', format: 'csv' }))
       .toBe('/api/usage/financials?range=custom&from=2026-11-01&to=2026-11-30&by=model&repo=o%2Fa&key=claude-opus-5-5&format=csv');
+    expect(financialsPath({ by: 'tag', tag: 'team', project: 'garden' })).toBe('/api/usage/financials?by=tag&tag=team&project=garden');
   });
 
   it('sorts by a column either way, a row with no value last, and filters by the key', async () => {
     const { sortRows, filterRows } = (await import(MODEL)) as Model;
-    const rows = [row('o/b', 1, { change: 0.5 }), row('o/a', 3), row('x/c', 2, { change: -0.5 })];
-    expect(sortRows(rows, 'costUsd', 'desc').map((r) => r.key)).toEqual(['o/a', 'x/c', 'o/b']);
+    const rows = [row('o/b', 1000, { change: 0.5 }), row('o/a', 3000), row('x/c', 2000, { change: -0.5 })];
+    expect(sortRows(rows, 'tokens', 'desc').map((r) => r.key)).toEqual(['o/a', 'x/c', 'o/b']);
     expect(sortRows(rows, 'key', 'asc').map((r) => r.key)).toEqual(['o/a', 'o/b', 'x/c']);
     expect(sortRows(rows, 'change', 'asc').map((r) => r.key)).toEqual(['x/c', 'o/b', 'o/a']);
     expect(sortRows(rows, 'change', 'desc').map((r) => r.key)).toEqual(['o/b', 'x/c', 'o/a']);
@@ -159,102 +146,68 @@ describe('the financials model', () => {
     expect(filterRows(rows, '')).toHaveLength(3);
   });
 
-  it('words the change, the forecast and the unit cost with their inputs', async () => {
+  it('words the change, the forecast and the tokens per merged pull request with their inputs', async () => {
     const { changeText, forecastTitle, spreadTitle } = (await import(MODEL)) as Model;
     expect([changeText(1), changeText(-0.25), changeText(0), changeText(undefined)]).toEqual(['+100%', '-25%', '0%', 'new']);
-    expect(forecastTitle(forecast(4))).toBe('Run rate: $4.00 spent in 2.0 of 31 days, so $62.00 by the end of the range.');
-    expect(spreadTitle(UNIT)).toBe('3 merged pull requests: mean $1.00, median $0.80, worst decile $2.50 (the 90th percentile), 1.2M tokens on average.');
+    expect(forecastTitle(forecast(8000))).toBe('Run rate: 8.0k tokens used in 2.0 of 31 days, so 124k tokens by the end of the range.');
+    expect(spreadTitle(UNIT)).toBe('3 merged pull requests: mean 1.2M tokens, median 800k tokens, worst decile 2.5M tokens (the 90th percentile).');
   });
 
-  it('names a tag key and a project in the query, and sorts by the billed cost (part 5)', async () => {
-    const { financialsPath, sortRows } = (await import(MODEL)) as Model;
-    expect(financialsPath({ by: 'tag', tag: 'team', project: 'garden' })).toBe('/api/usage/financials?by=tag&tag=team&project=garden');
-    const billed = (key: string, costUsd: number, billedUsd: number) => { const r = row(key, costUsd); return { ...r, cost: { ...r.cost, billedUsd } }; };
-    expect(sortRows([billed('a', 3, 0), billed('b', 1, 1)], 'billedUsd', 'desc').map((r) => r.key)).toEqual(['b', 'a']);
-  });
-
-  it('stacks the chart by the group when the token ledger can split by it, else by model', async () => {
-    const { chartSplit } = (await import(MODEL)) as Model;
+  it('groups by no price-book group, and stacks the chart by the group when the token ledger can split by it, else by model', async () => {
+    const { chartSplit, GROUPS } = (await import(MODEL)) as Model;
+    expect(GROUPS).not.toContain('provider');
+    expect(GROUPS).not.toContain('billing_mode');
     expect(['repo', 'model', 'account', 'machine', 'tier', 'kind', 'day', 'job'].map(chartSplit)).toEqual(['repo', 'model', 'account', 'machine', 'model', 'model', 'model', 'model']);
   });
 });
 
 describe('the budget view (part 3)', () => {
-  it('words each budget against its spend, and a month cap\'s forecast with its inputs', async () => {
+  it('words each token cap against its tokens, and a month cap\'s forecast with its inputs', async () => {
     const { budgetText, budgetTitle } = (await import(MODEL)) as Model;
     expect(VIEW.budgets.map((b) => budgetText(b))).toEqual([
-      'o/a, this month (2026-12): $3.00 of $2.00 (150%), reached',
+      'o/a, this month (2026-12): 3.0k of 2.0k tokens (150%), reached',
       'first job, this run: 400k of 1.0M tokens (40%)',
     ]);
-    expect(budgetTitle(VIEW.budgets[0]!)).toBe('Run rate: $3.00 used in 2.0 of 31 days, so $46.50 by the end of the month.');
+    expect(budgetTitle(VIEW.budgets[0]!)).toBe('Run rate: 3.0k tokens used in 2.0 of 31 days, so 47k tokens by the end of the month.');
     expect(budgetTitle(VIEW.budgets[1]!)).toBeUndefined();
-  });
-
-  it('words an account day budget (part 8) by its account, and says on hover what reaching it does', async () => {
-    const { budgetText, budgetTitle } = (await import(MODEL)) as Model;
-    const u: BudgetUse = { cap: 'accountDayCostUsd', window: 'day', key: 'claude-team', source: 'claude-team', account: 'team@example.com', period: '2026-12-03', unit: 'USD', limit: 50, used: 60, share: 1.2, reached: true };
-    expect(budgetText(u)).toBe('Account team@example.com (claude-team), today (2026-12-03): $60.00 of $50.00 (120%), reached');
-    const { account: _, ...noAccount } = u;
-    expect(budgetText(noAccount)).toBe('Account of claude-team, today (2026-12-03): $60.00 of $50.00 (120%), reached');
-    expect(budgetTitle(u)).toBe('The account day budget of the usage source claude-team: at it or over it, the jobs of its account run on the soft lanes only.');
   });
 
   it('words a month cap per project (part 10) by its project', async () => {
     const { budgetText } = (await import(MODEL)) as Model;
-    const u: BudgetUse = { cap: 'projectMonthTokens', window: 'month', key: 'shed', project: 'shed', period: '2026-12', unit: 'tokens', limit: 1000, used: 400, share: 0.4, reached: false };
+    const u: BudgetUse = { cap: 'projectMonthTokens', window: 'month', key: 'shed', project: 'shed', period: '2026-12', limit: 1000, used: 400, share: 0.4, reached: false };
     expect(budgetText(u)).toBe('Project shed, this month (2026-12): 400 of 1.0k tokens (40%)');
   });
 
   it('the view lists each budget, the reached ones marked, a job\'s linked to its job view', async () => {
     await render(VIEW_MODULE, 'Financials');
-    expect(texts('financials-budget')).toEqual(['o/a, this month (2026-12): $3.00 of $2.00 (150%), reached', 'first job, this run: 400k of 1.0M tokens (40%)']);
+    expect(texts('financials-budget')).toEqual(['o/a, this month (2026-12): 3.0k of 2.0k tokens (150%), reached', 'first job, this run: 400k of 1.0M tokens (40%)']);
     expect(document.querySelector('[data-slot="financials-budget"]')!.getAttribute('data-reached')).toBe('true');
-    expect(document.querySelector('[data-slot="financials-budget"]')!.getAttribute('title')).toBe('Run rate: $3.00 used in 2.0 of 31 days, so $46.50 by the end of the month.');
+    expect(document.querySelector('[data-slot="financials-budget"]')!.getAttribute('title')).toBe('Run rate: 3.0k tokens used in 2.0 of 31 days, so 47k tokens by the end of the month.');
     expect(document.querySelectorAll<HTMLAnchorElement>('[data-slot="financials-budget"] a')[0]!.getAttribute('href')).toBe('#job/j1');
   });
 });
 
 describe('the Financials view', () => {
-  it('reads this month by repository and shows the total, its change and forecast, the rows and the other tables', async () => {
+  it('reads this month by repository and shows the total, its change and forecast, the rows and the other tables, in tokens', async () => {
     await render(VIEW_MODULE, 'Financials');
     // The first read leaves the range to the default of the financials settings (part 4); the daemon answers it.
     expect(financialsCalls()).toEqual(['/api/usage/financials?by=repo']);
     expect(calls).toContain('/api/usage/tokens?by=day&split=repo&since=2026-12-01');
-    expect(texts('financials-total')[0]).toContain('$4.00');
-    expect(texts('financials-change')).toEqual(['+100% against $2.00 in the period before']);
-    expect(document.querySelector('[data-slot="financials-forecast"]')!.getAttribute('title')).toBe('Run rate: $4.00 spent in 2.0 of 31 days, so $62.00 by the end of the range.');
+    expect(texts('financials-total')[0]).toContain('8.0k tokens');
+    expect(document.body.textContent).not.toMatch(/\$\d/);
+    expect(texts('financials-change')).toEqual(['+100% against 4.0k tokens in the period before']);
+    expect(document.querySelector('[data-slot="financials-forecast"]')!.getAttribute('title')).toBe('Run rate: 8.0k tokens used in 2.0 of 31 days, so 124k tokens by the end of the range.');
     expect(texts('financials-row-key')).toEqual(['o/a', 'o/b']);
-    expect(texts('financials-tier').map((t) => t.split('$')[0])).toEqual(['strong', 'cheap']);
+    expect(texts('financials-tier').map((t) => t.split(' ')[0])).toEqual(['strong6.0k', 'cheap2.0k']);
     expect(document.querySelector('[data-slot="financials-unit-all"]')!.getAttribute('title')).toBe(
-      '3 merged pull requests: mean $1.00, median $0.80, worst decile $2.50 (the 90th percentile), 1.2M tokens on average.');
-    expect(texts('financials-oversized')[0]).toContain('small fix');
-    expect(texts('financials-oversized')[0]).toContain('$1.50');
+      '3 merged pull requests: mean 1.2M tokens, median 800k tokens, worst decile 2.5M tokens (the 90th percentile).');
+    expect(texts('financials-oversized')).toEqual(['small fix · o/a · 4.0k tokens']);
     expect(document.querySelector<HTMLAnchorElement>('[data-slot="financials-oversized"] a')!.getAttribute('href')).toBe('#job/j9');
     expect(texts('financials-cache-shift')).toEqual(['o/b: The cache answered 10% of the input, against 60% in the period before.']);
     expect(texts('financials-chart-stack')).toEqual(['o/a', 'o/b']);
-  });
-
-  it('shows the routing savings: the frontier cost against the actual one, the shadow runs and the turns (issue #3020 part 7)', async () => {
-    await render(VIEW_MODULE, 'Financials');
-    expect(texts('financials-routing-total')[0]).toContain('$1.00 spent · $4.00 on the frontier model · saves $3.00 (75%)');
-    expect(texts('financials-routing-total')[0]).toContain('1 job with no known frontier price, left out');
-    expect(texts('financials-routing-job')[0]).toContain('routed fix');
-    expect(texts('financials-routing-job')[0]).toContain('on claude-opus-5-5: $4.00, saves $3.00');
-    expect(document.querySelector<HTMLAnchorElement>('[data-slot="financials-routing-job"] a')!.getAttribute('href')).toBe('#job/j7');
-    expect(texts('financials-routing-shadow')[0]).toContain('escalation: 4 sampled · 3 same model · 1 another model');
-    expect(texts('financials-routing-shadow')[0]).toContain('$0.50 ran, $2.00 on its choice');
-    expect(texts('financials-routing-turns')[0]).toContain('5 on the efficient model, 1 on the frontier model');
-    expect(texts('financials-routing-shadow-turns')[0]).toContain('3 on the efficient model, 2 on the frontier model');
-  });
-
-  it('shows each seat against its fee, idle and heavy marked, the pace value\'s inputs on hover, and the billed accounts (part 6)', async () => {
-    await render(VIEW_MODULE, 'Financials');
-    const seats = [...document.querySelectorAll<HTMLElement>('[data-slot="financials-seat"]')];
-    expect(seats.map((s) => s.dataset.use)).toEqual(['idle', 'heavy']);
-    expect(seats[0]!.textContent).toBe("2026-12 · quiet@example.com: $0.00 equivalent against a $100.00 seat fee: 0% of it, 0% at the month's pace · idle");
-    expect(seats[1]!.textContent).toContain('$40.00 equivalent against a $200.00 seat fee: 20% of it, 310% at the month\'s pace · heavy');
-    expect(seats[1]!.title).toBe('3 jobs, 9,000 tokens. Pace value: $40.00 equivalent over $200.00 × 2/31 days = $12.90, so 310%. Idle under 50%, heavy from 200%.');
-    expect(texts('financials-billed-account')).toEqual(['2026-12 · api@example.com: $6.00 billed (api-key) · $6.00 equivalent · 1 job']);
+    // No routing savings and no seat value: the hopper keeps no price.
+    expect(document.querySelector('[data-slot="financials-routing-total"]')).toBeNull();
+    expect(document.querySelector('[data-slot="financials-seat"]')).toBeNull();
   });
 
   it('shows the reasoning share per model against the period before, a sharp rise flagged with its inputs on hover (part 7)', async () => {
@@ -267,11 +220,11 @@ describe('the Financials view', () => {
     expect(texts('financials-reasoning-shift')).toEqual(['gpt-5: Reasoning was 50% of the output, against 10% in the period before. Look for a model, harness or hopper update between the two periods.']);
   });
 
-  it('shows each work unit an admin named, its cost per unit, with its inputs on hover (part 11)', async () => {
+  it('shows each work unit an admin named, its tokens per unit, with its inputs on hover (part 11)', async () => {
     await render(VIEW_MODULE, 'Financials');
     const units = [...document.querySelectorAll<HTMLElement>('[data-slot="financials-work-unit"]')];
-    expect(units.map((u) => u.textContent)).toEqual(['Reports: median $1.50 per unit · worst decile $2.00 · 2 done, $3.00 in all', 'Issues closed: none done in this range']);
-    expect(units[0]!.title).toMatch(/^A job finished, by jobs of the kinds research\. 2 done: mean \$1\.50/);
+    expect(units.map((u) => u.textContent)).toEqual(['Reports: median 3.0k tokens per unit · worst decile 4.0k tokens · 2 done, 6.0k tokens in all', 'Issues closed: none done in this range']);
+    expect(units[0]!.title).toMatch(/^A job finished, by jobs of the kinds research\. 2 done: mean 3\.0k tokens/);
   });
 
   it('a group, a range or custom dates read again', async () => {
@@ -294,7 +247,8 @@ describe('the Financials view', () => {
     expect(financialsCalls().at(-1)).toBe('/api/usage/financials?by=tag&tag=cost_center');
     await click(button(/^Project$/));
     expect(financialsCalls().at(-1)).toBe('/api/usage/financials?by=project');
-    expect(texts('financials-billed')).toEqual(['$0.00']);
+    expect(button(/^Billing mode$/)).toBeUndefined();
+    expect(button(/^Provider$/)).toBeUndefined();
   });
 
   it('a column header sorts the rows, and the filter keeps the rows whose key holds its text', async () => {
@@ -313,6 +267,7 @@ describe('the Financials view', () => {
     expect(financialsCalls().at(-1)).toBe('/api/usage/financials?by=repo&key=o%2Fa');
     const links = [...document.querySelectorAll<HTMLAnchorElement>('[data-slot="financials-drill-job"] a')];
     expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['first job', '#job/j1'], ['j2', '#job/j2']]);
+    expect(texts('financials-drill-job')[0]).toBe('first job · 4.0k tokens · o/a');
   });
 
   it('Export CSV and Export JSON read the same query as a file', async () => {
@@ -325,20 +280,13 @@ describe('the Financials view', () => {
 });
 
 describe('the Dashboard\'s Financials panel', () => {
-  it('shows this month so far, its change, the forecast and the top spenders, and links to the view', async () => {
+  it('shows this month\'s tokens so far, their change, the forecast and the top repositories, and links to the view', async () => {
     await render(PANEL, 'FinancialsPanel');
     expect(financialsCalls()).toEqual(['/api/usage/financials?range=month&by=repo']);
-    expect(texts('financials-panel-total')[0]).toContain('$4.00');
-    expect(texts('financials-panel-total')[0]).toContain('+100%');
-    expect(document.querySelector('[data-slot="financials-panel-forecast"]')!.getAttribute('title')).toBe('Run rate: $4.00 spent in 2.0 of 31 days, so $62.00 by the end of the range.');
-    expect(texts('financials-panel-row').map((t) => t.split('$')[0])).toEqual(['o/a', 'o/b']);
+    expect(texts('financials-panel-total')).toEqual(['8.0k tokens so far · +100% against 4.0k tokens last month']);
+    expect(document.querySelector('[data-slot="financials-panel-forecast"]')!.getAttribute('title')).toBe('Run rate: 8.0k tokens used in 2.0 of 31 days, so 124k tokens by the end of the range.');
+    expect(texts('financials-panel-row')).toEqual(['o/a6.0k tokens75%', 'o/b2.0k tokens25%']);
+    expect(document.querySelector('[data-slot="financials-panel-seats"]')).toBeNull();
     expect(document.querySelector<HTMLAnchorElement>('[data-slot="financials-panel-open"]')!.getAttribute('href')).toBe('#usage/financials');
-  });
-
-  it('counts this month\'s idle and heavy subscription seats, the thresholds on hover (part 14)', async () => {
-    await render(PANEL, 'FinancialsPanel');
-    const seats = document.querySelector<HTMLElement>('[data-slot="financials-panel-seats"]')!;
-    expect(seats.textContent).toBe('Subscription seats in 2026-12: 2 · 1 idle · 1 heavy');
-    expect(seats.title).toBe('A seat is idle under 50% of its seat fee at the month\'s pace, heavy from 200%. Open Financials to see each seat.');
   });
 });

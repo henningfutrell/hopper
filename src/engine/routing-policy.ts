@@ -68,10 +68,10 @@ export function spendCapsFor(c: Pick<EngineContext, 'store' | 'clock' | 'routing
   }));
 }
 
-/** The caps a job's policy decision adds: each the lower of the two, a 0 none. */
-export const policyCaps = <T extends { jobTokens: number; jobCostUsd: number }>(caps: T, spec: Pick<JobSpec, 'routingPolicy'>): T => {
-  const b = spec.routingPolicy?.budget, low = (a: number, p = 0) => (p > 0 && (a === 0 || p < a) ? p : a);
-  return b ? { ...caps, jobTokens: low(caps.jobTokens, b.jobTokens), jobCostUsd: low(caps.jobCostUsd, b.jobCostUsd) } : caps;
+/** The cap a job's policy decision adds: the lower of the two, a 0 none. */
+export const policyCaps = <T extends { jobTokens: number }>(caps: T, spec: Pick<JobSpec, 'routingPolicy'>): T => {
+  const p = spec.routingPolicy?.budget.jobTokens ?? 0;
+  return p > 0 && (caps.jobTokens === 0 || p < caps.jobTokens) ? { ...caps, jobTokens: p } : caps;
 };
 
 /**

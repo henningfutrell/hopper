@@ -20,9 +20,8 @@ afterEach(async () => {
 const NOW = Date.parse('2026-12-02T10:00:00.000Z');
 const ago = (minutes: number): string => new Date(NOW - minutes * 60_000).toISOString();
 let n = 0;
-const event = (jobId: string, at: string, tokens: number, costUsd?: number): UsageEvent => ({
+const event = (jobId: string, at: string, tokens: number): UsageEvent => ({
   id: `e${++n}`, at, jobId, session: 's1', harness: 'claude-code', source: 'log', readAt: at, model: 'claude-opus-5-5', input: tokens, output: 0, cacheRead: 0, cacheWrite: 0,
-  ...(costUsd !== undefined ? { costUsd } : {}),
 });
 const fields = ({ raisedAt, clearedAt, cleared, subject, jobId, used, cap, text }: Pick<UsageAlert, 'raisedAt' | 'clearedAt' | 'cleared' | 'subject' | 'jobId' | 'used' | 'cap' | 'text'>) =>
   ({ raisedAt, clearedAt, cleared, subject, jobId, used, cap, text });
@@ -31,7 +30,7 @@ const sorted = <T extends { raisedAt: string; text: string }>(xs: T[]): T[] => [
 const BASE = { kind: 'spike', per: 'job', on: true, severity: 'info', windowMinutes: 5, baselineDays: 1, multiple: 3, cooldownMinutes: 0, dailyCap: 20 } as const;
 const RULES: SpikeAlertRule[] = [
   { ...BASE, id: 'tokens', scope: { kind: 'all' }, metric: 'tokens', minimum: 1_000 },
-  { ...BASE, id: 'cost', scope: { kind: 'repo', repo: 'owner/a' }, metric: 'costUsd', minimum: 0.1 },
+  { ...BASE, id: 'repo-a', scope: { kind: 'repo', repo: 'owner/a' }, metric: 'tokens', minimum: 500 },
 ];
 
 describe('the preview of the spike rule per job (issue #3023, part 31)', () => {
@@ -45,19 +44,19 @@ describe('the preview of the spike rule per job (issue #3023, part 31)', () => {
     const other = await a.pull({ op: 'echo' }, { repo: 'owner/b' });
     const one = await a.pull({ op: 'echo' }, { repo: 'owner/a' });
     const { store } = a.user();
-    // The baseline: owner/a's usual minutes of about 1,000 tokens and $0.05, two calls in one of them; owner/b's large minute.
-    store.usageEvents.add([event(usual.id, ago(600), 1_000, 0.05), event(usual.id, ago(500.5), 600, 0.03), event(usual.id, ago(500.2), 500, 0.02), event(usual.id, ago(400), 900, 0.04)]);
-    store.usageEvents.add([event(other.id, ago(300), 90_000, 5)]);
+    // The baseline: owner/a's usual minutes of about 1,000 tokens, two calls in one of them; owner/b's large minute.
+    store.usageEvents.add([event(usual.id, ago(600), 1_000), event(usual.id, ago(500.5), 600), event(usual.id, ago(500.2), 500), event(usual.id, ago(400), 900)]);
+    store.usageEvents.add([event(other.id, ago(300), 90_000)]);
     // Job one: a burst, then a usual rate, against a baseline that comes to hold its own burst.
-    const calls: [number, number, number][] = [[50, 8_000, 0.4], [48, 8_000, 0.4], [47.5, 4_000, 0.2], [30, 500, 0.01], [10, 500, 0.01], [9.5, 6_000, 0.3]];
-    for (const [minutes, tokens, cost] of calls) {
-      store.usageEvents.add([event(one.id, ago(minutes), tokens, cost)]);
+    const calls: [number, number][] = [[50, 8_000], [48, 8_000], [47.5, 4_000], [30, 500], [10, 500], [9.5, 6_000]];
+    for (const [minutes, tokens] of calls) {
+      store.usageEvents.add([event(one.id, ago(minutes), tokens)]);
       alertUsage({ store, clock: { now: () => new Date(ago(minutes)) } }, one.id, () => false);
     }
 
     const live = store.usageAlerts.list({ state: 'all', now: ago(0) });
     const p = previewUsageAlerts(store, RULES, { from: ago(60), to: ago(0) });
-    for (const [i, rule] of ['tokens', 'cost'].entries()) {
+    for (const [i, rule] of ['tokens', 'repo-a'].entries()) {
       const own = sorted(live.filter((x) => x.rule === rule).map(fields));
       expect(own.length).toBeGreaterThan(0);
       expect(p.rules[i]).toMatchObject({ rule, previewed: true, raised: own.length });

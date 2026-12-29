@@ -1,7 +1,7 @@
 // JSON Schema documents for docs/schemas/. `$schema` is kept: these are docs for consumers.
 import { z } from 'zod';
 import { EVENT_SCHEMA_VERSIONS, EVENT_TYPES } from '../domain/types.ts';
-import { LEGACY_EVENT_SCHEMAS } from './legacy.ts';
+import { LEGACY_EVENT_SCHEMAS } from './schemas.ts';
 import { ENVELOPE_SCHEMA, EVENT_SCHEMAS } from './schemas.ts';
 
 const toJson = (s: z.ZodType): object => z.toJSONSchema(s, { io: 'input', unrepresentable: 'any' });

@@ -1,0 +1,894 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "spec": {
+      "type": "object",
+      "properties": {
+        "executor": {
+          "type": "string"
+        },
+        "payload": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "priority": {
+          "type": "number"
+        },
+        "goal": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "submittedBy": {
+          "type": "string"
+        },
+        "machineId": {
+          "type": "string"
+        },
+        "meta": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "routedBy": {
+          "type": "object",
+          "properties": {
+            "rule": {
+              "type": "string"
+            },
+            "set": {
+              "type": "object",
+              "properties": {
+                "machine": {
+                  "type": "string"
+                },
+                "executor": {
+                  "type": "string"
+                },
+                "priority": {
+                  "type": "number"
+                },
+                "workTree": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "rule",
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        "gradeRoute": {
+          "type": "object",
+          "properties": {
+            "executor": {
+              "type": "string"
+            },
+            "from": {
+              "type": "string"
+            },
+            "on": {
+              "type": "string",
+              "enum": [
+                "repo",
+                "kind"
+              ]
+            },
+            "score": {
+              "type": "number"
+            },
+            "samples": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "fromScore": {
+              "type": "number"
+            },
+            "fromSamples": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "executor",
+            "from",
+            "on",
+            "score",
+            "samples",
+            "fromScore",
+            "fromSamples"
+          ],
+          "additionalProperties": false
+        },
+        "proposal": {
+          "type": "boolean",
+          "const": true
+        },
+        "research": {
+          "type": "boolean",
+          "const": true
+        },
+        "specialty": {
+          "type": "boolean",
+          "const": true
+        },
+        "tend": {
+          "type": "boolean",
+          "const": true
+        },
+        "modelRoute": {
+          "type": "object",
+          "properties": {
+            "choice": {
+              "type": "string",
+              "enum": [
+                "cheap",
+                "strong"
+              ]
+            },
+            "model": {
+              "type": "string"
+            },
+            "rule": {
+              "type": "string"
+            },
+            "why": {
+              "type": "string"
+            },
+            "size": {
+              "type": "string",
+              "enum": [
+                "small",
+                "large"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "code",
+                "research",
+                "proposal",
+                "tend"
+              ]
+            },
+            "risk": {
+              "type": "string",
+              "enum": [
+                "low",
+                "high"
+              ]
+            },
+            "budget": {
+              "type": "object",
+              "properties": {
+                "jobTokens": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "jobTokens"
+              ],
+              "additionalProperties": false
+            },
+            "escalated": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "enum": [
+                    "cheap",
+                    "strong"
+                  ]
+                },
+                "jobId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "from",
+                "jobId"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "choice",
+            "model",
+            "rule",
+            "why",
+            "size",
+            "kind",
+            "risk",
+            "budget"
+          ],
+          "additionalProperties": false
+        },
+        "routingPolicy": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string"
+            },
+            "models": {
+              "type": "object",
+              "properties": {
+                "efficient": {
+                  "type": "string"
+                },
+                "frontier": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "efficient",
+                "frontier"
+              ],
+              "additionalProperties": false
+            },
+            "effort": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "enum": [
+                    "low",
+                    "medium",
+                    "high",
+                    "xhigh",
+                    "max"
+                  ]
+                },
+                "applied": {
+                  "type": "boolean"
+                },
+                "why": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "value",
+                "applied",
+                "why"
+              ],
+              "additionalProperties": false
+            },
+            "speed": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "enum": [
+                    "standard",
+                    "fast"
+                  ]
+                },
+                "applied": {
+                  "type": "boolean"
+                },
+                "why": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "value",
+                "applied",
+                "why"
+              ],
+              "additionalProperties": false
+            },
+            "budget": {
+              "type": "object",
+              "properties": {
+                "jobTokens": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "jobTokens"
+              ],
+              "additionalProperties": false
+            },
+            "why": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "fired": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "layer": {
+                    "type": "string",
+                    "enum": [
+                      "org",
+                      "project",
+                      "user",
+                      "job"
+                    ]
+                  },
+                  "rule": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "guardrail",
+                      "preference",
+                      "override"
+                    ]
+                  }
+                },
+                "required": [
+                  "layer",
+                  "rule",
+                  "kind"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "versions": {
+              "type": "object",
+              "properties": {
+                "org": {
+                  "type": "number"
+                },
+                "user": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "org",
+                "user"
+              ],
+              "additionalProperties": false
+            },
+            "spend": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "layer": {
+                    "type": "string",
+                    "enum": [
+                      "org",
+                      "project",
+                      "user"
+                    ]
+                  },
+                  "rule": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "project"
+                    ]
+                  },
+                  "repo": {
+                    "type": "string"
+                  },
+                  "period": {
+                    "type": "string",
+                    "enum": [
+                      "day",
+                      "month"
+                    ]
+                  },
+                  "limit": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "layer",
+                  "rule",
+                  "scope",
+                  "period",
+                  "limit"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "strategy": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "enum": [
+                    "fixed",
+                    "tiered",
+                    "escalation",
+                    "stage"
+                  ]
+                },
+                "side": {
+                  "type": "string",
+                  "enum": [
+                    "efficient",
+                    "frontier"
+                  ]
+                },
+                "escalated": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "needs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "start",
+                      "resume",
+                      "turn"
+                    ]
+                  }
+                },
+                "applied": {
+                  "type": "boolean"
+                },
+                "why": {
+                  "type": "string"
+                },
+                "turn": {
+                  "type": "object",
+                  "properties": {
+                    "applied": {
+                      "type": "boolean"
+                    },
+                    "why": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "applied",
+                    "why"
+                  ],
+                  "additionalProperties": false
+                },
+                "stage": {
+                  "type": "object",
+                  "properties": {
+                    "sensitivity": {
+                      "type": "string",
+                      "enum": [
+                        "conservative",
+                        "balanced",
+                        "aggressive"
+                      ]
+                    },
+                    "confidence": {
+                      "type": "number"
+                    },
+                    "imageFrontier": {
+                      "type": "boolean"
+                    },
+                    "models": {
+                      "type": "object",
+                      "properties": {
+                        "efficient": {
+                          "type": "string"
+                        },
+                        "frontier": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "efficient",
+                        "frontier"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "sensitivity",
+                    "confidence",
+                    "imageFrontier",
+                    "models"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "name",
+                "needs",
+                "applied",
+                "why"
+              ],
+              "additionalProperties": false
+            },
+            "shadow": {
+              "type": "object",
+              "properties": {
+                "strategy": {
+                  "type": "string",
+                  "enum": [
+                    "fixed",
+                    "tiered",
+                    "escalation",
+                    "stage"
+                  ]
+                },
+                "model": {
+                  "type": "string"
+                },
+                "side": {
+                  "type": "string",
+                  "enum": [
+                    "efficient",
+                    "frontier"
+                  ]
+                },
+                "same": {
+                  "type": "boolean"
+                },
+                "refused": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "why": {
+                  "type": "string"
+                },
+                "turn": {
+                  "type": "object",
+                  "properties": {
+                    "applied": {
+                      "type": "boolean"
+                    },
+                    "why": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "applied",
+                    "why"
+                  ],
+                  "additionalProperties": false
+                },
+                "stage": {
+                  "type": "object",
+                  "properties": {
+                    "sensitivity": {
+                      "type": "string",
+                      "enum": [
+                        "conservative",
+                        "balanced",
+                        "aggressive"
+                      ]
+                    },
+                    "confidence": {
+                      "type": "number"
+                    },
+                    "imageFrontier": {
+                      "type": "boolean"
+                    },
+                    "models": {
+                      "type": "object",
+                      "properties": {
+                        "efficient": {
+                          "type": "string"
+                        },
+                        "frontier": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "efficient",
+                        "frontier"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "sensitivity",
+                    "confidence",
+                    "imageFrontier",
+                    "models"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "strategy",
+                "model",
+                "same",
+                "why"
+              ],
+              "additionalProperties": false
+            },
+            "usage": {
+              "type": "object",
+              "properties": {
+                "promptRules": {
+                  "type": "boolean"
+                },
+                "contentChecks": {
+                  "type": "boolean"
+                },
+                "retentionDays": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "promptRules",
+                "contentChecks"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "model",
+            "budget",
+            "why",
+            "fired",
+            "versions"
+          ],
+          "additionalProperties": false
+        },
+        "agentRoute": {
+          "type": "object",
+          "properties": {
+            "caller": {
+              "type": "string"
+            },
+            "tier": {
+              "type": "string"
+            },
+            "entry": {
+              "type": "string"
+            },
+            "source": {
+              "type": "string",
+              "enum": [
+                "edited",
+                "default",
+                "shipped"
+              ]
+            },
+            "fallback": {
+              "type": "object",
+              "properties": {
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            "agent": {
+              "type": "object",
+              "properties": {
+                "harness": {
+                  "type": "string"
+                },
+                "provider": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "effort": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "harness",
+                "provider"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "caller",
+            "tier",
+            "entry",
+            "source",
+            "agent"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "executor",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    "priority": {
+      "type": "number"
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "number": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "author": {
+          "type": "string"
+        },
+        "assignee": {
+          "type": "string"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "origin": {
+          "type": "string",
+          "enum": [
+            "trusted",
+            "approved"
+          ]
+        },
+        "originActs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "type": "string",
+                "enum": [
+                  "author",
+                  "labelled",
+                  "assigned",
+                  "edited",
+                  "nominated"
+                ]
+              },
+              "login": {
+                "type": "string"
+              },
+              "id": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "app": {
+                "type": "string"
+              },
+              "trusted": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "role",
+              "trusted"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "visibility": {
+          "type": "string",
+          "enum": [
+            "public",
+            "private",
+            "internal"
+          ]
+        },
+        "linkedPulls": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string"
+              },
+              "author": {
+                "type": "string"
+              },
+              "fork": {
+                "type": "boolean"
+              },
+              "trusted": {
+                "type": "boolean"
+              },
+              "unread": {
+                "type": "boolean",
+                "const": true
+              }
+            },
+            "required": [
+              "url",
+              "trusted"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "source",
+        "kind",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "forkOf": {
+      "type": "object",
+      "properties": {
+        "jobId": {
+          "type": "string"
+        },
+        "questionId": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "research",
+            "proposal"
+          ]
+        }
+      },
+      "required": [
+        "jobId",
+        "questionId",
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "followOn": {
+      "type": "object",
+      "properties": {
+        "jobId": {
+          "type": "string"
+        },
+        "proposalId": {
+          "type": "string"
+        },
+        "pathId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "jobId",
+        "proposalId",
+        "pathId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "spec",
+    "priority"
+  ],
+  "additionalProperties": false
+}

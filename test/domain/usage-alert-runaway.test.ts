@@ -1,5 +1,5 @@
 // Usage alerts (issue #3023, part 2): the runaway job rule. A rule looks at one job's usage events in a short window that
-// ends at the job's last model call — its tokens, its estimated cost, its model calls or its retries — and raises an alert
+// ends at the job's last model call — its tokens, its model calls or its retries — and raises an alert
 // when the window holds the rule's limit or more. Its action is notify (the default), park, or hold (part 11). One cause alerts once, as
 // the budget rule's alerts do. Pure.
 import { describe, expect, it } from 'vitest';
@@ -11,7 +11,7 @@ import type { UsageEvent } from '../../src/domain/usage-events.ts';
 const rule: RunawayAlertRule = {
   id: 'runaway-calls', kind: 'runaway', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'calls', limit: 3, windowMinutes: 10, action: 'notify', cooldownMinutes: 60, dailyCap: 20,
 };
-const use = (o: Partial<WindowUse> = {}): WindowUse => ({ calls: 0, tokens: 0, costUsd: 0, retries: 0, repeats: 0, noPush: 0, cacheWrites: 0, from: '2026-12-02T09:50:00.000Z', to: '2026-12-02T10:00:00.000Z', ...o });
+const use = (o: Partial<WindowUse> = {}): WindowUse => ({ calls: 0, tokens: 0, retries: 0, repeats: 0, noPush: 0, cacheWrites: 0, from: '2026-12-02T09:50:00.000Z', to: '2026-12-02T10:00:00.000Z', ...o });
 const job = { id: 'j1', repo: 'owner/a' };
 
 const event = (id: string, at: string, o: Partial<UsageEvent> = {}): UsageEvent => ({
@@ -20,11 +20,10 @@ const event = (id: string, at: string, o: Partial<UsageEvent> = {}): UsageEvent 
 });
 
 describe('the default usage alert rules (issue #3023, part 2)', () => {
-  it('add two runaway rules that only notify: model calls and cost in 10 minutes', () => {
-    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-cost', 'runaway-repeats', 'runaway-no-push', 'spike-tokens', 'spike-cost', 'drift-policy', 'drift-unpriced', 'drift-served', 'prompt-bloat', 'prompt-growth', 'prompt-reasoning', 'prompt-size', 'prompt-new', 'prompt-tier', 'reconcile-cost', 'spike-job-tokens', 'prompt-repeat', 'runaway-cache-writes', 'content-secret', 'content-override', 'content-url']);
-    expect(DEFAULT_USAGE_ALERTS.rules.slice(1, 5)).toEqual([
+  it('add runaway rules that only notify: model calls in 10 minutes', () => {
+    expect(DEFAULT_USAGE_ALERTS.rules.map((r) => r.id)).toEqual(['budget', 'runaway-calls', 'runaway-repeats', 'runaway-no-push', 'spike-tokens', 'drift-policy', 'drift-served', 'prompt-bloat', 'prompt-growth', 'prompt-reasoning', 'prompt-size', 'prompt-new', 'spike-job-tokens', 'prompt-repeat', 'runaway-cache-writes', 'content-secret', 'content-override', 'content-url']);
+    expect(DEFAULT_USAGE_ALERTS.rules.slice(1, 4)).toEqual([
       { id: 'runaway-calls', kind: 'runaway', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'calls', limit: 200, windowMinutes: 10, action: 'notify', cooldownMinutes: 60, dailyCap: 20 },
-      { id: 'runaway-cost', kind: 'runaway', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'costUsd', limit: 25, windowMinutes: 10, action: 'notify', cooldownMinutes: 60, dailyCap: 20 },
       // Part 20: the same tool call 10 times in 10 minutes.
       { id: 'runaway-repeats', kind: 'runaway', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'repeats', limit: 10, windowMinutes: 10, action: 'notify', cooldownMinutes: 60, dailyCap: 20 },
       // Part 21: 150 model calls in 60 minutes with no push.
@@ -44,7 +43,6 @@ describe('the default usage alert rules (issue #3023, part 2)', () => {
     expect(usageAlertRulesProblem({ rules: [rule] })).toBeUndefined();
     expect(usageAlertRulesProblem({ rules: [{ ...rule, limit: 0 }] })).toMatch(/limit/);
     expect(usageAlertRulesProblem({ rules: [{ ...rule, limit: 2.5 }] })).toMatch(/limit/);
-    expect(usageAlertRulesProblem({ rules: [{ ...rule, metric: 'costUsd', limit: 2.5 }] })).toBeUndefined();
     expect(usageAlertRulesProblem({ rules: [{ ...rule, metric: 'repeats', limit: 2.5 }] })).toMatch(/limit/);
     expect(usageAlertRulesProblem({ rules: [{ ...rule, metric: 'repeats', limit: 501 }] })).toMatch(/at most 500/);
     expect(usageAlertRulesProblem({ rules: [{ ...rule, metric: 'noPush', limit: 2.5 }] })).toMatch(/limit/);
@@ -56,10 +54,10 @@ describe('a job\'s window of use', () => {
   it('sums the calls in the window that ends at its last call; none with no event', () => {
     const events = [
       event('e1', '2026-12-02T09:40:00.000Z', { input: 1000 }),
-      event('e2', '2026-12-02T09:55:00.000Z', { costUsd: 1.5, retries: 2 }),
-      event('e3', '2026-12-02T10:00:00.000Z', { costUsd: 0.5 }),
+      event('e2', '2026-12-02T09:55:00.000Z', { retries: 2 }),
+      event('e3', '2026-12-02T10:00:00.000Z'),
     ];
-    expect(windowUseOf(events, 10)).toEqual({ calls: 2, tokens: 260, costUsd: 2, retries: 2, repeats: 0, noPush: 2, cacheWrites: 0, from: '2026-12-02T09:50:00.000Z', to: '2026-12-02T10:00:00.000Z' });
+    expect(windowUseOf(events, 10)).toEqual({ calls: 2, tokens: 260, retries: 2, repeats: 0, noPush: 2, cacheWrites: 0, from: '2026-12-02T09:50:00.000Z', to: '2026-12-02T10:00:00.000Z' });
     expect(windowUseOf([], 10)).toBeUndefined();
   });
 
@@ -133,7 +131,6 @@ describe('the runaway crossings', () => {
   it('words each metric, and says when its rule parks the job', () => {
     const text = (o: Partial<RunawayAlertRule>, u: Partial<WindowUse>): string | undefined => runawayCrossings({ ...rule, ...o }, { job, use: use(u) }).crossings[0]?.text;
     expect(text({ metric: 'tokens', limit: 1_000_000 }, { tokens: 1_234_567 })).toBe('The job used 1,234,567 tokens in 10 minutes, at the limit of 1,000,000 or over it.');
-    expect(text({ metric: 'costUsd', limit: 20 }, { costUsd: 24.567 })).toBe('The job spent $24.57 in 10 minutes, at the limit of $20.00 or over it.');
     expect(text({ metric: 'retries', limit: 5, action: 'park' }, { retries: 7 })).toBe('The job retried model calls 7 times in 10 minutes, at the limit of 5 or over it. Its rule parks it.');
     expect(text({ metric: 'repeats', limit: 10 }, { repeats: 12 })).toBe('The job made the same tool call 12 times in 10 minutes, at the limit of 10 or over it.');
     expect(runawayCrossings({ ...rule, metric: 'repeats', limit: 10 }, { job, use: use({ repeats: 12 }) }).crossings[0]).toMatchObject({ metric: 'repeats', used: 12, unit: 'calls' });

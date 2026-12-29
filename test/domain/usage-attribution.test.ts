@@ -3,7 +3,7 @@
 // The ledger's groups by user, project and tag each sum to the same total as by day.
 import { describe, expect, it } from 'vitest';
 import { attributionOf, UNATTRIBUTED, USAGE_ATTRIBUTION, type UsageAttributionSettings } from '../../src/domain/usage-attribution.ts';
-import { sumTokenUse, tokenRollup, type JobTokenFacts, type TokenLedgerEntry } from '../../src/domain/token-usage.ts';
+import { allTokens, sumTokenUse, tokenRollup, type JobTokenFacts, type TokenLedgerEntry } from '../../src/domain/token-usage.ts';
 
 const settings: UsageAttributionSettings = {
   labels: true,
@@ -56,10 +56,10 @@ describe('usage attribution', () => {
     };
     const total = sumTokenUse(entries);
     const sum = (by: 'day' | 'user' | 'project' | 'tag' | 'model') => {
-      const g = tokenRollup(entries, by, (id) => facts[id], undefined, undefined, 'team');
-      return { keys: g.map((r) => r.key).sort(), usd: g.reduce((s, r) => s + r.cost.equivalentUsd, 0), unpriced: g.reduce((s, r) => s + r.cost.unpricedTokens, 0) };
+      const g = tokenRollup(entries, by, (id) => facts[id], undefined, 'team');
+      return { keys: g.map((r) => r.key).sort(), tokens: g.reduce((s, r) => s + allTokens(r), 0) };
     };
-    for (const by of ['day', 'user', 'project', 'tag', 'model'] as const) expect([by, sum(by).usd, sum(by).unpriced]).toEqual([by, total.cost.equivalentUsd, total.cost.unpricedTokens]);
+    for (const by of ['day', 'user', 'project', 'tag', 'model'] as const) expect([by, sum(by).tokens]).toEqual([by, allTokens(total)]);
     expect(sum('project').keys).toEqual([UNATTRIBUTED, 'billing', 'storefront']);
     expect(sum('user').keys).toEqual([UNATTRIBUTED, 'u1']);
     expect(sum('tag').keys).toEqual([UNATTRIBUTED, 'payments', 'web']);

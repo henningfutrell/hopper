@@ -29,21 +29,16 @@ describe('hopper usage financials (issue #3022)', () => {
 describe('hopper usage financials settings (issue #3022 part 4)', () => {
   it('reads the settings, and an admin sets the ones named', async () => {
     expect(usageCall(['financials', 'settings'])).toEqual({ role: 'viewer', path: '/api/financials-settings' });
-    const set = usageCall(['financials', 'settings', 'set', '--default-range', 'week', '--forecast', 'trailing_average', '--trailing-days', '14', '--columns', 'tokens,costUsd',
-      '--decimals', '0', '--oversized-sizes', 'small,large', '--oversized-max-tokens', '200000', '--cache-drop-share', '0.4', '--cache-min-ratio', '0.1', '--cache-min-tokens', '5000']);
+    const set = usageCall(['financials', 'settings', 'set', '--default-range', 'week', '--forecast', 'trailing_average', '--trailing-days', '14', '--columns', 'tokens,share',
+      '--oversized-sizes', 'small,large', '--oversized-max-tokens', '200000', '--cache-drop-share', '0.4', '--cache-min-ratio', '0.1', '--cache-min-tokens', '5000']);
     expect(set).toMatchObject({ role: 'admin', path: '/ui/api/financials-settings' });
     expect(await set.body!(async () => ({}))).toEqual({
-      defaultRange: 'week', forecast: 'trailing_average', trailingDays: 14, columns: ['tokens', 'costUsd'], decimals: 0,
+      defaultRange: 'week', forecast: 'trailing_average', trailingDays: 14, columns: ['tokens', 'share'],
       oversized: { sizes: ['small', 'large'], maxTokens: 200000 }, cacheShift: { dropShare: 0.4, minRatio: 0.1, minTokens: 5000 },
     });
-    expect(await usageCall(['financials', 'settings', 'set', '--decimals', '3']).body!(async () => ({}))).toEqual({ decimals: 3 });
-    // Part 6: the seat thresholds.
-    expect(await usageCall(['financials', 'settings', 'set', '--idle-seat-value', '0.25', '--heavy-seat-value', '3']).body!(async () => ({}))).toEqual({ seats: { idleValue: 0.25, heavyValue: 3 } });
     // Part 7: the reasoning shift thresholds.
     expect(await usageCall(['financials', 'settings', 'set', '--reasoning-rise-factor', '3', '--reasoning-min-share', '0.2', '--reasoning-min-tokens', '5000']).body!(async () => ({})))
       .toEqual({ reasoningShift: { riseFactor: 3, minShare: 0.2, minTokens: 5000 } });
-    // Part 9: the currency.
-    expect(await usageCall(['financials', 'settings', 'set', '--currency', 'EUR', '--currency-rate', '0.92']).body!(async () => ({}))).toEqual({ currency: { code: 'EUR', perUsd: 0.92 } });
     // Part 11: the work units, the whole list; none clears it.
     expect(await usageCall(['financials', 'settings', 'set', '--work-units', 'Merged=pull_request_merged; Reports=job_finished:research+proposal']).body!(async () => ({})))
       .toEqual({ workUnits: [{ name: 'Merged', outcome: 'pull_request_merged', kinds: [] }, { name: 'Reports', outcome: 'job_finished', kinds: ['research', 'proposal'] }] });
@@ -53,6 +48,10 @@ describe('hopper usage financials settings (issue #3022 part 4)', () => {
   it('refuses a set with nothing to set, or a number that is not one', () => {
     expect(() => usageCall(['financials', 'settings', 'set'])).toThrow(/usage: hopper usage financials settings/);
     expect(() => usageCall(['financials', 'settings', 'set', '--trailing-days', 'many'])).toThrow(/usage: hopper usage financials settings/);
+    // The money options are gone with the price book.
+    for (const o of ['--decimals', '--currency', '--currency-rate', '--idle-seat-value', '--heavy-seat-value']) {
+      expect(() => usageCall(['financials', 'settings', 'set', o, '1'])).toThrow(/usage: hopper usage financials settings/);
+    }
     expect(() => usageCall(['financials', 'settings', 'set', '--work-units', 'Shipped=release'])).toThrow(/"release" is no outcome/);
   });
 });

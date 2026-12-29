@@ -9,17 +9,17 @@ const strict = z.strictObject;
 const fired = strict({ layer: z.enum(POLICY_LAYERS), rule: z.string(), kind: z.enum(['guardrail', 'preference', 'override']) });
 const side = z.enum(['efficient', 'frontier']);
 const sides = strict({ efficient: z.string(), frontier: z.string() });
-const stage = strict({ sensitivity: z.enum(SENSITIVITIES), confidence: z.number(), priceRatio: z.number(), imageFrontier: z.boolean(), models: sides });
+const stage = strict({ sensitivity: z.enum(SENSITIVITIES), confidence: z.number(), imageFrontier: z.boolean(), models: sides });
 const advisory =<T extends readonly [string, ...string[]]>(values: T) => strict({ value: z.enum(values), applied: z.boolean(), why: z.string() });
 
 /** What the routing policy decided for a job at intake: `spec.routingPolicy`. */
 export const policyDecision = strict({
   model: z.string(), models: sides.optional(), effort: advisory(EFFORTS).optional(), speed: advisory(SPEEDS).optional(),
-  budget: strict({ jobTokens: z.number(), jobCostUsd: z.number() }), why: z.array(z.string()), fired: z.array(fired),
+  budget: strict({ jobTokens: z.number() }), why: z.array(z.string()), fired: z.array(fired),
   versions: strict({ org: z.number(), user: z.number() }),
   // part 5: the day and month caps that held at intake
   spend: z.array(strict({ layer: z.enum(['org', 'project', 'user']), rule: z.string(), scope: z.enum(['user', 'project']), repo: z.string().optional(),
-    period: z.enum(['day', 'month']), unit: z.enum(['tokens', 'USD']), limit: z.number() })).optional(),
+    period: z.enum(['day', 'month']), limit: z.number() })).optional(),
   // part 3: the strategy a preference named, and a sampled shadow run's choice
   strategy: strict({ name: z.enum(STRATEGY_NAMES), side: side.optional(), escalated: z.literal(true).optional(), needs: z.array(z.enum(STRATEGY_POINTS)), applied: z.boolean(), why: z.string(),
     // part 4: a strategy that chooses at each turn

@@ -8,7 +8,6 @@ import type { Job } from '../domain/types.ts';
 import { PROVIDER, requestedModelOf, retentionCut, usageEvent, usageEventSettingsOf, type ProxyHarness, type UsageCall, type UsageEvent } from '../domain/usage-events.ts';
 import { machineOf } from './checkpoints.ts';
 import { nowIso, type EngineContext } from './context.ts';
-import { bookOfStore } from './usage-pricing.ts';
 
 /** Keeps the calls of `job`: how many were new, and how many the settings refused. */
 export function keepReceivedCalls(c: Pick<EngineContext, 'store' | 'clock'>, job: Job, calls: readonly ReceivedCall[]): { kept: number; refused: number } {
@@ -38,7 +37,7 @@ export function keepProxiedCall(c: Pick<EngineContext, 'store' | 'clock'>, job: 
   const at = session ?? job.agentSession;
   if (!at || !settings.proxy.includes(harness) || settings.off.includes(harness)) return undefined;
   const requested = requestedModelOf(job);
-  const event = usageEvent(call, { jobId: job.id, session: at, harness, source: 'proxy', readAt: nowIso(c), machineId: machineOf(c, job), ...(requested ? { requestedModel: requested } : {}) }, bookOfStore(c.store));
+  const event = usageEvent(call, { jobId: job.id, session: at, harness, source: 'proxy', readAt: nowIso(c), machineId: machineOf(c, job), ...(requested ? { requestedModel: requested } : {}) });
   if (!event || (event.at ?? event.readAt) < retentionCut(settings, c.clock.now())) return undefined;
   return c.store.tx(() => c.store.usageEvents.add([event])) > 0 ? event : undefined;
 }

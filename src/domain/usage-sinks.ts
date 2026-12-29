@@ -54,8 +54,14 @@ const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** Query keys a sink may not name: its own `format`, and the page and watermark it keeps itself. */
 const OWN_KEYS = ['format', 'cursor', 'after'] as const;
 
-/** The query of a sink as the values its read parses. */
-export const sinkQueryValues = (query: string): Record<string, string> => Object.fromEntries(new URLSearchParams(query));
+/** The query of a sink as the values its read parses. A `cost` metric of a sink kept before the stats had none is passed over. */
+export function sinkQueryValues(query: string): Record<string, string> {
+  const values: Record<string, string> = Object.fromEntries(new URLSearchParams(query));
+  if (values.metrics === undefined) return values;
+  const metrics = values.metrics.split(',').filter((m) => m.trim() !== 'cost').join(',');
+  if (metrics) values.metrics = metrics; else delete values.metrics;
+  return values;
+}
 
 /** What is wrong with a sink, or undefined. `webhooks`: the names of the user's webhook subscriptions. */
 export function usageSinkProblem(s: UsageSink, webhooks: readonly string[]): string | undefined {

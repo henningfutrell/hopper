@@ -1,5 +1,5 @@
 // Usage pull (issue #3076): GET /api/usage/stats sums the usage events by time grain and the dimensions asked for — token
-// counts, request stats, latency percentiles, error, retry and cache hit rates, cost —, filters by the job's project, and
+// counts, request stats, latency percentiles, error, retry and cache hit rates —, filters by the job's project, and
 // pages with a cursor; GET /api/usage/pull answers the events in the order kept after a watermark, which holds across a
 // restart; the CLI's formats say what the daemon's do. Real daemon, the test executor; the events are put in place.
 import { afterEach, describe, expect, it } from 'vitest';
@@ -34,7 +34,7 @@ const text = async (a: TestApp, path: string): Promise<{ status: number; body: s
 };
 
 describe('usage pull', () => {
-  it('sums the events by model and day for one project, with request stats and cost, and pages them', async () => {
+  it('sums the events by model and day for one project, with request stats and no cost, and pages them', async () => {
     const a = await boot();
     const shop = await a.pull({ op: 'echo' }, { title: 'Fix the cart', repo: 'acme/shop' });
     const other = await a.pull({ op: 'echo' }, { title: 'Tidy up', repo: 'acme/other' });
@@ -57,9 +57,8 @@ describe('usage pull', () => {
     expect(opus.latency!.p95Ms).toBeCloseTo(290, 6);
     expect(opus.errors).toEqual({ errors: 1, errorRate: 1 / 3, retriedCalls: 1, retryRate: 1 / 3, retries: 2 });
     expect(opus.cache).toEqual({ cacheHitRate: 900 / 1500, cacheWriteShare: 300 / 1500 });
-    // Opus 5.5: $4 in, $20 out, $0.20 cache read, a 5-minute cache write 1.25 × input; a subscription account.
-    expect(opus.cost!.equivalentUsd).toBeCloseTo((300 * 4 + 30 * 20 + 900 * 0.2 + 300 * 5) / 1e6, 12);
-    expect(opus.cost).toMatchObject({ billedUsd: 0, unpricedCalls: 0 });
+    expect(opus).not.toHaveProperty('cost');
+    expect((await a.api('GET', `${q}&metrics=cost`)).status).toBe(400);
 
     const page1 = await a.api<UsageStatsView>('GET', `${q}&limit=1`);
     expect(page1.body.rows).toHaveLength(1);
@@ -81,7 +80,7 @@ describe('usage pull', () => {
     expect(call.path).toBe(q.replace('groupBy=model&project=acme/shop', 'groupBy=model&project=acme%2Fshop'));
     expect(csv.type).toMatch(/^text\/csv/);
     expect(call.pick!(r.body)).toBe(csv.body);
-    expect(csv.body.split('\n')[0]).toBe('bucket,model,input,output,cacheRead,cacheWrite,reasoning,total,calls,turns,jobs,timedCalls,meanMs,p50Ms,p95Ms,p99Ms,errors,errorRate,retriedCalls,retryRate,retries,cacheHitRate,cacheWriteShare,equivalentUsd,billedUsd,subscriptionUsd,unpricedCalls');
+    expect(csv.body.split('\n')[0]).toBe('bucket,model,input,output,cacheRead,cacheWrite,reasoning,total,calls,turns,jobs,timedCalls,meanMs,p50Ms,p95Ms,p99Ms,errors,errorRate,retriedCalls,retryRate,retries,cacheHitRate,cacheWriteShare');
 
     expect((await a.api('GET', '/api/usage/stats?range=week&from=2026-11-01')).status).toBe(400);
     expect((await a.api('GET', '/api/usage/stats?range=month&grain=minute')).status).toBe(200);

@@ -8,7 +8,7 @@ import type { Job } from '../../src/domain/types.ts';
 import type { UsageEvent } from '../../src/domain/usage-events.ts';
 
 const job = { id: 'j1', status: 'finished', spec: { executor: 'herdr-claude', payload: {} } } as Job;
-const call = (id: string, model: string): UsageEvent => ({ id, jobId: 'j1', session: 's1', harness: 'claude-code', source: 'log', readAt: '2026-12-02T10:00:00.000Z', at: '2026-12-02T09:30:00.000Z', model, input: 10, output: 20, cacheRead: 3000, cacheWrite: 0, costUsd: 0.001 });
+const call = (id: string, model: string): UsageEvent => ({ id, jobId: 'j1', session: 's1', harness: 'claude-code', source: 'log', readAt: '2026-12-02T10:00:00.000Z', at: '2026-12-02T09:30:00.000Z', model, input: 10, output: 20, cacheRead: 3000, cacheWrite: 0 });
 const METERED = { events: [call('r2', 'claude-haiku-4-5'), call('r1', 'claude-opus-5-5')], metering: { metered: true, harness: 'claude-code', sources: ['log'] }, routing: { requested: 'claude-opus-5-5', served: ['claude-haiku-4-5', 'claude-opus-5-5'], differs: true } };
 const UNMETERED = { events: [], metering: { metered: false, why: 'no harness adapter reads the test executor yet' }, routing: { served: [], differs: false } };
 

@@ -13,10 +13,10 @@ const STATS_LINE = `usage stats [--range hour|day|week|month | --from <time> [--
 const PULL_LINE = `usage pull [--after <watermark>] [--from <time>] [--to <time>] ${FILTER_LINE} [--limit <n>] [--format json|ndjson|csv|table] [--follow [--interval <s>]]`;
 
 export const USAGE_PULL_USAGE = `  hopper usage stats [--range hour|day|week|month | --from <time> [--to <time>]] [--grain minute|hour|day|week|month]
-                     [--group-by <dims>] [--metrics tokens,requests,latency,errors,cache,cost] [filters] [--limit <n>] [--cursor <c>]
+                     [--group-by <dims>] [--metrics tokens,requests,latency,errors,cache] [filters] [--limit <n>] [--cursor <c>]
                      [--format json|ndjson|csv|table]
                                                      the usage stats: token counts, calls, turns, jobs, latency percentiles, error,
-                                                     retry and cache hit rates and cost of the usage events, per time bucket and
+                                                     retry and cache hit rates of the usage events, per time bucket and
                                                      group; dims: user, project, repository, job, machine, harness, model,
                                                      provider, account, status; counts only
   hopper usage pull [--after <watermark>] [--from <time>] [--to <time>] [filters] [--limit <n>]
@@ -74,7 +74,7 @@ export function usageStatsCall(args: string[]): Call {
   } };
 }
 
-const TABLE_COLUMNS = ['seq', 'at', 'jobId', 'harness', 'model', 'input', 'output', 'cacheRead', 'cacheWrite', 'durationMs', 'status', 'costUsd'] as const satisfies readonly (typeof PULL_COLUMNS)[number][];
+const TABLE_COLUMNS = ['seq', 'at', 'jobId', 'harness', 'model', 'input', 'output', 'cacheRead', 'cacheWrite', 'durationMs', 'status'] as const satisfies readonly (typeof PULL_COLUMNS)[number][];
 
 /** `hopper usage pull …`: GET /api/usage/pull, printed in the format asked for; with `--follow`, again after each watermark. */
 export function usagePullCall(args: string[]): Call {

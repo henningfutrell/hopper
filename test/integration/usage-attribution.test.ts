@@ -2,7 +2,7 @@
 // tag, each summing to the same total as by day; a job's tokens and its usage events say its attribution. Real daemon,
 // the test executor; the ledger rows are put in place.
 import { afterEach, describe, expect, it } from 'vitest';
-import type { JobTokenView, TokenRollupRow, TokenTotals } from '../../src/domain/token-usage.ts';
+import { allTokens, type JobTokenView, type TokenRollupRow, type TokenTotals } from '../../src/domain/token-usage.ts';
 import type { UsageAttributionView } from '../../src/domain/usage-attribution.ts';
 import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
 
@@ -24,7 +24,7 @@ afterEach(async () => {
 
 type Rollup = { total: TokenTotals; groups: TokenRollupRow[] };
 const keys = (r: Rollup) => r.groups.map((g) => g.key).sort();
-const sum = (r: Rollup) => r.groups.reduce((s, g) => s + g.cost.equivalentUsd, 0);
+const sum = (r: Rollup) => r.groups.reduce((s, g) => s + allTokens(g), 0);
 
 describe('usage attribution', () => {
   it('saves projects, groups the ledger by user, project and tag, and says each job\'s attribution', async () => {

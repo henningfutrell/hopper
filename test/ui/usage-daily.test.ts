@@ -23,7 +23,7 @@ import type { AnalyticsKeyView, DailyUsage } from '../../src/domain/usage.ts';
 
 // Browser code, type-checked by ui/tsconfig.json: imported by path.
 const MODEL = '../../ui/src/model/daily-usage.ts';
-interface TrendDay { day: string; tokens: number; costUsd: number; parts: { key: string; tokens: number; costUsd: number }[] }
+interface TrendDay { day: string; tokens: number; parts: { key: string; tokens: number }[] }
 interface DailyModel {
   dayFacts(d: DailyUsage): { cost: string; tokens: string; work: string };
   dailyTrend(rows: DailyUsage[], days: number, to: string): { days: TrendDay[]; stacks: { key: string; color: string }[] };
@@ -47,14 +47,14 @@ describe('one account\'s day (issue #2966)', () => {
 });
 
 describe('the trend of daily usage (issue #2966 part 4)', () => {
-  it('puts every day up to the newest, one with no row too, stacked by account; tokens and cost per day', async () => {
+  it('puts every day up to the newest, one with no row too, stacked by account; tokens per day', async () => {
     const { dailyTrend } = (await import(MODEL)) as DailyModel;
     const other = { ...DAY, account: 'two@example.com', costCents: 66, tokens: { input: 1, output: 1, cacheRead: 0, cacheCreation: 0 } };
     const t = dailyTrend([{ ...DAY, date: '2026-11-15' }, DAY, { ...other, date: '2026-11-17' }], 3, '2026-11-17');
     expect(t.days.map((d) => d.day)).toEqual(['2026-11-15', '2026-11-16', '2026-11-17']);
     expect(t.stacks.map((s) => s.key)).toEqual([SEAT, 'two@example.com']);
-    expect(t.days[1]).toEqual({ day: '2026-11-16', tokens: 0, costUsd: 0, parts: [] });
-    expect(t.days[2]).toEqual({ day: '2026-11-17', tokens: 4002, costUsd: 12.34 + 0.66, parts: [{ key: SEAT, tokens: 4000, costUsd: 12.34 }, { key: 'two@example.com', tokens: 2, costUsd: 0.66 }] });
+    expect(t.days[1]).toEqual({ day: '2026-11-16', tokens: 0, parts: [] });
+    expect(t.days[2]).toEqual({ day: '2026-11-17', tokens: 4002, parts: [{ key: SEAT, tokens: 4000 }, { key: 'two@example.com', tokens: 2 }] });
   });
 });
 

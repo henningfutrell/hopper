@@ -125,7 +125,7 @@ describe('event schema version', () => {
     const seen: number[] = [];
     s.events.subscribe((e) => seen.push(e.schemaVersion));
     s.events.append(ev());
-    expect(seen).toEqual([1]);
+    expect(seen).toEqual([EVENT_SCHEMA_VERSIONS['job.queued']]);
     s.close();
   });
 });

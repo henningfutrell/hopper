@@ -64,16 +64,14 @@ function Form({ view, onSaved }: { view: ModelRoutingSettings; onSaved: (v: Mode
       {field('executors', 'Executors it routes', 'names, with commas', true)}
       {field('cheapModel', 'Cheap model', 'model alias or id')}
       {field('cheapTokens', 'Cheap model: tokens per job', 'tokens')}
-      {field('cheapCost', 'Cheap model: cost per job', 'US dollars')}
       {field('strongModel', 'Strong model', 'model alias or id')}
       {field('strongTokens', 'Strong model: tokens per job', 'tokens')}
-      {field('strongCost', 'Strong model: cost per job', 'US dollars')}
       {toggle('escalate', 'Escalate: a cheap job that fails, or that a person picks up after its budget or a stall paused it, goes on on the strong model')}
       {toggle('tuneOn', 'Tune from grades: grade history can change the model a rule picks')}
       {field('tuneMinSamples', 'Tune: graded jobs of each model', 'at least')}
       {field('tuneMargin', 'Tune: margin', 'points of 100')}
       {json('rules', 'Model rules (JSON, in order: name, match on repo, label, kind, size, risk, and choice)')}
-      {json('repos', 'Repository budgets (JSON: owner/name to each choice\'s jobTokens and jobCostUsd)')}
+      {json('repos', 'Repository budgets (JSON: owner/name to each choice\'s jobTokens)')}
       {!checked.ok && <p role="alert" className="text-xs text-destructive">{checked.error}</p>}
       <Button size="sm" disabled={busy || !checked.ok || !checked.patch} onClick={() => void save()}>Save</Button>
     </div>

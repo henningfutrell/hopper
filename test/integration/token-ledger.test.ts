@@ -90,15 +90,16 @@ describe('the token ledger', () => {
 
     const tokens = await a.api<JobTokens>('GET', `/api/jobs/${job.id}/tokens`);
     expect(tokens.status).toBe(200);
-    expect(tokens.body).toMatchObject({ jobId: job.id, sessions: 1, total: { turns: 2, input: 15, output: 150, cacheRead: 3000, cacheWrite: 500, costKnown: true } });
-    // Opus 5.5: $4 in, $20 out, $0.20 cache read, a cache write 1.25 × input.
-    expect(tokens.body.total.costUsd).toBeCloseTo((15 * 4 + 150 * 20 + 3000 * 0.2 + 500 * 5) / 1e6, 9);
+    expect(tokens.body).toMatchObject({ jobId: job.id, sessions: 1, total: { turns: 2, input: 15, output: 150, cacheRead: 3000, cacheWrite: 500 } });
+    // Token counts only: the hopper keeps no price.
+    expect(tokens.body.total).not.toHaveProperty('costUsd');
+    expect(tokens.body).not.toHaveProperty('billingModes');
     expect(JSON.stringify(tokens.body)).not.toContain(SECRET_TEXT);
 
     const byModel = await a.api<{ total: TokenTotals; groups: TokenRollupRow[] }>('GET', `/api/usage/tokens?by=model&job=${job.id}`);
     expect(byModel.status).toBe(200);
     expect(byModel.body.groups).toMatchObject([{ key: 'claude-opus-5-5', jobs: 1, turns: 2 }]);
-    expect(byModel.body.total.costUsd).toBeCloseTo(tokens.body.total.costUsd, 9);
+    expect(byModel.body.total).toEqual(tokens.body.total);
     const byMachine = await a.api<{ groups: TokenRollupRow[]; top: { jobId: string }[] }>('GET', '/api/usage/tokens?by=machine&since=2026-10-01');
     expect(byMachine.body.groups).toMatchObject([{ key: 'local', jobs: 1 }]);
     expect(byMachine.body.top.map((t) => t.jobId)).toEqual([job.id]);
@@ -123,7 +124,7 @@ describe('the token ledger', () => {
     expect(byAccount.body.groups.map((d) => d.key).sort()).toEqual(['2026-10-21', '2026-10-22']);
     expect(byAccount.body.groups.find((d) => d.key === '2026-10-22')!.parts).toMatchObject([{ key: 'second@example.test', input: 7, output: 3 }]);
     for (const d of byAccount.body.groups) expect(d.parts.reduce((n, p) => n + p.input + p.output + p.cacheRead + p.cacheWrite, 0)).toBe(d.input + d.output + d.cacheRead + d.cacheWrite);
-    expect(byAccount.body.groups.reduce((n, d) => n + d.costUsd, 0)).toBeCloseTo(ledger.body.total.costUsd, 9);
+    expect(byAccount.body.groups.reduce((n, d) => n + d.input, 0)).toBe(ledger.body.total.input);
     expect(byAccount.body.total).toEqual(ledger.body.total);
 
     // The test job names no repository: its part is (none), and still sums to its day.
@@ -150,7 +151,7 @@ describe('the token ledger', () => {
     expect(JSON.stringify(tokens.body)).not.toContain(SECRET_TEXT);
     expect(JSON.stringify(tokens.body)).not.toContain('vitest');
 
-    type Rollup = { total: TokenTotals; waste: { jobId: string; signals: { kind: string }[] }[]; perMerged: { pullRequests: number; tokens?: number; costUsd?: number } };
+    type Rollup = { total: TokenTotals; waste: { jobId: string; signals: { kind: string }[] }[]; perMerged: { pullRequests: number; tokens?: number } };
     const before = await a.api<Rollup>('GET', '/api/usage/tokens');
     expect(before.body.waste).toMatchObject([{ jobId: job.id, signals: [{ kind: 'failing_tests' }] }]);
     expect(before.body.perMerged).toEqual({ pullRequests: 0 });
@@ -161,7 +162,7 @@ describe('the token ledger', () => {
     const t = after.body.total;
     expect(after.body.perMerged.pullRequests).toBe(1);
     expect(after.body.perMerged.tokens).toBe(t.input + t.output + t.cacheRead + t.cacheWrite);
-    expect(after.body.perMerged.costUsd).toBeCloseTo(t.costUsd, 9);
+    expect(after.body.perMerged).not.toHaveProperty('costUsd');
     // Another repository's filter counts no merge of this job.
     expect((await a.api<Rollup>('GET', '/api/usage/tokens?repo=o/other')).body.perMerged).toEqual({ pullRequests: 0 });
   });
@@ -197,6 +198,6 @@ describe('the token ledger', () => {
     const job: Job = await a.pull({}, item);
     await a.waitForStatus(job.id, 'finished');
     const tokens = await a.api<JobTokens>('GET', `/api/jobs/${job.id}/tokens`);
-    expect(tokens.body).toMatchObject({ jobId: job.id, sessions: 0, total: { turns: 0, costUsd: 0 } });
+    expect(tokens.body).toMatchObject({ jobId: job.id, sessions: 0, total: { turns: 0, input: 0, output: 0 } });
   });
 });

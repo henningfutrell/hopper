@@ -195,7 +195,7 @@ describe('Settings, Usage alerts form (issue #3023 part 33)', () => {
     // A number being typed that does not parse yet changes nothing.
     await type(field(0, 'runaway-calls: limit'), '');
     expect(JSON.parse(document.querySelector('textarea')!.value)[1]).toMatchObject({ action: 'park', limit: 200 });
-    await edit('runaway-cost');
+    await edit('runaway-repeats');
     await click(button(/^Remove$/, document.querySelector('[data-slot="usage-alert-form-rule"]')!));
     expect(document.querySelectorAll('[data-slot="usage-alert-form-rule"]')).toHaveLength(0);
     await type(document.querySelector('[aria-label="New rule kind"]') as HTMLSelectElement, 'drift');
@@ -203,7 +203,7 @@ describe('Settings, Usage alerts form (issue #3023 part 33)', () => {
     const rules = JSON.parse(document.querySelector('textarea')!.value) as { id: string; kind: string; dailyCap: number }[];
     expect(rules).toHaveLength(n);
     expect(rules[0]!.dailyCap).toBe(5);
-    expect(rules.map((r) => r.id)).not.toContain('runaway-cost');
+    expect(rules.map((r) => r.id)).not.toContain('runaway-repeats');
     expect(rules.at(-1)).toMatchObject({ id: 'drift', kind: 'drift' });
     // A new rule opens for editing.
     expect(field(0, 'drift: check')).toBeDefined();

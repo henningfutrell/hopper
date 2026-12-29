@@ -27,23 +27,7 @@ describe('hopper usage attribution (issue #3021)', () => {
     expect(() => usageCall(['attribution', 'set'])).toThrow();
     expect(() => usageCall(['attribution', 'drop'])).toThrow();
     expect(() => usageCall(['tokens', '--job', 'j1', '--tag', 'team'])).toThrow();
-  });
-});
-
-describe('hopper usage value (issue #3021 part 4)', () => {
-  it('reads the value metrics of the last months', () => {
-    expect(usageCall(['value'])).toEqual({ role: 'viewer', path: '/api/usage/value' });
-    expect(usageCall(['value', '--months', '6'])).toEqual({ role: 'viewer', path: '/api/usage/value?months=6' });
-    expect(() => usageCall(['value', 'set'])).toThrow();
-    expect(() => usageCall(['value', '--months', 'x'])).toThrow();
-  });
-});
-
-describe('hopper usage reconcile (issue #3021 part 6)', () => {
-  it('reads the reconciliation of the last days', () => {
-    expect(usageCall(['reconcile'])).toEqual({ role: 'viewer', path: '/api/usage/reconciliation' });
-    expect(usageCall(['reconcile', '--days', '7'])).toEqual({ role: 'viewer', path: '/api/usage/reconciliation?days=7' });
-    expect(() => usageCall(['reconcile', 'now'])).toThrow();
-    expect(() => usageCall(['reconcile', '--days', 'x'])).toThrow();
+    expect(() => usageCall(['value'])).toThrow();
+    expect(() => usageCall(['reconcile'])).toThrow();
   });
 });

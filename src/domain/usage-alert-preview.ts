@@ -5,16 +5,14 @@
 // the spike pass runs; a runaway rule at each model call of a job, as when each call comes in on its own; a budget rule
 // (part 32, `usage-alert-preview-budget.ts`) at each model call too, with the caps as they are now. A drift rule (part 28)
 // is replayed as a runaway rule is, at each model call, with the routing policy's test of a model as the policy is now (no
-// earlier policy is kept) and the price book's test on the day of each call. A rogue prompt rule (part 12) is replayed as a runaway
-// rule is, at each model call, with the window's token counts: only its `bloat`, `growth` and `repeat` (part 23) checks, which
-// read the window alone, its `tier` check (part 29), with each job's tier — the job's model route, kept on the job, and the
-// price book on the day of each call —, and its `reasoning`, `size` and `new` checks (part 30), each with the calls of the
-// days before its window from the calls read (`usage-alert-preview-baseline.ts`). A spike rule per job (part 31) is replayed
+// earlier policy is kept). A rogue prompt rule (part 12) is replayed as a runaway rule is, at each model call, with the
+// window's token counts: its `bloat`, `growth` and `repeat` (part 23) checks, which read the window alone, and its
+// `reasoning`, `size` and `new` checks (part 30), each with the calls of the days before its window from the calls read (`usage-alert-preview-baseline.ts`). A spike rule per job (part 31) is replayed
 // as a runaway rule is, at each model call, with the usual minute of the days before its window from the calls read. A rule
 // turned off is replayed as if it were on. Counts only, never the text of a prompt. Pure.
 import { minuteBaselinesOf, promptBaselinesOf } from './usage-alert-preview-baseline.ts';
 import { driftCrossings, type DriftAlertRule, type DriftTests } from './usage-alert-drift.ts';
-import { promptCrossings, PROMPT_CHECKS, type PromptAlertRule, type PromptCall, type PromptCheck, type Tier } from './usage-alert-prompt.ts';
+import { promptCrossings, PROMPT_CHECKS, type PromptAlertRule, type PromptCheck } from './usage-alert-prompt.ts';
 import { repeatsOf, runawayCrossings, RUNAWAY_WINDOW_CALLS, type RunawayAlertRule, type WindowUse } from './usage-alert-runaway.ts';
 import { jobRateOf, jobSpikeCrossings, spikeCrossings, type SpikeAlertRule, type SpikeTotals } from './usage-alert-spike.ts';
 import type { ReplayCall } from './usage-events.ts';
@@ -25,7 +23,7 @@ export const PREVIEW_DAYS_MAX = 30;
 /** The most alerts one rule's preview lists: the newest. */
 export const PREVIEW_ALERTS_MAX = 100;
 
-/** The rogue prompt checks the preview replays: every one (`tier` since part 29; `reasoning`, `size` and `new`, which read a baseline, since part 30). */
+/** The rogue prompt checks the preview replays: every one (`reasoning`, `size` and `new`, which read a baseline, since part 30). */
 export const PREVIEWED_PROMPT_CHECKS: readonly PromptCheck[] = PROMPT_CHECKS;
 
 /** Whether a rule is a rogue prompt rule the preview replays. */
@@ -85,8 +83,7 @@ export function replayer(rule: UsageAlertRule) {
 
 /** A rule the preview does not replay, and why. */
 export function notPreviewed(rule: UsageAlertRule): RulePreview {
-  const why = rule.kind === 'content' ? 'A content rule is not previewed: the hopper keeps no prompt text to replay.'
-    : 'A reconciliation rule is not previewed: it reads whole past days of the Analytics API\'s daily report, not the usage events.';
+  const why = 'A content rule is not previewed: the hopper keeps no prompt text to replay.';
   return { rule: rule.id, kind: rule.kind, previewed: false, why, raised: 0, alerts: [] };
 }
 
@@ -97,15 +94,11 @@ export function notPreviewed(rule: UsageAlertRule): RulePreview {
 export function previewSpike(rule: SpikeAlertRule, totals: ReadonlyMap<number, SpikeTotals>, range: { from: string; to: string }): RulePreview {
   const first = Math.floor(Date.parse(range.from) / MINUTE) + 1, last = Math.floor(Date.parse(range.to) / MINUTE);
   const base = first - rule.baselineDays * DAY_MINUTES - rule.windowMinutes;
-  // Prefix sums from `base`: the cost in millionths of a dollar, so the sum of a window does not drift.
-  const n = last - base + 2, tok = new Float64Array(n), micro = new Float64Array(n);
-  for (let i = 1; i < n; i++) {
-    const m = totals.get(base + i - 1);
-    tok[i] = tok[i - 1]! + (m?.tokens ?? 0);
-    micro[i] = micro[i - 1]! + Math.round((m?.costUsd ?? 0) * 1e6);
-  }
+  // Prefix sums of the tokens from `base`.
+  const n = last - base + 2, tok = new Float64Array(n);
+  for (let i = 1; i < n; i++) tok[i] = tok[i - 1]! + (totals.get(base + i - 1)?.tokens ?? 0);
   // The minutes after `from` (not in it), up to and with `to`.
-  const sum = (from: number, to: number): SpikeTotals => ({ tokens: tok[to - base + 1]! - tok[from - base + 1]!, costUsd: (micro[to - base + 1]! - micro[from - base + 1]!) / 1e6 });
+  const sum = (from: number, to: number): SpikeTotals => ({ tokens: tok[to - base + 1]! - tok[from - base + 1]! });
   const r = replayer(rule);
   for (let m = first; m <= last; m++) {
     const windows = Array.from({ length: rule.baselineDays + 1 }, (_, d) => sum(m - d * DAY_MINUTES - rule.windowMinutes, m - d * DAY_MINUTES));
@@ -155,8 +148,8 @@ export function previewRunaway(rule: RunawayAlertRule, calls: readonly ReplayCal
   for (const s of windowSteps(rule, calls, repoOf, range)) {
     // Part 21: the job's newest push at or before this call (`pushesOf`, oldest first).
     const pushed = Math.max(-Infinity, ...pushesOf(s.jobId).map(Date.parse).filter((p) => p <= s.t));
-    const use: WindowUse = { calls: 0, tokens: 0, costUsd: 0, retries: 0, repeats: repeatsOf(s.window.map((c) => c.toolHash)), noPush: 0, cacheWrites: 0, from: new Date(s.t - span).toISOString(), to: new Date(s.t).toISOString() };
-    for (const c of s.window) { use.calls += 1; use.tokens += c.tokens; use.costUsd += c.costUsd; use.retries += c.retries; use.cacheWrites += c.cacheWrite; if (Date.parse(c.at) > pushed) use.noPush += 1; }
+    const use: WindowUse = { calls: 0, tokens: 0, retries: 0, repeats: repeatsOf(s.window.map((c) => c.toolHash)), noPush: 0, cacheWrites: 0, from: new Date(s.t - span).toISOString(), to: new Date(s.t).toISOString() };
+    for (const c of s.window) { use.calls += 1; use.tokens += c.tokens; use.retries += c.retries; use.cacheWrites += c.cacheWrite; if (Date.parse(c.at) > pushed) use.noPush += 1; }
     r.step(new Date(s.t).toISOString(), runawayCrossings(rule, { job: { id: s.jobId, repo: repoOf(s.jobId) }, use }));
   }
   return r.result();
@@ -165,16 +158,14 @@ export function previewRunaway(rule: RunawayAlertRule, calls: readonly ReplayCal
 /**
  * A rogue prompt rule replayed as a runaway rule is (`windowSteps`): at each model call, the window's token counts, its
  * crossings, then the plan. `promptRulesOn`: the job's routing policy lets rogue prompt rules read its calls; a job whose
- * policy does not is given no calls, as the live rule gives it none. `tierOf` (part 29, a tier rule's): the job's tier for the
- * window's calls, as `tierOf` of the job's model route answers it; absent, nothing crosses. A `reasoning`, `size` or `new` rule
- * (part 30) reads its baseline from `calls`, which hold its `baselineDays` before the range's first window.
+ * policy does not is given no calls, as the live rule gives it none. A `reasoning`, `size` or `new` rule (part 30) reads its
+ * baseline from `calls`, which hold its `baselineDays` before the range's first window.
  */
-export function previewPrompt(rule: PromptAlertRule, calls: readonly ReplayCall[], repoOf: (jobId: string) => string | undefined, promptRulesOn: (jobId: string) => boolean, range: { from: string; to: string }, tierOf?: (jobId: string, window: readonly PromptCall[]) => Tier | undefined): RulePreview {
+export function previewPrompt(rule: PromptAlertRule, calls: readonly ReplayCall[], repoOf: (jobId: string) => string | undefined, promptRulesOn: (jobId: string) => boolean, range: { from: string; to: string }): RulePreview {
   const r = replayer(rule), baselinesAt = promptBaselinesOf(rule, calls, repoOf);
   for (const s of windowSteps(rule, calls, repoOf, range)) {
     const window = promptRulesOn(s.jobId) ? s.window.map((c) => ({ ...c, readAt: c.at })) : [];
-    const tier = rule.check === 'tier' && window.length > 0 ? tierOf?.(s.jobId, window) : undefined;
-    r.step(new Date(s.t).toISOString(), promptCrossings(rule, { job: { id: s.jobId, repo: repoOf(s.jobId) }, calls: window, ...baselinesAt(s.jobId, s.t, window), ...(tier ? { tier } : {}) }));
+    r.step(new Date(s.t).toISOString(), promptCrossings(rule, { job: { id: s.jobId, repo: repoOf(s.jobId) }, calls: window, ...baselinesAt(s.jobId, s.t, window) }));
   }
   return r.result();
 }

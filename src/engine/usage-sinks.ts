@@ -19,7 +19,6 @@ import { usagePullSettingsOf } from '../domain/usage-pull-settings.ts';
 import { sinkAsAt, sinkDueOf, sinkQueryValues, sinkQuiet, sinkRetryMs, usageSinkSettingsOf, type UsageSink } from '../domain/usage-sinks.ts';
 import { financialCsv } from '../domain/financials.ts';
 import { financialsQuery } from '../domain/financials-query.ts';
-import type { UsageSourceReport } from '../domain/usage.ts';
 import { EngineError } from './errors.ts';
 import { financialsOf } from './financials.ts';
 import type { Outbound } from '../outbound/index.ts';
@@ -41,8 +40,6 @@ export interface UsageSinksOptions {
   secretOf: (sub: WebhookSubscription) => string;
   /** Whose usage it is, for the jobs' attribution (as a request's `ownerOf`). */
   owner: () => string | undefined;
-  /** The user's usage sources and their states, for the financials' account day budgets; none unless given. */
-  sources?: () => readonly UsageSourceReport[];
   lease?: SweepLease;
   everyMs?: number;
   timeoutMs?: number;
@@ -87,7 +84,7 @@ export function createUsageSinks(o: UsageSinksOptions): UsageSinks {
   /** The financials as at `due`'s instant before, as JSON or CSV (part 12). */
   function financialsAnswer(s: UsageSink, due: string): UsageAnswer<unknown> {
     const q = financialsQuery.parse({ ...sinkQueryValues(s.query), format: s.format });
-    const view = financialsOf(o.store, q, sinkAsAt(due), o.owner(), o.sources?.() ?? []);
+    const view = financialsOf(o.store, q, sinkAsAt(due), o.owner());
     if (!view) throw new EngineError('invalid', 'to is before from');
     const csv = q.format === 'csv';
     return { format: q.format, view, text: csv ? financialCsv(view.rows) : JSON.stringify(view), contentType: csv ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8', headers: {} };

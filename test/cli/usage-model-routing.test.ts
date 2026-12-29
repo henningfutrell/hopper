@@ -19,19 +19,22 @@ describe('hopper usage model-routing (issue #2848, part 2)', () => {
 
   it('saves the fields a JSON file names', async () => {
     const file = join(mkdtempSync(join(tmpdir(), 'model-routing-')), 'routing.json');
-    writeFileSync(file, JSON.stringify({ cheap: { model: 'haiku', jobTokens: 0, jobCostUsd: 2 } }));
+    writeFileSync(file, JSON.stringify({ cheap: { model: 'haiku', jobTokens: 2000 } }));
     const set = usageCall(['model-routing', 'set', '--file', file]);
     expect(set).toMatchObject({ role: 'admin', path: '/ui/api/model-routing' });
-    expect(await set.body!(none)).toEqual({ cheap: { model: 'haiku', jobTokens: 0, jobCostUsd: 2 } });
+    expect(await set.body!(none)).toEqual({ cheap: { model: 'haiku', jobTokens: 2000 } });
     writeFileSync(file, '{ not json');
     await expect(usageCall(['model-routing', 'set', '--file', file]).body!(none)).rejects.toThrow(/not JSON/);
   });
 
   it('sets a job\'s own budget', async () => {
-    const set = usageCall(['job-budget', 'j1', '--job-cost', '12.5']);
+    const set = usageCall(['job-budget', 'j1', '--job-tokens', '12500']);
     expect(set).toMatchObject({ role: 'operator', path: '/ui/api/jobs/j1/budget' });
-    expect(await set.body!(none)).toEqual({ jobCostUsd: 12.5 });
-    expect(await usageCall(['job-budget', 'j1', '--job-tokens', '0', '--job-cost', '3']).body!(none)).toEqual({ jobTokens: 0, jobCostUsd: 3 });
+    expect(await set.body!(none)).toEqual({ jobTokens: 12_500 });
+    expect(await usageCall(['job-budget', 'j1', '--job-tokens', '0']).body!(none)).toEqual({ jobTokens: 0 });
+    // Issue #3499: a job budget is in tokens only.
+    expect(() => usageCall(['job-budget', 'j1', '--job-cost', '3'])).toThrow(/usage: hopper usage/);
+    expect(() => usageCall(['job-budget', 'j1', '--job-tokens', '1.5'])).toThrow(/usage: hopper usage/);
   });
 
   it('refuses a bad call before any daemon', () => {

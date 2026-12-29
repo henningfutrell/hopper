@@ -23,22 +23,20 @@ const sum = (fs: readonly GradeFacts[], f: (x: GradeFacts) => number | undefined
 
 /**
  * An ended item's facts, from its jobs' grades: its outcome is the item's; its pull request the first one reverted, else
- * its newest job's; the checks fixed, rework, runs again, retries, reopens and fix issues summed; the cost summed when every
- * job has one; the times summed; the waste signals of every completion review.
+ * its newest job's; the checks fixed, rework, runs again, retries, reopens and fix issues summed; the times summed; the
+ * waste signals of every completion review.
  */
 export function itemFactsOf(state: GradedItemState, rows: readonly GradeRow[]): GradeFacts {
   const fs = [...rows].sort((a, b) => a.endedAt.localeCompare(b.endedAt)).flatMap((r) => (r.facts ? [r.facts] : []));
   const prs = fs.flatMap((f) => (f.pullRequest ? [f.pullRequest] : []));
   const pr = prs.find((p) => p.reverted) ?? prs.at(-1);
   const reopens = sum(fs, (f) => f.reopens), fixIssues = sum(fs, (f) => f.fixIssues);
-  const known = fs.length > 0 && fs.every((f) => f.costUsd !== undefined);
   const queue = fs.some((f) => f.queueMs !== undefined), wall = fs.some((f) => f.wallMs !== undefined);
   const reviewed = fs.filter((f) => f.waste !== undefined);
   return {
     status: state === 'failed' ? 'failed' : 'finished', ...(pr ? { pullRequest: pr } : {}),
     fixChecks: sum(fs, (f) => f.fixChecks), reworks: sum(fs, (f) => f.reworks), reruns: sum(fs, (f) => f.reruns),
     attempts: 1 + sum(fs, (f) => Math.max(0, f.attempts - 1)), ...(reopens > 0 ? { reopens } : {}), ...(fixIssues > 0 ? { fixIssues } : {}),
-    ...(known ? { costUsd: Math.round(sum(fs, (f) => f.costUsd) * 1e6) / 1e6 } : {}),
     ...(queue ? { queueMs: sum(fs, (f) => f.queueMs) } : {}), ...(wall ? { wallMs: sum(fs, (f) => f.wallMs) } : {}),
     ...(reviewed.length > 0 ? { waste: [...new Set(reviewed.flatMap((f) => f.waste!))] } : {}),
   };

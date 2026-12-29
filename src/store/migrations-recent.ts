@@ -15,6 +15,7 @@ import { SWEEP_LEASE_TABLE } from './sweep-leases.ts';
 import { OUTBOUND_KEY_TABLE } from './outbound-keys.ts';
 import { cloudLinkEd25519 } from './migration-cloud-link-ed25519.ts';
 import { CREDENTIAL_USE_TABLES } from './credential-uses.ts';
+import { noPriceSettings } from './migration-no-prices.ts';
 
 export const RECENT_INSTANCE_MIGRATIONS: readonly Migration[] = [
   // 37: grants (issue #881): a grant a person minted for an agent, its refresh tokens (only their hashes; a rotated one
@@ -75,4 +76,7 @@ export const RECENT_INSTANCE_MIGRATIONS: readonly Migration[] = [
   // 53: the key history (issue #3407): one row per request made with an API token and per step of an API token's or a grant's
   // life, and one row per credential with its last use. Tables only: the build before runs on them, and never reads them.
   CREDENTIAL_USE_TABLES,
+  // 54: No prices (issue #3499): the instance's settings records that held a cost lose it — the org's usage alert rules that
+  // read a cost, and the routing policy's cost caps. A build before stops on this store anyway (a newer schema, issue #527).
+  noPriceSettings,
 ];

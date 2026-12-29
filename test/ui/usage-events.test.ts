@@ -6,7 +6,7 @@ import type { UsageEvent } from '../../ui/src/model/wire.ts';
 
 const EVENT: UsageEvent = {
   id: 'req_1', jobId: 'j1', session: 's1', harness: 'claude-code', source: 'log', readAt: '2026-12-02T10:00:00.000Z', at: '2026-12-02T09:30:05.000Z',
-  model: 'claude-opus-5-5', input: 1200, output: 340, cacheRead: 52_000, cacheWrite: 800, reasoning: 0, durationMs: 4200, toolCalls: 2, costUsd: 0.0234567,
+  model: 'claude-opus-5-5', input: 1200, output: 340, cacheRead: 52_000, cacheWrite: 800, reasoning: 0, durationMs: 4200, toolCalls: 2,
 };
 
 describe('usage events on the job view', () => {
@@ -26,10 +26,10 @@ describe('usage events on the job view', () => {
       .toEqual({ text: 'Asked for claude-opus-5-5 · ran claude-haiku-4-5, claude-opus-5-5 · a model ran that was not asked for: a fallback, an escalation or the harness\'s default', differs: true });
   });
 
-  it('shows each model call in a row: time, model, tokens, cost and duration', () => {
-    expect(eventCells(EVENT)).toEqual({ at: '09:30:05', model: 'claude-opus-5-5', tokens: '1.2k in · 340 out · 52k cache read · 800 cache write', cost: '$0.0235', took: '4.2 s', tools: '2' });
-    const bare: UsageEvent = { ...EVENT, at: undefined, durationMs: undefined, toolCalls: undefined, costUsd: undefined, reasoning: 900 };
-    expect(eventCells(bare)).toEqual({ at: '10:00:00', model: 'claude-opus-5-5', tokens: '1.2k in · 340 out · 52k cache read · 800 cache write · 900 reasoning', cost: 'no price', took: '', tools: '' });
+  it('shows each model call in a row: time, model, tokens and duration', () => {
+    expect(eventCells(EVENT)).toEqual({ at: '09:30:05', model: 'claude-opus-5-5', tokens: '1.2k in · 340 out · 52k cache read · 800 cache write', took: '4.2 s', tools: '2' });
+    const bare: UsageEvent = { ...EVENT, at: undefined, durationMs: undefined, toolCalls: undefined, reasoning: 900 };
+    expect(eventCells(bare)).toEqual({ at: '10:00:00', model: 'claude-opus-5-5', tokens: '1.2k in · 340 out · 52k cache read · 800 cache write · 900 reasoning', took: '', tools: '' });
   });
 });
 

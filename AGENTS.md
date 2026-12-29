@@ -262,6 +262,11 @@ hopper's note naming the job and the request by id only, and gets no label or as
   job's own, the user's bus and container storage, the host's container sockets, herdr's sockets and the host's processes;
   with no bubblewrap that runs there, none.
 - **Never write into the Jev repo.** The shim reads it; logs go to hopper's work dir.
+- **No prices** (issue #3499). The hopper never stores or invents a model price or a dollar cost: no price table,
+  price book, price setting or cost-per-token field. It shows only what the provider or the CLI reports — token
+  counts (input, output, cache read, cache write, reasoning), the subscription usage and limits the provider reports,
+  and a cost the CLI itself reports (`total_cost_usd`). `node scripts/check-no-prices.ts` (the pull request check)
+  fails on one.
 - **Persisted state is the user's.** A schema change ships a migration, appended to
   `src/store/migrations-recent.ts` or `src/store/tenant-migrations-recent.ts` (additions files, issue #967; `SHARED`, in SQL both databases mean the same way); it never drops a
   queue. A change to persisted state inside a config record (its value's shape) migrates the

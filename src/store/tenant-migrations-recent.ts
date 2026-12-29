@@ -54,6 +54,7 @@ import { WORKFLOW_DEFINITION_TABLE } from './workflow-definitions.ts'; import { 
 import { WEBHOOK_SIGNING_HEALTH } from './webhooks.ts';
 import { ORDER_SNAPSHOT_TABLE } from './order-snapshots.ts';
 import { claudeModelDefault } from './migration-claude-model.ts';
+import { noPrices } from './migration-no-prices.ts';
 
 export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 48: Job checkpoints (issue #921): each job's latest patch and agent session. A table only: the build before runs on it.
@@ -344,4 +345,8 @@ export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 138: The model setting's Claude default (issue #3500): `claude-opus-5-5` where the user never set the model setting. A
   // row only: the build before runs on it, and never reads it.
   claudeModelDefault,
+  // 139: No prices (issue #3499): the usage events' `cost_usd` and the token ledger's `priced_parts` are dropped, the price
+  // book setting removed, the cost fields of the settings records that held one taken out, and each open alert of a rule
+  // that read a cost cleared. A build before stops on this store anyway (a newer schema, issue #527).
+  noPrices,
 ];

@@ -33,7 +33,6 @@ import { hostPoolOf } from '../decider/memory-floor.ts';
 import { heapRetryMachine } from './heap-retry.ts';
 import { recordOutcome } from './outcome.ts';
 import { recordBudgetPause, recordPark, releaseParked } from './park.ts';
-import { budgetLeftUsd } from './token-budget.ts';
 import { turnModelFor } from './routing-policy.ts'; import { launchModelFor } from './launch-model.ts';
 import { recordMcpServers, recordMcpTools } from './mcp-servers.ts';
 import { requeuePreempted } from './preemption.ts';
@@ -246,8 +245,6 @@ export function contextOf(c: EngineContext, e: RunEntry, d: JobRunData, j: Job, 
       const now = store.jobs.get(j.id), own = executor?.harness?.harness === harness;
       if (now) keepTokenUse(c, now, session, own ? use : { models: use.models, ...(use.first ? { first: use.first } : {}), ...(use.last ? { last: use.last } : {}) }, harness);
     }),
-    // What is left of its cost budget (issue #2848 part 3): a print-mode turn's own cap.
-    budgetLeftUsd: () => budgetLeftUsd(c, j.id),
     // The model of each turn after the first, for a job whose routing strategy chooses at each turn (issue #3020 part 4).
     turnModel: (signals) => turnModelFor(c, j.id, signals),
     // The model its launch passes (issue #3500): the job's, its repository's or its harness's, offered by the machine now.

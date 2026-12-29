@@ -31,13 +31,12 @@ export function routingLine(r: JobUsage['routing']): { text: string; differs: bo
   return { text: r.differs ? `${text} · a model ran that was not asked for: a fallback, an escalation or the harness's default` : text, differs: r.differs };
 }
 
-/** One model call's cells: its time (UTC), model, tokens, estimated cost, duration and tool calls. */
-export function eventCells(e: UsageEvent): { at: string; model: string; tokens: string; cost: string; took: string; tools: string } {
+/** One model call's cells: its time (UTC), model, tokens, duration and tool calls. */
+export function eventCells(e: UsageEvent): { at: string; model: string; tokens: string; took: string; tools: string } {
   const tokens = [`${tokenCount(e.input)} in`, `${tokenCount(e.output)} out`, `${tokenCount(e.cacheRead)} cache read`, `${tokenCount(e.cacheWrite)} cache write`,
     ...(e.reasoning ? [`${tokenCount(e.reasoning)} reasoning`] : [])].join(' · ');
   return {
     at: (e.at ?? e.readAt).slice(11, 19), model: e.model, tokens,
-    cost: e.costUsd === undefined ? 'no price' : `$${e.costUsd.toFixed(4)}`,
     took: e.durationMs === undefined ? '' : `${(e.durationMs / 1000).toFixed(1)} s`, tools: e.toolCalls ? String(e.toolCalls) : '',
   };
 }

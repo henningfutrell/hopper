@@ -55,7 +55,7 @@ describe('the financials over 90 days (issue #3022 part 14)', () => {
       const took = performance.now() - started;
       expect(r.status).toBe(200);
       expect(r.body.rows.length).toBeGreaterThan(0);
-      expect(r.body.unitCost.all?.count).toBeGreaterThan(1000);
+      expect(r.body.unitTokens.all?.count).toBeGreaterThan(1000);
       expect(took, `by ${by} over 90 days: ${Math.round(took)} ms`).toBeLessThan(BOUND_MS);
     }
   });

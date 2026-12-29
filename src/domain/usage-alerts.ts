@@ -7,23 +7,21 @@
 // again; a rule raises at most its daily cap in a UTC day. Part 2, the runaway job rule (`usage-alert-runaway.ts`): one
 // job's use in a short window, with the action notify, park or hold (part 11). Part 3, the spike rule (`usage-alert-spike.ts`): a scope's use
 // in a window against the median of the same window on the days before; part 22, per job: one job's tokens per minute against the usual minute. Part 6, the drift rule (`usage-alert-drift.ts`): a
-// model the routing policy does not allow, a model with no price, a served model that differs. Part 7, the rogue prompt rule
+// model the routing policy does not allow, a served model that differs. Part 7, the rogue prompt rule
 // (`usage-alert-prompt.ts`): prompt bloat and a context that grows with no compaction, from token counts only. Part 8, quiet
 // hours (`usage-alert-quiet.ts`): an alert a rule raises in them is marked `quiet`, and the outbound channels do not send it; part 13 sends it when they end. Counts,
 // numbers and model names only, never the text of a prompt. Part 10: the budget rule also looks at the month budgets (the
-// month's and a repository's month, issue #3022 part 3; a project's month, issue #3022 part 14). Part 14, the reconciliation rule (`usage-alert-reconcile.ts`): the token ledger's cost of a usage-based
-// account's UTC day against the Analytics API's daily report. Part 24, the content rule (`usage-alert-content.ts`): opt-in and
+// month's and a repository's month, issue #3022 part 3; a project's month, issue #3022 part 14). Part 24, the content rule (`usage-alert-content.ts`): opt-in and
 // off by default, a local pattern check of each prompt's text on the usage receiver, in memory; it keeps the prompt's hash only. Pure.
-import type { AccountDay, DaySpend, MonthSpend, TokenBudgetSettings, TokenSpend } from './token-budget.ts';
+import type { DaySpend, MonthSpend, TokenBudgetSettings, TokenSpend } from './token-budget.ts';
 import { runawayRuleProblem, type RunawayAlertRule, type RunawayMetric, type UsageAlertAction } from './usage-alert-runaway.ts';
 import { spikeRuleProblem, type SpikeAlertRule } from './usage-alert-spike.ts';
 import { driftRuleProblem, type DriftAlertRule, type DriftCheck } from './usage-alert-drift.ts';
 import { promptRuleProblem, type PromptAlertRule, type PromptCheck } from './usage-alert-prompt.ts';
-import { accountLabel, reconcileRuleProblem, type ReconcileAlertRule } from './usage-alert-reconcile.ts';
 import { contentRuleProblem, DEFAULT_ALLOWED_HOSTS, type ContentAlertRule, type ContentCheck } from './usage-alert-content.ts';
 import { inQuietHours, quietHoursProblem, type QuietHours } from './usage-alert-quiet.ts';
 
-export const USAGE_ALERT_KINDS = ['budget', 'runaway', 'spike', 'drift', 'prompt', 'reconcile', 'content'] as const;
+export const USAGE_ALERT_KINDS = ['budget', 'runaway', 'spike', 'drift', 'prompt', 'content'] as const;
 export type UsageAlertKind = (typeof USAGE_ALERT_KINDS)[number];
 export const USAGE_ALERT_SEVERITIES = ['info', 'warning', 'critical'] as const;
 export type UsageAlertSeverity = (typeof USAGE_ALERT_SEVERITIES)[number];
@@ -48,8 +46,8 @@ export interface UsageAlertRuleBase {
 /** A budget alert rule. `thresholds`: the shares of a budget, in percent (1 to 100), it notifies at. */
 export interface BudgetAlertRule extends UsageAlertRuleBase { kind: 'budget'; thresholds: number[] }
 
-/** One usage alert rule: a budget rule, a runaway job rule, a spike rule, a drift rule, a rogue prompt rule, a reconciliation rule or a content rule. */
-export type UsageAlertRule = BudgetAlertRule | RunawayAlertRule | SpikeAlertRule | DriftAlertRule | PromptAlertRule | ReconcileAlertRule | ContentAlertRule;
+/** One usage alert rule: a budget rule, a runaway job rule, a spike rule, a drift rule, a rogue prompt rule or a content rule. */
+export type UsageAlertRule = BudgetAlertRule | RunawayAlertRule | SpikeAlertRule | DriftAlertRule | PromptAlertRule | ContentAlertRule;
 
 export interface UsageAlertSettings { rules: UsageAlertRule[] }
 
@@ -57,21 +55,16 @@ export const DEFAULT_USAGE_ALERTS: UsageAlertSettings = {
   rules: [
     { id: 'budget', kind: 'budget', on: true, severity: 'warning', scope: { kind: 'all' }, thresholds: [50, 80, 100], cooldownMinutes: 60, dailyCap: 20 },
     { id: 'runaway-calls', kind: 'runaway', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'calls', limit: 200, windowMinutes: 10, action: 'notify', cooldownMinutes: 60, dailyCap: 20 },
-    { id: 'runaway-cost', kind: 'runaway', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'costUsd', limit: 25, windowMinutes: 10, action: 'notify', cooldownMinutes: 60, dailyCap: 20 },
     { id: 'runaway-repeats', kind: 'runaway', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'repeats', limit: 10, windowMinutes: 10, action: 'notify', cooldownMinutes: 60, dailyCap: 20 },
     { id: 'runaway-no-push', kind: 'runaway', on: true, severity: 'info', scope: { kind: 'all' }, metric: 'noPush', limit: 150, windowMinutes: 60, action: 'notify', cooldownMinutes: 60, dailyCap: 20 },
     { id: 'spike-tokens', kind: 'spike', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'tokens', windowMinutes: 60, baselineDays: 14, multiple: 3, minimum: 2_000_000, cooldownMinutes: 60, dailyCap: 20 },
-    { id: 'spike-cost', kind: 'spike', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'costUsd', windowMinutes: 60, baselineDays: 14, multiple: 3, minimum: 10, cooldownMinutes: 60, dailyCap: 20 },
     { id: 'drift-policy', kind: 'drift', on: true, severity: 'warning', scope: { kind: 'all' }, check: 'policy', windowMinutes: 60, cooldownMinutes: 60, dailyCap: 20 },
-    { id: 'drift-unpriced', kind: 'drift', on: true, severity: 'info', scope: { kind: 'all' }, check: 'unpriced', windowMinutes: 60, cooldownMinutes: 60, dailyCap: 20 },
     { id: 'drift-served', kind: 'drift', on: true, severity: 'info', scope: { kind: 'all' }, check: 'served', windowMinutes: 60, cooldownMinutes: 60, dailyCap: 20 },
     { id: 'prompt-bloat', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'bloat', windowMinutes: 60, limit: 20, minimum: 1_000_000, cooldownMinutes: 60, dailyCap: 20 },
     { id: 'prompt-growth', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'growth', windowMinutes: 60, limit: 30, minimum: 300_000, cooldownMinutes: 60, dailyCap: 20 },
     { id: 'prompt-reasoning', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'reasoning', windowMinutes: 60, baselineDays: 14, limit: 20, minimum: 50_000, cooldownMinutes: 60, dailyCap: 20 },
     { id: 'prompt-size', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'size', windowMinutes: 60, baselineDays: 14, limit: 4, minimum: 400_000, cooldownMinutes: 60, dailyCap: 20 },
     { id: 'prompt-new', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'new', windowMinutes: 60, baselineDays: 14, limit: 20, minimum: 10_000, cooldownMinutes: 60, dailyCap: 20 },
-    { id: 'prompt-tier', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'tier', windowMinutes: 60, limit: 1.5, minimum: 100_000, cooldownMinutes: 60, dailyCap: 20 },
-    { id: 'reconcile-cost', kind: 'reconcile', on: true, severity: 'info', scope: { kind: 'all' }, share: 10, minimum: 1, days: 7, direction: 'above', cooldownMinutes: 60, dailyCap: 20 },
     { id: 'spike-job-tokens', kind: 'spike', per: 'job', on: true, severity: 'info', scope: { kind: 'all' }, metric: 'tokens', windowMinutes: 5, baselineDays: 14, multiple: 5, minimum: 1_000_000, cooldownMinutes: 60, dailyCap: 20 },
     { id: 'prompt-repeat', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'repeat', windowMinutes: 60, limit: 5, minimum: 10_000, cooldownMinutes: 60, dailyCap: 20 },
     // Part 34: cache-write churn, 3,000,000 tokens written to the cache in 30 minutes.
@@ -83,8 +76,12 @@ export const DEFAULT_USAGE_ALERTS: UsageAlertSettings = {
   ],
 };
 
-/** The stored record, or the default. */
-export const usageAlertsOf = (s: Partial<UsageAlertSettings> | undefined): UsageAlertSettings => (s?.rules ? { rules: s.rules } : DEFAULT_USAGE_ALERTS);
+/** A stored rule the hopper has no longer: a `reconcile` rule, a cost metric, a drift `unpriced` or a prompt `tier` check. */
+const gone = (r: { kind: string; metric?: string; check?: string }): boolean =>
+  r.kind === 'reconcile' || r.metric === 'costUsd' || (r.kind === 'drift' && r.check === 'unpriced') || (r.kind === 'prompt' && r.check === 'tier');
+
+/** The stored record, or the default; a rule the hopper has no longer is passed over. */
+export const usageAlertsOf = (s: Partial<UsageAlertSettings> | undefined): UsageAlertSettings => (s?.rules ? { rules: s.rules.filter((r) => !gone(r)) } : DEFAULT_USAGE_ALERTS);
 
 export const MAX_USAGE_ALERT_RULES = 50;
 
@@ -101,15 +98,14 @@ export function usageAlertRulesProblem(s: UsageAlertSettings): string | undefine
     if (r.kind === 'spike') { const p = spikeRuleProblem(r); if (p) return p; continue; }
     if (r.kind === 'drift') { const p = driftRuleProblem(r); if (p) return p; continue; }
     if (r.kind === 'prompt') { const p = promptRuleProblem(r); if (p) return p; continue; }
-    if (r.kind === 'reconcile') { const p = reconcileRuleProblem(r); if (p) return p; continue; }
     if (r.kind === 'content') { const p = contentRuleProblem(r); if (p) return p; continue; }
     if (r.thresholds.length === 0 || r.thresholds.some((t) => !Number.isInteger(t) || t < 1 || t > 100)) return `rule ${r.id}: each threshold is a whole percent from 1 to 100, and there is one at least`;
   }
   return undefined;
 }
 
-/** The budgets a budget alert rule looks at: the caps of the token budget, and (part 15) a usage source's account day budget. */
-export type BudgetName = keyof TokenBudgetSettings | 'accountDayCostUsd';
+/** The budgets a budget alert rule looks at: the caps of the token budget. */
+export type BudgetName = keyof TokenBudgetSettings;
 
 /** A share of a budget a rule's threshold reached: what an alert of it says. */
 export interface UsageAlertFacts {
@@ -125,20 +121,19 @@ export interface UsageAlertFacts {
   /** A spike rule's: over how many days before, and their median. */
   baselineDays?: number;
   baseline?: number;
-  /** A drift rule's: what it checks, and the model that drifted; a rogue prompt rule's: what it checks; its new check's: the new model or harness; its tier check's: the costlier model, and the cheap model the job is routed to. */
+  /** A drift rule's: what it checks, and the model that drifted; a rogue prompt rule's: what it checks; its new check's: the new model or harness. */
   check?: DriftCheck | PromptCheck | ContentCheck;
   /** A content rule's: the hash of the prompt it matched (`promptHashOf`), never its text. */
   promptHash?: string;
   model?: string;
   harness?: string;
-  routedModel?: string;
-  /** `job:<id>`, `day` or `month` (every job's, a budget rule's), `project:<name>` (a project's month), `all` (every job's, a spike rule's), `repo:<owner/name>`, or `account:<hash>` (a reconciliation rule's: a short hash of the account). */
+  /** `job:<id>`, `day` or `month` (every job's, a budget rule's), `project:<name>` (a project's month), `all` (every job's, a spike rule's), or `repo:<owner/name>`. */
   subject: string;
   jobId?: string;
   repo?: string;
   /** The UTC day of a day budget, the UTC month (`YYYY-MM`) of a month budget; empty for a job's. */
   period: string;
-  /** A budget rule's share in percent; a runaway rule's limit; a spike rule's multiple; a drift rule's 1 (one call); a rogue prompt rule's limit; a reconciliation rule's share in percent. */
+  /** A budget rule's share in percent; a runaway rule's limit; a spike rule's multiple; a drift rule's 1 (one call); a rogue prompt rule's limit. */
   threshold: number;
   used: number;
   cap: number;
@@ -153,7 +148,7 @@ export interface UsageAlertFacts {
 }
 
 /** `ratio`: a rogue prompt rule's fresh input to output; `prompts`: a content rule's prompts. */
-export type UsageAlertUnit = 'tokens' | 'USD' | 'calls' | 'retries' | 'ratio' | 'prompts';
+export type UsageAlertUnit = 'tokens' | 'calls' | 'retries' | 'ratio' | 'prompts';
 
 /** A raised usage alert, as kept. `cleared`: why it cleared. */
 export interface UsageAlert extends UsageAlertFacts {
@@ -179,21 +174,12 @@ export interface BudgetAlertInput {
   month?: MonthSpend;
   /** The user's caps, for the day and month budgets. */
   caps: TokenBudgetSettings;
-  /** Part 15: each usage source's account day budget (issue #2966) and its spend; absent, none is looked at. */
-  accounts?: readonly AccountDay[];
 }
 
 /** Every base the rule looked at (an open alert of one with no crossing now clears), and the crossings. */
 export interface RuleEvaluation { bases: string[]; crossings: UsageAlertFacts[] }
 
 const tokensText = (n: number): string => `${Math.round(n).toLocaleString('en-US')}`;
-const usd = (n: number): string => `$${n.toFixed(2)}`;
-const amount = (n: number, unit: 'tokens' | 'USD', cap: number): string => (unit === 'USD' ? `${usd(n)} of ${usd(cap)}` : `${tokensText(n)} of ${tokensText(cap)} tokens`);
-
-const PAIRS = {
-  job: ['jobTokens', 'jobCostUsd'], day: ['dayTokens', 'dayCostUsd'], repo: ['repoDayTokens', 'repoDayCostUsd'],
-  month: ['monthTokens', 'monthCostUsd'], repoMonth: ['repoMonthTokens', 'repoMonthCostUsd'], projectMonth: ['projectMonthTokens', 'projectMonthCostUsd'],
-} as const;
 
 /** The shares of the budgets a budget alert rule's thresholds reached: the highest of each budget. */
 export function budgetCrossings(rule: BudgetAlertRule, input: BudgetAlertInput): RuleEvaluation {
@@ -203,45 +189,33 @@ export function budgetCrossings(rule: BudgetAlertRule, input: BudgetAlertInput):
     const base = `${rule.id}|${budget}|${subject}`;
     bases.push(base);
     if (!(cap > 0) || !spend) return;
-    const unit = budget.endsWith('CostUsd') ? 'USD' as const : 'tokens' as const;
-    const used = unit === 'USD' ? Math.round(spend.costUsd * 100) / 100 : spend.tokens;
+    const used = spend.tokens;
     const threshold = Math.max(0, ...rule.thresholds.filter((t) => used >= (cap * t) / 100));
     if (threshold === 0) return;
-    const which = unit === 'USD' ? 'cost' : 'token';
     crossings.push({
-      rule: rule.id, kind: 'budget', severity: rule.severity, budget, subject, ...extra, period, threshold, used, cap, unit, base,
-      key: `${base}|${period}|${threshold}`, text: `${words(`${threshold}% of`).replace('<which>', which)}: ${amount(used, unit, cap)}.`,
+      rule: rule.id, kind: 'budget', severity: rule.severity, budget, subject, ...extra, period, threshold, used, cap, unit: 'tokens', base,
+      key: `${base}|${period}|${threshold}`, text: `${words(`${threshold}% of`)}: ${tokensText(used)} of ${tokensText(cap)} tokens.`,
     });
   };
   const { job, day, month } = input;
   if (job && inScope(job.repo)) {
-    const extra = { jobId: job.id, ...(job.repo ? { repo: job.repo } : {}) };
-    for (const b of PAIRS.job) look(b, `job:${job.id}`, '', job.spend, job.caps[b], (s) => `The job reached ${s} its <which> budget`, extra);
+    look('jobTokens', `job:${job.id}`, '', job.spend, job.caps.jobTokens, (s) => `The job reached ${s} its token budget`, { jobId: job.id, ...(job.repo ? { repo: job.repo } : {}) });
   }
-  if (rule.scope.kind === 'all') {
-    for (const b of PAIRS.day) look(b, 'day', day.day, day.total, input.caps[b], (s) => `The jobs reached ${s} the day's <which> budget on ${day.day} (UTC)`, {});
-  }
+  if (rule.scope.kind === 'all') look('dayTokens', 'day', day.day, day.total, input.caps.dayTokens, (s) => `The jobs reached ${s} the day's token budget on ${day.day} (UTC)`, {});
   const repo = job?.repo;
   if (repo !== undefined && inScope(repo)) {
-    for (const b of PAIRS.repo) look(b, `repo:${repo}`, day.day, day.repos[repo], input.caps[b], (s) => `The jobs of ${repo} reached ${s} its day's <which> budget on ${day.day} (UTC)`, { repo });
+    look('repoDayTokens', `repo:${repo}`, day.day, day.repos[repo], input.caps.repoDayTokens, (s) => `The jobs of ${repo} reached ${s} its day's token budget on ${day.day} (UTC)`, { repo });
   }
   if (month && rule.scope.kind === 'all') {
-    for (const b of PAIRS.month) look(b, 'month', month.month, month.total, input.caps[b], (s) => `The jobs reached ${s} the month's <which> budget in ${month.month} (UTC)`, {});
+    look('monthTokens', 'month', month.month, month.total, input.caps.monthTokens, (s) => `The jobs reached ${s} the month's token budget in ${month.month} (UTC)`, {});
   }
   if (month && repo !== undefined && inScope(repo)) {
-    for (const b of PAIRS.repoMonth) look(b, `repo:${repo}`, month.month, month.repos[repo], input.caps[b], (s) => `The jobs of ${repo} reached ${s} its month's <which> budget in ${month.month} (UTC)`, { repo });
+    look('repoMonthTokens', `repo:${repo}`, month.month, month.repos[repo], input.caps.repoMonthTokens, (s) => `The jobs of ${repo} reached ${s} its month's token budget in ${month.month} (UTC)`, { repo });
   }
   // Issue #3022 part 14: the job's project's month (a project can span repositories, so a rule of one repository does not look at it).
   const project = job?.project;
   if (month && project !== undefined && rule.scope.kind === 'all') {
-    for (const b of PAIRS.projectMonth) look(b, `project:${project}`, month.month, month.projects?.[project], input.caps[b], (s) => `The jobs of the project ${project} reached ${s} its month's <which> budget in ${month.month} (UTC)`, {});
-  }
-  // Part 15: an account is named by a short hash, never its email; two usage sources of one account alert once, at the highest share.
-  const accounts = rule.scope.kind === 'all' ? [...(input.accounts ?? [])].sort((x, y) => y.used / y.cap - x.used / x.cap) : [];
-  for (const a of accounts) {
-    const label = accountLabel(a.account), subject = `account:${label}`;
-    if (bases.includes(`${rule.id}|accountDayCostUsd|${subject}`)) continue;
-    look('accountDayCostUsd', subject, a.day, { tokens: 0, costUsd: a.used }, a.cap, (s) => `The jobs of account ${label} reached ${s} its day budget on ${a.day} (UTC)`, {});
+    look('projectMonthTokens', `project:${project}`, month.month, month.projects?.[project], input.caps.projectMonthTokens, (s) => `The jobs of the project ${project} reached ${s} its month's token budget in ${month.month} (UTC)`, {});
   }
   return { bases, crossings };
 }

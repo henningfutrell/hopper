@@ -43,8 +43,8 @@ describe('the spike rule per job (issue #3023, part 22)', () => {
     // The baseline, two days before: minutes of 1,000 tokens (two calls in one of them, still 1,000), and one of 3,000.
     store.usageEvents.add([event(baselineJob, ago(2 * 1440), 1_000), event(baselineJob, ago(2 * 1440 + 1), 1_000), event(baselineJob, ago(2 * 1440 + 2), 3_000),
       event(baselineJob, ago(2 * 1440 + 3.5), 500), event(baselineJob, ago(2 * 1440 + 3.6), 500)]);
-    expect(store.usageEvents.minuteBaseline(ago(20_160), ago(0))).toEqual({ minutes: 4, tokens: 1_000, costUsd: 0 });
-    expect(store.usageEvents.minuteBaseline(ago(20_160), ago(0), [])).toEqual({ minutes: 0, tokens: 0, costUsd: 0 });
+    expect(store.usageEvents.minuteBaseline(ago(20_160), ago(0))).toEqual({ minutes: 4, tokens: 1_000 });
+    expect(store.usageEvents.minuteBaseline(ago(20_160), ago(0), [])).toEqual({ minutes: 0, tokens: 0 });
     // The job: 30,000 tokens in its last 5 minutes, 6,000 a minute.
     store.usageEvents.add([event(job, ago(4), 10_000), event(job, ago(2), 10_000), event(job, ago(0), 10_000)]);
     let at = NOW;

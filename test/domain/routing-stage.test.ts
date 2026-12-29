@@ -1,8 +1,8 @@
 // The stage strategy's per-turn switch (issue #3020 part 4, design.md "Routing strategies"): from the turn before's signals,
 // each turn goes to the frontier or the efficient model, with the signal that decided it; image input always goes to the
-// frontier model; ambiguous turns go where the sensitivity says; the efficient model is used only within the price ratio.
+// frontier model; ambiguous turns go where the sensitivity says.
 import { describe, expect, it } from 'vitest';
-import { NO_SIGNALS, STAGE_DEFAULTS, STAGE_KNOBS, priceRatioMet, stageKnobs, stageStep, type StageState } from '../../src/domain/routing-stage.ts';
+import { NO_SIGNALS, STAGE_DEFAULTS, STAGE_KNOBS, stageKnobs, stageStep, type StageKnobs, type StageState } from '../../src/domain/routing-stage.ts';
 
 const MODELS = { efficient: 'claude-sonnet-5-5', frontier: 'claude-opus-5-5' };
 const state = (over: Partial<StageState> = {}): StageState => ({ turn: 2, side: 'efficient', errorTurns: 0, signals: NO_SIGNALS, knobs: STAGE_DEFAULTS, models: MODELS, ...over });
@@ -40,15 +40,16 @@ describe('the stage strategy\'s turn', () => {
     expect(stageStep(state({ turn: 41, knobs: stageKnobs({ confidence: 0.55 }) }))).toMatchObject({ side: 'frontier', signal: 'turn-depth' });
   });
 
-  it('uses the efficient model only within the output price ratio', () => {
-    expect(priceRatioMet(MODELS, 0.5)).toBe(true);
-    expect(priceRatioMet({ efficient: 'claude-opus-5', frontier: 'claude-opus-5-5' }, 0.5)).toBe(false);
-    expect(priceRatioMet({ efficient: 'sonnet', frontier: 'opus' }, 0.5)).toBeUndefined();
-    expect(stageStep(state({ models: { efficient: 'claude-opus-5', frontier: 'claude-opus-5-5' } }))).toMatchObject({ side: 'frontier', signal: 'price' });
+  // Issue #3499: the hopper keeps no model price, so no price decides a turn.
+  it('reads no price: a routine turn stays on the efficient model whatever the two models are', () => {
+    expect(stageStep(state({ models: { efficient: 'claude-opus-5', frontier: 'claude-opus-5-5' } }))).toMatchObject({ side: 'efficient', signal: 'routine' });
   });
 
-  it('checks its knobs', () => {
-    expect(STAGE_KNOBS.safeParse({ sensitivity: 'balanced', confidence: 0.8, priceRatio: 0.5, imageFrontier: true }).success).toBe(true);
+  it('checks its knobs, and has no price ratio', () => {
+    expect(STAGE_KNOBS.safeParse({ sensitivity: 'balanced', confidence: 0.8, imageFrontier: true }).success).toBe(true);
+    expect(STAGE_KNOBS.safeParse({ priceRatio: 0.5 }).success).toBe(false);
+    // a rule kept with a price ratio before issue #3499 reads as one without it
+    expect(stageKnobs({ priceRatio: 0.5, sensitivity: 'aggressive' } as Partial<StageKnobs>)).toEqual({ ...STAGE_DEFAULTS, sensitivity: 'aggressive' });
     expect(STAGE_KNOBS.safeParse({ confidence: 0.2 }).success).toBe(false);
     expect(STAGE_KNOBS.safeParse({ sensitivity: 'strict' }).success).toBe(false);
   });

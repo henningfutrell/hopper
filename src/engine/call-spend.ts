@@ -3,8 +3,7 @@
 // financials' and the usage events' reads use it, so all three name callers the same way. Read only.
 import { CONDUCTOR_TURN_CALLER, helperCallerOf, supportingRows, type JobCallSpend, type SupportingCallLine } from '../domain/call-spend.ts';
 import type { UserStore } from '../domain/ports.ts';
-import { sumTokenUse, type TokenLedgerEntry } from '../domain/token-usage.ts';
-import type { Pricing } from '../domain/price-book.ts';
+import { allTokens, sumTokenUse, type TokenLedgerEntry } from '../domain/token-usage.ts';
 import type { Job } from '../domain/types.ts';
 
 /**
@@ -25,14 +24,10 @@ export function supportingRowsOf(store: Pick<UserStore, 'agentCalls'>, q: { sinc
 }
 
 /** A job's spend apart and together (`JobCallSpend`), from its ledger rows and the supporting records that name it. */
-export function jobCallSpend(store: Pick<UserStore, 'agentCalls'>, job: Pick<Job, 'id' | 'source'>, ledger: readonly TokenLedgerEntry[], pricing: Pricing): JobCallSpend {
+export function jobCallSpend(store: Pick<UserStore, 'agentCalls'>, job: Pick<Job, 'id' | 'source'>, ledger: readonly TokenLedgerEntry[]): JobCallSpend {
   const rows = supportingRowsOf(store, { jobIds: [job.id] }), helper = helperCallers(store)(job);
-  const calls = rows.map((e): SupportingCallLine => {
-    const t = sumTokenUse([e], pricing);
-    return {
-      id: e.call!.id, caller: e.call!.caller, model: e.model, at: e.readAt, tokens: t.input + t.output + t.cacheRead + t.cacheWrite,
-      ...(e.call!.unknown ? { unknown: true as const } : t.costKnown ? { costUsd: t.costUsd } : {}),
-    };
-  }).reverse();
-  return { own: sumTokenUse(ledger, pricing), supporting: { ...sumTokenUse(rows, pricing), calls }, together: sumTokenUse([...ledger, ...rows], pricing), ...(helper ? { helper } : {}) };
+  const calls = rows.map((e): SupportingCallLine => ({
+    id: e.call!.id, caller: e.call!.caller, model: e.model, at: e.readAt, tokens: allTokens(e), ...(e.call!.unknown ? { unknown: true as const } : {}),
+  })).reverse();
+  return { own: sumTokenUse(ledger), supporting: { ...sumTokenUse(rows), calls }, together: sumTokenUse([...ledger, ...rows]), ...(helper ? { helper } : {}) };
 }

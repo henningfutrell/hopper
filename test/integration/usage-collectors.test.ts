@@ -74,7 +74,7 @@ describe('usage collectors (issue #3076 part 6)', () => {
       ['c2', '', 'collector:billing', 'collector', 'collector', 'claude-haiku-4-5'],
     ]);
     expect(page.events[0]).toMatchObject({ provider: 'anthropic', account: 'org-billing', durationMs: 400, input: 100, output: 20, cacheRead: 300 });
-    expect(page.events[0]!.costUsd).toBeGreaterThan(0);
+    expect(page.events[0]).not.toHaveProperty('costUsd');
     expect(JSON.stringify(page.events)).not.toContain('has space');
     expect((await a.events('types=usage_collector.collected')).map((e) => e.data)).toEqual([{ collector: 'billing', calls: 3, kept: 2, watermark: t2, more: false }]);
 

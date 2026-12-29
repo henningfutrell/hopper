@@ -54,6 +54,9 @@ jobs:
         if: github.base_ref == 'main'
       - run: npm run typecheck
       - run: npm run lint
+      # The hopper keeps no model price (issue #3499, AGENTS.md "No prices"): no price table, price book, price setting or
+      # cost-per-token field comes back.
+      - run: node scripts/check-no-prices.ts
       - run: npm run build:ui
 
   # The tests the change affects, on a pull request into main only (issue #1073): the files the merge changed
