@@ -24,7 +24,7 @@ describe('usage collectors (issue #3076 part 6)', () => {
   it('keeps each call as an event of no job, of its collector, with only checked fields', () => {
     const [e] = collectedEvents('billing', [{ ...call, harness: 'codex', provider: 'openai', account: 'org-1', durationMs: 300, status: 'error', retries: 2 }], READ);
     expect(e).toMatchObject({ jobId: '', session: 'collector:billing', source: 'collector', harness: 'codex', provider: 'openai', account: 'org-1', readAt: READ, durationMs: 300, status: 'error', retries: 2 });
-    expect(e!.costUsd).toBeGreaterThan(0);
+    expect(e).not.toHaveProperty('costUsd');
     const odd = collectedEvents('billing', [{ ...call, harness: 'Bad Name', status: 'maybe' as 'ok', durationMs: '5' as unknown as number, account: 'a b', machineId: 'm1' }], READ)[0]!;
     expect(odd.harness).toBe('collector');
     expect(odd).not.toHaveProperty('status');

@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { glob } from './glob.ts';
 import type { TokenWaste, TokenWasteKind } from './token-waste.ts';
 import type { TokenBudgetSettings } from './token-budget.ts';
-import { MAX_BUDGET_COST_USD, MAX_BUDGET_TOKENS } from './token-budget.ts';
+import { MAX_BUDGET_TOKENS } from './token-budget.ts';
 
 export const MODEL_CHOICES = ['cheap', 'strong'] as const;
 export type ModelChoice = typeof MODEL_CHOICES[number];
@@ -18,8 +18,8 @@ export const WORK_KINDS = ['code', 'research', 'proposal', 'tend'] as const;
 export const WORK_RISKS = ['low', 'high'] as const;
 export type WorkSize = typeof WORK_SIZES[number]; export type WorkKind = typeof WORK_KINDS[number]; export type WorkRisk = typeof WORK_RISKS[number];
 
-/** A job's caps from its model choice; 0: the user's own job cap (the token budget) applies. */
-export interface ModelBudget { jobTokens: number; jobCostUsd: number }
+/** A job's cap from its model choice; 0: the user's own job cap (the token budget) applies. */
+export interface ModelBudget { jobTokens: number }
 /** One model choice: the model its jobs run on ('' : the agent's own default, no `--model`) and its budget. */
 export interface ModelChoiceSettings extends ModelBudget { model: string }
 /** A model rule: the first whose every field matches the work picks the choice. */
@@ -87,7 +87,7 @@ export const DEFAULT_MODEL_RULES: ModelRule[] = [
 
 export const DEFAULT_MODEL_ROUTING: ModelRoutingSettings = {
   on: false, executors: ['herdr-claude', 'claude'],
-  cheap: { model: 'sonnet', jobTokens: 0, jobCostUsd: 5 }, strong: { model: '', jobTokens: 0, jobCostUsd: 0 },
+  cheap: { model: 'sonnet', jobTokens: 0 }, strong: { model: '', jobTokens: 0 },
   rules: DEFAULT_MODEL_RULES, repos: {}, escalate: true, tune: { on: false, minSamples: 5, margin: 10 },
 };
 
@@ -132,7 +132,7 @@ const matchText = (r: ModelRule): string => {
 /** The job's budget from the choice: the repository's over the choice's own. */
 function budgetOf(s: ModelRoutingSettings, choice: ModelChoice, repo: string | undefined): ModelBudget {
   const own = repo === undefined ? undefined : s.repos[repo]?.[choice];
-  return { jobTokens: own?.jobTokens ?? s[choice].jobTokens, jobCostUsd: own?.jobCostUsd ?? s[choice].jobCostUsd };
+  return { jobTokens: own?.jobTokens ?? s[choice].jobTokens };
 }
 
 const mean = (xs: number[]): number => Math.round(xs.reduce((n, x) => n + x, 0) / xs.length);
@@ -193,13 +193,13 @@ export function routeAs(s: ModelRoutingSettings, route: ModelRoute, choice: Mode
   return { ...route, choice, model: s[choice].model, rule: 'strategy', why, budget: budgetOf(s, choice, repo), ...(escalatedAfter ? { escalated: { from: 'cheap' as const, jobId: escalatedAfter } } : {}) };
 }
 
-/** A person's caps on one job (part 2), over its route's and the user's: each 0 falls back to them. Kept on the job. */
+/** A person's cap on one job (part 2), over its route's and the user's: 0 falls back to them. Kept on the job. */
 export interface JobBudget extends ModelBudget { at: string; by?: string }
 
 /** The caps that hold for the job: its job budget's, else its route's, else the user's job cap; a 0 falls back. */
 export function jobBudgetOf(route: ModelRoute | undefined, user: TokenBudgetSettings, own?: ModelBudget): TokenBudgetSettings {
-  const pick = (k: keyof ModelBudget): number => (own && own[k] > 0 ? own[k] : route && route.budget[k] > 0 ? route.budget[k] : user[k]);
-  return { ...user, jobTokens: pick('jobTokens'), jobCostUsd: pick('jobCostUsd') };
+  const jobTokens = own && own.jobTokens > 0 ? own.jobTokens : route && route.budget.jobTokens > 0 ? route.budget.jobTokens : user.jobTokens;
+  return { ...user, jobTokens };
 }
 
 /**
@@ -227,18 +227,17 @@ export function cheapStallOf(s: ModelRoutingSettings, route: ModelRoute | undefi
 
 const text = z.string().trim().min(1).max(200);
 const tokens = z.number().int().min(0).max(MAX_BUDGET_TOKENS);
-const cost = z.number().min(0).max(MAX_BUDGET_COST_USD);
 /** A model alias or id, as the agent CLI takes it; '' for the agent's own default. */
 const model = z.string().regex(/^$|^[A-Za-z0-9][A-Za-z0-9._:[\]-]{0,99}$/, 'model must be a model alias or id, or empty for the agent\'s default');
-const choiceSettings = z.strictObject({ model, jobTokens: tokens, jobCostUsd: cost });
+const choiceSettings = z.strictObject({ model, jobTokens: tokens });
 const rule = z.strictObject({
   name: text.refine((n) => !RESERVED.includes(n), `a rule name may not be ${RESERVED.join(', ')}: those are reserved`),
   match: z.strictObject({ repo: text.optional(), label: text.optional(), kind: z.enum(WORK_KINDS).optional(), size: z.enum(WORK_SIZES).optional(), risk: z.enum(WORK_RISKS).optional() }),
   choice: z.enum(MODEL_CHOICES),
 });
-const repoBudget = z.strictObject({ jobTokens: tokens.optional(), jobCostUsd: cost.optional() });
-/** A person's job budget, as they set it: either cap, or both; 0 takes it off. */
-export const jobBudgetBody = repoBudget.refine((b) => b.jobTokens !== undefined || b.jobCostUsd !== undefined, { message: 'name jobTokens or jobCostUsd' });
+const repoBudget = z.strictObject({ jobTokens: tokens.optional() });
+/** A person's job budget, as they set it; 0 takes it off. */
+export const jobBudgetBody = z.strictObject({ jobTokens: tokens });
 
 /** The whole setting, as stored and as an admin saves it. */
 export const MODEL_ROUTING = z.strictObject({
@@ -263,5 +262,15 @@ export function modelRoutingProblem(raw: unknown): string | undefined {
   return r.success ? undefined : r.error.issues.map((i) => `${i.path.join('.') || 'modelRouting'}: ${i.message}`).join('; ');
 }
 
-/** The stored setting over the defaults: a field a setting stored before it does not name takes its default. */
-export const modelRoutingOf = (s: Partial<ModelRoutingSettings> | undefined): ModelRoutingSettings => ({ ...DEFAULT_MODEL_ROUTING, ...s });
+const choiceOf = (c: Partial<ModelChoiceSettings> | undefined, d: ModelChoiceSettings): ModelChoiceSettings => ({ model: c?.model ?? d.model, jobTokens: c?.jobTokens ?? d.jobTokens });
+const repoBudgetOf = (b: Partial<ModelBudget> | undefined) => (b?.jobTokens === undefined ? undefined : { jobTokens: b.jobTokens });
+
+/**
+ * The stored setting over the defaults: a field a setting stored before it does not name takes its default, and a budget
+ * field it has that is no field now is left out.
+ */
+export function modelRoutingOf(s: Partial<ModelRoutingSettings> | undefined): ModelRoutingSettings {
+  const m = { ...DEFAULT_MODEL_ROUTING, ...s };
+  const repos = Object.fromEntries(Object.entries(m.repos).map(([repo, by]) => [repo, Object.fromEntries(MODEL_CHOICES.flatMap((c) => { const b = repoBudgetOf(by[c]); return b ? [[c, b]] : []; }))]));
+  return { ...m, cheap: choiceOf(s?.cheap, DEFAULT_MODEL_ROUTING.cheap), strong: choiceOf(s?.strong, DEFAULT_MODEL_ROUTING.strong), repos };
+}

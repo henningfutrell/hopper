@@ -76,10 +76,16 @@ describe('usage events', () => {
     expect(ident(TEXT)).toBeUndefined();
     expect(ident('x'.repeat(201))).toBeUndefined();
     const e = usageEvent({ id: 'r1', model: 'claude-opus-5-5', turn: TEXT, at: TEXT, input: 1, output: 0, cacheRead: 0, cacheWrite: 0 }, { ...AT, account: TEXT, requestedModel: TEXT });
-    expect(e).toEqual({ id: 'r1', model: 'claude-opus-5-5', input: 1, output: 0, cacheRead: 0, cacheWrite: 0, ...AT, costUsd: 4 / 1e6 } satisfies UsageEvent);
+    expect(e).toEqual({ id: 'r1', model: 'claude-opus-5-5', input: 1, output: 0, cacheRead: 0, cacheWrite: 0, ...AT } satisfies UsageEvent);
     expect(usageEvent({ id: TEXT, model: 'claude-opus-5-5', input: 1, output: 0, cacheRead: 0, cacheWrite: 0 }, AT)).toBeUndefined();
-    // A model with no known price has no cost, not a cost of zero.
+    // An event keeps no cost: the hopper keeps only what the harness reports.
     expect(usageEvent({ id: 'r2', model: 'gpt-9', input: 1, output: 0, cacheRead: 0, cacheWrite: 0 }, AT)).not.toHaveProperty('costUsd');
+  });
+
+  it('takes a Claude call\'s speed from its session log', () => {
+    const line = JSON.stringify({ type: 'assistant', requestId: 'req_1', timestamp: '2026-12-02T09:00:00.000Z', message: { id: 'm1', model: 'claude-opus-5-5', usage: { input_tokens: 1, output_tokens: 2, speed: 'fast' } } });
+    expect(sessionTokenUse(line).calls?.[0]).toMatchObject({ id: 'req_1', speed: 'fast' });
+    expect(usageEvent(sessionTokenUse(line).calls![0]!, AT)).toMatchObject({ speed: 'fast', input: 1, output: 2 });
   });
 
   it('meters an executor by the harness adapter its plugin declares (part 7), and says why another is not', () => {

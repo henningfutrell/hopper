@@ -4,20 +4,20 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_FINANCIALS_SETTINGS } from '../../src/domain/financials-settings.ts';
 import { financialsSettingsDraft, financialsSettingsPatch } from '../../ui/src/model/financials-settings.ts';
 import { unitsFromText, unitsToText, workUnitLine, workUnitTitle } from '../../ui/src/model/financials-units.ts';
-import type { WorkUnitCost } from '../../ui/src/model/wire.ts';
+import type { WorkUnitTokens } from '../../ui/src/model/wire.ts';
 
 const S = DEFAULT_FINANCIALS_SETTINGS;
-const MERGED: WorkUnitCost = {
-  name: 'Merged', outcome: 'pull_request_merged', kinds: [], count: 4, costUsd: 10, costKnown: true, tokens: 40_000,
-  spread: { count: 4, meanUsd: 2.5, medianUsd: 2, worstDecileUsd: 5, meanTokens: 10_000 },
+const MERGED: WorkUnitTokens = {
+  name: 'Merged', outcome: 'pull_request_merged', kinds: [], count: 4, tokens: 40_000,
+  spread: { count: 4, mean: 10_000, median: 8000, worstDecile: 20_000 },
 };
 
 describe('the work units (issue #3022 part 11)', () => {
-  it('says a unit in a line, and its inputs on hover', () => {
-    expect(workUnitLine(MERGED, 2)).toBe('Merged: median $2.00 per unit · worst decile $5.00 · 4 done, $10.00 in all');
-    expect(workUnitLine({ ...MERGED, count: 0, costUsd: 0, tokens: 0, spread: undefined } as WorkUnitCost, 2)).toBe('Merged: none done in this range');
-    expect(workUnitTitle(MERGED, 2)).toBe('A pull request merged, by jobs of any kind of work. 4 done: mean $2.50, median $2.00, worst decile $5.00 (the 90th percentile), 10,000 tokens on average. Each costs every token of the jobs that did it, at any time.');
-    expect(workUnitTitle({ ...MERGED, name: 'Reports', outcome: 'job_finished', kinds: ['research', 'proposal'] }, 2)).toMatch(/^A job finished, by jobs of the kinds research or proposal\./);
+  it('says a unit in a line, and its inputs on hover, in tokens', () => {
+    expect(workUnitLine(MERGED)).toBe('Merged: median 8.0k tokens per unit · worst decile 20k tokens · 4 done, 40k tokens in all');
+    expect(workUnitLine({ ...MERGED, count: 0, tokens: 0, spread: undefined } as WorkUnitTokens)).toBe('Merged: none done in this range');
+    expect(workUnitTitle(MERGED)).toBe('A pull request merged, by jobs of any kind of work. 4 done: mean 10k tokens, median 8.0k tokens, worst decile 20k tokens (the 90th percentile). Each counts every token of the jobs that did it, at any time.');
+    expect(workUnitTitle({ ...MERGED, name: 'Reports', outcome: 'job_finished', kinds: ['research', 'proposal'] })).toMatch(/^A job finished, by jobs of the kinds research or proposal\./);
   });
 
   it('reads the text a person edits: one unit a line, the same form as the CLI', () => {

@@ -1,8 +1,8 @@
-// The token ledger's words (issue #2302): token counts and an estimated cost as a person reads them, and the ledger by
-// day as the Dashboard's tokens over time stacks it (part 2); the token budget in Settings and Needs you (part 3); the waste
-// signals and tokens per merged pull request (part 4); a job's model route and its budget (issue #2848). Pure.
+// The token ledger's words (issue #2302): token counts as a person reads them, and the ledger by day as the Dashboard's
+// tokens over time stacks it (part 2); the token budget in Settings and Needs you (part 3); the waste signals and tokens
+// per merged pull request (part 4); a job's model route and its budget (issue #2848). Pure.
 import { goalOf } from './job.ts';
-import type { BillingMode, Job, UsageAttribution, PerMergedPullRequest, TokenBudgetSettings, TokenRollupRow, TokenTotals, TokenWasteKind } from './wire.ts';
+import type { Job, UsageAttribution, PerMergedPullRequest, TokenBudgetSettings, TokenRollupRow, TokenTotals, TokenWasteKind } from './wire.ts';
 
 /** A token count in short: 950, 12.3k, 2.4M. */
 export function tokenCount(n: number): string {
@@ -10,23 +10,6 @@ export function tokenCount(n: number): string {
   if (n < 1_000_000) return `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k`;
   return `${(n / 1_000_000).toFixed(1)}M`;
 }
-
-/** An estimated cost in US dollars; `~` before it when a model in it has no known price. */
-export const usd = (t: Pick<TokenTotals, 'costUsd' | 'costKnown'>): string => `${t.costKnown ? '' : '~'}$${t.costUsd.toFixed(2)}`;
-
-/**
- * What it cost, in words (issue #3021): its list-price equivalent, never called billed; the billed part first when an
- * account that bills tokens spent some; and its tokens with no price, which count as no cost.
- */
-export function costLine(t: Pick<TokenTotals, 'costUsd' | 'costKnown' | 'cost'>): string {
-  const parts = [`${usd(t)} list-price equivalent`];
-  if (t.cost.billedUsd > 0) parts.unshift(`$${t.cost.billedUsd.toFixed(2)} billed`);
-  if (t.cost.unpricedTokens > 0) parts.push(`${tokenCount(t.cost.unpricedTokens)} tokens with no price`);
-  return parts.join(' · ');
-}
-
-/** How a person reads each billing mode (issue #3021). */
-export const BILLING_NAMES: Record<BillingMode, string> = { subscription: 'subscription (seat fee, tokens not billed)', 'usage-based': 'usage-based (tokens billed)', 'api-key': 'API key (tokens billed)' };
 
 /** Who and what a job's spend is attributed to, in one line (issue #3021 part 2): project, user, harness, then its tags. */
 export function attributionLine(a: UsageAttribution, harness: string): string {
@@ -46,13 +29,9 @@ const CHOICE_NAMES: Record<ModelRoute['choice'], string> = { cheap: 'Cheap model
 /** A job's model route as its job view says it (issue #2848): the choice and model, why, and its budget against its spend. */
 export function modelRouteLines(r: ModelRoute, spent: TokenTotals | undefined): { route: string; why: string; budget: string } {
   const escalated = r.escalated ? ` · escalated from the ${r.escalated.from} model` : '';
-  const caps = [
-    r.budget.jobCostUsd > 0 ? `$${(spent?.costUsd ?? 0).toFixed(2)} of $${r.budget.jobCostUsd.toFixed(2)}` : undefined,
-    r.budget.jobTokens > 0 ? `${tokenCount(spent ? tokensOf(spent) : 0)} of ${tokenCount(r.budget.jobTokens)} tokens` : undefined,
-  ].filter((c) => c !== undefined);
   return {
     route: `${CHOICE_NAMES[r.choice]}: ${r.model || 'the agent\'s default'}${escalated}`, why: r.why,
-    budget: caps.length > 0 ? `Budget: ${caps.join(' · ')} spent` : 'Budget: the token budget\'s job caps',
+    budget: r.budget.jobTokens > 0 ? `Budget: ${tokenCount(spent ? tokensOf(spent) : 0)} of ${tokenCount(r.budget.jobTokens)} tokens spent` : 'Budget: the token budget\'s job cap',
   };
 }
 
@@ -62,16 +41,16 @@ export const WASTE_NAMES: Record<TokenWasteKind, string> = { no_progress: 'No pr
 /** Tokens per merged pull request in one line, or that none was merged. */
 export const perMergedLine = (p: PerMergedPullRequest): string =>
   p.pullRequests > 0 && p.tokens !== undefined
-    ? `${tokenCount(Math.round(p.tokens))} tokens · $${(p.costUsd ?? 0).toFixed(2)} per merged pull request (${p.pullRequests} merged)`
+    ? `${tokenCount(Math.round(p.tokens))} tokens per merged pull request (${p.pullRequests} merged)`
     : 'No pull request merged in this range.';
 
 /** Every token of a row: input, output, cache read and cache write. */
 export const tokensOf = (t: Pick<TokenTotals, 'input' | 'output' | 'cacheRead' | 'cacheWrite'>): number => t.input + t.output + t.cacheRead + t.cacheWrite;
 
-/** One stack of a day: a repository's or an account's tokens and estimated cost. */
-export interface TokenDayPart { key: string; tokens: number; costUsd: number }
-/** One UTC day of tokens over time: its tokens and cost, and its stacks, which sum to it. */
-export interface TokenDay { day: string; tokens: number; costUsd: number; parts: TokenDayPart[] }
+/** One stack of a day: a repository's or an account's tokens. */
+export interface TokenDayPart { key: string; tokens: number }
+/** One UTC day of tokens over time: its tokens, and its stacks, which sum to it. */
+export interface TokenDay { day: string; tokens: number; parts: TokenDayPart[] }
 export interface TokenStack { key: string; color: string }
 
 const STACK_COLORS = ['var(--busy)', 'var(--ok)', 'var(--brand)', 'var(--question)', 'var(--operator)', 'var(--bad)'] as const;
@@ -100,11 +79,10 @@ export function tokenDays(groups: readonly TokenRollupRow[], days: number, today
       const parts = new Map<string, TokenDayPart>();
       for (const p of byDay.get(day)?.parts ?? []) {
         const key = own.has(p.key) ? p.key : OTHER;
-        const was = parts.get(key) ?? { key, tokens: 0, costUsd: 0 };
-        parts.set(key, { key, tokens: was.tokens + tokensOf(p), costUsd: was.costUsd + p.costUsd });
+        parts.set(key, { key, tokens: (parts.get(key)?.tokens ?? 0) + tokensOf(p) });
       }
       const shown = stacks.flatMap((s) => (parts.has(s.key) ? [parts.get(s.key)!] : []));
-      return { day, tokens: shown.reduce((n, p) => n + p.tokens, 0), costUsd: shown.reduce((n, p) => n + p.costUsd, 0), parts: shown };
+      return { day, tokens: shown.reduce((n, p) => n + p.tokens, 0), parts: shown };
     }),
   };
 }
@@ -115,16 +93,11 @@ export const budgetPausedLines = (jobs: readonly Job[]): string[] =>
 
 /** The token budget, what is on now: a sentence for each kind of cap. */
 export function tokenBudgetSummary(s: TokenBudgetSettings): string {
-  const either = (tokens: number, cost: number): string | undefined => {
-    const t = tokens > 0 ? `${tokenCount(tokens)} tokens` : undefined;
-    const c = cost > 0 ? `an estimated $${cost.toFixed(2)}` : undefined;
-    return t && c ? `${t} or ${c}` : t ?? c;
-  };
-  const job = either(s.jobTokens, s.jobCostUsd), day = either(s.dayTokens, s.dayCostUsd), repo = either(s.repoDayTokens, s.repoDayCostUsd);
-  const month = either(s.monthTokens, s.monthCostUsd), repoMonth = either(s.repoMonthTokens, s.repoMonthCostUsd);
-  const projectMonth = either(s.projectMonthTokens, s.projectMonthCostUsd);
+  const cap = (tokens: number): string | undefined => (tokens > 0 ? `${tokenCount(tokens)} tokens` : undefined);
+  const job = cap(s.jobTokens), day = cap(s.dayTokens), repo = cap(s.repoDayTokens);
+  const month = cap(s.monthTokens), repoMonth = cap(s.repoMonthTokens), projectMonth = cap(s.projectMonthTokens);
   const lines = [
-    job && `A job is paused when it used ${job}${s.jobTokens > 0 && s.jobCostUsd > 0 ? ', whichever comes first' : ''}.`,
+    job && `A job is paused when it used ${job}.`,
     day && `No job starts or goes on once the jobs used ${day} in a day (UTC).`,
     repo && `No job of a repository starts or goes on once its jobs used ${repo} in a day (UTC).`,
     month && `No job starts or goes on once the jobs used ${month} in a month (UTC).`,
@@ -134,30 +107,26 @@ export function tokenBudgetSummary(s: TokenBudgetSettings): string {
   return lines.length ? lines.join(' ') : 'Off: no job is paused or held for what it spends.';
 }
 
-/** Each cap of the token budget, and whether it counts tokens (a whole number) or US dollars. */
-export const TOKEN_BUDGET_CAPS = [
-  ['jobTokens', true], ['jobCostUsd', false], ['dayTokens', true], ['dayCostUsd', false], ['repoDayTokens', true], ['repoDayCostUsd', false],
-  ['monthTokens', true], ['monthCostUsd', false], ['repoMonthTokens', true], ['repoMonthCostUsd', false],
-  ['projectMonthTokens', true], ['projectMonthCostUsd', false],
-] as const satisfies readonly (readonly [keyof TokenBudgetSettings, boolean])[];
+/** Each cap of the token budget, in tokens. */
+export const TOKEN_BUDGET_CAPS = ['jobTokens', 'dayTokens', 'repoDayTokens', 'monthTokens', 'repoMonthTokens', 'projectMonthTokens'] as const satisfies readonly (keyof TokenBudgetSettings)[];
 
 export type TokenBudgetDraft = Record<keyof TokenBudgetSettings, string>;
 
 /** The change a save sends: only what differs (undefined: nothing to save), or why the draft is refused. An empty field is 0. */
 export function tokenBudgetPatch(s: TokenBudgetSettings, d: TokenBudgetDraft): { ok: true; patch: Partial<TokenBudgetSettings> | undefined } | { ok: false; error: string } {
   const patch: Partial<TokenBudgetSettings> = {};
-  for (const [key, whole] of TOKEN_BUDGET_CAPS) {
+  for (const key of TOKEN_BUDGET_CAPS) {
     const n = Number(d[key].trim() || '0');
-    if (!Number.isFinite(n) || n < 0 || (whole && !Number.isInteger(n))) return { ok: false, error: whole ? 'Tokens: a whole number from 0' : 'Cost: a number of US dollars from 0' };
+    if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) return { ok: false, error: 'Tokens: a whole number from 0' };
     if (n !== s[key]) patch[key] = n;
   }
   return { ok: true, patch: Object.keys(patch).length > 0 ? patch : undefined };
 }
 
-/** Tokens and an estimated cost over some days; `costKnown` false: a model in it has no known price. */
-export interface TokenSum { tokens: number; costUsd: number; costKnown: boolean }
+/** Tokens over some days. */
+export interface TokenSum { tokens: number }
 
-/** One account's token ledger (issue #2966): its tokens and estimated cost today and over the last 7 days, and its days as one stack. */
+/** One account's token ledger (issue #2966): its tokens today and over the last 7 days, and its days as one stack. */
 export interface AccountLedger { today: TokenSum; week: TokenSum; days: TokenDay[]; stacks: TokenStack[] }
 
 const WEEK = 7;
@@ -165,13 +134,13 @@ const WEEK = 7;
 /**
  * One account's share of the ledger by day split by account (GET /api/usage/tokens?by=day&split=account), as `days` UTC days
  * up to `today`: for the Usage view of a usage source with no usage limits (an Enterprise plan), in place of its windows.
- * Only the jobs the hopper ran, at list price.
+ * Only the jobs the hopper ran.
  */
 export function accountLedger(groups: readonly TokenRollupRow[], account: string, days: number, today: string): AccountLedger {
   const own = groups.map((g) => ({ ...g, parts: (g.parts ?? []).filter((p) => p.key === account) }));
   const shown = tokenDays(own, days, today);
   const from = (n: number): string => new Date(Date.parse(`${today}T00:00:00.000Z`) - (n - 1) * DAY).toISOString().slice(0, 10);
   const sum = (since: string): TokenSum => own.filter((g) => g.key >= since && g.key <= today).flatMap((g) => g.parts)
-    .reduce<TokenSum>((s, p) => ({ tokens: s.tokens + tokensOf(p), costUsd: s.costUsd + p.costUsd, costKnown: s.costKnown && p.costKnown }), { tokens: 0, costUsd: 0, costKnown: true });
+    .reduce<TokenSum>((s, p) => ({ tokens: s.tokens + tokensOf(p) }), { tokens: 0 });
   return { today: sum(today), week: sum(from(WEEK)), days: shown.days, stacks: shown.stacks };
 }

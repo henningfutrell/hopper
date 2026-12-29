@@ -1,5 +1,5 @@
 // Issue #2845, part 1: grades. Each ended job gets an automatic grade — a score of 0 to 100 from its signals (its outcome,
-// its checks, its pull request, the rework it needed, its cost and its time), each weighted, with the breakdown —, and a
+// its checks, its pull request, the rework it needed and its time), each weighted, with the breakdown —, and a
 // person may give it a user grade of 1 to 5 with a note. Grades roll up by executor, model, repository, work kind or
 // machine. Pure.
 import { describe, expect, it } from 'vitest';
@@ -19,9 +19,9 @@ const line = (f: GradeFacts, signal: string) => autoGradeOf(f, DEFAULT_GRADE_SET
 
 describe('the automatic grade (issue #2845)', () => {
   it('scores a job done well near 100, with a line for each signal it has', () => {
-    const g = autoGradeOf(facts({ pullRequest: { url: PR, state: 'merged', mergedAt: '2026-10-02T00:00:00.000Z' }, costUsd: 0, wallMs: 0 }), DEFAULT_GRADE_SETTINGS);
+    const g = autoGradeOf(facts({ pullRequest: { url: PR, state: 'merged', mergedAt: '2026-10-02T00:00:00.000Z' }, wallMs: 0 }), DEFAULT_GRADE_SETTINGS);
     expect(g.score).toBe(100);
-    expect(g.lines.map((l) => l.signal)).toEqual(['outcome', 'checks', 'pull_request', 'rework', 'cost', 'time']);
+    expect(g.lines.map((l) => l.signal)).toEqual(['outcome', 'checks', 'pull_request', 'rework', 'time']);
     for (const l of g.lines) expect(l.why.length).toBeGreaterThan(0);
   });
 
@@ -52,8 +52,7 @@ describe('the automatic grade (issue #2845)', () => {
     expect(line(facts({ reopens: 1, fixIssues: 1 }), 'rework')).toMatchObject({ value: 1 / 3, why: '0 rework, 0 run again, 0 retry, 1 reopened, 1 fix issue' });
   });
 
-  it('halves the cost and time signals at their scales', () => {
-    expect(line(facts({ costUsd: DEFAULT_GRADE_SETTINGS.costScaleUsd }), 'cost')?.value).toBe(0.5);
+  it('halves the time signal at its scale', () => {
     expect(line(facts({ wallMs: DEFAULT_GRADE_SETTINGS.timeScaleMinutes * 60_000, queueMs: 5000 }), 'time')?.value).toBe(0.5);
   });
 
@@ -64,24 +63,31 @@ describe('the automatic grade (issue #2845)', () => {
   });
 
   it('weighs each signal by the settings, and a weight of 0 leaves it out', () => {
-    const f = facts({ status: 'failed', costUsd: 0 });
-    const only = { ...DEFAULT_GRADE_SETTINGS, weights: { outcome: 0, checks: 0, pull_request: 0, rework: 0, cost: 1, time: 0, review: 0 } };
-    expect(autoGradeOf(f, only)).toMatchObject({ score: 100, lines: [{ signal: 'cost', weight: 1 }] });
+    const f = facts({ status: 'failed', wallMs: 0 });
+    const only = { ...DEFAULT_GRADE_SETTINGS, weights: { outcome: 0, checks: 0, pull_request: 0, rework: 0, time: 1, review: 0 } };
+    expect(autoGradeOf(f, only)).toMatchObject({ score: 100, lines: [{ signal: 'time', weight: 1 }] });
+  });
+
+  // Issue #3499: the hopper works out no cost, so no grade reads one; a grade kept with a cost still scores without it.
+  it('has no cost signal, and leaves out the cost of facts kept before issue #3499', () => {
+    const kept = { ...facts({ wallMs: 0 }), costUsd: 40 } as GradeFacts;
+    expect(autoGradeOf(kept, DEFAULT_GRADE_SETTINGS).lines.map((l) => l.signal)).toEqual(['outcome', 'rework', 'time']);
+    expect(DEFAULT_GRADE_SETTINGS).not.toHaveProperty('costScaleUsd');
   });
 });
 
 describe('the facts of a job (issue #2845)', () => {
   const job = { id: 'j1', status: 'finished', attempts: 2, createdAt: '2026-10-01T00:00:00.000Z', startedAt: '2026-10-01T00:10:00.000Z', finishedAt: '2026-10-01T01:10:00.000Z' } as Job;
 
-  it('folds its events and its cost', () => {
+  it('folds its events', () => {
     const events = [
       ev('job.pull_request_followed', { pullRequest: PR, part: false }, '2026-10-01T01:00:00.000Z', 'j1'),
       ev('job.pull_request_tended', { pullRequest: PR, step: 'fix_checks', nextJobId: 'j2' }, '2026-10-01T02:00:00.000Z', 'j1'),
       ev('job.rework_requested', { pullRequest: PR, notes: 'n', nextJobId: 'j3' }, '2026-10-01T03:00:00.000Z', 'j1'),
       ev('job.pull_request_merged', { pullRequest: PR, part: false }, '2026-10-02T00:00:00.000Z', 'j1'),
     ];
-    expect(gradeFactsOf(job, events, { costUsd: 1.5, costKnown: true }, { reverts: new Map() })).toEqual({
-      status: 'finished', attempts: 2, fixChecks: 1, reworks: 1, reruns: 0, costUsd: 1.5, queueMs: 600_000, wallMs: 3_600_000,
+    expect(gradeFactsOf(job, events, { reverts: new Map() })).toEqual({
+      status: 'finished', attempts: 2, fixChecks: 1, reworks: 1, reruns: 0, queueMs: 600_000, wallMs: 3_600_000,
       pullRequest: { url: PR, state: 'merged', mergedAt: '2026-10-02T00:00:00.000Z' },
     });
   });
@@ -92,9 +98,9 @@ describe('the facts of a job (issue #2845)', () => {
       ev('landing_batch.revert_opened', { repo: 'owner/repo', tip: 't', sha: 's', culpritPullRequest: 14, pullRequest: 20, url: 'https://github.com/owner/repo/pull/20' }, at),
       ev('landing_batch.reverted', { repo: 'owner/repo', tip: 't', sha: 's', pullRequest: 20, url: 'https://github.com/owner/repo/pull/20' }, at),
     ]);
-    const inside = gradeFactsOf(job, events, undefined, { reverts: revert('2026-10-03T00:00:00.000Z') }, 7);
+    const inside = gradeFactsOf(job, events, { reverts: revert('2026-10-03T00:00:00.000Z') }, 7);
     expect(inside.pullRequest?.reverted).toEqual({ at: '2026-10-03T00:00:00.000Z', url: 'https://github.com/owner/repo/pull/20' });
-    expect(gradeFactsOf(job, events, undefined, { reverts: revert('2026-10-20T00:00:00.000Z') }, 7).pullRequest).not.toHaveProperty('reverted');
+    expect(gradeFactsOf(job, events, { reverts: revert('2026-10-20T00:00:00.000Z') }, 7).pullRequest).not.toHaveProperty('reverted');
   });
 
   it('counts a fix issue for its merged pull request inside the window, and not one after it (part 4)', () => {
@@ -105,18 +111,18 @@ describe('the facts of a job (issue #2845)', () => {
       ev('landing_batch.fix_filed', { repo: 'owner/repo', tip: 't', sha: 'other', issue: 31, url: 'https://github.com/owner/repo/issues/31' }, at),
     ]);
     expect(fixes('2026-10-03T00:00:00.000Z')).toEqual(new Map([[PR, { at: '2026-10-03T00:00:00.000Z', url: 'https://github.com/owner/repo/issues/30' }]]));
-    expect(gradeFactsOf(job, events, undefined, { reverts: new Map(), fixes: fixes('2026-10-03T00:00:00.000Z') }, 7)).toMatchObject({ fixIssues: 1 });
-    expect(gradeFactsOf(job, events, undefined, { reverts: new Map(), fixes: fixes('2026-10-20T00:00:00.000Z') }, 7)).not.toHaveProperty('fixIssues');
+    expect(gradeFactsOf(job, events, { reverts: new Map(), fixes: fixes('2026-10-03T00:00:00.000Z') }, 7)).toMatchObject({ fixIssues: 1 });
+    expect(gradeFactsOf(job, events, { reverts: new Map(), fixes: fixes('2026-10-20T00:00:00.000Z') }, 7)).not.toHaveProperty('fixIssues');
   });
 
   it('counts each reopen of its issue after its end inside the window, and none before its end or after the window (part 4)', () => {
     const reopens = ['2026-10-01T00:30:00.000Z', '2026-10-02T00:00:00.000Z', '2026-10-05T00:00:00.000Z', '2026-10-20T00:00:00.000Z'];
-    expect(gradeFactsOf(job, [], undefined, { reverts: new Map(), reopens }, 7)).toMatchObject({ reopens: 2 });
-    expect(gradeFactsOf(job, [], undefined, { reverts: new Map() }, 7)).not.toHaveProperty('reopens');
+    expect(gradeFactsOf(job, [], { reverts: new Map(), reopens }, 7)).toMatchObject({ reopens: 2 });
+    expect(gradeFactsOf(job, [], { reverts: new Map() }, 7)).not.toHaveProperty('reopens');
   });
 
   it('counts a run again of the job, and a partly done end', () => {
-    const f = gradeFactsOf({ ...job, partlyDone: PR }, [ev('job.rerun', { by: 'user', nextJobId: 'j4' }, '2026-10-02T00:00:00.000Z', 'j1')], undefined, { reverts: new Map() });
+    const f = gradeFactsOf({ ...job, partlyDone: PR }, [ev('job.rerun', { by: 'user', nextJobId: 'j4' }, '2026-10-02T00:00:00.000Z', 'j1')], { reverts: new Map() });
     expect(f).toMatchObject({ reruns: 1, partlyDone: true });
     expect(f).not.toHaveProperty('costUsd');
   });

@@ -13,7 +13,6 @@ import { RUNAWAY_METRICS, USAGE_ALERT_ACTIONS } from '../../src/domain/usage-ale
 import { SPIKE_METRICS } from '../../src/domain/usage-alert-spike.ts';
 import { DRIFT_CHECKS } from '../../src/domain/usage-alert-drift.ts';
 import { PROMPT_CHECKS } from '../../src/domain/usage-alert-prompt.ts';
-import { RECONCILE_DIRECTIONS } from '../../src/domain/usage-alert-reconcile.ts';
 import { CONTENT_CHECKS } from '../../src/domain/usage-alert-content.ts';
 import { FORM_CHOICES, formRules, newRule, ruleFields, withField } from '../../ui/src/model/usage-alert-form.ts';
 
@@ -34,7 +33,7 @@ describe('a new rule of each kind (issue #3023 part 33)', () => {
   it('offers the daemon\'s own choices', () => {
     expect(FORM_CHOICES).toEqual({
       kinds: [...USAGE_ALERT_KINDS], severities: [...USAGE_ALERT_SEVERITIES], runawayMetrics: [...RUNAWAY_METRICS], actions: [...USAGE_ALERT_ACTIONS],
-      spikeMetrics: [...SPIKE_METRICS], driftChecks: [...DRIFT_CHECKS], promptChecks: [...PROMPT_CHECKS], directions: [...RECONCILE_DIRECTIONS], contentChecks: [...CONTENT_CHECKS],
+      spikeMetrics: [...SPIKE_METRICS], driftChecks: [...DRIFT_CHECKS], promptChecks: [...PROMPT_CHECKS], contentChecks: [...CONTENT_CHECKS],
     });
   });
 });
@@ -50,8 +49,6 @@ describe('a rule\'s fields (issue #3023 part 33)', () => {
     expect(keys(rule('prompt-size'))).toEqual([...common, 'check', 'windowMinutes', 'limit', 'minimum', 'baselineDays', ...quiet]);
     expect(keys(rule('content-secret'))).toEqual([...common, 'check', ...quiet]);
     expect(keys(rule('content-url'))).toEqual([...common, 'check', 'allowedHosts', ...quiet]);
-    // A reconciliation rule looks at every job: it has no scope to choose.
-    expect(keys(rule('reconcile-cost'))).toEqual(['id', 'on', 'severity', 'cooldownMinutes', 'dailyCap', 'share', 'minimum', 'days', 'direction', ...quiet]);
   });
 
   it('shows each value as text, a list joined by commas and a repository only with a repository scope', () => {

@@ -78,9 +78,9 @@ describe('waste signals (issue #2302, part 4)', () => {
 });
 
 describe('tokens per merged pull request (issue #2302, part 4)', () => {
-  it('divides every token and the cost by the pull requests merged', () => {
+  it('divides every token by the pull requests merged', () => {
     const total = sumTokenUse([{ model: 'claude-opus-5-5', turns: 4, input: 1000, output: 1000, cacheRead: 1000, cacheWrite: 1000 }]);
-    expect(perMergedPullRequest(total, 4)).toEqual({ pullRequests: 4, tokens: 1000, costUsd: total.costUsd / 4 });
+    expect(perMergedPullRequest(total, 4)).toEqual({ pullRequests: 4, tokens: 1000 });
   });
 
   it('has no number when no pull request was merged', () => {

@@ -12,7 +12,7 @@ const record = (id: string, subsystem: string, extra: Partial<SupportingSpend> =
 const ledger: TokenLedgerEntry = { jobId: 'j1', session: 's1', readAt: AT, last: AT, model: 'claude-opus-5-5', turns: 3, input: 1_000_000, output: 0, cacheRead: 0, cacheWrite: 0 };
 
 describe('supporting records as rows', () => {
-  it('leaves out a helper run\'s record, marks a record with no use unknown, and keeps a reported cost', () => {
+  it('leaves out a helper run\'s record, marks a record with no use unknown, and keeps a record that reported only a cost as a call', () => {
     const rows = supportingRows([
       record('a', 'questions:first', { jobId: 'j1', use: { input: 500_000, output: 0, cacheRead: 0, cacheWrite: 0 } }),
       record('b', 'jev:intake-order'),
@@ -21,12 +21,11 @@ describe('supporting records as rows', () => {
       record('e', 'conductor:night', { jobId: 'c1' }),
     ]);
     expect(rows.map((r) => [r.jobId, r.call])).toEqual([
-      ['j1', { id: 'a', caller: 'questions:first' }], ['', { id: 'b', caller: 'jev:intake-order', unknown: true }], ['', { id: 'c', caller: 'plugin:gate', costUsd: 0.25 }],
+      ['j1', { id: 'a', caller: 'questions:first' }], ['', { id: 'b', caller: 'jev:intake-order', unknown: true }], ['', { id: 'c', caller: 'plugin:gate' }],
     ]);
     const t = sumTokenUse(rows);
     expect(t).toMatchObject({ input: 500_000, turns: 2, unknownCalls: 1 });
-    // $4 a million input tokens for the level's call, the plugin's reported $0.25, and nothing for the unknown one.
-    expect(t.costUsd).toBeCloseTo(2.25, 9);
+    expect(t).not.toHaveProperty('costUsd');
     expect(sumTokenUse([ledger]).unknownCalls).toBeUndefined();
   });
 
@@ -47,7 +46,7 @@ describe('supporting records as rows', () => {
     const facts = () => undefined;
     const classes = tokenRollup(rows, 'class', facts);
     expect(classes.map((r) => [r.key, r.jobs, r.unknownCalls])).toEqual([['job', 1, undefined], ['supporting', 1, 1]]);
-    expect(classes.reduce((s, r) => s + r.costUsd, 0)).toBeCloseTo(sumTokenUse(rows).costUsd, 9);
+    expect(classes.reduce((s, r) => s + r.input, 0)).toBe(sumTokenUse(rows).input);
     expect(tokenRollup(rows, 'job', facts).map((r) => [r.key, r.jobs])).toEqual([['j1', 1], ['(none)', 0]]);
     expect(tokenRollup(rows, 'caller', facts).map((r) => r.key).sort()).toEqual(['jev:x', 'job', 'questions:first']);
   });

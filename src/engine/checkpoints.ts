@@ -11,7 +11,6 @@
 // usage event (issue #3019).
 import type { JobCheckpoint } from '../domain/checkpoints.ts';
 import { withTurnUse, type SessionTokenUse } from '../domain/token-usage.ts';
-import { withPricedParts } from '../domain/priced-parts.ts';
 import { PROVIDER, requestedModelOf, retentionCut, usageEvent, usageEventSettingsOf, type Harness, type UsageSource } from '../domain/usage-events.ts';
 import { usageGuardOf } from '../domain/routing-policy.ts';
 import { CHECKPOINT_COMMITS, type SessionAnswer } from '../domain/checkpoints.ts';
@@ -22,7 +21,6 @@ import { claudeMcpTools } from '../domain/mcp-called.ts';
 import { givenMcpServers, recordMcpTools } from './mcp-servers.ts';
 import type { TranscriptArchives } from '../agent-calls/archives.ts';
 import { nowIso, type EngineContext } from './context.ts';
-import { bookOfStore } from './usage-pricing.ts';
 import { alertContent } from './usage-alert-content.ts';
 import { previewUsageAlerts } from './usage-alert-preview.ts';
 import type { UsageAlertPreview } from '../domain/usage-alert-preview.ts';
@@ -86,16 +84,12 @@ export function keepTokenUse(c: Pick<EngineContext, 'store' | 'clock'>, job: Job
   const harness = turn ?? 'claude-code';
   // The account is Claude's only: the hopper reads no other harness's sign-in yet.
   const account = harness === 'claude-code' ? c.store.lastAccounts.get(machineId, 'claude')?.identity : undefined;
-  // Each model's price parts from its calls (issue #3021 part 6), so the ledger's cost counts fast mode, batch and reasoning.
-  const priced = withPricedParts(use);
-  const whole = turn ? withTurnUse(c.store.tokenLedger.list({ jobId: job.id }).filter((e) => e.session === session), priced) : priced;
+  const whole = turn ? withTurnUse(c.store.tokenLedger.list({ jobId: job.id }).filter((e) => e.session === session), use) : use;
   const readAt = nowIso(c);
   c.store.tokenLedger.put(job.id, session, whole, { readAt, machineId, ...(job.laneId ? { laneId: job.laneId } : {}), ...(account ? { account } : {}) });
   // The same use one call at a time (issue #3019): from the harness's log or its print-mode answer.
   const requested = requestedModelOf(job), provider = PROVIDER[harness];
   const at = { jobId: job.id, session, harness, source: turn ? 'print' : 'log', readAt, machineId, ...(provider ? { provider } : {}), ...(requested ? { requestedModel: requested } : {}), ...(account ? { account } : {}) } as const;
-  // Each call priced by the user's price book at its time (issue #3021 part 5).
-  const book = bookOfStore(c.store);
   // Not for a harness an admin turned off; past the retention, none is kept and the old ones go (part 3). The job's routing
   // policy may keep its events fewer days (issue #3020 part 8): the shorter retention holds for them.
   const settings = usageEventSettingsOf(c.store.settings.getUsageEvents()), now = c.clock.now(), cut = retentionCut(settings, now);
@@ -109,7 +103,7 @@ export function keepTokenUse(c: Pick<EngineContext, 'store' | 'clock'>, job: Job
   // Their answer still knows the prompt the hopper sent (issue #3023 part 34): its hash goes on the first call kept of the turn.
   const prompt = received ? use.calls?.find((call) => call.promptHash)?.promptHash : undefined;
   if (prompt) c.store.usageEvents.markPrompt(job.id, session, use.first!, live, prompt);
-  if (!settings.off.includes(harness) && !received) c.store.usageEvents.add((use.calls ?? []).flatMap((call) => usageEvent(call, at, book) ?? []).filter((e) => (e.at ?? e.readAt) >= jobCut), own);
+  if (!settings.off.includes(harness) && !received) c.store.usageEvents.add((use.calls ?? []).flatMap((call) => usageEvent(call, at) ?? []).filter((e) => (e.at ?? e.readAt) >= jobCut), own);
   c.store.usageEvents.prune(cut, now.toISOString());
 }
 

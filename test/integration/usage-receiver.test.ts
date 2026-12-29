@@ -70,7 +70,7 @@ describe('the usage receiver', () => {
     const events = eventsOf(t, r.job.id);
     expect(events.map((e) => e.id).sort()).toEqual(['req_1', 'req_2']);
     expect(events[0]).toMatchObject({ jobId: r.job.id, session: 'sess-1', harness: 'claude-code', source: 'otel', model: 'claude-opus-5-5', turn: 'prompt-1', effort: 'high', input: 10, output: 100, cacheRead: 1000, cacheWrite: 500, durationMs: 900, provider: 'anthropic' });
-    expect(events[0]!.costUsd).toBeGreaterThan(0);
+    expect(events[0]).not.toHaveProperty('costUsd');
     expect(JSON.stringify(events)).not.toContain(SECRET_TEXT);
   });
 

@@ -26,8 +26,8 @@ export interface BudgetReplay {
   month: boolean;
 }
 
-const ZERO = (): TokenSpend => ({ tokens: 0, costUsd: 0 });
-const add = (into: TokenSpend, c: ReplayCall): void => { into.tokens += c.tokens; into.costUsd += c.costUsd; };
+const ZERO = (): TokenSpend => ({ tokens: 0 });
+const add = (into: TokenSpend, c: ReplayCall): void => { into.tokens += c.tokens; };
 const of = (m: Map<string, TokenSpend>, k: string): TokenSpend => { let s = m.get(k); if (!s) m.set(k, (s = ZERO())); return s; };
 const record = (m: Map<string, TokenSpend>): Record<string, TokenSpend> => Object.fromEntries(m);
 

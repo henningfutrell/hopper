@@ -1,9 +1,8 @@
 // A `stage` shadow run per turn (issue #3020 part 9): a job that runs another strategy, sampled for a `stage` shadow run,
 // records at each turn the model `stage` would have chosen, where its executor starts each turn; elsewhere the per-turn
-// shadow is advisory only. The savings count the shadow turns apart from the turns that ran. Pure.
+// shadow is advisory only. Pure.
 import { describe, expect, it } from 'vitest';
 import { EMPTY_POLICY, effectivePolicy, policyChoice, type PolicyRule, type RoutingPolicyRecord } from '../../src/domain/routing-policy.ts';
-import { routingSavings } from '../../src/domain/routing-savings.ts';
 
 const NOW = new Date('2026-12-02T12:00:00Z');
 const rec = (rules: PolicyRule[]): RoutingPolicyRecord => ({ ...EMPTY_POLICY, version: 1, rules });
@@ -30,13 +29,5 @@ describe('a stage shadow run per turn', () => {
     expect(same?.ok && same.decision.shadow?.turn).toBeUndefined();
     const other = policyChoice(policy({ strategy: 'stage', shadow: { strategy: 'fixed', sample: 1 } }), { ...ASK, points: ['start', 'turn'] });
     expect(other?.ok && other.decision.shadow?.turn).toBeUndefined();
-  });
-
-  it('counts shadow turns apart from the turns that ran', () => {
-    const s = routingSavings([], () => undefined, [
-      { side: 'efficient', signal: 'routine' }, { side: 'frontier', signal: 'tool-errors', shadow: true }, { side: 'efficient', signal: 'routine', shadow: true },
-    ]);
-    expect(s.turns).toEqual({ efficient: 1, frontier: 0, signals: { routine: 1 } });
-    expect(s.shadowTurns).toEqual({ efficient: 1, frontier: 1, signals: { routine: 1, 'tool-errors': 1 } });
   });
 });

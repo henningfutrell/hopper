@@ -56,9 +56,9 @@ describe('Needs you rows (issue #897)', () => {
     const job = (o: Partial<Job>): Job => ({ id: 'j', status: 'parked', spec: { executor: 'herdr-claude', goal: 'Paint the shed' }, ...o }) as unknown as Job;
     const why = 'Paused: the job used 1,610 tokens, its token budget is 1,000 tokens.';
     const lines = budgetPausedLines([
-      job({ id: 'a', budgetPaused: { at: '2026-10-21T08:00:00.000Z', tokens: 1610, costUsd: 0.1, why } }),
+      job({ id: 'a', budgetPaused: { at: '2026-10-21T08:00:00.000Z', tokens: 1610, why } }),
       // Picked up already, or parked by a person: not the budget's.
-      job({ id: 'b', status: 'queued', budgetPaused: { at: '2026-10-21T08:00:00.000Z', tokens: 1610, costUsd: 0.1, why } }),
+      job({ id: 'b', status: 'queued', budgetPaused: { at: '2026-10-21T08:00:00.000Z', tokens: 1610, why } }),
       job({ id: 'c' }),
     ]);
     expect(lines).toEqual([`Paint the shed: ${why} Pick it up to let it go on.`]);

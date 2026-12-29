@@ -1,4 +1,4 @@
-// The token budget (issue #2302, part 3): an admin sets the most one job may spend, in tokens or estimated cost. A running
+// The token budget (issue #2302, part 3): an admin sets the most tokens one job may spend. A running
 // job whose token ledger reaches it at a checkpoint is paused — parked, its agent session and work tree kept, not killed —
 // and says why. A person's pick up lets it go on with a whole budget again, counted from what it had spent then. Real
 // daemon over the fake herdr, as token-ledger.test.ts.
@@ -47,15 +47,24 @@ describe('the token budget', () => {
   it('is off by default; an admin changes it, and the change is an event', async () => {
     const a = await boot(createFakeHerdrClient({ session: 'jh-test', turns: [] }));
     const token = await a.login();
-    const off = { jobTokens: 0, jobCostUsd: 0, dayTokens: 0, dayCostUsd: 0, repoDayTokens: 0, repoDayCostUsd: 0, monthTokens: 0, monthCostUsd: 0, repoMonthTokens: 0, repoMonthCostUsd: 0, projectMonthTokens: 0, projectMonthCostUsd: 0 };
+    const off = { jobTokens: 0, dayTokens: 0, repoDayTokens: 0, monthTokens: 0, repoMonthTokens: 0, projectMonthTokens: 0 };
     expect((await a.api('GET', '/api/token-budget')).body).toEqual(off);
-    const r = await setBudget(a, token, { jobCostUsd: 5 });
+    const r = await setBudget(a, token, { jobTokens: 5000 });
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ ...off, jobCostUsd: 5 });
-    expect((await a.api('GET', '/api/token-budget')).body).toEqual({ ...off, jobCostUsd: 5 });
-    expect((await a.events('types=token_budget.settings_changed'))[0]!.data).toMatchObject({ from: { jobTokens: 0, jobCostUsd: 0 }, to: { jobTokens: 0, jobCostUsd: 5 } });
+    expect(r.body).toEqual({ ...off, jobTokens: 5000 });
+    expect((await a.api('GET', '/api/token-budget')).body).toEqual({ ...off, jobTokens: 5000 });
+    expect((await a.events('types=token_budget.settings_changed'))[0]!.data).toEqual({ from: off, to: { ...off, jobTokens: 5000 }, by: expect.any(String) });
     expect((await setBudget(a, token, { jobTokens: -1 })).status).toBe(400);
     expect((await setBudget(a, token, {})).status).toBe(400);
+    // Issue #3499: every cap is in tokens; a dollar cap is refused.
+    expect((await setBudget(a, token, { jobCostUsd: 5 } as Partial<TokenBudgetSettings>)).status).toBe(400);
+  });
+
+  // Issue #3499: a setting stored with dollar caps, until the migration rewrites it, reads as its token caps alone.
+  it('reads a setting stored with dollar caps as its token caps alone', async () => {
+    const a = await boot(createFakeHerdrClient({ session: 'jh-test', turns: [] }));
+    a.user().store.settings.setTokenBudget({ jobTokens: 7, jobCostUsd: 5, dayCostUsd: 2 } as unknown as TokenBudgetSettings);
+    expect((await a.api('GET', '/api/token-budget')).body).toEqual({ jobTokens: 7, dayTokens: 0, repoDayTokens: 0, monthTokens: 0, repoMonthTokens: 0, projectMonthTokens: 0 });
   });
 
   it('pauses a running job that reaches it; a pick up lets it go on, counted from what it had spent', async () => {
@@ -124,11 +133,11 @@ describe('the day budgets', () => {
   it('the settings keep each day cap; a setting from before them reads them off', async () => {
     const a = await boot(createFakeHerdrClient({ session: 'jh-test', turns: [] }));
     const token = await a.login();
-    const off = { jobTokens: 0, jobCostUsd: 0, dayTokens: 0, dayCostUsd: 0, repoDayTokens: 0, repoDayCostUsd: 0, monthTokens: 0, monthCostUsd: 0, repoMonthTokens: 0, repoMonthCostUsd: 0, projectMonthTokens: 0, projectMonthCostUsd: 0 };
+    const off = { jobTokens: 0, dayTokens: 0, repoDayTokens: 0, monthTokens: 0, repoMonthTokens: 0, projectMonthTokens: 0 };
     expect((await a.api('GET', '/api/token-budget')).body).toEqual(off);
-    const r = await setBudget(a, token, { dayTokens: 9, repoDayCostUsd: 1.5 });
-    expect(r.body).toEqual({ ...off, dayTokens: 9, repoDayCostUsd: 1.5 });
-    expect((await a.events('types=token_budget.settings_changed'))[0]!.data).toMatchObject({ from: off, to: { ...off, dayTokens: 9, repoDayCostUsd: 1.5 } });
+    const r = await setBudget(a, token, { dayTokens: 9, repoDayTokens: 15 });
+    expect(r.body).toEqual({ ...off, dayTokens: 9, repoDayTokens: 15 });
+    expect((await a.events('types=token_budget.settings_changed'))[0]!.data).toMatchObject({ from: off, to: { ...off, dayTokens: 9, repoDayTokens: 15 } });
     expect((await setBudget(a, token, { repoDayTokens: 1.5 })).status).toBe(400);
   });
 
@@ -184,15 +193,6 @@ describe('the month budgets', () => {
     expect(budgets.map((b) => [b.cap, b.key, b.used, b.reached])).toEqual([['repoMonthTokens', 'owner/a', 1610, true], ['monthTokens', 'all', 1610, false]]);
     await setBudget(a, token, { repoMonthTokens: 0 });
     await ran(a, same.id);
-  });
-
-  it('holds every waiting job once the month\'s cost budget is used', async () => {
-    const a = await boot(createFakeHerdrClient({ session: 'jh-test', turns: [] }));
-    const token = await a.login();
-    await spent(a);
-    await setBudget(a, token, { monthCostUsd: 0.000001 });
-    const job = await a.pull({ op: 'echo' }, testItem('owner/b'));
-    expect((await a.waitForStatus(job.id, 'held', 5000)).holdReason).toMatch(/^Held by the token budget: the jobs used the month's cost budget of \$0\.00 in /);
   });
 
   it('holds only the jobs of a project whose month\'s budget is used, and the financials show it (issue #3022 part 10)', async () => {

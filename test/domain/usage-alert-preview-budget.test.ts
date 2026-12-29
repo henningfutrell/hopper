@@ -11,10 +11,10 @@ const NOW = Date.parse('2026-12-02T10:00:00.000Z');
 const iso = (minutesAgo: number): string => new Date(NOW - minutesAgo * 60_000).toISOString();
 const range = (minutes: number) => ({ from: iso(minutes), to: iso(0) });
 const RULE: BudgetAlertRule = { id: 'budget', kind: 'budget', on: true, severity: 'warning', scope: { kind: 'all' }, thresholds: [50, 100], cooldownMinutes: 0, dailyCap: 20 };
-const call = (jobId: string, ago: number, tokens: number, costUsd = 0): ReplayCall =>
-  ({ jobId, id: `${jobId}-${ago}`, at: iso(ago), model: 'claude-opus-5-5', tokens, costUsd, retries: 0, input: tokens, output: 0, cacheRead: 0, cacheWrite: 0 });
+const call = (jobId: string, ago: number, tokens: number): ReplayCall =>
+  ({ jobId, id: `${jobId}-${ago}`, at: iso(ago), model: 'claude-opus-5-5', tokens, retries: 0, input: tokens, output: 0, cacheRead: 0, cacheWrite: 0 });
 const caps = (c: Partial<TokenBudgetSettings>): TokenBudgetSettings => ({ ...DEFAULT_TOKEN_BUDGET, ...c });
-const replay = (r: Partial<BudgetReplay>): BudgetReplay => ({ repoOf: () => undefined, capsOf: () => caps({}), caps: caps({}), before: () => ({ tokens: 0, costUsd: 0 }), month: false, ...r });
+const replay = (r: Partial<BudgetReplay>): BudgetReplay => ({ repoOf: () => undefined, capsOf: () => caps({}), caps: caps({}), before: () => ({ tokens: 0 }), month: false, ...r });
 
 describe('previewBudget (issue #3023, part 32)', () => {
   it('raises a job budget alert at the call that reaches each share, the higher share in place of the lower', () => {
@@ -29,7 +29,7 @@ describe('previewBudget (issue #3023, part 32)', () => {
   });
 
   it('counts a job\'s spend before the calls read', () => {
-    const p = previewBudget(RULE, [call('j1', 30, 100)], replay({ capsOf: () => caps({ jobTokens: 1_000 }), before: () => ({ tokens: 450, costUsd: 0 }) }), range(60));
+    const p = previewBudget(RULE, [call('j1', 30, 100)], replay({ capsOf: () => caps({ jobTokens: 1_000 }), before: () => ({ tokens: 450 }) }), range(60));
     expect(p.alerts.map((a) => [a.threshold, a.used])).toEqual([[50, 550]]);
   });
 
@@ -56,12 +56,12 @@ describe('previewBudget (issue #3023, part 32)', () => {
     expect(p.alerts.find((a) => a.subject === 'month')!.text).toBe('The jobs reached 50% of the month\'s token budget in 2026-12 (UTC): 600 of 1,000 tokens.');
   });
 
-  it('counts the cost to the cent, and a repository rule looks at its repository\'s jobs only', () => {
+  it('a repository rule looks at its repository\'s jobs only', () => {
     const rule: BudgetAlertRule = { ...RULE, scope: { kind: 'repo', repo: 'owner/a' } };
-    const calls = [call('j1', 30, 10, 0.3), call('j1', 20, 10, 0.25), call('j2', 10, 10, 5)];
+    const calls = [call('j1', 30, 300), call('j1', 20, 250), call('j2', 10, 5_000)];
     const repoOf = (id: string): string => (id === 'j1' ? 'owner/a' : 'owner/b');
-    const p = previewBudget(rule, calls, replay({ repoOf, capsOf: () => caps({ jobCostUsd: 1 }), caps: caps({ dayCostUsd: 1 }) }), range(60));
-    expect(p.alerts.map((a) => [a.subject, a.threshold, a.used, a.unit])).toEqual([['job:j1', 50, 0.55, 'USD']]);
+    const p = previewBudget(rule, calls, replay({ repoOf, capsOf: () => caps({ jobTokens: 1_000 }), caps: caps({ dayTokens: 10_000 }) }), range(60));
+    expect(p.alerts.map((a) => [a.subject, a.threshold, a.used, a.unit])).toEqual([['job:j1', 50, 550, 'tokens']]);
   });
 
   it('gives a job that is gone no job budget, and replays only the calls in the range', () => {

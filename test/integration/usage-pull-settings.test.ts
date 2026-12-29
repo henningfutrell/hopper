@@ -102,8 +102,8 @@ describe('usage pull part 2 (issue #3076)', () => {
       expect(m.text).toContain(`hopper_usage_tokens{${l},kind="total"} ${r.tokens!.total}\n`);
       expect(m.text).toContain(`hopper_usage_latency_milliseconds{${l},quantile="0.95"} ${r.latency!.p95Ms}\n`);
       expect(m.text).toContain(`hopper_usage_error_ratio{${l}} ${r.errors!.errorRate}\n`);
-      expect(m.text).toContain(`hopper_usage_cost_usd{${l},kind="equivalent"} ${r.cost!.equivalentUsd}\n`);
     }
+    expect(m.text).not.toContain('hopper_usage_cost_usd');
     expect(m.text).toContain('hopper_usage_window_seconds 86400\n');
 
     // Across the LAN: a session is still needed, and the metrics are off until an admin turns them on.

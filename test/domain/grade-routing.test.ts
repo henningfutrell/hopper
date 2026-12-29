@@ -46,8 +46,16 @@ describe('the grade settings (issue #2845)', () => {
   });
 
   it('merge what was kept on the defaults, weight by weight', () => {
-    const s = gradeSettingsOf({ weights: { cost: 0 }, revertWindowDays: 3, routing: { on: true } });
-    expect(s.weights).toEqual({ ...DEFAULT_GRADE_SETTINGS.weights, cost: 0 });
-    expect(s).toMatchObject({ revertWindowDays: 3, routing: { on: true, minSamples: 10 }, costScaleUsd: DEFAULT_GRADE_SETTINGS.costScaleUsd });
+    const s = gradeSettingsOf({ weights: { time: 0 }, revertWindowDays: 3, routing: { on: true } });
+    expect(s.weights).toEqual({ ...DEFAULT_GRADE_SETTINGS.weights, time: 0 });
+    expect(s).toMatchObject({ revertWindowDays: 3, routing: { on: true, minSamples: 10 }, timeScaleMinutes: DEFAULT_GRADE_SETTINGS.timeScaleMinutes });
+  });
+
+  // Issue #3499: a setting kept with the cost signal's weight and its scale reads as one without them.
+  it('leave out the cost weight and scale a setting kept before issue #3499 still holds', () => {
+    const kept = { weights: { cost: 4, time: 2 }, costScaleUsd: 9 } as unknown as Parameters<typeof gradeSettingsOf>[0];
+    const s = gradeSettingsOf(kept);
+    expect(s.weights).toEqual({ ...DEFAULT_GRADE_SETTINGS.weights, time: 2 });
+    expect(s).not.toHaveProperty('costScaleUsd');
   });
 });

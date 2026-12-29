@@ -5,10 +5,8 @@
 // Image input always goes to the frontier model (a knob); errors in two turns in a row, or many in one, go to the frontier
 // model; passing tests come back to the efficient model. A turn the signals leave ambiguous — its frontier score between
 // the confidence threshold and its complement — is decided by the sensitivity: `conservative` keeps it on the frontier
-// model, `aggressive` on the efficient model, `balanced` on the side the turn before ran on. The efficient model is used
-// only while its output price is at most `priceRatio` of the frontier model's (when both prices are known). Pure.
+// model, `aggressive` on the efficient model, `balanced` on the side the turn before ran on. Pure.
 import { z } from 'zod';
-import { outputPriceUsd } from './token-usage.ts';
 import type { ModelSide } from './routing-strategies.ts';
 
 export const SENSITIVITIES = ['conservative', 'balanced', 'aggressive'] as const;
@@ -19,18 +17,16 @@ export interface StageKnobs {
   sensitivity: Sensitivity;
   /** The frontier score at or above which a turn goes to the frontier model; at or below 1 minus it, to the efficient model. */
   confidence: number;
-  /** The most the efficient model's output price may be, as a fraction of the frontier model's. */
-  priceRatio: number;
   /** Image input always goes to the frontier model. */
   imageFrontier: boolean;
 }
-export const STAGE_DEFAULTS: StageKnobs = { sensitivity: 'balanced', confidence: 0.7, priceRatio: 0.5, imageFrontier: true };
+export const STAGE_DEFAULTS: StageKnobs = { sensitivity: 'balanced', confidence: 0.7, imageFrontier: true };
 export const STAGE_KNOBS = z.strictObject({
-  sensitivity: z.enum(SENSITIVITIES).optional(), confidence: z.number().min(0.5).max(1).optional(),
-  priceRatio: z.number().min(0).max(1).optional(), imageFrontier: z.boolean().optional(),
+  sensitivity: z.enum(SENSITIVITIES).optional(), confidence: z.number().min(0.5).max(1).optional(), imageFrontier: z.boolean().optional(),
 });
-/** The knobs with their defaults. */
-export const stageKnobs = (k: Partial<StageKnobs> | undefined): StageKnobs => ({ ...STAGE_DEFAULTS, ...k });
+/** The knobs with their defaults; a knob a stored rule has that is no knob now is left out. */
+export const stageKnobs = (k: Partial<StageKnobs> | undefined): StageKnobs =>
+  ({ sensitivity: k?.sensitivity ?? STAGE_DEFAULTS.sensitivity, confidence: k?.confidence ?? STAGE_DEFAULTS.confidence, imageFrontier: k?.imageFrontier ?? STAGE_DEFAULTS.imageFrontier });
 
 /** What the turn before showed, as the executor read it from the agent's answer. Counts only: no text. */
 export interface TurnSignals {
@@ -46,7 +42,7 @@ export interface TurnSignals {
 export const NO_SIGNALS: TurnSignals = { toolErrors: 0, compacted: false, testsPassed: false, image: false };
 
 /** The signal that decided a turn. */
-export const STAGE_SIGNALS = ['image', 'tool-errors', 'repeated-tool-errors', 'compaction', 'turn-depth', 'tests-passed', 'routine', 'ambiguous', 'price'] as const;
+export const STAGE_SIGNALS = ['image', 'tool-errors', 'repeated-tool-errors', 'compaction', 'turn-depth', 'tests-passed', 'routine', 'ambiguous'] as const;
 export type StageSignal = typeof STAGE_SIGNALS[number];
 
 /** What one turn's choice reads. `turn`: the turn's number in the job (1: its first); `side`: the side the turn before ran on. */
@@ -64,12 +60,6 @@ const LEAN = 0.6;
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** Whether the efficient model meets the price ratio: undefined when a price is not known, so the ratio cannot be checked. */
-export function priceRatioMet(models: Record<ModelSide, string>, ratio: number): boolean | undefined {
-  const e = outputPriceUsd(models.efficient), f = outputPriceUsd(models.frontier);
-  return e === undefined || f === undefined ? undefined : e <= f * ratio;
-}
-
 /** The turn's choice from the turn before's signals. */
 export function stageStep(s: StageState): StageStep {
   const { knobs: k, signals: g, models } = s;
@@ -77,7 +67,6 @@ export function stageStep(s: StageState): StageStep {
   const step = (side: ModelSide, signal: StageSignal, confidence: number, why: string): StageStep =>
     ({ turn: s.turn, side, model: models[side], signal, confidence: round(confidence), errorTurns, why: `Turn ${s.turn}: ${why}, so ${models[side] || "the agent's default model"}.` });
   if (g.image && k.imageFrontier) return step('frontier', 'image', 1, 'image input always goes to the frontier model');
-  if (priceRatioMet(models, k.priceRatio) === false) return step('frontier', 'price', 1, `the efficient model ${models.efficient} costs more than ${k.priceRatio} of the frontier model's output price`);
   const scores: [StageSignal, number][] = [
     [errorTurns >= 2 ? 'repeated-tool-errors' : 'tool-errors', errorTurns >= 2 ? 1 : Math.min(1, g.toolErrors / ERROR_LIMIT[k.sensitivity])],
     ['compaction', g.compacted ? LEAN : 0],

@@ -1,10 +1,9 @@
-// The work units (issue #3022 part 11): an admin names them in the financials settings, and GET /api/usage/financials costs
-// each one done in the range — a pull request merged, a job finished, an issue closed —, maybe only of some kinds of work,
+// The work units (issue #3022 part 11): an admin names them in the financials settings, and GET /api/usage/financials counts the
+// tokens of each one done in the range — a pull request merged, a job finished, an issue closed —, maybe only of some kinds of work,
 // with the query's filters. Real daemon and database.
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FinancialsView } from '../../src/domain/financials.ts';
 import type { FinancialsSettings } from '../../src/domain/financials-settings.ts';
-import { estimatedCostUsd } from '../../src/domain/token-usage.ts';
 import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
 
 const apps: TestApp[] = [];
@@ -23,7 +22,6 @@ async function boot(): Promise<TestApp> {
 }
 
 const use = (input: number) => ({ model: 'claude-opus-5-5', turns: 1, input, output: 0, cacheRead: 0, cacheWrite: 0 });
-const usd = (input: number): number => estimatedCostUsd('claude-opus-5-5', { input, output: 0, cacheRead: 0, cacheWrite: 0 })!;
 const UNITS = [
   { name: 'Merged', outcome: 'pull_request_merged', kinds: [] },
   { name: 'Reports', outcome: 'job_finished', kinds: ['research'] },
@@ -56,8 +54,8 @@ describe('the work units (issue #3022 part 11)', () => {
 
     const v = (await a.api<FinancialsView>('GET', '/api/usage/financials')).body;
     expect(v.workUnits.map((u) => [u.name, u.count, u.tokens])).toEqual([['Merged', 1, 1000], ['Reports', 1, 3000], ['Issues closed', 1, 1000]]);
-    expect(v.workUnits[1]!.costUsd).toBeCloseTo(usd(3000));
-    expect(v.workUnits[1]!.spread).toMatchObject({ count: 1, meanTokens: 3000 });
+    expect(v.workUnits[1]!.spread).toEqual({ count: 1, mean: 3000, median: 3000, worstDecile: 3000 });
+    expect(v.workUnits[1]).not.toHaveProperty('costUsd');
     // The repo filter keeps only the units done by that repository's jobs.
     const barn = (await a.api<FinancialsView>('GET', '/api/usage/financials?repo=octo/barn')).body;
     expect(barn.workUnits.map((u) => [u.name, u.count])).toEqual([['Merged', 0], ['Reports', 1], ['Issues closed', 0]]);

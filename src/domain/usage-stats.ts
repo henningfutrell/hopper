@@ -1,10 +1,9 @@
 // Usage pull (issue #3076, design.md "Usage pull"): one general way to read the usage events out — the usage stats (aggregates
 // and request stats over a range, by a time grain and the dimensions a caller groups by) and the usage pull (the events in
-// the order the hopper kept them, after a watermark). The query's terms, the fold of the store's sums into stats rows with
-// their cost by the user's price book, and the CSV and NDJSON of both. Counts and identifiers only: no text of a prompt or an
+// the order the hopper kept them, after a watermark). The query's terms, the fold of the store's sums into stats rows, and
+// the CSV and NDJSON of both. Counts and identifiers only: no text of a prompt or an
 // answer is in an event, so none is in a row. Pure.
-import { isBilled, type Pricing } from './price-book.ts';
-import { callCostUsd, type UsageEvent } from './usage-events.ts';
+import type { UsageEvent } from './usage-events.ts';
 
 /** What a caller filters and groups by. `user`, `project` and `repository` are the job's (its attribution); the rest are the event's own. */
 export const USAGE_DIMENSIONS = ['user', 'project', 'repository', 'job', 'machine', 'harness', 'model', 'provider', 'account', 'status'] as const;
@@ -28,7 +27,7 @@ const RANGE_MS: Readonly<Record<UsageRange, number>> = { hour: 3_600_000, day: 8
 const GRAIN_MS: Readonly<Record<UsageGrain, number>> = { minute: 60_000, hour: 3_600_000, day: 86_400_000, week: 7 * 86_400_000, month: 28 * 86_400_000 };
 
 /** The metric sets a caller chooses; all of them by default. */
-export const USAGE_METRICS = ['tokens', 'requests', 'latency', 'errors', 'cache', 'cost'] as const;
+export const USAGE_METRICS = ['tokens', 'requests', 'latency', 'errors', 'cache'] as const;
 export type UsageMetric = (typeof USAGE_METRICS)[number];
 
 /** The group a row has no value of: an event with no machine, account, provider or status, or a job no longer kept. */
@@ -56,7 +55,7 @@ export interface JobDimensions { jobId: string; user: string; project: string; r
  */
 export interface UsageStatsQuery {
   from: string; to: string; grain: UsageGrain | 'range'; groupBy: readonly UsageDimension[]; filters: Partial<Record<EventDimension, string[]>>;
-  jobIds?: readonly string[]; jobs?: readonly JobDimensions[]; cost: boolean;
+  jobIds?: readonly string[]; jobs?: readonly JobDimensions[];
 }
 
 /** The token sums of a group. */
@@ -68,11 +67,6 @@ export interface UsageStatsSums extends TokenSums {
   errors: number; retried: number; retries: number; timed: number; meanMs?: number; p50Ms?: number; p95Ms?: number; p99Ms?: number;
 }
 
-/** The sums of a group that one price reads: its model, the day of its calls, their speed, service tier and account. */
-export interface UsagePriceSums extends TokenSums {
-  bucket: string; keys: Partial<Record<UsageDimension, string | null>>; model: string; day: string; speed?: string; serviceTier?: string; account?: string; cacheWrite1h: number; calls: number;
-}
-
 /** One row of the usage stats: its bucket, its group, and the metrics asked for. */
 export interface UsageStat {
   bucket: string; group: Partial<Record<UsageDimension, string>>;
@@ -81,13 +75,12 @@ export interface UsageStat {
   latency?: { timedCalls: number; meanMs?: number; p50Ms?: number; p95Ms?: number; p99Ms?: number };
   errors?: { errors: number; errorRate: number; retriedCalls: number; retryRate: number; retries: number };
   cache?: { cacheHitRate?: number; cacheWriteShare?: number };
-  cost?: { equivalentUsd: number; billedUsd: number; subscriptionUsd: number; unpricedCalls: number };
 }
 
 /** `GET /api/usage/stats`. */
 export interface UsageStatsView { from: string; to: string; grain: UsageGrain; groupBy: UsageDimension[]; metrics: UsageMetric[]; rows: UsageStat[]; next?: string }
 
-/** A pulled event: the event priced by the user's book, its place in the order kept (`seq`), and its job's attribution. */
+/** A pulled event: the event, its place in the order kept (`seq`), and its job's attribution. */
 export type PulledEvent = UsageEvent & { seq: number; repository?: string; user?: string; project?: string };
 
 /** `GET /api/usage/pull`. `watermark`: the `after` of the next pull; `more`: the page was full; `followSeconds`: how often a sync that follows pulls again. */
@@ -99,18 +92,8 @@ export interface UsagePullQuery { after: number; from?: string; to?: string; fil
 const keyOf = (bucket: string, keys: UsageStatsSums['keys'], groupBy: readonly UsageDimension[]): string => [bucket, ...groupBy.map((d) => keys[d] ?? '')].join('\n');
 const ratio = (a: number, b: number): number | undefined => (b > 0 ? a / b : undefined);
 
-/** The stats rows: the store's sums of each group, its cost from the price sums by `pricing`, the metrics asked for; by bucket, then group. */
-export function usageStats(sums: readonly UsageStatsSums[], prices: readonly UsagePriceSums[], o: { groupBy: readonly UsageDimension[]; metrics: readonly UsageMetric[]; pricing: Pricing }): UsageStat[] {
-  const costs = new Map<string, NonNullable<UsageStat['cost']>>();
-  for (const p of prices) {
-    const k = keyOf(p.bucket, p.keys, o.groupBy), c = costs.get(k) ?? { equivalentUsd: 0, billedUsd: 0, subscriptionUsd: 0, unpricedCalls: 0 };
-    const usd = callCostUsd(p.model, { ...p, ...(p.speed ? { speed: p.speed } : {}), ...(p.serviceTier ? { serviceTier: p.serviceTier } : {}) }, o.pricing, `${p.day}T12:00:00.000Z`);
-    if (usd === undefined) c.unpricedCalls += p.calls;
-    else if (isBilled(o.pricing.modeOf(p.account))) c.billedUsd += usd;
-    else c.subscriptionUsd += usd;
-    c.equivalentUsd = c.billedUsd + c.subscriptionUsd;
-    costs.set(k, c);
-  }
+/** The stats rows: the store's sums of each group with the metrics asked for; by bucket, then group. */
+export function usageStats(sums: readonly UsageStatsSums[], o: { groupBy: readonly UsageDimension[]; metrics: readonly UsageMetric[] }): UsageStat[] {
   const want = new Set(o.metrics);
   const rows = sums.map((s): UsageStat => {
     const group = Object.fromEntries(o.groupBy.map((d) => [d, s.keys[d] ?? NO_VALUE])) as UsageStat['group'];
@@ -124,7 +107,6 @@ export function usageStats(sums: readonly UsageStatsSums[], prices: readonly Usa
       ...(want.has('latency') ? { latency: { timedCalls: s.timed, ...opt('meanMs'), ...opt('p50Ms'), ...opt('p95Ms'), ...opt('p99Ms') } } : {}),
       ...(want.has('errors') ? { errors: { errors: s.errors, errorRate: ratio(s.errors, s.calls) ?? 0, retriedCalls: s.retried, retryRate: ratio(s.retried, s.calls) ?? 0, retries: s.retries } } : {}),
       ...(want.has('cache') ? { cache: { ...(hit !== undefined ? { cacheHitRate: hit } : {}), ...(write !== undefined ? { cacheWriteShare: write } : {}) } } : {}),
-      ...(want.has('cost') ? { cost: costs.get(keyOf(s.bucket, s.keys, o.groupBy)) ?? { equivalentUsd: 0, billedUsd: 0, subscriptionUsd: 0, unpricedCalls: 0 } } : {}),
     };
   });
   return rows.sort((a, b) => keyOf(a.bucket, a.group, o.groupBy).localeCompare(keyOf(b.bucket, b.group, o.groupBy)));
@@ -141,7 +123,7 @@ const csv = (header: readonly string[], rows: readonly unknown[][]): string => [
 const METRIC_COLUMNS: Readonly<Record<UsageMetric, readonly string[]>> = {
   tokens: ['input', 'output', 'cacheRead', 'cacheWrite', 'reasoning', 'total'], requests: ['calls', 'turns', 'jobs'],
   latency: ['timedCalls', 'meanMs', 'p50Ms', 'p95Ms', 'p99Ms'], errors: ['errors', 'errorRate', 'retriedCalls', 'retryRate', 'retries'],
-  cache: ['cacheHitRate', 'cacheWriteShare'], cost: ['equivalentUsd', 'billedUsd', 'subscriptionUsd', 'unpricedCalls'],
+  cache: ['cacheHitRate', 'cacheWriteShare'],
 };
 
 /** The stats as cells: a header, then one line per row — its bucket, its group, then the metrics asked for. */
@@ -156,7 +138,7 @@ export const usageStatsCsv = (v: Pick<UsageStatsView, 'groupBy' | 'metrics' | 'r
 
 /** The columns of a pulled event in the CSV, in order: every field an event may have. */
 export const PULL_COLUMNS = ['seq', 'at', 'readAt', 'jobId', 'session', 'turn', 'id', 'harness', 'source', 'provider', 'requestedModel', 'model', 'effort', 'speed', 'serviceTier', 'machineId', 'account',
-  'repository', 'user', 'project', 'input', 'output', 'cacheRead', 'cacheWrite', 'cacheWrite1h', 'reasoning', 'durationMs', 'status', 'retries', 'toolCalls', 'costUsd'] as const;
+  'repository', 'user', 'project', 'input', 'output', 'cacheRead', 'cacheWrite', 'cacheWrite1h', 'reasoning', 'durationMs', 'status', 'retries', 'toolCalls'] as const;
 
 /** The pulled events as CSV, a header line first. */
 export const usagePullCsv = (events: readonly PulledEvent[]): string => csv(PULL_COLUMNS, events.map((e) => PULL_COLUMNS.map((c) => (e as unknown as Record<string, unknown>)[c])));

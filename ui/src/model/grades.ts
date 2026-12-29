@@ -3,14 +3,14 @@
 import type { Tone } from './jobs-view.ts';
 import type { GradeGroup, GradeLine, GradeSettings, GradeSignal, UserGrade } from './wire.ts';
 
-export const SIGNALS: readonly GradeSignal[] = ['outcome', 'checks', 'pull_request', 'rework', 'cost', 'time', 'review'];
-export const SIGNAL_NAMES: Record<GradeSignal, string> = { outcome: 'Outcome', checks: 'Checks', pull_request: 'Pull request', rework: 'Rework', cost: 'Cost', time: 'Time', review: 'Completion review' };
+export const SIGNALS: readonly GradeSignal[] = ['outcome', 'checks', 'pull_request', 'rework', 'time', 'review'];
+export const SIGNAL_NAMES: Record<GradeSignal, string> = { outcome: 'Outcome', checks: 'Checks', pull_request: 'Pull request', rework: 'Rework', time: 'Time', review: 'Completion review' };
 
 export const GROUPS: readonly GradeGroup[] = ['executor', 'model', 'repo', 'kind', 'machine'];
 export const GROUP_NAMES: Record<GradeGroup, string> = { executor: 'Executor', model: 'Model', repo: 'Repository', kind: 'Work kind', machine: 'Machine' };
 
-/** One signal of the breakdown in one line: what, why, its value on the score's scale and its weight. */
-export const gradeLineText = (l: GradeLine): string => `${SIGNAL_NAMES[l.signal]}: ${l.why} (${Math.round(l.value * 100)} of 100, weight ${l.weight})`;
+/** One signal of the breakdown in one line: what, why, its value on the score's scale and its weight. A grade kept with a signal there is no longer names it as kept. */
+export const gradeLineText = (l: GradeLine): string => `${SIGNAL_NAMES[l.signal] ?? l.signal}: ${l.why} (${Math.round(l.value * 100)} of 100, weight ${l.weight})`;
 
 /** The colour of an automatic grade: good from 70, middling from 40. */
 export const scoreTone = (score: number): Tone => (score >= 70 ? 'ok' : score >= 40 ? 'warn' : 'bad');
@@ -27,16 +27,16 @@ export function gradeSettingsSummary(s: GradeSettings): string {
 }
 
 export interface GradeSettingsDraft {
-  weights: Record<GradeSignal, string>; revertWindowDays: string; costScaleUsd: string; timeScaleMinutes: string; routingOn: boolean; minSamples: string;
+  weights: Record<GradeSignal, string>; revertWindowDays: string; timeScaleMinutes: string; routingOn: boolean; minSamples: string;
 }
 export interface GradeSettingsPatch {
-  weights?: Partial<Record<GradeSignal, number>>; revertWindowDays?: number; costScaleUsd?: number; timeScaleMinutes?: number;
+  weights?: Partial<Record<GradeSignal, number>>; revertWindowDays?: number; timeScaleMinutes?: number;
   routing?: { on?: boolean; minSamples?: number };
 }
 
 export const draftOf = (s: GradeSettings): GradeSettingsDraft => ({
   weights: Object.fromEntries(SIGNALS.map((g) => [g, String(s.weights[g])])) as Record<GradeSignal, string>,
-  revertWindowDays: String(s.revertWindowDays), costScaleUsd: String(s.costScaleUsd), timeScaleMinutes: String(s.timeScaleMinutes),
+  revertWindowDays: String(s.revertWindowDays), timeScaleMinutes: String(s.timeScaleMinutes),
   routingOn: s.routing.on, minSamples: String(s.routing.minSamples),
 });
 
@@ -57,8 +57,6 @@ export function gradeSettingsPatch(s: GradeSettings, d: GradeSettingsDraft): { o
   }
   const days = numberIn(d.revertWindowDays, (n) => n >= 1 && n <= 90, true);
   if (days === undefined) return { ok: false, error: 'Revert window: a whole number of days from 1 to 90' };
-  const cost = numberIn(d.costScaleUsd, (n) => n > 0 && n <= 10_000);
-  if (cost === undefined) return { ok: false, error: 'Cost scale: a number above 0, up to 10000' };
   const time = numberIn(d.timeScaleMinutes, (n) => n >= 1 && n <= 10_080, true);
   if (time === undefined) return { ok: false, error: 'Time scale: a whole number of minutes from 1 to 10080' };
   const min = numberIn(d.minSamples, (n) => n >= 1 && n <= 10_000, true);
@@ -66,7 +64,7 @@ export function gradeSettingsPatch(s: GradeSettings, d: GradeSettingsDraft): { o
   const routing = { ...(d.routingOn === s.routing.on ? {} : { on: d.routingOn }), ...(min === s.routing.minSamples ? {} : { minSamples: min }) };
   const patch: GradeSettingsPatch = {
     ...(Object.keys(weights).length ? { weights } : {}), ...(days === s.revertWindowDays ? {} : { revertWindowDays: days }),
-    ...(cost === s.costScaleUsd ? {} : { costScaleUsd: cost }), ...(time === s.timeScaleMinutes ? {} : { timeScaleMinutes: time }),
+    ...(time === s.timeScaleMinutes ? {} : { timeScaleMinutes: time }),
     ...(Object.keys(routing).length ? { routing } : {}),
   };
   return { ok: true, patch: Object.keys(patch).length > 0 ? patch : undefined };

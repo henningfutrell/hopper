@@ -2,7 +2,7 @@
 // acknowledged or snoozed, the critical ones first —, an alert's state in words and the acts it offers, the reads of the job
 // view's Alerts panel, and the rules in Settings, one line each and as JSON. Numbers and the
 // alert's own plain words only: an alert holds no prompt text. Part 5: the "would have fired" preview of the rules being
-// edited (POST /ui/api/usage-alerts/preview), in words. Part 6: the drift rule's line. Part 7: the rogue prompt rule's line (part 16: its reasoning check; part 18: its new check; part 19: its tier check; part 23: its repeat check). Part 14: the reconciliation rule's line. Issue #3501: a rule's
+// edited (POST /ui/api/usage-alerts/preview), in words. Part 6: the drift rule's line. Part 7: the rogue prompt rule's line (part 16: its reasoning check; part 18: its new check; part 23: its repeat check). Issue #3501: a rule's
 // parts for the rules table, and the search over it. Pure.
 import type { RulePreview, UsageAlert, UsageAlertPreview, UsageAlertRule, UsageAlertSeverity } from './wire.ts';
 
@@ -62,7 +62,6 @@ export const alertLines = (alerts: readonly UsageAlert[]): UsageAlert[] =>
 
 const METRIC: Record<string, (n: number) => string> = {
   tokens: (n) => `${n.toLocaleString('en-US')} tokens`,
-  costUsd: (n) => `$${n.toFixed(2)}`,
   calls: (n) => `${n.toLocaleString('en-US')} model calls`,
   retries: (n) => `${n.toLocaleString('en-US')} retries`,
   repeats: (n) => `${n.toLocaleString('en-US')} times the same tool call`,
@@ -73,22 +72,20 @@ const amount = (metric: string, n: number): string => (METRIC[metric] ?? ((x: nu
 
 const CONTENT: Record<string, string> = { secret: 'a prompt that holds a secret or a key', override: 'a prompt that tells the agent to ignore its rules', url: 'a prompt with a URL to a host other than' };
 
-const DRIFT: Record<string, string> = { policy: 'a model the routing policy does not allow', unpriced: 'a model with no price', served: 'a served model other than the one asked for' };
+const DRIFT: Record<string, string> = { policy: 'a model the routing policy does not allow', served: 'a served model other than the one asked for' };
 
 /** A rule's parts, for the rules table in Settings (issue #3501): its scope, its condition, and its limits on sending. */
 export function ruleParts(r: UsageAlertRule): { scope: string; condition: string; limits: string } {
-  const scope = r.kind === 'reconcile' ? 'every usage-based account' : r.scope.kind === 'repo' ? `repository ${r.scope.repo}` : 'every job';
+  const scope = r.scope.kind === 'repo' ? `repository ${r.scope.repo}` : 'every job';
   const what = r.kind === 'budget' ? `at ${r.thresholds.join(', ')}% of each token budget`
     : r.kind === 'runaway' ? `${amount(r.metric, r.limit)} in ${r.windowMinutes} min of one job · ${r.action}`
       : r.kind === 'spike' && r.per === 'job' ? `${r.multiple}× the median minute of the repository's jobs over ${r.baselineDays} days, ${amount(r.metric, r.minimum)} a minute at least, in ${r.windowMinutes} min of one job`
       : r.kind === 'spike' ? `${r.multiple}× the median of the same ${r.windowMinutes} min over ${r.baselineDays} days, ${amount(r.metric, r.minimum)} at least`
         : r.kind === 'drift' ? `${DRIFT[r.check]}, in ${r.windowMinutes} min of one job`
           : r.kind === 'content' ? `${CONTENT[r.check]}${r.check === 'url' ? ` ${(r.allowedHosts ?? []).join(', ') || 'none'}` : ''}, checked in memory, never kept`
-          : r.kind === 'reconcile' ? `the token ledger ${r.direction === 'above' ? 'over' : 'over or under'} the Analytics API's daily report by more than ${r.share}% and $${r.minimum.toFixed(2)}, on each of ${r.days} days`
           : r.check === 'bloat' ? `fresh input ${r.limit}× the output or more, ${amount('tokens', r.minimum)} at least, in ${r.windowMinutes} min of one job`
             : r.check === 'size' ? `a prompt ${r.limit}× the median of the repository's calls in the ${r.baselineDays ?? 0} days before or more, ${amount('tokens', r.minimum)} at least, in ${r.windowMinutes} min of one job`
             : r.check === 'repeat' ? `the same prompt ${r.limit} times or more, ${amount('tokens', r.minimum)} at least, in ${r.windowMinutes} min of one job`
-            : r.check === 'tier' ? `a model ${r.limit}× the cheap model's input price or more on a job routed to it, ${amount('tokens', r.minimum)} at least, in ${r.windowMinutes} min of one job`
             : r.check === 'new' ? `a model or harness that none of the repository's ${r.limit} calls or more in the ${r.baselineDays ?? 0} days before used, ${amount('tokens', r.minimum)} at least, in ${r.windowMinutes} min of one job`
             : r.check === 'reasoning' ? `${r.minimum.toLocaleString('en-US')} reasoning tokens or more from a model whose ${r.limit} calls or more in the ${r.baselineDays ?? 0} days before used none, in ${r.windowMinutes} min of one job`
             : `a context that grew at ${r.limit} model calls in a row, to ${amount('tokens', r.minimum)} at least, in ${r.windowMinutes} min of one job`;

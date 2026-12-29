@@ -28,11 +28,11 @@ import { createPolledUsageSource, EXECUTORS_DESCRIPTION } from '../polled.ts';
 import { runCli, type CliRun } from '../run.ts';
 import { parseAuthStatus, parseUsageEnvelope } from './parse.ts';
 
-export interface ClaudePlanOptions { bin: string; intervalSeconds: number; machine?: string; sshBin: string; executors: string[]; meter: Meter; dayCostUsd?: number }
+export interface ClaudePlanOptions { bin: string; intervalSeconds: number; machine?: string; sshBin: string; executors: string[]; meter: Meter }
 
 /**
  * How the account is metered (issue #2966, glossary "Meter"): `live` reads its session and week windows from `/usage`;
- * `analytics` reads it as having no usage limits (metered by spend: the account day budget and the daily usage gate it);
+ * `analytics` reads it as having no usage limits (metered by spend: the daily usage shows it);
  * `auto` resolves an Enterprise plan to `analytics`, any other plan to `live`.
  */
 export type Meter = 'auto' | 'live' | 'analytics';
@@ -82,8 +82,7 @@ const claudePlan: PluginDefinition<'usage-source', ClaudePlanOptions> = {
     sshBin: z.string().min(1).default('ssh').meta({ commandBearing: true, description: 'the ssh client, for an ssh target' }),
     // The built-in Claude Code executor instance; name the others that run Claude.
     executors: z.array(z.string().min(1)).min(1).default(['herdr-claude', 'claude']).meta({ description: EXECUTORS_DESCRIPTION }),
-    meter: z.enum(['auto', 'live', 'analytics']).default('auto').meta({ description: 'how the account is metered (issue #2966): live reads its session and week windows, and a read with none is usage unknown; analytics reads it as having no usage limits, so its jobs run on every lane (the account day budget still applies) and the claude-analytics source shows its daily usage; auto: analytics for an Enterprise plan, live for a Max, Pro, Team or Free plan; for another plan, analytics when /usage prints no usage limits, live when it prints windows' }),
-    dayCostUsd: z.number().min(0).max(1e6).optional().meta({ description: 'the account day budget (issue #2966): the most estimated cost, in US dollars, the jobs of this account may spend in one UTC day, as the token ledger counts it; at it or over it, its jobs run on the soft lanes only. Absent or 0: off' }),
+    meter: z.enum(['auto', 'live', 'analytics']).default('auto').meta({ description: 'how the account is metered (issue #2966): live reads its session and week windows, and a read with none is usage unknown; analytics reads it as having no usage limits, so its jobs run on every lane and the claude-analytics source shows its daily usage; auto: analytics for an Enterprise plan, live for a Max, Pro, Team or Free plan; for another plan, analytics when /usage prints no usage limits, live when it prints windows' }),
   }),
   // claude runs on the machine, whichever it is: never a call to claude here. Whether it runs shows in the source's state.
   detect: async (_sys, o) => ({ status: 'available', detail: o.machine ? `claude on machine ${o.machine}` : 'claude on the only machine there is' }),
@@ -168,7 +167,7 @@ const claudePlan: PluginDefinition<'usage-source', ClaudePlanOptions> = {
     const notReady = (r: CliRun): boolean => 'error' in r && r.error.startsWith('machine ');
     const failure = (what: string, r: CliRun): string => (notReady(r) && 'error' in r ? r.error : failed(what, r));
     return createPolledUsageSource(ctx, {
-      signIn, signInTarget, intervalSeconds: o.intervalSeconds, executors: o.executors, ...(o.meter !== 'auto' ? { meter: o.meter } : {}), ...(o.dayCostUsd ? { dayCostUsd: o.dayCostUsd } : {}), ...(o.machine ? { machineId: o.machine } : {}),
+      signIn, signInTarget, intervalSeconds: o.intervalSeconds, executors: o.executors, ...(o.meter !== 'auto' ? { meter: o.meter } : {}), ...(o.machine ? { machineId: o.machine } : {}),
       async read(signal) {
         // None named: the only machine there is now; none, or several: said, and tried again soon (a machine is probed online after start).
         const picked = o.machine ? { machine: o.machine } : pickMachine({ reach: 'any', machines: await ctx.machines() });

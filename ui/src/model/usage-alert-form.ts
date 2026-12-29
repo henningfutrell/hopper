@@ -8,14 +8,13 @@ import type { UsageAlertRule } from './wire.ts';
 type Kind = UsageAlertRule['kind'];
 
 export const FORM_CHOICES = {
-  kinds: ['budget', 'runaway', 'spike', 'drift', 'prompt', 'reconcile', 'content'],
+  kinds: ['budget', 'runaway', 'spike', 'drift', 'prompt', 'content'],
   severities: ['info', 'warning', 'critical'],
-  runawayMetrics: ['tokens', 'costUsd', 'calls', 'retries', 'repeats', 'noPush', 'cacheWrites'],
+  runawayMetrics: ['tokens', 'calls', 'retries', 'repeats', 'noPush', 'cacheWrites'],
   actions: ['notify', 'park', 'hold'],
-  spikeMetrics: ['tokens', 'costUsd'],
-  driftChecks: ['policy', 'unpriced', 'served'],
-  promptChecks: ['bloat', 'growth', 'reasoning', 'size', 'new', 'tier', 'repeat'],
-  directions: ['above', 'either'],
+  spikeMetrics: ['tokens'],
+  driftChecks: ['policy', 'served'],
+  promptChecks: ['bloat', 'growth', 'reasoning', 'size', 'new', 'repeat'],
   contentChecks: ['secret', 'override', 'url'],
 } as const satisfies Record<string, readonly string[]>;
 
@@ -31,7 +30,6 @@ const TEMPLATES: { [K in Kind]: Extract<UsageAlertRule, { kind: K }> } = {
   spike: { ...BASE, id: '', kind: 'spike', metric: 'tokens', windowMinutes: 60, baselineDays: 14, multiple: 3, minimum: 2_000_000 },
   drift: { ...BASE, id: '', kind: 'drift', check: 'policy', windowMinutes: 60 },
   prompt: { ...BASE, id: '', kind: 'prompt', check: 'bloat', windowMinutes: 60, limit: 20, minimum: 1_000_000 },
-  reconcile: { ...BASE, id: '', kind: 'reconcile', share: 10, minimum: 1, days: 7, direction: 'above' },
   content: { ...BASE, id: '', kind: 'content', on: false, check: 'secret' },
 };
 
@@ -60,15 +58,13 @@ function kindFields(r: UsageAlertRule): RuleField[] {
     case 'drift': return [choice('check', r.check, FORM_CHOICES.driftChecks), num('windowMinutes', r.windowMinutes)];
     case 'prompt': return [choice('check', r.check, FORM_CHOICES.promptChecks), num('windowMinutes', r.windowMinutes), num('limit', r.limit), num('minimum', r.minimum),
       ...(BASELINE_CHECKS.includes(r.check) ? [num('baselineDays', r.baselineDays)] : [])];
-    case 'reconcile': return [num('share', r.share), num('minimum', r.minimum), num('days', r.days), choice('direction', r.direction, FORM_CHOICES.directions)];
     case 'content': return [choice('check', r.check, FORM_CHOICES.contentChecks), ...(r.check === 'url' ? [list('allowedHosts', r.allowedHosts)] : [])];
   }
 }
 
 /** A rule's fields: id, on, severity, scope (and its repository), cool-down and daily cap; the kind's own; the quiet hours. */
 export function ruleFields(r: UsageAlertRule): RuleField[] {
-  // A reconciliation rule looks at every job, as an account's report counts all of its use: no scope to choose.
-  const scope = r.kind === 'reconcile' ? [] : [choice('scope', r.scope.kind, ['all', 'repo']), ...(r.scope.kind === 'repo' ? [text('repo', r.scope.repo)] : [])];
+  const scope = [choice('scope', r.scope.kind, ['all', 'repo']), ...(r.scope.kind === 'repo' ? [text('repo', r.scope.repo)] : [])];
   return [text('id', r.id), { key: 'on', kind: 'switch', value: String(r.on) }, choice('severity', r.severity, FORM_CHOICES.severities), ...scope,
     num('cooldownMinutes', r.cooldownMinutes), num('dailyCap', r.dailyCap), ...kindFields(r),
     text('quietFrom', r.quietHours?.from), text('quietTo', r.quietHours?.to), text('quietTimeZone', r.quietHours?.timeZone)];

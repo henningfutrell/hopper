@@ -1,4 +1,4 @@
-// Tokens per day, stacked by repository or account (issue #2302). Hover a day for its stacks, tokens and estimated cost.
+// Tokens per day, stacked by repository or account (issue #2302). Hover a day for its stacks and their tokens.
 import { scaleBand, scaleLinear, scaleUtc, utcFormat } from 'd3';
 import { useState } from 'react';
 import { useSize } from '@/hooks/use-size';
@@ -52,11 +52,11 @@ export function TokenDaysChart({ days, stacks, height = 200 }: { days: TokenDay[
       )}
       {hover && (
         <div className="pointer-events-none absolute top-1 right-1 rounded-md border bg-popover/95 px-2.5 py-1.5 text-xs shadow-md backdrop-blur">
-          <div className="num mb-1 text-muted-foreground">{date(new Date(at(hover.day)))} · {tokenCount(hover.tokens)} · ${hover.costUsd.toFixed(2)}</div>
+          <div className="num mb-1 text-muted-foreground">{date(new Date(at(hover.day)))} · {tokenCount(hover.tokens)}</div>
           {hover.parts.map((p) => (
             <div key={p.key} className="flex items-center gap-2">
               <span className="size-2 rounded-sm" style={{ background: color.get(p.key) }} /> <span className="max-w-48 truncate">{p.key}</span>
-              <span className="num ml-auto pl-3 font-medium">{tokenCount(p.tokens)} · ${p.costUsd.toFixed(2)}</span>
+              <span className="num ml-auto pl-3 font-medium">{tokenCount(p.tokens)}</span>
             </div>
           ))}
         </div>

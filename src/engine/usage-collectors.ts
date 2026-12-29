@@ -13,7 +13,6 @@ import type { UserStore } from '../domain/store.ts';
 import { collectedEvents, collectedProblem, isCollector, type UsageCollected } from '../domain/usage-collectors.ts';
 import { retentionCut, usageEventSettingsOf } from '../domain/usage-events.ts';
 import { usagePullSettingsOf } from '../domain/usage-pull-settings.ts';
-import { bookOfStore } from './usage-pricing.ts';
 
 /** How often the collectors look whether one is due. */
 export const USAGE_COLLECTORS_EVERY_MS = 10_000;
@@ -96,7 +95,7 @@ export function createUsageCollectors(o: UsageCollectorsOptions): UsageCollector
     const settings = usageEventSettingsOf(o.store.settings.getUsageEvents()), cut = retentionCut(settings, now);
     // A first collect reads no further back than its lookback, and none past the retention is kept.
     const from = marks.has(name) ? cut : (lookbackFrom > cut ? lookbackFrom : cut);
-    const events = collectedEvents(name, answer.calls, now.toISOString(), bookOfStore(o.store))
+    const events = collectedEvents(name, answer.calls, now.toISOString())
       .filter((e) => !settings.off.includes(e.harness) && (e.at ?? e.readAt) >= from);
     const changed = recovered || answer.calls.length > 0 || answer.watermark !== marks.get(name);
     o.store.tx(() => {

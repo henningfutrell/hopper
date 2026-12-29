@@ -1,9 +1,8 @@
 // The reads of the usage pull (issue #3076, design.md "Usage pull"): the usage stats of a user's usage events — by a time
-// grain and the dimensions asked for, with the request stats and the cost by their price book — and the usage pull, the
-// events in the order kept after a watermark; each as JSON, NDJSON or CSV. The routes (src/http/usage-stats.ts), the usage
-// metrics and the usage sinks (part 3, ./usage-sinks.ts) read through them, so each answers the same numbers. Counts and
-// identifiers only: no text of a prompt or an answer. Read only.
-import { pricedEvent } from '../domain/usage-events.ts';
+// grain and the dimensions asked for, with the request stats — and the usage pull, the events in the order kept after a
+// watermark; each as JSON, NDJSON or CSV. The routes (src/http/usage-stats.ts), the usage metrics and the usage sinks (part 3,
+// ./usage-sinks.ts) read through them, so each answers the same numbers. Counts and identifiers only: no text of a prompt or
+// an answer. Read only.
 import { filtersOf, type UsagePullAsked, type UsageStatsAsked } from '../domain/usage-pull-query.ts';
 import type { UsagePullFormat, UsagePullSettings } from '../domain/usage-pull-settings.ts';
 import {
@@ -13,9 +12,8 @@ import {
 import type { UserStore } from '../domain/ports.ts';
 import { attributionSettingsOf, jobAttribution } from './usage-attribution.ts';
 import { EngineError } from './errors.ts';
-import { pricingOfStore } from './usage-pricing.ts';
 
-type Store = Pick<UserStore, 'jobs' | 'usageEvents' | 'settings' | 'dailyUsage'>;
+type Store = Pick<UserStore, 'jobs' | 'usageEvents' | 'settings'>;
 
 /** Each job's dimensions, of the jobs with an event since `since` (all with none). */
 function jobDimensions(store: Store, owner: string | undefined, since?: string): JobDimensions[] {
@@ -43,15 +41,15 @@ function limitOf(asked: number | undefined, settings: UsagePullSettings): number
 /** What a stats read sums: the range, grain, dimensions grouped by, filters and metrics. */
 export interface StatsAsk { from: string; to: string; grain: UsageGrain | 'range'; groupBy: UsageDimension[]; metrics: UsageMetric[]; filters: UsageFilters }
 
-/** The stats rows of a user: the store's sums folded, priced by their book. `grain: 'range'` sums the whole range as one bucket. */
+/** The stats rows of a user: the store's sums folded. `grain: 'range'` sums the whole range as one bucket. */
 export function statsRowsOf(t: { store: Store }, owner: string | undefined, ask: StatsAsk): UsageStat[] {
   const { store } = t;
   let jobs: JobDimensions[] | undefined;
   const allJobs = () => (jobs ??= jobDimensions(store, owner, ask.from));
   const split = splitFilters(ask.filters, allJobs);
-  const { sums, prices } = store.usageEvents.stats({ from: ask.from, to: ask.to, grain: ask.grain, groupBy: ask.groupBy, filters: split.events, ...(split.jobIds ? { jobIds: split.jobIds } : {}),
-    ...(ask.groupBy.some(isJobDimension) ? { jobs: allJobs() } : {}), cost: ask.metrics.includes('cost') });
-  return usageStats(sums, prices, { groupBy: ask.groupBy, metrics: ask.metrics, pricing: pricingOfStore(store) });
+  const sums = store.usageEvents.stats({ from: ask.from, to: ask.to, grain: ask.grain, groupBy: ask.groupBy, filters: split.events, ...(split.jobIds ? { jobIds: split.jobIds } : {}),
+    ...(ask.groupBy.some(isJobDimension) ? { jobs: allJobs() } : {}) });
+  return usageStats(sums, { groupBy: ask.groupBy, metrics: ask.metrics });
 }
 
 /** A read's answer in its format: the JSON view, or the text of NDJSON or CSV with its content type and headers. */
@@ -79,10 +77,10 @@ export function usagePullAnswer(store: Store, owner: string | undefined, q: Usag
   const attribution = attributionSettingsOf(store), limit = limitOf(q.limit, settings), format = q.format ?? settings.defaultFormat;
   const split = splitFilters(filtersOf(q), () => jobDimensions(store, owner, q.from));
   const events = store.usageEvents.pull({ after: Number(q.after), ...(q.from ? { from: q.from } : {}), ...(q.to ? { to: q.to } : {}), filters: split.events, ...(split.jobIds ? { jobIds: split.jobIds } : {}), limit });
-  const book = pricingOfStore(store), jobs = store.jobs.getMany([...new Set(events.map((e) => e.jobId))]);
+  const jobs = store.jobs.getMany([...new Set(events.map((e) => e.jobId))]);
   const pulled = events.map((e): PulledEvent => {
     const j = jobs.get(e.jobId), a = j && jobAttribution(attribution, j, owner);
-    return { ...pricedEvent(e, book), seq: e.seq, ...(j?.source?.repo ? { repository: j.source.repo } : {}), ...(a ? { user: a.user, project: a.project } : {}) };
+    return { ...e, ...(j?.source?.repo ? { repository: j.source.repo } : {}), ...(a ? { user: a.user, project: a.project } : {}) };
   });
   const view: UsagePullView = { events: pulled, watermark: String(pulled.at(-1)?.seq ?? q.after), more: pulled.length === limit, followSeconds: settings.followSeconds };
   const text = format === 'csv' ? usagePullCsv(pulled) : format === 'ndjson' ? ndjson([...pulled, { watermark: view.watermark, more: view.more }]) : JSON.stringify(view);

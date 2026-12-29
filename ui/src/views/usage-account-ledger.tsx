@@ -1,13 +1,13 @@
 // A usage source with no usage limits (issue #2966): an Enterprise plan, or one the source is told has none (issue #2932),
-// gives no session or weekly window to show. Its panel shows the account's token ledger in their place: tokens and the
-// estimated cost today and over 7 days, and the last 30 days (GET /api/usage/tokens?by=day&split=account, read again every five
-// minutes). Only the jobs the hopper ran, at list price: not the billed cost, and not other work on the same account.
+// gives no session or weekly window to show. Its panel shows the account's token ledger in their place: tokens today and
+// over 7 days, and the last 30 days (GET /api/usage/tokens?by=day&split=account, read again every five minutes). Only the
+// jobs the hopper ran: not other work on the same account.
 import { useCallback, useState } from 'react';
 import { TokenDaysChart } from '@/charts/token-days';
 import { Empty } from '@/components/panel';
 import { usePoll } from '@/hooks/use-poll';
 import { get } from '@/lib/api';
-import { accountLedger, tokenCount, usd, type TokenSum } from '@/model/token-ledger';
+import { accountLedger, tokenCount, type TokenSum } from '@/model/token-ledger';
 import type { TokenRollupRow } from '@/model/wire';
 
 const DAYS = 30;
@@ -27,7 +27,7 @@ export function useAccountDays(on: boolean): { today: string; groups: TokenRollu
   return { today, groups };
 }
 
-const sumText = (s: TokenSum): string => `${tokenCount(s.tokens)} tokens · ${usd(s)}`;
+const sumText = (s: TokenSum): string => `${tokenCount(s.tokens)} tokens`;
 
 /** The account's token ledger on its usage source's panel. `account`: who the source reads; absent, not known yet. */
 export function AccountLedgerView({ account, today, groups }: { account: string | undefined; today: string; groups: TokenRollupRow[] | null }) {
@@ -43,7 +43,7 @@ export function AccountLedgerView({ account, today, groups }: { account: string 
       {ledger.days.some((d) => d.tokens > 0) ? <TokenDaysChart days={ledger.days} stacks={ledger.stacks} height={140} />
         : <Empty>no token use by the hopper&apos;s jobs on this account in the last {DAYS} days</Empty>}
       <p className="text-xs text-muted-foreground" data-slot="usage-account-note">
-        No usage limits: estimated from the hopper&apos;s own jobs (list prices). Work outside the hopper on this account is not counted, and this is not the billed cost.
+        No usage limits: the tokens of the hopper&apos;s own jobs. Work outside the hopper on this account is not counted.
       </p>
     </div>
   );

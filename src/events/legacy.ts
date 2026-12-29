@@ -33,8 +33,18 @@ const proposalV1 = {
 /** Remote access's settings before issue #968. */
 const remoteAccessV1 = strict({ enabled: z.boolean(), domain: z.string().optional(), restartedAt: z.string().optional() });
 
+/** The price book's settings, as `usage_pricing.settings_changed` v1 wrote them. Issue #3499 removed the price book. */
+const usdV1 = z.number().min(0).max(100_000), timesV1 = z.number().positive().max(100), nameV1 = z.string().trim().min(1).max(200);
+const usagePricingV1 = strict({
+  prices: z.array(strict({
+    model: nameV1, provider: nameV1.max(60), validFrom: z.iso.date(), input: usdV1, output: usdV1, cacheRead: usdV1, cacheWrite5m: usdV1, cacheWrite1h: usdV1,
+    reasoning: usdV1.optional(), fast: timesV1.optional(), flex: timesV1.optional(), batch: timesV1.optional(), region: timesV1.optional(),
+  })).max(500),
+  accounts: z.array(strict({ account: nameV1, mode: z.enum(['subscription', 'usage-based', 'api-key']), seatFeeUsd: usdV1.optional() })).max(200),
+});
+
 /** Types nothing emits any more; their stored events still read. */
-export const LEGACY_EVENT_TYPES = ['jev.mode_changed', 'router.mode_changed'] as const;
+export const LEGACY_EVENT_TYPES = ['jev.mode_changed', 'router.mode_changed', 'usage_pricing.settings_changed'] as const;
 
 /** `<type>.v<N>` → the payload schema of that superseded version. */
 export const LEGACY_EVENT_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
@@ -64,4 +74,6 @@ export const LEGACY_EVENT_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   'proposal.escalated.v1': strict({ ...proposalV1, target: z.string().min(1), reason: z.string(), goal: z.string().optional() }),
   // Issue #968: a provider to pick and its credential, and what the hopper minted, in place of an ngrok authtoken pasted by hand.
   'remote_access.changed.v1': strict({ from: remoteAccessV1, to: remoteAccessV1, authtoken: z.enum(['set', 'removed']).optional(), by: z.string() }),
+  // Issue #3499 removed the price book: nothing emits `usage_pricing.settings_changed` any more.
+  'usage_pricing.settings_changed.v1': strict({ from: usagePricingV1, to: usagePricingV1, repriced: z.array(strict({ model: z.string(), validFrom: z.string() })).optional(), by: z.string() }),
 };

@@ -1,7 +1,7 @@
 // Issue #2302, part 1: the token ledger. A job's token use read from its agent session's log — the usage block of each
-// assistant message, the same data ccusage reads — summed per model, with an estimated cost. Pure.
+// assistant message, the same data ccusage reads — summed per model. No price and no cost (issue #3499). Pure.
 import { describe, expect, it } from 'vitest';
-import { estimatedCostUsd, sessionTokenUse, sumTokenUse, tokenRollup, type ModelTokenUse, type TokenLedgerEntry } from '../../src/domain/token-usage.ts';
+import { allTokens, sessionTokenUse, sumTokenUse, tokenRollup, type ModelTokenUse, type TokenLedgerEntry } from '../../src/domain/token-usage.ts';
 
 const line = (o: object): string => JSON.stringify(o);
 const assistant = (id: string, request: string, model: string, usage: object, at = '2026-10-21T08:00:00.000Z'): string =>
@@ -41,22 +41,14 @@ describe('the token use of an agent session (issue #2302)', () => {
     expect(sessionTokenUse(log).models).toEqual([]);
   });
 
-  it('estimates the cost from the model\'s list price per million tokens', () => {
-    // Opus 5.5: $4 in, $20 out, $0.20 cache read, cache write at 1.25 × input.
-    const cost = estimatedCostUsd('claude-opus-5-5', { input: 1_000_000, output: 1_000_000, cacheRead: 1_000_000, cacheWrite: 1_000_000 });
-    expect(cost).toBeCloseTo(4 + 20 + 0.2 + 5, 6);
-    // A dated or prefixed id is its model.
-    expect(estimatedCostUsd('claude-sonnet-4-6-20260101', { input: 1_000_000, output: 0, cacheRead: 0, cacheWrite: 0 })).toBeCloseTo(3, 6);
-    // A model with no known price has no estimate.
-    expect(estimatedCostUsd('some-other-model', { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 })).toBeUndefined();
+  it('counts every token of a use: input, output, cache read and cache write', () => {
+    expect(allTokens({ input: 1, output: 2, cacheRead: 3, cacheWrite: 4 })).toBe(10);
   });
 
-  it('sums uses, model by model, the cost of each one estimated', () => {
+  it('sums uses, model by model, a model of any name the same, with no cost', () => {
     const a: ModelTokenUse = { model: 'claude-opus-5-5', turns: 1, input: 1, output: 2, cacheRead: 3, cacheWrite: 4 };
     const total = sumTokenUse([a, { ...a }, { ...a, model: 'mystery' }]);
-    expect(total).toMatchObject({ turns: 3, input: 3, output: 6, cacheRead: 9, cacheWrite: 12 });
-    expect(total.costUsd).toBeGreaterThan(0);
-    expect(total.costKnown).toBe(false);
+    expect(total).toEqual({ turns: 3, input: 3, output: 6, cacheRead: 9, cacheWrite: 12 });
   });
 });
 
@@ -84,7 +76,7 @@ describe('a token rollup split by a second group (issue #2302)', () => {
     const days = tokenRollup(entries, 'day', facts, 'account');
     for (const d of days) {
       expect(d.parts!.reduce((n, p) => n + p.input, 0)).toBe(d.input);
-      expect(d.parts!.reduce((n, p) => n + p.costUsd, 0)).toBeCloseTo(d.costUsd, 9);
+      expect(d.parts!.reduce((n, p) => n + allTokens(p), 0)).toBe(allTokens(d));
     }
     expect(days.reduce((n, d) => n + d.input, 0)).toBe(sumTokenUse(entries).input);
     expect(days.find((d) => d.key === '2026-10-20')!.parts!.map((p) => p.key).sort()).toEqual(['personal', 'work']);

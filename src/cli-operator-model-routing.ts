@@ -11,15 +11,14 @@ export const MODEL_ROUTING_USAGE = `  hopper usage model-routing                
   hopper usage model-routing on|off                  turn it on or off
   hopper usage model-routing set --file <json>       change the fields the file names (on, executors, cheap, strong, rules,
                                                      repos, escalate), each whole
-  hopper usage job-budget <job id> [--job-tokens <n>] [--job-cost <usd>]
-                                                     a job's own budget, over its model's and the token budget's; 0 takes
-                                                     that cap off`;
+  hopper usage job-budget <job id> --job-tokens <n>  a job's own token budget, over its model's and the token budget's; 0
+                                                     takes it off`;
 
-const LINE = 'usage model-routing [on|off|set --file <json>] | usage job-budget <job id> [--job-tokens <n>] [--job-cost <usd>]';
+const LINE = 'usage model-routing [on|off|set --file <json>] | usage job-budget <job id> --job-tokens <n>';
 
 const amount = (s: string | undefined): number | undefined => {
   if (s === undefined) return undefined;
-  if (!/^\d+(\.\d+)?$/.test(s)) throw usage(LINE);
+  if (!/^\d+$/.test(s)) throw usage(LINE);
   return Number(s);
 };
 
@@ -32,19 +31,18 @@ export function fileBody(file: string): unknown {
 export function modelRoutingCall(args: string[]): Call {
   let parsed;
   try {
-    parsed = parseArgs({ args, allowPositionals: true, strict: true, options: { file: { type: 'string' }, 'job-tokens': { type: 'string' }, 'job-cost': { type: 'string' } } });
+    parsed = parseArgs({ args, allowPositionals: true, strict: true, options: { file: { type: 'string' }, 'job-tokens': { type: 'string' } } });
   } catch {
     throw usage(LINE);
   }
   const { values: v, positionals: [what, verb, ...extra] } = parsed;
   if (extra.length > 0) throw usage(LINE);
   if (what === 'job-budget') {
-    const jobTokens = amount(v['job-tokens']), jobCostUsd = amount(v['job-cost']);
-    if (!verb || v.file !== undefined || (jobTokens === undefined && jobCostUsd === undefined)) throw usage(LINE);
-    const body = { ...(jobTokens !== undefined ? { jobTokens } : {}), ...(jobCostUsd !== undefined ? { jobCostUsd } : {}) };
-    return { role: 'operator', path: `/ui/api/jobs/${encodeURIComponent(verb)}/budget`, body: async () => body };
+    const jobTokens = amount(v['job-tokens']);
+    if (!verb || v.file !== undefined || jobTokens === undefined) throw usage(LINE);
+    return { role: 'operator', path: `/ui/api/jobs/${encodeURIComponent(verb)}/budget`, body: async () => ({ jobTokens }) };
   }
-  if (what !== 'model-routing' || v['job-tokens'] !== undefined || v['job-cost'] !== undefined) throw usage(LINE);
+  if (what !== 'model-routing' || v['job-tokens'] !== undefined) throw usage(LINE);
   if (verb === undefined && v.file === undefined) return { role: 'viewer', path: '/api/model-routing' };
   if ((verb === 'on' || verb === 'off') && v.file === undefined) return { role: 'admin', path: '/ui/api/model-routing', body: async () => ({ on: verb === 'on' }) };
   if (verb !== 'set' || v.file === undefined) throw usage(LINE);

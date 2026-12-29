@@ -35,14 +35,14 @@ const running = (store: UserStore, startedAt: string, extra: Partial<Job['spec']
   const job = store.jobs.create({ ...spec, ...extra, payload: { ...spec.payload, prompt: 'Fix the parser.', model: 'opus' } }, 1, { source: 'gh', kind: 'github', key: 'acme/widgets#7', repo: 'acme/widgets', number: 7 });
   return store.jobs.update(job.id, { status: 'running', startedAt });
 };
-const event = (jobId: string, id: string, at: string, source: UsageEvent['source'], input: number, costUsd: number): UsageEvent => ({
-  id, jobId, session: 's1', harness: 'claude-code', source, model: 'claude-opus-5-5', at, readAt: at, input, output: 2, cacheRead: 3, cacheWrite: 4, costUsd,
+const event = (jobId: string, id: string, at: string, source: UsageEvent['source'], input: number): UsageEvent => ({
+  id, jobId, session: 's1', harness: 'claude-code', source, model: 'claude-opus-5-5', at, readAt: at, input, output: 2, cacheRead: 3, cacheWrite: 4,
 });
 const dialogueOf = (store: UserStore, id: string): AgentCallDialogue => JSON.parse(gunzipSync(store.agentCalls.dialogue(id)!).toString('utf8')) as AgentCallDialogue;
 const done = (store: UserStore, id: string): Promise<unknown> => waitFor(() => store.agentCalls.get(id)?.outcome !== 'started', { what: `record ${id} completed` });
 
 describe('a job agent\'s run as an agent-call record (issue #3319 part 3)', () => {
-  it('is one job record: started with the run, completed with its turns, its usage events but the proxy\'s, their tokens and cost', async () => {
+  it('is one job record: started with the run, completed with its turns, its usage events but the proxy\'s, their tokens', async () => {
     const { store, c } = setup();
     const job = running(store, '2026-12-14T10:00:00.000Z');
     beginJobCall(c, job);
@@ -51,17 +51,18 @@ describe('a job agent\'s run as an agent-call record (issue #3319 part 3)', () =
       callee: { harness: 'claude-code', provider: 'anthropic', requestedModel: 'opus' }, scope: { jobId: job.id, repo: 'acme/widgets', issue: 'acme/widgets#7' },
     });
     store.usageEvents.add([
-      event(job.id, 'old', '2026-12-14T09:00:00.000Z', 'log', 1000, 1),
-      event(job.id, 'm1', '2026-12-14T10:01:00.000Z', 'log', 10, 0.5),
-      event(job.id, 'm2', '2026-12-14T10:02:00.000Z', 'log', 20, 0.25),
-      event(job.id, 'p1', '2026-12-14T10:03:00.000Z', 'proxy', 500, 9),
+      event(job.id, 'old', '2026-12-14T09:00:00.000Z', 'log', 1000),
+      event(job.id, 'm1', '2026-12-14T10:01:00.000Z', 'log', 10),
+      event(job.id, 'm2', '2026-12-14T10:02:00.000Z', 'log', 20),
+      event(job.id, 'p1', '2026-12-14T10:03:00.000Z', 'proxy', 500),
     ]);
     const read = session([['2026-12-14T09:00:00.000Z', 'An earlier run', 'Earlier.'], ['2026-12-14T10:01:00.000Z', 'Fix the parser.', 'Fixed it.']]);
     endJobCall(c, job.id, { outcome: { kind: 'finished', result: { summary: 'Fixed it.' } } }, read);
     await done(store, 'call-1');
 
     const r = store.agentCalls.get('call-1')!;
-    expect(r).toMatchObject({ outcome: 'answered', callee: { model: 'claude-opus-5-5' }, use: { input: 30, output: 4, cacheRead: 6, cacheWrite: 8, costUsd: 0.75 } });
+    expect(r).toMatchObject({ outcome: 'answered', callee: { model: 'claude-opus-5-5' }, use: { input: 30, output: 4, cacheRead: 6, cacheWrite: 8 } });
+    expect(r.use).not.toHaveProperty('costUsd');
     expect(r.usageEvents).toEqual([{ jobId: job.id, session: 's1', id: 'm1' }, { jobId: job.id, session: 's1', id: 'm2' }]);
     const d = dialogueOf(store, 'call-1');
     expect(d.turns.map((x) => x.prompt)).toEqual(['Fix the parser.']);

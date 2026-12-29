@@ -2,8 +2,6 @@
 // now, the preview matches what the live rule does at a checkpoint after each model call — the job's budget, the UTC day's,
 // a repository's day and the month's, across a UTC midnight.
 import { afterEach, describe, expect, it } from 'vitest';
-import { useCostUsd } from '../../src/domain/priced-parts.ts';
-import { SHIPPED_PRICING } from '../../src/domain/price-book.ts';
 import type { BudgetAlertRule, UsageAlert } from '../../src/domain/usage-alerts.ts';
 import type { UsageEvent } from '../../src/domain/usage-events.ts';
 import { previewUsageAlerts } from '../../src/engine/usage-alert-preview.ts';
@@ -39,7 +37,7 @@ describe('the preview of the budget rule (issue #3023, part 32)', () => {
     apps.push(a);
     const token = await a.login();
     expect((await a.ui('/ui/api/usage-alerts/rules', { rules: RULES }, { token })).status).toBe(200);
-    expect((await a.ui('/ui/api/token-budget', { jobTokens: 3_000, dayTokens: 5_000, repoDayTokens: 3_000, monthTokens: 9_000, dayCostUsd: 0.1 }, { token })).status).toBe(200);
+    expect((await a.ui('/ui/api/token-budget', { jobTokens: 3_000, dayTokens: 5_000, repoDayTokens: 3_000, monthTokens: 9_000 }, { token })).status).toBe(200);
     const one = await a.pull({ op: 'echo' }, { repo: 'owner/a' });
     const two = await a.pull({ op: 'echo' }, { repo: 'owner/b' });
     const { store } = a.user();
@@ -47,8 +45,7 @@ describe('the preview of the budget rule (issue #3023, part 32)', () => {
     const calls: [string, number, number][] = [[one.id, 800, 1_000], [two.id, 760, 1_600], [one.id, 700, 900], [one.id, 500, 1_200], [two.id, 400, 2_000], [one.id, 300, 400], [two.id, 100, 1_500], [one.id, 50, 600]];
     for (const [jobId, minutes, tokens] of calls) {
       const at = ago(minutes), session = `s${++n}`, counts = { input: tokens, output: 0, cacheRead: 0, cacheWrite: 0 };
-      const costUsd = useCostUsd(MODEL, counts, SHIPPED_PRICING, at)!;
-      const e: UsageEvent = { id: `e${n}`, at, jobId, session, harness: 'claude-code', source: 'log', readAt: at, model: MODEL, ...counts, costUsd };
+      const e: UsageEvent = { id: `e${n}`, at, jobId, session, harness: 'claude-code', source: 'log', readAt: at, model: MODEL, ...counts };
       store.usageEvents.add([e]);
       store.tokenLedger.put(jobId, session, { models: [{ model: MODEL, turns: 1, ...counts }], first: at, last: at }, { readAt: at });
       alertUsage({ store, clock: { now: () => new Date(at) } }, jobId, () => false);

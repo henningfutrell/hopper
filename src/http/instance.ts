@@ -27,7 +27,7 @@ export function usageTotals(readings: readonly UsageReading[]): UsageTotal[] {
   return [...totals.values()];
 }
 
-const noSpend = (from: string): InstanceSpend => ({ month: from.slice(0, 7), tokens: 0, equivalentUsd: 0, billedUsd: 0, costKnown: true, jobs: 0 });
+const noSpend = (from: string): InstanceSpend => ({ month: from.slice(0, 7), tokens: 0, jobs: 0 });
 
 export async function instanceTotals(tenants: Pick<Tenants, 'list' | 'user'>, now: Date): Promise<InstanceTotals> {
   const users = tenants.list();

@@ -44,10 +44,10 @@ export function tokenWaste(t: TokenTotals, p: JobProgressFacts): TokenWaste[] {
   return out;
 }
 
-/** Tokens per merged pull request: every token and the estimated cost, divided by the pull requests merged; none when none was. */
-export interface PerMergedPullRequest { pullRequests: number; tokens?: number; costUsd?: number }
+/** Tokens per merged pull request: every token, divided by the pull requests merged; none when none was. */
+export interface PerMergedPullRequest { pullRequests: number; tokens?: number }
 
 export function perMergedPullRequest(t: TokenTotals, merged: number): PerMergedPullRequest {
   if (merged <= 0) return { pullRequests: 0 };
-  return { pullRequests: merged, tokens: (t.input + t.output + t.cacheRead + t.cacheWrite) / merged, costUsd: t.costUsd / merged };
+  return { pullRequests: merged, tokens: (t.input + t.output + t.cacheRead + t.cacheWrite) / merged };
 }

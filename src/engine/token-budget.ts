@@ -3,7 +3,7 @@
 // agent ended, its work tree and agent session kept —, marked `budgetPaused` with why, so Needs you lists it. Not killed:
 // a person's pick up lets it go on, and its budget then counts from what it had spent (`budgetFrom`, set by the unpark).
 // Issue #2848 part 3: a cheap job whose waste signals say it stalled is paused the same way, `stalled`; a job near its
-// budget is checkpointed each minute; a print-mode job gets what is left of its cost budget as its CLI's own cap.
+// budget is checkpointed each minute.
 import { budgetNear, budgetReached, dayBudgetHold, dayBudgetOn, daySpendOf, monthBudgetHold, monthBudgetOn, monthSpendOf, projectMonthBudgetOn, spendOf, tokenBudgetOf, type JobBudgetPaused, type TokenSpend, type TokenBudgetSettings } from '../domain/token-budget.ts';
 import { sumTokenUse, type TokenTotals } from '../domain/token-usage.ts';
 import { cheapStallOf, escalateOnPickUp, jobBudgetOf, modelRoutingOf } from '../domain/model-routing.ts';
@@ -13,11 +13,10 @@ import { PROXY_PUSH_EVENTS, PUSHES_READ } from '../domain/kept-work.ts';
 import type { UserStore } from '../domain/ports.ts';
 import type { Job, JobId } from '../domain/types.ts';
 import { nowIso, type EngineContext } from './context.ts';
-import { bookOfStore } from './usage-pricing.ts';
 import { projectOfJobs } from './usage-attribution.ts';
 
 /** What the job has spent in all, as its token ledger holds it. */
-export const jobSpend = (store: Pick<UserStore, 'tokenLedger' | 'settings'>, jobId: string): TokenSpend => spendOf(sumTokenUse(store.tokenLedger.list({ jobId }), bookOfStore(store)));
+export const jobSpend = (store: Pick<UserStore, 'tokenLedger'>, jobId: string): TokenSpend => spendOf(sumTokenUse(store.tokenLedger.list({ jobId })));
 
 /** The caps that hold for a job: a person's job budget, else its model route's (issue #2848), over the user's job caps. */
 export const capsOf = (store: Pick<UserStore, 'settings'>, job: Job): TokenBudgetSettings => policyCaps(jobBudgetOf(job.spec.modelRoute, tokenBudgetOf(store.settings.getTokenBudget()), job.jobBudget), job.spec); // and the routing policy's caps (issue #3020)
@@ -40,8 +39,8 @@ export function budgetPauseOf(c: Pick<EngineContext, 'store' | 'clock'>, jobId: 
   if (job?.status !== 'running' || job.budgetPaused) return undefined;
   const budget = capsOf(store, job);
   const routed = job.spec.modelRoute?.choice === 'cheap';
-  if (budget.jobTokens <= 0 && budget.jobCostUsd <= 0 && !routed) return undefined;
-  const totals = sumTokenUse(store.tokenLedger.list({ jobId }), bookOfStore(store));
+  if (budget.jobTokens <= 0 && !routed) return undefined;
+  const totals = sumTokenUse(store.tokenLedger.list({ jobId }));
   const spend = spendOf(totals);
   const why = budgetReached(spend, job.budgetFrom, budget);
   if (why) return { at: nowIso(c), ...spend, why };
@@ -70,18 +69,6 @@ export function pauseForBudget(c: Pick<EngineContext, 'store' | 'clock'>, jobId:
     console.warn(`hopper: the token budget of job ${jobId} could not be checked: ${(e as Error).message}`);
     return false;
   }
-}
-
-/**
- * What is left of a job's cost budget (issue #2848 part 3), for a print-mode turn's own cap: undefined with no cost cap, 0
- * when it is spent. A token cap has no such cap in the CLI.
- */
-export function budgetLeftUsd(c: Pick<EngineContext, 'store'>, jobId: string): number | undefined {
-  const job = c.store.jobs.get(jobId);
-  if (!job) return undefined;
-  const { jobCostUsd } = capsOf(c.store, job);
-  if (jobCostUsd <= 0) return undefined;
-  return Math.max(0, jobCostUsd - (jobSpend(c.store, jobId).costUsd - (job.budgetFrom?.costUsd ?? 0)));
 }
 
 /**
@@ -118,9 +105,8 @@ export function budgetHeldOf(c: Pick<EngineContext, 'store' | 'clock' | 'routing
   const entries = c.store.tokenLedger.list({ since: monthOn ? `${month}-01T00:00:00.000Z` : `${day}T00:00:00.000Z` });
   const jobs = c.store.jobs.getMany([...new Set(entries.map((e) => e.jobId))]);
   const repoOf = (id: string) => jobs.get(id)?.source?.repo;
-  const book = bookOfStore(c.store);
   const projectOf = projectOfJobs(c.store, projectMonthBudgetOn(budget), new Map([...jobs, ...waiting.map((j) => [j.id, j] as const)]));
-  const daySpend = dayOn ? daySpendOf(entries, day, repoOf, book) : undefined, monthSpend = monthOn ? monthSpendOf(entries, month, repoOf, book, projectOf) : undefined;
+  const daySpend = dayOn ? daySpendOf(entries, day, repoOf) : undefined, monthSpend = monthOn ? monthSpendOf(entries, month, repoOf, projectOf) : undefined;
   return waiting.flatMap((j) => {
     const repo = j.source?.repo;
     const reason = (daySpend && dayBudgetHold(repo, daySpend, budget)) ?? (monthSpend && monthBudgetHold(repo, monthSpend, budget, projectOf?.(j.id))) ?? spendCapHold(caps.get(j.id) ?? [], repo, { day: daySpend, month: monthSpend }); // and the routing policy's (issue #3020 part 5)

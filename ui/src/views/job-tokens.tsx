@@ -1,5 +1,5 @@
 // A job's token use on its job view (issue #2302, the token ledger): GET /api/jobs/:id/tokens, read again as the job's
-// state changes — its totals and estimated cost, then one row per model, then its waste signals (part 4). Counts only, as the
+// state changes — its totals, then one row per model, then its waste signals (part 4). Counts only, as the
 // daemon keeps them. Above them, the model routing chose for it, why, and its budget against its spend (issue #2848); a
 // person's job budget against its spend, and, while the job has not ended, a form to set it (part 2, an operator's).
 // Below them, its own calls and the supporting calls made for it, apart and together (issue #3321).
@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { post, RoleRefused, SessionRejected } from '@/lib/api';
 import { jobBudgetLine, jobBudgetPatch, type JobBudgetDraft } from '@/model/model-routing';
-import { attributionLine, BILLING_NAMES, costLine, modelRouteLines, tokenLine, usd, WASTE_NAMES } from '@/model/token-ledger';
+import { attributionLine, modelRouteLines, tokenCount, tokenLine, tokensOf, WASTE_NAMES } from '@/model/token-ledger';
 import type { Job, JobCallSpend, JobTokenView } from '@/model/wire';
 import { jobCallLines, supportingCallLine } from '@/model/call-spend';
 import { useHopper } from '@/store';
@@ -21,10 +21,10 @@ const ENDED = ['finished', 'failed', 'cancelled', 'rejected'];
 /** The most supporting calls the job view lists. */
 const MAX_CALLS = 20;
 
-/** A person's job budget on this job: either cap, 0 takes it off. The job view reads the job again after a save. */
+/** A person's job budget on this job, in tokens; 0 takes it off. The job view reads the job again after a save. */
 function JobBudgetForm({ job }: { job: Job }) {
   const own = job.jobBudget;
-  const [draft, setDraft] = useState<JobBudgetDraft>({ jobTokens: String(own?.jobTokens ?? 0), jobCostUsd: String(own?.jobCostUsd ?? 0) });
+  const [draft, setDraft] = useState<JobBudgetDraft>({ jobTokens: String(own?.jobTokens ?? 0) });
   const [busy, setBusy] = useState(false);
   const checked = jobBudgetPatch(own, draft);
   const save = async () => {
@@ -40,13 +40,12 @@ function JobBudgetForm({ job }: { job: Job }) {
     setBusy(false);
   };
   const field = (key: keyof JobBudgetDraft, label: string) => (
-    <Input className="h-7 w-28" inputMode="decimal" aria-label={label} placeholder={label} disabled={busy} value={draft[key]} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })} />
+    <Input className="h-7 w-28" inputMode="numeric" aria-label={label} placeholder={label} disabled={busy} value={draft[key]} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })} />
   );
   return (
     <div data-slot="job-budget-form" className="flex flex-wrap items-center gap-2 pb-1 text-xs">
       <span className="text-muted-foreground">Job budget (0: off)</span>
       {field('jobTokens', 'Tokens')}
-      {field('jobCostUsd', 'US dollars')}
       <Button size="sm" variant="outline" disabled={busy || !checked.ok || !checked.patch} onClick={() => void save()}>Set</Button>
       {!checked.ok && <span role="alert" className="text-destructive">{checked.error}</span>}
     </div>
@@ -93,11 +92,10 @@ export function JobTokens({ job }: { job: Job }) {
       {!ENDED.includes(job.status) && <JobBudgetForm key={JSON.stringify(job.jobBudget ?? null)} job={job} />}
       {view.sessions === 0 ? <Empty><span data-slot="job-tokens-none">No token use read: its agent session was not read yet, or its executor keeps none.</span></Empty> : (
         <>
-          <div data-slot="job-tokens-total"><span className="font-medium">{costLine(view.total)}</span> · {tokenLine(view.total)}</div>
+          <div data-slot="job-tokens-total"><span className="font-medium">{tokenCount(tokensOf(view.total))} tokens</span> · {tokenLine(view.total)}</div>
           {view.attribution && <div data-slot="job-tokens-attribution" className="text-xs text-muted-foreground">{attributionLine(view.attribution, job.spec.executor)}</div>}
-          {view.billingModes.length > 0 && <div data-slot="job-tokens-billing" className="text-xs text-muted-foreground">Billing: {view.billingModes.map((m) => BILLING_NAMES[m]).join(', ')}</div>}
           {view.models.map((m) => (
-            <div key={m.model} data-slot="job-tokens-model" className="text-xs text-muted-foreground"><span className="font-mono">{m.model}</span>: {usd(m)} · {tokenLine(m)}</div>
+            <div key={m.model} data-slot="job-tokens-model" className="text-xs text-muted-foreground"><span className="font-mono">{m.model}</span>: {tokenLine(m)}</div>
           ))}
           {(view.waste ?? []).map((w) => (
             <div key={w.kind} data-slot="job-tokens-waste" className="text-xs text-warn"><span className="font-medium">{WASTE_NAMES[w.kind]}</span>: {w.why}</div>

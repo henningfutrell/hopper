@@ -29,7 +29,7 @@ export function UsageCallersPanel() {
         <>
           <div className="grid gap-0.5" data-slot="usage-classes">
             {data.classes.groups.map((c) => (
-              <div key={c.key} data-slot="usage-class"><span className="font-medium">{CLASS_NAMES[c.key] ?? c.key}</span>: {spendLine(c)} · {shareOf(c, data.classes.total)} of the cost</div>
+              <div key={c.key} data-slot="usage-class"><span className="font-medium">{CLASS_NAMES[c.key] ?? c.key}</span>: {spendLine(c)} · {shareOf(c, data.classes.total)} of the tokens</div>
             ))}
           </div>
           <div className="grid gap-0.5 text-xs" data-slot="usage-callers">
@@ -37,7 +37,7 @@ export function UsageCallersPanel() {
               <div key={g.key} data-slot="usage-caller"><span className="font-mono">{callerName(g.key)}</span>: {spendLine(g)}</div>
             ))}
           </div>
-          <p className="text-xs text-muted-foreground">The last {DAYS} days, list-price equivalent. A supporting call is a call the hopper made around the jobs; watcher runs and conductor turns count as supporting.</p>
+          <p className="text-xs text-muted-foreground">The last {DAYS} days, in tokens. A supporting call is a call the hopper made around the jobs; watcher runs and conductor turns count as supporting.</p>
         </>
       )}
     </Panel>

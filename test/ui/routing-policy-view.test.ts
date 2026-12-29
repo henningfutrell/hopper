@@ -12,7 +12,7 @@ const DECISION: PolicyDecision = {
   model: 'sonnet',
   effort: { value: 'medium', applied: false, why: 'Guardrail org/base caps high at medium; advisory only: the agent is started with no such setting yet.' },
   speed: { value: 'standard', applied: true, why: 'Preference user/mine.' },
-  budget: { jobTokens: 0, jobCostUsd: 4 },
+  budget: { jobTokens: 4_000_000 },
   why: ['Guardrail org/base: frontier models are off, so model sonnet, the efficient one.'],
   fired: [{ layer: 'org', rule: 'base', kind: 'guardrail' }, { layer: 'user', rule: 'mine', kind: 'preference' }, { layer: 'org', rule: 'docs-week', kind: 'override' }],
   versions: { org: 3, user: 1 },
@@ -35,19 +35,19 @@ describe('the policy decision on the job page (issue #3020 part 2)', () => {
         'Speed standard: applied. Preference user/mine.',
       ],
       why: DECISION.why,
-      caps: 'Policy caps: $4.00 per job',
+      caps: 'Policy caps: 4.0M tokens per job',
       fired: 'Rules that fired: org/base (guardrail) · user/mine (preference) · org/docs-week (override)',
       versions: 'Org record version 3 · user record version 1',
     });
-    const bare = decisionLines({ ...DECISION, model: '', effort: undefined, speed: undefined, budget: { jobTokens: 2_000_000, jobCostUsd: 0 }, why: [], fired: [] });
+    const bare = decisionLines({ ...DECISION, model: '', effort: undefined, speed: undefined, budget: { jobTokens: 2_000_000 }, why: [], fired: [] });
     expect(bare).toMatchObject({ model: 'Routing policy: the agent\'s default model', choices: [], caps: 'Policy caps: 2.0M tokens per job', fired: 'Rules that fired: none' });
-    expect(decisionLines({ ...DECISION, budget: { jobTokens: 0, jobCostUsd: 0 } }).caps).toBeUndefined();
+    expect(decisionLines({ ...DECISION, budget: { jobTokens: 0 } }).caps).toBeUndefined();
     // part 5: the day and month caps, the user's or a project's
-    const spend = decisionLines({ ...DECISION, budget: { jobTokens: 0, jobCostUsd: 20 }, spend: [
-      { layer: 'org', rule: 'base', scope: 'user', period: 'day', unit: 'USD', limit: 5 },
-      { layer: 'project', rule: 'shed', scope: 'project', repo: 'octo/*', period: 'month', unit: 'tokens', limit: 1_000_000 },
+    const spend = decisionLines({ ...DECISION, budget: { jobTokens: 20_000 }, spend: [
+      { layer: 'org', rule: 'base', scope: 'user', period: 'day', limit: 5000 },
+      { layer: 'project', rule: 'shed', scope: 'project', repo: 'octo/*', period: 'month', limit: 1_000_000 },
     ] });
-    expect(spend.caps).toBe('Policy caps: $20.00 per job · $5.00 per day for the user · 1.0M tokens per month for octo/*');
+    expect(spend.caps).toBe('Policy caps: 20k tokens per job · 5.0k tokens per day for the user · 1.0M tokens per month for octo/*');
   });
 
   it('says the strategy, applied or advisory only, and a shadow run\'s choice next to what ran (part 3)', () => {
@@ -68,10 +68,10 @@ describe('the policy decision on the job page (issue #3020 part 2)', () => {
   });
 
   it('says whether a per-turn strategy\'s choice is applied at each turn, or advisory only and why (part 4)', () => {
-    const stage = { sensitivity: 'balanced' as const, confidence: 0.7, priceRatio: 0.5, imageFrontier: true, models: { efficient: 'sonnet', frontier: 'opus' } };
+    const stage = { sensitivity: 'balanced' as const, confidence: 0.7, imageFrontier: true, models: { efficient: 'sonnet', frontier: 'opus' } };
     const base = { name: 'stage' as const, side: 'efficient' as const, needs: ['start' as const, 'resume' as const, 'turn' as const], applied: true, why: 'x', stage };
     const applied = decisionLines({ ...DECISION, strategy: { ...base, turn: { applied: true, why: 'executor codex starts each turn, so the model is chosen again before each one.' } } });
-    expect(applied.strategy).toBe('Strategy stage: applied at the job\'s start or a resume. x Per-turn choice: applied at each turn: executor codex starts each turn, so the model is chosen again before each one. Sensitivity balanced, threshold 0.7, price ratio 0.5.');
+    expect(applied.strategy).toBe('Strategy stage: applied at the job\'s start or a resume. x Per-turn choice: applied at each turn: executor codex starts each turn, so the model is chosen again before each one. Sensitivity balanced, threshold 0.7.');
     const pane = decisionLines({ ...DECISION, strategy: { ...base, turn: { applied: false, why: 'advisory only: executor herdr-claude takes a model only at a job\'s start (an interactive pane), and no pass-through proxy is on.' } } });
     expect(pane.strategy).toContain('Per-turn choice: advisory only: executor herdr-claude takes a model only at a job\'s start');
   });
@@ -118,11 +118,11 @@ describe('the routing policy in Settings (issue #3020 part 2)', () => {
     expect(dryRunPath({ repo: ' octo/shed ', labels: 'docs, hopper:effort-high', kind: '', executor: '', model: '', job: '' })).toBe('/api/routing-policy/dry-run?repo=octo%2Fshed&labels=docs%2C+hopper%3Aeffort-high');
     expect(dryRunPath({ repo: '', labels: '', kind: 'research', executor: 'claude', model: 'opus', job: '' })).toBe('/api/routing-policy/dry-run?kind=research&executor=claude&model=opus');
     expect(dryRunPath({ repo: '', labels: '', kind: '', executor: '', model: '', job: ' {"guard":{"frontier":false}} ' })).toBe('/api/routing-policy/dry-run?routingPolicy=%7B%22guard%22%3A%7B%22frontier%22%3Afalse%7D%7D');
-    const base: PolicyDryRun = { effective: { guard: { models: [], frontier: true, maxEffort: {}, jobTokens: 0, jobCostUsd: 0, spend: [], promptRules: true, contentChecks: true, usageRetentionDays: 0, from: {} }, prefer: {}, preferFrom: {}, fired: [], versions: { org: 0, user: 0 } } };
+    const base: PolicyDryRun = { effective: { guard: { models: [], frontier: true, maxEffort: {}, jobTokens: 0, spend: [], promptRules: true, contentChecks: true, usageRetentionDays: 0, from: {} }, prefer: {}, preferFrom: {}, fired: [], versions: { org: 0, user: 0 } } };
     expect(dryRunLines(base)).toEqual(['No rule fires: the job starts as model routing chooses.']);
     expect(dryRunLines({ ...base, outcome: { ok: false, refused: 'Routing policy allows no model for this job.', fired: DECISION.fired } }))
       .toEqual(['Refused: Routing policy allows no model for this job.', 'Rules that fired: org/base (guardrail) · user/mine (preference) · org/docs-week (override)']);
-    expect(dryRunLines({ ...base, modelRoute: { choice: 'strong', model: 'opus', why: 'w', budget: { jobTokens: 0, jobCostUsd: 0 }, rule: 'r' } as never, outcome: { ok: true, decision: DECISION } }))
-      .toEqual(['Model routing: the strong model choice, opus.', 'Routing policy: model sonnet', ...DECISION.why, 'Effort medium: advisory only. Guardrail org/base caps high at medium; advisory only: the agent is started with no such setting yet.', 'Speed standard: applied. Preference user/mine.', 'Policy caps: $4.00 per job', 'Rules that fired: org/base (guardrail) · user/mine (preference) · org/docs-week (override)']);
+    expect(dryRunLines({ ...base, modelRoute: { choice: 'strong', model: 'opus', why: 'w', budget: { jobTokens: 0 }, rule: 'r' } as never, outcome: { ok: true, decision: DECISION } }))
+      .toEqual(['Model routing: the strong model choice, opus.', 'Routing policy: model sonnet', ...DECISION.why, 'Effort medium: advisory only. Guardrail org/base caps high at medium; advisory only: the agent is started with no such setting yet.', 'Speed standard: applied. Preference user/mine.', 'Policy caps: 4.0M tokens per job', 'Rules that fired: org/base (guardrail) · user/mine (preference) · org/docs-week (override)']);
   });
 });

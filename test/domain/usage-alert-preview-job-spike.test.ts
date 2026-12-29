@@ -15,8 +15,8 @@ const range = (minutes: number) => ({ from: iso(minutes), to: iso(0) });
 const noRepo = (): undefined => undefined;
 
 let n = 0;
-const call = (jobId: string, ago: number, tokens: number, costUsd = 0): ReplayCall =>
-  ({ jobId, id: `c${++n}`, at: iso(ago), model: 'claude-opus-5-5', harness: 'claude-code', reasoning: 0, tokens, costUsd, retries: 0, input: tokens, output: 0, cacheRead: 0, cacheWrite: 0 });
+const call = (jobId: string, ago: number, tokens: number): ReplayCall =>
+  ({ jobId, id: `c${++n}`, at: iso(ago), model: 'claude-opus-5-5', harness: 'claude-code', reasoning: 0, tokens, retries: 0, input: tokens, output: 0, cacheRead: 0, cacheWrite: 0 });
 /** The calls in the order the preview reads them: by job, then time, then id. */
 const ordered = (calls: ReplayCall[]): ReplayCall[] => [...calls].sort((a, b) => a.jobId.localeCompare(b.jobId) || Date.parse(a.at) - Date.parse(b.at) || a.id.localeCompare(b.id));
 
@@ -36,9 +36,9 @@ describe('minuteBaselinesOf (issue #3023, part 31)', () => {
       call('b1', 50, 50_000),
     ]);
     const repoOf = (id: string): string => (id.startsWith('a') ? 'owner/a' : 'owner/b');
-    expect(minuteBaselinesOf(RULE, calls, repoOf)('a1', NOW)).toEqual({ minutes: 3, tokens: 1_000, costUsd: 0 });
+    expect(minuteBaselinesOf(RULE, calls, repoOf)('a1', NOW)).toEqual({ minutes: 3, tokens: 1_000 });
     // With no repository, every job's minutes: 1,000, 3,000, 1,000 and 50,000; 99,000 is in the window still.
-    expect(minuteBaselinesOf(RULE, calls, noRepo)('a1', NOW)).toEqual({ minutes: 4, tokens: 2_000, costUsd: 0 });
+    expect(minuteBaselinesOf(RULE, calls, noRepo)('a1', NOW)).toEqual({ minutes: 4, tokens: 2_000 });
   });
 
   it('moves the range forward: a minute leaves when the range passes its calls, in part when it passes some of them', () => {
@@ -46,15 +46,10 @@ describe('minuteBaselinesOf (issue #3023, part 31)', () => {
     const calls = ordered([call('a1', DAY + 4.9, 1_000), call('a1', DAY + 4.2, 3_000), call('a1', 100, 4_000)]);
     const at = minuteBaselinesOf(RULE, calls, noRepo);
     // At NOW the baseline is [1 day and 5 minutes ago, 5 minutes ago).
-    expect(at('a1', NOW)).toEqual({ minutes: 2, tokens: 4_000, costUsd: 0 });
+    expect(at('a1', NOW)).toEqual({ minutes: 2, tokens: 4_000 });
     // Half a minute later the first call has left the range, and its minute holds the second call only.
-    expect(at('a1', NOW + 0.5 * MIN)).toEqual({ minutes: 2, tokens: 3_500, costUsd: 0 });
-    expect(at('a1', NOW + MIN)).toEqual({ minutes: 1, tokens: 4_000, costUsd: 0 });
-  });
-
-  it('takes the median cost of the minutes too', () => {
-    const calls = ordered([call('a1', 300, 10, 0.1), call('a1', 200, 10, 0.3), call('a1', 199.5, 10, 0.2)]);
-    expect(minuteBaselinesOf({ ...RULE, metric: 'costUsd' }, calls, noRepo)('a1', NOW)).toEqual({ minutes: 2, tokens: 15, costUsd: 0.3 });
+    expect(at('a1', NOW + 0.5 * MIN)).toEqual({ minutes: 2, tokens: 3_500 });
+    expect(at('a1', NOW + MIN)).toEqual({ minutes: 1, tokens: 4_000 });
   });
 });
 

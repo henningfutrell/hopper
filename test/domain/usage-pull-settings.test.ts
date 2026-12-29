@@ -33,7 +33,7 @@ describe('the usage metrics (issue #3076 part 2)', () => {
       bucket: 'b', group: { harness: 'codex', model: 'm"1', user: 'pat', project: '(none)', machine: 'local' },
       tokens: { input: 10, output: 20, cacheRead: 5, cacheWrite: 0, reasoning: 0, total: 35 }, requests: { calls: 2, turns: 1, jobs: 1 },
       latency: { timedCalls: 1, meanMs: 100, p50Ms: 100, p95Ms: 100, p99Ms: 100 }, errors: { errors: 1, errorRate: 0.5, retriedCalls: 0, retryRate: 0, retries: 0 },
-      cache: { cacheHitRate: 1 / 3 }, cost: { equivalentUsd: 0.25, billedUsd: 0, subscriptionUsd: 0.25, unpricedCalls: 0 },
+      cache: { cacheHitRate: 1 / 3 },
     };
     const text = usageMetricsText([row], 86_400);
     const l = 'harness="codex",model="m\\"1",user="pat",project="(none)",machine="local"';
@@ -43,7 +43,7 @@ describe('the usage metrics (issue #3076 part 2)', () => {
     expect(text).toContain(`hopper_usage_calls{${l}} 2\n`);
     expect(text).toContain(`hopper_usage_latency_milliseconds{${l},quantile="0.95"} 100\n`);
     expect(text).toContain(`hopper_usage_error_ratio{${l}} 0.5\n`);
-    expect(text).toContain(`hopper_usage_cost_usd{${l},kind="subscription"} 0.25\n`);
+    expect(text).not.toContain('hopper_usage_cost_usd');
     expect(text).not.toContain('hopper_usage_cache_write_ratio{');
     expect(usageMetricsText([], 60)).not.toMatch(/^hopper_usage_calls/m);
   });

@@ -12,7 +12,7 @@ export interface GradeRoute { executor: string; from: string; on: 'repo' | 'kind
 
 /** The grade settings as a save may give them: every field optional, each weight on its own. */
 export interface GradeSettingsPatch {
-  weights?: Partial<Record<GradeSignal, number>>; revertWindowDays?: number; costScaleUsd?: number; timeScaleMinutes?: number;
+  weights?: Partial<Record<GradeSignal, number>>; revertWindowDays?: number; timeScaleMinutes?: number;
   routing?: Partial<GradeSettings['routing']>;
 }
 
@@ -21,15 +21,14 @@ export function gradeSettingsOf(patch: GradeSettingsPatch | undefined, base: Gra
   const p = patch ?? {};
   return {
     weights: Object.fromEntries(GRADE_SIGNALS.map((g) => [g, p.weights?.[g] ?? base.weights[g]])) as Record<GradeSignal, number>,
-    revertWindowDays: p.revertWindowDays ?? base.revertWindowDays, costScaleUsd: p.costScaleUsd ?? base.costScaleUsd,
-    timeScaleMinutes: p.timeScaleMinutes ?? base.timeScaleMinutes,
+    revertWindowDays: p.revertWindowDays ?? base.revertWindowDays, timeScaleMinutes: p.timeScaleMinutes ?? base.timeScaleMinutes,
     routing: { on: p.routing?.on ?? base.routing.on, minSamples: p.routing?.minSamples ?? base.routing.minSamples },
   };
 }
 
 /** The grade settings the automatic grade reads: a change of them grades the kept grades again. */
 export const gradingPartOf = (s: GradeSettings): string =>
-  JSON.stringify({ weights: s.weights, revertWindowDays: s.revertWindowDays, costScaleUsd: s.costScaleUsd, timeScaleMinutes: s.timeScaleMinutes });
+  JSON.stringify({ weights: s.weights, revertWindowDays: s.revertWindowDays, timeScaleMinutes: s.timeScaleMinutes });
 
 /** A graded job's points: its user grade when a person gave one, else its automatic grade. */
 export const pointsOf = (r: GradeRow): number => (r.user ? userPointsOf(r.user.score) : r.auto.score);

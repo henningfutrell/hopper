@@ -203,7 +203,7 @@ describe('Settings, Usage alerts form (issue #3023 part 33)', () => {
     const rules = JSON.parse(document.querySelector('textarea')!.value) as { id: string; kind: string; dailyCap: number }[];
     expect(rules).toHaveLength(n);
     expect(rules[0]!.dailyCap).toBe(5);
-    expect(rules.map((r) => r.id)).not.toContain('runaway-cost');
+    expect(rules.map((r) => r.id)).not.toContain('runaway-repeats');
     expect(rules.at(-1)).toMatchObject({ id: 'drift', kind: 'drift' });
     // A new rule opens for editing.
     expect(field(0, 'drift: check')).toBeDefined();

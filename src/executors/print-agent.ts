@@ -186,9 +186,6 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
     // The registry servers attached to the job (issue #3456), beside the agent's own; what the CLI cannot take is recorded, and it runs.
     const mcp = attachedMcp(o.agent, credentials ?? {}, proxy?.env[OPENCODE_CONFIG_VARIABLE] ?? p.env?.[OPENCODE_CONFIG_VARIABLE]);
     const vars = Object.entries({ ...dialect.env, ...p.env, ...proxy?.env, ...mcp?.env, ...credentials, TMPDIR: jobTmpOf(ctx.job.id), HOPPER_JOB_ID: ctx.job.id, ...jobToolEnv(p.env, limits, jobTmpOf(ctx.job.id)) }).map(([k, v]) => shellQuote(`${k}=${v}`));
-    // What is left of the job's cost budget (issue #2848 part 3), the CLI's own cap, since a turn has no park.
-    const left = dialect.capReached ? ctx.budgetLeftUsd?.() : undefined;
-    if (left !== undefined && left <= 0) return { kind: 'paused', why: 'none of the job\'s cost budget is left' };
     // A turn after the first takes the model its per-turn routing strategy picks (issue #3020 part 4), else the job's; each
     // turn passes the model the machine offers now (issue #3500), else it does not start.
     const asked = (chatId ? ctx.turnModel?.(signals) : undefined) ?? p.model;
@@ -206,8 +203,7 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
     if (servers) ctx.mcpServers?.(PRINT_AGENT_HARNESS[o.agent], servers.given, servers.leftOut, servers.only);
     // Claude's one result names no tool: with servers of the hopper's, the turn prints the MCP tools called before it (issue #3456 part 5).
     const streamed = o.agent === 'claude' && (servers?.given.length ?? 0) > 0;
-    const argv = dialect.argv({ bin: o.bin, args: mcpConfig ? withMcpRegistry(args, mcpConfig) : args, cwd, ...(model ? { model } : {}), ...(chatId ? { session: chatId } : {}), text, events: streamed,
-      ...(left !== undefined ? { maxBudgetUsd: Math.ceil(left * 10_000) / 10_000 } : {}) }).map(shellQuote);
+    const argv = dialect.argv({ bin: o.bin, args: mcpConfig ? withMcpRegistry(args, mcpConfig) : args, cwd, ...(model ? { model } : {}), ...(chatId ? { session: chatId } : {}), text, events: streamed }).map(shellQuote);
     const textFile = `${scratch}/turn-text`;
     const writeText = dialect.textOnStdin ? `printf %s ${shellQuote(text)} >${shellQuote(textFile)} && ` : '';
     // On the first turn, the job's repository fetched or cloned in a work tree that is no repository (issue #361),
@@ -238,12 +234,6 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
       const spent = dialect.usage?.(r.stdout, { first, last: new Date().toISOString(), model: model || undefined });
       // Its first call with the hash of the text sent (issue #3023 part 34), never the text.
       if (spent) ctx.tokenUse?.(spent.session, withPromptHash(spent.use, text), PRINT_AGENT_HARNESS[o.agent]);
-      // Stopped at its cap: paused, its session kept to go on when a person picks it up.
-      const stopped = left !== undefined && spent ? dialect.capReached?.(r.stdout) : undefined;
-      if (stopped !== undefined) {
-        ctx.saveState({ ...stateOf(ctx, cwd), chatId: spent!.session } satisfies PrintAgentState);
-        return { kind: 'paused', why: `${label} stopped at the job's cost budget: ${stopped}` };
-      }
       const seen = `${r.stdout}\n${r.stderr}`;
       const hidden = (text: string): string => hideCodes(text, seen, login.codes());
       const answer = dialect.read(r.stdout);

@@ -7,13 +7,12 @@ import { DEFAULT_TOKEN_BUDGET, type DaySpend, type MonthSpend, type TokenBudgetS
 import {
   budgetCrossings, DEFAULT_USAGE_ALERTS, planAlerts, usageAlertRulesProblem, usageAlertsOf, type UsageAlert, type UsageAlertRule,
 } from '../../src/domain/usage-alerts.ts';
-import { accountLabel } from '../../src/domain/usage-alert-reconcile.ts';
 
 const rule = DEFAULT_USAGE_ALERTS.rules[0] as Extract<UsageAlertRule, { kind: 'budget' }>;
 const caps = (o: Partial<TokenBudgetSettings>): TokenBudgetSettings => ({ ...DEFAULT_TOKEN_BUDGET, ...o });
-const day = (o: Partial<DaySpend> = {}): DaySpend => ({ day: '2026-12-02', total: { tokens: 0, costUsd: 0 }, repos: {}, ...o });
-const month = (o: Partial<MonthSpend> = {}): MonthSpend => ({ month: '2026-12', total: { tokens: 0, costUsd: 0 }, repos: {}, ...o });
-const job = (tokens: number, c: Partial<TokenBudgetSettings>, repo = 'owner/a') => ({ id: 'j1', repo, spend: { tokens, costUsd: 0 }, caps: caps(c) });
+const day = (o: Partial<DaySpend> = {}): DaySpend => ({ day: '2026-12-02', total: { tokens: 0 }, repos: {}, ...o });
+const month = (o: Partial<MonthSpend> = {}): MonthSpend => ({ month: '2026-12', total: { tokens: 0 }, repos: {}, ...o });
+const job = (tokens: number, c: Partial<TokenBudgetSettings>, repo = 'owner/a') => ({ id: 'j1', repo, spend: { tokens }, caps: caps(c) });
 
 const alertOf = (c: ReturnType<typeof budgetCrossings>['crossings'][number], o: Partial<UsageAlert> = {}): UsageAlert => ({
   id: `a-${c.threshold}`, ...c, raisedAt: '2026-12-02T10:00:00.000Z', ...o,
@@ -24,6 +23,17 @@ describe('the usage alert rules (issue #3023)', () => {
     expect(DEFAULT_USAGE_ALERTS.rules.slice(0, 1)).toEqual([{ id: 'budget', kind: 'budget', on: true, severity: 'warning', scope: { kind: 'all' }, thresholds: [50, 80, 100], cooldownMinutes: 60, dailyCap: 20 }]);
     expect(usageAlertsOf(undefined)).toEqual(DEFAULT_USAGE_ALERTS);
     expect(usageAlertsOf({ rules: [] })).toEqual({ rules: [] });
+  });
+
+  it('passes over a stored rule the hopper has no longer: a reconciliation rule, a cost metric, an unpriced or tier check', () => {
+    const gone = [
+      { id: 'reconcile-cost', kind: 'reconcile', on: true, severity: 'info', scope: { kind: 'all' }, share: 10, minimum: 1, days: 7, direction: 'above', cooldownMinutes: 60, dailyCap: 20 },
+      { id: 'runaway-cost', kind: 'runaway', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'costUsd', limit: 25, windowMinutes: 10, action: 'notify', cooldownMinutes: 60, dailyCap: 20 },
+      { id: 'spike-cost', kind: 'spike', on: true, severity: 'warning', scope: { kind: 'all' }, metric: 'costUsd', windowMinutes: 60, baselineDays: 14, multiple: 3, minimum: 10, cooldownMinutes: 60, dailyCap: 20 },
+      { id: 'drift-unpriced', kind: 'drift', on: true, severity: 'info', scope: { kind: 'all' }, check: 'unpriced', windowMinutes: 60, cooldownMinutes: 60, dailyCap: 20 },
+      { id: 'prompt-tier', kind: 'prompt', on: true, severity: 'info', scope: { kind: 'all' }, check: 'tier', windowMinutes: 60, limit: 1.5, minimum: 100_000, cooldownMinutes: 60, dailyCap: 20 },
+    ] as unknown as UsageAlertRule[];
+    expect(usageAlertsOf({ rules: [rule, ...gone] })).toEqual({ rules: [rule] });
   });
 
   it('refuses rules with the same id, no threshold, or a threshold out of range', () => {
@@ -37,7 +47,7 @@ describe('the usage alert rules (issue #3023)', () => {
 
 describe('the budget crossings', () => {
   it('names nothing while no budget is on', () => {
-    expect(budgetCrossings(rule, { job: job(1e9, {}), day: day({ total: { tokens: 1e9, costUsd: 1e6 } }), caps: caps({}) }).crossings).toEqual([]);
+    expect(budgetCrossings(rule, { job: job(1e9, {}), day: day({ total: { tokens: 1e9 } }), caps: caps({}) }).crossings).toEqual([]);
   });
 
   it('names the highest threshold the job\'s spend reached, with its numbers and plain words', () => {
@@ -52,37 +62,37 @@ describe('the budget crossings', () => {
   });
 
   it('names the day\'s and the repository\'s day budget, by UTC day', () => {
-    const d = day({ total: { tokens: 0, costUsd: 6 }, repos: { 'owner/a': { tokens: 1000, costUsd: 6 } } });
-    const r = budgetCrossings(rule, { job: job(0, {}), day: d, caps: caps({ dayCostUsd: 10, repoDayTokens: 1000 }) });
+    const d = day({ total: { tokens: 6_000 }, repos: { 'owner/a': { tokens: 1000 } } });
+    const r = budgetCrossings(rule, { job: job(0, {}), day: d, caps: caps({ dayTokens: 10_000, repoDayTokens: 1000 }) });
     expect(r.crossings.map((c) => [c.key, c.text])).toEqual([
-      ['budget|dayCostUsd|day|2026-12-02|50', 'The jobs reached 50% of the day\'s cost budget on 2026-12-02 (UTC): $6.00 of $10.00.'],
+      ['budget|dayTokens|day|2026-12-02|50', 'The jobs reached 50% of the day\'s token budget on 2026-12-02 (UTC): 6,000 of 10,000 tokens.'],
       ['budget|repoDayTokens|repo:owner/a|2026-12-02|100', 'The jobs of owner/a reached 100% of its day\'s token budget on 2026-12-02 (UTC): 1,000 of 1,000 tokens.'],
     ]);
   });
 
   it('names the month\'s and the repository\'s month budget, by UTC month (part 10)', () => {
-    const m = month({ total: { tokens: 0, costUsd: 85 }, repos: { 'owner/a': { tokens: 600, costUsd: 0 } } });
-    const r = budgetCrossings(rule, { job: job(0, {}), day: day(), month: m, caps: caps({ monthCostUsd: 100, repoMonthTokens: 1000 }) });
+    const m = month({ total: { tokens: 85_000 }, repos: { 'owner/a': { tokens: 600 } } });
+    const r = budgetCrossings(rule, { job: job(0, {}), day: day(), month: m, caps: caps({ monthTokens: 100_000, repoMonthTokens: 1000 }) });
     expect(r.crossings.map((c) => [c.subject, c.key, c.text])).toEqual([
-      ['month', 'budget|monthCostUsd|month|2026-12|80', 'The jobs reached 80% of the month\'s cost budget in 2026-12 (UTC): $85.00 of $100.00.'],
+      ['month', 'budget|monthTokens|month|2026-12|80', 'The jobs reached 80% of the month\'s token budget in 2026-12 (UTC): 85,000 of 100,000 tokens.'],
       ['repo:owner/a', 'budget|repoMonthTokens|repo:owner/a|2026-12|50', 'The jobs of owner/a reached 50% of its month\'s token budget in 2026-12 (UTC): 600 of 1,000 tokens.'],
     ]);
-    expect(r.bases).toEqual(expect.arrayContaining(['budget|monthTokens|month', 'budget|repoMonthCostUsd|repo:owner/a']));
+    expect(r.bases).toEqual(expect.arrayContaining(['budget|monthTokens|month', 'budget|repoMonthTokens|repo:owner/a']));
     // No month read: the month's bases are not looked at, so an open month alert stays as it is.
-    expect(budgetCrossings(rule, { job: job(0, {}), day: day(), caps: caps({ monthCostUsd: 100 }) }).bases.some((b) => b.includes('onth'))).toBe(false);
+    expect(budgetCrossings(rule, { job: job(0, {}), day: day(), caps: caps({ monthTokens: 100 }) }).bases.some((b) => b.includes('onth'))).toBe(false);
     // A rule of one repository looks at its repository's month, not the month of every job.
     const mine = { ...rule, id: 'a', scope: { kind: 'repo' as const, repo: 'owner/a' } };
-    expect(budgetCrossings(mine, { job: job(0, {}), day: day(), month: m, caps: caps({ monthCostUsd: 100, repoMonthTokens: 1000 }) }).crossings.map((c) => c.subject)).toEqual(['repo:owner/a']);
+    expect(budgetCrossings(mine, { job: job(0, {}), day: day(), month: m, caps: caps({ monthTokens: 100_000, repoMonthTokens: 1000 }) }).crossings.map((c) => c.subject)).toEqual(['repo:owner/a']);
   });
 
   it('names the job\'s project\'s month budget, by UTC month (issue #3022 part 14)', () => {
-    const m = month({ projects: { 'billing': { tokens: 0, costUsd: 9 } } });
-    const input = { job: { ...job(0, {}), project: 'billing' }, day: day(), month: m, caps: caps({ projectMonthCostUsd: 10 }) };
+    const m = month({ projects: { 'billing': { tokens: 9_000 } } });
+    const input = { job: { ...job(0, {}), project: 'billing' }, day: day(), month: m, caps: caps({ projectMonthTokens: 10_000 }) };
     const r = budgetCrossings(rule, input);
     expect(r.crossings.map((c) => [c.subject, c.key, c.text])).toEqual([
-      ['project:billing', 'budget|projectMonthCostUsd|project:billing|2026-12|80', 'The jobs of the project billing reached 80% of its month\'s cost budget in 2026-12 (UTC): $9.00 of $10.00.'],
+      ['project:billing', 'budget|projectMonthTokens|project:billing|2026-12|80', 'The jobs of the project billing reached 80% of its month\'s token budget in 2026-12 (UTC): 9,000 of 10,000 tokens.'],
     ]);
-    expect(r.bases).toEqual(expect.arrayContaining(['budget|projectMonthTokens|project:billing', 'budget|projectMonthCostUsd|project:billing']));
+    expect(r.bases).toEqual(expect.arrayContaining(['budget|projectMonthTokens|project:billing']));
     // A job of no project, or no month read, does not look at a project's month.
     expect(budgetCrossings(rule, { ...input, job: job(0, {}) }).bases.some((b) => b.includes('project'))).toBe(false);
     const { month: _read, ...noMonth } = input;
@@ -92,26 +102,9 @@ describe('the budget crossings', () => {
     expect(budgetCrossings(mine, input).crossings).toEqual([]);
   });
 
-  it('names an account\'s day budget by a short hash of the account, never the account itself (part 15)', () => {
-    const accounts = [{ account: 'a@x.example', day: '2026-12-02', used: 8.5, cap: 10 }, { account: 'machine:m', day: '2026-12-02', used: 1, cap: 10 }];
-    const r = budgetCrossings(rule, { day: day(), caps: caps({}), accounts });
-    const hash = accountLabel('a@x.example');
-    expect(r.crossings.map((c) => [c.subject, c.budget, c.key, c.text, c.used, c.cap, c.unit])).toEqual([
-      [`account:${hash}`, 'accountDayCostUsd', `budget|accountDayCostUsd|account:${hash}|2026-12-02|80`, `The jobs of account ${hash} reached 80% of its day budget on 2026-12-02 (UTC): $8.50 of $10.00.`, 8.5, 10, 'USD'],
-    ]);
-    // Both accounts are looked at: an open alert of the one under every threshold clears.
-    expect(r.bases).toEqual(expect.arrayContaining([`budget|accountDayCostUsd|account:${hash}`, `budget|accountDayCostUsd|account:${accountLabel('machine:m')}`]));
-    expect(JSON.stringify(r)).not.toContain('x.example');
-    // Two usage sources of one account: one alert, at the highest share.
-    const twice = budgetCrossings(rule, { day: day(), caps: caps({}), accounts: [accounts[0]!, { ...accounts[0]!, cap: 8 }] });
-    expect(twice.crossings.map((c) => c.threshold)).toEqual([100]);
-    // A rule of one repository does not look at an account's budget: the account's jobs are of every repository.
-    expect(budgetCrossings({ ...rule, id: 'a', scope: { kind: 'repo', repo: 'owner/a' } }, { day: day(), caps: caps({}), accounts }).bases.some((b) => b.includes('account'))).toBe(false);
-  });
-
   it('a rule of one repository looks only at that repository', () => {
     const mine = { ...rule, id: 'a', scope: { kind: 'repo' as const, repo: 'owner/a' } };
-    const d = day({ total: { tokens: 1000, costUsd: 0 }, repos: { 'owner/b': { tokens: 1000, costUsd: 0 } } });
+    const d = day({ total: { tokens: 1000 }, repos: { 'owner/b': { tokens: 1000 } } });
     expect(budgetCrossings(mine, { job: job(1000, { jobTokens: 1000 }, 'owner/b'), day: d, caps: caps({ dayTokens: 1000, repoDayTokens: 1000 }) }).crossings).toEqual([]);
     expect(budgetCrossings(mine, { job: job(1000, { jobTokens: 1000 }), day: d, caps: caps({ dayTokens: 1000 }) }).crossings.map((c) => c.subject)).toEqual(['job:j1']);
   });
