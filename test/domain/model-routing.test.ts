@@ -47,9 +47,9 @@ describe('modelRouteOf', () => {
   it('routes simple work to the cheap model and complex or risky work to the strong one, by the default rules', () => {
     expect(modelRouteOf(on, work(), 'herdr-claude')).toEqual({
       choice: 'cheap', model: 'sonnet', rule: 'small-work', size: 'small', kind: 'code', risk: 'low',
-      why: 'Rule small-work: small code work goes to the cheap model.', budget: { jobTokens: 0, jobCostUsd: 5 },
+      why: 'Rule small-work: small code work goes to the cheap model.', budget: { jobTokens: 0 },
     });
-    expect(modelRouteOf(on, work({ body: LONG }), 'herdr-claude')).toMatchObject({ choice: 'strong', model: '', rule: 'default', budget: { jobTokens: 0, jobCostUsd: 0 } });
+    expect(modelRouteOf(on, work({ body: LONG }), 'herdr-claude')).toMatchObject({ choice: 'strong', model: '', rule: 'default', budget: { jobTokens: 0 } });
     expect(modelRouteOf(on, work({ labels: ['security'] }), 'herdr-claude')).toMatchObject({ choice: 'strong', rule: 'risky-work' });
     expect(modelRouteOf(on, work({ research: true }), 'claude')).toMatchObject({ choice: 'strong', rule: 'research' });
     expect(modelRouteOf(on, work({ tend: true, body: LONG }), 'herdr-claude')).toMatchObject({ choice: 'cheap', rule: 'tend' });
@@ -67,9 +67,9 @@ describe('modelRouteOf', () => {
   });
 
   it('takes a repository\'s budget over the choice\'s', () => {
-    const s: ModelRoutingSettings = { ...on, repos: { 'o/r': { cheap: { jobCostUsd: 2 } } } };
-    expect(modelRouteOf(s, work(), 'herdr-claude')!.budget).toEqual({ jobTokens: 0, jobCostUsd: 2 });
-    expect(modelRouteOf(s, work({ repo: 'o/other' }), 'herdr-claude')!.budget).toEqual({ jobTokens: 0, jobCostUsd: 5 });
+    const s: ModelRoutingSettings = { ...on, cheap: { model: 'sonnet', jobTokens: 5000 }, repos: { 'o/r': { cheap: { jobTokens: 2000 } } } };
+    expect(modelRouteOf(s, work(), 'herdr-claude')!.budget).toEqual({ jobTokens: 2000 });
+    expect(modelRouteOf(s, work({ repo: 'o/other' }), 'herdr-claude')!.budget).toEqual({ jobTokens: 5000 });
   });
 
   it('escalates once to the strong model after the item\'s cheap job failed', () => {
@@ -90,28 +90,29 @@ describe('modelRouteOf', () => {
 
 describe('jobBudgetOf', () => {
   const route = (budget: ModelRoute['budget']): ModelRoute => ({ choice: 'cheap', model: 'sonnet', rule: 'r', why: 'w', size: 'small', kind: 'code', risk: 'low', budget });
-  it('takes the route\'s caps, each 0 falling back to the user\'s job cap', () => {
-    const user = { ...DEFAULT_TOKEN_BUDGET, jobTokens: 9000, jobCostUsd: 20, dayTokens: 7 };
+  it('takes the route\'s cap, 0 falling back to the user\'s job cap', () => {
+    const user = { ...DEFAULT_TOKEN_BUDGET, jobTokens: 9000, dayTokens: 7 };
     expect(jobBudgetOf(undefined, user)).toEqual(user);
-    expect(jobBudgetOf(route({ jobTokens: 0, jobCostUsd: 5 }), user)).toEqual({ ...user, jobTokens: 9000, jobCostUsd: 5 });
+    expect(jobBudgetOf(route({ jobTokens: 0 }), user)).toEqual(user);
+    expect(jobBudgetOf(route({ jobTokens: 5000 }), user)).toEqual({ ...user, jobTokens: 5000 });
   });
 
-  it('takes a person\'s job budget over the route\'s and the user\'s, each 0 falling back (part 2)', () => {
-    const user = { ...DEFAULT_TOKEN_BUDGET, jobTokens: 9000, jobCostUsd: 20 };
-    expect(jobBudgetOf(route({ jobTokens: 0, jobCostUsd: 5 }), user, { jobTokens: 0, jobCostUsd: 12 })).toEqual({ ...user, jobTokens: 9000, jobCostUsd: 12 });
-    expect(jobBudgetOf(undefined, user, { jobTokens: 500, jobCostUsd: 0 })).toEqual({ ...user, jobTokens: 500, jobCostUsd: 20 });
+  it('takes a person\'s job budget over the route\'s and the user\'s, 0 falling back (part 2)', () => {
+    const user = { ...DEFAULT_TOKEN_BUDGET, jobTokens: 9000 };
+    expect(jobBudgetOf(route({ jobTokens: 5000 }), user, { jobTokens: 0 })).toEqual({ ...user, jobTokens: 5000 });
+    expect(jobBudgetOf(route({ jobTokens: 5000 }), user, { jobTokens: 500 })).toEqual({ ...user, jobTokens: 500 });
   });
 });
 
 describe('escalateOnPickUp (part 2)', () => {
   it('puts a cheap job a person picks up after its budget pause on the strong model, with the strong budget', () => {
-    const s: ModelRoutingSettings = { ...on, strong: { model: 'opus', jobTokens: 0, jobCostUsd: 30 }, repos: { 'o/a': { strong: { jobCostUsd: 40 } } } };
+    const s: ModelRoutingSettings = { ...on, strong: { model: 'opus', jobTokens: 30_000 }, repos: { 'o/a': { strong: { jobTokens: 40_000 } } } };
     const cheap = modelRouteOf(s, work(), 'herdr-claude')!;
     expect(escalateOnPickUp(s, cheap, 'j1', 'o/a')).toEqual({
-      ...cheap, choice: 'strong', model: 'opus', rule: 'escalated', budget: { jobTokens: 0, jobCostUsd: 40 }, escalated: { from: 'cheap', jobId: 'j1' },
+      ...cheap, choice: 'strong', model: 'opus', rule: 'escalated', budget: { jobTokens: 40_000 }, escalated: { from: 'cheap', jobId: 'j1' },
       why: 'Escalated: the cheap model reached its budget in job j1, so the job goes on on the strong model.',
     });
-    expect(escalateOnPickUp(s, cheap, 'j1', 'o/b')!.budget).toEqual({ jobTokens: 0, jobCostUsd: 30 });
+    expect(escalateOnPickUp(s, cheap, 'j1', 'o/b')!.budget).toEqual({ jobTokens: 30_000 });
   });
 
   it('leaves a strong job, a job not routed, and a cheap job while routing or escalation is off', () => {
@@ -133,19 +134,31 @@ describe('the settings', () => {
     expect(modelRoutingProblem({ ...on, cheap: { ...on.cheap, model: 'bad model;' } })).toMatch(/model/);
     expect(modelRoutingProblem({ ...on, rules: [{ name: 'label', match: {}, choice: 'cheap' }] })).toMatch(/reserved/);
   });
+
+  // Issue #3499: a budget is in tokens only. A setting stored with dollar caps, until the migration rewrites it, reads
+  // without them; a dollar cap in a save is refused.
+  it('reads a setting stored with dollar caps without them, and refuses one in a save', () => {
+    const kept = { on: true, cheap: { model: 'haiku', jobTokens: 7, jobCostUsd: 5 }, strong: { model: '', jobTokens: 0, jobCostUsd: 0 }, repos: { 'o/r': { cheap: { jobCostUsd: 2 }, strong: { jobTokens: 9, jobCostUsd: 1 } } } };
+    const s = modelRoutingOf(kept as unknown as Parameters<typeof modelRoutingOf>[0]);
+    expect(s.cheap).toEqual({ model: 'haiku', jobTokens: 7 });
+    expect(s.strong).toEqual({ model: '', jobTokens: 0 });
+    expect(s.repos).toEqual({ 'o/r': { strong: { jobTokens: 9 } } });
+    expect(modelRoutingProblem(s)).toBeUndefined();
+    expect(modelRoutingProblem({ ...on, cheap: { ...on.cheap, jobCostUsd: 5 } })).toMatch(/jobCostUsd/);
+  });
 });
 
 // Part 3: grade history tunes the rules' choice (issue #2845's grades): with tuning on, a rule's cheap choice goes strong
 // when the cheap model's graded jobs of the same work did clearly worse, and a low-risk strong choice goes cheap when the
 // cheap model's did as well. The same repository first, else the same kind of work; each choice needs `minSamples`.
 describe('tuning from grades (part 3)', () => {
-  const tuned: ModelRoutingSettings = { ...on, strong: { model: 'opus', jobTokens: 0, jobCostUsd: 0 }, tune: { on: true, minSamples: 2, margin: 10 } };
+  const tuned: ModelRoutingSettings = { ...on, strong: { model: 'opus', jobTokens: 0 }, tune: { on: true, minSamples: 2, margin: 10 } };
   const g = (choice: GradedChoice['choice'], points: number, repo = 'o/r', kind = 'code'): GradedChoice => ({ choice, points, repo, kind });
   const worseCheap = [g('cheap', 50), g('cheap', 60), g('strong', 80), g('strong', 90)];
 
   it('moves a rule\'s cheap choice to the strong model when the cheap model\'s grades are lower by more than the margin', () => {
     expect(modelRouteOf(tuned, work(), 'herdr-claude', undefined, () => worseCheap)).toMatchObject({
-      choice: 'strong', model: 'opus', rule: 'grades', budget: { jobTokens: 0, jobCostUsd: 0 },
+      choice: 'strong', model: 'opus', rule: 'grades', budget: { jobTokens: 0 },
       why: 'Grades: in o/r the cheap model\'s code jobs scored 55 (2 jobs) and the strong model\'s 85 (2 jobs), so the strong model, not the cheap one rule small-work picked.',
     });
     // Within the margin: the rule's choice stands.
@@ -154,7 +167,7 @@ describe('tuning from grades (part 3)', () => {
 
   it('moves a low-risk strong choice to the cheap model when the cheap model\'s grades are as good, never a high-risk one', () => {
     const asGood = [g('cheap', 90), g('cheap', 90), g('strong', 85), g('strong', 85)];
-    expect(modelRouteOf(tuned, work({ body: LONG }), 'herdr-claude', undefined, () => asGood)).toMatchObject({ choice: 'cheap', model: 'sonnet', rule: 'grades', budget: { jobCostUsd: 5 } });
+    expect(modelRouteOf(tuned, work({ body: LONG }), 'herdr-claude', undefined, () => asGood)).toMatchObject({ choice: 'cheap', model: 'sonnet', rule: 'grades', budget: { jobTokens: 0 } });
     expect(modelRouteOf(tuned, work({ body: LONG, labels: ['security'] }), 'herdr-claude', undefined, () => asGood)).toMatchObject({ choice: 'strong', rule: 'risky-work' });
   });
 
@@ -203,11 +216,10 @@ describe('cheapStallOf (part 3)', () => {
 // Part 3: a job near its budget is checkpointed every minute, not every ten, so it goes over by less.
 describe('budgetNear (part 3)', () => {
   it('is true from 80% of a cap, counted since a pick up', () => {
-    const s = { ...DEFAULT_TOKEN_BUDGET, jobTokens: 1000, jobCostUsd: 10 };
-    expect(budgetNear({ tokens: 799, costUsd: 1 }, undefined, s)).toBe(false);
-    expect(budgetNear({ tokens: 800, costUsd: 1 }, undefined, s)).toBe(true);
-    expect(budgetNear({ tokens: 0, costUsd: 8 }, undefined, s)).toBe(true);
-    expect(budgetNear({ tokens: 1500, costUsd: 1 }, { tokens: 1000, costUsd: 0 }, s)).toBe(false);
-    expect(budgetNear({ tokens: 10_000, costUsd: 100 }, undefined, DEFAULT_TOKEN_BUDGET)).toBe(false);
+    const s = { ...DEFAULT_TOKEN_BUDGET, jobTokens: 1000 };
+    expect(budgetNear({ tokens: 799 }, undefined, s)).toBe(false);
+    expect(budgetNear({ tokens: 800 }, undefined, s)).toBe(true);
+    expect(budgetNear({ tokens: 1500 }, { tokens: 1000 }, s)).toBe(false);
+    expect(budgetNear({ tokens: 10_000 }, undefined, DEFAULT_TOKEN_BUDGET)).toBe(false);
   });
 });

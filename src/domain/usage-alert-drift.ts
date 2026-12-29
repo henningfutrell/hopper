@@ -1,15 +1,14 @@
-// The model and price drift rule (issue #3023, part 6, design.md "Usage alerts"): a usage alert rule that looks at the
-// model calls of one job in a window — the `windowMinutes` that end at the job's last model call, as the runaway rule's —
-// and names each model that drifts, by its `check`: `policy`, a model the routing policy does not allow (a guardrail miss:
-// neither the model nor the model the job asked for, when it serves that one); `unpriced`, a model with no price in the
-// price book on the day of its call; `served`, a model that served a call the job asked another model for. The agent's own
-// default (`<harness>:default`, a model the harness did not name) is tested by the policy as the empty model, and is never
-// unpriced. One alert per model and job; it clears when the window holds no call of that model. Model names only — each an
-// identifier the usage event checked —, never the text of a prompt. Pure.
+// The model drift rule (issue #3023, part 6, design.md "Usage alerts"): a usage alert rule that looks at the model calls of
+// one job in a window — the `windowMinutes` that end at the job's last model call, as the runaway rule's — and names each
+// model that drifts, by its `check`: `policy`, a model the routing policy does not allow (a guardrail miss: neither the
+// model nor the model the job asked for, when it serves that one); `served`, a model that served a call the job asked
+// another model for. The agent's own default (`<harness>:default`, a model the harness did not name) is tested by the
+// policy as the empty model. One alert per model and job; it clears when the window holds no call of that model. Model
+// names only — each an identifier the usage event checked —, never the text of a prompt. Pure.
 import type { RuleEvaluation, UsageAlertFacts, UsageAlertRuleBase } from './usage-alerts.ts';
 import { serves, type UsageEvent } from './usage-events.ts';
 
-export const DRIFT_CHECKS = ['policy', 'unpriced', 'served'] as const;
+export const DRIFT_CHECKS = ['policy', 'served'] as const;
 export type DriftCheck = (typeof DRIFT_CHECKS)[number];
 
 /** A drift rule: what it checks, over the `windowMinutes` that end at a job's last model call. */
@@ -33,18 +32,16 @@ export function windowCallsOf<T extends Pick<DriftCall, 'at' | 'readAt'>>(calls:
   return calls.filter((c) => { const t = timeOf(c); return t > from && t <= to; });
 }
 
-/** What a drift rule is given: the job, its window's calls, the routing policy's test of a model, the price book's. */
+/** What a drift rule is given: the job, its window's calls, the routing policy's test of a model. */
 export interface DriftInput {
   job: { id: string; repo?: string | undefined };
   calls: readonly DriftCall[];
   /** Whether the routing policy allows a model; '' is the agent's own default. */
   allowed: (model: string) => boolean;
-  /** Whether the price book has a price for a model on the day of `at`. */
-  priced: (model: string, at: string) => boolean;
 }
 
-/** What a drift rule tests a job's models with: the routing policy's test and the price book's. */
-export type DriftTests = Pick<DriftInput, 'allowed' | 'priced'>;
+/** What a drift rule tests a job's models with: the routing policy's test. */
+export type DriftTests = Pick<DriftInput, 'allowed'>;
 
 const isDefault = (model: string): boolean => model.endsWith(':default');
 
@@ -52,7 +49,6 @@ const isDefault = (model: string): boolean => model.endsWith(':default');
 function drifts(check: DriftCheck, c: DriftCall, input: DriftInput): boolean {
   const req = c.requestedModel;
   if (check === 'served') return req !== undefined && !serves(c.model, req);
-  if (check === 'unpriced') return !isDefault(c.model) && !input.priced(c.model, c.at ?? c.readAt);
   const allowed = (m: string): boolean => input.allowed(isDefault(m) ? '' : m);
   return !allowed(c.model) && !(req !== undefined && serves(c.model, req) && allowed(req));
 }
@@ -62,7 +58,6 @@ const calls = (n: number): string => `${n} model call${n === 1 ? '' : 's'}`;
 function words(check: DriftCheck, model: string, used: number, minutes: number, requested: string | undefined): string {
   const tail = `${calls(used)} in ${minutes} minutes.`;
   if (check === 'policy') return `The job ran model ${model}, which its routing policy does not allow: ${tail}`;
-  if (check === 'unpriced') return `The job ran model ${model}, which has no price in the price book: ${tail}`;
   return `The job asked for model ${requested ?? ''}, and model ${model} served ${tail}`;
 }
 

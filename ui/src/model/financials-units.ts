@@ -1,27 +1,26 @@
 // The Financials view's work units (issue #3022 part 11, design.md "Financials"): a unit's line and the inputs its hover
 // shows, and the text a person edits in Settings — one unit a line, `name=outcome` or `name=outcome:kind+kind`, the CLI's
 // form —, read back as units or refused with why. The daemon checks the units again. Pure.
-import type { WorkOutcome, WorkUnit, WorkUnitCost } from './wire.ts';
-import { money, type MoneyFormat } from './financials.ts';
+import type { WorkOutcome, WorkUnit, WorkUnitTokens } from './wire.ts';
+import { tokens } from './financials.ts';
 
 export const OUTCOME_CHOICES = ['pull_request_merged', 'job_finished', 'issue_closed'] as const satisfies readonly WorkOutcome[];
 const KIND_CHOICES = ['code', 'research', 'proposal', 'tend'] as const satisfies readonly WorkUnit['kinds'][number][];
 export const OUTCOME_WORDS: Record<WorkOutcome, string> = { pull_request_merged: 'A pull request merged', job_finished: 'A job finished', issue_closed: 'An issue closed' };
 const NAME = /^[\p{L}\p{N}][\p{L}\p{N} ._()/-]{0,39}$/u;
-const count = (n: number): string => n.toLocaleString('en-US');
 
-/** One unit in a line: its median and worst decile per unit, how many were done and their cost. */
-export function workUnitLine(u: WorkUnitCost, d: MoneyFormat | number): string {
+/** One unit in a line: its median and worst decile per unit, how many were done and their tokens. */
+export function workUnitLine(u: WorkUnitTokens): string {
   if (!u.spread) return `${u.name}: none done in this range`;
-  return `${u.name}: median ${money(u.spread.medianUsd, d)} per unit · worst decile ${money(u.spread.worstDecileUsd, d)} · ${u.count} done, ${money(u.costUsd, d)} in all`;
+  return `${u.name}: median ${tokens(u.spread.median)} per unit · worst decile ${tokens(u.spread.worstDecile)} · ${u.count} done, ${tokens(u.tokens)} in all`;
 }
 
 /** What a unit counts, and the inputs of its spread, for a hover. */
-export function workUnitTitle(u: WorkUnitCost, d: MoneyFormat | number): string {
+export function workUnitTitle(u: WorkUnitTokens): string {
   const what = `${OUTCOME_WORDS[u.outcome]}, by jobs of ${u.kinds.length === 0 ? 'any kind of work' : `the kinds ${u.kinds.join(' or ')}`}.`;
   const s = u.spread;
-  const spread = s ? ` ${s.count} done: mean ${money(s.meanUsd, d)}, median ${money(s.medianUsd, d)}, worst decile ${money(s.worstDecileUsd, d)} (the 90th percentile), ${count(Math.round(s.meanTokens))} tokens on average.` : ' None done in this range.';
-  return `${what}${spread} Each costs every token of the jobs that did it, at any time.`;
+  const spread = s ? ` ${s.count} done: mean ${tokens(s.mean)}, median ${tokens(s.median)}, worst decile ${tokens(s.worstDecile)} (the 90th percentile).` : ' None done in this range.';
+  return `${what}${spread} Each counts every token of the jobs that did it, at any time.`;
 }
 
 /** The units as the text a person edits, one a line. */

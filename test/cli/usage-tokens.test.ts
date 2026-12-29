@@ -27,10 +27,13 @@ describe('hopper usage tokens (issue #2302)', () => {
 
   it('reads the token budget, and an admin sets it (part 3)', async () => {
     expect(usageCall(['budget'])).toEqual({ role: 'viewer', path: '/api/token-budget' });
-    const set = usageCall(['budget', 'set', '--job-tokens', '5000000', '--job-cost', '2.5']);
+    const set = usageCall(['budget', 'set', '--job-tokens', '5000000']);
     expect(set).toMatchObject({ role: 'admin', path: '/ui/api/token-budget' });
-    expect(await set.body!(async () => undefined)).toEqual({ jobTokens: 5000000, jobCostUsd: 2.5 });
-    expect(await usageCall(['budget', 'set', '--job-cost', '0']).body!(async () => undefined)).toEqual({ jobCostUsd: 0 });
+    expect(await set.body!(async () => undefined)).toEqual({ jobTokens: 5000000 });
+    expect(await usageCall(['budget', 'set', '--job-tokens', '0']).body!(async () => undefined)).toEqual({ jobTokens: 0 });
+    // Issue #3499: every cap is in tokens; no cost cap.
+    expect(() => usageCall(['budget', 'set', '--job-cost', '2.5'])).toThrow(/usage: hopper usage/);
+    expect(() => usageCall(['budget', 'set', '--job-tokens', '1.5'])).toThrow(/usage: hopper usage/);
     expect(() => usageCall(['budget', 'set'])).toThrow(/usage: hopper usage/);
     expect(() => usageCall(['budget', 'set', '--job-tokens', 'many'])).toThrow(/usage: hopper usage/);
     expect(() => usageCall(['budget', '--job-tokens', '5'])).toThrow(/usage: hopper usage/);
@@ -38,22 +41,22 @@ describe('hopper usage tokens (issue #2302)', () => {
   });
 
   it('sets the day caps, in all and per repository (part 5)', async () => {
-    const set = usageCall(['budget', 'set', '--day-tokens', '9000000', '--day-cost', '40', '--repo-day-tokens', '3000000', '--repo-day-cost', '15']);
-    expect(await set.body!(async () => undefined)).toEqual({ dayTokens: 9_000_000, dayCostUsd: 40, repoDayTokens: 3_000_000, repoDayCostUsd: 15 });
-    expect(await usageCall(['budget', 'set', '--repo-day-cost', '0']).body!(async () => undefined)).toEqual({ repoDayCostUsd: 0 });
+    const set = usageCall(['budget', 'set', '--day-tokens', '9000000', '--repo-day-tokens', '3000000']);
+    expect(await set.body!(async () => undefined)).toEqual({ dayTokens: 9_000_000, repoDayTokens: 3_000_000 });
+    expect(await usageCall(['budget', 'set', '--repo-day-tokens', '0']).body!(async () => undefined)).toEqual({ repoDayTokens: 0 });
     expect(() => usageCall(['budget', 'set', '--day-tokens', 'lots'])).toThrow(/usage: hopper usage/);
-    expect(() => usageCall(['tokens', '--day-cost', '5'])).toThrow(/usage: hopper usage/);
+    expect(() => usageCall(['tokens', '--day-tokens', '5'])).toThrow(/usage: hopper usage/);
   });
 
   it('sets the month caps, in all and per repository (issue #3022 part 3)', async () => {
-    const set = usageCall(['budget', 'set', '--month-tokens', '90000000', '--month-cost', '300', '--repo-month-tokens', '30000000', '--repo-month-cost', '100']);
-    expect(await set.body!(async () => undefined)).toEqual({ monthTokens: 90_000_000, monthCostUsd: 300, repoMonthTokens: 30_000_000, repoMonthCostUsd: 100 });
-    expect(() => usageCall(['budget', 'set', '--month-cost', 'lots'])).toThrow(/usage: hopper usage/);
+    const set = usageCall(['budget', 'set', '--month-tokens', '90000000', '--repo-month-tokens', '30000000']);
+    expect(await set.body!(async () => undefined)).toEqual({ monthTokens: 90_000_000, repoMonthTokens: 30_000_000 });
+    expect(() => usageCall(['budget', 'set', '--month-tokens', 'lots'])).toThrow(/usage: hopper usage/);
   });
 
   it('sets the month caps per project (issue #3022 part 10)', async () => {
-    const set = usageCall(['budget', 'set', '--project-month-tokens', '20000000', '--project-month-cost', '120']);
-    expect(await set.body!(async () => undefined)).toEqual({ projectMonthTokens: 20_000_000, projectMonthCostUsd: 120 });
-    expect(() => usageCall(['budget', 'set', '--project-month-cost', 'lots'])).toThrow(/usage: hopper usage/);
+    const set = usageCall(['budget', 'set', '--project-month-tokens', '20000000']);
+    expect(await set.body!(async () => undefined)).toEqual({ projectMonthTokens: 20_000_000 });
+    expect(() => usageCall(['budget', 'set', '--project-month-tokens', 'lots'])).toThrow(/usage: hopper usage/);
   });
 });

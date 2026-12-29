@@ -213,7 +213,6 @@
         "model_routing.settings_changed",
         "routing_policy.changed",
         "job.turn_routed",
-        "usage_pricing.settings_changed",
         "usage_attribution.settings_changed",
         "preemption.settings_changed",
         "completion_review.settings_changed",
@@ -550,7 +549,8 @@
         "conductor.worker_ended",
         "conductor.worker_overdue",
         "jev.mode_changed",
-        "router.mode_changed"
+        "router.mode_changed",
+        "usage_pricing.settings_changed"
       ]
     },
     "at": {

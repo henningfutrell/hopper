@@ -24346,6 +24346,8 @@ runs, and a parked job with such a copy can resume on any machine.
 
 ## The token ledger (issue #2302, 2026-10-21)
 
+**Since issue #3499 ("No prices")** this section's costs, prices, billing modes, seat value, savings and dollar caps are gone: what it says of them is history. Each view, cap and rule here counts tokens, and only the usage and limits a provider or a CLI reports are shown.
+
 Owner request: the hopper read each Claude account's session and weekly usage, but not which work used the tokens. Now it
 keeps what each job's agent spent, read from the agent session's own log, and never from its terminal.
 
@@ -24478,6 +24480,8 @@ answer count both turns in one session).
 
 ## Financials (issue #3022, 2026-12-02)
 
+**Since issue #3499 ("No prices")** this section's costs, prices, billing modes, seat value, savings and dollar caps are gone: what it says of them is history. Each view, cap and rule here counts tokens, and only the usage and limits a provider or a CLI reports are shown.
+
 Owner request: a page that answers who and what spends money, on which models, and whether it is worth it. Part 1 is the
 read, over the token ledger as it is ("The token ledger"); part 2 is the view; part 3 the month budgets and the budget
 view; part 4 the financials settings; part 5 the groups by attribution and the billed cost, after the attribution issue
@@ -24567,7 +24571,7 @@ per-user figures; part 14 the project cap's alert, the Dashboard's seat count an
   hiding it, as the person chose). The view's days chart splits by these groups too, but a tag, which needs its key.
   "Per user" is still the user's own store: a user reads only their own jobs, so `by=user` has one row unless jobs move
   between users; who may see other users' figures is part 13's.
-- **Subscription value** (part 6, `src/domain/financials-value.ts`). `GET /api/usage/financials` answers `value`: the
+- **Subscription value** (part 6; removed by issue #3499, "No prices"). `GET /api/usage/financials` answers `value`: the
   value metrics ("Value metrics", `usageValueOfMonths`) of the UTC calendar months the range touches (at most 12), of every
   account whatever the filters, since a seat fee is per account, not per repository or project. Each subscription account
   and month is a **seat month**: its list-price equivalent against its seat fee (`seatValue`), and its **pace value**, the
@@ -24680,6 +24684,8 @@ per-user figures; part 14 the project cap's alert, the Dashboard's seat count an
   equal to the read of one job).
 
 ## Usage events (issue #3019, 2026-12-02)
+
+**Since issue #3499 ("No prices")** this section's costs, prices, billing modes, seat value, savings and dollar caps are gone: what it says of them is history. Each view, cap and rule here counts tokens, and only the usage and limits a provider or a CLI reports are shown.
 
 Owner request: attribute token use to users and projects, with the models and everything else the local harnesses use,
 as a step toward a routing layer. The hopper does no direct inference against a provider's API: it keeps running the
@@ -24913,77 +24919,53 @@ what each harness already writes, never from a gateway that calls models for it.
   - **Metering** says `sources: ['print', 'proxy']` for an opencode job while the proxy is on for opencode.
   - **The cost.** A proxied job's model traffic passes through the hopper, as a routed job's egress does.
 
+## No prices (issue #3499, 2026-12-28)
+
+The hopper kept a table of per-model list prices in its code (the **price book**, issue #3021) and turned token counts
+into dollar figures with it. A model released after the last edit of the table had no price: each of its jobs raised the
+`drift-unpriced` usage alert, about one an hour while jobs ran, on Needs you. And the figures were no charge: a Claude
+account on a subscription pays its seat, not its tokens. Issue #3499 removes the price book completely.
+
+- **What the hopper shows.** Only what the provider or the CLI reports: token counts (input, output, cache read, cache
+  write, reasoning), the usage and limits the provider reports for a subscription (the usage sources, the Analytics
+  API's daily usage, #2966), and a cost the CLI itself reports (`claude -p`'s `total_cost_usd`: the model review's daily
+  cost cap, #2846; a plugin agent call's `costUsd`). It never shows a price or a dollar cost it worked out.
+- **What went.** The price book and its shipped prices (`src/domain/price-book.ts`), the price parts
+  (`src/domain/priced-parts.ts`), Settings → Prices and billing, `GET /api/usage/pricing` and
+  `POST /ui/api/usage/pricing`, `hopper usage pricing`, the billing modes and seat fees; value metrics (`GET
+  /api/usage/value`, `hopper usage value`) and reconciliation (`GET /api/usage/reconciliation`, `hopper usage
+  reconcile`) and the reconciliation alert rule; the `provider` and `billing_mode` groups; the cost columns of the
+  ledger, the usage events, the usage stats and the financials; the financials' seat value, routing savings, currency
+  and money decimals; the token budget's and the routing policy's dollar caps; the alert rules `drift-unpriced`,
+  `runaway-cost`, `spike-cost`, `reconcile-cost` and `prompt-tier`, and the `costUsd` metric of the runaway and spike
+  rules; the grades' cost signal. `usage_pricing.settings_changed` is a retired event type (its stored events still
+  read); events whose payloads had a cost field have a new version without it.
+- **What changed.** Every view that sorted or compared by cost does so by tokens: the token ledger's groups, the
+  financials' rows, shares, change, forecast, unit cost and work units, the spend by caller. A cap or a metric that was
+  in tokens or in estimated cost is in tokens only.
+- **Stored state** (tenant migration 139, `src/store/migration-no-prices.ts`): the usage events' `cost_usd` and the token
+  ledger's `priced_parts` are dropped, the `usagePricing` setting is removed, each settings record that held a cost field
+  or a cost rule loses it, and each open alert of a rule that read a cost is cleared (`off`). A build before this one
+  stops on the migrated store (its schema is newer, #527), so dropping the columns breaks no build that runs.
+- **Kept out.** `node scripts/check-no-prices.ts`, a step of the pull request workflow, fails on a per-model price, a
+  price table or book, a price setting or table, or a cost-per-token field in `src`, `ui/src`, `cloud`, `scripts` or
+  `examples` (`test/scripts/check-no-prices.test.ts`). AGENTS.md "No prices" is the rule.
+
+Decisions: no replacement price feed, no cached copy and no prices a person types in: each is a price the hopper would
+keep, and each goes stale or is wrong for a subscription. A cost the CLI reports stays: it is the CLI's data, not the
+hopper's. A cap in dollars is not changed into tokens: no rate between the two is kept, so such a cap is removed and a
+person sets a token cap.
+
+Verification: `test/scripts/check-no-prices.test.ts`, `test/store/migration-no-prices.test.ts`, and the tests of each
+view, alert rule and cap that lost its cost.
+
 ## Value metrics (issue #3021 part 4, 2026-12-03)
 
-A subscription account's list-price equivalent says what its work would cost on the API, but not whether the seat is
-worth its fee. Part 4 holds each account's and each billing mode's spend against its seat fee, its seats and the pull
-requests merged.
-
-- **Value metrics** (`src/domain/usage-value.ts`, pure; `GET /api/usage/value?months=N`, default 3, at most 12, the
-  last N UTC calendar months with this one so far). A ledger row counts in the month of its session's last counted
-  message; a merged pull request (`job.pull_request_merged`, its first merge) in the month of its merge, as the ledger's
-  `perMerged` counts it.
-  - `accounts`: each account and month — `mode`, `equivalentUsd`, `billedUsd` (0 on a subscription), `costKnown`,
-    `unpricedTokens`, `tokens`, `jobs`; with a configured seat fee, `seatFeeUsd` and `seatValue` (the equivalent over the
-    fee); `mergedPullRequests` (merged that month, whose jobs spent on the account at any time) and
-    `perMergedPullRequest` (`equivalentUsd`, `billedUsd`: the month's spend over them). Work with no account is `(none)`.
-  - `modes`: each billing mode and month, summed — the same fields, `seats` (its accounts that spent; `(none)` is no
-    seat), `perSeatUsd` (the seats' equivalent over them), and `seatFeesUsd` and `seatValue` of the seats with a fee.
-- **Usage** shows it under reconciliation: one line per mode of the newest month, and a table per account and month.
-  A subscription's cells say its seat fee and its equivalent; only a usage-based or API key account's say billed.
-- **CLI.** `hopper usage value [--months <n>]`.
-
-Decisions: value metrics are a read, as reconciliation is. A pull request counts on each account and mode its jobs spent
-on, so the accounts of one month can count one pull request more than once; the mode line counts it once per mode. The
-month's spend is divided by the month's merges, as the ledger's `perMerged` divides, not by the spend of the merged pull
-requests' own jobs (Financials' unit cost does that).
-
-Left for later parts: reasoning tokens and fast, flex, batch and region multipliers (per-call records, #3019); the
-retention of attribution detail; per-call pricing of usage events with the user's price book; a routing policy rule that
-sets a project or tags.
-
-Verification: `test/domain/usage-value.test.ts`, `test/integration/usage-value.test.ts` (the real daemon),
-`test/ui/usage-value-model.test.ts`, `test/ui/usage-pricing-view.test.ts` (the table in the whole app),
-`test/cli/usage-attribution.test.ts`.
+Removed by issue #3499 ("No prices"): the hopper keeps no price and works out no cost.
 
 ## Reconciliation, and prices and billing in Settings (issue #3021 part 3, 2026-12-03)
 
-Parts 1 and 2 kept the price book, the billing modes and the usage projects only as API and CLI settings, and nothing
-showed whether the ledger's billed cost agreed with what the account was billed. Part 3 adds both.
-
-- **Reconciliation** (`src/domain/usage-reconciliation.ts`, pure; `GET /api/usage/reconciliation?days=N`, at most 90,
-  default 30, up to yesterday). For each usage-based account, each UTC day: `ledgerUsd` (the ledger's cost of the rows
-  whose last counted message is that day, priced by the price book; on a usage-based account the billed cost) and
-  `ledgerTokens`, `reportUsd` and `reportTokens` (the Analytics API's daily report, #2966; absent: no report), and
-  `differenceUsd` (ledger minus report, to the cent). `costKnown` false and `unpricedTokens`: a model of the day has no
-  price. `total` sums only the days that have a report, so both sides cover the same days. Usage shows it under the daily
-  usage trend, with one sentence that says the total difference.
-- **What a difference means.** The report counts all the account's use, also work outside the hopper. A ledger below the
-  report is therefore not drift by itself; a ledger above it is (a price too high, or a parser that counts twice).
-- **Settings → Prices and billing** (an admin's): the models of the last 90 days with no price, each with **Add a
-  price**; each account's billing mode (or none: detected or the default) and seat fee; the user's own prices as JSON; the
-  shipped prices, listed. A change that reprices kept spend shows its prices and needs its box ticked, then sends
-  `reprice: true`; the daemon still checks and records it.
-- **The one-click price.** Add a price puts a row in the draft, from the first day kept, so the spend already kept gets a
-  cost: a Claude model gets the prices of the newest shipped model of its family (opus, sonnet, haiku, fable, mythos);
-  any other model gets 0 in every field, to fill in. Nothing is saved until the person saves.
-- **Settings → Usage projects** (an admin's): the projects as JSON, the labels switch, and the spend of each project in
-  the last 90 days.
-- The view types `UsagePricingView` and `UsageAttributionView` move to `src/domain`, so the UI reads them as types.
-
-Decisions: the reconciliation is a read, not a stored record: the ledger and the daily usage are both kept, and the
-price book changes what the ledger side says. Only usage-based accounts are reconciled: an API key account has no daily
-report, and a subscription account is not billed its tokens. The prices and projects are edited as JSON, as model
-routing's rules are: a form per field would add much UI for a setting an admin changes rarely.
-
-Left for later parts: reasoning tokens and fast, flex, batch and region multipliers (per-call records, #3019); value
-metrics per seat and cost per merged pull request by mode; the retention of attribution detail; per-call pricing of
-usage events with the user's price book; a routing policy rule that sets a project or tags, if usage projects prove not
-enough.
-
-Verification: `test/domain/usage-reconciliation.test.ts`, `test/integration/usage-reconciliation.test.ts` (the real
-daemon), `test/ui/usage-pricing-model.test.ts` (drafts, the reprice box, the suggested price, the sentence),
-`test/ui/usage-pricing-view.test.ts` (the Settings sections and the Usage table in the whole app).
+Removed by issue #3499 ("No prices"): the hopper keeps no price and works out no cost.
 
 ## Usage attribution (issue #3021 part 2, 2026-12-03)
 
@@ -25025,114 +25007,19 @@ real daemon: save projects, the groups, a job's attribution, the usage events' f
 
 ## The price book (issue #3021, 2026-12-02)
 
-The token ledger priced tokens with a list fixed in code, and gave one cost figure. On a flat subscription that figure
-is what the work would cost on the API, not what is billed. Part 1 of #3021 makes the prices data and gives two figures.
-
-- **The price book** (`src/domain/price-book.ts`, pure). Each price: `model`, `provider`, `validFrom` (a UTC day), and
-  US dollars per million tokens of `input`, `output`, `cacheRead`, `cacheWrite5m`, `cacheWrite1h`. The hopper ships the
-  old list (`SHIPPED_PRICES`, from `2000-01-01`). The user's own prices (a settings record, `usagePricing`) are added;
-  on the same model and day the user's win. A model id is matched as before (`priceKey`: no provider prefix, no date).
-- **Which price.** A ledger row is priced at the price valid on the UTC day of its session's last counted message (else
-  its read time). So a new price from a later day changes later spend and leaves earlier spend as it was. A session that
-  spans a price change is priced whole at its last day: per-call prices need the usage events (#3019).
-- **Reprice is explicit.** A price added, changed or removed whose `validFrom` is before today changes spend already
-  kept. `POST /ui/api/usage/pricing` refuses it (400) unless the body says `reprice: true`, and the event
-  `usage_pricing.settings_changed` names each such price (`repriced`).
-- **Billing mode per account** (`accounts`: `mode`, `seatFeeUsd`): `subscription`, `usage-based`, `api-key`. An account
-  with no setting is `usage-based` when the Analytics API keeps daily usage of it (#2966: only an Enterprise
-  organization's accounts have it), else `subscription`. A row with no account is `subscription`.
-- **Two figures.** Every total carries `cost`: `equivalentUsd` (the list-price equivalent, always), `billedUsd` (the
-  part on `usage-based` and `api-key` accounts), `costKnown`, and `unpricedTokens` (tokens of models with no price,
-  counted as no cost and never as a known 0). `costUsd` stays, equal to `equivalentUsd`. No screen calls the equivalent
-  billed: the job page says "list-price equivalent", and the billed part only when there is one.
-- **Groups.** `GET /api/usage/tokens` `by`/`split` also take `harness` (the job's executor), `provider` (the price's)
-  and `billing_mode`. Every group of any `by` sums to the same total.
-- **Readers.** The ledger routes read the user's pricing with detection (`pricingOfStore`, `src/engine/usage-pricing.ts`).
-  The token budget, its day budgets, the account day budget, grades and completion reviews read the user's price book
-  without detection (`bookOfStore`): they need the equivalent only, and the checkpoint path reads no daily usage.
-- **No migration.** The price book is a settings record; `job_token_use` is unchanged.
-
-Decisions: an account with no setting and no detection is `subscription` — most hopper users run a Pro or Max seat, and
-calling a figure billed when it is not is the worse mistake. The seat fee is kept, but value metrics (spend per seat,
-equivalent over fee, cost per merged pull request by mode) are left to the Financials view (#3022).
-
-Left for later parts: the user and project dimensions, projects as records and rules, tags (need the policy layers,
-#3020); reasoning tokens and fast, flex, batch and region multipliers (need per-call records, #3019); reconciliation
-with the Analytics daily report; the Settings page for prices and modes, with a one-click price for an unpriced model.
-
-Verification: `test/domain/price-book.test.ts` (shipped prices; a dated price changes later spend only; the user's
-price wins on its day; unpriced tokens; billed only for billing modes that bill tokens, with detection; each new group
-sums to the `day` total; `repricedBy`; duplicates refused), `test/integration/usage-pricing.test.ts` (the real daemon:
-both figures, the billing mode group, reprice refused then allowed and recorded), `test/cli/usage-pricing.test.ts`,
-`test/ui/job-tokens-view.test.ts` (list-price equivalent, billed, billing modes).
+Removed by issue #3499 ("No prices"): the hopper keeps no price and works out no cost.
 
 ## Prices per call: reasoning, speed and region (issue #3021 part 5, 2026-12-03)
 
-The price book priced a ledger row at one price per token kind. Fast mode, a batch and reasoning tokens cost other
-amounts, and a ledger row does not know them. The usage events (#3019) keep each call, so part 5 prices each call.
-
-- **A price's new fields** (`ModelPrice`, all optional): `reasoning` (US dollars per million reasoning tokens; absent:
-  the output price), and the multipliers `fast`, `flex`, `batch` and `region` (absent: 1; each above 0, at most 100).
-  The hopper ships `batch: 0.5` on every Claude model and `fast: 2` on the models that offer fast mode (Fable 5.2,
-  Mythos 5.2, Opus 5.5, Opus 5, Opus 4.8). It also ships Fable 5.2, Mythos 5.2 and Haiku 5.5.
-- **A call's cost** (`callCostUsd`, `src/domain/usage-events.ts`, pure), at the price valid on the day of the call:
-  input, output, cache read and cache write as before, with the reasoning part of the output at `reasoning`; times
-  `region`; times the multiplier the call's `speed` (`fast`) or service tier (`flex`, `batch`) names, where the price
-  has one. A call with no such multiplier is priced at the standard price.
-- **Reasoning is a part of the output** on an event, as Claude and codex report it. opencode reports reasoning apart
-  from its output, so its adapter now adds it to the output. Events and ledger rows kept before stay as they are.
-- **Speed.** A Claude call's `speed` comes from its session log (`usage.speed`). The service tier comes from the
-  harness where it reports it (`serviceTier`, routing policy part 6, #3061); until that lands, no call names `batch`.
-- **Where.** A new event is priced with the user's price book at its time (`bookOfStore`). `GET /api/usage/events`
-  and `GET /api/jobs/:id/usage` price each event again at the read (`pricedEvent`), so a price changed since it was
-  kept counts. Usage alerts read the cost kept with the event.
-- **The ledger is unchanged.** Its rows have no speed or reasoning, so its totals, groups and the job page's two cost
-  figures stay at the standard price. Every `by` still sums to the same total. Part 6 changes this: "The ledger's price
-  parts".
-- No migration: the new fields are optional in the `usagePricing` settings record, and `cost_usd` was already kept.
-
-Left for later parts: the ledger's cost from its events, where a job has them; how long attribution detail is kept; a
-routing policy rule that sets a project or tags; `hopper usage reconcile`.
-
-Verification: `test/domain/call-cost.test.ts` (shipped multipliers; reasoning at its price and at the output price;
-region, speed and tier; an event priced by the user's book at its time and again at a read; a Claude call's speed from
-its log; the schema of the new fields), `test/executors/print-usage.test.ts` (opencode's reasoning in its output).
+Removed by issue #3499 ("No prices"): the hopper keeps no price and works out no cost.
 
 ## The ledger's price parts (issue #3021 part 6, 2026-12-03)
 
-Part 5 priced each usage event, but the token ledger stayed at the standard price, so the job page, the ledger's totals
-and every group left out fast mode, batch and reasoning. Part 6 keeps the part of each ledger row that its calls price
-apart, and prices the row from it.
-
-- **Price parts** (`src/domain/priced-parts.ts`, pure). When a session's use is kept (`keepTokenUse`), each model's calls
-  are summed by speed and service tier (`pricedParts`): a call at `fast` speed, a call of the `flex` or `batch` tier, and
-  a call with reasoning tokens is a **price part**; a plain call is none. A speed or tier that names no multiplier
-  (`standard`, `priority`) is plain. A print-mode turn's parts are added to its session's (`withTurnUse`).
-- **Kept with the row.** Tenant migration 116 adds `job_token_use.priced_parts`, a JSON list of counts, reasoning and the
-  speed or tier only (`partsOf` reads back only those). A column only: the build before writes its columns by name and
-  never reads it. A row kept before, or by the build before, has none and is priced as before.
-- **A row's cost** (`useCostUsd`): its parts priced as calls (`callCostUsd`), and the rest of its tokens at the plain
-  price, all times the price's `region`, at the price valid on the day of the row's last counted message. `sumTokenUse`
-  prices every row so, so the job page's two cost figures, `GET /api/usage/tokens` (every `by` and `split`),
-  reconciliation, value metrics, Financials and the token budgets all count them, and every group still sums to the same
-  total. A model with no price stays unpriced, its tokens counted in `unpricedTokens`.
-- **Why on the row, and not read from the events.** The events have a retention (#3019 part 3); a cost read from them
-  would change when old events go. The parts are the row's own facts, as its counts are, so a row's cost changes only
-  with a price.
-- **`hopper usage reconcile [--days <n>]`** reads `GET /api/usage/reconciliation` (part 3) from the command line.
-
-Decisions: the parts are summed per row, not kept per call: the row prices them at its own day, as it prices its counts.
-A routing policy rule that sets a project or tags is not built. The usage projects (part 2) already set a job's project
-and tags from rules on repositories, labels and job sources, and from the item's labels; a second place that sets them
-would make two answers to one question. No separate retention for attribution detail: attribution is computed at each
-read and not stored.
-
-Verification: `test/domain/priced-parts.test.ts` (parts from a session log, a fast and a batch call in the ledger and
-in each group, reasoning and region, a later price only later, an unpriced model, a print-mode turn's parts, what a row
-reads back), `test/integration/usage-pricing.test.ts` (the real daemon and database: the job page and the `day`,
-`model`, `project` and `user` groups), `test/cli/usage-attribution.test.ts` (`hopper usage reconcile`).
+Removed by issue #3499 ("No prices"): the hopper keeps no price and works out no cost.
 
 ## Model routing (issue #2848, 2026-10-26)
+
+**Since issue #3499 ("No prices")** this section's costs, prices, billing modes, seat value, savings and dollar caps are gone: what it says of them is history. Each view, cap and rule here counts tokens, and only the usage and limits a provider or a CLI reports are shown.
 
 Owner request: the token ledger and the token budget (issue #2302) say what a job spent and cap it, but every job ran on
 one model. Send simple work to a cheaper model and complex or risky work to a stronger one, each with a budget of its own;
@@ -25464,6 +25351,8 @@ events issue) is on: there the hopper holds the request, as Switchyard's host do
 
 ### Routing policy budgets (part 5 of the issue)
 
+**Since issue #3499 ("No prices")** this section's costs, prices, billing modes, seat value, savings and dollar caps are gone: what it says of them is history. Each view, cap and rule here counts tokens, and only the usage and limits a provider or a CLI reports are shown.
+
 - **What it is.** A guardrail also takes day and month caps: `dayTokens`, `dayCostUsd`, `monthTokens`, `monthCostUsd`
   (`PeriodCaps`, `src/domain/routing-budgets.ts`, pure), each 0 or absent for none. Each is a **spend cap**. An org or user
   rule's cap counts all the user's jobs (`scope: user`). A project rule's cap counts the jobs of the repositories its
@@ -25499,7 +25388,7 @@ events issue) is on: there the hopper holds the request, as Switchyard's host do
 - **Not in this part.** The rogue-prompt guardrail waits for the rogue-prompt rules of the usage alerts (issue #3023). The
   retention of usage detail as a guardrail is a later part.
 
-### Routing savings (part 7 of the issue)
+### Routing savings (part 7 of the issue; removed by issue #3499, "No prices")
 
 - **What it shows.** `GET /api/usage/financials` answers `routing` (`RoutingSavings`, `src/domain/routing-savings.ts`), and
   the Financials view shows it as the panel **Routing savings**. A **routed job** is a job of the range's ledger rows that
@@ -40336,6 +40225,8 @@ sagas; follow-up fix issues and reopened issues as rework (done in part 4, below
 
 ## Grade settings and grade-aware routing (issue #2845, part 2, 2026-10-26)
 
+**Since issue #3499 ("No prices")** this section's costs, prices, billing modes, seat value, savings and dollar caps are gone: what it says of them is history. Each view, cap and rule here counts tokens, and only the usage and limits a provider or a CLI reports are shown.
+
 Requirement (issue #2845): the weights are configurable with sensible defaults, and routing can read the grade history to
 prefer the executor that does best on similar work — off by default behind a setting, with a configurable minimum sample
 size. Glossary: **grade settings**, **grade-aware routing**, **grade route**.
@@ -41166,6 +41057,8 @@ daily source, a viewer's view, the test read).
 
 ## Usage alerts (issue #3023, parts 1 to 15, 2026-12-02)
 
+**Since issue #3499 ("No prices")** this section's costs, prices, billing modes, seat value, savings and dollar caps are gone: what it says of them is history. Each view, cap and rule here counts tokens, and only the usage and limits a provider or a CLI reports are shown.
+
 **Problem.** The hopper has caps (the token budget, the day budgets, the account day budget) and waste signals, but it
 tells nobody before a cap fires: the budget pause or hold is the first sign. Issue #3023 asks for an alert engine: budget,
 spike, runaway job, rogue prompt and price drift rules, routing, quiet hours and tuning. It depends on the usage events
@@ -41398,7 +41291,7 @@ timeline for a job's alert. The Grok Bot routine sends that event as it sends a 
 alert is sent once. An alert that cleared, that a person acknowledged or snoozed (the person saw it), or whose rule is
 off or gone is not sent. A rule whose quiet hours were taken away sends the alerts it raised in them at the next pass.
 
-**Part 14: the reconciliation rule** (2026-12-03, `src/domain/usage-alert-reconcile.ts`, `src/engine/usage-alert-reconcile.ts`).
+**Part 14: the reconciliation rule** (removed by issue #3499, "No prices"; 2026-12-03, `src/domain/usage-alert-reconcile.ts`, `src/engine/usage-alert-reconcile.ts`).
 Rule kind `reconcile`, glossary "Reconciliation alert": the last check of model and price drift. It reads the
 reconciliation of the token ledger with the Analytics API's daily report ("Reconciliation", issue #3021) over its last
 `days` (1 to 30) up to yesterday, and raises one alert per usage-based account and UTC day whose cost is known, has a
@@ -41470,7 +41363,7 @@ rogue prompt rules off reads no call, so no baseline. The drift rule's `policy` 
 policy does not allow; this check needs no policy. `baselineDays` is allowed on `reasoning`, `size` and `new` only. Default:
 `prompt-new`, on, `info`, 60 minutes, 14 days, 20 baseline calls, 10,000 tokens. Not previewed yet, as the reasoning check.
 
-**Part 19: the rogue prompt rule's model above the tier check** (2026-12-03, `check` `tier` in
+**Part 19: the rogue prompt rule's model above the tier check** (removed by issue #3499, "No prices"; 2026-12-03, `check` `tier` in
 `src/domain/usage-alert-prompt.ts`, `tierPricingOf` in `src/engine/usage-pricing.ts`). An expensive model on a simple job
 spends more than the work needs. Model routing ("Model routing") keeps the work class's tier on the job: `spec.modelRoute`,
 with its `choice` and the `model` of that choice. The check applies only to a job whose route chose `cheap` and names a
@@ -41772,7 +41665,48 @@ running job's checkpoints raise the 50% alert once, the 100% one supersedes it b
 404; nothing raised with no budget on), `test/integration/token-budget.test.ts` (the budget pause as before),
 `test/cli/usage-alerts.test.ts`.
 
+## The Usage pages, redesigned (issue #3501, part 1, 2026-12-28)
+
+The Usage view showed cards that stretched to the height of their column, so most of the page was empty boxes, and it
+mixed settings with monitoring. Settings, Usage alerts listed each rule twice: once as a line and once as an open form.
+
+- **Cards fit their content.** Usage is one column of wide panels, then a two-column grid whose cards are as tall as what
+  they hold (`ui/src/views/usage.tsx`, `[&>[data-slot=card]]:h-auto` with `items-start`). Resources fills the page's
+  width, its containers in a grid; an empty cell says `n/a`.
+- **One panel for limits and lanes.** The Lane effect panel joined Usage limits: each online machine's lane cap, its band,
+  its usage bar with the limits marked, its throttle and its own limits, under the graph. A limit being edited moves them
+  before a save, as the cap chips did.
+- **Open alerts on Usage.** The alerts that wait on a person (`waitsOnPerson`), grouped by rule
+  (`ui/src/model/alert-groups.ts`): the count, the newest alert's words, its time in the reader's own time zone, the
+  repositories and jobs. Acknowledge and Snooze send the act for each alert of the group (`POST /ui/api/usage-alerts/:id`,
+  unchanged). The Financials view no longer lists alerts; the job view still lists the job's own.
+- **Settings left Usage.** The usage history retention, the Claude Analytics API key and the memory alert are in Settings,
+  Usage data (`ui/src/views/usage-data-settings.tsx`). The accounts each part acts as are on Machines, Accounts, below the
+  tool accounts (`ui/src/views/part-accounts.tsx`).
+- **The rules are a table.** Settings, Usage alerts shows one row per rule: name, an Enabled switch, severity, scope and
+  condition (`ruleParts`), with a search (`searchRules`). Edit opens that one rule's fields below the table; Add rule adds
+  one and opens it. The JSON editor folds under "Edit as JSON". The policy's list of the rules that apply folds too.
+- **Chart series.** The token ledger's and the usage graph's series take `--brand` where they took `--warn`, so a series
+  never reads as a warning. The warn colour itself is orange-red (issue #3502).
+- **Checked in a browser.** `test/integration/usage-pages-browser.test.ts` opens Usage, Resources and Settings, Usage
+  alerts at 1440x900 and 1920x1080 and fails on content past the window's right edge, on a card body more than 48 px
+  taller than what it holds, and on a rules page 5,000 px tall or more.
+
+Part 2 (2026-12-29), after the price book went (issue #3499, which also removed the cost rules):
+
+- **The Financials tab is Tokens** (`#usage/tokens`). Not "Breakdown": the glossary keeps that word out, as a synonym of a
+  usage dimension. An old `#usage/financials` or `#financials` link opens the Tokens tab. The API, the settings record and
+  the Dashboard panel keep the name financials.
+- **One select each** for the range, the group and the tag key, in place of the rows of pills that wrapped onto two lines;
+  the filter input stays.
+- **Counts as the logs report them.** Each row shows, after the columns the financials settings name, its turns, input,
+  output, cache read and cache write tokens and its failed test runs (`COUNT_COLUMNS`, `ui/src/model/financials.ts`); each
+  sorts. The settings' cache read ratio column is now "Cache read share", so that the two headers differ.
+- The Needs you Alerts row links to `#usage`, where the open alerts are since part 1.
+
 ## Usage pull (issue #3076, part 1, 2026-12-02)
+
+**Since issue #3499 ("No prices")** this section's costs, prices, billing modes, seat value, savings and dollar caps are gone: what it says of them is history. Each view, cap and rule here counts tokens, and only the usage and limits a provider or a CLI reports are shown.
 
 Owner request: one general way to pull usage numbers and request stats. The usage events (issue #3019) are how use gets in;
 the financials, the token ledger's rollups and the alerts are fixed reports. The usage pull is the way out: the usage stats,
@@ -44189,6 +44123,8 @@ archive; the retention), `test/integration/transcript-archives.test.ts` (the rea
 read as turns, refused), `test/cli-operator-transcript-archive.test.ts`, `test/integration/agent-call-settings.test.ts`.
 
 ## Spend by caller and class (issue #3321, part 4 of 6, 2026-12-14)
+
+**Since issue #3499 ("No prices")** this section's costs, prices, billing modes, seat value, savings and dollar caps are gone: what it says of them is history. Each view, cap and rule here counts tokens, and only the usage and limits a provider or a CLI reports are shown.
 
 Before this, spend was broken down by job, repository, model, project and the rest, but not by the part of the hopper that
 made the call, and support work was not apart from job work. Helper runs counted as ordinary jobs, and most supporting calls

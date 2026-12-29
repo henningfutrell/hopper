@@ -23,7 +23,7 @@ import type { AnalyticsKeyView, DailyUsage } from '../../src/domain/usage.ts';
 
 // Browser code, type-checked by ui/tsconfig.json: imported by path.
 const MODEL = '../../ui/src/model/daily-usage.ts';
-interface TrendDay { day: string; tokens: number; costUsd: number; parts: { key: string; tokens: number; costUsd: number }[] }
+interface TrendDay { day: string; tokens: number; parts: { key: string; tokens: number }[] }
 interface DailyModel {
   dayFacts(d: DailyUsage): { cost: string; tokens: string; work: string };
   dailyTrend(rows: DailyUsage[], days: number, to: string): { days: TrendDay[]; stacks: { key: string; color: string }[] };
@@ -36,7 +36,7 @@ const DAY: DailyUsage = {
   sessions: 3, commits: 4, pullRequests: 2, linesAdded: 120, linesRemoved: 30, toolActions: { accepted: 9, rejected: 1 },
 };
 const NOT_CONFIGURED = 'analytics key not configured: the organization\'s Primary Owner makes a key with the read:analytics scope '
-  + '(claude.ai → Organization settings → API), and an admin sets it on Usage';
+  + '(claude.ai → Organization settings → API), and an admin sets it in Settings, Usage data';
 
 describe('one account\'s day (issue #2966)', () => {
   it('writes the cost, the tokens and the work of the day', async () => {
@@ -47,14 +47,14 @@ describe('one account\'s day (issue #2966)', () => {
 });
 
 describe('the trend of daily usage (issue #2966 part 4)', () => {
-  it('puts every day up to the newest, one with no row too, stacked by account; tokens and cost per day', async () => {
+  it('puts every day up to the newest, one with no row too, stacked by account; tokens per day', async () => {
     const { dailyTrend } = (await import(MODEL)) as DailyModel;
     const other = { ...DAY, account: 'two@example.com', costCents: 66, tokens: { input: 1, output: 1, cacheRead: 0, cacheCreation: 0 } };
     const t = dailyTrend([{ ...DAY, date: '2026-11-15' }, DAY, { ...other, date: '2026-11-17' }], 3, '2026-11-17');
     expect(t.days.map((d) => d.day)).toEqual(['2026-11-15', '2026-11-16', '2026-11-17']);
     expect(t.stacks.map((s) => s.key)).toEqual([SEAT, 'two@example.com']);
-    expect(t.days[1]).toEqual({ day: '2026-11-16', tokens: 0, costUsd: 0, parts: [] });
-    expect(t.days[2]).toEqual({ day: '2026-11-17', tokens: 4002, costUsd: 12.34 + 0.66, parts: [{ key: SEAT, tokens: 4000, costUsd: 12.34 }, { key: 'two@example.com', tokens: 2, costUsd: 0.66 }] });
+    expect(t.days[1]).toEqual({ day: '2026-11-16', tokens: 0, parts: [] });
+    expect(t.days[2]).toEqual({ day: '2026-11-17', tokens: 4002, parts: [{ key: SEAT, tokens: 4000 }, { key: 'two@example.com', tokens: 2 }] });
   });
 });
 
@@ -109,13 +109,13 @@ const TEST = [
 /** A claude-plan source of a Max account, read live: no source reads daily usage. */
 const PLAN = { name: 'claude', meter: 'live', account: { service: 'claude', identity: 'seat@example.com', detail: { plan: 'max', meter: 'live (auto: plan max)' } } };
 
-async function boot(source: Record<string, unknown>, ready: string, as = 'admin', sources?: Record<string, unknown>[]) {
+async function boot(source: Record<string, unknown>, ready: string, as = 'admin', sources?: Record<string, unknown>[], hash = '#usage') {
   calls = [];
   role = as;
   usage = () => ({ readings: [], sources: sources ?? [{ ...ANALYTICS, ...source }], limits: LIMITS, machines: [] });
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   document.body.innerHTML = '<div id="root"></div>';
-  window.location.hash = '#usage';
+  window.location.hash = hash;
   localStorage.clear();
   localStorage.setItem('jh_session', 'a'.repeat(64));
   vi.stubGlobal('fetch', fakeDaemon());
@@ -167,6 +167,10 @@ describe('the Usage page of the claude-analytics source (issue #2966)', () => {
     await boot({ notConfigured: NOT_CONFIGURED }, '[data-slot="usage-daily-not-configured"]');
     expect(text('usage-daily-not-configured')).toMatch(/analytics key not configured/);
     expect(text('usage-daily-not-configured')).toMatch(/read:analytics/);
+    // The key is set in Settings, Usage data (issue #3501), not on Usage.
+    expect(slot('usage-analytics-key')).toBeNull();
+    act(() => root?.unmount());
+    await boot({ notConfigured: NOT_CONFIGURED }, '[data-slot="usage-analytics-key"]', 'admin', undefined, '#settings/usage-data');
     await vi.waitFor(() => expect(keyInput()).not.toBeNull());
     expect(text('usage-analytics-key-status')).toBe('Not set');
     await type(keyInput()!, 'sk-ant-admin-key-wxyz');
@@ -178,7 +182,7 @@ describe('the Usage page of the claude-analytics source (issue #2966)', () => {
 
   it('lets an admin remove a key that is set', async () => {
     key = { set: true, last4: 'abcd', setAt: '2026-11-18T09:00:00.000Z', setBy: 'admin' };
-    await boot({ daily: { date: '2026-11-17', days: [DAY], unmatched: [] } }, '[data-slot="usage-analytics-key-status"]');
+    await boot({ daily: { date: '2026-11-17', days: [DAY], unmatched: [] } }, '[data-slot="usage-analytics-key-status"]', 'admin', undefined, '#settings/usage-data');
     await vi.waitFor(() => expect(text('usage-analytics-key-status')).toMatch(/ends in abcd/));
     expect(button('Replace')).toBeDefined();
     await act(async () => { button('Remove')!.click(); });
@@ -187,7 +191,7 @@ describe('the Usage page of the claude-analytics source (issue #2966)', () => {
   });
 
   it('shows a viewer the key\'s status and no form', async () => {
-    await boot({ notConfigured: NOT_CONFIGURED }, '[data-slot="usage-analytics-key-status"]', 'viewer');
+    await boot({ notConfigured: NOT_CONFIGURED }, '[data-slot="usage-analytics-key-status"]', 'viewer', undefined, '#settings/usage-data');
     await vi.waitFor(() => expect(text('usage-analytics-key-status')).toBe('Not set'));
     expect(keyInput()).toBeNull();
     expect(button('Save')).toBeUndefined();
@@ -208,7 +212,7 @@ describe('the Usage page of the claude-analytics source (issue #2966)', () => {
   });
 
   it('with no source that reads daily usage, an admin still sees the key form, why Usage is blank and each account\'s meter (#3311)', async () => {
-    await boot({}, '[data-slot="usage-analytics-none"]', 'admin', [PLAN]);
+    await boot({}, '[data-slot="usage-analytics-none"]', 'admin', [PLAN], '#settings/usage-data');
     expect(text('usage-analytics-none')).toMatch(/No Enterprise account read yet/);
     expect(document.querySelector('[data-account-meter="claude"]')?.textContent).toBe('claude: seat@example.com · plan max · meter live');
     await vi.waitFor(() => expect(keyInput()).not.toBeNull());
@@ -217,14 +221,14 @@ describe('the Usage page of the claude-analytics source (issue #2966)', () => {
   });
 
   it('shows a viewer no key panel while no source reads daily usage (#3311)', async () => {
-    await boot({}, '[data-meter="claude"]', 'viewer', [PLAN]);
+    await boot({}, '[data-slot="panel-header"]', 'viewer', [PLAN], '#settings/usage-data');
     expect(slot('usage-analytics-none')).toBeNull();
     expect(slot('usage-analytics-key')).toBeNull();
   });
 
   it('runs an admin\'s test read and shows each endpoint\'s status and row count (#3311)', async () => {
     key = { set: true, last4: 'abcd' };
-    await boot({ daily: { date: '2026-11-17', days: [DAY], unmatched: [] } }, '[data-slot="usage-analytics-test"]');
+    await boot({ daily: { date: '2026-11-17', days: [DAY], unmatched: [] } }, '[data-slot="usage-analytics-test"]', 'admin', undefined, '#settings/usage-data');
     expect(slot('usage-analytics-none')).toBeNull();
     const run = [...document.querySelectorAll<HTMLButtonElement>('[data-slot="usage-analytics-test"] button')].find((b) => b.textContent === 'Test read')!;
     await act(async () => { run.click(); });

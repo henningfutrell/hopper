@@ -105,32 +105,23 @@ export function promptBaselinesOf(rule: PromptAlertRule, calls: readonly ReplayC
 function minuteSlider(calls: readonly ReplayCall[]) {
   const times = calls.map((c) => Date.parse(c.at));
   // Each minute's calls in the range, oldest first, and the sums of the minutes in order.
-  const minutes = new Map<string, ReplayCall[]>(), tokens: number[] = [], costs: number[] = [];
-  const sums = (cs: readonly ReplayCall[]): [number, number] => {
-    let t = 0, usd = 0;
-    for (const c of cs) { t += c.input + c.output + c.cacheRead + c.cacheWrite; usd += c.costUsd; }
-    return [t, usd];
-  };
+  const minutes = new Map<string, ReplayCall[]>(), tokens: number[] = [];
+  const sum = (cs: readonly ReplayCall[]): number => cs.reduce((t, c) => t + c.input + c.output + c.cacheRead + c.cacheWrite, 0);
   const change = (i: number, add: boolean): void => {
     const c = calls[i]!, key = `${c.jobId}|${Math.floor(times[i]! / MINUTE)}`, cs = minutes.get(key) ?? [];
-    if (cs.length > 0) {
-      const [t, usd] = sums(cs);
-      tokens.splice(lowerBound(tokens, t), 1);
-      costs.splice(lowerBound(costs, usd), 1);
-    }
+    if (cs.length > 0) tokens.splice(lowerBound(tokens, sum(cs)), 1);
     if (add) cs.push(c);
     else cs.shift();
     if (cs.length === 0) { minutes.delete(key); return; }
     minutes.set(key, cs);
-    const [t, usd] = sums(cs);
+    const t = sum(cs);
     tokens.splice(lowerBound(tokens, t), 0, t);
-    costs.splice(lowerBound(costs, usd), 0, usd);
   };
   let lo = 0, hi = 0;
   return (since: number, until: number): MinuteBaseline => {
     for (; hi < calls.length && times[hi]! < until; hi++) change(hi, true);
     for (; lo < hi && times[lo]! < since; lo++) change(lo, false);
-    return { minutes: minutes.size, tokens: medianOf(tokens), costUsd: medianOf(costs) };
+    return { minutes: minutes.size, tokens: medianOf(tokens) };
   };
 }
 

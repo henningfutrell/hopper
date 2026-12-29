@@ -63,10 +63,10 @@ export const FENCE_RETRY_MS = 10 * 60_000;
 export const MAX_FENCE_TRIES = 3;
 
 /** Why fencing holds a job. */
-export const FENCE_PENDING = 'tool-less fencing summarizes its untrusted text: held — it starts once the summary is made; a person can cancel it';
+export const FENCE_PENDING = 'tool-less fencing summarizes its untrusted text: held; it starts once the summary is made; a person can cancel it';
 export const FENCE_RETRYING = 'tool-less fencing failed, and is tried again soon: held';
-export const FENCE_FAILED = 'tool-less fencing failed: held — turn fencing off for its repository, or cancel it';
-export const FILTER_PENDING = 'the prompt filters read its untrusted text: held — it starts once they did';
+export const FENCE_FAILED = 'tool-less fencing failed: held; turn fencing off for its repository, or cancel it';
+export const FILTER_PENDING = 'the prompt filters read its untrusted text: held; it starts once they did';
 
 /** The hash a fence names its prompt by. */
 export const fenceKeyOf = (prompt: string): string => createHash('sha256').update(prompt).digest('hex').slice(0, 32);

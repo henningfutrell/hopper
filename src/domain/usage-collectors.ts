@@ -4,7 +4,6 @@
 // keeps each call as a usage event of no job (`job_id` empty), its session `collector:<instance>`, its source `collector`,
 // so the usage stats, the usage pull, the usage metrics and every sink read it with no change to their handlers. A
 // collector never calls a model. Counts and identifiers only: `usageEvent` drops every name that is no identifier. Pure.
-import type { Pricing } from './price-book.ts';
 import { isHarness, usageEvent, type UsageCall, type UsageEvent } from './usage-events.ts';
 
 /**
@@ -55,10 +54,10 @@ export function collectedProblem(x: unknown): string | undefined {
 const count = (v: unknown): number | undefined => (Number.isSafeInteger(v) && (v as number) >= 0 ? v as number : undefined);
 
 /**
- * The calls of collector `instance` as usage events, priced by the user's price book. A call with no id or model that is an
- * identifier, or a token count that is no whole number from 0, is dropped.
+ * The calls of collector `instance` as usage events. A call with no id or model that is an identifier, or a token count that
+ * is no whole number from 0, is dropped.
  */
-export function collectedEvents(instance: string, calls: readonly CollectedCall[], readAt: string, pricing?: Pricing): UsageEvent[] {
+export function collectedEvents(instance: string, calls: readonly CollectedCall[], readAt: string): UsageEvent[] {
   return calls.flatMap((c) => {
     if (typeof c !== 'object' || c === null) return [];
     const [input, output, cacheRead, cacheWrite] = [c.input, c.output, c.cacheRead, c.cacheWrite].map(count);
@@ -76,7 +75,7 @@ export function collectedEvents(instance: string, calls: readonly CollectedCall[
     const e = usageEvent(call, {
       jobId: '', session: collectorSession(instance), harness, source: 'collector', readAt,
       ...s('requestedModel', c.requestedModel), ...s('machineId', c.machineId), ...s('account', c.account),
-    }, pricing);
+    });
     return e ? [e] : [];
   });
 }

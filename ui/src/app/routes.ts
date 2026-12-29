@@ -34,7 +34,7 @@ export const PAGE_TABS = {
   ask: [{ id: 'direct-jobs', label: 'Run a job' }, { id: 'direct-queries', label: 'Ask a question' }],
   activity: [{ id: 'events', label: 'Events' }, { id: 'decisions', label: 'Decisions' }],
   machines: [{ id: 'machines', label: 'Machines' }, { id: 'accounts', label: 'Accounts' }, { id: 'logins', label: 'Logins' }],
-  usage: [{ id: 'usage', label: 'Usage' }, { id: 'resources', label: 'Resources' }, { id: 'financials', label: 'Financials' }],
+  usage: [{ id: 'usage', label: 'Usage' }, { id: 'resources', label: 'Resources' }, { id: 'tokens', label: 'Tokens' }],
 } as const satisfies Partial<Record<(typeof VIEWS)[number], readonly { id: string; label: string }[]>>;
 export type MergedPage = keyof typeof PAGE_TABS;
 export type Tab = (typeof PAGE_TABS)[MergedPage][number]['id'];
@@ -46,6 +46,8 @@ void everySectionShown;
  *  #parked is a view again (issue #2713), no longer the Failures tab. */
 const MOVED: Record<string, string> = {
   'not-taken': 'intake', overview: 'dashboard', stuck: 'failures',
+  // The Financials tab became the Tokens tab (issue #3501 part 2).
+  financials: 'usage/tokens',
   ...Object.fromEntries(Object.entries(PAGE_TABS).flatMap(([home, tabs]) => tabs.filter((t) => t.id !== home).map((t) => [t.id, `${home}/${t.id}`]))),
 };
 
@@ -56,6 +58,8 @@ export function canonicalHash(raw: string): string {
   if (to !== undefined) return [to, ...rest].join('/');
   // Parked was a tab of Failures (issue #565) until it became its own entry (issue #2713): #failures/parked opens it.
   if (head === 'failures' && rest[0] === 'parked') return ['parked', ...rest.slice(1)].join('/');
+  // #usage/financials was the Tokens tab before issue #3501 part 2 renamed it.
+  if (head === 'usage' && rest[0] === 'financials') return ['usage', 'tokens', ...rest.slice(1)].join('/');
   // #ask/question was the Ask a question tab before Ask hopper became a merged page (issue #2375).
   return head === 'ask' && rest[0] === 'question' ? ['ask', 'direct-queries', ...rest.slice(1)].join('/') : raw;
 }

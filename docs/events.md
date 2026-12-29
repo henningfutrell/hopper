@@ -9,11 +9,11 @@ An additive (optional) field keeps the version; a removed, renamed or retyped fi
 
 Events stored before phase 3 read as v1 and are not re-validated.
 
-Stored events are never rewritten. Superseded versions stay readable and documented: `job.prioritized.v1`, `decision.made.v1`, `jev.mode_changed.v1`, `job.prioritized.v2`, `decision.made.v2`, `router.mode_changed.v1`, `job.progressed.v1`, `question.escalated.v1`, `question.answered.v1`, `proposal.submitted.v1`, `proposal.escalated.v1`, `remote_access.changed.v1`
+Stored events are never rewritten. Superseded versions stay readable and documented: `job.prioritized.v1`, `decision.made.v1`, `jev.mode_changed.v1`, `job.prioritized.v2`, `decision.made.v2`, `router.mode_changed.v1`, `job.progressed.v1`, `question.escalated.v1`, `question.answered.v1`, `proposal.submitted.v1`, `proposal.escalated.v1`, `remote_access.changed.v1`, `usage_pricing.settings_changed.v1`, `financials.settings_changed.v1`, `job.budget_set.v1`, `job.queued.v1`, `job.turn_routed.v1`, `model_routing.settings_changed.v1`, `routing_policy.changed.v1`, `token_budget.settings_changed.v1`, `usage_alert.raised.v1`, `usage_alert.quiet_ended.v1`, `usage_alert.rules_changed.v1`, `usage_alert.policy_changed.v1`
 (phase 5 renamed Jev → router: `jev.mode_changed` became `router.mode_changed`; slice 2 made question
 stages instance names: `question.escalated.target` and `question.answered.by` were `opus | fable | human` in v1;
 issue #211 removed the router mode: `router.mode_changed` is retired, and v3 of `job.prioritized` and
-`decision.made` carry no `mode` / `routerMode`).
+`decision.made` carry no `mode` / `routerMode`; issue #3499 removed the price book: `usage_pricing.settings_changed` is retired, and the v2 of each payload that held a cost has none).
 
 ```json
 { "schemaVersion": 1, "seq": 1, "id": "uuid", "type": "job.queued", "at": "ISO",
@@ -29,7 +29,7 @@ machine is renamed or removed. Absent on a question asked before it was recorded
 
 ## `job.queued`
 
-Version 1 (`docs/schemas/job.queued.v1.json`). A job was created from a source item; it waits at the queue gate until accepted (`job.accepted`).
+Version 2 (`docs/schemas/job.queued.v2.json`). A job was created from a source item; it waits at the queue gate until accepted (`job.accepted`).
 
 | field | type | required |
 |---|---|---|
@@ -327,7 +327,7 @@ Version 1 (`docs/schemas/job.model_escalated.v1.json`). Model routing (issue #28
 
 ## `job.budget_set`
 
-Version 1 (`docs/schemas/job.budget_set.v1.json`). A person set a job's own budget (issue #2848, part 2): `to` its caps (`jobTokens`, `jobCostUsd`; 0: that cap off, so its model route's or the token budget's holds), `from` the caps it had, `by` who set it. Read at its next checkpoint.
+Version 2 (`docs/schemas/job.budget_set.v2.json`). A person set a job's own budget (issue #2848, part 2): `to` its cap (`jobTokens`; 0: off, so its model route's or the token budget's holds), `from` the cap it had, `by` who set it. Read at its next checkpoint.
 
 | field | type | required |
 |---|---|---|
@@ -338,8 +338,7 @@ Version 1 (`docs/schemas/job.budget_set.v1.json`). A person set a job's own budg
 ```json
 {
   "to": {
-    "jobTokens": 0,
-    "jobCostUsd": 12
+    "jobTokens": 2000000
   },
   "by": "ada"
 }
@@ -4233,7 +4232,7 @@ Version 1 (`docs/schemas/auto_park.settings_changed.v1.json`). An admin changed 
 
 ## `token_budget.settings_changed`
 
-Version 1 (`docs/schemas/token_budget.settings_changed.v1.json`). An admin changed the token budget (issue #2302): the most one job may spend before it is paused, in tokens (`jobTokens`: input, output, cache read and cache write) and in estimated cost (`jobCostUsd`, US dollars); and (part 5) the most the jobs may spend in one UTC day before a waiting job is held, in all (`dayTokens`, `dayCostUsd`) and per repository (`repoDayTokens`, `repoDayCostUsd`; absent in an event from before them: off); and (issue #3022 part 3) the same for one UTC calendar month (`monthTokens`, `monthCostUsd`, `repoMonthTokens`, `repoMonthCostUsd`; absent in an event from before them: off); and (part 10) per project, the job's usage attribution (`projectMonthTokens`, `projectMonthCostUsd`; absent in an event from before them: off); 0 turns a cap off. `from` and `to`.
+Version 2 (`docs/schemas/token_budget.settings_changed.v2.json`). An admin changed the token budget (issue #2302): the most tokens one job may spend before it is paused (`jobTokens`: input, output, cache read and cache write); and (part 5) the most tokens the jobs may spend in one UTC day before a waiting job is held, in all (`dayTokens`) and per repository (`repoDayTokens`); and (issue #3022 part 3) the same for one UTC calendar month (`monthTokens`, `repoMonthTokens`); and (part 10) per project, the job's usage attribution (`projectMonthTokens`); 0 turns a cap off. `from` and `to`.
 
 | field | type | required |
 |---|---|---|
@@ -4245,19 +4244,19 @@ Version 1 (`docs/schemas/token_budget.settings_changed.v1.json`). An admin chang
 {
   "from": {
     "jobTokens": 0,
-    "jobCostUsd": 0,
     "dayTokens": 0,
-    "dayCostUsd": 0,
     "repoDayTokens": 0,
-    "repoDayCostUsd": 0
+    "monthTokens": 0,
+    "repoMonthTokens": 0,
+    "projectMonthTokens": 0
   },
   "to": {
     "jobTokens": 5000000,
-    "jobCostUsd": 10,
-    "dayTokens": 0,
-    "dayCostUsd": 40,
+    "dayTokens": 40000000,
     "repoDayTokens": 0,
-    "repoDayCostUsd": 0
+    "monthTokens": 0,
+    "repoMonthTokens": 0,
+    "projectMonthTokens": 0
   },
   "by": "admin"
 }
@@ -4299,7 +4298,7 @@ Version 1 (`docs/schemas/usage_events.settings_changed.v1.json`). An admin chang
 
 ## `model_routing.settings_changed`
 
-Version 1 (`docs/schemas/model_routing.settings_changed.v1.json`). An admin changed model routing (issue #2848): on or off, the executors it routes, each model choice's model and budget (`cheap`, `strong`), the model rules, the repositories' budgets, whether a failed cheap job escalates, and (part 3) tuning from grades (`tune`: `on`, `minSamples`, `margin`; absent in an event from before it). `from` and `to`, each whole.
+Version 2 (`docs/schemas/model_routing.settings_changed.v2.json`). An admin changed model routing (issue #2848): on or off, the executors it routes, each model choice's model and budget (`cheap`, `strong`), the model rules, the repositories' budgets, whether a failed cheap job escalates, and (part 3) tuning from grades (`tune`: `on`, `minSamples`, `margin`; absent in an event from before it). `from` and `to`, each whole.
 
 | field | type | required |
 |---|---|---|
@@ -4317,13 +4316,11 @@ Version 1 (`docs/schemas/model_routing.settings_changed.v1.json`). An admin chan
     ],
     "cheap": {
       "model": "sonnet",
-      "jobTokens": 0,
-      "jobCostUsd": 5
+      "jobTokens": 0
     },
     "strong": {
       "model": "",
-      "jobTokens": 0,
-      "jobCostUsd": 0
+      "jobTokens": 0
     },
     "rules": [
       {
@@ -4378,13 +4375,11 @@ Version 1 (`docs/schemas/model_routing.settings_changed.v1.json`). An admin chan
     ],
     "cheap": {
       "model": "sonnet",
-      "jobTokens": 0,
-      "jobCostUsd": 5
+      "jobTokens": 0
     },
     "strong": {
       "model": "",
-      "jobTokens": 0,
-      "jobCostUsd": 0
+      "jobTokens": 0
     },
     "rules": [
       {
@@ -4426,7 +4421,7 @@ Version 1 (`docs/schemas/model_routing.settings_changed.v1.json`). An admin chan
     "repos": {
       "acme/app": {
         "cheap": {
-          "jobCostUsd": 2
+          "jobTokens": 2000000
         }
       }
     },
@@ -4443,7 +4438,7 @@ Version 1 (`docs/schemas/model_routing.settings_changed.v1.json`). An admin chan
 
 ## `routing_policy.changed`
 
-Version 1 (`docs/schemas/routing_policy.changed.v1.json`). A routing policy record changed (issue #3020, the audit row): `scope` `org` (the hopper's, its org and project rules and overrides) or `user` (the user's rules); `version`, the new version; `from` and `to`, the record's `rules` and `overrides` before and after; `change`: `rules` (saved), `override_granted`, `override_removed` or `rolled_back` (to `rolledBackTo`); `by`, who. It applies to the next job at intake.
+Version 2 (`docs/schemas/routing_policy.changed.v2.json`). A routing policy record changed (issue #3020, the audit row): `scope` `org` (the hopper's, its org and project rules and overrides) or `user` (the user's rules); `version`, the new version; `from` and `to`, the record's `rules` and `overrides` before and after; `change`: `rules` (saved), `override_granted`, `override_removed` or `rolled_back` (to `rolledBackTo`); `by`, who. It applies to the next job at intake.
 
 | field | type | required |
 |---|---|---|
@@ -4484,14 +4479,14 @@ Version 1 (`docs/schemas/routing_policy.changed.v1.json`). A routing policy reco
 
 ## `job.turn_routed`
 
-Version 1 (`docs/schemas/job.turn_routed.v1.json`). The routing policy's `stage` strategy (issue #3020 part 4) chose the model of a print-mode job's turn before the hopper started it: `turn` its number in the job, `side` `frontier` or `efficient` and `model` its model, `signal` the signal that decided it (`image`, `tool-errors`, `repeated-tool-errors`, `compaction`, `turn-depth`, `tests-passed`, `routine`, `ambiguous` — decided by the sensitivity —, or `price`: the efficient model costs more than the price ratio allows), `confidence` the turn's score, `errorTurns` the turns in a row with tool errors, and `signals` what the turn before showed (counts only, no text). The turn ran on that model; with `shadow` (part 9), the choice a sampled `stage` shadow run would have made, and the turn ran on the job's own model.
+Version 2 (`docs/schemas/job.turn_routed.v2.json`). The routing policy's `stage` strategy (issue #3020 part 4) chose the model of a print-mode job's turn before the hopper started it: `turn` its number in the job, `side` `frontier` or `efficient` and `model` its model, `signal` the signal that decided it (`image`, `tool-errors`, `repeated-tool-errors`, `compaction`, `turn-depth`, `tests-passed`, `routine`, or `ambiguous`: decided by the sensitivity), `confidence` the turn's score, `errorTurns` the turns in a row with tool errors, and `signals` what the turn before showed (counts only, no text). The turn ran on that model; with `shadow` (part 9), the choice a sampled `stage` shadow run would have made, and the turn ran on the job's own model.
 
 | field | type | required |
 |---|---|---|
 | `turn` | integer | yes |
 | `side` | `efficient` \| `frontier` | yes |
 | `model` | string | yes |
-| `signal` | `image` \| `tool-errors` \| `repeated-tool-errors` \| `compaction` \| `turn-depth` \| `tests-passed` \| `routine` \| `ambiguous` \| `price` | yes |
+| `signal` | `image` \| `tool-errors` \| `repeated-tool-errors` \| `compaction` \| `turn-depth` \| `tests-passed` \| `routine` \| `ambiguous` | yes |
 | `confidence` | number | yes |
 | `errorTurns` | integer | yes |
 | `why` | string | yes |
@@ -4513,53 +4508,6 @@ Version 1 (`docs/schemas/job.turn_routed.v1.json`). The routing policy's `stage`
     "testsPassed": false,
     "image": false
   }
-}
-```
-
-## `usage_pricing.settings_changed`
-
-Version 1 (`docs/schemas/usage_pricing.settings_changed.v1.json`). An admin changed the price book or the billing modes (issue #3021): the user's own prices (`prices`: each model's US dollars per million tokens from its `validFrom` day) and each account's billing (`accounts`: `mode` `subscription`, `usage-based` or `api-key`, and `seatFeeUsd`). `from` and `to`, each whole. `repriced`: each price added, changed or removed whose `validFrom` is before the day of the change, so spend already kept is priced again; absent: none was.
-
-| field | type | required |
-|---|---|---|
-| `from` | object | yes |
-| `to` | object | yes |
-| `repriced` | object[] | no |
-| `by` | string | yes |
-
-```json
-{
-  "from": {
-    "prices": [],
-    "accounts": []
-  },
-  "to": {
-    "prices": [
-      {
-        "model": "claude-opus-5-5",
-        "provider": "anthropic",
-        "validFrom": "2026-12-01",
-        "input": 3.5,
-        "output": 18,
-        "cacheRead": 0.18,
-        "cacheWrite5m": 4.375,
-        "cacheWrite1h": 7
-      }
-    ],
-    "accounts": [
-      {
-        "account": "seat@example.com",
-        "mode": "usage-based"
-      }
-    ]
-  },
-  "repriced": [
-    {
-      "model": "claude-opus-5-5",
-      "validFrom": "2026-12-01"
-    }
-  ],
-  "by": "admin"
 }
 ```
 
@@ -9440,31 +9388,30 @@ Version 1 (`docs/schemas/index_refresh.run_failed.v1.json`). A run of an index r
 
 ## `usage_alert.raised`
 
-Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised an alert (issue #3023): for a budget rule (`kind` `budget`, with `budget`), a share of a budget (`threshold`, in percent) the spend reached at a checkpoint — `used` of `cap` in `unit` —, before the budget pause or hold fires; for a runaway job rule (`kind` `runaway`, with `metric`, `windowMinutes` and `action`), a job whose `windowMinutes` up to its last model call held `used` of its `metric` — tokens, `costUsd`, model `calls`, `retries`, or `repeats` (part 20: the most calls with one tool hash, the same tool uses; `unit` `calls`), `noPush` (part 21: the calls of the window after the job's last git push through the hopper; `unit` `calls`), `cacheWrites` (part 34: the tokens written to the cache, cache-write churn; `unit` `tokens`) —, the rule's limit (`cap`, also `threshold`) or more; with the action `park` the job is parked as the budget pause parks it; for a spike rule (`kind` `spike`, with `metric` — tokens or `costUsd` —, `windowMinutes`, `baselineDays` and `baseline`), the jobs of its scope used `used` in the `windowMinutes` that end now, the rule's multiple (`threshold`) of `baseline` — the median of the same window on each of the `baselineDays` before — and its minimum or more (`cap`: the higher of the two); a spike rule per job (part 22, `subject` `job:<id>`, on the job's timeline) looked at one job: its `used` a minute in the `windowMinutes` up to its last model call, the multiple of `baseline` — the median of the minutes with use of the jobs of the job's repository, every job's when it has none, in the `baselineDays` before the window — and its minimum a minute or more; for a drift rule (`kind` `drift`, with `check`, `model` and `windowMinutes`), a job whose `windowMinutes` up to its last model call held `used` calls of `model`, a model its routing policy does not allow (`check` `policy`), with no price in the price book (`unpriced`), or other than the model the job asked for (`served`); `threshold` and `cap` are 1, one alert per model and job; for a rogue prompt rule (`kind` `prompt`, with `check` and `windowMinutes`), from token counts only, a job whose `windowMinutes` up to its last model call read `used` times as many fresh input tokens (input and cache writes) as it wrote output tokens, the rule's limit (`cap`, also `threshold`) or more, in `unit` `ratio` (`check` `bloat`, prompt bloat), or whose context grew at each of its last `used` model calls with no compaction, in `unit` `calls` (`growth`); one alert per check and job, never the text of a prompt; with `check` `reasoning` (part 16), with `model`, `baselineDays` and `baseline`, the job's calls of `model` used `used` reasoning tokens, the rule's minimum (`cap`, also `threshold`) or more, in `unit` `tokens`, where that model's `baseline` calls in the `baselineDays` before the window, of the jobs of the job's repository, used none; one alert per model and job; with `check` `size` (part 17), with `baselineDays` and `baseline`, the job's largest prompt (the context of a call: input, cache reads and cache writes) in the window was `used` times `baseline` — the median context of the calls in the `baselineDays` before the window, of the jobs of the job's repository —, the rule's limit (`cap`, also `threshold`) or more, in `unit` `ratio`; one alert per job. With `check` `new` (part 18), with `model` or `harness`, `baselineDays` and `baseline`, the job's calls of a `model` or `harness` that none of the `baseline` calls in the `baselineDays` before the window, of the jobs of the job's repository, used — `baseline` the rule's limit or more — used `used` tokens, the rule's minimum (`cap`, also `threshold`) or more, in `unit` `tokens`; one alert per model or harness and job. With `check` `tier` (part 19), with `model` and `routedModel`, a job whose model route chose the cheap model `routedModel` ran `model`, which does not serve it, at `used` times its price per input token, the rule's limit (`cap`, also `threshold`) or more, in `unit` `ratio`, for the rule's minimum of tokens at least; one alert per model and job. With `check` `repeat` (part 23), a job whose window held `used` calls that were the first to answer one prompt, by its prompt hash (never its text), the rule's limit (`cap`, also `threshold`) or more, in `unit` `calls`, and whose answers to it used the rule's minimum of tokens at least; one alert per job. For a reconciliation rule (`kind` `reconcile`, part 14), the token ledger said a usage-based account cost `used` dollars on the UTC day `period`, and the Analytics API's daily report said `cap`: the ledger over the report (or, with the direction `either`, under it) by more than the rule's share (`threshold`, in percent) and its minimum; `subject` `account:<hash>`, a short hash of the account, never its email; one alert per account and day; for a content rule (`kind` `content`, part 24, opt-in and off by default, with `check` `secret`, `override` or `url`), a prompt of the job whose text the rule's local pattern check matched on the usage receiver, in memory: `promptHash`, the prompt's hash, never its text, with `used` and `cap` 1 in `unit` `prompts`; one alert per prompt hash and job. `subject`: `job:<id>` (the event is on the job's timeline), `day` or `month` (a budget rule's, part 10: `period` its UTC day or month), `project:<name>` (a budget rule's, the month budget of a project, issue #3022 part 14), `all` (a spike rule's, every job), `repo:<owner/name>` or `account:<hash>` (a reconciliation rule's); `period`: the UTC day of a day budget. Raised once per cause: not again while it is open, nor within the rule's cool-down after it cleared, nor past the rule's daily cap. Webhooks and the outbound channels (the Grok Bot routine) take it; `quiet` (part 8): raised in the rule's quiet hours, so the outbound channels do not send it, and webhooks still get it.
+Version 2 (`docs/schemas/usage_alert.raised.v2.json`). A usage alert rule raised an alert (issue #3023): for a budget rule (`kind` `budget`, with `budget`), a share of a budget (`threshold`, in percent) the spend reached at a checkpoint — `used` of `cap` in `unit` —, before the budget pause or hold fires; for a runaway job rule (`kind` `runaway`, with `metric`, `windowMinutes` and `action`), a job whose `windowMinutes` up to its last model call held `used` of its `metric` — tokens, model `calls`, `retries`, or `repeats` (part 20: the most calls with one tool hash, the same tool uses; `unit` `calls`), `noPush` (part 21: the calls of the window after the job's last git push through the hopper; `unit` `calls`), `cacheWrites` (part 34: the tokens written to the cache, cache-write churn; `unit` `tokens`) —, the rule's limit (`cap`, also `threshold`) or more; with the action `park` the job is parked as the budget pause parks it; for a spike rule (`kind` `spike`, with `metric` `tokens`, `windowMinutes`, `baselineDays` and `baseline`), the jobs of its scope used `used` in the `windowMinutes` that end now, the rule's multiple (`threshold`) of `baseline` — the median of the same window on each of the `baselineDays` before — and its minimum or more (`cap`: the higher of the two); a spike rule per job (part 22, `subject` `job:<id>`, on the job's timeline) looked at one job: its `used` a minute in the `windowMinutes` up to its last model call, the multiple of `baseline` — the median of the minutes with use of the jobs of the job's repository, every job's when it has none, in the `baselineDays` before the window — and its minimum a minute or more; for a drift rule (`kind` `drift`, with `check`, `model` and `windowMinutes`), a job whose `windowMinutes` up to its last model call held `used` calls of `model`, a model its routing policy does not allow (`check` `policy`) or other than the model the job asked for (`served`); `threshold` and `cap` are 1, one alert per model and job; for a rogue prompt rule (`kind` `prompt`, with `check` and `windowMinutes`), from token counts only, a job whose `windowMinutes` up to its last model call read `used` times as many fresh input tokens (input and cache writes) as it wrote output tokens, the rule's limit (`cap`, also `threshold`) or more, in `unit` `ratio` (`check` `bloat`, prompt bloat), or whose context grew at each of its last `used` model calls with no compaction, in `unit` `calls` (`growth`); one alert per check and job, never the text of a prompt; with `check` `reasoning` (part 16), with `model`, `baselineDays` and `baseline`, the job's calls of `model` used `used` reasoning tokens, the rule's minimum (`cap`, also `threshold`) or more, in `unit` `tokens`, where that model's `baseline` calls in the `baselineDays` before the window, of the jobs of the job's repository, used none; one alert per model and job; with `check` `size` (part 17), with `baselineDays` and `baseline`, the job's largest prompt (the context of a call: input, cache reads and cache writes) in the window was `used` times `baseline` — the median context of the calls in the `baselineDays` before the window, of the jobs of the job's repository —, the rule's limit (`cap`, also `threshold`) or more, in `unit` `ratio`; one alert per job. With `check` `new` (part 18), with `model` or `harness`, `baselineDays` and `baseline`, the job's calls of a `model` or `harness` that none of the `baseline` calls in the `baselineDays` before the window, of the jobs of the job's repository, used — `baseline` the rule's limit or more — used `used` tokens, the rule's minimum (`cap`, also `threshold`) or more, in `unit` `tokens`; one alert per model or harness and job. With `check` `repeat` (part 23), a job whose window held `used` calls that were the first to answer one prompt, by its prompt hash (never its text), the rule's limit (`cap`, also `threshold`) or more, in `unit` `calls`, and whose answers to it used the rule's minimum of tokens at least; one alert per job. For a content rule (`kind` `content`, part 24, opt-in and off by default, with `check` `secret`, `override` or `url`), a prompt of the job whose text the rule's local pattern check matched on the usage receiver, in memory: `promptHash`, the prompt's hash, never its text, with `used` and `cap` 1 in `unit` `prompts`; one alert per prompt hash and job. `subject`: `job:<id>` (the event is on the job's timeline), `day` or `month` (a budget rule's, part 10: `period` its UTC day or month), `project:<name>` (a budget rule's, the month budget of a project, issue #3022 part 14), `all` (a spike rule's, every job) or `repo:<owner/name>`; `period`: the UTC day of a day budget. Raised once per cause: not again while it is open, nor within the rule's cool-down after it cleared, nor past the rule's daily cap. Webhooks and the outbound channels (the Grok Bot routine) take it; `quiet` (part 8): raised in the rule's quiet hours, so the outbound channels do not send it, and webhooks still get it.
 
 | field | type | required |
 |---|---|---|
 | `alertId` | string | yes |
 | `rule` | string | yes |
-| `kind` | `budget` \| `runaway` \| `spike` \| `drift` \| `prompt` \| `reconcile` \| `content` | yes |
+| `kind` | `budget` \| `runaway` \| `spike` \| `drift` \| `prompt` \| `content` | yes |
 | `severity` | `info` \| `warning` \| `critical` | yes |
-| `budget` | `jobTokens` \| `jobCostUsd` \| `dayTokens` \| `dayCostUsd` \| `repoDayTokens` \| `repoDayCostUsd` \| `monthTokens` \| `monthCostUsd` \| `repoMonthTokens` \| `repoMonthCostUsd` \| `projectMonthTokens` \| `projectMonthCostUsd` \| `accountDayCostUsd` | no |
-| `metric` | `tokens` \| `costUsd` \| `calls` \| `retries` \| `repeats` \| `noPush` \| `cacheWrites` | no |
+| `budget` | `jobTokens` \| `dayTokens` \| `repoDayTokens` \| `monthTokens` \| `repoMonthTokens` \| `projectMonthTokens` | no |
+| `metric` | `tokens` \| `calls` \| `retries` \| `repeats` \| `noPush` \| `cacheWrites` | no |
 | `windowMinutes` | number | no |
 | `action` | `notify` \| `park` \| `hold` | no |
 | `baselineDays` | number | no |
 | `baseline` | number | no |
-| `check` | `policy` \| `unpriced` \| `served` \| `bloat` \| `growth` \| `reasoning` \| `size` \| `new` \| `tier` \| `repeat` \| `secret` \| `override` \| `url` | no |
+| `check` | `policy` \| `served` \| `bloat` \| `growth` \| `reasoning` \| `size` \| `new` \| `repeat` \| `secret` \| `override` \| `url` | no |
 | `promptHash` | string | no |
 | `model` | string | no |
 | `harness` | string | no |
-| `routedModel` | string | no |
 | `subject` | string | yes |
 | `period` | string | yes |
 | `threshold` | number | yes |
 | `used` | number | yes |
 | `cap` | number | yes |
-| `unit` | `tokens` \| `USD` \| `calls` \| `retries` \| `ratio` \| `prompts` | yes |
+| `unit` | `tokens` \| `calls` \| `retries` \| `ratio` \| `prompts` | yes |
 | `repo` | string | no |
 | `text` | string | yes |
 | `quiet` | boolean | no |
@@ -9489,7 +9436,7 @@ Version 1 (`docs/schemas/usage_alert.raised.v1.json`). A usage alert rule raised
 
 ## `usage_alert.cleared`
 
-Version 1 (`docs/schemas/usage_alert.cleared.v1.json`). A usage alert cleared (issue #3023): `superseded` — a higher share of the same budget took its place —, `under` — the spend is under every threshold again (a pick up, a raised cap, a new UTC day), a runaway job's window under its limit, a spike rule's window under its bar (per job: the job's rate a minute), a drift rule's window with no call of its model, or a rogue prompt rule's window that no longer holds its check, a reconciliation rule's day that no longer differs so or left its days —, or `off` — its rule is off or gone.
+Version 1 (`docs/schemas/usage_alert.cleared.v1.json`). A usage alert cleared (issue #3023): `superseded` — a higher share of the same budget took its place —, `under` — the spend is under every threshold again (a pick up, a raised cap, a new UTC day), a runaway job's window under its limit, a spike rule's window under its bar (per job: the job's rate a minute), a drift rule's window with no call of its model, or a rogue prompt rule's window that no longer holds its check —, or `off` — its rule is off or gone.
 
 | field | type | required |
 |---|---|---|
@@ -9543,31 +9490,30 @@ Version 1 (`docs/schemas/usage_alert.snoozed.v1.json`). A person snoozed a usage
 
 ## `usage_alert.quiet_ended`
 
-Version 1 (`docs/schemas/usage_alert.quiet_ended.v1.json`). The quiet hours of a usage alert's rule ended while the alert, raised in them (`usage_alert.raised` with `quiet`), was still open, and no person acknowledged or snoozed it (issue #3023 part 13): the alert's fields as raised, and `raisedAt`. Sent once, at the first spike pass (each minute) out of the quiet hours. Webhooks and the outbound channels (the Grok Bot routine) take it.
+Version 2 (`docs/schemas/usage_alert.quiet_ended.v2.json`). The quiet hours of a usage alert's rule ended while the alert, raised in them (`usage_alert.raised` with `quiet`), was still open, and no person acknowledged or snoozed it (issue #3023 part 13): the alert's fields as raised, and `raisedAt`. Sent once, at the first spike pass (each minute) out of the quiet hours. Webhooks and the outbound channels (the Grok Bot routine) take it.
 
 | field | type | required |
 |---|---|---|
 | `alertId` | string | yes |
 | `rule` | string | yes |
-| `kind` | `budget` \| `runaway` \| `spike` \| `drift` \| `prompt` \| `reconcile` \| `content` | yes |
+| `kind` | `budget` \| `runaway` \| `spike` \| `drift` \| `prompt` \| `content` | yes |
 | `severity` | `info` \| `warning` \| `critical` | yes |
-| `budget` | `jobTokens` \| `jobCostUsd` \| `dayTokens` \| `dayCostUsd` \| `repoDayTokens` \| `repoDayCostUsd` \| `monthTokens` \| `monthCostUsd` \| `repoMonthTokens` \| `repoMonthCostUsd` \| `projectMonthTokens` \| `projectMonthCostUsd` \| `accountDayCostUsd` | no |
-| `metric` | `tokens` \| `costUsd` \| `calls` \| `retries` \| `repeats` \| `noPush` \| `cacheWrites` | no |
+| `budget` | `jobTokens` \| `dayTokens` \| `repoDayTokens` \| `monthTokens` \| `repoMonthTokens` \| `projectMonthTokens` | no |
+| `metric` | `tokens` \| `calls` \| `retries` \| `repeats` \| `noPush` \| `cacheWrites` | no |
 | `windowMinutes` | number | no |
 | `action` | `notify` \| `park` \| `hold` | no |
 | `baselineDays` | number | no |
 | `baseline` | number | no |
-| `check` | `policy` \| `unpriced` \| `served` \| `bloat` \| `growth` \| `reasoning` \| `size` \| `new` \| `tier` \| `repeat` \| `secret` \| `override` \| `url` | no |
+| `check` | `policy` \| `served` \| `bloat` \| `growth` \| `reasoning` \| `size` \| `new` \| `repeat` \| `secret` \| `override` \| `url` | no |
 | `promptHash` | string | no |
 | `model` | string | no |
 | `harness` | string | no |
-| `routedModel` | string | no |
 | `subject` | string | yes |
 | `period` | string | yes |
 | `threshold` | number | yes |
 | `used` | number | yes |
 | `cap` | number | yes |
-| `unit` | `tokens` \| `USD` \| `calls` \| `retries` \| `ratio` \| `prompts` | yes |
+| `unit` | `tokens` \| `calls` \| `retries` \| `ratio` \| `prompts` | yes |
 | `repo` | string | no |
 | `text` | string | yes |
 | `raisedAt` | string | yes |
@@ -9595,7 +9541,7 @@ Version 1 (`docs/schemas/usage_alert.quiet_ended.v1.json`). The quiet hours of a
 
 ## `usage_alert.rules_changed`
 
-Version 1 (`docs/schemas/usage_alert.rules_changed.v1.json`). An admin replaced the usage alert rules (issue #3023), from Settings, the API or `hopper usage alerts rules set`. Applies from the next checkpoint (a spike rule: from the next spike pass, each minute).
+Version 2 (`docs/schemas/usage_alert.rules_changed.v2.json`). An admin replaced the usage alert rules (issue #3023), from Settings, the API or `hopper usage alerts rules set`. Applies from the next checkpoint (a spike rule: from the next spike pass, each minute).
 
 | field | type | required |
 |---|---|---|
@@ -9650,7 +9596,7 @@ Version 1 (`docs/schemas/usage_alert.rules_changed.v1.json`). An admin replaced 
 
 ## `usage_alert.policy_changed`
 
-Version 1 (`docs/schemas/usage_alert.policy_changed.v1.json`). The instance admin changed the org layer of the usage alert rules (issue #3023 part 25), in the instance's events: `change` `rules` (the org rules and the allowed `actions` replaced), `override_granted` (an override turns one org rule off for one user until it expires, with its reason) or `override_removed`; `from` and `to` are the whole org record. Applies from each user's next checkpoint or pass.
+Version 2 (`docs/schemas/usage_alert.policy_changed.v2.json`). The instance admin changed the org layer of the usage alert rules (issue #3023 part 25), in the instance's events: `change` `rules` (the org rules and the allowed `actions` replaced), `override_granted` (an override turns one org rule off for one user until it expires, with its reason) or `override_removed`; `from` and `to` are the whole org record. Applies from each user's next checkpoint or pass.
 
 | field | type | required |
 |---|---|---|
@@ -9702,7 +9648,7 @@ Version 1 (`docs/schemas/usage_alert.policy_changed.v1.json`). The instance admi
 
 ## `financials.settings_changed`
 
-Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed the financials settings (issue #3022 part 4), from Settings, the API or `hopper usage financials settings set`: the default range, the forecast method, the oversized-job and cache-shift thresholds, the columns, the decimals, (part 6) the idle and heavy seat thresholds or (part 7) the reasoning shift thresholds or (part 9) the currency of the view and its rate or (part 11) the work units the view costs (a pull request merged, a job finished, an issue closed, maybe of some kinds of work). Applies from the next read of the financials.
+Version 2 (`docs/schemas/financials.settings_changed.v2.json`). An admin changed the financials settings (issue #3022 part 4), from Settings, the API or `hopper usage financials settings set`: the default range, the forecast method, the oversized-job and cache-shift thresholds, the columns, (part 7) the reasoning shift thresholds or (part 11) the work units the view counts the tokens of (a pull request merged, a job finished, an issue closed, maybe of some kinds of work). Applies from the next read of the financials.
 
 | field | type | required |
 |---|---|---|
@@ -9730,26 +9676,15 @@ Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed
     "columns": [
       "jobs",
       "tokens",
-      "costUsd",
-      "billedUsd",
       "share",
       "change",
       "forecast",
       "cacheReadRatio"
     ],
-    "decimals": 2,
-    "seats": {
-      "idleValue": 0.5,
-      "heavyValue": 2
-    },
     "reasoningShift": {
       "riseFactor": 2,
       "minShare": 0.1,
       "minTokens": 100000
-    },
-    "currency": {
-      "code": "USD",
-      "perUsd": 1
     },
     "workUnits": []
   },
@@ -9771,26 +9706,15 @@ Version 1 (`docs/schemas/financials.settings_changed.v1.json`). An admin changed
     "columns": [
       "jobs",
       "tokens",
-      "costUsd",
-      "billedUsd",
       "share",
       "change",
       "forecast",
       "cacheReadRatio"
     ],
-    "decimals": 2,
-    "seats": {
-      "idleValue": 0.5,
-      "heavyValue": 2
-    },
     "reasoningShift": {
       "riseFactor": 2,
       "minShare": 0.1,
       "minTokens": 100000
-    },
-    "currency": {
-      "code": "USD",
-      "perUsd": 1
     },
     "workUnits": []
   },

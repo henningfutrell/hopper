@@ -32,7 +32,7 @@ afterEach(async () => {
 });
 
 const set = (a: TestApp, token: string, body: Partial<ModelRoutingSettings>) => a.ui<ModelRoutingSettings>('/ui/api/model-routing', body, { token });
-const ON = { on: true, executors: ['scripted', 'herdr-claude'], strong: { model: 'opus', jobTokens: 0, jobCostUsd: 0 } };
+const ON = { on: true, executors: ['scripted', 'herdr-claude'], strong: { model: 'opus', jobTokens: 0 } };
 
 describe('model routing', () => {
   it('is off by default, with the default rules; an admin changes it, and the change is an event', async () => {
@@ -45,7 +45,7 @@ describe('model routing', () => {
     expect((await a.api('GET', '/api/model-routing')).body).toEqual({ ...DEFAULT_MODEL_ROUTING, ...ON });
     expect((await a.events('types=model_routing.settings_changed'))[0]!.data).toMatchObject({ from: { on: false }, to: { on: true, executors: ['scripted', 'herdr-claude'] } });
     expect((await set(a, token, { rules: [{ name: 'a', match: {}, choice: 'cheap' }, { name: 'a', match: {}, choice: 'cheap' }] })).status).toBe(400);
-    expect((await set(a, token, { cheap: { model: 'x y', jobTokens: 0, jobCostUsd: 0 } })).status).toBe(400);
+    expect((await set(a, token, { cheap: { model: 'x y', jobTokens: 0 } })).status).toBe(400);
     expect((await set(a, token, {})).status).toBe(400);
   });
 
@@ -61,7 +61,7 @@ describe('model routing', () => {
     await set(a, await a.login(), ON);
     const simple = await a.pull({ op: 'echo' }, { title: 'Fix a typo', body: 'One word is wrong.', repo: 'owner/a' });
     expect(simple.spec.payload.model).toBe('sonnet');
-    expect(simple.spec.modelRoute).toMatchObject({ choice: 'cheap', model: 'sonnet', rule: 'small-work', size: 'small', budget: { jobCostUsd: 5 } });
+    expect(simple.spec.modelRoute).toMatchObject({ choice: 'cheap', model: 'sonnet', rule: 'small-work', size: 'small', budget: { jobTokens: 0 } });
     const complex = await a.pull({ op: 'echo' }, { title: 'Split the store', body: LONG, repo: 'owner/a' });
     expect(complex.spec.payload.model).toBe('opus');
     expect(complex.spec.modelRoute).toMatchObject({ choice: 'strong', model: 'opus', rule: 'default', size: 'large' });
@@ -99,7 +99,7 @@ describe('the budget of a model choice', () => {
   it('pauses a cheap job that reaches its model\'s budget; the token budget alone would not', async () => {
     const herdr = createFakeHerdrClient({ session: 'jh-test', turns: [WORKING], repositories: [`${homedir()}/shed`], checkpoint: capture });
     const a = await boot(herdr);
-    await set(a, await a.login(), { ...ON, cheap: { model: 'sonnet', jobTokens: 1000, jobCostUsd: 0 } });
+    await set(a, await a.login(), { ...ON, cheap: { model: 'sonnet', jobTokens: 1000 } });
     const job = await a.pull({}, { executor: 'herdr-claude', prompt: 'Paint the shed', title: 'Paint the shed', env: {} });
     expect(job.spec.modelRoute).toMatchObject({ choice: 'cheap', budget: { jobTokens: 1000 } });
     await a.waitForStatus(job.id, 'running', 10_000);
@@ -114,7 +114,7 @@ describe('the budget of a model choice', () => {
     const herdr = createFakeHerdrClient({ session: 'jh-test', turns: [WORKING], repositories: [`${homedir()}/shed`], checkpoint: capture });
     const a = await boot(herdr);
     const token = await a.login();
-    await set(a, token, { ...ON, cheap: { model: 'sonnet', jobTokens: 1000, jobCostUsd: 0 } });
+    await set(a, token, { ...ON, cheap: { model: 'sonnet', jobTokens: 1000 } });
     const job = await a.pull({}, { executor: 'herdr-claude', prompt: 'Paint the shed', title: 'Paint the shed', env: {} });
     await a.waitForStatus(job.id, 'running', 10_000);
     await waitFor(() => herdr.prompts.length > 0, { what: 'the prompt sent' });
@@ -144,12 +144,14 @@ describe('a job budget', () => {
     expect(job.spec.modelRoute).toBeUndefined();
     const r = await a.ui<Job>(`/ui/api/jobs/${job.id}/budget`, { jobTokens: 1000 }, { token });
     expect(r.status).toBe(200);
-    expect(r.body.jobBudget).toMatchObject({ jobTokens: 1000, jobCostUsd: 0 });
+    expect(r.body.jobBudget).toMatchObject({ jobTokens: 1000 });
     expect((await a.ui(`/ui/api/jobs/${job.id}/budget`, {}, { token })).status).toBe(400);
+    // Issue #3499: a job budget is in tokens only.
+    expect((await a.ui(`/ui/api/jobs/${job.id}/budget`, { jobTokens: 1000, jobCostUsd: 2 }, { token })).status).toBe(400);
     expect((await a.ui('/ui/api/jobs/nope/budget', { jobTokens: 5 }, { token })).status).toBe(404);
     const set = (await a.events('types=job.budget_set')).filter((e) => e.jobId === job.id);
     expect(set).toHaveLength(1);
-    expect(set[0]!.data).toMatchObject({ to: { jobTokens: 1000, jobCostUsd: 0 } });
+    expect(set[0]!.data).toMatchObject({ to: { jobTokens: 1000 } });
     await a.waitForStatus(job.id, 'running', 10_000);
     await waitFor(() => herdr.prompts.length > 0, { what: 'the prompt sent' });
     await a.user().engine.checkpoints.take(job.id);
@@ -196,7 +198,7 @@ describe('a stalled cheap job (part 3)', () => {
     const herdr = createFakeHerdrClient({ session: 'jh-test', turns: [WORKING], repositories: [`${homedir()}/shed`], checkpoint: capture });
     const a = await boot(herdr);
     const token = await a.login();
-    await set(a, token, { ...ON, cheap: { model: 'sonnet', jobTokens: 0, jobCostUsd: 0 } });
+    await set(a, token, { ...ON, cheap: { model: 'sonnet', jobTokens: 0 } });
     const job = await a.pull({}, { executor: 'herdr-claude', prompt: 'Paint the shed', title: 'Paint the shed', env: {} });
     expect(job.spec.modelRoute).toMatchObject({ choice: 'cheap' });
     await a.waitForStatus(job.id, 'running', 10_000);

@@ -18,17 +18,12 @@ export function dayFacts(d: DailyUsage): { cost: string; tokens: string; work: s
 
 /**
  * The kept days as the trend chart draws them: every UTC day of the `days` up to `to`, one with no row too, stacked by
- * account; each day's tokens and cost (US dollars).
+ * account; each day's tokens. The day's cost the Analytics API reports is in `dayFacts`.
  */
 export function dailyTrend(rows: readonly DailyUsage[], days: number, to: string): { days: TokenDay[]; stacks: TokenStack[] } {
   const byDay = new Map<string, DailyUsage[]>();
   for (const r of rows) byDay.set(r.date, [...(byDay.get(r.date) ?? []), r]);
-  const totals = (d: Pick<DailyUsage, 'tokens' | 'costCents'>) => ({
-    input: d.tokens.input, output: d.tokens.output, cacheRead: d.tokens.cacheRead, cacheWrite: d.tokens.cacheCreation,
-    costUsd: d.costCents / 100, costKnown: true, turns: 0, jobs: 0,
-    // The Analytics API's cost is what the account is billed.
-    cost: { equivalentUsd: d.costCents / 100, billedUsd: d.costCents / 100, costKnown: true, unpricedTokens: 0 },
-  });
-  const groups = [...byDay].map(([day, rs]) => ({ key: day, ...totals({ tokens: { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 }, costCents: 0 }), parts: rs.map((r) => ({ key: r.account, ...totals(r) })) }));
+  const totals = (t: DailyUsage['tokens']) => ({ input: t.input, output: t.output, cacheRead: t.cacheRead, cacheWrite: t.cacheCreation, turns: 0, jobs: 0 });
+  const groups = [...byDay].map(([day, rs]) => ({ key: day, ...totals({ input: 0, output: 0, cacheRead: 0, cacheCreation: 0 }), parts: rs.map((r) => ({ key: r.account, ...totals(r.tokens) })) }));
   return tokenDays(groups, days, to);
 }

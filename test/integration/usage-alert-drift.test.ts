@@ -1,6 +1,6 @@
-// Usage alerts (issue #3023, part 6): the model and price drift rule over the real daemon and the fake herdr, as
+// Usage alerts (issue #3023, part 6): the model drift rule over the real daemon and the fake herdr, as
 // usage-alerts.test.ts. With the default rules, a checkpoint of a job whose harness ran a model the routing policy does
-// not allow, a model with no price, and models other than the one the job asked for raises one alert per rule and model —
+// not allow, and models other than the one the job asked for raises one alert per rule and model —
 // an event on the job's timeline, a row GET /api/usage/alerts lists —; the same calls again raise nothing new, and the
 // job runs on.
 import { homedir } from 'node:os';
@@ -26,7 +26,7 @@ const assistant = (id: string, model: string, minute: number): string => JSON.st
 const capture = (lines: string[]): CheckpointCapture => ({
   taken: { branch: 'hopper/shed', base: 'b'.repeat(40), head: 'c'.repeat(40), commits: [], patch: gzipSync(''), session: gzipSync(`${lines.join('\n')}\n`) },
 });
-// The policy allows the sonnet models and the alias the job asks for; the harness ran opus and a model with no price too.
+// The policy allows the sonnet models and the alias the job asks for; the harness ran opus and another model too.
 const CALLS = [assistant('m1', 'claude-sonnet-5-5', 0), assistant('m2', 'claude-opus-5-5', 1), assistant('m3', 'claude-mystery-9', 2), assistant('m4', 'claude-mystery-9', 3)];
 
 async function boot(herdr: FakeHerdrClient): Promise<TestApp> {
@@ -44,7 +44,7 @@ afterEach(async () => {
 
 const alerts = async (a: TestApp): Promise<UsageAlert[]> => ((await a.api('GET', '/api/usage/alerts')).body as { alerts: UsageAlert[] }).alerts;
 
-describe('the model and price drift alerts (issue #3023, part 6)', () => {
+describe('the model drift alerts (issue #3023, part 6)', () => {
   it('raise one alert per rule and model the job drifted to, once, and the job runs on', async () => {
     const herdr = createFakeHerdrClient({ session: 'jh-test', turns: [WORKING, WORKING], repositories: [`${homedir()}/shed`], checkpoint: capture(CALLS) });
     const a = await boot(herdr);
@@ -61,19 +61,19 @@ describe('the model and price drift alerts (issue #3023, part 6)', () => {
     expect(seen).toEqual([
       'drift-policy claude-mystery-9', 'drift-policy claude-opus-5-5',
       'drift-served claude-mystery-9', 'drift-served claude-opus-5-5',
-      'drift-unpriced claude-mystery-9',
     ]);
     expect(raised.every((e) => e.jobId === job.id)).toBe(true);
-    expect(raised.find((e) => (e.data as { rule: string }).rule === 'drift-unpriced')!.data).toMatchObject({ kind: 'drift', check: 'unpriced', severity: 'info', model: 'claude-mystery-9', used: 2, unit: 'calls' });
+    expect(raised.find((e) => (e.data as { rule: string; model: string }).rule === 'drift-served' && (e.data as { model: string }).model === 'claude-mystery-9')!.data)
+      .toMatchObject({ kind: 'drift', check: 'served', severity: 'info', model: 'claude-mystery-9', used: 2, unit: 'calls' });
     const open = await alerts(a);
-    expect(open).toHaveLength(5);
+    expect(open).toHaveLength(4);
     expect(open.find((x) => x.rule === 'drift-policy' && x.model === 'claude-opus-5-5')).toMatchObject({
       jobId: job.id, text: 'The job ran model claude-opus-5-5, which its routing policy does not allow: 1 model call in 60 minutes.',
     });
     expect((await a.job(job.id)).status).toBe('running');
   });
 
-  it('raise nothing while every model is allowed, priced and the one asked for', async () => {
+  it('raise nothing while every model is allowed and the one asked for', async () => {
     const herdr = createFakeHerdrClient({ session: 'jh-test', turns: [WORKING, WORKING], repositories: [`${homedir()}/shed`], checkpoint: capture(CALLS.slice(0, 2)) });
     const a = await boot(herdr);
     const job = await a.pull({}, item);

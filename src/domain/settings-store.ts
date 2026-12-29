@@ -174,9 +174,6 @@ export interface UserSettingsRepository {
   getRoutingPolicy(): import('./routing-policy.ts').RoutingPolicyRecord; setRoutingPolicy(record: import('./routing-policy.ts').RoutingPolicyRecord): void;
   getModelRouting(): Partial<import('./model-routing.ts').ModelRoutingSettings> | undefined;
   setModelRouting(settings: import('./model-routing.ts').ModelRoutingSettings): void;
-  /** The price book and billing modes (issue #3021); undefined: never saved. */
-  getUsagePricing(): Partial<import('./price-book.ts').UsagePricingSettings> | undefined;
-  setUsagePricing(settings: import('./price-book.ts').UsagePricingSettings): void;
   /** Usage attribution (issue #3021 part 2): the projects and whether item labels count; undefined: never saved. */
   getUsageAttribution(): Partial<import('./usage-attribution.ts').UsageAttributionSettings> | undefined; setUsageAttribution(settings: import('./usage-attribution.ts').UsageAttributionSettings): void;
   /** Preemption (issue #1525): whether a higher-priority job takes a running job's lane, and its minimum run time; absent: never set (on, 10 min). */

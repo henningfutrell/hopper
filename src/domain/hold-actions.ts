@@ -29,15 +29,24 @@ const intakeApprove: NextAction = {
   command: 'hopper intake list, then hopper intake approve <key>', route: 'POST /ui/api/sources/<source>/intake', who: OPERATOR_BOX_WHO,
 };
 
+/**
+ * A hold reason as this build writes it. A job held before issue #3502 kept its reason with an em-dash after `held`;
+ * the next Decision writes it again, and until then it reads as the new one.
+ */
+const current = (reason: string | undefined): string | undefined => reason?.replace(': held — ', ': held; ');
+
 /** Whether `reason` is a hold the job's trust stamp gives: one that ends as soon as the stamp lets the job start. */
-export const isStampHold = (reason: string | undefined): boolean =>
-  reason === QUARANTINED_HOLD || reason === STAMP_MISSING || reason === STAMP_MISMATCH || (reason ?? '').startsWith('trust stamp ');
+export const isStampHold = (kept: string | undefined): boolean => {
+  const reason = current(kept);
+  return reason === QUARANTINED_HOLD || reason === STAMP_MISSING || reason === STAMP_MISMATCH || (reason ?? '').startsWith('trust stamp ');
+};
 
 /**
  * The actions that clear the hold `reason` of job `id`, first the one that lets it start. A hold that ends by itself (a
  * free lane, a budget, a machine) gives only the cancel, after a line that says it ends by itself.
  */
-export function holdActions(id: string, reason: string | undefined): NextAction[] {
+export function holdActions(id: string, kept: string | undefined): NextAction[] {
+  const reason = current(kept);
   if (!reason) return [];
   if (reason === QUARANTINED_HOLD) return [job(id, 'unquarantine', 'lift the quarantine: the job gets its trust level from before it back'), cancel(id)];
   if (reason === STAMP_MISSING || reason === STAMP_MISMATCH) {

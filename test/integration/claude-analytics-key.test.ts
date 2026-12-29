@@ -1,5 +1,5 @@
 // Issue #2966, through the real composition root and the real HTTP server, against a fake Analytics API on loopback: the
-// Claude Analytics API key is the hopper's own secret. An admin sets it on Usage or by the operator CLI; it is checked once
+// Claude Analytics API key is the hopper's own secret. An admin sets it in Settings, Usage data or by the operator CLI; it is checked once
 // against the Analytics API at the `baseUrl` of the user's `claude-analytics` source, and kept in the vault's system
 // scope — sealed under the master key, never answered back, never in an event —.
 //

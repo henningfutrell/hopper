@@ -25,7 +25,7 @@ afterEach(async () => {
   for (const c of cleanups.splice(0)) c();
 });
 
-const ORG = [{ name: 'ceiling', layer: 'org', guard: { models: ['sonnet', 'opus'], jobCostUsd: 20 } }];
+const ORG = [{ name: 'ceiling', layer: 'org', guard: { models: ['sonnet', 'opus'], jobTokens: 20_000 } }];
 const policy = async (a: TestApp) => (await a.api<{ org: RoutingPolicyRecord; user: RoutingPolicyRecord }>('GET', '/api/routing-policy')).body;
 
 describe('routing policy', () => {
@@ -43,11 +43,11 @@ describe('routing policy', () => {
     expect((await a.ui('/ui/api/routing-policy/org', { rules: ORG }, { token })).status).toBe(200);
     const first = await a.pull({ op: 'echo' }, { title: 'Fix a typo', repo: 'owner/a', model: 'haiku' });
     expect(first.spec.payload.model).toBe('sonnet');
-    expect(first.spec.routingPolicy).toMatchObject({ model: 'sonnet', budget: { jobCostUsd: 20 }, fired: [{ layer: 'org', rule: 'ceiling', kind: 'guardrail' }], versions: { org: 1, user: 0 } });
+    expect(first.spec.routingPolicy).toMatchObject({ model: 'sonnet', budget: { jobTokens: 20_000 }, fired: [{ layer: 'org', rule: 'ceiling', kind: 'guardrail' }], versions: { org: 1, user: 0 } });
     // a user rule that tries to widen only narrows
-    expect((await a.ui('/ui/api/routing-policy/user', { rules: [{ name: 'mine', layer: 'user', guard: { models: ['*'], jobCostUsd: 50 } }] }, { token })).status).toBe(200);
+    expect((await a.ui('/ui/api/routing-policy/user', { rules: [{ name: 'mine', layer: 'user', guard: { models: ['*'], jobTokens: 50_000 } }] }, { token })).status).toBe(200);
     const second = await a.pull({ op: 'echo' }, { title: 'Fix another typo', repo: 'owner/a', model: 'haiku' });
-    expect(second.spec.routingPolicy).toMatchObject({ model: 'sonnet', budget: { jobCostUsd: 20 } });
+    expect(second.spec.routingPolicy).toMatchObject({ model: 'sonnet', budget: { jobTokens: 20_000 } });
     const changes = await a.events('types=routing_policy.changed');
     expect(changes.map((e) => e.data)).toEqual(expect.arrayContaining([
       expect.objectContaining({ scope: 'org', version: 1, change: 'rules', from: { rules: [], overrides: [] } }),
@@ -167,7 +167,7 @@ describe('routing policy budgets', () => {
     expect((await a.ui('/ui/api/routing-policy/org', { rules: rules(1000) }, { token })).status).toBe(200);
     const same = await a.pull({ op: 'echo' }, { title: 'Paint the door', repo: 'owner/a' });
     const other = await a.pull({ op: 'echo' }, { title: 'Paint the gate', repo: 'owner/b' });
-    expect(same.spec.routingPolicy).toMatchObject({ spend: [{ layer: 'project', rule: 'shed', scope: 'project', repo: 'owner/a', period: 'day', unit: 'tokens', limit: 1000 }] });
+    expect(same.spec.routingPolicy).toMatchObject({ spend: [{ layer: 'project', rule: 'shed', scope: 'project', repo: 'owner/a', period: 'day', limit: 1000 }] });
     await a.waitForStatus(other.id, 'finished', 5000);
     expect((await a.waitForStatus(same.id, 'held', 5000)).holdReason).toMatch(/^Held by the routing policy: guardrail project\/shed caps the day of owner\/a at 1,000 tokens, and their jobs used it on \d{4}-\d{2}-\d{2} \(UTC\)\./);
     await a.ui('/ui/api/routing-policy/org', { rules: rules(5000) }, { token });

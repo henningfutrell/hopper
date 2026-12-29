@@ -30,7 +30,7 @@ describe('hopper job with a short id (issue #3403)', () => {
 
 describe('hopper job show (issue #3403)', () => {
   it('a job whose quarantine was lifted but whose trust is too low: holdNow is the trust hold, next is approve-trust', async () => {
-    const trustHold = 'trust stamp untrusted is below approved (edit:text): held — a person approves its trust on the job, or cancels it';
+    const trustHold = 'trust stamp untrusted is below approved (edit:text): held; a person approves its trust on the job, or cancels it';
     const shown = await jobShown('3aa9f9d2', getter(job({ holdReason: QUARANTINED_HOLD }), trustHold));
     expect(shown).toMatchObject({ id: ID, holdReason: QUARANTINED_HOLD, holdNow: trustHold, trust: { level: 'untrusted', startHold: trustHold } });
     expect((shown.next as { command: string }[]).map((a) => a.command)).toEqual([`hopper job approve-trust ${ID}`, `hopper job cancel ${ID}`]);

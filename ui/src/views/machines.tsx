@@ -145,7 +145,8 @@ export function Machines() {
           ? <Panel title="Machines" icon={Server}><Empty>no machines: every job is held. Add machine shows one line that joins a computer.</Empty></Panel>
           : mode === 'list'
             ? <MachineList machines={machines} ctx={ctx} />
-            : <div data-slot="machine-cards" className="grid gap-3 lg:grid-cols-2">{machines.map((m) => <MachineCard key={m.id} m={m} ctx={ctx} />)}</div>}
+            // One machine takes the whole width; more sit two to a row on a wide screen (issue #3505).
+            : <div data-slot="machine-cards" className={machines.length > 1 ? 'grid gap-3 2xl:grid-cols-2' : 'grid gap-3'}>{machines.map((m) => <MachineCard key={m.id} m={m} ctx={ctx} />)}</div>}
       </MachinesSection>
       <MachinePodmanHosts boxes={boxes} />
       {authed && <MachinesSection id="sandboxes" title="Sandbox playground"><SandboxPlaygroundPanel /></MachinesSection>}

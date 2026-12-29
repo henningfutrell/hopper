@@ -202,12 +202,12 @@ describe('the grade settings in Settings', () => {
   it('saves only what changed', async () => {
     await render('../../ui/src/views/grade-settings.tsx', 'GradeSettingsView', {}, {
       'GET /api/grades/settings': DEFAULT_GRADE_SETTINGS,
-      'POST /ui/api/grades/settings': { ...DEFAULT_GRADE_SETTINGS, weights: { ...DEFAULT_GRADE_SETTINGS.weights, cost: 0 } },
+      'POST /ui/api/grades/settings': { ...DEFAULT_GRADE_SETTINGS, weights: { ...DEFAULT_GRADE_SETTINGS.weights, time: 0 } },
     }, 'admin');
     expect(texts('grade-settings-summary')).toEqual(['Grade-aware routing is off: grades are kept and shown, and intake does not read them.']);
     expect(button(/^Save$/)!.disabled).toBe(true);
-    await type(document.querySelector<HTMLInputElement>('input[aria-label="Weight of Cost"]')!, '0');
+    await type(document.querySelector<HTMLInputElement>('input[aria-label="Weight of Time"]')!, '0');
     await act(async () => { button(/^Save$/)!.click(); });
-    await vi.waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toEqual([{ method: 'POST', path: '/ui/api/grades/settings', body: { weights: { cost: 0 } } }]));
+    await vi.waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toEqual([{ method: 'POST', path: '/ui/api/grades/settings', body: { weights: { time: 0 } } }]));
   });
 });

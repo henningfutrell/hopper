@@ -3,9 +3,8 @@
 // a call the hopper makes to a model. Counts and metadata only: an event holds no text of a prompt or an answer, and every
 // name in it is an identifier, checked here. The token ledger's rows (`job_token_use`) stay the rollup: a job's events sum to
 // them. Pure.
-import { PRICE_MULTIPLIERS, SHIPPED_PRICING, type Pricing } from './price-book.ts';
 import type { TokenCounts } from './token-usage.ts';
-import type { UsagePriceSums, UsagePullQuery, UsageStatsQuery, UsageStatsSums } from './usage-stats.ts';
+import type { UsagePullQuery, UsageStatsQuery, UsageStatsSums } from './usage-stats.ts';
 import type { ReasoningBaseline, SizeBaseline } from './usage-alert-prompt.ts';
 import type { MinuteBaseline } from './usage-alert-spike.ts';
 
@@ -34,8 +33,7 @@ export type UsageSource = (typeof USAGE_SOURCES)[number];
  * `serviceTier`: the provider's service tier that served it (`standard`, `priority`, `batch`), where the harness reports it
  * (issue #3020 part 6). `toolHash`: the call's tool hash (issue #3023 part 20, `toolHashOf`), 16 hex characters, when it
  * used a tool and its harness's adapter read its tool uses. `promptHash`: the hash of the prompt the call was the first to
- * answer (issue #3023 part 23, `promptHashOf`), 16 hex characters, when its harness's adapter read its prompts. `costUsd`:
- * the list-price equivalent by the user's price book (`callCostUsd`), unrounded; absent when the model has no price.
+ * answer (issue #3023 part 23, `promptHashOf`), 16 hex characters, when its harness's adapter read its prompts.
  */
 export interface UsageCall extends TokenCounts {
   id: string; at?: string; model: string; provider?: string; turn?: string; reasoning?: number; speed?: string; durationMs?: number; status?: 'ok' | 'error'; retries?: number; toolCalls?: number; serviceTier?: string; toolHash?: string; promptHash?: string;
@@ -44,7 +42,7 @@ export interface UsageCall extends TokenCounts {
 /** A usage event as kept: the call, its job and session, the harness and adapter that read it, and where it ran. */
 export interface UsageEvent extends UsageCall {
   jobId: string; session: string; harness: Harness; source: UsageSource; provider?: string; requestedModel?: string; effort?: string; speed?: string;
-  machineId?: string; account?: string; costUsd?: number; readAt: string;
+  machineId?: string; account?: string; readAt: string;
 }
 
 /** How a job's harness is metered: by which adapters, or none. */
@@ -168,30 +166,11 @@ const hash = (v: unknown): string | undefined => (typeof v === 'string' && CALL_
 /** A time as an event keeps it: an ISO time only. */
 export const isoTime = (v: unknown): string | undefined => (typeof v === 'string' && /^\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)$/.test(v) ? v : undefined);
 
-/** What prices a call: its counts, the part of its output that was reasoning, and its speed and service tier. */
-export type PricedCall = TokenCounts & { reasoning?: number; speed?: string; serviceTier?: string };
-
-/**
- * The list-price equivalent in US dollars of one model call (issue #3021 part 5), at the price of `model` valid on the day of
- * `at`: its reasoning tokens at the price's reasoning price (else its output price), times its `region`, times the
- * multiplier its speed (`fast`) or service tier (`flex`, `batch`) names, when the price has one. Undefined: no price.
- */
-export function callCostUsd(model: string, c: PricedCall, pricing: Pricing = SHIPPED_PRICING, at?: string): number | undefined {
-  const p = pricing.priceOf(model, at);
-  if (!p) return undefined;
-  const hour = Math.min(c.cacheWrite1h ?? 0, c.cacheWrite), reasoning = Math.min(c.reasoning ?? 0, c.output);
-  const tokens = c.input * p.input + (c.output - reasoning) * p.output + reasoning * (p.reasoning ?? p.output) + c.cacheRead * p.cacheRead
-    + (c.cacheWrite - hour) * p.cacheWrite5m + hour * p.cacheWrite1h;
-  const named = PRICE_MULTIPLIERS.filter((m) => c.speed === m || c.serviceTier === m).reduce((x, m) => x * (p[m] ?? 1), 1);
-  return (tokens * (p.region ?? 1) * named) / 1_000_000;
-}
-
-/** A call as an event: its counts and ids checked, its cost by `pricing` (the user's price book) at the time of the call. */
-export function usageEvent(call: UsageCall, at: Omit<UsageEvent, Exclude<keyof UsageCall, 'provider' | 'speed'> | 'costUsd'>, pricing: Pricing = SHIPPED_PRICING): UsageEvent | undefined {
+/** A call as an event: its counts and ids checked. */
+export function usageEvent(call: UsageCall, at: Omit<UsageEvent, Exclude<keyof UsageCall, 'provider' | 'speed'>>): UsageEvent | undefined {
   const id = ident(call.id), model = ident(call.model);
   if (!id || !model || !isHarness(at.harness)) return undefined;
   const speed = ident(call.speed) ?? ident(at.speed);
-  const cost = callCostUsd(model, { ...call, ...(speed ? { speed } : {}) }, pricing, isoTime(call.at) ?? at.readAt);
   const time = isoTime(call.at), turn = ident(call.turn), tier = ident(call.serviceTier), requested = ident(at.requestedModel), account = ident(at.account);
   return {
     id, model, input: call.input, output: call.output, cacheRead: call.cacheRead, cacheWrite: call.cacheWrite,
@@ -202,21 +181,15 @@ export function usageEvent(call: UsageCall, at: Omit<UsageEvent, Exclude<keyof U
     jobId: at.jobId, session: at.session, harness: at.harness, source: at.source, readAt: at.readAt,
     ...(ident(call.provider) ?? at.provider ? { provider: ident(call.provider) ?? at.provider } : {}), ...(requested ? { requestedModel: requested } : {}),
     ...(ident(at.effort) ? { effort: at.effort } : {}), ...(speed ? { speed } : {}),
-    ...(ident(at.machineId) ? { machineId: at.machineId } : {}), ...(account ? { account } : {}), ...(cost !== undefined ? { costUsd: cost } : {}),
+    ...(ident(at.machineId) ? { machineId: at.machineId } : {}), ...(account ? { account } : {}),
   };
-}
-
-/** A kept event priced again by `pricing` at the time of its call, as a read shows it: a price changed since it was kept counts. */
-export function pricedEvent(e: UsageEvent, pricing: Pricing): UsageEvent {
-  const { costUsd: _, ...rest } = e, cost = callCostUsd(e.model, e, pricing, e.at ?? e.readAt);
-  return cost === undefined ? rest : { ...rest, costUsd: cost };
 }
 
 /** A filter of the usage events; `before`: the paging cursor, the last event of the page before (`<at>|<id>`). */
 export interface UsageEventQuery { jobId?: string; jobIds?: readonly string[]; harness?: string; model?: string; since?: string; until?: string; before?: string; limit?: number }
 
 /** A model call as a replay reads it (issue #3023, the "would have fired" preview): counts and model names only (part 28). */
-export interface ReplayCall { jobId: string; id: string; at: string; model: string; requestedModel?: string; harness?: string; reasoning?: number; tokens: number; costUsd: number; retries: number; input: number; output: number; cacheRead: number; cacheWrite: number; toolHash?: string; promptHash?: string }
+export interface ReplayCall { jobId: string; id: string; at: string; model: string; requestedModel?: string; harness?: string; reasoning?: number; tokens: number; retries: number; input: number; output: number; cacheRead: number; cacheWrite: number; toolHash?: string; promptHash?: string }
 
 export interface UsageEventRepository {
   /**
@@ -232,12 +205,12 @@ export interface UsageEventRepository {
   markPrompt(jobId: string, session: string, since: string, sources: readonly UsageSource[], promptHash: string): boolean;
   /** The jobs that have an event; with `since`, an event at or after it. */
   jobIds(since?: string): string[];
-  /** The tokens and the estimated cost of the events in each window (after `from`, up to and with `to`), of these jobs or all. */
-  windowTotals(windows: readonly { from: string; to: string }[], jobIds?: readonly string[]): { tokens: number; costUsd: number }[];
+  /** The tokens of the events in each window (after `from`, up to and with `to`), of these jobs or all. */
+  windowTotals(windows: readonly { from: string; to: string }[], jobIds?: readonly string[]): { tokens: number }[];
   /** The events the filter keeps, newest first. */
   list(q?: UsageEventQuery): UsageEvent[];
-  /** The tokens and the estimated cost by minute (`minuteOf` its time) of the events after `from`, up to and with `to`, of these jobs or all. */
-  minuteTotals(from: string, to: string, jobIds?: readonly string[]): { minute: number; tokens: number; costUsd: number }[];
+  /** The tokens by minute (`minuteOf` its time) of the events after `from`, up to and with `to`, of these jobs or all. */
+  minuteTotals(from: string, to: string, jobIds?: readonly string[]): { minute: number; tokens: number }[];
   /**
    * Each of `models`' calls at or after `since` and before `until`, of these jobs or all: how many, and how many used reasoning tokens
    * (issue #3023 part 16, the rogue prompt rule's reasoning baseline). A model with no call is not in the answer.
@@ -250,7 +223,7 @@ export interface UsageEventRepository {
   contextBaseline(since: string, until: string, jobIds?: readonly string[]): SizeBaseline;
   /**
    * The minutes with use of each job at or after `since` and before `until`, of these jobs or all: how many, and the median of
-   * their tokens and of their estimated cost (0 with none). Issue #3023 part 22, the spike rule per job's usual minute.
+   * their tokens (0 with none). Issue #3023 part 22, the spike rule per job's usual minute.
    */
   minuteBaseline(since: string, until: string, jobIds?: readonly string[]): MinuteBaseline;
   /**
@@ -260,8 +233,8 @@ export interface UsageEventRepository {
   seenBaseline(models: readonly string[], harnesses: readonly string[], since: string, until: string, jobIds?: readonly string[]): { calls: number; models: string[]; harnesses: string[] };
   /** The model calls at or after `since`, up to and with `until`, by job, then time, then id; at most `limit`. */
   replayCalls(since: string, until: string, limit: number): ReplayCall[];
-  /** The usage stats' sums per bucket and group, and with `cost` the token sums each price reads (issue #3076). */
-  stats(q: UsageStatsQuery): { sums: UsageStatsSums[]; prices: UsagePriceSums[] };
+  /** The usage stats' sums per bucket and group (issue #3076). */
+  stats(q: UsageStatsQuery): UsageStatsSums[];
   /** The events kept after the watermark `after`, in the order kept (issue #3076). */
   pull(q: UsagePullQuery): (UsageEvent & { seq: number })[];
   /**

@@ -40,7 +40,7 @@ export function SandboxStrictness() {
   };
   const parsed = parseTemplates(lines);
   return (
-    <Panel title="Sandbox strictness" icon={Gauge} className="max-w-3xl">
+    <Panel title="Sandbox strictness" icon={Gauge}>
       {view ? (
         <div data-slot="sandbox-strictness" className="space-y-3 text-sm">
           <p role="note" className="flex gap-2 rounded-md border p-3 text-xs text-muted-foreground"><Info className="size-4 shrink-0" />

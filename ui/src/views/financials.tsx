@@ -1,12 +1,15 @@
-// The Financials view (issue #3022 part 2, design.md "Financials"), the Financials tab of Usage (#usage/financials): the
-// user's token ledger read as money — GET /api/usage/financials for the range and group picked. The range's total against
-// the period before and its run-rate forecast; the range's days stacked (GET /api/usage/tokens?by=day&split=…); the rows
-// of the group, which sort by any column and filter by their key; a row drills down to its jobs, each linked to its job
-// view and its Tokens panel; then the model mix, the unit cost, the oversized jobs and the cache shifts
-// (financials-parts.tsx); part 3, each budget against its spend (financials-budgets.tsx); the usage alerts (issue #3023 part 4,
-// usage-alerts.tsx); part 4, the first read leaves the range to the financials settings' default, and the rows show the columns
-// and the money the decimals those settings name; part 5, the groups by user, project, tag (with its key), provider, harness
-// and billing mode, and the billed cost apart from the equivalent; part 6, the subscription value (financials-value.tsx); part 7, the reasoning share (financials-reasoning.tsx). Issue #3321: the groups by caller and by class (job or supporting), the supporting calls apart, a call of unknown use said so. Export CSV or JSON reads the same query as a file.
+// The Financials view (issue #3022 part 2, design.md "Financials"), the Tokens tab of Usage (#usage/tokens): the
+// user's token ledger read over a range — GET /api/usage/financials for the range and group picked. The range's tokens
+// against the period before and their run-rate forecast; the range's days stacked (GET /api/usage/tokens?by=day&split=…);
+// the rows of the group, which sort by any column and filter by their key; a row drills down to its jobs, each linked to
+// its job view and its Tokens panel; then the model mix, the tokens per merged pull request, the oversized jobs and the
+// cache shifts (financials-parts.tsx); part 3, each token cap against its tokens (financials-budgets.tsx); the usage alerts
+// moved to Usage (issue #3501); part 4, the first read leaves the range to the financials settings' default, and
+// the rows show the columns those settings name; part 5, the groups by user, project, tag (with its key) and harness; part 7,
+// the reasoning share (financials-reasoning.tsx). Issue #3321: the groups by caller and by class (job or supporting), the
+// supporting calls apart, a call of unknown use said so. Export CSV or JSON reads the same query as a file. Issue #3501
+// part 2: the tab is Tokens (#usage/tokens), its range, group and tag key are selects, and each row also shows the counts
+// the agents' logs report: turns, input, output, cache read, cache write and failed test runs.
 // Counts only. Read only.
 import { ArrowDown, ArrowUp, Download, Landmark } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -16,8 +19,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { download, get } from '@/lib/api';
 import {
-  changeText, chartSplit, cost, currencyNote, moneyOf, filterRows, financialsPath, forecastTitle, GROUP_NAMES, GROUPS, money, percent, RANGE_NAMES, RANGES, shownColumns, sortRows, TAG_KEYS, TAG_NAMES,
-  type FinancialsQuery, type MoneyFormat, type SortColumn, type SortDir,
+  changeText, chartSplit, COUNT_COLUMNS, filterRows, financialsPath, forecastTitle, GROUP_NAMES, GROUPS, percent, RANGE_NAMES, RANGES, shownColumns, sortRows, TAG_KEYS, TAG_NAMES, tokens,
+  type FinancialsQuery, type SortColumn, type SortDir,
 } from '@/model/financials';
 import { jobHref } from '@/model/job';
 import { unknownNote } from '@/model/call-spend';
@@ -25,20 +28,22 @@ import { tokenCount, tokenDays, tokenLine } from '@/model/token-ledger';
 import type { FinancialGroup, FinancialRangeKind, FinancialRow, FinancialsView, TagKey, TokenRollupRow } from '@/model/wire';
 import { FinancialsBudgets } from './financials-budgets';
 import { FinancialsParts } from './financials-parts';
-import { SubscriptionValuePanel } from './financials-value';
 import { ReasoningSharePanel } from './financials-reasoning';
 import { WorkUnitsPanel } from './financials-units';
-import { FinancialsAlerts } from './usage-alerts';
 
 const DAY = 86_400_000;
 const dateOf = (iso: string): string => iso.slice(0, 10);
 const lastDay = (to: string): string => new Date(Date.parse(to) - DAY).toISOString().slice(0, 10);
 
-function Choices<T extends string>({ label, options, value, name, onChoose }: { label: string; options: readonly T[]; value: T; name: (v: T) => string; onChoose: (v: T) => void }) {
+/** One choice of a few, as a select: the Tokens tab has one Group by control, not a row of pills (issue #3501 part 2). */
+function Pick<T extends string>({ label, slot, options, value, name, onChoose }: { label: string; slot: string; options: readonly T[]; value: T; name: (v: T) => string; onChoose: (v: T) => void }) {
   return (
-    <div className="flex flex-wrap gap-1" role="group" aria-label={label}>
-      {options.map((o) => <Button key={o} size="sm" variant={o === value ? 'default' : 'outline'} aria-pressed={o === value} onClick={() => onChoose(o)}>{name(o)}</Button>)}
-    </div>
+    <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+      {label}
+      <select data-slot={slot} aria-label={label} className="h-8 rounded-md border bg-transparent px-2 text-sm text-foreground dark:bg-input/30" value={value} onChange={(e) => onChoose(e.target.value as T)}>
+        {options.map((o) => <option key={o} value={o}>{name(o)}</option>)}
+      </select>
+    </label>
   );
 }
 
@@ -71,8 +76,8 @@ function DaysChart({ view, by }: { view: FinancialsView; by: FinancialGroup }) {
   );
 }
 
-/** The jobs of one row, the costliest first, each linked to its job view. */
-function Drill({ query, rowKey, decimals }: { query: FinancialsQuery; rowKey: string; decimals: MoneyFormat }) {
+/** The jobs of one row, the most tokens first, each linked to its job view. */
+function Drill({ query, rowKey }: { query: FinancialsQuery; rowKey: string }) {
   const path = financialsPath({ ...query, key: rowKey });
   const [read, setRead] = useState<{ path: string; jobs: NonNullable<FinancialsView['jobs']> } | null>(null);
   useEffect(() => {
@@ -87,7 +92,7 @@ function Drill({ query, rowKey, decimals }: { query: FinancialsQuery; rowKey: st
       {read.jobs.map((j) => (
         <div key={j.jobId} data-slot="financials-drill-job" className="truncate text-xs">
           <a href={jobHref(j.jobId)} className="hover:underline">{j.title ?? j.jobId.slice(0, 8)}</a>
-          <span className="text-muted-foreground"> · {cost(j, decimals)}{j.cost ? ` (${money(j.cost.billedUsd, decimals)} billed)` : ''} · {tokenCount(j.tokens)} tokens{j.repo ? ` · ${j.repo}` : ''}</span>
+          <span className="text-muted-foreground"> · {tokens(j.tokens)}{j.repo ? ` · ${j.repo}` : ''}</span>
         </div>
       ))}
     </div>
@@ -95,7 +100,7 @@ function Drill({ query, rowKey, decimals }: { query: FinancialsQuery; rowKey: st
 }
 
 function Rows({ view, query }: { view: FinancialsView; query: FinancialsQuery }) {
-  const [sort, setSort] = useState<{ col: SortColumn; dir: SortDir }>({ col: 'costUsd', dir: 'desc' });
+  const [sort, setSort] = useState<{ col: SortColumn; dir: SortDir }>({ col: 'tokens', dir: 'desc' });
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const rows = sortRows(filterRows(view.rows, filter), sort.col, sort.dir);
@@ -107,18 +112,17 @@ function Rows({ view, query }: { view: FinancialsView; query: FinancialsQuery })
       </button>
     </th>
   );
-  const d = moneyOf(view);
-  const columns = shownColumns(view.settings?.columns ?? ['jobs', 'tokens', 'costUsd', 'billedUsd', 'share', 'change', 'forecast', 'cacheReadRatio']);
+  const columns = [...shownColumns(view.settings?.columns ?? ['jobs', 'tokens', 'share', 'change', 'forecast', 'cacheReadRatio']), ...COUNT_COLUMNS];
   const cell = (r: FinancialRow, col: (typeof columns)[number]['col']) => {
     switch (col) {
       case 'jobs': return r.jobs;
       case 'tokens': return tokenCount(r.tokens);
-      case 'costUsd': return cost(r, d);
-      case 'billedUsd': return r.cost ? money(r.cost.billedUsd, d) : '-';
       case 'share': return percent(r.share);
-      case 'change': return <span title={`${money(r.previousCostUsd, d)} in the period before`}>{changeText(r.change)}</span>;
-      case 'forecast': return r.forecast ? <span title={forecastTitle(r.forecast, d)}>{money(r.forecast.forecastUsd, d)}</span> : '-';
+      case 'change': return <span title={`${tokens(r.previousTokens)} in the period before`}>{changeText(r.change)}</span>;
+      case 'forecast': return r.forecast ? <span title={forecastTitle(r.forecast)}>{tokenCount(Math.round(r.forecast.forecastTokens))}</span> : '-';
       case 'cacheReadRatio': return r.cacheReadRatio === undefined ? '-' : percent(r.cacheReadRatio);
+      case 'failedTests': return r.failedTests ?? 0;
+      default: return tokenCount(r[col]);
     }
   };
   return (
@@ -136,7 +140,7 @@ function Rows({ view, query }: { view: FinancialsView; query: FinancialsQuery })
                 </td>
                 {columns.map((c) => <td key={c.col} className="pr-3 tabular-nums">{cell(r, c.col)}</td>)}
               </tr>,
-              open === r.key && <tr key={`${r.key} jobs`}><td colSpan={columns.length + 1} className="pl-3"><Drill query={query} rowKey={r.key} decimals={d} /></td></tr>,
+              open === r.key && <tr key={`${r.key} jobs`}><td colSpan={columns.length + 1} className="pl-3"><Drill query={query} rowKey={r.key} /></td></tr>,
             ])}
           </tbody>
         </table>
@@ -167,17 +171,16 @@ export function Financials() {
   }, [path, ready]);
   const view = read?.path === path ? read.view : null;
   const range: FinancialRangeKind = picked ?? (read?.view.range.range as FinancialRangeKind | undefined) ?? 'month';
-  const d = moneyOf(view ?? {});
   const save = (format: 'csv' | 'json') => { download(financialsPath({ ...query, format }), `financials-${by}.${format}`).catch((e: Error) => setError(e.message)); };
   const toolbar = (
     <div className="flex flex-wrap items-center gap-2 border-t px-4 py-2">
-      <Choices label="Range" options={RANGES} value={range} name={(r) => RANGE_NAMES[r]} onChoose={setRange} />
+      <Pick label="Range" slot="financials-range" options={RANGES} value={range} name={(r) => RANGE_NAMES[r]} onChoose={setRange} />
       {custom && <>
         <Input type="date" data-slot="financials-from" aria-label="From" value={from} onChange={(e) => setFrom(e.target.value)} className="h-8 w-36" />
         <Input type="date" data-slot="financials-to" aria-label="To" value={to} onChange={(e) => setTo(e.target.value)} className="h-8 w-36" />
       </>}
-      <Choices label="Group by" options={GROUPS} value={by} name={(g) => GROUP_NAMES[g]} onChoose={setBy} />
-      {by === 'tag' && <Choices label="Tag key" options={TAG_KEYS} value={tag} name={(k) => TAG_NAMES[k]} onChoose={setTag} />}
+      <Pick label="Group by" slot="financials-group" options={GROUPS} value={by} name={(g) => GROUP_NAMES[g]} onChoose={setBy} />
+      {by === 'tag' && <Pick label="Tag key" slot="financials-tag" options={TAG_KEYS} value={tag} name={(k) => TAG_NAMES[k]} onChoose={setTag} />}
     </div>
   );
   const exports = (
@@ -189,21 +192,20 @@ export function Financials() {
   const t = view?.total;
   return (
     <div className="space-y-3">
-      <Panel title="Financials" icon={Landmark} action={exports} toolbar={toolbar} sticky bodyClassName="space-y-3 p-3 text-sm">
+      <Panel title="Tokens" icon={Landmark} action={exports} toolbar={toolbar} sticky bodyClassName="space-y-3 p-3 text-sm">
         <p className="text-xs text-muted-foreground">
-          What your jobs&apos; agents spent, from the token ledger. The equivalent cost is at list price: an estimate, not a bill. The billed cost is the part on accounts billed by tokens. Pick a row to see its jobs.
+          The tokens your jobs&apos; agents used, from the token ledger, as their logs report them. Pick a row to see its jobs.
         </p>
-        {currencyNote(d) && <p data-slot="financials-currency" className="text-xs text-muted-foreground">{currencyNote(d)}</p>}
         {error && <p className="text-xs text-bad">{error}</p>}
         {!ready ? <Empty>Pick the first and the last day.</Empty> : !view || !t ? <Empty>Loading…</Empty> : (
           <>
             <div className="grid gap-1">
               <div className="text-xs text-muted-foreground">{dateOf(view.range.from)} to {lastDay(view.range.to)}, against {dateOf(view.range.previous.from)} to {lastDay(view.range.previous.to)}</div>
-              <div data-slot="financials-total"><span className="text-base font-medium">{cost(t, d)}</span> equivalent{t.cost ? <> · <span data-slot="financials-billed">{money(t.cost.billedUsd, d)}</span> billed</> : null} · {tokenCount(t.tokens)} tokens · {tokenLine(t)}</div>
-              {view.supportingCalls && <div data-slot="financials-supporting" className="text-xs text-muted-foreground">Of it, supporting calls outside the job sessions: {money(view.supportingCalls.costUsd, d)} · {tokenCount(view.supportingCalls.tokens)} tokens{view.supportingCalls.unknownCalls ? ` · ${unknownNote(view.supportingCalls)}` : ''}</div>}
+              <div data-slot="financials-total"><span className="text-base font-medium">{tokens(t.tokens)}</span> · {tokenLine(t)}</div>
+              {view.supportingCalls && <div data-slot="financials-supporting" className="text-xs text-muted-foreground">Of it, supporting calls outside the job sessions: {tokens(view.supportingCalls.tokens)}{view.supportingCalls.unknownCalls ? ` · ${unknownNote(view.supportingCalls)}` : ''}</div>}
               <div className="flex flex-wrap gap-x-4 text-xs">
-                <span data-slot="financials-change">{changeText(t.change)} against {money(t.previousCostUsd, d)} in the period before</span>
-                <span data-slot="financials-forecast" title={forecastTitle(t.forecast, d)} className="underline decoration-dotted">Forecast: {money(t.forecast.forecastUsd, d)} by {lastDay(view.range.to)}</span>
+                <span data-slot="financials-change">{changeText(t.change)} against {tokens(t.previousTokens)} in the period before</span>
+                <span data-slot="financials-forecast" title={forecastTitle(t.forecast)} className="underline decoration-dotted">Forecast: {tokens(t.forecast.forecastTokens)} by {lastDay(view.range.to)}</span>
               </div>
             </div>
             {t.tokens === 0 ? <Empty>No token use in this range.</Empty> : <>
@@ -213,11 +215,9 @@ export function Financials() {
           </>
         )}
       </Panel>
-      {view && <FinancialsBudgets budgets={view.budgets ?? []} money={d} />}
-      {view && <SubscriptionValuePanel view={view} />}
+      {view && <FinancialsBudgets budgets={view.budgets ?? []} />}
       {view && <ReasoningSharePanel view={view} />}
       {view && <WorkUnitsPanel view={view} />}
-      <FinancialsAlerts />
       {view && view.total.tokens > 0 && <FinancialsParts view={view} />}
     </div>
   );

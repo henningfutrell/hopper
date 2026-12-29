@@ -118,7 +118,7 @@ export function jobModelProxyRoutes(app: FastifyInstance, o: { tenants: Tenants;
         if (kept) t.engine.checkpoints.alert(job.id);
         return {
           value: undefined, ...status, turns: [{ index: 0, prompt: ask.prompt, parts: proxiedAnswer(provider, text) }],
-          ...(call ? { callee: { model: call.model }, use: { input: call.input, output: call.output, cacheRead: call.cacheRead, cacheWrite: call.cacheWrite, ...(kept?.costUsd !== undefined ? { costUsd: kept.costUsd } : {}) } } : {}),
+          ...(call ? { callee: { model: call.model }, use: { input: call.input, output: call.output, cacheRead: call.cacheRead, cacheWrite: call.cacheWrite } } : {}),
           ...(kept ? { usageEvents: [{ jobId: kept.jobId, session: kept.session, id: kept.id }] } : {}),
         };
       });

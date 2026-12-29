@@ -192,7 +192,6 @@
  "model_routing.settings_changed": "An admin changed model routing",
  "routing_policy.changed": "A routing policy record changed",
  "job.turn_routed": "The routing policy's `stage` strategy chose the model of a print-mode job's turn before the hopper started it",
- "usage_pricing.settings_changed": "An admin changed the price book or the billing modes",
  "usage_attribution.settings_changed": "An admin changed the projects spend is attributed to",
  "preemption.settings_changed": "An admin changed the preemption settings",
  "completion_review.settings_changed": "An admin changed which ended jobs get a completion review",

@@ -1,13 +1,12 @@
 // The "would have fired" preview (issue #3023, part 5, design.md "Usage alerts"): reads the usage events a set of rules
 // needs over (`from`, `to`] — one sum by minute for each spike rule's scope, from its earliest baseline window; the model
 // calls of every job for the runaway, rogue prompt (part 12) and drift (part 28) rules, from their longest window before
-// `from`, with a rogue prompt rule's baseline days (part 30), and for a spike rule per job (part 31) with its baseline days — and replays each rule (`usage-alert-preview.ts`). A tier rule (part 29) reads each job's model route and the price book. A drift rule tests each job's models with its routing policy as
-// it is now — the org's too when `c` gives it — and the price book (`driftTestsOf`). A budget rule (part 32) reads the model
+// `from`, with a rogue prompt rule's baseline days (part 30), and for a spike rule per job (part 31) with its baseline days — and replays each rule (`usage-alert-preview.ts`). A drift rule tests each job's models with its routing policy as
+// it is now — the org's too when `c` gives it — (`driftTestsOf`). A budget rule (part 32) reads the model
 // calls from the start of `from`'s UTC day, or month while a month cap is on, each job's spend before them, and the caps as
 // they are now. Reads only: nothing is kept, raised or sent.
 import { notPreviewed, previewDrift, previewedPrompt, previewJobSpike, previewPrompt, previewRunaway, previewSpike, type UsageAlertPreview } from '../domain/usage-alert-preview.ts';
-import { tierOf, type PromptAlertRule, type PromptCall, type Tier } from '../domain/usage-alert-prompt.ts';
-import { tierPricingOf } from './usage-pricing.ts';
+import type { PromptAlertRule } from '../domain/usage-alert-prompt.ts';
 import { previewBudget } from '../domain/usage-alert-preview-budget.ts';
 import { monthBudgetOn, projectMonthBudgetOn, tokenBudgetOf, type TokenSpend } from '../domain/token-budget.ts';
 import { capsOf } from './token-budget.ts';
@@ -58,7 +57,7 @@ export function previewUsageAlerts(store: UserStore, rules: readonly UsageAlertR
           learn(ids);
           jobIds = ids.filter((id) => repoOf(id) === (rule.scope as { repo: string }).repo);
         }
-        minutes.set(key, new Map(store.usageEvents.minuteTotals(since, range.to, jobIds).map((m) => [m.minute, { tokens: m.tokens, costUsd: m.costUsd }])));
+        minutes.set(key, new Map(store.usageEvents.minuteTotals(since, range.to, jobIds).map((m) => [m.minute, { tokens: m.tokens }])));
       }
       return minutes.get(key)!;
     };
@@ -68,19 +67,13 @@ export function previewUsageAlerts(store: UserStore, rules: readonly UsageAlertR
       if (!pushes.has(jobId)) pushes.set(jobId, pushTimesOfJob(store, jobId));
       return pushes.get(jobId)!;
     };
-    // Part 28: each job's drift tests, made once; a job gone tests every model as allowed and priced.
+    // Part 28: each job's drift tests, made once; a job gone tests every model as allowed.
     const testOf = driftTestsOf({ ...c, store }), tests = new Map<string, DriftTests>();
     const testsOf = (jobId: string): DriftTests => {
       const job = jobs.get(jobId);
-      if (!job) return { allowed: () => true, priced: () => true };
+      if (!job) return { allowed: () => true };
       if (!tests.has(jobId)) tests.set(jobId, testOf(job));
       return tests.get(jobId)!;
-    };
-    // Part 29: a job's tier for a tier rule, by its model route, with the price book read once.
-    let pricing: ReturnType<typeof tierPricingOf> | undefined;
-    const tierOfJob = (jobId: string, window: readonly PromptCall[]): Tier | undefined => {
-      const job = jobs.get(jobId);
-      return job ? tierOf(job.spec.modelRoute, window, (pricing ??= tierPricingOf(store))) : undefined;
     };
     // Part 32: the budget rules' calls, read once from the start of the range's first UTC day (month, with a month cap on).
     let budget: ((r: BudgetAlertRule) => ReturnType<typeof previewBudget>) | undefined;
@@ -97,7 +90,7 @@ export function previewUsageAlerts(store: UserStore, rules: readonly UsageAlertR
         // What each job spent before `since`: one sum of its events.
         const upTo = new Date(Date.parse(since) - 1).toISOString(), spent = new Map<string, TokenSpend>();
         const before = (id: string): TokenSpend => {
-          if (!spent.has(id)) spent.set(id, store.usageEvents.windowTotals([{ from: '1970-01-01T00:00:00.000Z', to: upTo }], [id])[0] ?? { tokens: 0, costUsd: 0 });
+          if (!spent.has(id)) spent.set(id, store.usageEvents.windowTotals([{ from: '1970-01-01T00:00:00.000Z', to: upTo }], [id])[0] ?? { tokens: 0 });
           return spent.get(id)!;
         };
         budget = (r) => previewBudget(r, read, { repoOf, ...(projectOf ? { projectOf } : {}), capsOf: (id) => own.get(id), caps, before, month }, range);
@@ -106,7 +99,7 @@ export function previewUsageAlerts(store: UserStore, rules: readonly UsageAlertR
     };
     const previews = rules.map((r) => (r.kind === 'budget' ? budgetOf(r) : r.kind === 'spike' ? (r.per === 'job' ? previewJobSpike(r, calls, repoOf, range) : previewSpike(r, totalsOf(r), range)) : r.kind === 'runaway' ? previewRunaway(r, calls, repoOf, range, r.metric === 'noPush' ? pushesOf : undefined)
         : r.kind === 'drift' ? previewDrift(r, calls, repoOf, testsOf, range)
-        : previewedPrompt(r) ? previewPrompt(r, calls, repoOf, (id) => promptOn.has(id), range, tierOfJob) : notPreviewed(r)));
+        : previewedPrompt(r) ? previewPrompt(r, calls, repoOf, (id) => promptOn.has(id), range) : notPreviewed(r)));
     return { from: range.from, to: range.to, truncated, rules: previews };
   });
 }

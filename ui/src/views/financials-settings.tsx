@@ -1,8 +1,7 @@
 // The financials settings (issue #3022 part 4), in Settings, an admin's: the range the Financials view opens on, its
 // forecast method, when a job counts as oversized, when a drop of the cache read ratio counts as a cache shift, the columns
-// of the rows and the decimals of money; part 6, when a subscription seat is idle or heavy; part 7, when a rise of the
-// reasoning share is a reasoning shift; part 9, the currency of money and its rate; part 11, the work units. Saved to the daemon (POST /ui/api/financials-settings) and read at each read of the
-// financials, without a restart.
+// of the rows; part 7, when a rise of the reasoning share is a reasoning shift; part 11, the work units. Saved to the daemon
+// (POST /ui/api/financials-settings) and read at each read of the financials, without a restart.
 import { Landmark } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -36,7 +35,7 @@ function Form({ view, onSaved }: { view: FinancialsSettings; onSaved: (v: Financ
     }
     setBusy(false);
   };
-  const number = (key: 'currencyCode' | 'currencyRate' | 'trailingDays' | 'decimals' | 'oversizedMaxTokens' | 'cacheDropPercent' | 'cacheMinPercent' | 'cacheMinTokens' | 'idleSeatPercent' | 'heavySeatPercent' | 'reasoningRiseFactor' | 'reasoningMinPercent' | 'reasoningMinTokens', label: string, unit: string) => (
+  const number = (key: 'trailingDays' | 'oversizedMaxTokens' | 'cacheDropPercent' | 'cacheMinPercent' | 'cacheMinTokens' | 'reasoningRiseFactor' | 'reasoningMinPercent' | 'reasoningMinTokens', label: string, unit: string) => (
     <label className="flex flex-wrap items-center gap-2">
       <span className="min-w-56">{label}</span>
       <Input className="h-8 w-32" inputMode="decimal" aria-label={label} disabled={busy} value={draft[key]} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })} />
@@ -66,18 +65,11 @@ function Form({ view, onSaved }: { view: FinancialsSettings; onSaved: (v: Financ
       {choice('Opens on', RANGE_CHOICES, draft.defaultRange, (r) => RANGE_WORDS[r], (defaultRange) => setDraft({ ...draft, defaultRange }))}
       {choice('Forecast', FORECAST_CHOICES, draft.forecast, (f) => FORECAST_WORDS[f], (forecast) => setDraft({ ...draft, forecast }))}
       <p className="text-xs text-muted-foreground">
-        The run rate takes what was spent so far in the range and spreads it over the whole range. The trailing average adds the average
-        day of the last days to what was spent, for each day left. Hover a forecast in Financials to see its inputs.
+        The run rate takes the tokens used so far in the range and spreads them over the whole range. The trailing average adds the average
+        day of the last days to what was used, for each day left. Hover a forecast in Financials to see its inputs.
       </p>
       {number('trailingDays', 'Trailing days', 'days, 1 to 90')}
       {ticks('Columns', COLUMNS.map((c) => ({ value: c.col, name: c.label })), draft.columns, (columns) => setDraft({ ...draft, columns }))}
-      {number('decimals', 'Decimals of money', '0 to 4')}
-      <p className="text-xs text-muted-foreground">
-        The currency the view shows money in, and how many of it one US dollar is. You set the rate: the hopper does not fetch one. The API, the
-        exports and the CLI still answer US dollars.
-      </p>
-      {number('currencyCode', 'Currency', 'a three-letter code, such as EUR')}
-      {number('currencyRate', 'Currency rate', 'of it to one US dollar')}
       <p className="text-xs text-muted-foreground">
         An oversized job ran on the strong tier, its work is of a size you tick, and it used at most the tokens you name (0: any number).
       </p>
@@ -91,19 +83,13 @@ function Form({ view, onSaved }: { view: FinancialsSettings; onSaved: (v: Financ
       {number('cacheMinPercent', 'Cache shift: read before at least', 'percent')}
       {number('cacheMinTokens', 'Cache shift: at least', 'tokens in each period')}
       <p className="text-xs text-muted-foreground">
-        A subscription seat is idle when its list-price equivalent is under the percent of its seat fee you name, at the month&apos;s pace,
-        and heavy at the second percent or more. Set seat fees in Settings, Prices and billing.
-      </p>
-      {number('idleSeatPercent', 'Idle seat: under', 'percent of the seat fee')}
-      {number('heavySeatPercent', 'Heavy seat: at least', 'percent of the seat fee')}
-      <p className="text-xs text-muted-foreground">
         A reasoning shift: a model&apos;s reasoning tokens, as a share of its output tokens, rose sharply against the period before. The usage events count them.
       </p>
       {number('reasoningRiseFactor', 'Reasoning shift: rises to at least', 'times the share before')}
       {number('reasoningMinPercent', 'Reasoning shift: share at least', 'percent of the output')}
       {number('reasoningMinTokens', 'Reasoning shift: at least', 'output tokens in each period')}
       <p className="text-xs text-muted-foreground">
-        Work units: the units of work Financials costs, one a line, at most 10, as name=outcome. The outcome is pull_request_merged,
+        Work units: the units of work Financials counts the tokens of, one a line, at most 10, as name=outcome. The outcome is pull_request_merged,
         job_finished or issue_closed. Add :code, :research, :proposal or :tend (join two with +) to count only a unit done by jobs of that
         kind of work. For example: Reports=job_finished:research+proposal.
       </p>

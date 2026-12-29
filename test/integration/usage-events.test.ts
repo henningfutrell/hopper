@@ -78,8 +78,9 @@ describe('the usage events', () => {
     await a.user().engine.checkpoints.take(job.id);
     const events = store.usageEvents.list({ jobId: job.id });
     expect(events.map((e) => e.id)).toEqual(['req_m2', 'req_m1']);
-    // Opus 5.5: $4 in, $20 out, $0.20 cache read, a cache write 1.25 × input; unrounded.
-    expect(events[1]!.costUsd).toBeCloseTo((10 * 4 + 100 * 20 + 1000 * 0.2 + 500 * 5) / 1e6, 12);
+    // An event keeps the counts the log reports, and no cost.
+    expect(events[1]).toMatchObject({ input: 10, output: 100, cacheRead: 1000, cacheWrite: 500 });
+    expect(events[1]).not.toHaveProperty('costUsd');
 
     // The events sum to the ledger's rows, model by model.
     const totals = eventTotals(events);
@@ -89,7 +90,7 @@ describe('the usage events', () => {
     expect(totals.size).toBe(store.tokenLedger.list({ jobId: job.id }).length);
 
     // No column of an event holds text of the log: neither the prompt nor the tool's command.
-    expect(USAGE_EVENT_COLUMNS.length).toBe(30);
+    expect(USAGE_EVENT_COLUMNS.length).toBe(29);
     expect(JSON.stringify(events)).not.toContain(SECRET_TEXT);
     expect(JSON.stringify(events)).not.toContain('echo');
   });

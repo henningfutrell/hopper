@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { EVENT_SCHEMA_VERSIONS, EVENT_TYPES, type DomainEvent, type EventType } from '../../src/domain/types.ts';
 import { ENVELOPE_SCHEMA, EVENT_SCHEMAS, LEGACY_EVENT_SCHEMAS, exportJsonSchemas, validateEvent } from '../../src/events/index.ts';
-import { INVALID_DATA, VALID_DATA } from './samples.ts';
+import { INVALID_DATA, VALID_DATA } from './samples.ts'; import { EVENT_EXAMPLES } from '../../src/events/examples.ts';
 
 const APP = join(import.meta.dirname, '..', '..');
 
@@ -82,9 +82,23 @@ describe('superseded payload versions (stored events are never rewritten)', () =
     expect(EVENT_TYPES).not.toContain('router.mode_changed');
     expect(EVENT_TYPES).not.toContain('jev.mode_changed');
     expect(Object.keys(LEGACY_EVENT_SCHEMAS).sort()).toEqual([
-      'decision.made.v1', 'decision.made.v2', 'jev.mode_changed.v1', 'job.prioritized.v1', 'job.prioritized.v2', 'job.progressed.v1',
-      'proposal.escalated.v1', 'proposal.submitted.v1', 'question.answered.v1', 'question.escalated.v1', 'remote_access.changed.v1', 'router.mode_changed.v1',
+      'decision.made.v1', 'decision.made.v2', 'financials.settings_changed.v1', 'jev.mode_changed.v1', 'job.budget_set.v1', 'job.prioritized.v1', 'job.prioritized.v2', 'job.progressed.v1',
+      'job.queued.v1', 'job.turn_routed.v1', 'model_routing.settings_changed.v1', 'proposal.escalated.v1', 'proposal.submitted.v1', 'question.answered.v1', 'question.escalated.v1',
+      'remote_access.changed.v1', 'router.mode_changed.v1', 'routing_policy.changed.v1', 'token_budget.settings_changed.v1', 'usage_alert.policy_changed.v1', 'usage_alert.quiet_ended.v1',
+      'usage_alert.raised.v1', 'usage_alert.rules_changed.v1', 'usage_pricing.settings_changed.v1',
     ]);
+  });
+
+  it('no prices (issue #3499): a stored v1 event with a cost field still validates; v2 has none, and the price book event is retired', () => {
+    const env = (type: string, schemaVersion: number, data: Record<string, unknown>) => ({ schemaVersion, seq: 1, id: '00000000-0000-4000-8000-000000000000', type, at: '2026-12-01T00:00:00.000Z', data });
+    const budget = (jobCostUsd?: number) => ({ to: { jobTokens: 100, ...(jobCostUsd !== undefined ? { jobCostUsd } : {}) }, by: 'admin' });
+    expect(validateEvent(env('job.budget_set', 1, budget(5)))).toEqual({ ok: true });
+    expect(validateEvent(env('job.budget_set', 2, budget(5))).ok).toBe(false);
+    expect(validateEvent(env('job.budget_set', 2, budget()))).toEqual({ ok: true });
+    expect(validateEvent(env('job.turn_routed', 1, { ...EVENT_EXAMPLES['job.turn_routed'], signal: 'price' }))).toEqual({ ok: true });
+    expect(validateEvent(env('job.turn_routed', 2, { ...EVENT_EXAMPLES['job.turn_routed'], signal: 'price' })).ok).toBe(false);
+    expect(EVENT_TYPES).not.toContain('usage_pricing.settings_changed');
+    expect(validateEvent(env('usage_pricing.settings_changed', 1, { from: { prices: [], accounts: [] }, to: { prices: [], accounts: [] }, by: 'admin' }))).toEqual({ ok: true });
   });
 
   it('a proposal\'s events before paths (v1, its goal as headline) still validate; v2 names its TL;DR (issue #651)', () => {

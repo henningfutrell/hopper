@@ -53,7 +53,7 @@ export function herdrClaudePlugin(seam?: HerdrClient, sessionSeams?: Readonly<Re
       trustWorkdir: z.boolean().default(true),
       // Issue #533: a job on a machine nobody watches never waits on a key press.
       unattended: z.boolean().default(true).meta({
-        description: "unattended: Claude starts with no key press — its config seeded where the machine has none (a fresh container's empty home), its first-run screens (the theme, the machine's API key, notices) answered with their defaults, and it never updates itself in a job's pane. Any screen the hopper may not answer is a question to the job's answerers, on or off. Off: every first-run screen is such a question",
+        description: "unattended: Claude starts with no key press. Its config is seeded where the machine has none (a fresh container's empty home), its first-run screens (the theme, the machine's API key, notices) are answered with their defaults, and it never updates itself in a job's pane. Any screen the hopper may not answer is a question to the job's answerers, on or off. Off: every first-run screen is such a question",
       }),
       // Issue #379: jobs at one work tree share it; a git repository's top gets each job a worktree of its own.
       jobWorktrees: z.boolean().default(true).meta({

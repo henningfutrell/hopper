@@ -19,10 +19,9 @@ export const firedLine = (fired: readonly FiredRule[]): string =>
 
 /** A policy decision's caps in one line: per job, then each day and month cap (part 5); undefined: it caps nothing. */
 function capsLine(d: Pick<PolicyDecision, 'budget' | 'spend'>): string | undefined {
-  const b = d.budget, amount = (unit: string, n: number) => (unit === 'USD' ? `$${n.toFixed(2)}` : `${tokenCount(n)} tokens`);
-  const job = [b.jobCostUsd > 0 ? amount('USD', b.jobCostUsd) : '', b.jobTokens > 0 ? amount('tokens', b.jobTokens) : ''].filter(Boolean);
-  const caps = [job.length > 0 ? `${job.join(' and ')} per job` : '',
-    ...(d.spend ?? []).map((c) => `${amount(c.unit, c.limit)} per ${c.period} for ${c.scope === 'project' ? c.repo : 'the user'}`)].filter(Boolean);
+  const tokens = (n: number) => `${tokenCount(n)} tokens`;
+  const caps = [d.budget.jobTokens > 0 ? `${tokens(d.budget.jobTokens)} per job` : '',
+    ...(d.spend ?? []).map((c) => `${tokens(c.limit)} per ${c.period} for ${c.scope === 'project' ? c.repo : 'the user'}`)].filter(Boolean);
   return caps.length > 0 ? `Policy caps: ${caps.join(' · ')}` : undefined;
 }
 
@@ -36,7 +35,7 @@ function strategyLine(s: NonNullable<PolicyDecision['strategy']>): string {
   const head = `Strategy ${s.name}: ${s.applied ? `applied at ${where}.` : `advisory only: this job takes no choice at ${where}.`} ${s.why}`;
   // A strategy that chooses at each turn (part 4): applied, or advisory only and why.
   if (!s.turn) return head;
-  const knobs = s.stage ? ` Sensitivity ${s.stage.sensitivity}, threshold ${s.stage.confidence}, price ratio ${s.stage.priceRatio}.` : '';
+  const knobs = s.stage ? ` Sensitivity ${s.stage.sensitivity}, threshold ${s.stage.confidence}.` : '';
   return `${head} Per-turn choice: ${s.turn.applied ? `applied at ${POINT_WORDS.turn}: ` : ''}${s.turn.why}${knobs}`;
 }
 

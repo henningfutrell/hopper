@@ -3,8 +3,7 @@
 // lanes, keeping those it does not name (an admin's POST /ui/api/usage/limits); with `--machine` it sets that machine's own
 // usage limits (issue #1860), and `limits clear --machine` takes them off, each a plugins edit of the machine's options
 // (POST /ui/api/plugins). `hopper usage meter <source> auto|live|analytics` sets a usage source's `meter` option (issue #2966):
-// how its account is metered; auto, the default, leaves its options. `hopper usage day-budget <source> <usd>|off` sets its `dayCostUsd`, the
-// account day budget (issue #2966). The daemon checks every value.
+// how its account is metered; auto, the default, leaves its options. The daemon checks every value.
 import { parseArgs } from 'node:util';
 import { OperatorRefusal, usage, type Call, type Getter } from './cli-operator-call.ts';
 import type { UsageLimitPair, UsageLimits } from './domain/types.ts';
@@ -16,14 +15,11 @@ export const USAGE_LIMITS_USAGE = `  hopper usage limits                        
   hopper usage meter <usage source> auto|live|analytics
                                                      how its account is metered: live reads its usage windows; analytics
                                                      reads it as having no usage limits and shows its daily usage; auto:
-                                                     analytics for an Enterprise plan, else live
-  hopper usage day-budget <usage source> <usd>|off   its account day budget: at the estimated spend of one UTC day, its
-                                                     jobs run on the soft lanes only`;
+                                                     analytics for an Enterprise plan, else live`;
 
 const LINE = 'usage limits [set [--machine <machine>] [--soft <0..1>] [--hard <0..1>] [--soft-lanes <n>] | clear --machine <machine>]';
 const METER_LINE = 'usage meter <usage source> auto|live|analytics';
 const METERS = new Set(['auto', 'live', 'analytics']);
-const DAY_BUDGET_LINE = 'usage day-budget <usage source> <usd>|off';
 
 interface Configured { role: string; instance: { name: string; plugin: string; options?: Record<string, unknown> } }
 interface PluginsAnswer { config: { version: string }; instances: Configured[] }
@@ -106,16 +102,5 @@ export function meterCall(args: string[]): Call {
   return {
     role: 'admin', path: '/ui/api/plugins',
     post: optionsEdit('usage-source', source, 'usage source', async ({ meter: _, ...rest }) => (meter === 'auto' ? rest : { ...rest, meter })),
-  };
-}
-
-/** `usage day-budget <source> <usd>|off` (issue #2966): the source's `dayCostUsd`; off, or 0, takes it out of its options. */
-export function dayBudgetCall(args: string[]): Call {
-  const [, source, value, ...extra] = args;
-  const usd = value === 'off' ? 0 : Number(value);
-  if (!source || source.startsWith('-') || value === undefined || value === '' || !(usd >= 0) || extra.length > 0) throw usage(DAY_BUDGET_LINE);
-  return {
-    role: 'admin', path: '/ui/api/plugins',
-    post: optionsEdit('usage-source', source, 'usage source', async ({ dayCostUsd: _, ...rest }) => (usd > 0 ? { ...rest, dayCostUsd: usd } : rest)),
   };
 }

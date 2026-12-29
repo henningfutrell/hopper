@@ -1,0 +1,1 @@
+- The reasons a job is held and plugin settings use plain punctuation too.

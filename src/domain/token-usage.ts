@@ -1,22 +1,20 @@
 // The token ledger (issue #2302, design.md "The token ledger"): what a job's agent spent, read from its agent session's
 // log — the `usage` block of each assistant message, the same data ccusage reads —, never scraped from its terminal.
-// Counts and metadata only: no text of the log is kept. Priced by the price book (issue #3021, src/domain/price-book.ts). Pure.
+// Counts and metadata only: no text of the log is kept. The hopper keeps no price and works out no cost (issue #3499): it
+// shows the tokens as the agent's log counts them. Pure.
 import { createHash } from 'node:crypto';
-import { isBilled, SHIPPED_PRICING, type Pricing } from './price-book.ts';
 import { UNATTRIBUTED, type TagKey, type UsageAttribution, type UsageTags } from './usage-attribution.ts';
-import { mergedParts, useCostUsd, type PricedPart } from './priced-parts.ts';
 import { callerOfRow, classOfRow } from './call-spend.ts';
 import { CLAUDE_MCP_PREFIX } from './mcp-called.ts';
 
-/** Token counts. `cacheWrite1h`: the part of `cacheWrite` written to the one-hour cache, which costs more. */
+/** Token counts. `cacheWrite1h`: the part of `cacheWrite` written to the one-hour cache. */
 export interface TokenCounts { input: number; output: number; cacheRead: number; cacheWrite: number; cacheWrite1h?: number }
 
 /**
  * One model's token use: its counts and the assistant messages that spent them (`turns`). `failedTests`: the local test
- * runs its messages started that failed (part 4, a waste signal); absent when none. `parts`: the part of it priced apart —
- * fast speed, the flex or batch tier, reasoning — as its calls said (issue #3021 part 6, src/domain/priced-parts.ts).
+ * runs its messages started that failed (part 4, a waste signal); absent when none.
  */
-export interface ModelTokenUse extends TokenCounts { model: string; turns: number; failedTests?: number; parts?: PricedPart[] }
+export interface ModelTokenUse extends TokenCounts { model: string; turns: number; failedTests?: number }
 
 /**
  * An agent session's token use: per model, by model name, and the times of its first and last counted message. `calls`:
@@ -25,16 +23,9 @@ export interface ModelTokenUse extends TokenCounts { model: string; turns: numbe
  */
 export interface SessionTokenUse { models: ModelTokenUse[]; first?: string; last?: string; calls?: import('./usage-events.ts').UsageCall[]; mcpTools?: string[] }
 
-/**
- * What token use cost (issue #3021). `equivalentUsd`: at list price, always; `billedUsd`: the part of it on accounts whose
- * billing mode bills tokens (`usage-based`, `api-key`); `costKnown` false when a model in it has no price, and
- * `unpricedTokens` are its tokens, counted as no cost.
- */
-export interface TokenCost { equivalentUsd: number; billedUsd: number; costKnown: boolean; unpricedTokens: number }
-
-/** Token use summed, with its cost; `costUsd`, `costKnown`: its list-price equivalent, as `cost` says. */
+/** Token use summed. */
 export interface TokenTotals extends TokenCounts {
-  turns: number; costUsd: number; costKnown: boolean; cost: TokenCost; failedTests?: number;
+  turns: number; failedTests?: number;
   /**
    * The supporting calls (issue #3321) whose provider reported no tokens and no cost (Jev): their use is unknown, never zero.
    * Absent: none.
@@ -42,16 +33,8 @@ export interface TokenTotals extends TokenCounts {
   unknownCalls?: number;
 }
 
-/** The list-price equivalent in US dollars of `t` on `model`, at the price valid on the day of `at`; undefined: no price. */
-export function estimatedCostUsd(model: string, t: TokenCounts, pricing: Pricing = SHIPPED_PRICING, at?: string): number | undefined {
-  const p = pricing.priceOf(model, at);
-  if (!p) return undefined;
-  const hour = Math.min(t.cacheWrite1h ?? 0, t.cacheWrite);
-  return (t.input * p.input + t.output * p.output + t.cacheRead * p.cacheRead + (t.cacheWrite - hour) * p.cacheWrite5m + hour * p.cacheWrite1h) / 1_000_000;
-}
-
-/** A model's output price in US dollars per million tokens in the price book (shipped list prices by default); undefined: no price. */
-export const outputPriceUsd = (model: string, pricing: Pricing = SHIPPED_PRICING): number | undefined => pricing.priceOf(model)?.output;
+/** Every token of `t`: input, output, cache read and cache write. */
+export const allTokens = (t: TokenCounts): number => t.input + t.output + t.cacheRead + t.cacheWrite;
 
 /** A shell command that runs a test suite: its failure is a failed test run. Only the count is kept, never the command. */
 export const TEST_RUN = /(^|[\s;&|(])(npx |pnpm |yarn |bunx? )?(vitest|jest|mocha|pytest|playwright test|rspec|go test|cargo test|dotnet test|mvn( -\S+)* test|gradle test|(npm|pnpm|yarn|bun) (run )?test)\b/;
@@ -139,7 +122,7 @@ export function sessionTokenUse(log: string): SessionTokenUse {
     const at = was?.at ?? (typeof o.timestamp === 'string' ? o.timestamp : undefined);
     const id = typeof o.requestId === 'string' ? o.requestId : typeof m.id === 'string' ? m.id : `message-${byMessage.size}`;
     const tier = typeof u.service_tier === 'string' ? u.service_tier : was?.tier;
-    // Its speed (issue #3021 part 5): fast mode is priced apart.
+    // Its speed (issue #3021 part 5), as the log says it.
     const speed = typeof u.speed === 'string' ? u.speed : undefined;
     // A new call answers the prompt no call answered yet; a line of a call already seen keeps its own.
     const promptHash = was ? was.promptHash : prompt;
@@ -198,51 +181,35 @@ export function printTurnTokenUse(result: unknown, at: { first: string; last: st
 /** A turn's use added to the ledger's rows of its session (part 6): a print-mode turn answers only its own use. */
 export function withTurnUse(before: readonly TokenLedgerEntry[], turn: SessionTokenUse): SessionTokenUse {
   const models = new Map<string, ModelTokenUse>();
-  for (const { model, turns, input, output, cacheRead, cacheWrite, cacheWrite1h, failedTests, parts } of [...before, ...turn.models]) {
+  for (const { model, turns, input, output, cacheRead, cacheWrite, cacheWrite1h, failedTests } of [...before, ...turn.models]) {
     const was = models.get(model);
-    const counts: ModelTokenUse = { model, turns, input, output, cacheRead, cacheWrite, ...(cacheWrite1h ? { cacheWrite1h } : {}), ...(failedTests ? { failedTests } : {}), ...(parts?.length ? { parts } : {}) };
+    const counts: ModelTokenUse = { model, turns, input, output, cacheRead, cacheWrite, ...(cacheWrite1h ? { cacheWrite1h } : {}), ...(failedTests ? { failedTests } : {}) };
     if (!was) { models.set(model, counts); continue; }
-    const failed = (was.failedTests ?? 0) + (failedTests ?? 0), merged = mergedParts([was, counts]);
-    models.set(model, { ...addCounts(was, counts), turns: was.turns + turns, ...(failed ? { failedTests: failed } : {}), ...(merged.length ? { parts: merged } : {}) });
+    const failed = (was.failedTests ?? 0) + (failedTests ?? 0);
+    models.set(model, { ...addCounts(was, counts), turns: was.turns + turns, ...(failed ? { failedTests: failed } : {}) });
   }
   const times = (pick: (u: { first?: string | undefined; last?: string | undefined }) => string | undefined): string[] => [...before, turn].flatMap((u) => { const t = pick(u); return t ? [t] : []; }).sort();
   const first = times((u) => u.first)[0], last = times((u) => u.last).at(-1);
   return { models: [...models.values()].sort((a, b) => a.model.localeCompare(b.model)), ...(first ? { first } : {}), ...(last ? { last } : {}) };
 }
 
-/**
- * Model uses summed, each one priced at its own model's price on the day of its last counted message (a ledger row's; a
- * bare use: the newest price), its price parts as their calls (part 6), and billed by its account's billing mode.
- */
-export function sumTokenUse(uses: readonly (ModelTokenUse & { last?: string | undefined; readAt?: string; account?: string | undefined; call?: SupportingCallMark | undefined })[], pricing: Pricing = SHIPPED_PRICING): TokenTotals {
-  let total: TokenTotals = { turns: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0, costKnown: true, cost: { equivalentUsd: 0, billedUsd: 0, costKnown: true, unpricedTokens: 0 } };
+/** Model uses summed. A supporting call whose provider reported no use (`call.unknown`) counts apart, never as zero. */
+export function sumTokenUse(uses: readonly (ModelTokenUse & { call?: SupportingCallMark | undefined })[]): TokenTotals {
+  let total: TokenTotals = { turns: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   for (const u of uses) {
     if (u.call?.unknown) { total = { ...total, unknownCalls: (total.unknownCalls ?? 0) + 1 }; continue; }
-    const cost = callRowCostUsd(u, pricing);
     const failedTests = (total.failedTests ?? 0) + (u.failedTests ?? 0);
-    const c = total.cost, known = c.costKnown && cost !== undefined;
-    const next: TokenCost = {
-      equivalentUsd: c.equivalentUsd + (cost ?? 0), billedUsd: c.billedUsd + (cost !== undefined && isBilled(pricing.modeOf(u.account)) ? cost : 0),
-      costKnown: known, unpricedTokens: c.unpricedTokens + (cost === undefined ? u.input + u.output + u.cacheRead + u.cacheWrite : 0),
-    };
-    total = { ...addCounts(total, u), turns: total.turns + u.turns, costUsd: next.equivalentUsd, costKnown: known, cost: next, ...(failedTests ? { failedTests } : {}) };
+    total = { ...addCounts(total, u), turns: total.turns + u.turns, ...(failedTests ? { failedTests } : {}) };
   }
   return total;
 }
 
 /**
  * A supporting call's mark on a row (issue #3321): the row is not the ledger's but one supporting agent-call record's use
- * (src/domain/call-spend.ts), summed with the ledger's in the `caller` and `class` groups. `costUsd`: the cost its provider
- * reported, used when the price book cannot price its tokens; `unknown`: its provider reported no use at all.
+ * (src/domain/call-spend.ts), summed with the ledger's in the `caller` and `class` groups. `unknown`: its provider reported
+ * no tokens.
  */
-export interface SupportingCallMark { id: string; caller: string; costUsd?: number; unknown?: true }
-
-/** A row's cost: by the price book; a supporting call's own reported cost when the book cannot price its tokens, or it has none. */
-function callRowCostUsd(u: ModelTokenUse & { last?: string | undefined; readAt?: string; call?: SupportingCallMark | undefined }, pricing: Pricing): number | undefined {
-  const reported = u.call?.costUsd;
-  if (reported !== undefined && u.input + u.output + u.cacheRead + u.cacheWrite === 0) return reported;
-  return useCostUsd(u.model, u, pricing, u.last ?? u.readAt) ?? reported;
-}
+export interface SupportingCallMark { id: string; caller: string; unknown?: true }
 
 /**
  * One row of the token ledger: one model's use in one agent session of one job, as last read. `machineId`, `laneId`: where
@@ -268,18 +235,17 @@ export interface TokenLedgerRepository {
 }
 
 /**
- * What a rollup groups the ledger by. `day`: the UTC day of a session's last counted message. `harness`: the job's executor;
- * `provider`: the model's, as its price names it; `billing_mode`: the account's (issue #3021). `user`, `project` and `tag`
+ * What a rollup groups the ledger by. `day`: the UTC day of a session's last counted message. `harness`: the job's executor. `user`, `project` and `tag`
  * (one tag key's values): the job's attribution (part 2, src/domain/usage-attribution.ts); work it names none of is unattributed.
  * `caller` and `class` (issue #3321, src/domain/call-spend.ts): the part of the hopper that made the call, and `job` or
  * `supporting`; a helper run's job counts as the supporting call of its helper.
  */
-export const TOKEN_GROUPS = ['job', 'issue', 'repo', 'machine', 'lane', 'account', 'model', 'day', 'harness', 'provider', 'billing_mode', 'user', 'project', 'tag', 'caller', 'class'] as const;
+export const TOKEN_GROUPS = ['job', 'issue', 'repo', 'machine', 'lane', 'account', 'model', 'day', 'harness', 'user', 'project', 'tag', 'caller', 'class'] as const;
 export type TokenGroup = (typeof TOKEN_GROUPS)[number];
 
 /**
  * One group of a rollup: its key (`(none)` when the ledger does not say), its totals and how many jobs it holds. `parts`:
- * when the rollup is split by a second group, the group's rows summed per that group, the costliest first; they sum to it.
+ * when the rollup is split by a second group, the group's rows summed per that group, the most tokens first; they sum to it.
  */
 export interface TokenRollupRow extends TokenTotals { key: string; jobs: number; parts?: TokenRollupRow[] }
 
@@ -292,8 +258,8 @@ export interface JobTokenFacts {
 
 const NONE = '(none)';
 
-/** The ledger's rows summed per group, the costliest first, then by key; with `split`, each group split by that one too. `tag`: the tag key of a `tag` group. */
-export function tokenRollup(entries: readonly TokenLedgerEntry[], by: TokenGroup, facts: (jobId: string) => JobTokenFacts | undefined, split?: TokenGroup, pricing: Pricing = SHIPPED_PRICING, tag?: TagKey): TokenRollupRow[] {
+/** The ledger's rows summed per group, the most tokens first, then by key; with `split`, each group split by that one too. `tag`: the tag key of a `tag` group. */
+export function tokenRollup(entries: readonly TokenLedgerEntry[], by: TokenGroup, facts: (jobId: string) => JobTokenFacts | undefined, split?: TokenGroup, tag?: TagKey): TokenRollupRow[] {
   const keyOf = (e: TokenLedgerEntry): string | undefined => {
     switch (by) {
       case 'job': return e.jobId || undefined;
@@ -305,8 +271,6 @@ export function tokenRollup(entries: readonly TokenLedgerEntry[], by: TokenGroup
       case 'model': return e.model;
       case 'day': return (e.last ?? e.readAt).slice(0, 10);
       case 'harness': return facts(e.jobId)?.harness;
-      case 'provider': return pricing.priceOf(e.model, e.last ?? e.readAt)?.provider;
-      case 'billing_mode': return pricing.modeOf(e.account);
       case 'user': return facts(e.jobId)?.user ?? UNATTRIBUTED;
       case 'project': return facts(e.jobId)?.project ?? UNATTRIBUTED;
       case 'tag': return (tag && facts(e.jobId)?.tags?.[tag]) || UNATTRIBUTED;
@@ -322,8 +286,8 @@ export function tokenRollup(entries: readonly TokenLedgerEntry[], by: TokenGroup
     if (e.jobId) g.jobs.add(e.jobId);
     groups.set(key, g);
   }
-  return [...groups].map(([key, g]) => ({ key, ...sumTokenUse(g.rows, pricing), jobs: g.jobs.size, ...(split ? { parts: tokenRollup(g.rows, split, facts, undefined, pricing, tag) } : {}) }))
-    .sort((a, b) => b.costUsd - a.costUsd || a.key.localeCompare(b.key));
+  return [...groups].map(([key, g]) => ({ key, ...sumTokenUse(g.rows), jobs: g.jobs.size, ...(split ? { parts: tokenRollup(g.rows, split, facts, undefined, tag) } : {}) }))
+    .sort((a, b) => allTokens(b) - allTokens(a) || a.key.localeCompare(b.key));
 }
 
 /**
@@ -333,17 +297,16 @@ export function tokenRollup(entries: readonly TokenLedgerEntry[], by: TokenGroup
 export interface JobTokenView {
   /** Its own calls and the supporting calls made for it, apart and together (issue #3321), which the route adds. */
   calls?: import('./call-spend.ts').JobCallSpend;
-  jobId: string; total: TokenTotals; models: (TokenTotals & { model: string })[]; sessions: number; machines: string[]; accounts: string[]; billingModes: import('./price-book.ts').BillingMode[]; first?: string; last?: string; waste?: import('./token-waste.ts').TokenWaste[]; attribution?: UsageAttribution }
+  jobId: string; total: TokenTotals; models: (TokenTotals & { model: string })[]; sessions: number; machines: string[]; accounts: string[]; first?: string; last?: string; waste?: import('./token-waste.ts').TokenWaste[]; attribution?: UsageAttribution }
 
 /** One job's ledger rows as its view. */
-export function jobTokenView(jobId: string, entries: readonly TokenLedgerEntry[], pricing: Pricing = SHIPPED_PRICING): JobTokenView {
+export function jobTokenView(jobId: string, entries: readonly TokenLedgerEntry[]): JobTokenView {
   const firsts = entries.flatMap((e) => (e.first ? [e.first] : [])).sort(), lasts = entries.flatMap((e) => (e.last ? [e.last] : [])).sort();
   const distinct = (xs: (string | undefined)[]): string[] => [...new Set(xs.filter((x): x is string => x !== undefined))].sort();
   return {
-    jobId, total: sumTokenUse(entries, pricing), sessions: new Set(entries.map((e) => e.session)).size,
-    models: tokenRollup(entries, 'model', () => undefined, undefined, pricing).map(({ key, jobs: _, ...t }) => ({ model: key, ...t })),
+    jobId, total: sumTokenUse(entries), sessions: new Set(entries.map((e) => e.session)).size,
+    models: tokenRollup(entries, 'model', () => undefined).map(({ key, jobs: _, ...t }) => ({ model: key, ...t })),
     machines: distinct(entries.map((e) => e.machineId)), accounts: distinct(entries.map((e) => e.account)),
-    billingModes: [...new Set(entries.map((e) => pricing.modeOf(e.account)))].sort(),
     ...(firsts[0] ? { first: firsts[0] } : {}), ...(lasts.length > 0 ? { last: lasts.at(-1)! } : {}),
   };
 }

@@ -9,8 +9,8 @@ import { heldByTrust, trustHold } from '../../ui/src/model/trust.ts';
 import type { Job } from '../../ui/src/model/wire.ts';
 
 const held = (holdReason: string, id = 'h1') => ({ id, status: 'held', holdReason }) as unknown as Job;
-const below = 'trust stamp untrusted is below approved (Jev\'s trust check: it changes CI, workflow files or branch rules): held — a person approves its trust on the job, or cancels it';
-const brake = 'trust stamp approved is below trusted (intake strictness strict for octo/tools): held — an admin changes the intake strictness in Settings → Intake, or a person cancels it';
+const below = 'trust stamp untrusted is below approved (Jev\'s trust check: it changes CI, workflow files or branch rules): held; a person approves its trust on the job, or cancels it';
+const brake = 'trust stamp approved is below trusted (intake strictness strict for octo/tools): held; an admin changes the intake strictness in Settings → Intake, or a person cancels it';
 
 describe('the jobs a trust stamp holds', () => {
   it('names each kind of trust hold the daemon gives', () => {

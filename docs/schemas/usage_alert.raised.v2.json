@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "alertId": {
+      "type": "string"
+    },
+    "rule": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "budget",
+        "runaway",
+        "spike",
+        "drift",
+        "prompt",
+        "content"
+      ]
+    },
+    "severity": {
+      "type": "string",
+      "enum": [
+        "info",
+        "warning",
+        "critical"
+      ]
+    },
+    "budget": {
+      "type": "string",
+      "enum": [
+        "jobTokens",
+        "dayTokens",
+        "repoDayTokens",
+        "monthTokens",
+        "repoMonthTokens",
+        "projectMonthTokens"
+      ]
+    },
+    "metric": {
+      "type": "string",
+      "enum": [
+        "tokens",
+        "calls",
+        "retries",
+        "repeats",
+        "noPush",
+        "cacheWrites"
+      ]
+    },
+    "windowMinutes": {
+      "type": "number"
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "notify",
+        "park",
+        "hold"
+      ]
+    },
+    "baselineDays": {
+      "type": "number"
+    },
+    "baseline": {
+      "type": "number"
+    },
+    "check": {
+      "type": "string",
+      "enum": [
+        "policy",
+        "served",
+        "bloat",
+        "growth",
+        "reasoning",
+        "size",
+        "new",
+        "repeat",
+        "secret",
+        "override",
+        "url"
+      ]
+    },
+    "promptHash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$"
+    },
+    "model": {
+      "type": "string"
+    },
+    "harness": {
+      "type": "string"
+    },
+    "subject": {
+      "type": "string"
+    },
+    "period": {
+      "type": "string"
+    },
+    "threshold": {
+      "type": "number"
+    },
+    "used": {
+      "type": "number"
+    },
+    "cap": {
+      "type": "number"
+    },
+    "unit": {
+      "type": "string",
+      "enum": [
+        "tokens",
+        "calls",
+        "retries",
+        "ratio",
+        "prompts"
+      ]
+    },
+    "repo": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    },
+    "quiet": {
+      "type": "boolean",
+      "const": true
+    }
+  },
+  "required": [
+    "alertId",
+    "rule",
+    "kind",
+    "severity",
+    "subject",
+    "period",
+    "threshold",
+    "used",
+    "cap",
+    "unit",
+    "text"
+  ],
+  "additionalProperties": false
+}

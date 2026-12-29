@@ -26,7 +26,7 @@ export const AWAITING_ACCEPTANCE = 'awaiting acceptance';
 export const TEXT_CHANGED = 'its item changed since the snapshot: keep the original, accept the new text, or cancel';
 
 /** Queued before origins were judged (issue #652): nothing starts it until its issue is of a trusted origin or approved. */
-export const ORIGIN_PENDING = 'queued before trusted origins: held until its issue is judged — approve its request card in Intake, or cancel it';
+export const ORIGIN_PENDING = 'queued before trusted origins: held until its issue is judged; approve its request card in Intake, or cancel it';
 
 /** A machine's or executor's usage in a reason: `42% used`, or, with no reading (issue #2919), which source has none. */
 const usedNote = (usedFrac: number, unknown: readonly string[] | undefined): string =>
@@ -55,7 +55,7 @@ export function decide(inputs: DecisionInputs, decisionId: string): Decision {
     for (const t of signedOut) reasons.push(signedOutNote(t));
     const mine = lanes.filter((l) => l.machineId === machine.id);
     const held = mine.filter((l) => l.state !== 'idle');
-    reasons.push(`${machine.id}: ${usedNote(usedFrac, unknown)}${throttle?.window ? ` (${throttle.window}${throttle.dayBudget ? ` ${Math.round(throttle.usedFrac * 100)}% spent` : ''})` : ''}, lane cap ${cap} of ${machine.maxLanes} (${band})${ownLimits(machine)}${machine.reservedLanes ? `, ${machine.reservedLanes} reserved for jobs pinned to it` : ''}`);
+    reasons.push(`${machine.id}: ${usedNote(usedFrac, unknown)}${throttle?.window ? ` (${throttle.window})` : ''}, lane cap ${cap} of ${machine.maxLanes} (${band})${ownLimits(machine)}${machine.reservedLanes ? `, ${machine.reservedLanes} reserved for jobs pinned to it` : ''}`);
     for (const e of executors.filter((x) => x.cap !== cap || x.band !== band)) {
       reasons.push(`${machine.id} ${e.executor}: ${usedNote(e.usedFrac, e.unknown)}, lane cap ${e.cap} of ${machine.maxLanes} (${e.band})`);
     }

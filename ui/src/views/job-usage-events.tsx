@@ -29,7 +29,7 @@ export function JobUsageEvents({ job }: { job: Job }) {
         <div className="overflow-x-auto">
           <table data-slot="job-usage-events" className="w-full text-xs">
             <thead className="text-left text-muted-foreground">
-              <tr><th className="pr-3 font-normal">Time (UTC)</th><th className="pr-3 font-normal">Harness</th><th className="pr-3 font-normal">Model</th><th className="pr-3 font-normal">Tokens</th><th className="pr-3 font-normal">Cost</th><th className="pr-3 font-normal">Took</th><th className="font-normal">Tools</th></tr>
+              <tr><th className="pr-3 font-normal">Time (UTC)</th><th className="pr-3 font-normal">Harness</th><th className="pr-3 font-normal">Model</th><th className="pr-3 font-normal">Tokens</th><th className="pr-3 font-normal">Took</th><th className="font-normal">Tools</th></tr>
             </thead>
             <tbody>
               {view.events.slice(0, SHOWN).map((e) => {
@@ -37,7 +37,7 @@ export function JobUsageEvents({ job }: { job: Job }) {
                 return (
                   <tr key={`${e.session}|${e.id}`} data-slot="job-usage-event" className={e.status === 'error' ? 'text-bad' : undefined}>
                     <td className="pr-3 font-mono">{c.at}</td><td className="pr-3">{harnessName(e.harness)}</td><td className="pr-3 font-mono">{c.model}</td>
-                    <td className="pr-3">{c.tokens}</td><td className="pr-3">{c.cost}</td><td className="pr-3">{c.took}</td><td>{c.tools}</td>
+                    <td className="pr-3">{c.tokens}</td><td className="pr-3">{c.took}</td><td>{c.tools}</td>
                   </tr>
                 );
               })}

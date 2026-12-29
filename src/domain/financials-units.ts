@@ -1,11 +1,10 @@
 // The work units an admin names (issue #3022 part 11, design.md "Financials"): a unit of work the hopper sees done — a pull
 // request merged, a job finished, an issue closed —, maybe only when one of its jobs is of the work kinds the unit names,
-// so cost reads per unit of work and not only per token. The financials settings' `workUnits`; read from a stored list,
-// written and read as text (the CLI's `--work-units`); and the cost of each unit done in a range, with its spread. Pure.
+// so tokens read per unit of work and not only in all. The financials settings' `workUnits`; read from a stored list,
+// written and read as text (the CLI's `--work-units`); and the tokens of each unit done in a range, with their spread. Pure.
 import { WORK_KINDS, type WorkKind } from './model-routing.ts';
-import type { Pricing } from './price-book.ts';
-import { sumTokenUse, type TokenLedgerEntry } from './token-usage.ts';
-import { spreadOf, tokensOf, type Spread } from './financials.ts';
+import { allTokens, sumTokenUse, type TokenLedgerEntry } from './token-usage.ts';
+import { spreadOf, type Spread } from './financials.ts';
 
 /** What counts as one unit done: a pull request merged, a job finished, an issue (a work item's) closed. */
 export const WORK_OUTCOMES = ['pull_request_merged', 'job_finished', 'issue_closed'] as const;
@@ -65,18 +64,17 @@ export function parseWorkUnits(text: string): { ok: true; units: WorkUnit[] } | 
 export interface OutcomeDone { id: string; jobIds: string[] }
 
 /**
- * A unit's cost in the range: how many were done, the cost and tokens of all of them — every ledger row of the jobs that
- * did each one, of any time —, and the spread of the cost per unit with its mean tokens; no spread when none was done.
+ * A unit's tokens in the range: how many were done, the tokens of all of them — every ledger row of the jobs that did each
+ * one, of any time —, and the spread of the tokens per unit; no spread when none was done.
  */
-export type WorkUnitCost = WorkUnit & { count: number; costUsd: number; costKnown: boolean; tokens: number; spread?: Spread & { meanTokens: number } };
+export type WorkUnitTokens = WorkUnit & { count: number; tokens: number; spread?: Spread };
 
-/** Each unit's cost, in the units' order. An outcome counts for a unit with kinds when one of its jobs is of one of them. */
-export function workUnitCosts(units: readonly WorkUnit[], done: Record<WorkOutcome, readonly OutcomeDone[]>, entriesOf: (jobId: string) => readonly TokenLedgerEntry[], kindOf: (jobId: string) => string | undefined, pricing?: Pricing): WorkUnitCost[] {
+/** Each unit's tokens, in the units' order. An outcome counts for a unit with kinds when one of its jobs is of one of them. */
+export function workUnitTokens(units: readonly WorkUnit[], done: Record<WorkOutcome, readonly OutcomeDone[]>, entriesOf: (jobId: string) => readonly TokenLedgerEntry[], kindOf: (jobId: string) => string | undefined): WorkUnitTokens[] {
   return units.map((u) => {
     const of = done[u.outcome].filter((d) => u.kinds.length === 0 || d.jobIds.some((j) => (u.kinds as readonly (string | undefined)[]).includes(kindOf(j))));
-    const each = of.map((d) => sumTokenUse(d.jobIds.flatMap(entriesOf), pricing));
-    const all = sumTokenUse(of.flatMap((d) => d.jobIds.flatMap(entriesOf)), pricing);
-    const spread = spreadOf(each.map((t) => t.costUsd)), tokens = tokensOf(all);
-    return { ...u, kinds: [...u.kinds], count: of.length, costUsd: all.costUsd, costKnown: all.costKnown, tokens, ...(spread ? { spread: { ...spread, meanTokens: tokens / of.length } } : {}) };
+    const each = of.map((d) => allTokens(sumTokenUse(d.jobIds.flatMap(entriesOf))));
+    const spread = spreadOf(each);
+    return { ...u, kinds: [...u.kinds], count: of.length, tokens: each.reduce((a, b) => a + b, 0), ...(spread ? { spread } : {}) };
   });
 }

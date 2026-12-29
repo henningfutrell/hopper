@@ -30,7 +30,7 @@ export function Topology() {
   if (linked !== followed) { setFollowed(linked); if (linked) setNode(linked); }
   const timeline = plans.kind === 'ok' && changes.kind === 'ok' ? infraTimeline(plans.data.plans, plans.data.applies, changes.data.changes) : [];
   return (
-    <div data-slot="topology-page" className="max-w-4xl space-y-3">
+    <div data-slot="topology-page" className="space-y-3">
       {topology.kind === 'ok'
         ? <TopologyPanel g={topology.data} timeline={timeline} selected={node} onSelect={setNode} onGraph={(g) => changeTopology(() => g)} />
         : <Panel title="Topology" icon={Network}><NotYet state={topology} what="topology" retry={reloadTopology} /></Panel>}

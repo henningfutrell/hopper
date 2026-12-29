@@ -46,7 +46,7 @@ describe('an edit of a started job\'s item', () => {
 
   it('a job it lowered that waits again says why; a person approves its trust, who signs approved', () => {
     const j = edited(stamped(job('a', { source: github() })));
-    expect(stampHold(KEY, j)).toBe('trust stamp untrusted is below approved (its item was edited after it started): held — a person approves its trust on the job, or cancels it');
+    expect(stampHold(KEY, j)).toBe('trust stamp untrusted is below approved (its item was edited after it started): held; a person approves its trust on the job, or cancels it');
     expect(trustApprovable(KEY, j)).toBe(true);
     const approved = { ...j, stamp: trustApprovedStamp(KEY, j, LATER) };
     expect(approved.stamp).toMatchObject({ level: 'approved', by: 'person' });

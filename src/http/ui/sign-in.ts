@@ -72,14 +72,14 @@ h1{font-size:1.1rem;font-weight:600;margin:0 0 .5rem}p{margin:.5rem 0;color:#a1a
 
 /** A plain page saying what happened, with the way back. */
 const page = (title: string, text: string): string => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>hopper — ${esc(title)}</title>${FAVICON_LINK}${LOOK}<main>
+<title>hopper: ${esc(title)}</title>${FAVICON_LINK}${LOOK}<main>
 <h1>${esc(title)}</h1><p>${esc(text)}</p><p><a href="/">Back to hopper</a></p></main>`;
 
 /**
  * The callback's answer: post the ticket with this browser's binding (kept in localStorage when the
  * sign-in began), store the session token, go to the UI. Ticket is hex: safe inline.
  */
-const ticketPage = (ticket: string): string => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>hopper — signing in</title>${FAVICON_LINK}${LOOK}
+const ticketPage = (ticket: string): string => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>hopper: signing in</title>${FAVICON_LINK}${LOOK}
 <main><div class="spin" id="s"></div><p id="m">Signing in…</p></main><script>
 (async () => {
   let binding = null;

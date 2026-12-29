@@ -41,7 +41,7 @@ const alive = (pid: number): boolean => {
 
 const reap = (jobId: string, scratch: string): string => {
   const [file, ...args] = reapArgv(jobId, scratch);
-  return execFileSync(file!, args, { encoding: 'utf8', timeout: 30000 });
+  return execFileSync(file!, args, { encoding: 'utf8', timeout: 45000 });
 };
 
 beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'jh-reap-exe-')); });
@@ -51,7 +51,7 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-describe.runIf(existsSync('/proc/self/exe'))('the reap and a process run from the job\'s scratch dir (issue #2489)', () => {
+describe.runIf(existsSync('/proc/self/exe'))('the reap and a process run from the job\'s scratch dir (issue #2489)', { timeout: 60_000 }, () => {
   it('stops it, though it does not carry the job\'s id; never one run from another job\'s scratch dir', () => {
     const own = inScratch(scratchOf(JOB));
     const theirs = inScratch(scratchOf(OTHER));

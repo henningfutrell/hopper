@@ -17,7 +17,7 @@ const noRepo = (): undefined => undefined;
 
 let n = 0;
 const call = (jobId: string, ago: number, over: Partial<ReplayCall> = {}): ReplayCall =>
-  ({ jobId, id: `c${++n}`, at: iso(ago), model: 'claude-opus-5-5', harness: 'claude-code', reasoning: 0, tokens: 10, costUsd: 0.01, retries: 0, input: 5, output: 5, cacheRead: 0, cacheWrite: 0, ...over });
+  ({ jobId, id: `c${++n}`, at: iso(ago), model: 'claude-opus-5-5', harness: 'claude-code', reasoning: 0, tokens: 10, retries: 0, input: 5, output: 5, cacheRead: 0, cacheWrite: 0, ...over });
 /** The calls in the order the preview reads them: by job, then time, then id. */
 const ordered = (calls: ReplayCall[]): ReplayCall[] => [...calls].sort((a, b) => a.jobId.localeCompare(b.jobId) || Date.parse(a.at) - Date.parse(b.at) || a.id.localeCompare(b.id));
 

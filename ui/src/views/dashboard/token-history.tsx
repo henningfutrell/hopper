@@ -1,7 +1,7 @@
 // The Dashboard's tokens over time (issue #2302, design.md "The token ledger"), beside the usage graph: the token ledger
 // by UTC day over the last 30 days, stacked by repository or account — GET /api/usage/tokens?by=day&split=…, read again
 // every five minutes. Its total is the ledger's for the same days, so the stacks reconcile with the job ledger. Counts only.
-// Under it, tokens per merged pull request over the same days and the costliest jobs flagged for waste (part 4).
+// Under it, tokens per merged pull request over the same days and the jobs with most tokens flagged for waste (part 4).
 import { Coins } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { TokenDaysChart } from '@/charts/token-days';
@@ -11,7 +11,7 @@ import { usePoll } from '@/hooks/use-poll';
 import { get } from '@/lib/api';
 import { TOKEN_SPLITS, type TokenSplit } from '@/model/dashboard-layout';
 import { jobHref } from '@/model/job';
-import { perMergedLine, tokenDays, tokenLine, tokensOf, usd, tokenCount, WASTE_NAMES } from '@/model/token-ledger';
+import { perMergedLine, tokenDays, tokenLine, tokensOf, tokenCount, WASTE_NAMES } from '@/model/token-ledger';
 import type { PerMergedPullRequest, TokenRollupRow, TokenTotals, TokenWasteLine } from '@/model/wire';
 
 const DAYS = 30;
@@ -45,7 +45,7 @@ export function TokenHistoryPanel({ split, onSplit }: { split: TokenSplit; onSpl
       ) : (
         <div className="grid gap-2">
           <div data-slot="token-history-total" className="text-xs text-muted-foreground">
-            <span className="font-medium text-foreground">{tokenCount(tokensOf(data.total))} tokens · {usd(data.total)}</span> estimated · {tokenLine(data.total)}
+            <span className="font-medium text-foreground">{tokenCount(tokensOf(data.total))} tokens</span> · {tokenLine(data.total)}
           </div>
           <TokenDaysChart days={days} stacks={stacks} />
           <div className="flex flex-wrap gap-x-3 gap-y-1">

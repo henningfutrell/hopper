@@ -32,8 +32,6 @@ export function createPolledUsageSource(
   ctx: PolledContext,
   o: {
     intervalSeconds: number; machineId?: string; executors?: string[]; read(signal: AbortSignal): Promise<Read>;
-    /** Its account day budget (issue #2966), in US dollars; absent or 0: off. */
-    dayCostUsd?: number;
     /** The meter it was set to (issue #2966), known before any read; absent: each read resolves it. */
     meter?: ResolvedMeter;
     /** An informational source (issue #2966): each reading is informational, and with none its usage is not unknown. */
@@ -131,7 +129,6 @@ export function createPolledUsageSource(
         ...(accountReadAt ? { accountReadAt: accountReadAt.toISOString() } : {}),
         ...(o.executors ? { executors: [...o.executors] } : {}),
         ...(o.signIn ? { signIn: true as const } : {}),
-        ...(o.dayCostUsd ? { dayCostUsd: o.dayCostUsd } : {}),
         ...(meter ? { meter } : {}),
       };
     },

@@ -1,6 +1,6 @@
 // A job agent's calls as agent-call records (issue #3319 part 3, design.md "Agent-call records: the job agents"): one `job`
 // record for each run of a job's agent, from the run's start to its end, caller `job`, the job's agent the actor. Its
-// dialogue is the run's turns of the agent session (as the job's transcript reads it); its tokens and cost are those of the
+// dialogue is the run's turns of the agent session (as the job's transcript reads it); its tokens are those of the
 // usage events of the run, which it links. A call the model proxy recorded (`model-proxy`) links its own usage event, so
 // the run's record leaves the proxy's events out: each usage event is linked by one record. Pure.
 import type { AgentCallBegin, AgentCallDone, AgentCallUse, AgentCallUsageRef } from './agent-calls.ts';
@@ -40,21 +40,17 @@ export function jobRunBegin(job: Job, harness: string, provider?: string): Agent
  */
 export type JobRunEnd = { outcome: ExecutionOutcome; cancelled?: boolean } | { moved: string } | { parked: string };
 
-/** The use of a run's usage events: their tokens and, where each has one, their cost. */
+/** The use of a run's usage events: their tokens. */
 export function eventsUse(events: readonly UsageEvent[]): AgentCallUse | undefined {
   if (events.length === 0) return undefined;
   const use: AgentCallUse = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-  let cost: number | undefined;
-  for (const e of events) {
-    use.input += e.input; use.output += e.output; use.cacheRead += e.cacheRead; use.cacheWrite += e.cacheWrite;
-    if (typeof e.costUsd === 'number') cost = (cost ?? 0) + e.costUsd;
-  }
-  return cost === undefined ? use : { ...use, costUsd: cost };
+  for (const e of events) { use.input += e.input; use.output += e.output; use.cacheRead += e.cacheRead; use.cacheWrite += e.cacheWrite; }
+  return use;
 }
 
 /**
  * How a job's run ended, for `AgentCalls.end`: the job's prompt; the run's turns of its agent session (those from the run's
- * start, `since`); its usage events but the model proxy's, linked, and their tokens and cost; the model that served the last
+ * start, `since`); its usage events but the model proxy's, linked, and their tokens; the model that served the last
  * of them. `answered` when the run finished, or ended with a question, a report or a wait (the agent answered and stopped);
  * `cancelled` when the hopper cancelled or parked it; `error` when it failed, or left its machine to run again.
  */

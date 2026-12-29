@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "from": {
+      "type": "object",
+      "properties": {
+        "jobTokens": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "jobTokens"
+      ],
+      "additionalProperties": false
+    },
+    "to": {
+      "type": "object",
+      "properties": {
+        "jobTokens": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "jobTokens"
+      ],
+      "additionalProperties": false
+    },
+    "by": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "to",
+    "by"
+  ],
+  "additionalProperties": false
+}

@@ -69,7 +69,7 @@ describe('claude-analytics usage source', () => {
     const s = create();
     const st = await settled(s);
     expect(st).toEqual({ notConfigured: NOT_CONFIGURED, informational: true });
-    expect(NOT_CONFIGURED).toMatch(/^analytics key not configured: .*read:analytics.*Organization settings → API.*Usage$/);
+    expect(NOT_CONFIGURED).toMatch(/^analytics key not configured: .*read:analytics.*Organization settings → API.*Settings, Usage data$/);
     expect(await s.poll()).toEqual([]);
     expect(await unread(s)).toEqual([]);
     expect(api.seen).toEqual([]);

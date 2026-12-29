@@ -1,76 +1,45 @@
-// The financials of a user's store (issue #3022, design.md "Financials"): the token ledger read as money over a range — rows
-// per group against the period before, the forecast, the unit cost of a merged pull request, the model mix, the oversized
-// jobs, the cache shifts —, with `key` the jobs of one row; the budget view (part 3); part 5, groups by the job's attribution,
-// provider, harness and billing mode, and the `project` filter; part 6, the subscription value of the months the range
-// touches; part 7, the reasoning share per model; part 8, the account day budgets; part 11, the cost of each work unit. The
+// The financials of a user's store (issue #3022, design.md "Financials"): the token ledger read over a range — tokens per
+// group against the period before, the forecast, the tokens of a merged pull request, the model mix, the oversized jobs,
+// the cache shifts —, with `key` the jobs of one row; the budget view (part 3); part 5, groups by the job's attribution and
+// harness, and the `project` filter; part 7, the reasoning share per model; part 11, the tokens of each work unit. The
 // route (src/http/financials.ts) and a financials usage sink (part 12, ./usage-sinks.ts) read through it, so both answer the
 // same numbers. A user store holds one user's jobs only. Counts and metadata only. Read only.
 import {
-  cacheShifts, entryAt, financialRange, financialRows, FINANCIALS, forecastOf, groupKey, inRange, oversizedJobs, tokensOf, unitCosts,
+  cacheShifts, entryAt, financialRange, financialRows, FINANCIALS, forecastOf, groupKey, inRange, oversizedJobs, unitTokens,
   type FinancialJobFacts, type FinancialsView, type MergedWork, type RowForecast,
 } from '../domain/financials.ts';
 import type { FinancialsAsked } from '../domain/financials-query.ts';
 import { financialsSettingsOf } from '../domain/financials-settings.ts';
-import { financialsValue, financialsValueMonths } from '../domain/financials-value.ts';
-import { OUTCOME_EVENTS, WORK_OUTCOMES, workUnitCosts, type OutcomeDone, type WorkOutcome, type WorkUnit } from '../domain/financials-units.ts';
+import { OUTCOME_EVENTS, WORK_OUTCOMES, workUnitTokens, type OutcomeDone, type WorkOutcome, type WorkUnit } from '../domain/financials-units.ts';
 import { financialsReasoning, type ReasoningShiftThresholds, type ReasoningSums } from '../domain/financials-reasoning.ts';
-import { usagePricingOf, type Pricing } from '../domain/price-book.ts';
 import { budgetUses } from '../domain/financials-budgets.ts';
-import { modelRoutingOf } from '../domain/model-routing.ts';
 import { workKindOf } from '../domain/skill-library.ts';
-import { frontierModelOf, routingSavings, type RoutedJob, type TurnChoice } from '../domain/routing-savings.ts';
-import { dayBudgetReadings, dayBudgetsOn, daySpendOf, monthSpendOf, projectMonthBudgetOn, spendOf, tokenBudgetOf } from '../domain/token-budget.ts';
-import type { UsageSourceReport } from '../domain/usage.ts';
+import { daySpendOf, monthSpendOf, projectMonthBudgetOn, spendOf, tokenBudgetOf } from '../domain/token-budget.ts';
 import type { UserStore } from '../domain/ports.ts';
 import type { InstanceSpend } from '../domain/users.ts';
-import { sumTokenUse, type TokenLedgerEntry } from '../domain/token-usage.ts';
-import { bookOfStore, pricingOfStore } from './usage-pricing.ts';
+import { allTokens, sumTokenUse, type TokenLedgerEntry } from '../domain/token-usage.ts';
 import { callGroup } from '../domain/call-spend.ts';
 import { helperCallers, supportingRowsOf } from './call-spend.ts';
 import { attributionSettingsOf, jobAttribution, projectOfJobs } from './usage-attribution.ts';
-import { usageValueOfMonths } from './usage-value.ts';
 
 type Store = UserStore;
 
-
 /**
- * The budget view (part 3): each cap of the user's token budget that is on, against what it counts at `now` — the running
- * jobs, today and this month (UTC) —, whatever the query's range and filters; part 8, each usage source's account day
- * budget (issue #2966), as its reading counts it (`dayBudgetReadings`). Reads the ledger only while a cap is on.
+ * The budget view (part 3): each token cap of the user's token budget that is on, against what it counts at `now` — the
+ * running jobs, today and this month (UTC) —, whatever the query's range and filters. Reads the ledger only while a cap is on.
  */
-function budgetsOf(store: Store, now: Date, pricing: Pricing | undefined, sources: readonly UsageSourceReport[]): FinancialsView['budgets'] {
+function budgetsOf(store: Store, now: Date): FinancialsView['budgets'] {
   const budget = tokenBudgetOf(store.settings.getTokenBudget());
+  if (Object.values(budget).every((v) => !(typeof v === 'number' && v > 0))) return [];
   const at = now.toISOString(), day = at.slice(0, 10), month = at.slice(0, 7);
-  const states = sources.map(({ name, ...state }) => ({ name, state }));
-  const accountDays = dayBudgetsOn(states.map((x) => x.state))
-    ? dayBudgetReadings(states, store.tokenLedger.list({ since: `${day}T00:00:00.000Z` }), at, bookOfStore(store)).map((r) => ({
-      source: r.source, account: sources.find((x) => x.name === r.source)?.account?.identity, day, limit: r.limit, used: r.used,
-    }))
-    : [];
-  if (accountDays.length === 0 && Object.values(budget).every((v) => !(v > 0))) return [];
   const entries = store.tokenLedger.list({ since: `${month}-01T00:00:00.000Z` });
   const jobs = store.jobs.getMany([...new Set(entries.map((e) => e.jobId))]);
   const repoOf = (id: string) => jobs.get(id)?.source?.repo;
   const projectOf = projectOfJobs(store, projectMonthBudgetOn(budget), jobs);
-  const running = budget.jobTokens > 0 || budget.jobCostUsd > 0
-    ? store.jobs.list({ status: ['running'] }).map((j) => ({ jobId: j.id, title: j.source?.title, repo: j.source?.repo, spend: spendOf(sumTokenUse(store.tokenLedger.list({ jobId: j.id }), pricing)), from: j.budgetFrom }))
+  const running = budget.jobTokens > 0
+    ? store.jobs.list({ status: ['running'] }).map((j) => ({ jobId: j.id, title: j.source?.title, repo: j.source?.repo, spend: spendOf(sumTokenUse(store.tokenLedger.list({ jobId: j.id }))), from: j.budgetFrom }))
     : [];
-  return budgetUses({ budget, now, day: daySpendOf(entries, day, repoOf, pricing), month: monthSpendOf(entries, month, repoOf, pricing, projectOf), running, accountDays });
-}
-
-/**
- * The routing savings of the range's rows (issue #3020 part 7): each routed job priced at its frontier model, its shadow
- * run, and the `job.turn_routed` choices of the range's jobs, made in the range.
- */
-function savingsOf(store: Store, current: readonly TokenLedgerEntry[], range: { from: string; to: string }, strong: string, pricing: Pricing): FinancialsView['routing'] {
-  const jobs = store.jobs.getMany([...new Set(current.map((e) => e.jobId))]);
-  const routed = new Map<string, RoutedJob | undefined>();
-  for (const [id, j] of jobs) {
-    const frontier = frontierModelOf(j.spec, strong), sh = j.spec.routingPolicy?.shadow;
-    routed.set(id, frontier ? { frontier, title: j.source?.title, repo: j.source?.repo, ...(sh ? { shadow: sh } : {}) } : undefined);
-  }
-  const turns = store.events.between(['job.turn_routed'], range.from).filter((e) => e.at < range.to && e.jobId !== undefined && jobs.has(e.jobId)).map((e) => e.data as unknown as TurnChoice);
-  return routingSavings(current, (id) => routed.get(id), turns, pricing);
+  return budgetUses({ budget, now, day: daySpendOf(entries, day, repoOf), month: monthSpendOf(entries, month, repoOf, projectOf), running });
 }
 
 /**
@@ -79,17 +48,17 @@ function savingsOf(store: Store, current: readonly TokenLedgerEntry[], range: { 
  */
 function reasoningOf(store: Store, range: FinancialsView['range'], model: string | undefined, ofWork: ((jobId: string) => boolean) | undefined, t: ReasoningShiftThresholds): FinancialsView['reasoning'] {
   const jobIds = ofWork ? store.usageEvents.jobIds(range.previous.from).filter(ofWork) : undefined;
-  const sums = (r: { from: string; to: string }): ReasoningSums[] => store.usageEvents.stats({ from: r.from, to: r.to, grain: 'range', groupBy: ['model'], filters: model ? { model: [model] } : {}, ...(jobIds ? { jobIds } : {}), cost: false })
-    .sums.map((s) => ({ model: s.keys.model ?? '(none)', calls: s.calls, output: s.output, reasoning: s.reasoning }));
+  const sums = (r: { from: string; to: string }): ReasoningSums[] => store.usageEvents.stats({ from: r.from, to: r.to, grain: 'range', groupBy: ['model'], filters: model ? { model: [model] } : {}, ...(jobIds ? { jobIds } : {}) })
+    .map((s) => ({ model: s.keys.model ?? '(none)', calls: s.calls, output: s.output, reasoning: s.reasoning }));
   return financialsReasoning(sums(range), sums(range.previous), t);
 }
 
 /**
  * The work units (part 11): each outcome the settings' units name, done in the range — a pull request merged (the jobs that
  * recorded its merge), a job finished (once a job), an issue closed (once an item; the jobs of its item) —, of the work the
- * query's filters keep, costed by every ledger row of its jobs, `model` applied. Reads no event while no unit is named.
+ * query's filters keep, counted by every ledger row of its jobs, `model` applied. Reads no event while no unit is named.
  */
-function workUnitsOf(store: Store, units: readonly WorkUnit[], range: { from: string; to: string }, ofWork: (jobId: string) => boolean, kindOf: (jobId: string) => string | undefined, model: string | undefined, pricing: Pricing): FinancialsView['workUnits'] {
+function workUnitsOf(store: Store, units: readonly WorkUnit[], range: { from: string; to: string }, ofWork: (jobId: string) => boolean, kindOf: (jobId: string) => string | undefined, model: string | undefined): FinancialsView['workUnits'] {
   if (units.length === 0) return [];
   const done = Object.fromEntries(WORK_OUTCOMES.map((o) => [o, [] as OutcomeDone[]])) as Record<WorkOutcome, OutcomeDone[]>;
   const named = WORK_OUTCOMES.filter((o) => units.some((u) => u.outcome === o));
@@ -111,14 +80,14 @@ function workUnitsOf(store: Store, units: readonly WorkUnit[], range: { from: st
     if (!entries.has(jobId)) entries.set(jobId, store.tokenLedger.list({ jobId }).filter((e) => !model || e.model === model));
     return entries.get(jobId)!;
   };
-  return workUnitCosts(units, done, entriesOf, kindOf, pricing);
+  return workUnitTokens(units, done, entriesOf, kindOf);
 }
 
 /**
- * The financials of a user's store for a query, at `now`; `owner`: the hopper user who owns its jobs; `sources`: the user's
- * usage sources and their states, for the account day budgets. Undefined for a custom range that ends before it starts.
+ * The financials of a user's store for a query, at `now`; `owner`: the hopper user who owns its jobs. Undefined for a
+ * custom range that ends before it starts.
  */
-export function financialsOf(store: Store, q: FinancialsAsked, now: Date, owner?: string, sources: readonly UsageSourceReport[] = []): FinancialsView | undefined {
+export function financialsOf(store: Store, q: FinancialsAsked, now: Date, owner?: string): FinancialsView | undefined {
   const settings = financialsSettingsOf(store.settings.getFinancials());
   const range = financialRange(q.range ?? settings.defaultRange, now, q);
   if (!range) return undefined;
@@ -150,10 +119,7 @@ export function financialsOf(store: Store, q: FinancialsAsked, now: Date, owner?
   const ledger = read.filter(kept), all = [...ledger, ...calls];
   const ledgerCurrent = ledger.filter((e) => inRange(e, range));
   const current = all.filter((e) => inRange(e, range)), previous = all.filter((e) => inRange(e, range.previous));
-  // Priced by the user's price book, with each account's billing mode (issue #3021).
-  const pricing = pricingOfStore(store);
-  const routing = modelRoutingOf(store.settings.getModelRouting());
-  const t = sumTokenUse(current, pricing), p = sumTokenUse(previous, pricing);
+  const t = sumTokenUse(current), tokens = allTokens(t), previousTokens = allTokens(sumTokenUse(previous));
   // The trailing days, up to now: what the trailing-average forecast counts.
   const nowAt = now.toISOString();
   const forecast: RowForecast = settings.forecast === 'trailing_average'
@@ -170,45 +136,42 @@ export function financialsOf(store: Store, q: FinancialsAsked, now: Date, owner?
   const rowsOfJob = new Map<string, TokenLedgerEntry[]>();
   for (const e of store.tokenLedger.list({ jobIds: [...new Set([...mergedJobs.values()].flatMap((j) => [...j]))] })) rowsOfJob.set(e.jobId, [...(rowsOfJob.get(e.jobId) ?? []), e]);
   const merged: MergedWork[] = [...mergedJobs].map(([pullRequest, jobs]) => ({ pullRequest, entries: [...jobs].flatMap((jobId) => rowsOfJob.get(jobId) ?? []).filter((e) => !q.model || e.model === q.model) }));
-  const rows = financialRows(current, previous, q.by, factsOf, range, now, forecast, pricing);
-  const allUnit = unitCosts(merged, factsOf, undefined, pricing)[0];
-  const totalBasis = forecast.method === 'trailing_average' ? { method: forecast.method, trailingDays: forecast.trailingDays, trailingUsd: sumTokenUse(forecast.trailing, pricing).costUsd } : forecast;
+  const rows = financialRows(current, previous, q.by, factsOf, range, now, forecast);
+  const allUnit = unitTokens(merged, factsOf)[0];
+  const totalBasis = forecast.method === 'trailing_average' ? { method: forecast.method, trailingDays: forecast.trailingDays, trailingTokens: allTokens(sumTokenUse(forecast.trailing)) } : forecast;
   const view: FinancialsView = {
     range, by: q.by,
-    total: { ...t, tokens: tokensOf(t), previousCostUsd: p.costUsd, ...(p.costUsd > 0 ? { change: t.costUsd / p.costUsd - 1 } : {}), forecast: forecastOf(totalBasis, t.costUsd, range, now) },
-    ...(callGroup(q.by) ? { supportingCalls: ((c) => ({ ...c, tokens: tokensOf(c) }))(sumTokenUse(current.filter((e) => e.call), pricing)) } : {}),
-    rows, tiers: financialRows(ledgerCurrent, previous.filter((e) => !e.call), 'tier', factsOf, range, now, forecast, pricing),
-    unitCost: { ...(allUnit ? { all: allUnit } : {}), rows: unitCosts(merged, factsOf, q.by, pricing) },
-    oversized: oversizedJobs(ledgerCurrent, factsOf, routing.cheap.model, settings.oversized, pricing), cacheShifts: cacheShifts(rows, settings.cacheShift),
-    budgets: budgetsOf(store, now, pricing, sources), routing: savingsOf(store, ledgerCurrent, range, routing.strong.model, pricing), settings,
-    // Part 6: of every account, whatever the filters, as the seat fees are.
-    value: financialsValue(usageValueOfMonths(store, financialsValueMonths(range)), usagePricingOf(store.settings.getUsagePricing()).accounts, settings.seats, now),
+    total: { ...t, tokens, previousTokens, ...(previousTokens > 0 ? { change: tokens / previousTokens - 1 } : {}), forecast: forecastOf(totalBasis, tokens, range, now) },
+    ...(callGroup(q.by) ? { supportingCalls: ((c) => ({ ...c, tokens: allTokens(c) }))(sumTokenUse(current.filter((e) => e.call))) } : {}),
+    rows, tiers: financialRows(ledgerCurrent, previous.filter((e) => !e.call), 'tier', factsOf, range, now, forecast),
+    unitTokens: { ...(allUnit ? { all: allUnit } : {}), rows: unitTokens(merged, factsOf, q.by) },
+    oversized: oversizedJobs(ledgerCurrent, factsOf, settings.oversized), cacheShifts: cacheShifts(rows, settings.cacheShift),
+    budgets: budgetsOf(store, now), settings,
     reasoning: reasoningOf(store, range, q.model, q.repo || q.project ? ofWork : undefined, settings.reasoningShift),
-    workUnits: workUnitsOf(store, settings.workUnits, range, ofWork, kindOfJob, q.model, pricing),
+    workUnits: workUnitsOf(store, settings.workUnits, range, ofWork, kindOfJob, q.model),
   };
   if (q.key !== undefined) {
-    const of = current.filter((e) => groupKey(e, q.by, factsOf, pricing) === q.key);
+    const of = current.filter((e) => groupKey(e, q.by, factsOf) === q.key);
     const byJob = new Map<string, TokenLedgerEntry[]>();
     for (const e of of) if (e.jobId) byJob.set(e.jobId, [...(byJob.get(e.jobId) ?? []), e]);
     view.jobs = [...byJob].map(([jobId, es]) => {
-      const f = factsOf(jobId), s = sumTokenUse(es, pricing);
-      return { jobId, ...(f?.title ? { title: f.title } : {}), ...(f?.repo ? { repo: f.repo } : {}), ...s, tokens: tokensOf(s) };
-    }).sort((a, b) => b.costUsd - a.costUsd || a.jobId.localeCompare(b.jobId)).slice(0, FINANCIALS.drillRows);
+      const f = factsOf(jobId), s = sumTokenUse(es);
+      return { jobId, ...(f?.title ? { title: f.title } : {}), ...(f?.repo ? { repo: f.repo } : {}), ...s, tokens: allTokens(s) };
+    }).sort((a, b) => b.tokens - a.tokens || a.jobId.localeCompare(b.jobId)).slice(0, FINANCIALS.drillRows);
   }
   return view;
 }
 
 /**
- * Part 13: the store's spend in this UTC calendar month so far and in the whole month before, as `financialsOf` of
+ * Part 13: the store's tokens in this UTC calendar month so far and in the whole month before, as `financialsOf` of
  * `range=month` with no filter counts its total — what `GET /api/instance` sums over users, nothing named.
  */
 export function monthSpendOfStore(store: Store, now: Date): { current: InstanceSpend; previous: InstanceSpend } {
   const range = financialRange('month', now)!;
-  const pricing = pricingOfStore(store);
   const all = store.tokenLedger.list({ since: range.previous.from });
   const spendIn = (r: { from: string; to: string }): InstanceSpend => {
-    const es = all.filter((e) => inRange(e, r)), t = sumTokenUse(es, pricing);
-    return { month: r.from.slice(0, 7), tokens: tokensOf(t), equivalentUsd: t.cost.equivalentUsd, billedUsd: t.cost.billedUsd, costKnown: t.cost.costKnown, jobs: new Set(es.map((e) => e.jobId)).size };
+    const es = all.filter((e) => inRange(e, r));
+    return { month: r.from.slice(0, 7), tokens: allTokens(sumTokenUse(es)), jobs: new Set(es.map((e) => e.jobId)).size };
   };
   return { current: spendIn(range), previous: spendIn(range.previous) };
 }

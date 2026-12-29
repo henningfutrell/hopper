@@ -3,6 +3,7 @@
 // `usage_alert.rules_changed`). Read at GET /api/usage-alerts/rules: the stored list, else the defaults. Part 5: Preview
 // replays the list being edited over the last 30 days (POST /ui/api/usage-alerts/preview), before a save, and saves nothing.
 // Part 26: below them, the org layer (usage-alert-policy.tsx). Part 33: the form editor (usage-alert-form.tsx) above the JSON, on the same list.
+// Issue #3501: the form is a table of the rules with one rule edited at a time, and the JSON folds.
 import { BellRing } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -10,7 +11,7 @@ import { Panel } from '@/components/panel';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { get, post, RoleRefused, SessionRejected } from '@/lib/api';
-import { previewBody, previewLines, ruleLine, rulesBody, rulesText } from '@/model/usage-alerts';
+import { previewBody, previewLines, rulesBody, rulesText } from '@/model/usage-alerts';
 import { formRules } from '@/model/usage-alert-form';
 import type { UsageAlertPreview, UsageAlertSettings } from '@/model/wire';
 import { useHopper } from '@/store';
@@ -46,7 +47,10 @@ function Editor({ settings, onSaved }: { settings: UsageAlertSettings; onSaved: 
   return (
     <div className="space-y-2">
       <UsageAlertForm rules={formRules(text)} disabled={busy} onChange={(rules) => setText(rulesText(rules))} />
-      <Textarea aria-label="Usage alert rules (JSON)" className="min-h-60 font-mono text-xs" disabled={busy} value={text} onChange={(e) => setText(e.target.value)} />
+      <details data-slot="usage-alert-json" className="rounded-md border px-3 py-2">
+        <summary className="cursor-pointer text-xs text-muted-foreground">Edit as JSON</summary>
+        <Textarea aria-label="Usage alert rules (JSON)" className="mt-2 min-h-60 font-mono text-xs" disabled={busy} value={text} onChange={(e) => setText(e.target.value)} />
+      </details>
       {!checked.ok && <p role="alert" className="text-xs text-destructive">{checked.error}</p>}
       <div className="flex gap-2">
         <Button size="sm" disabled={busy || !checked.ok || !checked.body} onClick={() => checked.ok && checked.body && void save(checked.body)}>Save</Button>
@@ -77,18 +81,14 @@ export function UsageAlertRules() {
   const [settings, setSettings] = useState<UsageAlertSettings | null>(null);
   useEffect(() => { get<UsageAlertSettings>('/api/usage-alerts/rules').then((s) => { if (Array.isArray(s?.rules)) setSettings(s); }, () => {}); }, []);
   return (
-    <Panel title="Usage alerts" icon={BellRing} className="max-w-3xl">
+    <Panel title="Usage alerts" icon={BellRing}>
       {!settings ? <p className="text-sm text-muted-foreground">Loading…</p> : (
         <div className="space-y-4 text-sm">
-          <p className="text-xs text-muted-foreground">
-            Each rule raises a usage alert when its condition holds, once per cause, and clears it when the numbers go back under. Kinds: budget (shares of
-            the token budget, before the pause or hold fires), runaway (one job&apos;s use in a short window; action notify, park or hold), and spike (the use in a
-            window against the median of the same window on the days before; with per job, one job&apos;s use a minute against the usual minute of the repository&apos;s jobs). Each rule has on, severity (info, warning or critical), scope (all, or repo
-            with repo), cooldownMinutes and dailyCap. Edit the rules in the form, or as JSON below it: both edit one list. An empty list turns every alert off. Needs you lists the open alerts; the Financials view and the job
-            view list them with Acknowledge and Snooze.
+          <p className="max-w-3xl text-xs text-muted-foreground">
+            Each rule raises a usage alert when its condition holds, once per cause, and clears it when the numbers go back under. Edit a rule to change its
+            fields, or edit the whole list as JSON. Both edit one list, and Save sends it. An empty list turns every alert off. Usage shows the open alerts,
+            grouped by rule, with Acknowledge and Snooze.
           </p>
-          <ul className="space-y-0.5 text-xs">{settings.rules.map((r) => <li key={r.id} data-slot="usage-alert-rule">{ruleLine(r)}</li>)}</ul>
-          {settings.rules.length === 0 && <p className="text-xs text-muted-foreground">No rule: every alert is off.</p>}
           <Editor key={JSON.stringify(settings.rules)} settings={settings} onSaved={setSettings} />
         </div>
       )}

@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "from": {
+      "type": "object",
+      "properties": {
+        "jobTokens": {
+          "type": "number",
+          "minimum": 0
+        },
+        "dayTokens": {
+          "type": "number",
+          "minimum": 0
+        },
+        "repoDayTokens": {
+          "type": "number",
+          "minimum": 0
+        },
+        "monthTokens": {
+          "type": "number",
+          "minimum": 0
+        },
+        "repoMonthTokens": {
+          "type": "number",
+          "minimum": 0
+        },
+        "projectMonthTokens": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "jobTokens",
+        "dayTokens",
+        "repoDayTokens",
+        "monthTokens",
+        "repoMonthTokens",
+        "projectMonthTokens"
+      ],
+      "additionalProperties": false
+    },
+    "to": {
+      "type": "object",
+      "properties": {
+        "jobTokens": {
+          "type": "number",
+          "minimum": 0
+        },
+        "dayTokens": {
+          "type": "number",
+          "minimum": 0
+        },
+        "repoDayTokens": {
+          "type": "number",
+          "minimum": 0
+        },
+        "monthTokens": {
+          "type": "number",
+          "minimum": 0
+        },
+        "repoMonthTokens": {
+          "type": "number",
+          "minimum": 0
+        },
+        "projectMonthTokens": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "jobTokens",
+        "dayTokens",
+        "repoDayTokens",
+        "monthTokens",
+        "repoMonthTokens",
+        "projectMonthTokens"
+      ],
+      "additionalProperties": false
+    },
+    "by": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "from",
+    "to",
+    "by"
+  ],
+  "additionalProperties": false
+}

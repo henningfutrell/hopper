@@ -2,7 +2,7 @@
 // the whole options object one Save sends — drafts over what is configured, command-bearing options
 // like any other (issue #198: a command-bearing option is edited from the UI).
 import { describe, expect, it } from 'vitest';
-import { appliedMessage, collectOptions, customPlugins, fieldKind, instanceState, isListRole, newInstance, roleOff, roleTitle, shippedPlugins, toggleEdit, type OptionsSchema } from '../../ui/src/model/plugins.ts';
+import { appliedMessage, collectOptions, customPlugins, fieldKind, instanceState, isListRole, newInstance, pluginShown, roleOff, roleTabs, roleTitle, roleWords, shippedPlugins, toggleEdit, type OptionsSchema } from '../../ui/src/model/plugins.ts';
 import type { PluginsReport, Role } from '../../src/domain/types.ts';
 
 const SCHEMA: OptionsSchema = {
@@ -264,5 +264,24 @@ describe('a role\'s title (issue #3294)', () => {
     } as unknown as PluginsReport;
     expect(isListRole('taxonomy')).toBe(false);
     expect(instanceState(report, 'taxonomy', 'mine')).toMatchObject({ tone: 'warn', label: 'fallback: default-taxonomy', reason: 'its taxonomy is refused' });
+  });
+});
+
+describe('finding a plugin (issue #3505)', () => {
+  it('shows a plugin under its own role tab or All, when one of its words holds the search, case ignored', () => {
+    expect(pluginShown({ role: 'all', query: '' }, 'executor', 'claude')).toBe(true);
+    expect(pluginShown({ role: 'executor', query: '' }, 'executor')).toBe(true);
+    expect(pluginShown({ role: 'notifier', query: '' }, 'executor', 'claude')).toBe(false);
+    expect(pluginShown({ role: 'all', query: 'CLAU' }, 'executor', 'herdr-claude', undefined)).toBe(true);
+    expect(pluginShown({ role: 'all', query: 'slack' }, 'executor', 'herdr-claude', 'runs Claude')).toBe(false);
+  });
+
+  it('names a tab for each role of the report, in its order, with its instance count, and finds a block by its plugins', () => {
+    const report = {
+      roles: ['router', 'executor'], instances: [{ role: 'executor', instance: { name: 'cc', plugin: 'herdr-claude' } }],
+      plugins: [{ id: 'cursor-agent', role: 'executor', describe: 'Cursor', builtin: true, detection: { status: 'available' }, options: {} }],
+    } as unknown as PluginsReport;
+    expect(roleTabs(report).map((t) => [t.role, t.count])).toEqual([['router', 0], ['executor', 1]]);
+    expect(roleWords(report, 'executor')).toEqual(expect.arrayContaining(['cc', 'herdr-claude', 'cursor-agent', 'Cursor']));
   });
 });

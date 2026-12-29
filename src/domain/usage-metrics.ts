@@ -31,9 +31,6 @@ export const USAGE_METRIC_FAMILIES: readonly Family[] = [
   { name: 'hopper_usage_retries', help: 'Retries of the model calls in the range.', values: (r) => one(r.errors?.retries) },
   { name: 'hopper_usage_cache_hit_ratio', help: 'Cache read over all prompt tokens (input, cache read and cache write) in the range.', values: (r) => one(r.cache?.cacheHitRate) },
   { name: 'hopper_usage_cache_write_ratio', help: 'Cache write over all prompt tokens in the range.', values: (r) => one(r.cache?.cacheWriteShare) },
-  { name: 'hopper_usage_cost_usd', help: 'Cost of the model calls in the range by the price book, by kind (equivalent: the list-price equivalent; billed; subscription).', values: (r) => kinds({
-    equivalent: r.cost?.equivalentUsd, billed: r.cost?.billedUsd, subscription: r.cost?.subscriptionUsd }) },
-  { name: 'hopper_usage_unpriced_calls', help: 'Model calls in the range of a model with no price.', values: (r) => one(r.cost?.unpricedCalls) },
 ];
 
 /** A label value as the format escapes it: backslash, double quote and line feed. */

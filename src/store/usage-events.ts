@@ -1,6 +1,6 @@
 // The usage events (issue #3019, tenant migration 112): one row per model call of a job's harness, counts and identifiers
 // only — no column holds text of a prompt or an answer. An event read again (the same job, session and id) is passed over,
-// so a session read at each checkpoint, or again on another machine, keeps each call once. The cost is NUMERIC: never rounded.
+// so a session read at each checkpoint, or again on another machine, keeps each call once.
 import type { UsageEvent, UsageEventRepository } from '../domain/usage-events.ts';
 import type { StoreContext } from './context.ts'; import { usagePull, usageStatsSums } from './usage-stats.ts';
 import type { Param, Row } from './db.ts';
@@ -38,11 +38,11 @@ export const USAGE_EVENT_PROMPT_HASH = 'ALTER TABLE usage_events ADD COLUMN prom
 
 /** Every column, in the order `add` writes them. */
 export const USAGE_EVENT_COLUMNS = ['job_id', 'session', 'id', 'at', 'read_at', 'harness', 'source', 'provider', 'requested_model', 'model', 'effort', 'speed', 'turn', 'machine_id', 'account',
-  'input', 'output', 'cache_read', 'cache_write', 'cache_write_1h', 'reasoning', 'duration_ms', 'status', 'retries', 'tool_calls', 'cost_usd', 'service_tier', 'prune_after', 'tool_hash', 'prompt_hash'] as const;
+  'input', 'output', 'cache_read', 'cache_write', 'cache_write_1h', 'reasoning', 'duration_ms', 'status', 'retries', 'tool_calls', 'service_tier', 'prune_after', 'tool_hash', 'prompt_hash'] as const;
 
 const values = (e: UsageEvent, days: number | undefined): Param[] => [e.jobId, e.session, e.id, e.at ?? null, e.readAt, e.harness, e.source, e.provider ?? null, e.requestedModel ?? null, e.model,
   e.effort ?? null, e.speed ?? null, e.turn ?? null, e.machineId ?? null, e.account ?? null, e.input, e.output, e.cacheRead, e.cacheWrite, e.cacheWrite1h ?? 0, e.reasoning ?? 0,
-  e.durationMs ?? null, e.status ?? null, e.retries ?? 0, e.toolCalls ?? 0, e.costUsd ?? null, e.serviceTier ?? null,
+  e.durationMs ?? null, e.status ?? null, e.retries ?? 0, e.toolCalls ?? 0, e.serviceTier ?? null,
   days ? new Date(Date.parse(e.at ?? e.readAt) + days * 86_400_000).toISOString() : null, e.toolHash ?? null, e.promptHash ?? null];
 
 const opt = (k: string, v: unknown): Record<string, string> => (v !== null && v !== undefined ? { [k]: String(v) } : {});
@@ -55,7 +55,7 @@ function eventOf(r: Row): UsageEvent {
     ...opt('effort', r.effort), ...opt('speed', r.speed), ...opt('turn', r.turn), ...opt('machineId', r.machine_id), ...opt('account', r.account),
     input: Number(r.input), output: Number(r.output), cacheRead: Number(r.cache_read), cacheWrite: Number(r.cache_write), ...pos('cacheWrite1h', r.cache_write_1h),
     ...pos('reasoning', r.reasoning), ...(r.duration_ms !== null ? { durationMs: Number(r.duration_ms) } : {}), ...(r.status !== null ? { status: String(r.status) as 'ok' | 'error' } : {}),
-    ...pos('retries', r.retries), ...pos('toolCalls', r.tool_calls), ...(r.cost_usd !== null ? { costUsd: Number(r.cost_usd) } : {}),
+    ...pos('retries', r.retries), ...pos('toolCalls', r.tool_calls),
     ...opt('serviceTier', r.service_tier), ...opt('toolHash', r.tool_hash), ...opt('promptHash', r.prompt_hash),
   };
 }
@@ -100,16 +100,16 @@ export function createUsageEventRepository(c: StoreContext): UsageEventRepositor
     },
     windowTotals(windows, jobIds) {
       // One statement for every window (the spike pass, issue #3023): a sum per window, over the index of the times.
-      if (windows.length === 0 || jobIds?.length === 0) return windows.map(() => ({ tokens: 0, costUsd: 0 }));
+      if (windows.length === 0 || jobIds?.length === 0) return windows.map(() => ({ tokens: 0 }));
       const at = 'COALESCE(at, read_at)', inWindow = `${at} > ? AND ${at} <= ?`, args: Param[] = [];
       const sums = windows.map((w, i) => {
-        args.push(w.from, w.to, w.from, w.to);
-        return `SUM(CASE WHEN ${inWindow} THEN input + output + cache_read + cache_write ELSE 0 END) AS t${i}, SUM(CASE WHEN ${inWindow} THEN COALESCE(cost_usd, 0) ELSE 0 END) AS c${i}`;
+        args.push(w.from, w.to);
+        return `SUM(CASE WHEN ${inWindow} THEN input + output + cache_read + cache_write ELSE 0 END) AS t${i}`;
       });
       const where = [`(${windows.map((w) => { args.push(w.from, w.to); return `(${inWindow})`; }).join(' OR ')})`];
       if (jobIds) { where.push(`job_id IN (${jobIds.map(() => '?').join(', ')})`); args.push(...jobIds); }
       const r = c.db.get(`SELECT ${sums.join(', ')} FROM usage_events WHERE ${where.join(' AND ')}`, ...args);
-      return windows.map((_, i) => ({ tokens: Number(r?.[`t${i}`] ?? 0), costUsd: Number(r?.[`c${i}`] ?? 0) }));
+      return windows.map((_, i) => ({ tokens: Number(r?.[`t${i}`] ?? 0) }));
     },
     list(q = {}) {
       const where: string[] = [], args: Param[] = [];
@@ -135,9 +135,9 @@ export function createUsageEventRepository(c: StoreContext): UsageEventRepositor
       const at = 'COALESCE(at, read_at)', args: Param[] = [from, to];
       const jobs = jobIds ? ` AND job_id IN (${jobIds.map(() => '?').join(', ')})` : '';
       if (jobIds) args.push(...jobIds);
-      return c.db.all(`SELECT ceil(extract(epoch FROM ${at}::timestamptz) / 60)::bigint AS minute, SUM(input + output + cache_read + cache_write) AS tokens,
-        SUM(COALESCE(cost_usd, 0)) AS cost FROM usage_events WHERE ${at} > ? AND ${at} <= ?${jobs} GROUP BY 1`, ...args)
-        .map((r) => ({ minute: Number(r.minute), tokens: Number(r.tokens), costUsd: Number(r.cost) }));
+      return c.db.all(`SELECT ceil(extract(epoch FROM ${at}::timestamptz) / 60)::bigint AS minute, SUM(input + output + cache_read + cache_write) AS tokens
+        FROM usage_events WHERE ${at} > ? AND ${at} <= ?${jobs} GROUP BY 1`, ...args)
+        .map((r) => ({ minute: Number(r.minute), tokens: Number(r.tokens) }));
     },
     modelBaseline(models, since, until, jobIds) {
       // The rogue prompt rule's reasoning baseline (issue #3023 part 16): one statement, a count per model.
@@ -161,14 +161,14 @@ export function createUsageEventRepository(c: StoreContext): UsageEventRepositor
     },
     minuteBaseline(since, until, jobIds) {
       // The spike rule per job's usual minute (issue #3023 part 22): one statement, the medians of the sums per job and minute.
-      if (jobIds?.length === 0) return { minutes: 0, tokens: 0, costUsd: 0 };
+      if (jobIds?.length === 0) return { minutes: 0, tokens: 0 };
       const at = 'COALESCE(at, read_at)', args: Param[] = [since, until];
       const jobs = jobIds ? ` AND job_id IN (${jobIds.map(() => '?').join(', ')})` : '';
       if (jobIds) args.push(...jobIds);
-      const r = c.db.get(`SELECT COUNT(*) AS minutes, COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY tokens), 0) AS tokens, COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY cost), 0) AS cost
-        FROM (SELECT SUM(input + output + cache_read + cache_write) AS tokens, SUM(COALESCE(cost_usd, 0)) AS cost FROM usage_events
+      const r = c.db.get(`SELECT COUNT(*) AS minutes, COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY tokens), 0) AS tokens
+        FROM (SELECT SUM(input + output + cache_read + cache_write) AS tokens FROM usage_events
         WHERE ${at} >= ? AND ${at} < ?${jobs} GROUP BY job_id, floor(extract(epoch FROM ${at}::timestamptz) / 60)) AS m`, ...args);
-      return { minutes: Number(r?.minutes ?? 0), tokens: Number(r?.tokens ?? 0), costUsd: Number(r?.cost ?? 0) };
+      return { minutes: Number(r?.minutes ?? 0), tokens: Number(r?.tokens ?? 0) };
     },
     seenBaseline(models, harnesses, since, until, jobIds) {
       // The rogue prompt rule's new model or harness baseline (issue #3023 part 18): one statement, a count and the names it used.
@@ -185,9 +185,9 @@ export function createUsageEventRepository(c: StoreContext): UsageEventRepositor
     },
     replayCalls(since, until, limit) {
       const at = 'COALESCE(at, read_at)';
-      return c.db.all(`SELECT job_id, id, ${at} AS at, input + output + cache_read + cache_write AS tokens, COALESCE(cost_usd, 0) AS cost, retries, model, requested_model,
+      return c.db.all(`SELECT job_id, id, ${at} AS at, input + output + cache_read + cache_write AS tokens, retries, model, requested_model,
         harness, reasoning, input, output, cache_read, cache_write, tool_hash, prompt_hash FROM usage_events WHERE ${at} >= ? AND ${at} <= ? ORDER BY job_id, ${at}, id LIMIT ?`, since, until, limit)
-        .map((r) => ({ jobId: String(r.job_id), id: String(r.id), at: String(r.at), tokens: Number(r.tokens), costUsd: Number(r.cost), retries: Number(r.retries), model: String(r.model), ...opt('requestedModel', r.requested_model),
+        .map((r) => ({ jobId: String(r.job_id), id: String(r.id), at: String(r.at), tokens: Number(r.tokens), retries: Number(r.retries), model: String(r.model), ...opt('requestedModel', r.requested_model),
           harness: String(r.harness), reasoning: Number(r.reasoning),
           input: Number(r.input), output: Number(r.output), cacheRead: Number(r.cache_read), cacheWrite: Number(r.cache_write), ...opt('toolHash', r.tool_hash), ...opt('promptHash', r.prompt_hash) }));
     },

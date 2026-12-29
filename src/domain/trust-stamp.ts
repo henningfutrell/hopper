@@ -45,10 +45,10 @@ export interface TrustStamp {
 /** A job starts only at this level or above, unless the intake strictness (brake 1, part 3) asks for another. */
 export const DISPATCH_MIN: TrustLevel = 'approved';
 
-export const STAMP_MISSING = 'no trust stamp: held — the hopper did not make this job, or made it before stamps; cancel it, or run its item again';
-export const STAMP_MISMATCH = 'its trust stamp does not match the job: held — the job changed outside the hopper; cancel it, or run its item again';
-export const QUARANTINED_HOLD = 'quarantined by a person: held — a person lifts the quarantine, or cancels it';
-export const CHECK_PENDING = 'Jev checks its trust: held — it starts when the check keeps its level; a person can cancel it';
+export const STAMP_MISSING = 'no trust stamp: held; the hopper did not make this job, or made it before stamps; cancel it, or run its item again';
+export const STAMP_MISMATCH = 'its trust stamp does not match the job: held; the job changed outside the hopper; cancel it, or run its item again';
+export const QUARANTINED_HOLD = 'quarantined by a person: held; a person lifts the quarantine, or cancels it';
+export const CHECK_PENDING = 'Jev checks its trust: held; it starts when the check keeps its level; a person can cancel it';
 /** The reason id a quarantine adds to the stamp's reasons; its lift takes it away. */
 const QUARANTINED = 'quarantined';
 /** The reason id a person's deny at gate 2 adds to the stamp's reasons (part 5): a declined sandbox request. It stays. */
@@ -171,11 +171,11 @@ export function stampHold(key: Buffer, job: Pick<Job, 'id' | 'spec' | 'stamp' | 
   const min = brake?.min ?? DISPATCH_MIN;
   if (atLeast(level, min)) return undefined;
   const why = loweredText(job.stamp.reasons);
-  if (why && !atLeast(level, DISPATCH_MIN)) return `trust stamp ${level} is below ${min} (${why}): held — a person approves its trust on the job, or cancels it`;
+  if (why && !atLeast(level, DISPATCH_MIN)) return `trust stamp ${level} is below ${min} (${why}): held; a person approves its trust on the job, or cancels it`;
   // A job with no item has no request card: its trust is approved on the job (issue #1974).
-  if (!job.source && !atLeast(level, DISPATCH_MIN)) return `trust stamp ${level} is below ${min}: held — a person approves its trust on the job, or cancels it`;
-  if (!atLeast(level, DISPATCH_MIN) || !brake) return `trust stamp ${level} is below ${min}: held — a person approves its item in Intake, or cancels it`;
-  return `trust stamp ${level} is below ${min} (intake strictness ${brake.strictness} ${brakeWhere(brake)}): held — an admin changes the intake strictness in Settings → Intake, or a person cancels it`;
+  if (!job.source && !atLeast(level, DISPATCH_MIN)) return `trust stamp ${level} is below ${min}: held; a person approves its trust on the job, or cancels it`;
+  if (!atLeast(level, DISPATCH_MIN) || !brake) return `trust stamp ${level} is below ${min}: held; a person approves its item in Intake, or cancels it`;
+  return `trust stamp ${level} is below ${min} (intake strictness ${brake.strictness} ${brakeWhere(brake)}): held; an admin changes the intake strictness in Settings → Intake, or a person cancels it`;
 }
 
 /**

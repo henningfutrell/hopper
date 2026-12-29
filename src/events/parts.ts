@@ -65,7 +65,7 @@ export const jobSpec = strict({
   modelRoute: strict({
     choice: z.enum(MODEL_CHOICES), model: z.string(), rule: z.string(), why: z.string(),
     size: z.enum(WORK_SIZES), kind: z.enum(WORK_KINDS), risk: z.enum(WORK_RISKS),
-    budget: strict({ jobTokens: z.number(), jobCostUsd: z.number() }),
+    budget: strict({ jobTokens: z.number() }),
     escalated: strict({ from: z.enum(MODEL_CHOICES), jobId: z.string() }).optional(),
   }).optional(),
   // What the routing policy decided at intake (issue #3020; additive).

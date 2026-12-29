@@ -27,7 +27,7 @@ async function boot(): Promise<TestApp> {
 
 const OPUS = 'claude-opus-5-5';
 const use = (input: number, at: string) => ({ models: [{ model: OPUS, turns: 1, input, output: 0, cacheRead: 0, cacheWrite: 0 }], first: at, last: at });
-const sum = (rows: readonly { costUsd: number }[]): number => rows.reduce((s, r) => s + r.costUsd, 0);
+const sum = (rows: readonly { input: number }[]): number => rows.reduce((s, r) => s + r.input, 0);
 const byKey = <T extends { key: string }>(rows: readonly T[]): Record<string, T> => Object.fromEntries(rows.map((r) => [r.key, r]));
 
 interface Rollup { total: TokenTotals; ledgerTotal?: TokenTotals; supportingCalls?: TokenTotals; groups: TokenRollupRow[] }
@@ -65,18 +65,20 @@ describe('spend by caller and class (issue #3321)', () => {
     expect(Object.keys(classes).sort()).toEqual(['job', 'supporting']);
     expect(classes.job).toMatchObject({ input: 1_000_000, jobs: 1 });
     expect(classes.supporting).toMatchObject({ input: 400_000, jobs: 3, unknownCalls: 1 });
-    expect(sum(cls.groups)).toBeCloseTo(cls.total.costUsd, 9);
-    expect(cls.ledgerTotal!.costUsd).toBeCloseTo(repo.total.costUsd, 9);
-    expect(cls.total.costUsd).toBeCloseTo(cls.ledgerTotal!.costUsd + cls.supportingCalls!.costUsd, 9);
+    expect(sum(cls.groups)).toBe(cls.total.input);
+    expect(cls.ledgerTotal!.input).toBe(repo.total.input);
+    expect(cls.total.input).toBe(cls.ledgerTotal!.input + cls.supportingCalls!.input);
     expect(cls.total.input).toBe(1_400_000);
+    expect(cls.total).not.toHaveProperty('costUsd');
 
     const callers = byKey((await a.api<Rollup>('GET', '/api/usage/tokens?by=caller')).body.groups);
     expect(Object.keys(callers).sort()).toEqual(['conductor:night', 'jev:intake-order', 'job', 'plugin:gate', 'questions:first', 'room-watcher']);
     expect(callers['room-watcher']).toMatchObject({ input: 200_000 });
-    expect(callers['jev:intake-order']).toMatchObject({ input: 0, costUsd: 0, unknownCalls: 1 });
-    expect(callers['plugin:gate']!.costUsd).toBeCloseTo(0.05, 9);
-    // Tokens the price book prices are priced by it, as the ledger's are: never the provider's own figure.
-    expect(callers['questions:first']!.costUsd).toBeCloseTo(0.4, 9);
+    expect(callers['jev:intake-order']).toMatchObject({ input: 0, unknownCalls: 1 });
+    // A call that reported only a cost is a call with no tokens, not one of unknown use.
+    expect(callers['plugin:gate']).toMatchObject({ input: 0, turns: 1 });
+    expect(callers['plugin:gate']!.unknownCalls).toBeUndefined();
+    expect(callers['questions:first']).toMatchObject({ input: 100_000 });
 
     const split = byKey((await a.api<Rollup>('GET', '/api/usage/tokens?by=repo&split=class')).body.groups);
     expect(byKey(split['acme/shop']!.parts!)).toMatchObject({ job: { input: 1_000_000 }, supporting: { input: 100_000 } });
@@ -88,15 +90,15 @@ describe('spend by caller and class (issue #3321)', () => {
     expect((await a.api<JobTokenView>('GET', `/api/jobs/${turn.id}/tokens`)).body.calls?.helper).toBe('conductor:night');
 
     const plain = (await a.api<FinancialsView>('GET', '/api/usage/financials?range=week')).body;
-    expect(plain.total.costUsd).toBeCloseTo(repo.total.costUsd, 9);
+    expect(plain.total.input).toBe(repo.total.input);
     expect(plain.supportingCalls).toBeUndefined();
     const fin = (await a.api<FinancialsView>('GET', '/api/usage/financials?range=week&by=class')).body;
     expect(fin.rows.map((r) => r.key).sort()).toEqual(['job', 'supporting']);
-    expect(sum(fin.rows)).toBeCloseTo(fin.total.costUsd, 9);
-    expect(fin.total.costUsd).toBeCloseTo(plain.total.costUsd + fin.supportingCalls!.costUsd, 9);
+    expect(sum(fin.rows)).toBe(fin.total.input);
+    expect(fin.total.tokens).toBe(plain.total.tokens + fin.supportingCalls!.tokens);
     expect(fin.supportingCalls).toMatchObject({ unknownCalls: 1 });
     const finCallers = (await a.api<FinancialsView>('GET', '/api/usage/financials?range=week&by=caller')).body;
-    expect(finCallers.rows.find((r) => r.key === 'jev:intake-order')).toMatchObject({ costUsd: 0, unknownCalls: 1 });
+    expect(finCallers.rows.find((r) => r.key === 'jev:intake-order')).toMatchObject({ tokens: 0, unknownCalls: 1 });
     expect((await a.api('GET', '/api/usage/financials?range=week&by=class&repo=acme/shop')).body).toMatchObject({ rows: expect.arrayContaining([expect.objectContaining({ key: 'supporting', input: 100_000 })]) });
 
     const event = (jobId: string, id: string): UsageEvent => ({ jobId, session: 's', id, at, readAt: at, harness: 'claude-code', source: 'log', model: OPUS, input: 1, output: 1, cacheRead: 0, cacheWrite: 0 });

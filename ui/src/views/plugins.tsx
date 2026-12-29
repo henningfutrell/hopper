@@ -6,16 +6,18 @@
 // actions (issue #378): Send test event, Send open questions. Its own view (issue #2373; it was Settings → Plugins): each block is
 // a card that folds to its title and a one-line summary, kept per browser, and Fold all folds or opens them at once. The custom
 // plugins list the version each runs and its contract or compatibility mode (issue #3231).
-import { Inbox, Package, Puzzle, RefreshCw, Send } from 'lucide-react';
+import { Inbox, Package, Puzzle, RefreshCw, Search, Send } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/utils';
 import { Switch } from '@/components/ui/switch';
 import { Empty, FoldAll, Panel } from '@/components/panel';
 import { AddInstance, InstanceForm, PluginSelector, pluginEditsUnsaved, sendPluginsEdit } from '@/components/plugin-form';
 import { SendAction } from '@/components/send-action';
 import { StatusBadge } from '@/components/status';
 import { PluginStore } from '@/views/plugin-store';
-import { customPlugins, instanceState, isListRole, isSelectable, roleOff, roleTitle, shippedPlugins, toggleEdit } from '@/model/plugins';
+import { customPlugins, instanceState, isListRole, isSelectable, pluginShown, roleOff, roleTabs, roleTitle, roleWords, shippedPlugins, toggleEdit, type PluginFilter } from '@/model/plugins';
 import type { PluginsReport, Role } from '@/model/wire';
 import { refreshPlugins, useHopper } from '@/store';
 import { useCanAdmin } from '@/store/selectors';
@@ -63,11 +65,14 @@ function LevelsSummary({ report }: { report: PluginsReport }) {
   );
 }
 
-function RoleBlock({ role, report }: { role: Role; report: PluginsReport }) {
+/** A role's block. Under All with no search it starts folded to its one-line summary, so the page stays short; picked by its tab
+ * or found by a search, it is open (issue #3505). */
+function RoleBlock({ role, report, picked }: { role: Role; report: PluginsReport; picked: boolean }) {
   if (role === 'escalation-level') return <LevelsSummary report={report} />;
   const instances = report.instances.filter((i) => i.role === role);
   return (
-    <Panel title={roleTitle(report, role)} icon={Puzzle} count={instances.length || ''} bodyClassName="space-y-3" fold={foldOf(`role.${role}`)}
+    <Panel title={roleTitle(report, role)} icon={Puzzle} count={instances.length || ''} bodyClassName="space-y-3"
+      {...(picked ? { open: true } : { fold: foldOf(`role.${role}`), foldedFirst: true })}
       summary={roleOff(report, role) ? OFF_LINE : role === 'router' ? `${report.router.active}, ${report.router.selection}` : instancesLine(instances.map((i) => i.instance.name))}
       action={role === 'router' ? <span className="text-xs text-muted-foreground">{report.router.selection}</span> : undefined}>
       {roleOff(report, role) && <RoleOffNote />}
@@ -117,10 +122,11 @@ function NotifierActions({ name, report }: { name: string; report: PluginsReport
 }
 
 /** The shipped plugins, each with its switch (issue #142); a switch applies at once (issue #356). */
-function ShippedPlugins({ report }: { report: PluginsReport }) {
+function ShippedPlugins({ report, filter }: { report: PluginsReport; filter: PluginFilter }) {
   const authed = useCanAdmin();
   const [busy, setBusy] = useState<string | null>(null);
-  const shipped = shippedPlugins(report);
+  const all = shippedPlugins(report);
+  const shipped = all.filter((p) => pluginShown(filter, p.role, p.id, p.describe, roleTitle(report, p.role)));
   const flip = async (p: (typeof shipped)[number]) => {
     const edit = toggleEdit(report, p);
     if (!edit) return;
@@ -129,10 +135,12 @@ function ShippedPlugins({ report }: { report: PluginsReport }) {
     setBusy(null);
   };
   return (
-    <Panel title="Shipped plugins" icon={Package} count={shipped.filter((p) => p.enabled).length || ''} bodyClassName="divide-y" fold={foldOf('shipped')}
-      summary={`${shipped.filter((p) => p.enabled).length} of ${shipped.length} on`}>
+    <Panel title="Shipped plugins" icon={Package} count={all.filter((p) => p.enabled).length || ''} fold={foldOf('shipped')}
+      bodyClassName="grid gap-x-6 gap-y-2.5 md:grid-cols-2 2xl:grid-cols-3"
+      summary={`${all.filter((p) => p.enabled).length} of ${all.length} on${shipped.length < all.length ? `, ${shipped.length} shown` : ''}`}>
+      {!shipped.length && <Empty>no shipped plugin matches</Empty>}
       {shipped.map((p) => (
-        <div key={`${p.role}:${p.id}`} className="flex items-start gap-3 py-2 first:pt-0 last:pb-0">
+        <div key={`${p.role}:${p.id}`} data-shipped-plugin={p.id} className="flex items-start gap-3">
           <Switch className="mt-0.5" checked={p.enabled} aria-label={`${p.enabled ? 'Disable' : 'Enable'} ${p.id}`}
             disabled={!authed || busy !== null || p.blocked !== undefined} onCheckedChange={() => void flip(p)} />
           <div className="min-w-0 text-xs">
@@ -140,7 +148,7 @@ function ShippedPlugins({ report }: { report: PluginsReport }) {
               <span className="font-mono text-sm">{p.id}</span>
               <span className="text-muted-foreground">{roleTitle(report, p.role)}</span>
             </div>
-            <div className="text-muted-foreground">{p.describe}</div>
+            <div className="line-clamp-2 text-muted-foreground" title={p.describe}>{p.describe}</div>
             {p.found && <div className="break-words text-muted-foreground">On the hopper's host: {p.found}</div>}
             {p.blocked && <div className="text-warn">{p.blocked}</div>}
           </div>
@@ -151,8 +159,8 @@ function ShippedPlugins({ report }: { report: PluginsReport }) {
 }
 
 /** The custom plugins (issue #3231): each one's role, the version its instances run, and its contract or compatibility mode. */
-function CustomPlugins({ report }: { report: PluginsReport }) {
-  const custom = customPlugins(report);
+function CustomPlugins({ report, filter }: { report: PluginsReport; filter: PluginFilter }) {
+  const custom = customPlugins(report).filter((p) => pluginShown(filter, p.role, p.id, p.path, roleTitle(report, p.role)));
   const compat = custom.filter((p) => p.tone === 'warn').length;
   return (
     <Panel title="Custom plugins" icon={Puzzle} count={custom.length || ''} bodyClassName="divide-y" fold={foldOf('custom')}
@@ -175,11 +183,36 @@ function CustomPlugins({ report }: { report: PluginsReport }) {
   );
 }
 
+/** The search and the role tabs over every block (issue #3505): All, then each role the report names, with its instance count. */
+function PluginFilterBar({ report, filter, onChange }: { report: PluginsReport; filter: PluginFilter; onChange: (f: PluginFilter) => void }) {
+  const tab = (role: PluginFilter['role'], title: string, count?: number) => (
+    <button key={role} type="button" role="tab" aria-selected={filter.role === role} data-plugin-tab={role} onClick={() => onChange({ ...filter, role })}
+      className={cn('inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs whitespace-nowrap transition-colors',
+        filter.role === role ? 'border-primary bg-primary text-primary-foreground' : 'border-input text-muted-foreground hover:bg-muted hover:text-foreground')}>
+      {title}{count ? <span className="num opacity-70">{count}</span> : null}
+    </button>
+  );
+  return (
+    <div data-slot="plugin-filter" className="space-y-2">
+      <div className="relative max-w-md">
+        <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+        <Input data-plugin-search type="search" aria-label="Search plugins" placeholder="Search plugins" className="h-8 pl-7 text-sm"
+          value={filter.query} onChange={(e) => onChange({ ...filter, query: e.target.value })} />
+      </div>
+      <div role="tablist" aria-label="Plugin roles" className="flex flex-wrap gap-1.5">
+        {tab('all', 'All')}
+        {roleTabs(report).map((t) => tab(t.role, t.title, t.count))}
+      </div>
+    </div>
+  );
+}
+
 export function Plugins() {
   const authed = useCanAdmin();
   const report = useHopper((s) => s.plugins);
   const error = useHopper((s) => s.pluginsError);
   const [busy, setBusy] = useState(false);
+  const [filter, setFilter] = useState<PluginFilter>({ role: 'all', query: '' });
   useEffect(() => {
     void refreshPlugins();
     const t = setInterval(() => { if (!pluginEditsUnsaved()) void refreshPlugins(); }, REFRESH_MS);
@@ -190,10 +223,12 @@ export function Plugins() {
   const rescan = async () => { setBusy(true); await sendPluginsEdit({ action: 'rescan' }, 'Plugins rescanned'); setBusy(false); };
   const c = report.config;
   const problems = [...c.warnings, ...report.warnings].length + report.errors.length + (c.error ? 1 : 0);
-  const folds = ['config', 'shipped', 'custom', 'store', ...report.roles.map((r) => `role.${r}`)].map(foldOf);
+  const roleFolds = report.roles.filter((r) => r !== 'escalation-level').map((r) => foldOf(`role.${r}`));
+  const folds = [...['config', 'shipped', 'custom', 'store'].map(foldOf), ...report.roles.map((r) => foldOf(`role.${r}`))];
+  const picked = filter.role !== 'all' || filter.query.trim() !== '';
   return (
     <div data-slot="plugins" className="space-y-3">
-      <div className="flex justify-end"><FoldAll keys={folds} /></div>
+      <div className="flex flex-wrap items-start justify-between gap-2"><PluginFilterBar report={report} filter={filter} onChange={setFilter} /><FoldAll keys={folds} closedFirst={roleFolds} /></div>
       <Panel title="Plugins config" icon={Puzzle} bodyClassName="space-y-1.5 text-xs" fold={foldOf('config')}
         summary={[c.source === 'stored' ? 'in the database' : 'built-in defaults', problems > 0 && `${problems} ${problems === 1 ? 'problem' : 'problems'}`].filter(Boolean).join(', ')}
         action={authed && <Button size="sm" variant="outline" disabled={busy} onClick={() => void rescan()}><RefreshCw />Rescan</Button>}>
@@ -205,10 +240,10 @@ export function Plugins() {
         {[...c.warnings, ...report.warnings].map((w) => <div key={w} className="text-warn">{w}</div>)}
         {report.errors.map((e) => <div key={e.path} className="text-bad">refused plugin {e.path}: {e.error}</div>)}
       </Panel>
-      <ShippedPlugins report={report} />
-      <CustomPlugins report={report} />
-      <PluginStore fold={foldOf('store')} />
-      <div className="grid gap-3 xl:grid-cols-2">{report.roles.map((r) => <RoleBlock key={r} role={r} report={report} />)}</div>
+      <ShippedPlugins report={report} filter={filter} />
+      <CustomPlugins report={report} filter={filter} />
+      {filter.role === 'all' && filter.query.trim() === '' && <PluginStore fold={foldOf('store')} />}
+      <div className="grid gap-3 xl:grid-cols-2">{report.roles.filter((r) => pluginShown(filter, r, ...roleWords(report, r))).map((r) => <RoleBlock key={r} role={r} report={report} picked={picked} />)}</div>
     </div>
   );
 }

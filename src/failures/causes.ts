@@ -124,7 +124,7 @@ export const BUILTIN_CAUSES: readonly BuiltinCause[] = [
   }),
   cause({
     id: 'timed-out', status: 504, name: 'Timed out', cls: 'transient', decision: 'continue', scope: 'machine',
-    description: 'The job ran out of its time. Its liveness decides (`timed-out.ts`): still at work — recent pane output, commits pushed, or a pull request of its own open — it goes on; silent, it runs again once, then goes to a person.',
+    description: 'The job ran out of its time. Its liveness decides (`timed-out.ts`): still at work (recent pane output, commits pushed, or a pull request of its own open), it goes on; silent, it runs again once, then goes to a person.',
     pattern: /^timed out$/,
   }),
   cause({

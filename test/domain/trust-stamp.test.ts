@@ -98,6 +98,6 @@ describe('the signed stamp', () => {
 
   it('below the dispatch minimum: held with its level', () => {
     const j = stamped(job('a', { source: github() }));
-    expect(stampHold(KEY, j)).toBe('trust stamp untrusted is below approved: held — a person approves its item in Intake, or cancels it');
+    expect(stampHold(KEY, j)).toBe('trust stamp untrusted is below approved: held; a person approves its item in Intake, or cancels it');
   });
 });

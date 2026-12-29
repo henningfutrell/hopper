@@ -1,6 +1,6 @@
-// The grade settings (issue #2845), in Settings, an admin's: the weight of each grade signal, the revert window, the cost
-// and time scales, and grade-aware routing with the graded jobs it needs. Saved to the daemon (POST /ui/api/grades/settings);
-// a change of the weights, the window or a scale grades the kept grades again at the next grade pass.
+// The grade settings (issue #2845), in Settings, an admin's: the weight of each grade signal, the revert window, the time
+// scale, and grade-aware routing with the graded jobs it needs. Saved to the daemon (POST /ui/api/grades/settings); a
+// change of the weights, the window or the scale grades the kept grades again at the next grade pass.
 import { Award } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -51,7 +51,6 @@ function Form({ view, onSaved }: { view: GradeSettings; onSaved: (v: GradeSettin
           onChange={(v) => setDraft({ ...draft, weights: { ...draft.weights, [g]: v } })} />
       ))}
       <Field label="Revert window" hint="days: a revert this soon after the merge lowers the grade" value={draft.revertWindowDays} disabled={busy} onChange={(revertWindowDays) => setDraft({ ...draft, revertWindowDays })} />
-      <Field label="Cost scale" hint="dollars: this estimated cost gives half the cost signal" value={draft.costScaleUsd} disabled={busy} onChange={(costScaleUsd) => setDraft({ ...draft, costScaleUsd })} />
       <Field label="Time scale" hint="minutes: this wall time gives half the time signal" value={draft.timeScaleMinutes} disabled={busy} onChange={(timeScaleMinutes) => setDraft({ ...draft, timeScaleMinutes })} />
       <label className="flex flex-wrap items-center gap-2">
         <span className="min-w-56">Grade-aware routing</span>
