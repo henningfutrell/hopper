@@ -104,7 +104,7 @@ function Shell() {
               <AlertTriangle className="size-4" />Could not load from the daemon: {loadError}
             </div>
           )}
-          {loaded ? <Current /> : !loadError && <Loading />}
+          <div data-slot="view" className="space-y-3">{loaded ? <Current /> : !loadError && <Loading />}</div>
           </div>
         </main>
       </div>

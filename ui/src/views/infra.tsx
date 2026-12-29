@@ -36,7 +36,7 @@ export function Infra() {
   // Only the nodes the timeline can touch, once it is in (issue #2367): the whole graph is megabytes.
   const [topology] = useLoad<TopologyGraph>(topologyPathFor(timeline));
   return (
-    <div className="max-w-3xl space-y-3">
+    <div className="space-y-3">
       <p className="text-sm text-muted-foreground">No apply without a plan. A job records the plan of each infrastructure change; the vault mints a credential that changes infrastructure only for an approved plan, made at the commit its branch is at now, and less than an hour old. An operator approves a low-risk plan in uat only; an admin approves any other plan. A plan that adds an AWS resource without the MAP tag fails, and nobody approves it. Each plan, approval and apply is sent to the notifiers, with the watchers of its environments.</p>
       <p data-slot="infra-topology-link" className="text-sm text-muted-foreground">The services in your AWS accounts and Kubernetes clusters, and what is linked to what, are on <a href="#topology" className="underline">Topology</a>.</p>
       <InfraApplies />
