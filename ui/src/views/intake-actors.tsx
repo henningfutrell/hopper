@@ -108,7 +108,7 @@ function Picker({ view, onSaved }: { view: IntakeActorsView; onSaved: (v: Intake
       <section className="space-y-1">
         <h3 className="text-xs font-medium">Trusted now</h3>
         {view.unresolved.length > 0 && (
-          <p data-slot="unresolved" className="text-xs text-amber-600 dark:text-amber-400">
+          <p data-slot="unresolved" className="text-xs text-warn">
             Saved before accounts were kept by id: {view.unresolved.join(', ')}. Save to keep them by account.
             {legacy && legacy.missing.length > 0 && ` GitHub knows no person's account ${legacy.missing.join(', ')}: it is dropped when you save.`}
           </p>

@@ -107,10 +107,10 @@ function Lines({ slot, lines }: { slot: string; lines: { label: string; text: st
 export function Resources() {
   const now = useServerNow();
   const [state, reload] = useResources();
-  if (state.kind === 'loading') return <div className="max-w-4xl"><Empty>Reading the stack…</Empty></div>;
+  if (state.kind === 'loading') return <div><Empty>Reading the stack…</Empty></div>;
   if (state.kind === 'error') {
     return (
-      <div className="max-w-4xl space-y-3">
+      <div className="space-y-3">
         <div data-slot="resources-error" className="flex flex-wrap items-center gap-2 rounded-md border border-bad/40 bg-bad/5 p-3 text-sm text-bad">
           <AlertTriangle className="size-4" /><span className="break-words">The stack resources cannot be read: {state.message}</span>
           <Button size="sm" variant="outline" className="ml-auto" onClick={reload}><RefreshCw />Try again</Button>
@@ -126,7 +126,7 @@ export function Resources() {
   const boxes = [...list.filter((c) => c.group === 'sandbox'), ...remoteBoxes.flatMap((m) => ('containers' in m ? m.containers : []))];
   const unread = remoteBoxes.flatMap((m) => ('problem' in m ? [m] : []));
   return (
-    <div className="max-w-4xl space-y-3">
+    <div className="space-y-3">
       <p className="text-sm text-muted-foreground">What each part of the hopper&apos;s stack uses now, by its service. CPU is the use since the read before; the page reads again every 10 seconds while it is open. Network and disk count since the container started; OpenFGA&apos;s checks count since it started, Solr&apos;s queries since its core was loaded.</p>
       <Panel title="Containers" icon={Container} fold="resources.containers" count={stack.length || ''}>
         {'problem' in containers ? <Problem>{containers.problem}</Problem>

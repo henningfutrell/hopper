@@ -23,6 +23,7 @@ import { Empty, Panel } from '@/components/panel';
 import { StatusBadge } from '@/components/status';
 import { WaitsOnLink } from '@/components/waits-on';
 import { get } from '@/lib/api';
+import { zonedTime } from '@/model/format';
 import { laneName, machineName } from '@/model/board';
 import { gateHoldText, heldAtGate } from '@/model/blast-radius';
 import { accountFor, actingIdentity, actingText, forgeOf, gitlabActingIdentity } from '@/model/acting-identity';
@@ -146,12 +147,12 @@ export function JobView() {
             <JobCritical job={read.job} />
             {read.job.laneId && <Fact label="lane">{laneName(read.job.laneId, machines)}</Fact>}
             <Fact label={`${forge} as`}><span data-slot="job-acting-as" className={acting.kind === 'acted' ? 'font-mono' : 'text-muted-foreground'}>{actingText(acting, forge)}</span></Fact>
-            <Fact label="created">{read.job.createdAt}</Fact>
-            {read.job.startedAt && <Fact label="started">{read.job.startedAt}</Fact>}
-            {read.job.finishedAt && <Fact label="ended">{read.job.finishedAt}</Fact>}
+            <Fact label="created"><time dateTime={read.job.createdAt} title={read.job.createdAt}>{zonedTime(read.job.createdAt)}</time></Fact>
+            {read.job.startedAt && <Fact label="started"><time dateTime={read.job.startedAt} title={read.job.startedAt}>{zonedTime(read.job.startedAt)}</time></Fact>}
+            {read.job.finishedAt && <Fact label="ended"><time dateTime={read.job.finishedAt} title={read.job.finishedAt}>{zonedTime(read.job.finishedAt)}</time></Fact>}
             {read.job.checkpoint && (
               <Fact label="checkpoint">
-                <span data-slot="checkpoint">{read.job.checkpoint.at} on {machineName(read.job.checkpoint.machineId, machines)}, {Math.ceil(read.job.checkpoint.bytes / 1024)} KiB{read.job.checkpoint.session ? '' : ', no agent session'}{read.job.checkpoint.commits.length ? `, ${read.job.checkpoint.commits.length} commits not pushed` : ''}</span>
+                <span data-slot="checkpoint"><time dateTime={read.job.checkpoint.at} title={read.job.checkpoint.at}>{zonedTime(read.job.checkpoint.at)}</time> on {machineName(read.job.checkpoint.machineId, machines)}, {Math.ceil(read.job.checkpoint.bytes / 1024)} KiB{read.job.checkpoint.session ? '' : ', no agent session'}{read.job.checkpoint.commits.length ? `, ${read.job.checkpoint.commits.length} commits not pushed` : ''}</span>
               </Fact>
             )}
             {read.job.status === 'waiting_on' && read.job.wait && (

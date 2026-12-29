@@ -13,7 +13,7 @@ export function NeedsYou() {
   const rows = useNeedsYou();
   const total = needsYouTotal(rows);
   return (
-    <div className="max-w-2xl space-y-3">
+    <div className="space-y-3">
       <Panel title="Needs you" icon={BellRing} count={total.n || ''} bodyClassName="space-y-3">
         <p className="text-sm text-muted-foreground">Every decision that waits on you, by kind. Each row opens the one page where you act on it. <a href="/help/needs-you" className="underline">Help</a></p>
         {total.n === 0 && <Empty>Nothing waits on you.</Empty>}

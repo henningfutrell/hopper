@@ -90,7 +90,9 @@ function Shell() {
       <Header nav={<MobileNav view={view} />} />
       <div className="flex">
         <Sidebar view={view} />
-        <main className="min-w-0 flex-1 space-y-3 p-3 sm:p-4 lg:p-6">
+        {/* The page uses the width it has, up to 1440 px, centred: never a narrow column pinned to the left (issue #3502). */}
+        <main className="min-w-0 flex-1 p-3 sm:p-4 lg:p-6">
+          <div data-slot="page" className="mx-auto w-full max-w-[1440px] space-y-3">
           <MasterKeyNotice />
           <StackNotices />
           <RedNotice />
@@ -103,6 +105,7 @@ function Shell() {
             </div>
           )}
           {loaded ? <Current /> : !loadError && <Loading />}
+          </div>
         </main>
       </div>
     </div>

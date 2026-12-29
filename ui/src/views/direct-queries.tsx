@@ -127,7 +127,7 @@ export function DirectQueries() {
   }, []);
   usePoll(load, POLL_MS);
   return (
-    <div className="grid max-w-3xl gap-3">
+    <div className="grid gap-3">
       {canOperate && <AskForm onAsked={() => { load().catch(() => {}); }} />}
       <Panel title="Questions asked" icon={MessageSquareText} count={list?.length}>
         {list === null

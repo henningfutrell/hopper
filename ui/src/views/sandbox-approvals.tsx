@@ -228,8 +228,8 @@ export function SandboxApprovals({ approvals, remembered, can, busy }: { approva
       <Panel title="Sandbox approvals" icon={Rocket} bodyClassName="space-y-3 text-sm">
         <p className="text-sm text-muted-foreground">Jobs start their own sandboxes: a job asks, the hopper makes or reuses the template, and runs each step in a sandbox of its own. {sandboxApprovalsText(approvals)}</p>
         {yolo && (
-          <p role="note" className="flex gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
-            <TriangleAlert className="size-4 shrink-0 text-amber-600" />Nobody approves anything: a job can get write, sync or apply on any asset it names. Each approval is still an event that names the toggle.
+          <p role="note" className="flex gap-2 rounded-md border border-warn/40 bg-warn/10 p-3 text-xs">
+            <TriangleAlert className="size-4 shrink-0 text-warn" />Nobody approves anything: a job can get write, sync or apply on any asset it names. Each approval is still an event that names the toggle.
           </p>
         )}
         {row('YOLO', 'Both below: a job gets its sandbox with no person.', yolo, (on) => set({ yolo: on }, on ? 'YOLO is on' : 'YOLO is off'))}
