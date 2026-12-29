@@ -7,4 +7,3 @@ coverage/
 ui/dist/
 site/dist/
 .env
-.layout-check/
