@@ -2,7 +2,8 @@
 // after the answer, and says how the removal goes. Driven with the sweep's rig: a fake machine shell, the store's jobs and
 // work trail as plain lists.
 import { describe, expect, it } from 'vitest';
-import { HOUR, rig } from './sweep-rig.ts';
+import type { Job } from '../../src/domain/types.ts';
+import { HOUR, job, none, rig } from './sweep-rig.ts';
 
 describe('discarding kept work (issue #1010)', () => {
   const by = { person: 'Pat', via: 'ui' as const };
@@ -101,5 +102,17 @@ describe('kept work the hopper pushed itself (issue #2087)', () => {
     await r.sweep.run(true);
     expect(r.reaps).toEqual([{ jobId: 'done', scratch: scratch('done') }]);
     expect(r.events.at(-1)).toEqual({ type: 'job.work_kept', jobId: 'done', data: { paths: [`${scratch('done')}/repo`] } });
+  });
+});
+
+describe('kept work of a cancelled job (issue #3504)', () => {
+  it('is discarded, cancelled, so Failures asks no person to clean up its leftovers', async () => {
+    const at = { ...none, scratch: [{ jobId: 'cxl', path: '/w/.worktrees/@scratch/cxl', ageMs: HOUR }] };
+    const cxl = { ...job('cxl', 'cancelled'), source: { source: 's', kind: 'github', key: 'item:cxl' } } as Job;
+    const r = rig({ found: at, kept: ['cxl'], keeps: ['cxl'], others: [cxl] });
+    await r.sweep.run(true);
+    expect(r.reaps).toEqual([{ jobId: 'cxl', scratch: '/w/.worktrees/@scratch/cxl', discard: true }]);
+    expect(r.events.at(-1)).toEqual({ type: 'job.work_removed', jobId: 'cxl', data: { paths: ['/w/.worktrees/@scratch/cxl'], discarded: true, reason: 'cancelled' } });
+    expect(r.logs).toEqual([expect.stringContaining('the job was cancelled')]);
   });
 });

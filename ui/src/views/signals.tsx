@@ -6,6 +6,7 @@
 import { Combine, Radio } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Empty, Panel } from '@/components/panel';
+import { Pager, usePaged } from '@/components/pager';
 import { Button } from '@/components/ui/button';
 import { usePoll } from '@/hooks/use-poll';
 import { get } from '@/lib/api';
@@ -74,6 +75,8 @@ export function Signals({ room, canOperate, now, onJoined }: { room: readonly Ro
   usePoll(load, 10_000);
   const signals = view?.signals ?? [];
   const groups = groupRows(signals, view?.groups ?? [], room);
+  // Issue #3504: 10 to a page, so the waiting room's jobs stay the page's first thing.
+  const page = usePaged(signals, 10, link ? linkParam(link) : '');
   const onJoin = (g: GroupRow) => {
     if (g.join) void act('/ui/api/waiting-room/join', { ...g.join, reason: `related: ${linkText(g.link)}` }, `Joined ${g.join.jobIds.length}`).then((ok) => { if (ok) onJoined(); });
   };
@@ -93,7 +96,8 @@ export function Signals({ room, canOperate, now, onJoined }: { room: readonly Ro
         {groups.length > 0 && <ul data-signal-groups className="divide-y border-b">{groups.map((g) => <Group key={linkParam(g.link)} g={g} canOperate={canOperate} onPick={setLink} onJoin={onJoin} />)}</ul>}
         {view === null && <p className="px-3 py-2 text-muted-foreground">Loading…</p>}
         {view !== null && signals.length === 0 && <div className="p-3"><Empty>{link ? 'No Signal names this link.' : 'No Signal yet.'}</Empty></div>}
-        {signals.length > 0 && <ul className="divide-y">{signals.map((s) => <SignalLine key={s.id} s={s} now={now} onPick={setLink} />)}</ul>}
+        {signals.length > 0 && <ul className="divide-y">{page.shown.map((s) => <SignalLine key={s.id} s={s} now={now} onPick={setLink} />)}</ul>}
+        <Pager p={page} onPage={page.setPage} className="border-t px-3 py-2" />
       </div>
     </Panel>
   );

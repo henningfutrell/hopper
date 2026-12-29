@@ -4,6 +4,7 @@
 // an applied act or drops a suggestion. Both are recorded.
 import { Bot, Check, ScrollText, Undo2 } from 'lucide-react';
 import { Empty, Panel } from '@/components/panel';
+import { Pager, usePaged } from '@/components/pager';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { ago } from '@/model/format';
@@ -60,13 +61,15 @@ export function RoomLog({ acts, runs, skipped, jobs, now, canOperate, onAnswer }
   const titles = new Map(jobs.map((j) => [j.jobId, j.title ?? (j.repo ? `${j.repo}#${j.number ?? '?'}` : j.jobId.slice(0, 8))]));
   const nameOf = (a: WatcherAct): string | undefined => (a.jobId ? titles.get(a.jobId) ?? a.jobId.slice(0, 8) : a.jobIds ? `${a.jobIds.length} jobs` : undefined);
   const log = roomLog(acts, runs, 40);
+  // Issue #3504: 10 to a page, so the room log does not push the page long.
+  const page = usePaged(log, 10);
   return (
     <Panel title="Room log" icon={Bot} count={log.length ? String(log.length) : ''} bodyClassName="p-0 text-xs">
       {skips && <div data-room-skips className="border-b px-3 py-1 text-muted-foreground">{skips}</div>}
       {log.length === 0 && <div className="p-3"><Empty>The waiting room watcher has not acted yet.</Empty></div>}
       {log.length > 0 && (
         <ul data-room-log className="divide-y">
-          {log.map((e) => (
+          {page.shown.map((e) => (
             <li key={e.kind === 'act' ? `a:${e.act.id}` : `r:${e.run.jobId}`} className="px-3 py-1">
               {e.kind === 'act'
                 ? <ActLine a={e.act} now={now} canOperate={canOperate} onAnswer={onAnswer} {...(nameOf(e.act) ? { job: nameOf(e.act)! } : {})} />
@@ -75,6 +78,7 @@ export function RoomLog({ acts, runs, skipped, jobs, now, canOperate, onAnswer }
           ))}
         </ul>
       )}
+      <Pager p={page} onPage={page.setPage} className="border-t px-3 py-2" />
     </Panel>
   );
 }

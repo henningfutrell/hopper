@@ -4,7 +4,10 @@
 // subscription its callback goes to, its hints, its open questions (answered in Questions; they go to the callback too),
 // its answer, its error and its evidence (its job's artifacts, private in the hopper). An operator cancels one whose job is
 // not at an end, and asks a question from the form; the daemon refuses the rest. Read when shown, and every 15 s.
-import { LogBlock } from '@/components/log-block';
+// Issue #3504: 20 to a page; the hopper's own helper runs (waiting room watcher runs) hidden until a person shows them;
+// an answer rendered as Markdown, its summary when it is an object with one.
+import { Markdown } from '@/components/markdown';
+import { Pager, usePaged } from '@/components/pager';
 import { MessageSquareText, Send, X } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
@@ -17,13 +20,15 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { usePoll } from '@/hooks/use-poll';
 import { get, post, RoleRefused, SessionRejected } from '@/lib/api';
-import { resultText, submittedLine } from '@/model/direct-jobs';
-import { canCancelQuery, directQueryRequest, emptyQueryDraft, newRequestId, queryDraftProblem, queryStateOf, type DirectQueryDraft } from '@/model/direct-queries';
+import { submittedLine } from '@/model/direct-jobs';
+import { answerOf, canCancelQuery, directQueryRequest, isHelperQuery, emptyQueryDraft, newRequestId, queryDraftProblem, queryStateOf, type DirectQueryDraft } from '@/model/direct-queries';
 import type { DirectQueryView } from '@/model/wire';
 import { act, useHopper } from '@/store';
 import { useCanOperate } from '@/store/selectors';
 
 const POLL_MS = 15_000;
+/** How many queries a page shows. */
+export const QUERIES_PER_PAGE = 20;
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -75,7 +80,7 @@ function AskForm({ onAsked }: { onAsked: () => void }) {
 
 function Row({ q, canOperate }: { q: DirectQueryView; canOperate: boolean }) {
   const state = queryStateOf(q);
-  const answer = resultText(q.job?.result);
+  const answer = answerOf(q.job?.result);
   const hints = [...(q.query.repos ?? []), ...(q.query.clusters ?? [])];
   return (
     <li data-slot="direct-query-row" className="grid gap-1.5 border-b py-3 text-sm first:pt-0 last:border-b-0 last:pb-0">
@@ -97,12 +102,12 @@ function Row({ q, canOperate }: { q: DirectQueryView; canOperate: boolean }) {
           ))}
         </ul>
       )}
-      {answer !== undefined && <div data-slot="direct-query-answer"><LogBlock title="Answer" copy={answer} wrap contentClassName="max-h-48 text-xs">{answer}</LogBlock></div>}
+      {answer !== undefined && <div data-slot="direct-query-answer" className="max-h-64 overflow-y-auto rounded-md border bg-muted/20 px-3 py-2"><Markdown text={answer} className="text-sm" /></div>}
       {q.job?.error && <p className="text-xs text-bad">{q.job.error}</p>}
       {q.artifacts.length > 0 && (
         <ul data-slot="direct-query-evidence" className="grid gap-0.5 text-xs">
           {q.artifacts.map((a) => (
-            <li key={a.id}><a className="underline" href={`#artifacts/${a.id}`}>{a.title}</a>{a.summary ? ` — ${a.summary}` : ''} <span className="text-muted-foreground">({a.kind}, revision {a.revision})</span></li>
+            <li key={a.id}><a className="underline" href={`#artifacts/${a.id}`}>{a.title}</a>{a.summary ? `: ${a.summary}` : ''} <span className="text-muted-foreground">({a.kind}, revision {a.revision})</span></li>
           ))}
         </ul>
       )}
@@ -121,20 +126,34 @@ function Row({ q, canOperate }: { q: DirectQueryView; canOperate: boolean }) {
 export function DirectQueries() {
   const canOperate = useCanOperate();
   const [list, setList] = useState<DirectQueryView[] | null>(null);
+  const [helpers, setHelpers] = useState(false);
   const load = useCallback(async () => {
     const v = await get<{ directQueries: DirectQueryView[] }>('/api/direct-queries');
     if (Array.isArray(v?.directQueries)) setList(v.directQueries);
   }, []);
   usePoll(load, POLL_MS);
+  const all = list ?? [];
+  const helperCount = all.filter(isHelperQuery).length;
+  const shown = helpers ? all : all.filter((q) => !isHelperQuery(q));
+  const page = usePaged(shown, QUERIES_PER_PAGE, String(helpers));
+  const toolbar = helperCount > 0 && (
+    <div className="flex items-center gap-2 border-t px-4 py-2 text-xs text-muted-foreground">
+      <label className="flex items-center gap-1.5">
+        <input type="checkbox" data-slot="direct-query-helpers" checked={helpers} onChange={(e) => setHelpers(e.target.checked)} />
+        Show the hopper&apos;s own runs ({helperCount}, such as waiting room watcher runs)
+      </label>
+    </div>
+  );
   return (
     <div className="grid gap-3">
       {canOperate && <AskForm onAsked={() => { load().catch(() => {}); }} />}
-      <Panel title="Questions asked" icon={MessageSquareText} count={list?.length}>
+      <Panel title="Questions asked" icon={MessageSquareText} count={list ? shown.length : undefined} toolbar={toolbar || undefined}>
         {list === null
           ? <Empty>loading</Empty>
-          : list.length === 0
-            ? <Empty>No questions yet. Ask one above, or a caller asks one with POST /ui/api/direct-queries.</Empty>
-            : <ul>{list.map((q) => <Row key={q.id} q={q} canOperate={canOperate} />)}</ul>}
+          : shown.length === 0
+            ? <Empty>{all.length ? 'No question a person asked yet. The list hides the hopper\'s own runs.' : 'No questions yet. Ask one above, or a caller asks one with POST /ui/api/direct-queries.'}</Empty>
+            : <ul>{page.shown.map((q) => <Row key={q.id} q={q} canOperate={canOperate} />)}</ul>}
+        <Pager p={page} onPage={page.setPage} className="mt-3 border-t pt-3" />
       </Panel>
     </div>
   );

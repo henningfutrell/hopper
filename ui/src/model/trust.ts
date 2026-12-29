@@ -10,11 +10,11 @@ const ENDED: readonly JobStatus[] = ['finished', 'failed', 'cancelled', 'rejecte
 type Level = NonNullable<Job['stamp']>['level'];
 
 const LEVEL: Record<Level, string> = {
-  owner: 'owner — you wrote and nominated its item',
-  trusted: 'trusted — a trusted actor wrote its item',
-  approved: 'approved — a person approved it',
-  screened: 'screened — nothing found, no person approved it',
-  untrusted: 'untrusted — held until a person approves it',
+  owner: 'owner: you wrote and nominated its item',
+  trusted: 'trusted: a trusted actor wrote its item',
+  approved: 'approved: a person approved it',
+  screened: 'screened: nothing found, no person approved it',
+  untrusted: 'untrusted: held until a person approves it',
   quarantined: 'quarantined — held, and it reaches nothing through the hopper',
 };
 

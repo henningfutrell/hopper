@@ -5,17 +5,18 @@
 // app's header while its body scrolls with the page; a panel with `onToggle` folds, its title the toggle. A panel with
 // `fold` folds by itself, open or folded kept per browser under that page choice key (`usage.accounts`). Its `summary` (issue
 // #2373) is one line beside its title, so a folded panel still says what it holds; FoldAll folds or opens a page's panels at once.
+// `foldedFirst` (issue #3504): a `fold` panel starts folded until a person opens it.
 import { ChevronDown, ChevronRight, type LucideIcon } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { useGroupOpen, useGroupsOpen } from '@/hooks/use-page-pref';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
-export function Panel({ title, icon: Icon, count, summary, action, toolbar, list, sticky, fold, open: openGiven = true, onToggle: toggleGiven, className, bodyClassName, children }: {
+export function Panel({ title, icon: Icon, count, summary, action, toolbar, list, sticky, fold, foldedFirst, open: openGiven = true, onToggle: toggleGiven, className, bodyClassName, children }: {
   title: string; icon?: LucideIcon; count?: React.ReactNode; summary?: React.ReactNode; action?: React.ReactNode; toolbar?: React.ReactNode; list?: boolean;
-  sticky?: boolean; fold?: string; open?: boolean; onToggle?: () => void; className?: string; bodyClassName?: string; children: React.ReactNode;
+  sticky?: boolean; fold?: string; foldedFirst?: boolean; open?: boolean; onToggle?: () => void; className?: string; bodyClassName?: string; children: React.ReactNode;
 }) {
-  const [kept, toggleKept] = useGroupOpen(fold ?? '');
+  const [kept, toggleKept] = useGroupOpen(fold ?? '', !foldedFirst);
   const open = fold ? kept : openGiven;
   const onToggle = fold ? toggleKept : toggleGiven;
   const heading = <>

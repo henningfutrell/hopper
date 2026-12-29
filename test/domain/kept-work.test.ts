@@ -60,6 +60,12 @@ describe('why nobody waits on kept work (issue #1187)', () => {
     expect(discardReasonOf(job('p', 'failed', {}, { proposal: true }), false, undefined, none)).toBeUndefined();
     expect(discardReasonOf(job('w', 'finished'), false, undefined, none)).toBeUndefined();
   });
+
+  it('a cancelled job (issue #3504): the hopper cleans up its leftovers, it asks no person', () => {
+    expect(discardReasonOf(job('c', 'cancelled'), false, undefined, none)).toBe('cancelled');
+    expect(discardReasonOf(job('c', 'cancelled'), true, undefined, none)).toBe('merged');
+    expect(discardReasonOf(job('f', 'failed'), false, undefined, none)).toBeUndefined();
+  });
 });
 
 describe('why the work was kept (issue #2494)', () => {

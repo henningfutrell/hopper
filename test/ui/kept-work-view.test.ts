@@ -39,7 +39,7 @@ describe('Work not pushed (issue #1010)', () => {
   it('says why each repository was kept (issue #2494); one recorded before says nothing more', async () => {
     const repo = '/w/.worktrees/@scratch/j7/repo';
     await boot('#failures', { failures: view({ problems: [], keptWork: [kept({ reasons: { [repo]: ['dirty', 'stash', 'unpushed'] } })] }) });
-    expect(row()?.querySelector('[data-slot="kept-why"]')?.textContent).toBe('— changes not committed, a stash, commits not pushed');
+    expect(row()?.querySelector('[data-slot="kept-why"]')?.textContent).toBe('(changes not committed, a stash, commits not pushed)');
     await unmount();
     await boot('#failures', { failures: view({ problems: [], keptWork: [kept()] }) });
     expect(row()?.querySelector('[data-slot="kept-why"]')).toBeNull();
@@ -47,6 +47,9 @@ describe('Work not pushed (issue #1010)', () => {
 
   it('Push it goes to the daemon with the note; Discard asks first, then goes', async () => {
     await boot('#failures', { failures: view({ problems: [], keptWork: [kept()] }) });
+    // The optional note opens only on Add a note (issue #3504).
+    expect(row()!.querySelector('textarea')).toBeNull();
+    await click(button(row(), 'Add a note'));
     const note = row()!.querySelector('textarea')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(note, 'Branch shed-blue');
