@@ -7,9 +7,9 @@
 //   Scenario: Acknowledge and Snooze send the act and show the answer
 //   Scenario: Usage's Open alerts groups the alerts that wait on a person by rule, and acts on all of a group (issue #3501)
 //   Scenario: Usage's Open alerts says so when no alert is open (issue #3501)
-//   Scenario: Settings lists the rules and saves the JSON
+//   Scenario: Settings lists the rules as a table, one row each, finds them by a search, and saves the JSON (issue #3501)
 //   Scenario: Preview shows what the edited rules would have raised, and saves nothing (part 5)
-//   Scenario: the form edits a rule, removes one and adds one, and the JSON and the save follow it (part 33)
+//   Scenario: Edit opens one rule's fields; the form edits it, removes one and adds one, and the JSON and the save follow it (part 33, issue #3501)
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -131,10 +131,13 @@ describe('Open alerts on Usage (issue #3501)', () => {
 });
 
 describe('Settings, Usage alerts (issue #3023 part 4)', () => {
-  it('lists the rules, one line each, and saves the JSON only when it changed', async () => {
+  it('lists the rules as a table, one row each with no rule\'s fields open, and saves the JSON only when it changed', async () => {
     await render('../../ui/src/views/usage-alert-rules.tsx', 'UsageAlertRules');
-    expect(texts('usage-alert-rule')).toHaveLength(DEFAULT_USAGE_ALERTS.rules.length);
-    expect(texts('usage-alert-rule')[0]).toMatch(/^budget · on · warning/);
+    const rows = [...document.querySelectorAll('[data-slot="usage-alert-rule"]')];
+    expect(rows).toHaveLength(DEFAULT_USAGE_ALERTS.rules.length);
+    expect([...rows[0]!.querySelectorAll('td')].map((c) => c.textContent)).toEqual(['budget', '', 'warning', 'every job', 'at 50, 80, 100% of each token budget', 'Edit']);
+    expect(document.querySelectorAll('[data-slot="usage-alert-form-rule"]')).toHaveLength(0);
+    expect(document.querySelector('[aria-label="Usage alert rules (JSON)"]')!.closest('details')).not.toBeNull();
     const save = button(/^Save$/)!;
     expect(save.disabled).toBe(true);
     const area = document.querySelector('textarea')!;
@@ -142,6 +145,19 @@ describe('Settings, Usage alerts (issue #3023 part 4)', () => {
     await act(async () => { set.call(area, '[]'); area.dispatchEvent(new Event('input', { bubbles: true })); });
     await click(button(/^Save$/));
     expect(calls.at(-1)).toMatchObject({ path: '/ui/api/usage-alerts/rules', method: 'POST', body: { rules: [] } });
+  });
+});
+
+describe('Settings, Usage alerts table (issue #3501)', () => {
+  it('finds rules by a search, and turns one off from its row', async () => {
+    await render('../../ui/src/views/usage-alert-rules.tsx', 'UsageAlertRules');
+    const search = document.querySelector('[aria-label="Search the rules"]') as HTMLInputElement;
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'runaway'); search.dispatchEvent(new Event('input', { bubbles: true })); });
+    const ids = [...document.querySelectorAll('[data-slot="usage-alert-rule"]')].map((r) => r.getAttribute('data-rule'));
+    expect(ids.length).toBeGreaterThan(0);
+    expect(ids.every((id) => DEFAULT_USAGE_ALERTS.rules.find((r) => r.id === id)!.kind === 'runaway')).toBe(true);
+    await click(document.querySelector(`[aria-label="${ids[0]}: enabled"]`) as HTMLButtonElement);
+    expect((JSON.parse(document.querySelector('textarea')!.value) as { id: string; on: boolean }[]).find((r) => r.id === ids[0])!.on).toBe(false);
   });
 });
 
@@ -164,16 +180,23 @@ describe('Settings, Usage alerts form (issue #3023 part 33)', () => {
     await settle();
   };
 
-  it('edits a rule, removes one and adds one; the JSON shows it and Save sends it', async () => {
+  const edit = (id: string) => click(button(/^Edit$/, document.querySelector(`[data-slot="usage-alert-rule"][data-rule="${id}"]`)!));
+
+  it('Edit opens one rule\'s fields; it edits a rule, removes one and adds one; the JSON shows it and Save sends it', async () => {
     await render('../../ui/src/views/usage-alert-rules.tsx', 'UsageAlertRules');
     const n = DEFAULT_USAGE_ALERTS.rules.length;
-    expect(document.querySelectorAll('[data-slot="usage-alert-form-rule"]')).toHaveLength(n);
+    await edit('budget');
+    expect(document.querySelectorAll('[data-slot="usage-alert-form-rule"]')).toHaveLength(1);
     await type(field(0, 'budget: dailyCap'), '5');
-    await type(field(1, 'runaway-calls: action'), 'park');
+    await edit('runaway-calls');
+    expect(document.querySelectorAll('[data-slot="usage-alert-form-rule"]')).toHaveLength(1);
+    await type(field(0, 'runaway-calls: action'), 'park');
     // A number being typed that does not parse yet changes nothing.
-    await type(field(1, 'runaway-calls: limit'), '');
+    await type(field(0, 'runaway-calls: limit'), '');
     expect(JSON.parse(document.querySelector('textarea')!.value)[1]).toMatchObject({ action: 'park', limit: 200 });
-    await click(button(/^Remove$/, document.querySelectorAll('[data-slot="usage-alert-form-rule"]')[2]!));
+    await edit('runaway-cost');
+    await click(button(/^Remove$/, document.querySelector('[data-slot="usage-alert-form-rule"]')!));
+    expect(document.querySelectorAll('[data-slot="usage-alert-form-rule"]')).toHaveLength(0);
     await type(document.querySelector('[aria-label="New rule kind"]') as HTMLSelectElement, 'drift');
     await click(button(/^Add rule$/));
     const rules = JSON.parse(document.querySelector('textarea')!.value) as { id: string; kind: string; dailyCap: number }[];
@@ -181,6 +204,8 @@ describe('Settings, Usage alerts form (issue #3023 part 33)', () => {
     expect(rules[0]!.dailyCap).toBe(5);
     expect(rules.map((r) => r.id)).not.toContain('runaway-cost');
     expect(rules.at(-1)).toMatchObject({ id: 'drift', kind: 'drift' });
+    // A new rule opens for editing.
+    expect(field(0, 'drift: check')).toBeDefined();
     await click(button(/^Save$/));
     expect(calls.at(-1)).toMatchObject({ path: '/ui/api/usage-alerts/rules', method: 'POST', body: { rules } });
   });
