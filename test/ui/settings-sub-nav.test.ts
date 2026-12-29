@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-// Settings' sub-nav and the sections that left it (issue #2373): Settings lists its sections in a left sub-nav of six groups,
+// Settings' sub-nav and the sections that left it (issue #2373): Settings lists its sections in six groups above the section (issue #3505),
 // configuration only; Users & access, Plugins and Vault are views of their own in the sidebar, and an old hash of one of
 // them opens its new home. On Plugins each block is a card that folds, with a one-line summary, and Fold all folds them.
+import { act } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { all, boot, click, settle, unmount } from './long-page-harness.ts';
 
@@ -29,9 +30,10 @@ describe('Settings sub-nav (issue #2373)', () => {
   it('groups its sections in six groups, each with more than one section, and no section that left it', async () => {
     await boot('#settings');
     const nav = document.querySelector('[data-slot="settings-nav"]')!;
-    expect(nav.getAttribute('data-orientation')).toBe('vertical');
+    // Above the section, not a second sidebar (issue #3505).
+    expect(nav.getAttribute('data-orientation')).toBe('horizontal');
     const groups = all('[data-settings-group]');
-    expect(groups.map((g) => g.querySelector('[data-slot="settings-group-toggle"]')?.textContent?.replace(/\d+$/, ''))).toEqual(
+    expect(all('[data-settings-tab]').map((t) => t.textContent?.replace(/\d+$/, ''))).toEqual(
       ['Jobs and agents', 'Intake', 'GitHub', 'Security and access', 'Integrations', 'System']);
     for (const g of groups) expect(g.querySelectorAll('a[href^="#settings/"]').length).toBeGreaterThan(1);
     const hrefs = groups.flatMap((g) => [...g.querySelectorAll('a[href^="#settings/"]')].map((a) => a.getAttribute('href')));
@@ -66,6 +68,32 @@ describe('Settings sub-nav (issue #2373)', () => {
     const links = [...document.querySelectorAll('[data-slot="users-access-nav"] a')].map((a) => a.getAttribute('href'));
     expect(links).toEqual(['#users-access/users', '#users-access/access', '#users-access/permissions', '#users-access/api-tokens']);
     expect(document.querySelector('[data-slot="users-access-nav"] a[aria-current="page"]')?.getAttribute('href')).toBe('#users-access/users');
+  });
+});
+
+describe('Plugins search and role tabs (issue #3505)', () => {
+  it('finds a shipped plugin by a search, and shows one role\'s block under its tab', async () => {
+    await boot('#plugins', { '/api/plugins': PLUGINS, '/api/plugin-store': { sources: [], plugins: [] } });
+    const shipped = () => all('[data-shipped-plugin]').map((e) => e.getAttribute('data-shipped-plugin'));
+    const headings = () => all('[data-slot="plugins"] h2').map((h) => h.textContent);
+    expect(shipped()).toEqual(expect.arrayContaining(['test', 'cursor-agent']));
+    const search = document.querySelector<HTMLInputElement>('[data-plugin-search]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'CURSOR');
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(shipped()).toEqual(['cursor-agent']);
+    expect(headings()).toContain('Executors');
+    expect(headings()).not.toContain('Router');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, '');
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click(document.querySelector('[data-plugin-tab="router"]'));
+    expect(document.querySelector('[data-plugin-tab="router"]')!.getAttribute('aria-selected')).toBe('true');
+    expect(headings()).toContain('Router');
+    expect(headings()).not.toContain('Executors');
+    expect(shipped()).toEqual([]);
   });
 });
 

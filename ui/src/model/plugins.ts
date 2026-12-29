@@ -201,3 +201,24 @@ export function customPlugins(report: PluginsReport): CustomPlugin[] {
       : { ...base, mode: 'compatibility mode', tone: 'warn' as const, reason: p.compatibility.reason };
   });
 }
+
+/** The Plugins view's filter (issue #3505): a role tab, `all` or one role, and a search, case ignored. */
+export interface PluginFilter { role: Role | 'all'; query: string }
+
+/** Whether a block or a plugin of `role` shows under the filter: its role is the tab's, and one of its words holds the search. */
+export function pluginShown(f: PluginFilter, role: Role, ...words: (string | undefined)[]): boolean {
+  if (f.role !== 'all' && f.role !== role) return false;
+  const q = f.query.trim().toLowerCase();
+  return q === '' || words.some((w) => w?.toLowerCase().includes(q));
+}
+
+/** The words a role's block is found by: its title, its instances' names and plugins, and the plugins the hopper has for it. */
+export const roleWords = (report: PluginsReport, role: Role): string[] => [
+  roleTitle(report, role),
+  ...report.instances.filter((i) => i.role === role).flatMap((i) => [i.instance.name, i.instance.plugin]),
+  ...report.plugins.filter((p) => p.role === role).flatMap((p) => [p.id, p.describe]),
+];
+
+/** The role tabs (issue #3505): each role the report names, in its order, with its title and how many instances it has. */
+export const roleTabs = (report: PluginsReport): { role: Role; title: string; count: number }[] =>
+  report.roles.map((role) => ({ role, title: roleTitle(report, role), count: report.instances.filter((i) => i.role === role).length }));

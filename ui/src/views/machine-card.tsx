@@ -35,7 +35,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   return (
     <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-baseline gap-2 text-xs">
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 font-mono break-all text-foreground/85">{children}</dd>
+      <dd className="min-w-0 font-mono break-words text-foreground/85">{children}</dd>
     </div>
   );
 }
@@ -78,7 +78,7 @@ export function MachineCard({ m, ctx }: { m: MachineView; ctx: Ctx }) {
     </>
   );
   return (
-    <Panel title={m.label || m.id} icon={Server} bodyClassName="space-y-4"
+    <Panel title={m.label || m.id} icon={Server} bodyClassName="@container space-y-4"
       action={<div className="flex items-center gap-1.5">{machineBadges(m, now).map((b) => <StatusBadge key={b.status} status={b.status} tone={b.tone} />)}</div>}>
       <MachineAway machine={m.id} />
       <div className="grid grid-cols-3 gap-3 text-sm">
@@ -86,7 +86,8 @@ export function MachineCard({ m, ctx }: { m: MachineView; ctx: Ctx }) {
         <div><div className="text-[11px] text-muted-foreground">open</div><div className="num text-lg font-semibold">{m.lanes.length}</div></div>
         <div><div className="text-[11px] text-muted-foreground">busy</div><div className="num text-lg font-semibold">{busyLanes}</div></div>
       </div>
-      <dl className="grid gap-1.5">
+      {/* The facts in two columns on a wide card; a value breaks between words, never inside a name (issue #3505). */}
+      <dl data-slot="machine-facts" className="grid gap-x-6 gap-y-1.5 @3xl:grid-cols-2">
         <Fact label="id">{m.id}{kind.kind === 'local' && <span className="ml-1.5 font-sans text-muted-foreground">this machine</span>}</Fact>
         <Fact label="runs">{m.executors.length ? m.executors.join(', ') : '-'}</Fact>
         {m.ssh && <Fact label="ssh target">{m.ssh}</Fact>}

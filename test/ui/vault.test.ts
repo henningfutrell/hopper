@@ -2,7 +2,7 @@
 // it and when — never a value — and checks a name before anything is sent.
 import { describe, expect, it } from 'vitest';
 import { BOX_TOOLS as SERVER_TOOLS } from '../../src/domain/sandboxes.ts';
-import { approvalText, BOX_TOOLS, EGRESS_HOST, egressOf, egressText, checkText, markableProbes, probeMarksText, toolsText, explicitApprovals, giveProblem, profileAskOf, kindChoices, mintsOf, mintsValueOf, profileText, radiusText, keptText, nameProblem, referenceHint, requestWaiting, secretFacts } from '../../ui/src/model/vault.ts';
+import { approvalText, BOX_TOOLS, EGRESS_HOST, egressOf, egressText, checkText, markableProbes, probeMarksText, toolsText, explicitApprovals, giveProblem, profileAskOf, kindChoices, mintsOf, mintsValueOf, profileText, radiusText, keptText, nameProblem, referenceHint, requestWaiting, secretColumns, secretFacts } from '../../ui/src/model/vault.ts';
 
 describe('a vault secret on the page', () => {
   it('says its scope, who set it and who last changed it; never a value', () => {
@@ -10,6 +10,15 @@ describe('a vault secret on the page', () => {
     expect(facts.map((f) => f.label)).toEqual(['Scope', 'Set by', 'Changed by']);
     expect(facts[0]!.value).toBe('k3s lab, namespace default');
     expect(facts[2]!.value).toContain('Bo');
+  });
+
+  it('splits its facts into the table\'s columns: what it is, who set it, its last use (issue #3505)', () => {
+    const cols = secretColumns({ id: 'a', name: 'KUBE_TOKEN', scope: 'lab', setBy: 'Ada', createdAt: '2026-10-09T10:00:00Z', changedBy: 'Bo', changedAt: '2026-10-09T11:00:00Z',
+      lastUsed: { machine: 'desk', job: 'j1234567890', at: '2026-10-09T12:00:00Z' } });
+    expect(cols.about.map((f) => f.label)).toEqual(['Scope']);
+    expect(cols.set.map((f) => f.label)).toEqual(['Set by', 'Changed by']);
+    expect(cols.last?.label).toBe('Last delivered');
+    expect(secretColumns({ id: 'b', name: 'X', setBy: 'Ada', createdAt: '2026-10-09T10:00:00Z', changedBy: 'Ada', changedAt: '2026-10-09T10:00:00Z' }).last).toBeUndefined();
   });
 
   it('without a scope or a change since it was set: only who set it', () => {

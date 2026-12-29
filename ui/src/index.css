@@ -301,3 +301,8 @@
   .landing-aurora { animation: none; }
   .landing-lane::after { animation: none; transform: translateX(240%); }
 }
+
+/* A Settings section uses the page's width (issue #3505): the narrow caps its own panels carry elsewhere do not apply there. */
+[data-slot='settings-content'] :is(.max-w-xl, .max-w-2xl, .max-w-3xl, .max-w-4xl) {
+  max-width: none;
+}

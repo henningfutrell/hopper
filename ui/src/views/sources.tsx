@@ -78,11 +78,12 @@ export function Sources() {
       <DuplicateBanner duplicates={v.duplicates} />
       <FoldSection id="sources-github" title="GitHub" fold="sources.github" line={<p data-github-summary className="text-xs text-muted-foreground">{v.summary}</p>}>
         <InstallAppCallout s={signIn} />
-        <div className="grid gap-3 lg:grid-cols-2">
+        {/* Each account takes the whole width, so its repositories have room (issue #3505); other GitHub sources sit two to a row. */}
+        <div className="grid gap-3">
           <ConnectedAccountPanel provider="github" source={v.account} onStatus={setSignIn} onAdded={readFurther} />
           {further.map((k) => <ConnectedAccountPanel key={k} provider="github" accountKey={k} source={v.further[k]} onRemoved={readFurther} />)}
-          {v.github.map((s) => <SourceCard key={s.name} s={s} />)}
         </div>
+        {v.github.length > 0 && <div className="grid gap-3 lg:grid-cols-2">{v.github.map((s) => <SourceCard key={s.name} s={s} />)}</div>}
       </FoldSection>
       <GitLabSection source={v.gitlab} />
       <RepoSetupSection />

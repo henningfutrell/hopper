@@ -21,7 +21,7 @@ import { Input } from '@/components/ui/input';
 import { Confirm } from '@/components/confirm';
 import { TemplateRadiusBadge, TemplateRadiusReasons } from '@/components/template-radius';
 import { Empty, Panel } from '@/components/panel';
-import { approvalText, keptText, mintsOf, mintsValueOf, nameProblem, profileText, referenceHint, secretFacts, templateWaits, toolsText, egressText, bastionTargetsText } from '@/model/vault';
+import { approvalText, keptText, mintsOf, mintsValueOf, nameProblem, profileText, referenceHint, secretColumns, templateWaits, toolsText, egressText, bastionTargetsText } from '@/model/vault';
 import type { Asset, OperationProfile, SharedSecretView, TemplateView, VaultBackendView, VaultSecret } from '@/model/wire';
 import { Label, ValueInput } from '@/components/vault-fields';
 import { sendVault, setVaultView, useVault, useVaultStore } from '@/store/vault';
@@ -117,28 +117,50 @@ export function SetForm({ secret, mintsFor, backends, local, busy, send, onDone 
   );
 }
 
-function SecretItem({ s, backends, local, can, busy, send }: { s: VaultSecret; backends: VaultBackendView[]; local: boolean; can: boolean; busy: boolean; send: Send }) {
+/** One secret's row of the Vault table (issue #3505): its name and what it is, who set it, its last use, Replace and Remove. */
+function SecretRow({ s, backends, local, can, busy, send }: { s: VaultSecret; backends: VaultBackendView[]; local: boolean; can: boolean; busy: boolean; send: Send }) {
   const [replacing, setReplacing] = useState(false);
+  const c = secretColumns(s);
+  const facts = (fs: { label: string; value: string }[]) => fs.map((f) => <div key={f.label} className="break-words"><span className="text-muted-foreground">{f.label}: </span>{f.value}</div>);
   return (
-    <li className="space-y-2 rounded-md border p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <KeyRound className="size-4 text-muted-foreground" />
-        <span className="font-mono text-sm font-medium break-all">{s.name}</span>
-        <span className="text-xs text-muted-foreground">{keptText(s)}</span>
-      </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-        {secretFacts(s).map((f) => <div key={f.label} className="contents"><dt className="text-muted-foreground">{f.label}</dt><dd className="break-words">{f.value}</dd></div>)}
-      </dl>
-      {replacing ? <SetForm secret={s} backends={backends} local={local} busy={busy} send={send} onDone={() => setReplacing(false)} /> : (
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" disabled={!can || busy} onClick={() => setReplacing(true)}><RefreshCw />Replace</Button>
-          <Confirm title={`Remove ${s.name}?`} action="Remove" onConfirm={() => void send({ action: 'remove', name: s.name }, `${s.name}: removed`)}
-            description="The secret is deleted. A job that asks for it afterwards gets nothing.">
-            <Button size="sm" variant="destructive" disabled={!can || busy}><Trash2 />Remove</Button>
-          </Confirm>
-        </div>
-      )}
-    </li>
+    <>
+      <tr data-secret={s.name} className="border-t align-top">
+        <td className="py-2 pr-3">
+          <div className="flex items-center gap-1.5"><KeyRound className="size-3.5 shrink-0 text-muted-foreground" /><span className="font-mono text-sm font-medium break-words">{s.name}</span></div>
+          <div className="mt-0.5 space-y-0.5 pl-5">{facts(c.about)}</div>
+        </td>
+        <td className="py-2 pr-3 text-muted-foreground">{keptText(s)}</td>
+        <td className="py-2 pr-3">{facts(c.set)}</td>
+        <td className="py-2 pr-3 break-words">{c.last ? c.last.value : <span className="text-muted-foreground">never</span>}</td>
+        <td className="py-2">
+          {!replacing && (
+            <div className="flex flex-wrap justify-end gap-1.5">
+              <Button size="xs" variant="outline" disabled={!can || busy} onClick={() => setReplacing(true)}><RefreshCw />Replace</Button>
+              <Confirm title={`Remove ${s.name}?`} action="Remove" onConfirm={() => void send({ action: 'remove', name: s.name }, `${s.name}: removed`)}
+                description="The secret is deleted. A job that asks for it afterwards gets nothing.">
+                <Button size="xs" variant="destructive" disabled={!can || busy}><Trash2 />Remove</Button>
+              </Confirm>
+            </div>
+          )}
+        </td>
+      </tr>
+      {replacing && <tr><td colSpan={5} className="pb-3"><div className="rounded-md border p-3"><SetForm secret={s} backends={backends} local={local} busy={busy} send={send} onDone={() => setReplacing(false)} /></div></td></tr>}
+    </>
+  );
+}
+
+/** The secrets as one compact table, as wide as the page (issue #3505). */
+function SecretsTable({ secrets, ...rest }: { secrets: VaultSecret[]; backends: VaultBackendView[]; local: boolean; can: boolean; busy: boolean; send: Send }) {
+  return (
+    <div className="overflow-x-auto">
+      <table data-slot="vault-secrets" className="w-full min-w-[48rem] text-left text-xs">
+        <thead className="text-[11px] text-muted-foreground"><tr>
+          <th className="pb-1.5 pr-3 font-medium">Secret</th><th className="pb-1.5 pr-3 font-medium">Status</th><th className="pb-1.5 pr-3 font-medium">Set by</th>
+          <th className="pb-1.5 pr-3 font-medium">Last delivered</th><th className="pb-1.5 text-right font-medium">Actions</th>
+        </tr></thead>
+        <tbody>{secrets.map((s) => <SecretRow key={s.id} s={s} {...rest} />)}</tbody>
+      </table>
+    </div>
   );
 }
 
@@ -214,7 +236,7 @@ export function Vault() {
         {!view && error && <p className="text-sm text-bad break-words">Could not read the vault: {error}</p>}
         {adding && <div className="rounded-md border p-3"><SetForm backends={backends} local={local} busy={busy} send={send} onDone={() => setAdding(false)} /></div>}
         {view && secrets.length === 0 && !adding && <Empty>No secrets yet.</Empty>}
-        {secrets.length > 0 && <ul className="space-y-2">{secrets.map((s) => <SecretItem key={s.id} s={s} backends={backends} local={local} can={can} busy={busy} send={send} />)}</ul>}
+        {secrets.length > 0 && <SecretsTable secrets={secrets} backends={backends} local={local} can={can} busy={busy} send={send} />}
       </Panel>
       <Panel title="Templates" icon={Boxes} count={templates.length || ''} bodyClassName="space-y-3"
         action={can && !addingTemplate ? <Button size="sm" onClick={() => setAddingTemplate(true)} disabled={busy}><Plus />Add template</Button> : undefined}>
