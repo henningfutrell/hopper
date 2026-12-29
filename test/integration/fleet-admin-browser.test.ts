@@ -179,7 +179,7 @@ describe.skipIf(SKIP !== undefined)('Machines, Sources, Vault, Plugins and Setti
     await shot(page, `settings-${width}x${height}`);
     await page.locator('[data-settings-tab=github]').click();
     await page.waitForURL(/#settings\/yolo-mode$/);
-    expect(await page.locator('[data-settings-group=github]').isVisible()).toBe(true);
+    await page.locator('[data-settings-group=github]').waitFor({ state: 'visible', timeout: 5000 });
     await page.context().close();
   });
 });
