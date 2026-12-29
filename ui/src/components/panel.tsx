@@ -47,8 +47,8 @@ export function Panel({ title, icon: Icon, count, summary, action, toolbar, list
 }
 
 /** One button that folds every panel of `keys` (their `fold` keys) when any is open, else opens them all. */
-export function FoldAll({ keys }: { keys: readonly string[] }) {
-  const [anyOpen, setAll] = useGroupsOpen(keys);
+export function FoldAll({ keys, closedFirst }: { keys: readonly string[]; closedFirst?: readonly string[] }) {
+  const [anyOpen, setAll] = useGroupsOpen(keys, closedFirst);
   return <Button type="button" size="sm" variant="outline" data-slot="fold-all" onClick={() => setAll(!anyOpen)}>{anyOpen ? 'Fold all' : 'Open all'}</Button>;
 }
 

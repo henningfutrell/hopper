@@ -65,11 +65,14 @@ function LevelsSummary({ report }: { report: PluginsReport }) {
   );
 }
 
-function RoleBlock({ role, report }: { role: Role; report: PluginsReport }) {
+/** A role's block. Under All with no search it starts folded to its one-line summary, so the page stays short; picked by its tab
+ * or found by a search, it is open (issue #3505). */
+function RoleBlock({ role, report, picked }: { role: Role; report: PluginsReport; picked: boolean }) {
   if (role === 'escalation-level') return <LevelsSummary report={report} />;
   const instances = report.instances.filter((i) => i.role === role);
   return (
-    <Panel title={roleTitle(report, role)} icon={Puzzle} count={instances.length || ''} bodyClassName="space-y-3" fold={foldOf(`role.${role}`)}
+    <Panel title={roleTitle(report, role)} icon={Puzzle} count={instances.length || ''} bodyClassName="space-y-3"
+      {...(picked ? { open: true } : { fold: foldOf(`role.${role}`), foldedFirst: true })}
       summary={roleOff(report, role) ? OFF_LINE : role === 'router' ? `${report.router.active}, ${report.router.selection}` : instancesLine(instances.map((i) => i.instance.name))}
       action={role === 'router' ? <span className="text-xs text-muted-foreground">{report.router.selection}</span> : undefined}>
       {roleOff(report, role) && <RoleOffNote />}
@@ -220,10 +223,12 @@ export function Plugins() {
   const rescan = async () => { setBusy(true); await sendPluginsEdit({ action: 'rescan' }, 'Plugins rescanned'); setBusy(false); };
   const c = report.config;
   const problems = [...c.warnings, ...report.warnings].length + report.errors.length + (c.error ? 1 : 0);
-  const folds = ['config', 'shipped', 'custom', 'store', ...report.roles.map((r) => `role.${r}`)].map(foldOf);
+  const roleFolds = report.roles.filter((r) => r !== 'escalation-level').map((r) => foldOf(`role.${r}`));
+  const folds = [...['config', 'shipped', 'custom', 'store'].map(foldOf), ...report.roles.map((r) => foldOf(`role.${r}`))];
+  const picked = filter.role !== 'all' || filter.query.trim() !== '';
   return (
     <div data-slot="plugins" className="space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-2"><PluginFilterBar report={report} filter={filter} onChange={setFilter} /><FoldAll keys={folds} /></div>
+      <div className="flex flex-wrap items-start justify-between gap-2"><PluginFilterBar report={report} filter={filter} onChange={setFilter} /><FoldAll keys={folds} closedFirst={roleFolds} /></div>
       <Panel title="Plugins config" icon={Puzzle} bodyClassName="space-y-1.5 text-xs" fold={foldOf('config')}
         summary={[c.source === 'stored' ? 'in the database' : 'built-in defaults', problems > 0 && `${problems} ${problems === 1 ? 'problem' : 'problems'}`].filter(Boolean).join(', ')}
         action={authed && <Button size="sm" variant="outline" disabled={busy} onClick={() => void rescan()}><RefreshCw />Rescan</Button>}>
@@ -238,7 +243,7 @@ export function Plugins() {
       <ShippedPlugins report={report} filter={filter} />
       <CustomPlugins report={report} filter={filter} />
       {filter.role === 'all' && filter.query.trim() === '' && <PluginStore fold={foldOf('store')} />}
-      <div className="grid gap-3 xl:grid-cols-2">{report.roles.filter((r) => pluginShown(filter, r, ...roleWords(report, r))).map((r) => <RoleBlock key={r} role={r} report={report} />)}</div>
+      <div className="grid gap-3 xl:grid-cols-2">{report.roles.filter((r) => pluginShown(filter, r, ...roleWords(report, r))).map((r) => <RoleBlock key={r} role={r} report={report} picked={picked} />)}</div>
     </div>
   );
 }

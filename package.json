@@ -25,7 +25,8 @@
     "check": "npm run typecheck && npm run lint && npm test && npm run build:ui",
     "build:site": "vite build --config site/vite.config.ts",
     "build:ui": "vite build --config ui/vite.config.ts && node scripts/copy-artifact-libs.ts ui/dist && node scripts/check-ui-bundle.ts ui/dist",
-    "screenshots": "node scripts/screenshots/capture.ts"
+    "screenshots": "node scripts/screenshots/capture.ts",
+    "screenshots:check": "node scripts/screenshots/layout-check.ts"
   },
   "dependencies": {
     "@1password/sdk": "^0.5.0",

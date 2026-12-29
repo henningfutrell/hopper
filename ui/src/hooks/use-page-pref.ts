@@ -32,10 +32,10 @@ export function useGroupOpen(key: string, openFirst = true): [boolean, () => voi
   return [v === 'open', () => set(v === 'open' ? 'closed' : 'open')];
 }
 
-/** Whether any of the groups `keys` is open, and a setter that opens or folds them all (issue #2373). */
-export function useGroupsOpen(keys: readonly string[], openFirst = true): [boolean, (open: boolean) => void] {
+/** Whether any of the groups `keys` is open, and a setter that opens or folds them all (issue #2373). `closedFirst`: the keys
+ * of those that start folded (issue #3505). */
+export function useGroupsOpen(keys: readonly string[], closedFirst: readonly string[] = []): [boolean, (open: boolean) => void] {
   const p = usePrefs();
-  const fallback = openFirst ? 'open' : 'closed';
-  const anyOpen = keys.some((k) => prefOf(p, k, fallback, OPEN) === 'open');
+  const anyOpen = keys.some((k) => prefOf(p, k, closedFirst.includes(k) ? 'closed' : 'open', OPEN) === 'open');
   return [anyOpen, (open: boolean) => { for (const k of keys) setPagePref(k, open ? 'open' : 'closed'); }];
 }
