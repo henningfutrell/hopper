@@ -32,6 +32,16 @@ export function secretFacts(s: VaultSecret): Fact[] {
   ];
 }
 
+/** The secret's row in the Vault table (issue #3505): what it is (mints for, kept in, scope), who set and changed it, its last use. */
+export function secretColumns(s: VaultSecret): { about: Fact[]; set: Fact[]; last: Fact | undefined } {
+  const facts = secretFacts(s);
+  return {
+    about: facts.filter((f) => f.label === 'Mints for' || f.label === 'Kept in' || f.label === 'Scope'),
+    set: facts.filter((f) => f.label === 'Set by' || f.label === 'Changed by'),
+    last: facts.find((f) => f.label === 'Last delivered' || f.label === 'Last minted'),
+  };
+}
+
 const MINTS = /^(cluster|aws-account)\/([A-Za-z0-9][A-Za-z0-9._+=,-]{0,199})$/;
 /** A database (issue #2231): its whole name, `/` in it too. */
 const MINTS_DATABASE = /^database\/([A-Za-z0-9][A-Za-z0-9._/+=,-]{0,199})$/;

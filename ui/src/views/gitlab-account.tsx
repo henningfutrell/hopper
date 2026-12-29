@@ -57,12 +57,12 @@ function Projects({ s, canAdmin, send }: { s: Extract<GitLabAccountStatus, { sta
       <div className="font-medium">Projects whose issues Intake lists</div>
       <div data-gitlab-projects-summary>{list.length} of {s.reached?.length ?? 0} {s.reached?.length === 1 ? 'project' : 'projects'} picked</div>
       {s.reachError && <div data-gitlab-reach-error className="text-warn break-words">{s.reachError}</div>}
-      {all.length > 8 && <Input data-gitlab-project-filter className="h-7 max-w-64 text-xs" placeholder="Filter projects" value={filter} onChange={(e) => setFilter(e.target.value)} />}
+      {all.length > 8 && <Input data-gitlab-project-filter className="h-7 w-full max-w-sm text-xs" placeholder="Filter projects" value={filter} onChange={(e) => setFilter(e.target.value)} />}
       {all.length === 0
         ? <div className="text-warn">The token reaches no project.</div>
-        : <ul className="max-h-48 overflow-y-auto rounded-md border bg-muted/30 px-2 py-1">
+        : <ul className="grid max-h-[28rem] grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-x-4 overflow-y-auto rounded-md border bg-muted/30 px-2 py-1">
           {all.map((p) => (
-            <li key={p} data-gitlab-project={p} hidden={needle !== '' && !p.toLowerCase().includes(needle)} className="font-mono break-all">
+            <li key={p} data-gitlab-project={p} hidden={needle !== '' && !p.toLowerCase().includes(needle)} className="min-w-0 font-mono break-words">
               <label className="flex items-center gap-2">
                 <input type="checkbox" className="size-4" checked={picked.has(p)} disabled={!canAdmin || busy}
                   onChange={(e) => setPicked((c) => { const n = new Set(c); if (e.target.checked) n.add(p); else n.delete(p); return n; })} />{p}
@@ -105,7 +105,7 @@ export function GitLabSection({ source }: { source: SourceStatus | undefined }) 
         <p className="text-xs text-muted-foreground">
           Issues labelled <code>hopper</code> in the projects you pick are listed in Intake. An issue that your GitLab account wrote, labelled and assigned to itself becomes a job. The job fetches and pushes through the hopper with this account's token, and opens a merge request. Give the token the scopes <code>api</code>, <code>read_user</code> and <code>write_repository</code>.
         </p>}>
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid gap-3">
         <Panel title="GitLab account" icon={Link2} action={<StatusBadge status={s.state} label={LABEL[s.state]} tone={tone} />} bodyClassName="space-y-2 text-xs">
           <div data-gitlab-account={s.state} className="space-y-2">
             {attached && <div>Connected as <span className="font-mono">{attached.account}</span> at <span className="font-mono">{attached.baseUrl}</span>, {new Date(attached.connectedAt).toLocaleString()}{attached.matchEmail ? `, for ${attached.matchEmail}` : ''}.</div>}

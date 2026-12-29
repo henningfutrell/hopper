@@ -126,7 +126,9 @@ describe('escalation levels have one editor (issue #444)', () => {
     expect(buttons(/level-|claude-cli|anthropic-api/).filter((b) => b.getAttribute('data-slot') !== 'panel-toggle')).toEqual([]);
     expect(document.querySelector('[role="switch"][aria-label$="claude-cli"]')).toBeNull();
     expect(document.querySelector('[role="switch"][aria-label$="anthropic-api"]')).toBeNull();
-    // The other list roles keep their editors and switches.
+    // The other list roles keep their editors and switches: a role's block opens under its tab (issue #3505).
+    expect(document.querySelector('[role="switch"][aria-label="Enable cursor-agent"]')).not.toBeNull();
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-plugin-tab="executor"]')!.click(); });
     expect(document.querySelector('select[name="add-plugin-executor"]')).not.toBeNull();
     expect(document.querySelector('[role="switch"][aria-label="Enable cursor-agent"]')).not.toBeNull();
   });

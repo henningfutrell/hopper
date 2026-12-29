@@ -4,12 +4,12 @@
 // sign-in (issue #185), API tokens (issue #718), access and its permission matrix (issue #559) — each routed by hash (#settings/routing), so a link and the back button work. #settings
 // alone opens the version. A moved section's old hash (#settings/minor-decisions) is replaced by its new one. Settings holds configuration only
 // (issue #897): the question history moved to Questions (#questions/history) and Your reports to its own view (#reports); their old hashes open them.
-// The sections' links are a left sub-nav in six groups that fold (issues #2353, #2373), and a jump list on a narrow screen.
-import { Cpu, History, Signpost, Activity, DatabaseZap, Landmark, Award, BellRing, Brain, Split, CalendarClock, ArrowUpFromLine, Boxes, ChevronDown, ChevronRight, GitBranch, ClipboardCheck, Cloud, Coins, Container, Eye, FileWarning, FolderKanban, FolderOpen, Gauge, GitFork, GitPullRequestArrow, Globe, HeartPulse, Hourglass, Info, KeyRound, Layers, Link, ListChecks, MessagesSquare, MonitorCog, Network, Radar, Route, Scale, ScrollText, Search, ShieldCheck, ShieldHalf, TextQuote, type LucideIcon, UserCheck, Waypoints, Webhook, Workflow, Zap } from 'lucide-react';
+// The sections' links are in six groups (issues #2353, #2373): above the section, the groups as tabs and the open group's sections
+// as links, so the section has the page's width (issue #3505); a jump list on a narrow screen.
+import { Cpu, History, Signpost, Activity, DatabaseZap, Landmark, Award, BellRing, Brain, Split, CalendarClock, ArrowUpFromLine, Boxes, GitBranch, ClipboardCheck, Cloud, Coins, Container, Eye, FileWarning, FolderKanban, FolderOpen, Gauge, GitFork, GitPullRequestArrow, Globe, HeartPulse, Hourglass, Info, KeyRound, Layers, Link, ListChecks, MessagesSquare, MonitorCog, Network, Radar, Route, Scale, ScrollText, Search, ShieldCheck, ShieldHalf, TextQuote, type LucideIcon, UserCheck, Waypoints, Webhook, Workflow, Zap } from 'lucide-react';
 import { useEffect } from 'react';
 import { useSection } from '@/app/nav';
 import { VersionDetails } from '@/app/update';
-import { useGroupOpen } from '@/hooks/use-page-pref';
 import { cn } from '@/lib/utils';
 import { ArtifactSettings } from '@/views/artifact-settings';
 import { AllowedHosts } from '@/views/allowed-hosts';
@@ -99,8 +99,8 @@ function Version() {
   return <div className="space-y-3"><section className="rounded-lg border p-4"><h2 className="mb-3 text-sm font-medium">Version and updates</h2><VersionDetails /></section><DisplayName /></div>;
 }
 
-/** The sections' links in groups (issues #2353, #2373): each group folds by its title, kept per browser; a folded group still
- * shows the link of the section open now. Every section is in one group, and no group holds one section only. */
+/** The sections' links in groups (issues #2353, #2373, #3505): a tab each, which opens its first section. Every section is in one
+ * group, and no group holds one section only. */
 const GROUPS = [
   { id: 'jobs', label: 'Jobs and agents', sections: ['token-budget', 'financials', 'usage-pull', 'usage-alerts', 'usage-data', 'usage-events', 'agent-calls', 'agent-routes', 'usage-projects', 'models', 'model-routing', 'routing-policy', 'preemption', 'completion-review', 'grades', 'conductors', 'workflows', 'monitors', 'ui-audit', 'job-rules', 'repo-memory', 'routing', 'windows-hosts', 'podman-hosts', 'clusters', 'artifacts'] },
   { id: 'intake', label: 'Intake', sections: ['intake', 'waiting-room', 'questions', 'decider', 'thread-ask', 'tldr'] },
@@ -118,24 +118,38 @@ function SectionLink({ s, current }: { s: Section; current: boolean }) {
   const { label, icon: Icon } = ITEMS[s];
   return (
     <a href={`#settings/${s}`} aria-current={current ? 'page' : undefined}
-      className={cn('flex h-7 items-center gap-2 rounded-md px-2 text-sm text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground',
-        current && 'bg-muted text-foreground')}>
-      <Icon className="size-3.5 shrink-0" /><span className="truncate">{label}</span>
+      className={cn('inline-flex h-7 items-center gap-1.5 rounded-md border border-transparent px-2 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground',
+        current && 'border-border bg-muted text-foreground')}>
+      <Icon className="size-3.5 shrink-0" />{label}
     </a>
   );
 }
 
-function NavGroup({ g, section }: { g: Group; section: Section }) {
-  const [open, toggle] = useGroupOpen(`settings.group.${g.id}`);
-  const shown = open ? g.sections : g.sections.filter((s) => s === section);
+/** The group a section is in: every section is in one (the typecheck above holds it). */
+const groupOf = (s: Section): Group => GROUPS.find((g) => (g.sections as readonly Section[]).includes(s))!;
+
+/** The section selector above the section (issues #2373, #3505): the groups as tabs, each opening its first section, and the
+ * sections of the open section's group as links. No second sidebar beside the app's own, so the section has the page's width.
+ * Every group's links are on the page, the other groups' hidden, so a link to a section is found wherever it is. */
+function SectionBar({ section }: { section: Section }) {
+  const open = groupOf(section);
   return (
-    <div data-settings-group={g.id} className="grid gap-0.5">
-      <button type="button" data-slot="settings-group-toggle" aria-expanded={open} onClick={toggle}
-        className="flex h-7 items-center gap-1 rounded px-1 text-left text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase hover:bg-muted/40">
-        {open ? <ChevronDown className="size-3.5 shrink-0" /> : <ChevronRight className="size-3.5 shrink-0" />}{g.label}
-        {!open && <span className="num ml-auto font-normal opacity-70">{g.sections.length}</span>}
-      </button>
-      {shown.map((s) => <SectionLink key={s} s={s} current={s === section} />)}
+    <div className="hidden space-y-2 rounded-lg border bg-card p-2 lg:block">
+      <div role="tablist" aria-label="Settings groups" className="flex flex-wrap gap-1 border-b pb-2">
+        {GROUPS.map((g) => (
+          <button key={g.id} type="button" role="tab" data-settings-tab={g.id} aria-selected={g.id === open.id}
+            onClick={() => { window.location.hash = `#settings/${g.sections[0]}`; }}
+            className={cn('inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase hover:bg-muted/40 hover:text-foreground',
+              g.id === open.id && 'bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground')}>
+            {g.label}<span className="num font-normal opacity-70">{g.sections.length}</span>
+          </button>
+        ))}
+      </div>
+      {GROUPS.map((g) => (
+        <div key={g.id} role="tabpanel" data-settings-group={g.id} hidden={g.id !== open.id} className="flex flex-wrap gap-1">
+          {g.sections.map((s) => <SectionLink key={s} s={s} current={s === section} />)}
+        </div>
+      ))}
     </div>
   );
 }
@@ -176,13 +190,12 @@ export function Settings() {
   }, [raw]);
   const Current = ITEMS[section].view;
   return (
-    <div className="gap-6 space-y-3 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start lg:space-y-0">
-      <nav data-slot="settings-nav" data-orientation="vertical" aria-label="Settings sections"
-        className="space-y-2 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:overscroll-contain">
+    <div className="space-y-3">
+      <nav data-slot="settings-nav" data-orientation="horizontal" aria-label="Settings sections">
         <Jump section={section} />
-        <div className="hidden space-y-2 lg:block">{GROUPS.map((g) => <NavGroup key={g.id} g={g} section={section} />)}</div>
+        <SectionBar section={section} />
       </nav>
-      <div className="min-w-0"><Current /></div>
+      <div data-slot="settings-content" className="min-w-0"><Current /></div>
     </div>
   );
 }

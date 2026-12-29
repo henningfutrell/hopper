@@ -1,17 +1,18 @@
 // @vitest-environment happy-dom
-// Settings as a long page (issue #2353, part 2): its sections' links are in groups that fold, a folded group kept over a
-// reload, and a jump list names every section and opens the one picked.
+// Settings as a long page (issue #2353, part 2): its sections' links are in groups, a tab each above the section (issue #3505),
+// and a jump list names every section and opens the one picked.
 import { act } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { all, boot, click, unmount } from './long-page-harness.ts';
 
 afterEach(unmount);
 
-const group = (id: string) => document.querySelector(`[data-settings-group="${id}"]`);
+const group = (id: string) => document.querySelector<HTMLElement>(`[data-settings-group="${id}"]`);
+const tab = (id: string) => document.querySelector(`[data-settings-tab="${id}"]`);
 const links = (id: string) => [...(group(id)?.querySelectorAll('a[href^="#settings/"]') ?? [])];
 
 describe('Settings as a long page (issue #2353)', () => {
-  it('puts every section in one group, each group a toggle', async () => {
+  it('puts every section in one group, each group a tab', async () => {
     await boot('#settings');
     const groups = all('[data-settings-group]');
     expect(groups.length).toBeGreaterThanOrEqual(4);
@@ -19,24 +20,22 @@ describe('Settings as a long page (issue #2353)', () => {
     expect(new Set(hrefs).size).toBe(hrefs.length);
     expect(hrefs).toContain('#settings/version');
     expect(hrefs).toContain('#settings/sign-in');
-    for (const g of groups) expect(g.querySelector('[data-slot="settings-group-toggle"]')).not.toBeNull();
+    for (const g of groups) expect(tab(g.getAttribute('data-settings-group')!)).not.toBeNull();
   });
 
-  it('folds a group, and keeps it folded over a reload', async () => {
-    await boot('#settings');
-    expect(links('security').length).toBeGreaterThan(0);
-    await click(group('security')!.querySelector('[data-slot="settings-group-toggle"]'));
-    expect(links('security')).toHaveLength(0);
-    await unmount();
-    await boot('#settings', {}, true);
-    expect(links('security')).toHaveLength(0);
-    expect(group('security')!.querySelector('[data-slot="settings-group-toggle"]')?.getAttribute('aria-expanded')).toBe('false');
-  });
-
-  it('keeps the open section\'s link in view when its group is folded', async () => {
+  it('shows the links of the open section\'s group only, its tab selected (issue #3505)', async () => {
     await boot('#settings/allowed-hosts');
-    await click(group('security')!.querySelector('[data-slot="settings-group-toggle"]'));
-    expect(links('security').map((a) => a.getAttribute('href'))).toEqual(['#settings/allowed-hosts']);
+    expect(tab('security')!.getAttribute('aria-selected')).toBe('true');
+    expect(tab('system')!.getAttribute('aria-selected')).toBe('false');
+    expect(group('security')!.hidden).toBe(false);
+    expect(group('system')!.hidden).toBe(true);
+    expect(links('security').map((a) => a.getAttribute('href'))).toContain('#settings/allowed-hosts');
+  });
+
+  it('opens the first section of a group when its tab is clicked (issue #3505)', async () => {
+    await boot('#settings');
+    await click(tab('github'));
+    expect(window.location.hash).toBe(`#settings/${links('github')[0]!.getAttribute('href')!.slice('#settings/'.length)}`);
   });
 
   it('jumps to the section picked in the jump list', async () => {

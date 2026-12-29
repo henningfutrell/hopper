@@ -101,7 +101,7 @@ function JobRepositories({ installations, installUrl, where, saved, canAdmin, sa
   const shown = (on: boolean) => setChosen((c) => { const n = new Set(c); for (const r of all.filter(matches)) { if (on) n.add(r); else n.delete(r); } return n; });
   const box = (r: string) => (
     <label className="flex items-center gap-2">
-      <input type="checkbox" className="size-4" checked={chosen.has(r)} disabled={!canAdmin || busy} onChange={(e) => toggle(r, e.target.checked)} />{r}
+      <input type="checkbox" className="size-4 shrink-0" checked={chosen.has(r)} disabled={!canAdmin || busy} onChange={(e) => toggle(r, e.target.checked)} />{r}
     </label>
   );
   const adminOnly = canAdmin ? undefined : 'An admin can choose the job repositories: sign in as one';
@@ -110,8 +110,9 @@ function JobRepositories({ installations, installUrl, where, saved, canAdmin, sa
       <div className="font-medium">Repositories jobs may use</div>
       <div data-job-repositories-summary>{list.length} of {reached.length} {reached.length === 1 ? 'repository' : 'repositories'} chosen for jobs</div>
       {list.length === 0 && <div data-job-repositories-none className="text-warn">None chosen. No new jobs come in until you choose the repositories they may use.</div>}
+      {list.length > 0 && <ChosenChips list={list} disabled={!canAdmin || busy} title={adminOnly} clear={(r) => toggle(r, false)} />}
       <div className="flex flex-wrap items-center gap-2">
-        <Input data-repository-filter className="h-7 max-w-64 text-xs" placeholder="Filter repositories" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <Input data-repository-filter className="h-7 w-full max-w-sm text-xs" placeholder="Filter repositories" value={filter} onChange={(e) => setFilter(e.target.value)} />
         <Button size="xs" variant="outline" disabled={!canAdmin || busy} title={adminOnly} onClick={() => shown(true)}>Choose shown</Button>
         <Button size="xs" variant="outline" disabled={!canAdmin || busy} title={adminOnly} onClick={() => shown(false)}>Clear shown</Button>
       </div>
@@ -120,13 +121,28 @@ function JobRepositories({ installations, installUrl, where, saved, canAdmin, sa
         {installUrl && <div><a className="underline" href={installUrl} target="_blank" rel="noreferrer">Add the app to another account or organization</a></div>}
         {unreached.length > 0 && (
           <ul className="rounded-md border bg-muted/30 px-2 py-1">
-            {unreached.map((r) => <li key={r} data-repository={r} hidden={!matches(r)} className="font-mono break-all">{box(r)}<span className="text-warn">: {where} does not reach it</span></li>)}
+            {unreached.map((r) => <li key={r} data-repository={r} hidden={!matches(r)} className="font-mono break-words">{box(r)}<span className="block pl-6 text-warn">{where} does not reach it</span></li>)}
           </ul>
         )}
       </div>
       <Button size="xs" disabled={!canAdmin || busy || !dirty} title={adminOnly}
         onClick={() => { setBusy(true); void save(list).then((ok) => { setBusy(false); if (ok) toast.success('Job repositories saved'); }); }}>Save</Button>
     </div>
+  );
+}
+
+/** The chosen job repositories as chips above the list (issue #3505): each one's × takes it out of the choice, until Save. */
+function ChosenChips({ list, disabled, title, clear }: { list: string[]; disabled: boolean; title: string | undefined; clear: (r: string) => void }) {
+  return (
+    <ul data-slot="chosen-repositories" aria-label="Chosen repositories" className="flex flex-wrap gap-1.5">
+      {list.map((r) => (
+        <li key={r} data-chosen-repository={r} className="inline-flex items-center gap-1 rounded-full border bg-muted/40 py-0.5 pr-1 pl-2 font-mono">
+          {r}
+          <button type="button" disabled={disabled} title={title} aria-label={`Take ${r} out`} onClick={() => clear(r)}
+            className="rounded-full px-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50">×</button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -141,8 +157,9 @@ function Installation({ installation: i, matches, box }: { installation: AppInst
         {n === 0 ? <span className="text-warn">: it reaches no repository there yet.</span> : <>: {n} {n === 1 ? 'repository' : 'repositories'}:</>}
       </div>
       {n > 0 && (
-        <ul className="max-h-48 overflow-y-auto rounded-md border bg-muted/30 px-2 py-1">
-          {i.repositories.map((r) => <li key={r} data-repository={r} hidden={!matches(r)} className="font-mono break-all">{box(r)}</li>)}
+        // The repositories in columns as wide as the panel, so a long list stays short (issue #3505).
+        <ul data-slot="repository-grid" className="grid max-h-[28rem] grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-x-4 overflow-y-auto rounded-md border bg-muted/30 px-2 py-1">
+          {i.repositories.map((r) => <li key={r} data-repository={r} hidden={!matches(r)} className="min-w-0 font-mono break-words">{box(r)}</li>)}
         </ul>
       )}
       {i.permissions && <div data-installation-access className="text-muted-foreground">{access(i.permissions)}</div>}
