@@ -9046,7 +9046,7 @@ secondary; install and run docs focus on Podman.
 
 **The image.** `.github/workflows/image.yml` builds the `Dockerfile` on every push to `dev`, `beta` or
 `stable` (and by hand) and pushes `ghcr.io/henningfutrell/hopper`: the tag of the branch's name follows that
-branch, `latest` follows `stable` (issue #423), `sha-<commit>` pins one build; `linux/amd64` and `linux/arm64` (QEMU; herdr ships both). A newer push never cancels a build
+branch, `latest` follows `stable` (issue #423), `sha-<commit>` pins one build; `linux/amd64` and `linux/arm64` (herdr ships both), each built on a runner of its own platform and joined into one image under the tags only when both built (issue #3540: under QEMU the arm64 `npm ci` crashed with an illegal instruction, and no image was published). A newer push never cancels a build
 in progress: runs queue, and GitHub keeps only the newest pending one, so the last commit of a merge
 stream is always published (issue #156: cancelling left `latest` hours behind). Each branch queues on its own. It logs in with the workflow's own
 `GITHUB_TOKEN` (`packages: write`): no registry credential exists to keep or rotate. The package is
