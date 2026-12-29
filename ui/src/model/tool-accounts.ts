@@ -32,10 +32,10 @@ export const EXPIRY_WARNING_MS = 24 * 3600_000;
  */
 export function signedOutLines(accounts: readonly ToolAccount[], now: number): string[] {
   return accounts.flatMap((a) => a.machines.flatMap((m) => {
-    if (m.login === 'signed-out') return [`${serviceLabel(a.service)} on ${m.label}: signed in as nobody — sign it in from Accounts`];
+    if (m.login === 'signed-out') return [`${serviceLabel(a.service)} on ${m.label}: signed in as nobody. Sign it in from Accounts`];
     const ends = m.login === 'signed-in' && m.expiresAt ? Date.parse(m.expiresAt) : NaN;
     if (Number.isNaN(ends) || ends - now > EXPIRY_WARNING_MS) return [];
     const when = ends <= now ? 'has ended' : `ends ${countdown(m.expiresAt!, now)}`;
-    return [`${serviceLabel(a.service)} on ${m.label}: its sign-in ${when} — sign it in again from Accounts`];
+    return [`${serviceLabel(a.service)} on ${m.label}: its sign-in ${when}. Sign it in again from Accounts`];
   }));
 }

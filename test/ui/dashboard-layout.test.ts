@@ -68,7 +68,7 @@ describe('movePanel', () => {
 describe('placePanel', () => {
   it('a panel dropped on one before it goes in front of it; on one after it, behind it', () => {
     expect(ids(placePanel(DEFAULT_LAYOUT, 'live', 'kpis'))).toEqual(['live', ...ids().filter((id) => id !== 'live')]);
-    expect(ids(placePanel(DEFAULT_LAYOUT, 'kpis', 'lanes'))).toEqual(['timeline', 'attention', 'lanes', 'kpis', 'waiting', 'ended', 'throughput', 'usage', 'usageHistory', 'tokenHistory', 'financials', 'live']);
+    expect(ids(placePanel(DEFAULT_LAYOUT, 'kpis', 'attention'))).toEqual(['lanes', 'attention', 'kpis', 'waiting', 'ended', 'timeline', 'throughput', 'usage', 'usageHistory', 'tokenHistory', 'financials', 'live']);
   });
 
   it('keeps every panel once, with its visibility and width', () => {
@@ -81,5 +81,17 @@ describe('placePanel', () => {
   it('dropped on itself, or on a panel the layout lacks: unchanged', () => {
     expect(placePanel(DEFAULT_LAYOUT, 'lanes', 'lanes')).toBe(DEFAULT_LAYOUT);
     expect(placePanel(DEFAULT_LAYOUT, 'lanes', 'gone' as never)).toBe(DEFAULT_LAYOUT);
+  });
+});
+
+// Issue #3503: Lanes and Waiting get two thirds of a row each, Attention and Ended the third beside them.
+describe('the default layout', () => {
+  it('puts Lanes beside Attention and Waiting beside Ended, each row full, then the lane timeline', () => {
+    const placed = DEFAULT_LAYOUT.panels.map((p) => `${p.id}:${p.width}`);
+    expect(placed.slice(0, 6)).toEqual(['kpis:3', 'lanes:2', 'attention:1', 'waiting:2', 'ended:1', 'timeline:3']);
+    // Every row of thirds is full: no panel leaves a gap at the row's end.
+    let row = 0;
+    for (const p of DEFAULT_LAYOUT.panels) { row += p.width; if (row > 3) throw new Error(`${p.id} does not fit its row`); if (row === 3) row = 0; }
+    expect(row).toBe(0);
   });
 });

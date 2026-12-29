@@ -190,7 +190,7 @@ describe('the nav: Dashboard, then Needs you, Intake and Approvals (Access reque
   });
 });
 
-describe('Needs you lists every kind with its count and links to its home (issue #897)', () => {
+describe('Needs you lists every kind with something waiting, with its count, and links to its home (issues #897, #3503)', () => {
   it('each row links to its page', async () => {
     await boot('#needs-you');
     const row = (k: string) => document.querySelector<HTMLElement>(`[data-needs-you="${k}"]`);
@@ -198,7 +198,14 @@ describe('Needs you lists every kind with its count and links to its home (issue
     expect(row('intake')!.querySelector('[data-needs-you-count]')!.textContent).toBe('1');
     expect(row('intake')!.querySelector('a')!.getAttribute('href')).toBe('#intake');
     expect(row('access')!.querySelector('a')!.getAttribute('href')).toBe('#approvals/access-requests');
+    // Issue #3503: a kind with nothing waiting is hidden until a person asks to show the empty ones.
+    expect(row('questions')).toBeNull();
+    const toggle = document.querySelector<HTMLButtonElement>('[data-slot="needs-you-show-empty"]')!;
+    expect(toggle.textContent).toMatch(/^Show empty categories \(\d+\)$/);
+    await act(async () => toggle.click());
     expect(row('questions')!.querySelector('[data-needs-you-count]')!.textContent).toBe('0');
+    expect(row('questions')!.closest('[data-slot="needs-you-empty"]')).not.toBeNull();
+    expect(row('access')!.closest('[data-slot="needs-you-waiting"]')).not.toBeNull();
     await vi.waitFor(() => expect(row('plans')?.querySelector('[data-needs-you-count]')?.textContent).toBe('1'));
     expect(row('plans')!.querySelector('a')!.getAttribute('href')).toBe('#infra');
     await vi.waitFor(() => expect(row('pull-requests')?.querySelector('[data-needs-you-count]')?.textContent).toBe('1'));
@@ -208,7 +215,7 @@ describe('Needs you lists every kind with its count and links to its home (issue
     // Issue #1128: a signed-out tool shows as soon as its source reads it, and links to Accounts, where a person signs it in.
     await vi.waitFor(() => expect(row('accounts')?.querySelector('[data-needs-you-count]')?.textContent).toBe('1'));
     expect(row('accounts')!.querySelector('a')!.getAttribute('href')).toBe('#machines/accounts');
-    expect(row('accounts')!.querySelector('[data-needs-you-detail]')!.textContent).toBe('Claude on Server: signed in as nobody — sign it in from Accounts');
+    expect(row('accounts')!.querySelector('[data-needs-you-detail]')!.textContent).toBe('Claude on Server: signed in as nobody. Sign it in from Accounts');
   });
 });
 
@@ -223,9 +230,14 @@ describe('the header shows yolo mode on every screen, and links to its one switc
 });
 
 describe('empty states: every page renders when nothing waits (issue #897)', () => {
-  it('Needs you says nothing waits, and still lists what would show', async () => {
+  it('Needs you says nothing waits, and lists what would show on request', async () => {
     await boot('#needs-you', { sources: [], vault: EMPTY_VAULT, pullRequests: { yolo: { on: 0, total: 0 }, waiting: [], repos: [] }, plans: { plans: [], applies: [] }, toolAccounts: { accounts: [] } });
     await vi.waitFor(() => expect(main().textContent).toContain('Nothing waits on you'));
+    // Issue #3503: one empty state, and every kind behind Show empty categories.
+    expect(document.querySelectorAll('[data-needs-you]').length).toBe(0);
+    const toggle = document.querySelector<HTMLButtonElement>('[data-slot="needs-you-show-empty"]')!;
+    expect(toggle.textContent).toBe(`Show empty categories (${NEEDS_YOU_KINDS.length})`);
+    await act(async () => toggle.click());
     expect(document.querySelectorAll('[data-needs-you]').length).toBe(NEEDS_YOU_KINDS.length);
   });
 

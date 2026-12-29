@@ -2,7 +2,7 @@
 // with its count and the page that is its one home; one total, and a high-priority mark (#535). Access requests counts
 // what jobs on boxes wait on a person for: credential requests, vault grant asks, and templates that wait for approval.
 import { describe, expect, it } from 'vitest';
-import { NEEDS_YOU_KINDS, needsYouRows, needsYouTotal, type NeedsYouCounts } from '../../ui/src/model/needs-you.ts';
+import { NEEDS_YOU_KINDS, needsYouRows, needsYouSplit, needsYouTotal, type NeedsYouCounts } from '../../ui/src/model/needs-you.ts';
 import { plansWaiting } from '../../ui/src/model/infra-plans.ts';
 import { checksProblemLines, conflictedPullRequests, gaveUpLines } from '../../ui/src/model/pull-requests.ts';
 import { accessRequestsHigh, accessRequestsWaiting, ownTemplatesWaiting, rereadsVault, runCardsOf, templateWaits } from '../../ui/src/model/vault.ts';
@@ -27,7 +27,7 @@ describe('Needs you rows (issue #897)', () => {
   });
 
   it('counts each kind, and the total adds them with the high-priority ones', () => {
-    const rows = needsYouRows(counts({ intake: 2, access: 1, plans: 2, signedOut: ['Claude on Server: signed in as nobody — sign it in from Accounts'], notReady: ['WSL: not ready — its job user holds .kube'], gaveUp: ['o/a#7: why'], checksUnread: ['o/b: why'], stuckLanding: ['o/c: why'], budgetPaused: ['Shed: why'], egressAsks: ['paste.example.com:443: refused'], tagged: 2, failedSchedules: ['nightly-backup: failed'], recommended: ['The hopper queued one job again and again'], sorting: 3, sections: { questions: { n: 1, high: 1 }, proposals: none, research: none, logins: none, failures: { n: 4, high: 2 }, parked: none } }));
+    const rows = needsYouRows(counts({ intake: 2, access: 1, plans: 2, signedOut: ['Claude on Server: signed in as nobody. Sign it in from Accounts'], notReady: ['WSL: not ready: its job user holds .kube'], gaveUp: ['o/a#7: why'], checksUnread: ['o/b: why'], stuckLanding: ['o/c: why'], budgetPaused: ['Shed: why'], egressAsks: ['paste.example.com:443: refused'], tagged: 2, failedSchedules: ['nightly-backup: failed'], recommended: ['The hopper queued one job again and again'], sorting: 3, sections: { questions: { n: 1, high: 1 }, proposals: none, research: none, logins: none, failures: { n: 4, high: 2 }, parked: none } }));
     const n = Object.fromEntries(rows.map((r) => [r.kind, r.n]));
     expect(n).toEqual({ intake: 2, access: 1, 'unknown-assets': 0, egress: 1, plans: 2, questions: 1, proposals: 0, research: 0, logins: 0, accounts: 1, machines: 1, failures: 4, budgets: 1, alerts: 0, 'pull-requests': 1, checks: 1, landing: 1, tagged: 2, schedules: 1, 'bug-reports': 1, sorting: 3 });
     expect(needsYouTotal(rows)).toEqual({ n: 24, high: 3 });
@@ -47,8 +47,8 @@ describe('Needs you rows (issue #897)', () => {
   });
 
   it('a machine whose tool is signed in as nobody waits on a sign-in (issue #1128): the Accounts row names each', () => {
-    const row = needsYouRows(counts({ signedOut: ['Claude on Server: signed in as nobody — sign it in from Accounts'] })).find((r) => r.kind === 'accounts')!;
-    expect(row).toMatchObject({ n: 1, href: '#machines/accounts', details: ['Claude on Server: signed in as nobody — sign it in from Accounts'] });
+    const row = needsYouRows(counts({ signedOut: ['Claude on Server: signed in as nobody. Sign it in from Accounts'] })).find((r) => r.kind === 'accounts')!;
+    expect(row).toMatchObject({ n: 1, href: '#machines/accounts', details: ['Claude on Server: signed in as nobody. Sign it in from Accounts'] });
     expect(needsYouRows(counts()).find((r) => r.kind === 'accounts')!.details).toBeUndefined();
   });
 
@@ -68,8 +68,8 @@ describe('Needs you rows (issue #897)', () => {
   });
 
   it('a machine not ready waits on a person (issue #1248): the Machines row names each', () => {
-    const row = needsYouRows(counts({ notReady: ['WSL: not ready — its job user holds .kube'] })).find((r) => r.kind === 'machines')!;
-    expect(row).toMatchObject({ n: 1, href: '#machines', details: ['WSL: not ready — its job user holds .kube'] });
+    const row = needsYouRows(counts({ notReady: ['WSL: not ready: its job user holds .kube'] })).find((r) => r.kind === 'machines')!;
+    expect(row).toMatchObject({ n: 1, href: '#machines', details: ['WSL: not ready: its job user holds .kube'] });
     expect(needsYouRows(counts()).find((r) => r.kind === 'machines')!.details).toBeUndefined();
   });
 
@@ -248,5 +248,21 @@ describe('the header\'s yolo mode (issue #897)', () => {
   it('shows nothing for an answer without the settings, never off', () => {
     expect(yoloIndicator(undefined)).toBeUndefined();
     expect(yoloIndicator({} as never)).toBeUndefined();
+  });
+});
+
+// Issue #3503: the page shows the kinds with something waiting, high priority first, and the empty ones only on request.
+describe('Needs you split', () => {
+  it('the kinds with something waiting, a kind with high-priority work first and else in the fixed order; the empty kinds apart', () => {
+    const rows = needsYouRows(counts({ intake: 2, plans: 1, sections: { questions: { n: 1, high: 1 }, proposals: none, research: none, logins: none, failures: { n: 3, high: 0 }, parked: none } }));
+    const { waiting, empty } = needsYouSplit(rows);
+    expect(waiting.map((r) => r.kind)).toEqual(['questions', 'intake', 'plans', 'failures']);
+    expect(empty.map((r) => r.kind)).toEqual(NEEDS_YOU_KINDS.filter((k) => !['questions', 'intake', 'plans', 'failures'].includes(k)));
+  });
+
+  it('nothing waits: no waiting kind, every kind empty', () => {
+    const { waiting, empty } = needsYouSplit(needsYouRows(counts()));
+    expect(waiting).toEqual([]);
+    expect(empty).toHaveLength(NEEDS_YOU_KINDS.length);
   });
 });

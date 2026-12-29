@@ -1,4 +1,4 @@
-// The lane board: every lane on every machine, what it runs, for how long, its job's memory (issue #2722), how far along (when the job says), and its latest activity.
+// The lane board: every lane on every machine, what it runs, for how long, its job's memory (issue #2722), how far along (when the job says), and its latest activity. Issue #3503: a job title and its progress line wrap, never cut off mid-word.
 import { ExternalLink, FileCheck, FolderOpen, Hand, Layers, Pause, Play, Telescope, X } from 'lucide-react';
 import { useState } from 'react';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
@@ -124,7 +124,7 @@ export function OperatorLedButton({ job }: { job: Job }) {
   if (!authed) return null;
   return (
     <Confirm title="Claim this job as operator-led?" action="Claim as operator-led" onConfirm={() => act(`/ui/api/jobs/${job.id}/operator-led`, {}, 'Job claimed as operator-led')}
-      description={<>“{goalOf(job)}” is worked by hand — in an IDE or a terminal. The hopper runs nothing for it and shows it as operator-led until its pull request closing the issue is done.</>}>
+      description={<>“{goalOf(job)}” is worked by hand, in an IDE or a terminal. The hopper runs nothing for it and shows it as operator-led until its pull request closing the issue is done.</>}>
       <Button size="xs" variant="outline" aria-label={`Claim ${goalOf(job)} as operator-led`} title="Claim as operator-led: work it by hand"><Hand />Operator-led</Button>
     </Confirm>
   );
@@ -140,7 +140,7 @@ export function AskButton({ job, kind }: { job: Job; kind: ReviewKind }) {
   if (!authed || job.spec[kind] || (job.status !== 'queued' && job.status !== 'held')) return null;
   return (
     <Confirm title={`Ask this job for a ${ui.noun}?`} action={`Ask for a ${ui.noun}`} onConfirm={() => act(`/ui/api/jobs/${job.id}/${ui.askPath}`, {}, `The job will write a ${ui.noun}`)}
-      description={<>When “{goalOf(job)}” starts, its agent writes a {ui.noun} — {ui.parts} — instead of doing the work. It comes to {ui.label} for a decision.</>}>
+      description={<>When “{goalOf(job)}” starts, its agent writes a {ui.noun} ({ui.parts}) instead of doing the work. It comes to {ui.label} for a decision.</>}>
       <Button size="xs" variant="outline" aria-label={`Ask ${goalOf(job)} for a ${ui.noun}`} title={`Ask for a ${ui.noun} instead of the work`}>{kind === 'research' ? <Telescope /> : <FileCheck />}{ui.ask}</Button>
     </Confirm>
   );
@@ -186,7 +186,7 @@ function LaneCard({ row, machine, idle, priority, memory }: { row: LaneRow; mach
       )}
       {job ? (
         <div data-job-group={GROUP[job.status]} data-job-id={job.id} data-status={job.status} className="space-y-2">
-          <div className="flex items-start gap-2"><JobTitle job={job} className="flex-1" /><ParkButton job={job} /><CancelButton job={job} /></div>
+          <div className="flex items-start gap-2"><JobTitle job={job} wrap className="flex-1" /><ParkButton job={job} /><CancelButton job={job} /></div>
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             {job.startedAt && <span title="Running for">for <Since iso={job.startedAt} /></span>}
             {memory && <span data-slot="lane-memory" className="shrink-0" title={memory.title}>{memory.text}</span>}
@@ -198,7 +198,7 @@ function LaneCard({ row, machine, idle, priority, memory }: { row: LaneRow; mach
               <span dir="rtl" className="min-w-0 truncate text-left font-mono"><bdi dir="ltr">{row.workTree}</bdi></span>
             </div>
           )}
-          {job.progressMessage && <div className="truncate text-xs text-muted-foreground" title={job.progressMessage}>{job.progressMessage}</div>}
+          {job.progressMessage && <div data-slot="lane-progress" className="line-clamp-2 text-xs [overflow-wrap:anywhere] text-muted-foreground" title={job.progressMessage}>{job.progressMessage}</div>}
           <LinkLostFlag job={job} />
           <UnassignedFlag job={job} />
         </div>
