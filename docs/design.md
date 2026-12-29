@@ -3427,7 +3427,13 @@ fixed answer on the trail as a recommendation. The attempt is `tier: fixed`, `ro
    attempt's `riskCheck`, and the card says when the keyword rules checked it ("Risk checked by keyword rules;
    set up the Decider for better checks."). **The guards stay deterministic and always hold**, whatever the
    Decider says: the risk rules `delete`, `deploy`, `spend` and `send-message`, permissions, and a machine the
-   blast-radius gate keeps (`guardsOf`, `src/minor-decisions/guard.ts`).
+   blast-radius gate keeps (`guardsOf`, `src/minor-decisions/guard.ts`). **One exception, the `deploy` keyword**
+   (issue #3537): a Decider decision, in shadow or active, of `none` or `low` at its threshold that names no
+   `publish` kind, on a level's `high`-confidence answer, clears the `deploy` keyword hit, as a risk rule and as a
+   guard. A local check — test containers on a private network, a health check on loopback — says "deployment" or
+   "publish" and reaches nothing outside the job's own work. The hit stays in the attempt's `riskRules`. The rule
+   itself does not match a container's `--publish` port flag, nor a deploy said to be local ("a local deployment",
+   "deploy it locally", "deploy to localhost").
 3. **Auto-answer** (issue #632, `src/questions/auto-answer.ts`) decides whether the answer goes into
    the job with no person. The holds, strongest first: the risk check (step 2); the guards
    (`src/minor-decisions/guard.ts`: with the keyword rules, permissions and a machine the blast-radius gate keeps,

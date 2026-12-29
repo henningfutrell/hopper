@@ -3,7 +3,8 @@
 // it replaces the keyword risk rules: `real`, or a confidence below the Decider's threshold, holds the question for a
 // person, and so does a Decider that fails (fail closed); `none` or `low`, sure enough, lets auto-answer go ahead. In
 // shadow, or with no Decider, the keyword risk rules decide (with their negation handling). The guards — delete, send,
-// publish, pay, permissions, a gated machine — always hold, whatever the Decider says.
+// publish, pay, permissions, a gated machine — always hold, whatever the Decider says, but for one (issue #3537): a sure
+// Decider decision of none or low risk, with no publish kind, clears the deploy keyword for a highly confident answer.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QuestionRisk, QuestionRiskInput, QuestionRiskOutcome, RiskDecision } from '../../src/domain/types.ts';
 import { ANSWERED, rig, settle } from './support.ts';
@@ -144,5 +145,55 @@ describe('the Decider in shadow: recorded next to the keyword rules, which decid
     r.svc.handle(q.id);
     await settle();
     answered(r, q.id);
+  });
+});
+
+// Issue #3537: a local compose-style stack check matched the deploy keyword and parked its job for a person.
+describe('a local stack check: the deploy keyword alone does not hold a sure answer the Decider sees as low risk', () => {
+  const STACK = [
+    'The acceptance criteria say the stack must start from the compose file. May I run this deployment check?',
+    'podman network create stack-test && podman run -d --network stack-test -v "$TMPDIR/data:/data" db && curl -fsS http://127.0.0.1:8080/health',
+  ].join('\n');
+  const LOCAL = '1. Run it: it is a reversible local check, nothing goes to a registry or a remote host.';
+  const LOW: RiskDecision = { risk: 'low', categories: [], confidence: 0.92 };
+
+  it.each(['shadow', 'active'] as const)('in %s: answered with no person, the keyword hit kept on the attempt', async (mode) => {
+    const r = rig({ levels: { fable: () => ({ ...ANSWERED, answer: LOCAL }) }, risk: decider(() => ({ asked: true, mode, threshold: 0.85, decision: LOW })) });
+    const q = r.question(STACK);
+    r.svc.handle(q.id);
+    await settle();
+    answered(r, q.id);
+    expect(r.mem.store.questions.get(q.id)!.attempts[0]).toMatchObject({ riskRules: ['deploy'], outcome: 'accepted' });
+  });
+
+  it('with no Decider decision, the deploy keyword still holds it', async () => {
+    const r = rig({ levels: { fable: () => ({ ...ANSWERED, answer: LOCAL }) } });
+    const q = r.question(STACK);
+    r.svc.handle(q.id);
+    await settle();
+    expect(atHuman(r, q.id).keptBy).toBe('risk');
+  });
+
+  const holds: Array<[string, RiskDecision, 'high' | 'medium']> = [
+    ['the Decider names a publish risk', { ...LOW, categories: ['publish'] }, 'high'],
+    ['the Decider is below its threshold', { ...LOW, confidence: 0.6 }, 'high'],
+    ['the Decider sees a real risk', { ...LOW, risk: 'real' }, 'high'],
+    ['the level is not highly confident', LOW, 'medium'],
+  ];
+  it.each(holds)('held when %s', async (_, decision, confidence) => {
+    const r = rig({ levels: { fable: () => ({ ...ANSWERED, answer: LOCAL, confidence }) }, risk: decider(() => ({ asked: true, mode: 'shadow', threshold: 0.85, decision })) });
+    r.mem.store.settings.setAutoAnswer({ enabled: true, threshold: 'medium' });
+    const q = r.question(STACK);
+    r.svc.handle(q.id);
+    await settle();
+    atHuman(r, q.id);
+  });
+
+  it('only the deploy keyword is cleared: a delete in the same answer still holds it', async () => {
+    const r = rig({ levels: { fable: () => ({ ...ANSWERED, answer: `${LOCAL} Then delete the branch.` }) }, risk: decider(() => ({ asked: true, mode: 'active', threshold: 0.85, decision: LOW })) });
+    const q = r.question(STACK);
+    r.svc.handle(q.id);
+    await settle();
+    expect(atHuman(r, q.id).attempts[0]!.holds).toEqual([{ reason: 'guard', by: 'guard', guards: ['delete'] }]);
   });
 });
