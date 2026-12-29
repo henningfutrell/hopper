@@ -267,12 +267,15 @@ describe('the header badge names the update channel (issue #497)', () => {
   const on = (channel: string, branch: string, o: Record<string, unknown> = {}) => ({ ...UPDATE, channel, installed: { ...UPDATE.installed, branch }, ...o });
 
   for (const channel of ['dev', 'beta']) {
-    it(`${channel}: the channel beside the version and commit, visible on a phone, and named for screen readers`, async () => {
+    it(`${channel}: the channel, visible on a phone, the version beside it on a wide screen, the commit in the title, and named for screen readers`, async () => {
       await render('../../ui/src/app/header.tsx', 'Header', { update: on(channel, channel) });
       expect(tag()?.textContent).toBe(channel);
       expect(tag()?.className).not.toMatch(/hidden/);
-      expect(badge().textContent).toContain('0.1.0');
-      expect(badge().textContent).toContain('c0ffee1');
+      // Issue #3502: the bar keeps the channel; the version shows only on a wide screen, and the commit is in the title.
+      expect(badge().querySelector('[data-slot="badge-version"]')?.textContent).toBe('0.1.0');
+      expect(badge().querySelector('[data-slot="badge-version"]')?.className).toContain('2xl:inline');
+      expect(badge().textContent).not.toContain('c0ffee1');
+      expect(badge().title).toContain('0.1.0 · c0ffee1');
       expect(badge().getAttribute('aria-label')).toBe(`Version and updates: ${channel} channel`);
       expect(badge().title).toContain(`${channel} channel`);
     });

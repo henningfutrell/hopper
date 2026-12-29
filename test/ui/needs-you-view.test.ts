@@ -212,10 +212,13 @@ describe('Needs you lists every kind with its count and links to its home (issue
   });
 });
 
-describe('the header shows yolo mode on every screen, and links to its one switch (issue #897)', () => {
+describe('the header\'s status popover shows yolo mode on every screen, and links to its one switch (issues #897, #3502)', () => {
   it('says where it is on, and opens Settings → Yolo mode', async () => {
     await boot('#dashboard');
-    const yolo = () => document.querySelector<HTMLAnchorElement>('header [data-yolo]');
+    // Issue #3502: yolo mode is in the status popover; the status button shows a mark while it is on.
+    await vi.waitFor(() => expect(document.querySelector('header [data-slot="connection"] [data-slot="status-yolo"]')).not.toBeNull());
+    await act(async () => { document.querySelector<HTMLElement>('header [data-slot="connection"]')!.click(); });
+    const yolo = () => document.querySelector<HTMLAnchorElement>('[data-slot="status-popover"] [data-yolo]');
     await vi.waitFor(() => expect(yolo()?.textContent).toBe('yolo on: 1 of 2 repos'));
     expect(yolo()!.getAttribute('href')).toBe('#settings/yolo-mode');
     expect(yolo()!.getAttribute('data-yolo')).toBe('on');
