@@ -3,7 +3,8 @@
 // Postgres and OpenFGA do. Read from GET /api/resources when the page opens and every READ_EVERY_MS while it is shown; a part
 // that cannot be read says why. Below, the stack's resources over time, from GET /api/resources/history: the shares the
 // stack recorder keeps each minute. The machines' own resources over time are on Usage and Machines (issue #560). Last,
-// the telemetry summary (issue #1486): the slowest actions, the job spans and the GitHub calls.
+// the telemetry summary (issue #1486): the slowest actions, the job spans and the GitHub calls. The page fills its width, the
+// containers in a grid (issue #3501).
 import { AlertTriangle, Boxes, Container, Database, RefreshCw, Search, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Empty, Panel } from '@/components/panel';
@@ -44,6 +45,8 @@ const linesOfStack = (h: StackHistory) => stackLines(h.series);
 const NO_SAMPLES = 'No stack samples in this range yet. The hopper keeps one of each part every minute from now on; a part it cannot read leaves a gap.';
 
 const TONE = { ok: 'text-ok', warn: 'text-warn', bad: 'text-bad' } as const;
+/** The containers fill the page's width (issue #3501): one column on a phone, more as the page widens. */
+const GRID = 'grid gap-3 md:grid-cols-2 2xl:grid-cols-3';
 
 function Metric({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -58,7 +61,7 @@ function ContainerRow({ c, now }: { c: ContainerReading; now: number }) {
   const mem = memoryFrac(c);
   const volumes = volumesText(c);
   return (
-    <li data-slot="container-row" className="space-y-2 py-3 first:pt-0 last:pb-0">
+    <li data-slot="container-row" className="min-w-0 space-y-2 rounded-md border p-3">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="font-medium">{c.service}</span>
         <span className={cn('text-xs', TONE[containerTone(c)])}>{c.health ? `${c.state}, ${c.health}` : c.state}</span>
@@ -131,16 +134,17 @@ export function Resources() {
       <Panel title="Containers" icon={Container} fold="resources.containers" count={stack.length || ''}>
         {'problem' in containers ? <Problem>{containers.problem}</Problem>
           : stack.length === 0 ? <Empty>No container of the hopper&apos;s compose project. A hopper on the computer itself has none.</Empty>
-          : <ul className="divide-y">{stack.map((c) => <ContainerRow key={c.name} c={c} now={now} />)}</ul>}
+          : <ul data-slot="container-grid" className={GRID}>{stack.map((c) => <ContainerRow key={c.name} c={c} now={now} />)}</ul>}
       </Panel>
       {(boxes.length > 0 || unread.length > 0) && (
         <Panel title="Sandbox boxes" icon={Boxes} fold="resources.sandbox-boxes" count={boxes.length || ''}>
           <div className="space-y-3">
             {unread.map((m) => <Problem key={m.machine}>{m.machine}: {m.problem}</Problem>)}
-            {boxes.length > 0 && <ul className="divide-y">{boxes.map((c) => <ContainerRow key={c.service} c={c} now={now} />)}</ul>}
+            {boxes.length > 0 && <ul className={GRID}>{boxes.map((c) => <ContainerRow key={c.service} c={c} now={now} />)}</ul>}
           </div>
         </Panel>
       )}
+      <div className="grid items-start gap-3 lg:grid-cols-3 [&>[data-slot=card]]:h-auto">
       <Panel title="Postgres" icon={Database} fold="resources.postgres">
         {'problem' in postgres ? <Problem>{postgres.problem}</Problem> : <Lines slot="postgres-reading" lines={postgresLines(postgres)} />}
       </Panel>
@@ -153,6 +157,7 @@ export function Resources() {
           {solrLines(solr).length > 0 && <Lines slot="solr-reading" lines={solrLines(solr)} />}
         </div>
       </Panel>
+      </div>
       <UsageGraphCard<StackHistory> path="/api/resources/history" linesOf={linesOfStack} title="Stack resources over time" what="stack history"
         recordedBy={null} empty={NO_SAMPLES} fold="resources.history" />
       <p className="text-xs text-muted-foreground">Each line is a share: a container&apos;s CPU of its CPU limit, else of the cores it sees; its memory of its limit, else of the computer&apos;s; Postgres&apos;s connections of the most it allows; OpenFGA&apos;s failed checks of its checks since the minute before. Sandbox boxes&apos; lines are hidden until you show them.</p>

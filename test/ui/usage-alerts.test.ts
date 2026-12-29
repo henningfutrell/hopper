@@ -1,12 +1,12 @@
 // Issue #3023 part 4: the usage alerts in the UI — Needs you's Alerts row (the open alerts no person acknowledged or
-// snoozed, the critical ones first and high), an alert's state in words, the reads of the job view and the Financials view,
+// snoozed, the critical ones first and high), an alert's state in words, the read of the job view, the rules table's parts and search (issue #3501),
 // and the rules in Settings, one line each and as JSON with what a save sends. Pure.
 import { describe, expect, it } from 'vitest';
 import type { UsageAlert, UsageAlertRule } from '../../src/domain/usage-alerts.ts';
 import { DEFAULT_USAGE_ALERTS } from '../../src/domain/usage-alerts.ts';
 import { needsYouRows, type NeedsYouCounts } from '../../ui/src/model/needs-you.ts';
 import {
-  alertActions, alertLines, alertState, jobAlertsPath, openAlertLines, ruleLine, rulesBody, rulesText, previewBody, previewLines, RECENT_ALERTS_PATH, OPEN_ALERTS_PATH,
+  alertActions, alertLines, alertState, jobAlertsPath, openAlertLines, ruleLine, rulesBody, rulesText, previewBody, previewLines, OPEN_ALERTS_PATH, ruleParts, searchRules,
 } from '../../ui/src/model/usage-alerts.ts';
 
 const NOW = Date.parse('2026-12-02T12:00:00Z');
@@ -46,7 +46,6 @@ describe('Needs you\'s Alerts row (issue #3023 part 4)', () => {
   it('reads the open alerts for Needs you, a job\'s alerts for its job view, and the newest for the Financials view', () => {
     expect(OPEN_ALERTS_PATH).toBe('/api/usage/alerts?state=open');
     expect(jobAlertsPath('j 1')).toBe('/api/usage/alerts?state=all&job=j+1&limit=50');
-    expect(RECENT_ALERTS_PATH).toBe('/api/usage/alerts?state=all&limit=50');
   });
 });
 
@@ -103,7 +102,7 @@ describe('the usage alert rules in Settings (issue #3023 part 4)', () => {
     ]);
     const parked: UsageAlertRule = { id: 'loop', kind: 'runaway', on: false, severity: 'critical', scope: { kind: 'repo', repo: 'o/a' }, metric: 'retries', limit: 5, windowMinutes: 30, action: 'park', cooldownMinutes: 0, dailyCap: 1 };
     expect(ruleLine(parked)).toBe('loop · off · critical · repository o/a · 5 retries in 30 min of one job · park · cool-down 0 min · at most 1 a day');
-    expect(ruleLine({ ...parked, quietHours: { from: '22:00', to: '07:00', timeZone: 'Europe/Berlin' } })).toBe('loop · off · critical · repository o/a · 5 retries in 30 min of one job · park · cool-down 0 min · at most 1 a day · quiet 22:00–07:00 Europe/Berlin');
+    expect(ruleLine({ ...parked, quietHours: { from: '22:00', to: '07:00', timeZone: 'Europe/Berlin' } })).toBe('loop · off · critical · repository o/a · 5 retries in 30 min of one job · park · cool-down 0 min · at most 1 a day · quiet 22:00 to 07:00 Europe/Berlin');
   });
 
   it('edits the rules as JSON, and sends them only when they changed', () => {
@@ -131,5 +130,15 @@ describe('the preview in words (issue #3023 part 5)', () => {
     });
     expect(previewLines(p, { rule: 'r', kind: 'runaway', previewed: true, raised: 0, alerts: [] }).head).toBe('r: would have raised no alert in the last 7 days.');
     expect(previewLines(p, { rule: 'b', kind: 'budget', previewed: false, why: 'Not replayed.', raised: 0, alerts: [] })).toEqual({ head: 'b: Not replayed.', alerts: [] });
+  });
+});
+
+describe('the rules table (issue #3501)', () => {
+  it('splits a rule into its scope, its condition and its limits, and finds rules by a search', () => {
+    const rules = DEFAULT_USAGE_ALERTS.rules;
+    expect(ruleParts(rules[0]!)).toEqual({ scope: 'every job', condition: 'at 50, 80, 100% of each token budget', limits: 'cool-down 60 min · at most 20 a day' });
+    expect(searchRules(rules, '').map((x) => x.at)).toEqual(rules.map((_, i) => i));
+    expect(searchRules(rules, 'RUNAWAY calls').map((x) => x.rule.id)).toContain('runaway-calls');
+    expect(searchRules(rules, 'no-such-word')).toEqual([]);
   });
 });

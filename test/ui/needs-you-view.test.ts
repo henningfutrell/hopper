@@ -4,10 +4,7 @@
 // in Sources); Access requests holds what jobs on boxes wait for — credentials, vault grants, template approvals — (no
 // Approve stays in Vault). Every one of these pages renders when nothing waits, and says what would show there.
 import { act, createElement } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { countStates } from '../../src/domain/work-items.ts';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { NEEDS_YOU_KINDS } from '../../ui/src/model/needs-you.ts';
+import { createRoot, type Root } from 'react-dom/client'; import { countStates } from '../../src/domain/work-items.ts'; import { afterEach, describe, expect, it, vi } from 'vitest'; import { NEEDS_YOU_KINDS } from '../../ui/src/model/needs-you.ts';
 
 const url = (n: number) => `https://github.com/octo-user/hopper/issues/${n}`;
 const REQUEST = {

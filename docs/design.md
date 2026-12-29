@@ -41772,6 +41772,36 @@ running job's checkpoints raise the 50% alert once, the 100% one supersedes it b
 404; nothing raised with no budget on), `test/integration/token-budget.test.ts` (the budget pause as before),
 `test/cli/usage-alerts.test.ts`.
 
+## The Usage pages, redesigned (issue #3501, part 1, 2026-12-28)
+
+The Usage view showed cards that stretched to the height of their column, so most of the page was empty boxes, and it
+mixed settings with monitoring. Settings, Usage alerts listed each rule twice: once as a line and once as an open form.
+
+- **Cards fit their content.** Usage is one column of wide panels, then a two-column grid whose cards are as tall as what
+  they hold (`ui/src/views/usage.tsx`, `[&>[data-slot=card]]:h-auto` with `items-start`). Resources fills the page's
+  width, its containers in a grid; an empty cell says `n/a`.
+- **One panel for limits and lanes.** The Lane effect panel joined Usage limits: each online machine's lane cap, its band,
+  its usage bar with the limits marked, its throttle and its own limits, under the graph. A limit being edited moves them
+  before a save, as the cap chips did.
+- **Open alerts on Usage.** The alerts that wait on a person (`waitsOnPerson`), grouped by rule
+  (`ui/src/model/alert-groups.ts`): the count, the newest alert's words, its time in the reader's own time zone, the
+  repositories and jobs. Acknowledge and Snooze send the act for each alert of the group (`POST /ui/api/usage-alerts/:id`,
+  unchanged). The Financials view no longer lists alerts; the job view still lists the job's own.
+- **Settings left Usage.** The usage history retention, the Claude Analytics API key and the memory alert are in Settings,
+  Usage data (`ui/src/views/usage-data-settings.tsx`). The accounts each part acts as are on Machines, Accounts, below the
+  tool accounts (`ui/src/views/part-accounts.tsx`).
+- **The rules are a table.** Settings, Usage alerts shows one row per rule: name, an Enabled switch, severity, scope and
+  condition (`ruleParts`), with a search (`searchRules`). Edit opens that one rule's fields below the table; Add rule adds
+  one and opens it. The JSON editor folds under "Edit as JSON". The policy's list of the rules that apply folds too.
+- **Chart series.** The token ledger's and the usage graph's series take `--brand` where they took `--warn`, so a series
+  never reads as a warning. The warn colour itself is orange-red (issue #3502).
+- **Checked in a browser.** `test/integration/usage-pages-browser.test.ts` opens Usage, Resources and Settings, Usage
+  alerts at 1440x900 and 1920x1080 and fails on content past the window's right edge, on a card body more than 48 px
+  taller than what it holds, and on a rules page 5,000 px tall or more.
+
+Left for the next part: the Financials tab becomes Breakdown, with real token counts only and one "Group by" select in place
+of its filter pills, and the cost rules go, once the price book is removed (issue #3499).
+
 ## Usage pull (issue #3076, part 1, 2026-12-02)
 
 Owner request: one general way to pull usage numbers and request stats. The usage events (issue #3019) are how use gets in;

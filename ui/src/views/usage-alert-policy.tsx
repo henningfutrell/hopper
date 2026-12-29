@@ -119,13 +119,17 @@ export function UsageAlertPolicyView() {
   useEffect(() => { void load(); }, []);
   const saved = (org: UsageAlertPolicy) => { if (view) setView({ ...view, org }); void load(); };
   return (
-    <Panel title="Usage alert policy" icon={ShieldAlert} className="max-w-3xl">
+    <Panel title="Usage alert policy" icon={ShieldAlert}>
       {!view ? <p className="text-sm text-muted-foreground">Loading…</p> : (
         <div className="space-y-5 text-sm">
           <section className="space-y-1">
             <h3 className="font-medium">Rules that apply to your jobs</h3>
             {view.effective.length === 0 ? <p className="text-xs text-muted-foreground">No rule: every alert is off.</p> : (
-              <ul className="space-y-0.5 text-xs">{view.effective.map((e, i) => <li key={`${e.layer}-${e.rule.id}-${i}`} data-slot="usage-alert-effective">{effectiveLine(e)}</li>)}</ul>
+              // Folded (issue #3501): each of your own rules is in the table above; this list adds the org layer's.
+              <details data-slot="usage-alert-effective-list">
+                <summary className="cursor-pointer text-xs text-muted-foreground">{view.effective.length} {view.effective.length === 1 ? 'rule' : 'rules'}, {view.effective.filter((e) => e.layer !== 'user').length} of them the org&apos;s</summary>
+                <ul className="mt-1 space-y-0.5 text-xs">{view.effective.map((e, i) => <li key={`${e.layer}-${e.rule.id}-${i}`} data-slot="usage-alert-effective">{effectiveLine(e)}</li>)}</ul>
+              </details>
             )}
           </section>
           <OrgRules key={JSON.stringify([view.org.rules, view.org.actions])} org={view.org} onSaved={saved} />

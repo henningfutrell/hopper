@@ -42,7 +42,7 @@ export function MeterOption({ source }: { source: Pick<UsageSourceReport, 'name'
           <select className="h-7 rounded-md border bg-background px-1.5" value={now} disabled={busy} onChange={(e) => void set(e.target.value)}>
             {METERS.map((m) => <option key={m} value={m}>{m}</option>)}
           </select>
-          <span className="text-muted-foreground">: live reads its usage windows; analytics reads it as having no usage limits (the account day budget still applies); auto: analytics for an Enterprise plan, or for a plan it does not know when /usage prints no usage limits</span>
+          <span className="text-muted-foreground">Live reads its usage windows; analytics reads it as having no usage limits (the account day budget still applies); auto: analytics for an Enterprise plan, or for a plan it does not know when /usage prints no usage limits</span>
         </label>
       )}
     </div>
