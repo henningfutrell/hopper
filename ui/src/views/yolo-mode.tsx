@@ -53,8 +53,8 @@ function Form({ view, onSaved }: { view: YoloModeView; onSaved: (v: YoloModeView
   };
   return (
     <div data-slot="yolo-mode" className="space-y-3 text-sm">
-      <p role="note" data-slot="yolo-warning" className="flex gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
-        <TriangleAlert className="size-4 shrink-0 text-amber-600" />{YOLO_WARNING}
+      <p role="note" data-slot="yolo-warning" className="flex gap-2 rounded-md border border-warn/40 bg-warn/10 p-3 text-xs">
+        <TriangleAlert className="size-4 shrink-0 text-warn" />{YOLO_WARNING}
       </p>
       <p data-slot="yolo-summary" className="font-medium">{yoloSummary(view)}</p>
       <label className="flex items-center gap-2">
@@ -157,8 +157,8 @@ function DirectPush({ view, onSaved }: { view: YoloModeView; onSaved: (v: YoloMo
   return (
     <div data-slot="direct-push" className="space-y-2 border-t pt-3 text-sm">
       <p className="font-medium">Direct push</p>
-      <p role="note" data-slot="direct-push-warning" className="flex gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
-        <TriangleAlert className="size-4 shrink-0 text-amber-600" />{DIRECT_PUSH_WARNING}
+      <p role="note" data-slot="direct-push-warning" className="flex gap-2 rounded-md border border-warn/40 bg-warn/10 p-3 text-xs">
+        <TriangleAlert className="size-4 shrink-0 text-warn" />{DIRECT_PUSH_WARNING}
       </p>
       <label className="grid gap-1 text-xs">
         Repositories where a job may push straight to the target branch (owner/repo, one a line; empty: none)

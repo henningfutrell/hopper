@@ -6,12 +6,15 @@ const NOW = Date.parse('2026-10-03T12:00:00Z');
 const before = (s: number) => new Date(NOW - s * 1000).toISOString();
 
 describe('format', () => {
-  it('duration: seconds, then minutes and seconds, then hours and minutes', () => {
+  it('duration: seconds, then minutes and seconds, then hours and minutes, then days and hours', () => {
     expect(duration(0)).toBe('0s');
     expect(duration(59.9)).toBe('59s');
     expect(duration(61)).toBe('1m 1s');
     expect(duration(3600 + 120 + 5)).toBe('1h 2m');
     expect(duration(-5)).toBe('0s');
+    expect(duration(23 * 3600 + 59 * 60)).toBe('23h 59m');
+    expect(duration(86400)).toBe('1d 0h');
+    expect(duration(1139 * 3600 + 20 * 60)).toBe('47d 11h');
   });
   it('elapsed and between measure from ISO times', () => {
     expect(elapsed(before(90), NOW)).toBe('1m 30s');

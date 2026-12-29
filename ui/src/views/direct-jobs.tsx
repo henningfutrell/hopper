@@ -137,7 +137,7 @@ export function DirectJobs() {
   }, []);
   usePoll(load, POLL_MS);
   return (
-    <div className="grid max-w-3xl gap-3">
+    <div className="grid gap-3">
       {canOperate && <SubmitForm onSubmitted={() => { load().catch(() => {}); }} />}
       <Panel title="Jobs run" icon={Zap} count={list?.length}>
         {list === null

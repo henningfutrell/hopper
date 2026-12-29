@@ -205,7 +205,7 @@ export function Vault() {
   // A value kept in the hopper needs its master key; a secret kept in a backend does not.
   const local = view !== null && view.problem === undefined;
   return (
-    <div className="max-w-2xl space-y-3">
+    <div className="space-y-3">
       <p data-slot="vault-infra-link" className="text-sm text-muted-foreground">Plans, applies and out-of-band changes of infrastructure are on <a href="#infra" className="underline">Infra</a>.</p>
       <Panel title="Vault" icon={LockKeyhole} count={secrets.length || ''} bodyClassName="space-y-3"
         action={can && !adding ? <Button size="sm" onClick={() => setAdding(true)} disabled={busy || (!local && backends.length === 0)}><Plus />Add secret</Button> : undefined}>

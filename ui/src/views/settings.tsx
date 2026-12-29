@@ -96,7 +96,7 @@ function Delivery() {
 }
 
 function Version() {
-  return <div className="space-y-3"><section className="max-w-xl rounded-lg border p-4"><h2 className="mb-3 text-sm font-medium">Version and updates</h2><VersionDetails /></section><DisplayName /></div>;
+  return <div className="space-y-3"><section className="rounded-lg border p-4"><h2 className="mb-3 text-sm font-medium">Version and updates</h2><VersionDetails /></section><DisplayName /></div>;
 }
 
 /** The sections' links in groups (issues #2353, #2373): each group folds by its title, kept per browser; a folded group still

@@ -1,9 +1,13 @@
 // How the UI writes times. `now` is passed in, so every function is pure.
 
+/** How long, at most two units: `47d 11h`, `3h 5m`, `2m 4s`, `9s`. */
 export function duration(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
-  const h = Math.floor(s / 3600);
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
   const m = Math.floor((s % 3600) / 60);
+  // A day or more reads in days and hours, never as hundreds of hours (issue #3502).
+  if (d) return `${d}d ${h}h`;
   if (h) return `${h}h ${m}m`;
   return m ? `${m}m ${s % 60}s` : `${s}s`;
 }

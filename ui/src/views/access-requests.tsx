@@ -63,7 +63,7 @@ export function AccessRequests() {
   const error = useVaultStore((s) => s.error);
   useEffect(() => forgetEndedItems, []);
   return (
-    <div className="max-w-2xl space-y-3">
+    <div className="space-y-3">
       <p className="text-sm text-muted-foreground">What jobs on boxes wait for a person to decide. <a href="/help/needs-you#access-requests" className="underline">Help</a></p>
       {!view && error && <p role="alert" className="text-sm text-bad break-words">Could not read the vault: {error}</p>}
       <AskedFor requests={view?.requests ?? []} can={can} busy={busy} send={sendVault} />

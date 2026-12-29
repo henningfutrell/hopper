@@ -186,8 +186,8 @@ function NoChecks({ r, onChanged }: { r: RepoChecks; onChanged: () => void }) {
   };
   const job = r.recommendation;
   return (
-    <div role="note" data-slot="repo-no-checks" className="flex gap-2 border-b border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs">
-      <TriangleAlert className="size-4 shrink-0 text-amber-600" />
+    <div role="note" data-slot="repo-no-checks" className="flex gap-2 border-b border-warn/40 bg-warn/10 px-4 py-2 text-xs">
+      <TriangleAlert className="size-4 shrink-0 text-warn" />
       <div className="space-y-1">
         <p>{noChecksNote(r)}</p>
         {job && (
