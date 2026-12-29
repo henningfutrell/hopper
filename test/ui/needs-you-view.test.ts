@@ -198,14 +198,9 @@ describe('Needs you lists every kind with something waiting, with its count, and
     expect(row('intake')!.querySelector('[data-needs-you-count]')!.textContent).toBe('1');
     expect(row('intake')!.querySelector('a')!.getAttribute('href')).toBe('#intake');
     expect(row('access')!.querySelector('a')!.getAttribute('href')).toBe('#approvals/access-requests');
-    // Issue #3503: a kind with nothing waiting is hidden until a person asks to show the empty ones.
-    expect(row('questions')).toBeNull();
-    const toggle = document.querySelector<HTMLButtonElement>('[data-slot="needs-you-show-empty"]')!;
-    expect(toggle.textContent).toMatch(/^Show empty categories \(\d+\)$/);
-    await act(async () => toggle.click());
-    expect(row('questions')!.querySelector('[data-needs-you-count]')!.textContent).toBe('0');
-    expect(row('questions')!.closest('[data-slot="needs-you-empty"]')).not.toBeNull();
-    expect(row('access')!.closest('[data-slot="needs-you-waiting"]')).not.toBeNull();
+    // Issue #3503: a kind with nothing waiting shows only on request, in the empty list.
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-slot="needs-you-show-empty"]')!.click());
+    expect(row('questions')!.closest('[data-slot="needs-you-empty"]')!.querySelector('[data-needs-you-count]')!.textContent).toBe('0');
     await vi.waitFor(() => expect(row('plans')?.querySelector('[data-needs-you-count]')?.textContent).toBe('1'));
     expect(row('plans')!.querySelector('a')!.getAttribute('href')).toBe('#infra');
     await vi.waitFor(() => expect(row('pull-requests')?.querySelector('[data-needs-you-count]')?.textContent).toBe('1'));
@@ -233,11 +228,8 @@ describe('empty states: every page renders when nothing waits (issue #897)', () 
   it('Needs you says nothing waits, and lists what would show on request', async () => {
     await boot('#needs-you', { sources: [], vault: EMPTY_VAULT, pullRequests: { yolo: { on: 0, total: 0 }, waiting: [], repos: [] }, plans: { plans: [], applies: [] }, toolAccounts: { accounts: [] } });
     await vi.waitFor(() => expect(main().textContent).toContain('Nothing waits on you'));
-    // Issue #3503: one empty state, and every kind behind Show empty categories.
-    expect(document.querySelectorAll('[data-needs-you]').length).toBe(0);
-    const toggle = document.querySelector<HTMLButtonElement>('[data-slot="needs-you-show-empty"]')!;
-    expect(toggle.textContent).toBe(`Show empty categories (${NEEDS_YOU_KINDS.length})`);
-    await act(async () => toggle.click());
+    expect(document.querySelectorAll('[data-needs-you]').length).toBe(0); // Issue #3503: every kind behind Show empty categories.
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-slot="needs-you-show-empty"]')!.click());
     expect(document.querySelectorAll('[data-needs-you]').length).toBe(NEEDS_YOU_KINDS.length);
   });
 

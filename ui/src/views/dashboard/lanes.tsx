@@ -206,7 +206,7 @@ function LaneCard({ row, machine, idle, priority, memory }: { row: LaneRow; mach
         <div data-lane-loading className="text-xs text-muted-foreground" title={`job ${lane.jobId}`}>job {lane.jobId.slice(0, 8)} · loading</div>
       ) : (
         <div data-lane-idle className="text-xs text-muted-foreground/70" title={idle}>
-          {lane ? 'idle' : 'capacity, no lane open'}{idle && <> · <span className="text-muted-foreground">{idle}</span></>}
+          {lane ? 'idle' : 'capacity, no lane open'}{idle && <> · <span data-slot="idle-reason" className="text-muted-foreground">{idle}</span></>}
         </div>
       )}
     </div>
