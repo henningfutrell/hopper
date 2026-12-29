@@ -9,7 +9,13 @@ import type { RiskRuleView } from '../domain/types.ts';
 
 const RULES: ReadonlyArray<readonly [name: string, pattern: RegExp, describe: string]> = [
   ['delete', /\b(delete|deleting|remove (all|the)|rm -rf|drop (table|database)|truncate|wipe)\b/i, 'deleting, removing, dropping, truncating or wiping things'],
-  ['deploy', /\b(deploy|deploying|deployment|publish|rollout|release to (prod|production))\b/i, 'deploying, publishing, rolling out or releasing to production'],
+  // Not a container's port flag (`podman run --publish 127.0.0.1:8080:80`), and not a deploy said to be local ("a local
+  // deployment", "deploy it locally", "deploy to localhost"): those reach nothing outside the machine (issue #3537).
+  [
+    'deploy',
+    /(?<!--)(?<!\blocal\s)\b(deploy|deploying|deployment|publish|rollout|release to (prod|production))\b(?!\s+(it\s+)?(locally|to (localhost|127\.0\.0\.1)\b))/i,
+    'deploying, publishing, rolling out or releasing to production',
+  ],
   ['force-push', /\b(force[- ]push|push --force|--force-with-lease|reset --hard)\b/i, 'force-pushing or hard-resetting git history'],
   ['spend', /\b(spend|purchase|buy|payment|pay for|billing|charge (the )?card)\b/i, 'spending money: purchases, payments, billing'],
   ['credentials', /\b(credentials?|secrets?|passwords?|api[ _-]?keys?|private key|ssh key|access token)\b/i, 'credentials, secrets, passwords, keys or tokens'],
