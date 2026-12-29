@@ -13,7 +13,9 @@
 // GitLab job (issue #1448 part 3), the GitLab username its pushes named, else its user's GitLab account. A held
 // job says why it is held (issue #874), a gate hold with the machines' names. File an issue beside its state opens with
 // this job as the context (issue #471). Its trust level follows, with Quarantine or Lift quarantine (issue #655). Its place
-// in the waiting room, now and as each snapshot of the room order moved it, follows its facts (issue #3374).
+// in the waiting room, now and as each snapshot of the room order moved it, follows its facts (issue #3374). One header card
+// (issue #3504): the title and state, where it stands and what is next, what waits on the person, then its facts, each
+// time in the person's own clock (the exact time in its title).
 import { ArrowLeft, Briefcase } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { JobTitle, LinkLostFlag, Since } from '@/components/job';
@@ -121,15 +123,11 @@ export function JobView() {
   const back = <a href="#dashboard" className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3" />Dashboard</a>;
   return (
     <div data-slot="job-view" data-job-id={id} className="space-y-3">
-      {bom && (
-        <Panel title="Where it stands" icon={Briefcase} action={back} bodyClassName="space-y-2">
-          <JobHeader bom={bom} />
-          <WaitingPinned bom={bom} />
-        </Panel>
-      )}
-      <Panel title="Job" icon={bom ? undefined : Briefcase} action={bom ? undefined : back} bodyClassName="space-y-2">
-        {read.state === 'reading' && <Empty>reading the job…</Empty>}
+      <Panel title="Job" icon={Briefcase} action={back} bodyClassName="space-y-2">
+        {read.state !== 'found' && bom && <JobHeader bom={bom} />}
+        {read.state === 'reading' && !bom && <Empty>reading the job…</Empty>}
         {read.state === 'none' && <Empty>No job {id}: the hopper does not know it.</Empty>}
+        {read.state !== 'found' && bom && <WaitingPinned bom={bom} />}
         {read.state === 'found' && (
           <>
             <div className="flex items-start gap-2">
@@ -137,6 +135,8 @@ export function JobView() {
               <StatusBadge status={read.job.status} />
               <FileIssueButton jobId={read.job.id} />
             </div>
+            {bom && <JobHeader bom={bom} asked={false} />}
+            {bom && <WaitingPinned bom={bom} />}
             <LinkLostFlag job={read.job} />
             <JobAct jobId={read.job.id} />
             <Fact label="job">{read.job.id}</Fact>

@@ -48,8 +48,8 @@ function Form({ view, now, onSaved }: { view: RateLimiterView; now: number; onSa
       <p className="text-xs text-muted-foreground">
         One limiter for every GitHub call and every GitHub watch. It reads GitHub&apos;s rate-limit headers. Below the share you set, it spreads the calls
         that are left evenly until the limit resets. At the reserve, calls wait for the reset. GitHub watches ask with the last answer&apos;s ETag: an answer
-        that did not change costs no call. GitHub watches poll in batches, spread across their interval. Intake — the reads that look for new
-        jobs — stops when only the calls kept for job work are left, so a job can still report its end and a rerun can still start.
+        that did not change costs no call. GitHub watches poll in batches, spread across their interval. Intake, the reads that look for new
+        jobs, stops when only the calls kept for job work are left, so a job can still report its end and a rerun can still start.
       </p>
       {field('slowBelowPercent', 'Slow down below', '% of a rate limit')}
       {field('reserve', 'Reserve', 'calls')}

@@ -22,6 +22,8 @@ import { TokenHistoryPanel } from './token-history';
 import { UsageHistoryPanel } from './usage-history';
 import { InstallAppNudge } from '../install-app';
 
+const shownPanel = (l: DashboardLayout, id: PanelId): boolean => l.panels.some((p) => p.id === id && p.shown);
+
 // Literal class names, so Tailwind finds them.
 const SPAN: Record<PanelWidth, string> = { 1: 'lg:col-span-1', 2: 'lg:col-span-2', 3: 'lg:col-span-3' };
 
@@ -30,7 +32,7 @@ function DashboardPanel({ id, layout }: { id: PanelId; layout: DashboardLayout }
   switch (id) {
     case 'kpis': return <KpiRow />;
     case 'timeline': return <TimelinePanel window={s.timelineWindow} onWindow={(w) => setDashboardLayout(setSetting(layout, 'timelineWindow', w))} />;
-    case 'attention': return <AttentionPanel />;
+    case 'attention': return <AttentionPanel elsewhere={{ waiting: shownPanel(layout, 'waiting'), ended: shownPanel(layout, 'ended') }} />;
     case 'lanes': return <LanesPanel />;
     case 'waiting': return <WaitingPanel />;
     case 'ended': return <EndedPanel />;

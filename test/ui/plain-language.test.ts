@@ -22,6 +22,28 @@ const decision = {
   hold: JOBS.slice(1).map((jobId) => ({ jobId, reason: 'the usage limit' })),
 };
 
+describe('Decisions paged and filtered (issue #3504)', () => {
+  const many = Array.from({ length: 30 }, (_, i) => ({ ...decision, id: `d${String(i).padStart(4, '0')}`, ...(i % 2 ? { trigger: 'tick', start: [], hold: [] } : {}) }));
+
+  it('shows 25 to a page, and filters by kind and by outcome', async () => {
+    await boot('#decisions', { ...QUEUE, '/api/decisions': { decisions: many } });
+    expect(all('[data-slot="decision-row"]')).toHaveLength(25);
+    expect(document.querySelector('[data-slot="pager-range"]')!.textContent).toBe('1–25 of 30');
+    const pick = async (slot: string, value: string) => {
+      const select = document.querySelector<HTMLSelectElement>(`[data-slot="${slot}"]`)!;
+      await act(async () => { select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); });
+    };
+    await pick('decision-filter-kind', 'regular check');
+    expect(all('[data-slot="decision-row"]')).toHaveLength(15);
+    expect(all('[data-slot="decision-kind"]').every((k) => k.textContent === 'regular check')).toBe(true);
+    await pick('decision-filter-outcome', 'started');
+    expect(all('[data-slot="decision-row"]')).toHaveLength(0);
+    expect(document.body.textContent).toContain('no decision matches these filters');
+    await pick('decision-filter-kind', '');
+    expect(all('[data-slot="decision-row"]')).toHaveLength(15);
+  });
+});
+
 describe('Decisions as a table (issue #2375)', () => {
   it('names the job by its issue and title, the kind, and the outcome as a sentence', async () => {
     await boot('#decisions', { ...QUEUE, '/api/decisions': { decisions: [decision] } });

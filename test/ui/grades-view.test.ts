@@ -190,7 +190,7 @@ describe('the Grades tab of Jobs', () => {
     await render('../../ui/src/views/grades.tsx', 'Grades', {}, { 'GET /api/grades': ROLLUP });
     expect(calls.filter((c) => c.path.startsWith('/api/grades')).map((c) => c.path)).toEqual(['/api/grades?by=executor']);
     expect(texts('grades-total')).toEqual(['3 graded jobs, mean automatic grade 70, 1 graded by a person (mean 4 of 5), 0 disagree']);
-    expect(texts('grades-group')).toEqual(['herdr-claude2 jobs8014 of 50', 'opencode1 job500—0']);
+    expect(texts('grades-group')).toEqual(['herdr-claude2 jobs8014 of 50', 'opencode1 job500none0']);
     const job = document.querySelector<HTMLAnchorElement>('[data-slot="grades-job"] a')!;
     expect(job.getAttribute('href')).toBe('#job/j1');
     await act(async () => { button(/^Repository$/)!.click(); });

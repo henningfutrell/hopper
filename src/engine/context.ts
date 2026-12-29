@@ -125,12 +125,14 @@ export interface EngineOptions {
   waitingRoomDefault?: import('../domain/waiting-room.ts').RoomDisposition;
   /** The recorded agent-call API (issue #3319 part 3): each run of a job's agent is a `job` record. Absent: none is recorded. */
   agentCalls?: import('../domain/agent-calls.ts').AgentCalls;
+  /** The models each machine's CLI offers, asked live at each launch (issue #3500). Absent: a launch passes the job's own model unchecked, as before the model setting. */
+  modelOffers?: import('../domain/model-settings.ts').ModelOffers;
 }
 
 /** What the engine's modules share. */
-export interface EngineContext extends Required<Omit<EngineOptions, 'fakeUsage' | 'tickMs' | 'sweepCheckMs' | 'lease' | 'jobMoves' | 'jobRuns' | 'jobLeaseMs' | 'waitReads' | 'waitingRoomDefault' | 'agentCalls'>> {
+export interface EngineContext extends Required<Omit<EngineOptions, 'fakeUsage' | 'tickMs' | 'sweepCheckMs' | 'lease' | 'jobMoves' | 'jobRuns' | 'jobLeaseMs' | 'waitReads' | 'waitingRoomDefault' | 'agentCalls' | 'modelOffers'>> {
   fakeUsage?: SettableUsageSource;
-  jobMoves?: EngineOptions['jobMoves']; jobRuns?: EngineOptions['jobRuns']; waitReads?: WaitReads; waitingRoomDefault?: EngineOptions['waitingRoomDefault']; agentCalls?: EngineOptions['agentCalls'];
+  jobMoves?: EngineOptions['jobMoves']; jobRuns?: EngineOptions['jobRuns']; waitReads?: WaitReads; waitingRoomDefault?: EngineOptions['waitingRoomDefault']; agentCalls?: EngineOptions['agentCalls']; modelOffers?: EngineOptions['modelOffers'];
   /** Ask for a Decision; coalesces with one already running. */
   trigger(reason: string): void;
   /** True once stop() began: nothing may write to the store after this. */

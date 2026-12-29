@@ -24,7 +24,7 @@ function Steps({ f, tz }: { f: DeliveryForecast; tz: string }) {
         {rows.map((r) => (
           <tr key={r.step} data-step={r.step} className={r.current ? 'font-medium' : undefined}>
             <td className="py-0.5">{r.label}{r.set ? <span className="ml-1 text-muted-foreground">({r.set})</span> : null}</td>
-            <td className="num">{r.end ?? '—'}</td><td className="num">{r.endP90 ?? '—'}</td>
+            <td className="num">{r.end ?? '-'}</td><td className="num">{r.endP90 ?? '-'}</td>
             <td className="text-muted-foreground">{r.basis}</td><td>{r.gate ?? ''}</td>
           </tr>
         ))}

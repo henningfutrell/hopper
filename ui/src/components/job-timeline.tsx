@@ -48,9 +48,9 @@ function EventStep({ e, status, nameOf, machines }: Names & { e: DomainEvent; st
       <TraceCollapsibleTrigger>
         <TraceLine status={status}>
           <TraceIcon className={TEXT[tone]}><Icon /></TraceIcon>
-          <TraceTitle title={detail ? `${subject} — ${detail}` : subject}>
+          <TraceTitle title={detail ? `${subject}: ${detail}` : subject}>
             <span className="font-mono text-xs">{e.type}</span>
-            {detail && <span> — {detail}</span>}
+            {detail && <span>: {detail}</span>}
           </TraceTitle>
           <TraceDescription className="font-mono text-xs" title={e.at}>{clock(e.at)}</TraceDescription>
           {status && <span className="sr-only">, {SAID[status]}</span>}

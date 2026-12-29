@@ -63,7 +63,7 @@ function Entries({ filters }: { filters: ReadFilters }) {
                 <td className="py-1 pr-2 whitespace-nowrap">{zonedTime(r.at)}</td>
                 <td className="py-1 pr-2">{readReader(r)}</td>
                 <td className="py-1 pr-2 break-words">{readWhat(r)}</td>
-                <td className="py-1">{r.jobId ? <a className="underline" href={`#job/${encodeURIComponent(r.jobId)}`}>{r.jobId.slice(0, 8)}</a> : '—'}</td>
+                <td className="py-1">{r.jobId ? <a className="underline" href={`#job/${encodeURIComponent(r.jobId)}`}>{r.jobId.slice(0, 8)}</a> : '-'}</td>
               </tr>
             ))}</tbody>
           </table>

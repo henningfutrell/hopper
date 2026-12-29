@@ -31,6 +31,7 @@ import { Confirm } from '@/components/confirm';
 import { Countdown, JobTitle } from '@/components/job';
 import { CardText, Markdown } from '@/components/markdown';
 import { CardModeToggle, CardPage, CardRow, firstLine } from '@/components/card-rows';
+import { LinkTabs } from '@/components/link-tabs';
 import { LogBlock } from '@/components/log-block';
 import { Empty, Panel } from '@/components/panel';
 import { QuestionForm } from '@/components/question-form';
@@ -51,7 +52,6 @@ import { ParkButton } from '@/views/dashboard/lanes';
 import { PhaseShiftSettingsPanel, QuestionForks, ShiftActions } from '@/views/phase-shifts';
 import { ReportBugButton } from '@/app/bug-report';
 import { useSection } from '@/app/nav';
-import { cn } from '@/lib/utils';
 import { QuestionHistory } from '@/views/question-history';
 
 const Mark = ({ ok }: { ok: boolean }) => <span className={ok ? 'text-ok' : 'text-bad'}>{ok ? '✓' : '✗'}</span>;
@@ -256,23 +256,14 @@ function OpenQuestions() {
   );
 }
 
-const TABS = [{ hash: '#questions', label: 'Open', section: '' }, { hash: '#questions/history', label: 'History', section: 'history' }] as const;
+const TABS = [{ id: 'open', href: '#questions', label: 'Open' }, { id: 'history', href: '#questions/history', label: 'History' }] as const;
 
 /** The open questions (#questions), or the question history (#questions/history). */
 export function Questions() {
   const history = useSection() === 'history';
   return (
     <div className="space-y-3">
-      <nav data-slot="questions-nav" aria-label="Questions sections" className="flex gap-1">
-        {TABS.map((t) => {
-          const current = (t.section === 'history') === history;
-          return (
-            <a key={t.hash} href={t.hash} aria-current={current ? 'page' : undefined}
-              className={cn('flex h-8 items-center rounded-md border px-3 text-sm text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground',
-                current && 'border-foreground/20 bg-muted text-foreground')}>{t.label}</a>
-          );
-        })}
-      </nav>
+      <LinkTabs slot="questions-nav" label="Questions sections" current={history ? 'history' : 'open'} tabs={TABS} />
       {history ? <QuestionHistory /> : <OpenQuestions />}
     </div>
   );

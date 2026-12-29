@@ -43,7 +43,7 @@ export function GlobeView({ g, shown, selected, onSelect, onFail }: {
           {globe.regions.map((r) => (
             <li key={r.region}>
               <button type="button" aria-pressed={r.region === region?.region} className={`underline ${r.region === region?.region ? 'font-medium' : ''}`} onClick={() => setPicked(r.region)}>{r.region} ({r.place})</button>
-              {': '}{plural(r.nodes.length, 'node')} — {r.counts.map((c) => `${c.count} ${c.kind}`).join(', ')}
+              {': '}{plural(r.nodes.length, 'node')} ({r.counts.map((c) => `${c.count} ${c.kind}`).join(', ')})
             </li>
           ))}
         </ul>
@@ -58,7 +58,7 @@ export function GlobeView({ g, shown, selected, onSelect, onFail }: {
         <div data-slot="topology-globe-unplaced" className="text-xs">
           <p className="font-medium">No known place ({globe.unplaced.length})</p>
           <ul className="space-y-0.5">
-            {globe.unplaced.slice(0, 200).map((u) => <li key={u.node.id}><NodeButtons nodes={[u.node]} onSelect={onSelect} /> <span className="text-muted-foreground">— {u.why}</span></li>)}
+            {globe.unplaced.slice(0, 200).map((u) => <li key={u.node.id}><NodeButtons nodes={[u.node]} onSelect={onSelect} /><span className="text-muted-foreground">: {u.why}</span></li>)}
           </ul>
         </div>
       )}

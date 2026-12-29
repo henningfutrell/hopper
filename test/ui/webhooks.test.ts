@@ -76,6 +76,6 @@ describe('signing modes and health', () => {
     expect(healthOf({ ...sub, health: { failures: 1, failing: false, lastStatusCode: 500, lastError: 'HTTP 500' } }))
       .toEqual({ tone: 'warn', text: '1 failed attempt in a row · HTTP 500' });
     expect(healthOf({ ...sub, health: { failures: 4, failing: true, lastStatusCode: 401, lastError: 'HTTP 401' } }))
-      .toEqual({ tone: 'bad', text: 'failing: 4 failed attempts in a row · HTTP 401 — the receiver refuses it: check the signing mode and secret' });
+      .toEqual({ tone: 'bad', text: 'failing: 4 failed attempts in a row · HTTP 401. The receiver refuses it: check the signing mode and secret' });
   });
 });

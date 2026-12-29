@@ -20,6 +20,14 @@ afterEach(async () => {
 });
 
 describe('the Failures view', () => {
+  it('shows no empty section; when nothing waits, one empty state says so (issue #3504)', async () => {
+    await boot('#failures', { failures: view({ problems: [], handoffs: [], recent: [] }) });
+    expect(document.querySelector('[data-section="needs-a-person"]')).toBeNull();
+    expect(document.querySelector('[data-section="open-failures"]')).toBeNull();
+    expect(document.body.textContent).not.toContain('Open problems');
+    expect(document.querySelector('[data-section="nothing-failed"]')!.textContent).toContain('Nothing failed that waits on you');
+  });
+
   // Issue #2897: an account at its limit says who hit it, the prompt matched, when it takes jobs again, and what was done.
   it('a problem of an account at its limit names the account, lane, prompt and what the hopper did', async () => {
     const limit = { family: 'access', prompt: 'ask your admin to enable access', resetsAt: T0, resetNamed: false, laneId: 'desk/lane-1', account: 'claude: main' };
@@ -179,7 +187,7 @@ describe('the Failures view', () => {
     expect(buttonsIn(handoffRow())).toEqual(expect.arrayContaining(['Continue', 'Run again', 'Done', "Won't do"]));
     expect(buttonsIn(handoffRow('h2'))).not.toContain('Continue');
     expect(buttonsIn(handoffRow('h2'))).toContain('Done');
-    expect(handoffRow('h2')!.querySelector('[data-resolution="continue"]')!.textContent).toContain('not now — a newer job of its item exists');
+    expect(handoffRow('h2')!.querySelector('[data-resolution="continue"]')!.textContent).toContain('not now: a newer job of its item exists');
     await unmount();
     await boot('#failures', { failures: view({ handoffs: [handoff()] }), role: 'viewer' });
     expect(handoffRow()!.querySelector('[data-slot="resolve"]')).toBeNull();
@@ -221,7 +229,8 @@ describe('the Failures view', () => {
     expect(handoffRow()!.querySelector('[data-slot="resolve"]')).toBeNull();
     // Resolved, it left Needs a person for Ended (issue #618).
     expect(handoffRow()!.closest('[data-section]')!.getAttribute('data-section')).toBe('ended');
-    expect(document.querySelector('[data-section="needs-a-person"]')!.textContent).toContain('no job waits on a person');
+    // Nothing open is left in it (issue #3504): the section is not shown.
+    expect(document.querySelector('[data-section="needs-a-person"]')).toBeNull();
   });
 
   it('a closed hand-off and an ended failure are out of Needs a person and the open failures, in Ended (issue #618)', async () => {

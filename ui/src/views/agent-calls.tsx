@@ -56,7 +56,7 @@ function Row({ call }: { call: AgentCallRecord }) {
       <td className="py-1 pr-2 font-mono">{call.caller.subsystem}</td>
       <td className="py-1 pr-2">{callCallee(call)}</td>
       <td className="py-1 pr-2">{call.class}</td>
-      <td className="py-1 pr-2">{call.scope.jobId ? <a className="underline" href={`#job/${encodeURIComponent(call.scope.jobId)}`} onClick={(e) => e.stopPropagation()}>{call.scope.jobId.slice(0, 8)}</a> : '—'}</td>
+      <td className="py-1 pr-2">{call.scope.jobId ? <a className="underline" href={`#job/${encodeURIComponent(call.scope.jobId)}`} onClick={(e) => e.stopPropagation()}>{call.scope.jobId.slice(0, 8)}</a> : '-'}</td>
       <td className="py-1 pr-2">{call.outcome}</td>
       <td className="py-1">{callUse(call)}</td>
     </tr>
@@ -67,9 +67,9 @@ function Meta({ call }: { call: AgentCallRecord }) {
   const s = call.scope;
   const rows: [string, React.ReactNode][] = [
     ['Caller', `${call.caller.subsystem} (${callActor(call)})`], ['Callee', callCallee(call)], ['Class', call.class], ['Outcome', call.outcome],
-    ['Started', zonedTime(call.startedAt)], ['Ended', call.endedAt ? `${zonedTime(call.endedAt)}${call.durationMs !== undefined ? ` (${(call.durationMs / 1000).toFixed(1)} s)` : ''}` : '—'],
-    ['Tokens and cost', callUse(call)], ['Project', s.project ?? '—'], ['Repository', s.repo ?? '—'], ['Issue', s.issue ?? '—'],
-    ['Job', s.jobId ? <a className="underline" href={`#job/${encodeURIComponent(s.jobId)}`}>{s.jobId}</a> : '—'],
+    ['Started', zonedTime(call.startedAt)], ['Ended', call.endedAt ? `${zonedTime(call.endedAt)}${call.durationMs !== undefined ? ` (${(call.durationMs / 1000).toFixed(1)} s)` : ''}` : '-'],
+    ['Tokens and cost', callUse(call)], ['Project', s.project ?? '-'], ['Repository', s.repo ?? '-'], ['Issue', s.issue ?? '-'],
+    ['Job', s.jobId ? <a className="underline" href={`#job/${encodeURIComponent(s.jobId)}`}>{s.jobId}</a> : '-'],
   ];
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">

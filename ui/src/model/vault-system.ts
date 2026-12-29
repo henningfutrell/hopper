@@ -61,7 +61,7 @@ export const mayKeepInBackend = (s: Pick<SystemSecretView, 'kind' | 'scope'>): b
 /** The card's line: set, its last 4 characters, who and when; how it is kept; why it cannot be opened. */
 export function systemSecretLine(s: SystemSecretView): string {
   return [
-    `Set${s.last4 ? ` — ends in ${s.last4}` : ''} — ${when(s.setAt)} by ${s.setBy}`,
+    `Set${s.last4 ? `, ends in ${s.last4}` : ''}: ${when(s.setAt)} by ${s.setBy}`,
     s.backend ? `kept in vault backend ${s.backend.name} at ${s.backend.reference}, held in memory only` : 'sealed',
     s.scope === 'instance' ? 'the whole hopper' : undefined,
   ].filter(Boolean).join(' · ');
@@ -75,6 +75,6 @@ const VERB: Record<string, string> = {
 /** One audit entry as a line: when, what happened to which secret, by whom. Never a value. */
 export function auditLine(e: SystemSecretAudit): string {
   const what = e.type === 'vault.secret_set' && e.detail ? e.detail : VERB[e.type] ?? e.type;
-  const extra = e.type === 'vault.secret_read' && e.detail ? ` (${e.detail})` : e.type === 'vault.refused' && e.detail ? ` — ${e.detail}` : '';
+  const extra = e.type === 'vault.secret_read' && e.detail ? ` (${e.detail})` : e.type === 'vault.refused' && e.detail ? `: ${e.detail}` : '';
   return `${when(e.at)} · ${e.name} · ${what}${extra}${e.by && e.type !== 'vault.secret_read' ? ` · ${e.by}` : ''}`;
 }

@@ -13,7 +13,7 @@ export function valueCells(r: AccountMonthValue): { equivalent: string; billed: 
   return {
     equivalent: `${r.costKnown ? '' : '~'}${usd(r.equivalentUsd)}`,
     billed: flat ? (r.seatFeeUsd !== undefined ? `seat ${usd(r.seatFeeUsd)}` : 'no seat fee set') : usd(r.billedUsd),
-    seatValue: r.seatValue !== undefined ? `${r.seatValue.toFixed(2)}×` : '—',
+    seatValue: r.seatValue !== undefined ? `${r.seatValue.toFixed(2)}×` : '-',
     perMerged: per ? `${flat ? `${usd(per.equivalentUsd)} equivalent` : `${usd(per.billedUsd)} billed`} · ${r.mergedPullRequests} merged` : 'none merged',
   };
 }

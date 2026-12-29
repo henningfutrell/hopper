@@ -36,13 +36,13 @@ function PartLink({ part }: { part: BomPart }) {
 
 const StatusOf = ({ status }: { status: BomStatus }) => <StatusBadge status={status} label={BOM_STATUS[status].label} tone={BOM_STATUS[status].tone} />;
 
-export function JobHeader({ bom }: { bom: JobBom }) {
+export function JobHeader({ bom, asked = true }: { bom: JobBom; asked?: boolean }) {
   const row = (slot: string, label: string, text: string, className?: string) => (
     <div data-slot={slot} className="flex gap-2 text-sm"><span className="w-28 shrink-0 text-muted-foreground">{label}</span><span className={cn('min-w-0 break-words', className)}>{text}</span></div>
   );
   return (
     <div data-slot="job-header" className="space-y-1">
-      {row('job-header-asked', 'What was asked', bom.header.asked, 'font-medium')}
+      {asked && row('job-header-asked', 'What was asked', bom.header.asked, 'font-medium')}
       {row('job-header-stands', 'Where it stands', bom.header.stands)}
       {row('job-header-next', 'What is next', bom.header.next)}
       <p data-slot="job-summary" className="pt-1 text-xs text-muted-foreground">{bom.summary}</p>

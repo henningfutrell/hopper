@@ -27,7 +27,7 @@ describe('the workflows UI model (issue #3178 part 7)', () => {
   });
 
   it('says a verdict with its round and note', () => {
-    expect(verdictText({ round: 1, verdict: 'accept', note: 'Good.' })).toBe('Round 1: accept — Good.');
+    expect(verdictText({ round: 1, verdict: 'accept', note: 'Good.' })).toBe('Round 1: accept: Good.');
     expect(verdictText({ round: 2, verdict: 'again' })).toBe('Round 2: again');
   });
 });

@@ -81,7 +81,7 @@ describe('a machine\'s row', () => {
   });
 
   it('says a dash for each reading it has none of', () => {
-    expect(machineRow(desk())).toEqual({ lanes: '0/3', cpu: '—', memory: '—', disk: '—', version: '—' });
+    expect(machineRow(desk())).toEqual({ lanes: '0/3', cpu: '-', memory: '-', disk: '-', version: '-' });
   });
 });
 

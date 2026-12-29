@@ -11,7 +11,7 @@ const ent: AccountMonthValue = { account: 'ent@example.com', month: '2026-11', m
 describe('the value metrics on Usage (issue #3021 part 4)', () => {
   it('gives a subscription its equivalent and seat fee, and a usage-based account its billed cost', () => {
     expect(valueCells(max)).toEqual({ equivalent: '$8.00', billed: 'seat $200.00', seatValue: '0.04×', perMerged: '$4.00 equivalent · 2 merged' });
-    expect(valueCells(ent)).toEqual({ equivalent: '$4.00', billed: '$4.00', seatValue: '—', perMerged: 'none merged' });
+    expect(valueCells(ent)).toEqual({ equivalent: '$4.00', billed: '$4.00', seatValue: '-', perMerged: 'none merged' });
     expect(valueCells({ ...max, seatFeeUsd: undefined, seatValue: undefined }).billed).toBe('no seat fee set');
     expect(valueCells({ ...ent, costKnown: false, unpricedTokens: 500 }).equivalent).toBe('~$4.00');
   });

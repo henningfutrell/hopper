@@ -190,7 +190,7 @@ describe('the nav: Dashboard, then Needs you, Intake and Approvals (Access reque
   });
 });
 
-describe('Needs you lists every kind with its count and links to its home (issue #897)', () => {
+describe('Needs you lists every kind with something waiting, with its count, and links to its home (issues #897, #3503)', () => {
   it('each row links to its page', async () => {
     await boot('#needs-you');
     const row = (k: string) => document.querySelector<HTMLElement>(`[data-needs-you="${k}"]`);
@@ -198,34 +198,39 @@ describe('Needs you lists every kind with its count and links to its home (issue
     expect(row('intake')!.querySelector('[data-needs-you-count]')!.textContent).toBe('1');
     expect(row('intake')!.querySelector('a')!.getAttribute('href')).toBe('#intake');
     expect(row('access')!.querySelector('a')!.getAttribute('href')).toBe('#approvals/access-requests');
-    expect(row('questions')!.querySelector('[data-needs-you-count]')!.textContent).toBe('0');
+    // Issue #3503: a kind with nothing waiting shows only on request, in the empty list.
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-slot="needs-you-show-empty"]')!.click());
+    expect(row('questions')!.closest('[data-slot="needs-you-empty"]')!.querySelector('[data-needs-you-count]')!.textContent).toBe('0');
     await vi.waitFor(() => expect(row('plans')?.querySelector('[data-needs-you-count]')?.textContent).toBe('1'));
     expect(row('plans')!.querySelector('a')!.getAttribute('href')).toBe('#infra');
-    await vi.waitFor(() => expect(row('pull-requests')?.querySelector('[data-needs-you-count]')?.textContent).toBe('1'));
-    expect(row('pull-requests')!.querySelector('a')!.getAttribute('href')).toBe('#pull-requests');
+    await vi.waitFor(() => expect(row('pull-requests')?.querySelector('[data-needs-you-count]')?.textContent).toBe('1')); expect(row('pull-requests')!.querySelector('a')!.getAttribute('href')).toBe('#pull-requests');
     // Issue #927: why the hopper gave up shows under its row, not only on the card.
     expect(row('pull-requests')!.querySelector('[data-needs-you-detail]')!.textContent).toBe('octo-user/hopper#8: checks still fail after 3 fixes: a person must look at them');
     // Issue #1128: a signed-out tool shows as soon as its source reads it, and links to Accounts, where a person signs it in.
     await vi.waitFor(() => expect(row('accounts')?.querySelector('[data-needs-you-count]')?.textContent).toBe('1'));
-    expect(row('accounts')!.querySelector('a')!.getAttribute('href')).toBe('#machines/accounts');
-    expect(row('accounts')!.querySelector('[data-needs-you-detail]')!.textContent).toBe('Claude on Server: signed in as nobody — sign it in from Accounts');
+    expect([row('accounts')!.querySelector('a')!.getAttribute('href'), row('accounts')!.querySelector('[data-needs-you-detail]')!.textContent])
+      .toEqual(['#machines/accounts', 'Claude on Server: signed in as nobody. Sign it in from Accounts']);
   });
 });
 
-describe('the header shows yolo mode on every screen, and links to its one switch (issue #897)', () => {
+describe('the header\'s status popover shows yolo mode on every screen, and links to its one switch (issues #897, #3502)', () => {
   it('says where it is on, and opens Settings → Yolo mode', async () => {
     await boot('#dashboard');
-    const yolo = () => document.querySelector<HTMLAnchorElement>('header [data-yolo]');
+    // Issue #3502: yolo mode is in the status popover; the status button shows a mark while it is on.
+    await vi.waitFor(() => expect(document.querySelector('header [data-slot="connection"] [data-slot="status-yolo"]')).not.toBeNull());
+    await act(async () => { document.querySelector<HTMLElement>('header [data-slot="connection"]')!.click(); });
+    const yolo = () => document.querySelector<HTMLAnchorElement>('[data-slot="status-popover"] [data-yolo]');
     await vi.waitFor(() => expect(yolo()?.textContent).toBe('yolo on: 1 of 2 repos'));
-    expect(yolo()!.getAttribute('href')).toBe('#settings/yolo-mode');
-    expect(yolo()!.getAttribute('data-yolo')).toBe('on');
+    expect([yolo()!.getAttribute('href'), yolo()!.getAttribute('data-yolo')]).toEqual(['#settings/yolo-mode', 'on']);
   });
 });
 
 describe('empty states: every page renders when nothing waits (issue #897)', () => {
-  it('Needs you says nothing waits, and still lists what would show', async () => {
+  it('Needs you says nothing waits, and lists what would show on request', async () => {
     await boot('#needs-you', { sources: [], vault: EMPTY_VAULT, pullRequests: { yolo: { on: 0, total: 0 }, waiting: [], repos: [] }, plans: { plans: [], applies: [] }, toolAccounts: { accounts: [] } });
     await vi.waitFor(() => expect(main().textContent).toContain('Nothing waits on you'));
+    expect(document.querySelectorAll('[data-needs-you]').length).toBe(0); // Issue #3503: every kind behind Show empty categories.
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-slot="needs-you-show-empty"]')!.click());
     expect(document.querySelectorAll('[data-needs-you]').length).toBe(NEEDS_YOU_KINDS.length);
   });
 

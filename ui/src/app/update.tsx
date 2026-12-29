@@ -196,7 +196,7 @@ export function VersionDetails({ className }: { className?: string }) {
         <dt className="text-muted-foreground">Version</dt>
         <dd className="font-mono">{version ?? '…'}</dd>
         <dt className="text-muted-foreground">Installed</dt>
-        <dd className="font-mono">{s.installed ? `${s.installed.branch} ${short(s.installed.commit)}` : '—'}</dd>
+        <dd className="font-mono">{s.installed ? `${s.installed.branch} ${short(s.installed.commit)}` : '-'}</dd>
         {s.installed && <><dt className="text-muted-foreground">Installed on</dt><dd>{new Date(s.installed.installedAt).toLocaleString()}</dd></>}
         {s.target && <><dt className="text-muted-foreground">Newest</dt><dd className="font-mono">{s.target.ref} {short(s.target.commit)}</dd></>}
         <dt className="text-muted-foreground">Checked</dt>
@@ -254,14 +254,15 @@ export function VersionDetails({ className }: { className?: string }) {
 /** The header's version, on every screen: a button that opens the version and update panel; a dot when an update is available. */
 export function UpdateButton({ version }: { version: string | undefined }) {
   const s = useHopper((st) => st.update);
-  // On a phone the channel stays visible; the commit, and the icon and version beside a channel, give way (issue #497).
+  // On a phone the channel stays visible; the icon and version beside a channel give way (issue #497). The version shows
+  // beside the channel only on a wide screen, and the commit is in the title and the status popover (issue #3502).
   const channel = s ? channelBadge(s) : undefined;
   const label = channel ? `Version and updates: ${channel.label}` : 'Version and updates';
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <button type="button" className="inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground" aria-label={label} title={`${label}. What you run and what it brought`}>
-          <Info className={cn('size-3', channel?.tag && 'max-sm:hidden')} /><span className={cn(channel?.tag && 'max-sm:hidden')}>{version}</span>{s?.installed && <span className="hidden sm:inline">· {short(s.installed.commit)}</span>}
+        <button type="button" className="inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground" aria-label={label} title={`${label}${version ? `, ${version}${s?.installed ? ` · ${short(s.installed.commit)}` : ''}` : ''}. What you run and what it brought`}>
+          <Info className={cn('size-3', channel?.tag && 'max-sm:hidden')} /><span data-slot="badge-version" className={cn(channel?.tag ? 'hidden 2xl:inline' : 'max-sm:hidden')}>{version}</span>
           {channel?.tag && (
             <span data-slot="badge-channel" data-mismatch={channel.mismatch} className={cn('rounded-sm px-1 whitespace-nowrap', channel.mismatch ? 'bg-warn/15 text-warn' : 'bg-muted text-foreground')}>{channel.tag}</span>
           )}

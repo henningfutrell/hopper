@@ -31,7 +31,7 @@ import { act, useHopper } from '@/store';
 import { useAttentionNotices, useCriticalJobs, type TrackedJob } from '@/store/critical-jobs';
 import { useCanAdmin, useCanOperate, useJobName, useServerNow } from '@/store/selectors';
 import { sendVault, useVault, useVaultStore, viewAnswer } from '@/store/vault';
-import { GatePassButton } from '@/views/dashboard/queue';
+import { GatePassButton } from '@/views/dashboard/waiting-actions';
 import { HandoffRow } from '@/views/failures';
 import { useJobBom } from '@/views/job-bom';
 import { LoginCard } from '@/views/logins';
@@ -133,7 +133,7 @@ function Timeline({ job }: { job: Job }) {
 /** One of the job's own events in plain words, with no title: the row names the job. */
 const actionText = (e: DomainEvent): string => {
   const detail = detailOf(e);
-  return detail ? `${e.type} — ${detail}` : e.type;
+  return detail ? `${e.type}: ${detail}` : e.type;
 };
 
 function ActionLine({ e }: { e: DomainEvent }) {

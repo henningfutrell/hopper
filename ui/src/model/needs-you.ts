@@ -131,3 +131,12 @@ export function needsYouRows(c: NeedsYouCounts): NeedsYouRow[] {
 /** The nav badge: every row's count, and the high-priority ones among them. */
 export const needsYouTotal = (rows: readonly NeedsYouRow[]): { n: number; high: number } =>
   rows.reduce((t, r) => ({ n: t.n + r.n, high: t.high + r.high }), { n: 0, high: 0 });
+
+/**
+ * The page's two lists (issue #3503): the rows with something waiting, a row with high-priority work first and else in the
+ * fixed order, and the empty rows, which the page shows only on request.
+ */
+export function needsYouSplit(rows: readonly NeedsYouRow[]): { waiting: NeedsYouRow[]; empty: NeedsYouRow[] } {
+  const waiting = rows.filter((r) => r.n > 0);
+  return { waiting: [...waiting.filter((r) => r.high > 0), ...waiting.filter((r) => r.high === 0)], empty: rows.filter((r) => r.n === 0) };
+}

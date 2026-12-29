@@ -42,7 +42,7 @@ import { type DeliveryPosition, issueOf, JOB_COLUMNS, JobRow, JobTableHead, Pull
 
 const EMPTY: JobGraph = { nodes: [], edges: [], trees: [], stages: {} };
 const MODES = [
-  { mode: 'list', label: 'List', icon: List, title: 'A row per job' },
+  { mode: 'list', label: 'Rows', icon: List, title: 'A row per job' },
   { mode: 'graph', label: 'Graph', icon: Network, title: 'A graph per job tree' },
 ] as const;
 type Mode = (typeof MODES)[number]['mode'];

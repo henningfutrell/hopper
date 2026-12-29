@@ -189,8 +189,12 @@ export function createPrintAgentExecutor(o: PrintAgentExecutorOptions): Executor
     // What is left of the job's cost budget (issue #2848 part 3), the CLI's own cap, since a turn has no park.
     const left = dialect.capReached ? ctx.budgetLeftUsd?.() : undefined;
     if (left !== undefined && left <= 0) return { kind: 'paused', why: 'none of the job\'s cost budget is left' };
-    // A turn after the first takes the model its per-turn routing strategy picks (issue #3020 part 4), else the job's.
-    const model = (chatId ? ctx.turnModel?.(signals) : undefined) ?? p.model;
+    // A turn after the first takes the model its per-turn routing strategy picks (issue #3020 part 4), else the job's; each
+    // turn passes the model the machine offers now (issue #3500), else it does not start.
+    const asked = (chatId ? ctx.turnModel?.(signals) : undefined) ?? p.model;
+    const launch = ctx.launchModel ? await ctx.launchModel(asked) : asked ? { model: asked } : {};
+    if ('error' in launch) return { kind: 'failed', error: launch.error };
+    const model = launch.model;
     // The usage receiver (issue #3019 part 5): with it on for the agent's harness, the turn exports its model calls to the hopper.
     const receiver = printReceiver(o.agent, credentials ?? {});
     // The MCP registry (issue #3176 part 7): while it is on for the job, Claude's only MCP config is the job's; any other agent does not start.

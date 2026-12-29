@@ -19,8 +19,8 @@ const placeText = (place: number): string => (place === 0 ? 'Not the sandbox hos
 const runsText = (n: number): string => (n === 0 ? 'No sandbox runs here now.' : n === 1 ? '1 sandbox runs here now.' : `${n} sandboxes run here now.`);
 
 function PodmanHostCard({ h, place, live }: { h: PodmanHostStatus; place: number; live: number }) {
-  const cpu = h.cpus === undefined ? '—' : h.cpuBusyFrac === undefined ? `${h.cpus} CPUs` : `${Math.round(h.cpuBusyFrac * 100)}% of ${h.cpus} CPUs`;
-  const memory = h.memTotalBytes === undefined ? '—' : `${((h.memUsedBytes ?? 0) / GiB).toFixed(1)} of ${(h.memTotalBytes / GiB).toFixed(1)} GiB`;
+  const cpu = h.cpus === undefined ? '-' : h.cpuBusyFrac === undefined ? `${h.cpus} CPUs` : `${Math.round(h.cpuBusyFrac * 100)}% of ${h.cpus} CPUs`;
+  const memory = h.memTotalBytes === undefined ? '-' : `${((h.memUsedBytes ?? 0) / GiB).toFixed(1)} of ${(h.memTotalBytes / GiB).toFixed(1)} GiB`;
   return (
     <div data-slot="podman-host-card" data-host={h.name}>
       <Panel title={h.name} icon={Container} bodyClassName="space-y-3"

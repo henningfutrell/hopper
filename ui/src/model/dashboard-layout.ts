@@ -39,10 +39,13 @@ export interface DashboardSettings {
 
 export interface DashboardLayout { panels: PanelPlacement[]; settings: DashboardSettings }
 
-const WIDTH: Record<PanelId, PanelWidth> = { kpis: 3, timeline: 2, attention: 1, lanes: 1, waiting: 1, ended: 1, throughput: 2, usage: 1, usageHistory: 3, tokenHistory: 3, financials: 3, live: 3 };
+// Issue #3503: Lanes and Waiting take two thirds of a row each, so a job's title and a waiting job's actions fit; Attention
+// and Ended sit beside them, and the lane timeline takes the row below.
+const WIDTH: Record<PanelId, PanelWidth> = { kpis: 3, timeline: 3, attention: 1, lanes: 2, waiting: 2, ended: 1, throughput: 2, usage: 1, usageHistory: 3, tokenHistory: 3, financials: 3, live: 3 };
+const DEFAULT_ORDER: readonly PanelId[] = ['kpis', 'lanes', 'attention', 'waiting', 'ended', 'timeline', 'throughput', 'usage', 'usageHistory', 'tokenHistory', 'financials', 'live'];
 
 export const DEFAULT_LAYOUT: DashboardLayout = {
-  panels: PANEL_IDS.map((id) => ({ id, shown: true, width: WIDTH[id] })),
+  panels: DEFAULT_ORDER.map((id) => ({ id, shown: true, width: WIDTH[id] })),
   settings: { timelineWindow: '1h', throughputHours: 24, liveEvents: 14, tokenSplit: 'repo' },
 };
 

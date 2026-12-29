@@ -53,11 +53,11 @@ export function DelegateApprovers() {
     <div data-slot="delegate-approvers">
       <Panel title="Delegate approvers" icon={Bot} count={delegates.length || ''} bodyClassName="space-y-3"
         action={!adding ? <Button size="sm" disabled={busy} onClick={() => setAdding(true)}><Plus />Mint delegate</Button> : undefined}>
-        <p className="text-sm text-muted-foreground">A delegate approver lets an agent approve for you what waits here — vault grant asks, templates, sandbox runs — and nothing else: no settings, no secrets, no master key. Its policy names what stays yours. Each approval it makes shows its name and yours. Revoke ends it at once.</p>
+        <p className="text-sm text-muted-foreground">A delegate approver lets an agent approve for you what waits here, vault grant asks, templates, sandbox runs, and nothing else: no settings, no secrets, no master key. Its policy names what stays yours. Each approval it makes shows its name and yours. Revoke ends it at once.</p>
         {minted && (
           <div className="space-y-2 rounded-md border border-warn p-3">
             <p className="text-sm font-medium">{minted.view.label}: copy the refresh token now. It is not shown again.</p>
-            <Label>Refresh token — the agent keeps it in a file of its own; the hopper CLI writes the new one there at each use</Label>
+            <Label>Refresh token: the agent keeps it in a file of its own; the hopper CLI writes the new one there at each use</Label>
             <Input readOnly className="h-9 font-mono text-xs" value={minted.refresh} onFocus={(e) => e.target.select()} />
             <p className="text-xs break-all text-muted-foreground">Then: <code>{delegateCommand(location.origin)}</code>, <code>hopper grant deny</code>, <code>hopper sandbox approve</code>, <code>hopper template approve</code>.</p>
             <Button size="sm" variant="outline" onClick={() => setMinted(undefined)}>Done</Button>
@@ -68,11 +68,11 @@ export function DelegateApprovers() {
             e.preventDefault();
             void act({ action: 'mint', label: name.trim(), preset: DELEGATE_PRESET, deny: denyOf(deny), days });
           }}>
-            <label className="block space-y-1"><Label>Name — the agent that approves for you</Label>
+            <label className="block space-y-1"><Label>Name: the agent that approves for you</Label>
               <Input className="h-9 text-sm" name="delegate-name" value={name} required maxLength={64} placeholder="Chief of Staff" onChange={(e) => setName(e.target.value)} /></label>
-            <label className="block space-y-1"><Label>Never approves what names — comma separated, e.g. prod</Label>
+            <label className="block space-y-1"><Label>Never approves what names: comma separated, e.g. prod</Label>
               <Input className="h-9 text-sm" name="delegate-deny" value={deny} maxLength={2000} placeholder="prod" onChange={(e) => setDeny(e.target.value)} /></label>
-            <label className="block space-y-1"><Label>Lives at most, in days — 1 to 365</Label>
+            <label className="block space-y-1"><Label>Lives at most, in days: 1 to 365</Label>
               <Input className="h-9 w-24 text-sm" type="number" min={1} max={365} value={days} onChange={(e) => setDays(Number(e.target.value))} /></label>
             <div className="flex flex-wrap gap-2">
               <Button type="submit" disabled={busy || !name.trim() || days < 1 || days > 365}>Mint delegate</Button>

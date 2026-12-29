@@ -33,8 +33,8 @@ import { useCanAdmin, useCanOperate, useJobBoard } from '@/store/selectors';
 import { PlaceTag, useRoomPlaces } from './order-snapshots';
 
 const MODE_TEXT: Record<QueueGateMode, string> = {
-  'auto-accept': 'Auto-accept — the queue sorter orders new jobs and lets them in as they arrive, and turns away what it rejects.',
-  review: 'Review — every new job waits here until you move it into your order, or reject it.',
+  'auto-accept': 'Auto-accept: the queue sorter orders new jobs and lets them in as they arrive, and turns away what it rejects.',
+  review: 'Review: every new job waits here until you move it into your order, or reject it.',
 };
 
 function GatePanel({ gate, presort }: { gate: QueueGate; presort: PreSort | null }) {

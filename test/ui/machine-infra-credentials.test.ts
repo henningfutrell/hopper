@@ -77,9 +77,9 @@ describe('Needs you', () => {
       { ...base, id: 'gone', online: false, infraCredentials: ['.aws'] },
       { ...base, id: 'ok', infraCredentials: [] },
     ])).toEqual([
-      'WSL: not taking jobs — its job user holds .kube, .aws',
+      'WSL: not taking jobs, its job user holds .kube, .aws',
       'Laptop: takes jobs, but its job user holds .kube',
-      'far: not ready — the hopper cannot be reached from it',
+      'far: not ready: the hopper cannot be reached from it',
     ]);
   });
 });

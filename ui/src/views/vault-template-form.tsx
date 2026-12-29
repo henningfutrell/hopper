@@ -34,7 +34,7 @@ function ProfilesInput({ profiles, busy, onChange }: { profiles: OperationProfil
     setAsset('');
   };
   return (
-    <div className="space-y-1"><Label>Operation profiles its boxes may ask for — write, sync and apply each need their own approval</Label>
+    <div className="space-y-1"><Label>Operation profiles its boxes may ask for: write, sync and apply each need their own approval</Label>
       {profiles.length > 0 && (
         <ul className="flex flex-wrap gap-1.5" aria-label="Operation profiles">
           {profiles.map((p) => (
@@ -85,11 +85,11 @@ export function TemplateForm({ t, secrets: all, shared = [], busy, send, onDone 
       if (await send({ action: 'save-template', name: name.trim(), image: image.trim(), secrets: scope, profiles, tools, egress: hosts, bastionTargets: forwards, limits: saved.limits, agentCredential: agentCredentialOf(credential, scope), ...(t?.readOnly ? { probeMarks: marks } : {}) }, `${name.trim()}: saved`)) onDone();
     }}>
       {!t && (
-        <label className="block space-y-1"><Label>Name — its boxes are named hopper-sandbox-&lt;name&gt;</Label>
+        <label className="block space-y-1"><Label>Name: its boxes are named hopper-sandbox-&lt;name&gt;</Label>
           <Input className="h-9 font-mono text-sm" value={name} required maxLength={64} pattern="[a-z0-9][a-z0-9._\-]*" autoCapitalize="off" autoCorrect="off" spellCheck={false}
             placeholder="kube" onChange={(e) => setName(e.target.value)} /></label>
       )}
-      <label className="block space-y-1"><Label>Image — what its boxes run</Label>
+      <label className="block space-y-1"><Label>Image: what its boxes run</Label>
         <Input className="h-9 font-mono text-sm" value={image} required maxLength={300} autoCapitalize="off" autoCorrect="off" spellCheck={false} onChange={(e) => setImage(e.target.value)} /></label>
       <div className="space-y-1"><Label>Secrets its boxes may ask for</Label>
         {secrets.length === 0 ? <div className="text-xs text-muted-foreground">Add a secret above first.</div> : (
@@ -104,12 +104,12 @@ export function TemplateForm({ t, secrets: all, shared = [], busy, send, onDone 
       </div>
       <AgentCredentialInput choice={credential} scope={scope} busy={busy} onChange={setCredential} />
       <ToolsInput tools={tools} busy={busy} onChange={setTools} />
-      <label className="block space-y-1"><Label>Egress hosts — host:port its boxes may reach through the egress proxy, beside AWS and the minted clusters</Label>
+      <label className="block space-y-1"><Label>Egress hosts: host:port its boxes may reach through the egress proxy, beside AWS and the minted clusters</Label>
         <Input className="h-9 font-mono text-sm" value={egress} maxLength={2000} autoCapitalize="off" autoCorrect="off" spellCheck={false} disabled={busy}
           placeholder="auth.example.com:443" aria-invalid={badHost !== undefined} onChange={(e) => setEgress(e.target.value)} />
         {badHost && <span className="block text-xs text-destructive">{badHost} is not host:port: a DNS name or an address, no scheme, no wildcard.</span>}
       </label>
-      <label className="block space-y-1"><Label>Bastion targets — what a bastion of it may forward to, each on a cluster or namespace it has an observe on</Label>
+      <label className="block space-y-1"><Label>Bastion targets: what a bastion of it may forward to, each on a cluster or namespace it has an observe on</Label>
         <Input aria-label="Bastion targets" className="h-9 font-mono text-sm" value={targets} maxLength={8000} autoCapitalize="off" autoCorrect="off" spellCheck={false} disabled={busy}
           placeholder="utility/monitoring/svc/prometheus-server:9090" aria-invalid={badTarget !== undefined} onChange={(e) => setTargets(e.target.value)} />
         {badTarget && <span className="block text-xs text-destructive">{badTarget} is not &lt;cluster&gt;/&lt;namespace&gt;/&lt;svc|pod|deploy&gt;/&lt;name&gt;:&lt;port&gt;.</span>}

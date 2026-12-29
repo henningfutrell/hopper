@@ -216,7 +216,7 @@ const LABEL = 'grid gap-1 text-xs';
 
 function SecretInput({ f, value, stored, disabled, set }: { f: RealmField; value: string | null | undefined; stored: boolean; disabled: boolean; set: (v: string | null) => void }) {
   const removing = value === null;
-  const placeholder = removing ? 'removed when saved' : stored ? 'set — empty keeps it' : 'not set';
+  const placeholder = removing ? 'removed when saved' : stored ? 'set: empty keeps it' : 'not set';
   return (
     <label className={LABEL}>
       <span className="font-medium">{f.label}</span>
@@ -238,7 +238,7 @@ function FieldInput({ f, value, disabled, set }: { f: RealmField; value: string 
     return (
       <label className="flex items-center gap-2 text-xs sm:col-span-2">
         <Switch checked={value === true} disabled={disabled} aria-label={f.label} onCheckedChange={set} />
-        <span><span className="font-medium">{f.label}</span>{help && <> — {help}</>}</span>
+        <span><span className="font-medium">{f.label}</span>{help && <>: {help}</>}</span>
       </label>
     );
   }
@@ -258,7 +258,7 @@ function RoleRules({ draft, set, disabled }: { draft: RealmDraft; set: (d: Realm
   const rule = (i: number, patch: Partial<RealmDraft['rules'][number]>) => set({ ...draft, rules: draft.rules.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
   return (
     <div className="space-y-2 sm:col-span-2">
-      <div className="text-xs"><span className="font-medium">Role rules</span> <span className="text-muted-foreground">— the highest role a rule grants wins; someone no rule matches gets the default role.{draft.type === 'github' ? ' The first person to sign in with GitHub is admin whatever the rules say.' : ''}</span></div>
+      <div className="text-xs"><span className="font-medium">Role rules</span> <span className="text-muted-foreground">: the highest role a rule grants wins; someone no rule matches gets the default role.{draft.type === 'github' ? ' The first person to sign in with GitHub is admin whatever the rules say.' : ''}</span></div>
       {draft.rules.map((r, i) => (
         <div key={i} className="flex flex-wrap items-start gap-2 rounded-md border p-2">
           <select aria-label={`Rule ${i + 1} role`} className={SELECT} value={r.role} disabled={disabled} onChange={(e) => rule(i, { role: e.target.value as UiRole })}>

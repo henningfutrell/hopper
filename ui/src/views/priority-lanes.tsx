@@ -106,10 +106,10 @@ function LaneTable({ view, admin }: { view: PriorityLanesView; admin: boolean })
                 {admin && <td className="py-1.5"><input type="checkbox" data-choose={l.laneId} aria-label={`priority lane ${l.laneId}`} checked={picked.has(l.laneId)} disabled={busy}
                   onChange={() => { const next = new Set(picked); if (next.has(l.laneId)) next.delete(l.laneId); else next.add(l.laneId); setPicked(next); }} /></td>}
                 <td className="py-1.5 font-mono whitespace-nowrap">{l.laneId} {l.priority && <PriorityLaneMark className="ml-1" />}</td>
-                <td className="num py-1.5">{l.rank ?? '—'}</td>
+                <td className="num py-1.5">{l.rank ?? '-'}</td>
                 <td className="py-1.5">{reliabilityText(l)}{l.successRate !== undefined && <span className="text-muted-foreground"> · {Math.round(l.successRate * 100)}% finished</span>}</td>
                 <td className="num py-1.5">{startText(l.medianStartMs)}</td>
-                <td className="num py-1.5">{l.recentFaults ? `${l.recentFaults} lane fault${l.recentFaults === 1 ? '' : 's'}` : '—'}</td>
+                <td className="num py-1.5">{l.recentFaults ? `${l.recentFaults} lane fault${l.recentFaults === 1 ? '' : 's'}` : '-'}</td>
                 <td className="py-1.5 text-muted-foreground">{l.reason}</td>
               </tr>
             ))}
@@ -136,8 +136,8 @@ export function PriorityLanesPanel() {
     <Panel title="Priority lanes" icon={Star} count={view.chosen.length} bodyClassName="space-y-3">
       <p data-slot="priority-lanes-summary" className="text-sm text-muted-foreground">{summaryOf(view)}</p>
       <p className="text-xs text-muted-foreground">
-        The most reliable lanes are the priority lanes: the share of their runs without a lane fault — the machine offline or not dialled in, a start or a
-        dialog the agent could not get past, a pane lost — newer runs counting more. One stays a priority lane until another is better by more than {Math.round(view.switchMargin * 100)} points.
+        The most reliable lanes are the priority lanes: the share of their runs without a lane fault, the machine offline or not dialled in, a start or a
+        dialog the agent could not get past, a pane lost, newer runs counting more. One stays a priority lane until another is better by more than {Math.round(view.switchMargin * 100)} points.
       </p>
       {admin && <SettingsForm key={JSON.stringify(view.settings)} settings={view.settings} />}
       <LaneTable key={`${view.by}:${view.chosen.join(',')}`} view={view} admin={admin} />

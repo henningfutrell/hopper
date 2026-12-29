@@ -83,7 +83,9 @@ afterEach(() => {
 describe('the drill-in job page (issue #935)', () => {
   it('says what was asked, where it stands and what is next, and pins what waits on the person', async () => {
     await boot();
-    expect(text('job-header-asked')).toContain('Make the cache faster (acme/app#7)');
+    // One header card (issue #3504): the job's title says what was asked, so the header does not say it again.
+    expect(document.querySelector('[data-slot="job-header-asked"]')).toBeNull();
+    expect(text('job-view')).toContain('Make the cache faster');
     expect(text('job-header-stands')).toContain('Waiting on you: answer a question');
     expect(text('job-header-next')).toContain('You: answer the question.');
     expect(text('job-summary')).toContain('1 waiting on you');

@@ -66,7 +66,7 @@ function Projects({ s, canAdmin, send }: { s: Extract<GitLabAccountStatus, { sta
               <label className="flex items-center gap-2">
                 <input type="checkbox" className="size-4" checked={picked.has(p)} disabled={!canAdmin || busy}
                   onChange={(e) => setPicked((c) => { const n = new Set(c); if (e.target.checked) n.add(p); else n.delete(p); return n; })} />{p}
-                {!(s.reached ?? []).includes(p) && <span className="text-warn"> — the token does not reach it</span>}
+                {!(s.reached ?? []).includes(p) && <span className="text-warn">: the token does not reach it</span>}
               </label>
             </li>
           ))}

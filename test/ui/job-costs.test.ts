@@ -19,13 +19,13 @@ describe('job cost model', () => {
 
   it('CPU, memory and disk as average and peak; a dash when not read', () => {
     expect(cpuText({ avg: 0.2, peak: 0.354 })).toBe('20% avg · 35% peak');
-    expect(cpuText(undefined)).toBe('—');
+    expect(cpuText(undefined)).toBe('-');
     expect(bytesText({ avg: 2 * GIB, peak: 3.04 * GIB })).toBe('2.0 GiB avg · 3.0 GiB peak');
     expect(bytesText({ avg: 300 * 1024 ** 2, peak: 512 * 1024 ** 2 })).toBe('300 MiB avg · 512 MiB peak');
   });
 
   it('the usage burned per usage window, in percent of its limit', () => {
     expect(usageText({ session: 0.058, week: 0.004 })).toBe('session 5.8% · week 0.4%');
-    expect(usageText({})).toBe('—');
+    expect(usageText({})).toBe('-');
   });
 });

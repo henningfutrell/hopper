@@ -119,7 +119,7 @@ function Row({ d, canOperate, onChanged }: { d: DirectJobView; canOperate: boole
       {d.artifacts.length > 0 && (
         <ul data-slot="direct-job-artifacts" className="grid gap-0.5 text-xs">
           {d.artifacts.map((a) => (
-            <li key={a.id}><a className="underline" href={`#artifacts/${a.id}`}>{a.title}</a>{a.summary ? ` — ${a.summary}` : ''} <span className="text-muted-foreground">({a.kind}, revision {a.revision})</span></li>
+            <li key={a.id}><a className="underline" href={`#artifacts/${a.id}`}>{a.title}</a>{a.summary ? `: ${a.summary}` : ''} <span className="text-muted-foreground">({a.kind}, revision {a.revision})</span></li>
           ))}
         </ul>
       )}

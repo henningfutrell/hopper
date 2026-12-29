@@ -52,7 +52,7 @@ function Field({ name, p, choices, current, draft, disabled, set }: {
     <div className="text-xs break-words">
       <span className="font-mono">{name}</span>
       {p.commandBearing && <span className="ml-1.5 rounded border px-1 text-[10px] text-muted-foreground" title="names a program, its arguments, a directory, an executed file or where a credential goes">runs a command</span>}
-      {p.description && <span className="text-muted-foreground"> — {p.description}</span>}
+      {p.description && <span className="text-muted-foreground">: {p.description}</span>}
     </div>
   );
   const value = name in draft ? draft[name] : current[name];
@@ -62,7 +62,7 @@ function Field({ name, p, choices, current, draft, disabled, set }: {
   } else if (kind === 'enum') {
     input = (
       <select name={name} className={FIELD} value={typeof value === 'string' ? value : ''} disabled={disabled} onChange={(e) => set(e.target.value)}>
-        <option value="">{p.default !== undefined ? `default (${String(p.default)})` : '—'}</option>
+        <option value="">{p.default !== undefined ? `default (${String(p.default)})` : '-'}</option>
         {(p.enum ?? []).map((v) => <option key={String(v)} value={String(v)}>{String(v)}</option>)}
       </select>
     );
@@ -73,7 +73,7 @@ function Field({ name, p, choices, current, draft, disabled, set }: {
       <select name={name} className={FIELD} value={picked} disabled={disabled} onChange={(e) => set(e.target.value)}>
         {p.machine
           ? <option value="" disabled>pick a machine</option>
-          : <option value="">{p.default !== undefined ? `default (${String(p.default)})` : '—'}</option>}
+          : <option value="">{p.default !== undefined ? `default (${String(p.default)})` : '-'}</option>}
         {listed.map((c) => <option key={c.value} value={c.value} title={c.description}>{c.label ? `${c.label} (${c.value})` : c.value}</option>)}
         {picked && !listed.some((c) => c.value === picked) && <option value={picked}>{picked} (not listed here)</option>}
       </select>
@@ -182,7 +182,7 @@ function Picker({ role, current, report }: { role: SelectableRole; current: stri
     <div className="flex flex-wrap items-center gap-2 text-xs">
       <span className="text-muted-foreground">plugin</span>
       <select name={`plugin-${role}`} className={`${FIELD} w-auto max-w-full`} value={pick} disabled={busy} onChange={(e) => setPick(e.target.value)}>
-        {choices.map((p) => <option key={p.id} value={p.id} disabled={p.detection.status !== 'available'}>{p.id}{p.builtin ? '' : ' (custom)'} — {p.detection.status}</option>)}
+        {choices.map((p) => <option key={p.id} value={p.id} disabled={p.detection.status !== 'available'}>{p.id}{p.builtin ? '' : ' (custom)'}: {p.detection.status}</option>)}
       </select>
       <Button size="sm" variant="outline" disabled={busy || pick === current} onClick={() => void use()}>Use</Button>
     </div>
@@ -225,7 +225,7 @@ export function AddInstance({ role }: { role: ListRole }) {
     <div className="flex flex-wrap items-center gap-2 text-xs">
       <span className="text-muted-foreground">add</span>
       <select name={`add-plugin-${role}`} className={`${FIELD} w-auto max-w-full`} value={pick} disabled={busy} onChange={(e) => setPlugin(e.target.value)}>
-        {choices.map((p) => <option key={p.id} value={p.id} disabled={p.detection.status !== 'available'}>{p.id}{p.builtin ? '' : ' (custom)'} — {p.detection.status}</option>)}
+        {choices.map((p) => <option key={p.id} value={p.id} disabled={p.detection.status !== 'available'}>{p.id}{p.builtin ? '' : ' (custom)'}: {p.detection.status}</option>)}
       </select>
       <Input name={`add-name-${role}`} className="h-8 w-40 font-mono text-xs" placeholder={pick || 'name'} value={typed} disabled={busy} onChange={(e) => setTyped(e.target.value)} />
       {onMachine.map((k) => (

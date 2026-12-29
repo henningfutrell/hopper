@@ -15,7 +15,7 @@ export function solrSourceLine(v: Pick<SolrCredentialsView, 'configured' | 'sour
 
 /** The vault's pair: set, who and when; or none. */
 export function solrKeptLine(kept: SolrCredentialsView['kept']): string {
-  return kept.set ? `Kept in the vault — ${when(kept.setAt)} by ${kept.setBy} · sealed` : 'None kept in the vault.';
+  return kept.set ? `Kept in the vault: ${when(kept.setAt)} by ${kept.setBy} · sealed` : 'None kept in the vault.';
 }
 
 /** Whether a person can set a pair here: search is on, and the launch gives none. */

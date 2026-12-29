@@ -51,12 +51,12 @@ export function auditSection(section: string): { job?: string; record?: string; 
 /** Who answered: the model it used, else the one it asked for, with its harness, else its provider. */
 export function callCallee(c: AgentCallRecord): string {
   const model = c.callee.model ?? c.callee.requestedModel;
-  return [c.callee.harness ?? c.callee.provider, model].filter(Boolean).join(' · ') || '—';
+  return [c.callee.harness ?? c.callee.provider, model].filter(Boolean).join(' · ') || '-';
 }
 
 /** Its tokens and cost, where known. */
 export function callUse(c: AgentCallRecord): string {
-  if (!c.use) return '—';
+  if (!c.use) return '-';
   const tokens = c.use.input + c.use.output + c.use.cacheRead + c.use.cacheWrite;
   return `${tokens.toLocaleString('en-US')} tokens${c.use.costUsd !== undefined ? ` · $${c.use.costUsd.toFixed(4)}` : ''}`;
 }

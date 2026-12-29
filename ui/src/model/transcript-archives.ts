@@ -12,12 +12,12 @@ export function entryTitle(e: TranscriptArchiveEntry): string {
 /** Who answered: the model it used, else the one it asked for, with its harness. */
 export function entryCallee(e: TranscriptArchiveEntry): string {
   const model = e.callee.model ?? e.callee.requestedModel;
-  return [e.callee.harness, model].filter(Boolean).join(' · ') || '—';
+  return [e.callee.harness, model].filter(Boolean).join(' · ') || '-';
 }
 
 /** Its tokens and cost, where known. */
 export function entryUse(e: TranscriptArchiveEntry): string {
-  if (!e.use) return '—';
+  if (!e.use) return '-';
   const tokens = e.use.input + e.use.output + e.use.cacheRead + e.use.cacheWrite;
   return `${tokens.toLocaleString('en-US')} tokens${e.use.costUsd !== undefined ? ` · $${e.use.costUsd.toFixed(4)}` : ''}`;
 }

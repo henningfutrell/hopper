@@ -13,8 +13,8 @@ describe('the sandbox strictness panel', () => {
   });
 
   it('refuses a line it cannot read, and says which', () => {
-    expect(parseTemplates('aws-prod loose')).toEqual({ ok: false, error: 'Line 1: "aws-prod loose" — write a template name, then relaxed, standard, strict or locked' });
-    expect(parseTemplates('aws-prod locked\nutility-view')).toEqual({ ok: false, error: 'Line 2: "utility-view" — write a template name, then relaxed, standard, strict or locked' });
+    expect(parseTemplates('aws-prod loose')).toEqual({ ok: false, error: 'Line 1: "aws-prod loose": write a template name, then relaxed, standard, strict or locked' });
+    expect(parseTemplates('aws-prod locked\nutility-view')).toEqual({ ok: false, error: 'Line 2: "utility-view": write a template name, then relaxed, standard, strict or locked' });
   });
 
   it('says what each strictness asks of a person', () => {

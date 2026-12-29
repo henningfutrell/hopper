@@ -5,7 +5,7 @@ import { BOX_TOOLS } from '@/model/vault';
 
 export function ToolsInput({ tools, busy, onChange }: { tools: string[]; busy: boolean; onChange: (t: string[]) => void }) {
   return (
-    <div className="space-y-1"><Label>Tools the hopper adds to its image — each pinned and checked</Label>
+    <div className="space-y-1"><Label>Tools the hopper adds to its image: each pinned and checked</Label>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Tools">
         {BOX_TOOLS.map((x) => {
           const on = tools.includes(x);

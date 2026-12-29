@@ -161,7 +161,7 @@ export function SandboxRuns({ view, can }: { view: VaultView | null; can: boolea
             {rest.map((r) => (
               <li key={r.id} data-sandbox-request={r.id} className="break-words">
                 <span className="font-mono">{r.template}</span> for job <a href={`#jobs/${r.jobId}`} className="font-mono underline">{r.jobId.slice(0, 8)}</a>: {STATE_TEXT[r.state]}
-                {r.approvedBy ? <>, approved by {r.approvedBy}</> : null}{r.reason ? <> — {r.reason}</> : null}
+                {r.approvedBy ? <>, approved by {r.approvedBy}</> : null}{r.reason ? <>: {r.reason}</> : null}
               </li>
             ))}
           </ul>

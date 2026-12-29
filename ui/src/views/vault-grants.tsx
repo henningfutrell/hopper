@@ -44,7 +44,7 @@ export function VaultGrants({ view }: { view: VaultView | null }) {
   return (
     <div data-access-panel="grants">
       <Panel title="Vault grants" icon={ShieldCheck} count={asks.length || ''} bodyClassName="space-y-3">
-        <p className="text-sm text-muted-foreground">A job on a box, or a job's Windows step, gets no vault secret and no minted credential until you grant it the vault. A grant covers where the job asked from — the box's template, or the Windows host — for the job's repository: every later job that asks from there gets the vault with no new ask, until you revoke it. The template, or the Windows host, still limits what it gets.</p>
+        <p className="text-sm text-muted-foreground">A job on a box, or a job's Windows step, gets no vault secret and no minted credential until you grant it the vault. A grant covers where the job asked from, the box's template, or the Windows host, for the job's repository: every later job that asks from there gets the vault with no new ask, until you revoke it. The template, or the Windows host, still limits what it gets.</p>
         {asks.length === 0 && grants.length === 0 && scopes.length === 0 && <Empty>No job waits for a vault grant. When a job on a box, or a Windows step, asks the vault with no grant, it waits here.</Empty>}
         {asks.length > 0 && (
           <ul className="space-y-2">{asks.map((a) => (

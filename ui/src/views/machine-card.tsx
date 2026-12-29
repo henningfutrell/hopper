@@ -88,7 +88,7 @@ export function MachineCard({ m, ctx }: { m: MachineView; ctx: Ctx }) {
       </div>
       <dl className="grid gap-1.5">
         <Fact label="id">{m.id}{kind.kind === 'local' && <span className="ml-1.5 font-sans text-muted-foreground">this machine</span>}</Fact>
-        <Fact label="runs">{m.executors.length ? m.executors.join(', ') : '—'}</Fact>
+        <Fact label="runs">{m.executors.length ? m.executors.join(', ') : '-'}</Fact>
         {m.ssh && <Fact label="ssh target">{m.ssh}</Fact>}
         {m.containerImage && <Fact label="image (a sandbox box per command)">{m.containerImage}</Fact>}
         {m.herdr && <Fact label="herdr session">{m.herdr.session}</Fact>}

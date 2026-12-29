@@ -34,7 +34,7 @@ function BackendForm({ s, backends, busy, send, onDone }: { s: SystemSecretView;
         </div>
       </div>
       {backend && (
-        <label className="block space-y-1"><Label>Where it is in {backend.name} — read at start, when set and every 5 minutes; held in memory only</Label>
+        <label className="block space-y-1"><Label>Where it is in {backend.name}: read at start, when set and every 5 minutes; held in memory only</Label>
           <Input className="h-9 font-mono text-sm" value={reference} required maxLength={500} autoCapitalize="off" autoCorrect="off" spellCheck={false}
             placeholder={referenceHint(backend.plugin)} onChange={(e) => setReference(e.target.value)} />
           {(backend.problem ?? backend.setup) && <div className="text-xs text-warn break-words">{backend.problem ?? backend.setup}</div>}</label>

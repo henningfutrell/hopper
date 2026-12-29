@@ -108,6 +108,7 @@ export function writePlugins(dbPath: string, value: unknown): void {
 /** The master key a test app is given unless the test names its own (issue #659). */
 export { TEST_KEY as TEST_MASTER_KEY } from './system-secrets.ts';
 import { TEST_KEY as TEST_MASTER_KEY } from './system-secrets.ts';
+import { createFakeModelOffers } from './fake-model-offers.ts';
 
 export const TOKEN_RE = /localStorage\.setItem\(\s*['"]jh_session['"]\s*,\s*['"]([0-9a-f]{64})['"]\s*\)/;
 
@@ -175,6 +176,8 @@ export async function startTestApp(o: {
     held: null,
     // Jobs launch as they did before the waiting room (issue #3025): a test of the room names `waitingRoom: 'wait'`.
     waitingRoom: 'auto-launch',
+    // The machines' agent CLIs are never asked in tests (issue #3500): each offers TEST_MODELS unless a test sets a double.
+    modelOffers: createFakeModelOffers(),
     ...o.seams,
     executors: [scripted, ...(o.seams?.executors ?? [])],
     // Each user's own manual source and fake usage; the seams' sources run for admin only.

@@ -32,7 +32,7 @@ export function reliabilityText(l: PriorityLaneView): string {
 
 /** A median start time: `12 s`, `1 min 35 s`, or a dash for none. */
 export function startText(ms: number | undefined): string {
-  if (ms === undefined) return '—';
+  if (ms === undefined) return '-';
   const s = Math.round(ms / 1000);
   return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
 }

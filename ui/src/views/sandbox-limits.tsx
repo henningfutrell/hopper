@@ -13,7 +13,7 @@ const ROWS: { key: Pair; label: string; hint: string }[] = [
 export function LimitsInput({ draft, busy, problem, onChange }: { draft: LimitsDraft; busy: boolean; problem: string | undefined; onChange: (d: LimitsDraft) => void }) {
   const set = (key: Pair, end: 'default' | 'max', v: string) => onChange({ ...draft, [key]: { ...draft[key], [end]: v } });
   return (
-    <div className="space-y-1"><Label>Limits — what a box of it gets by default, and the most a launch may ask for</Label>
+    <div className="space-y-1"><Label>Limits: what a box of it gets by default, and the most a launch may ask for</Label>
       <div className="grid gap-2 text-xs sm:grid-cols-2">
         {ROWS.map((r) => (
           <div key={r.key} className="space-y-1">

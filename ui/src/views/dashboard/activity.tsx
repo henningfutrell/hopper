@@ -1,6 +1,8 @@
 // Live activity (the newest events, as they arrive) and Attention (what wants a human; a parked job's question is in
 // Parked, not here: issue #565). Each
-// Attention item can be dismissed in this browser (issue #83); the thing it points at is unchanged.
+// Attention item can be dismissed in this browser (issue #83); the thing it points at is unchanged. Issue #3503: what the
+// Waiting or the Ended panel already shows on the dashboard (a job's question, a failed job, a pane left open) is not
+// listed again here.
 import { BellRing, Radio, X } from 'lucide-react';
 import { Countdown } from '@/components/job';
 import { EventLine } from '@/components/event-line';
@@ -31,9 +33,14 @@ export function LivePanel({ count }: { count: number }) {
 
 interface Alert { key: string; tone: 'question' | 'bad' | 'warn'; label: string; text: string; href?: string; at?: string; expires?: string }
 
-export function AttentionPanel() {
-  const questions = useQuestions();
-  const { ended } = useJobBoard();
+/** The dashboard panels shown beside Attention whose items it leaves out (issue #3503). */
+export interface ShownElsewhere { waiting: boolean; ended: boolean }
+
+export function AttentionPanel({ elsewhere = { waiting: false, ended: false } }: { elsewhere?: ShownElsewhere }) {
+  const { ended, waitingAnswer } = useJobBoard();
+  const onWaiting = new Set(elsewhere.waiting ? waitingAnswer.map((j) => j.id) : []);
+  const questions = useQuestions().filter((q) => !onWaiting.has(q.jobId));
+  const endedHere = elsewhere.ended ? [] : ended;
   const sources = useHopper((s) => s.sources);
   const health = useHopper((s) => s.health);
   const machines = useHopper((s) => s.machines);
@@ -41,12 +48,12 @@ export function AttentionPanel() {
   const nameOf = useJobName();
   const now = useNow();
   const all: Alert[] = [
-    ...questions.map((q): Alert => ({ key: noticeKey.question(q.id), tone: 'question', label: q.tier === 'human' ? 'for you' : q.tier, text: `${nameOf(q.jobId)} on ${raisedName(q.raisedBy)} — ${q.text}`, href: '#questions', at: q.createdAt, ...(q.tier === 'human' && q.expiresAt ? { expires: q.expiresAt } : {}) })),
+    ...questions.map((q): Alert => ({ key: noticeKey.question(q.id), tone: 'question', label: q.tier === 'human' ? 'for you' : q.tier, text: `${nameOf(q.jobId)} on ${raisedName(q.raisedBy)}: ${q.text}`, href: '#questions', at: q.createdAt, ...(q.tier === 'human' && q.expiresAt ? { expires: q.expiresAt } : {}) })),
     ...(health?.fallback ? [{ key: noticeKey.router(health), tone: 'warn' as const, label: 'router', text: `${health.router} is not answering: pass-through advice` }] : []),
     ...sources.filter((s) => s.state === 'error').map((s): Alert => ({ key: noticeKey.source(s), tone: 'bad', label: 'source', text: `${s.name}: ${s.lastError ?? 'error'}`, href: '#sources', ...(s.lastSyncAt ? { at: s.lastSyncAt } : {}) })),
     ...machines.filter((m) => m.disk?.low).map((m): Alert => ({ key: noticeKey.disk(m.id), tone: 'warn', label: 'disk', text: `${m.label || m.id}: ${diskText(m.disk)}`, href: '#machines' })),
-    ...ended.filter((j) => j.cleanupDeferred).map((j): Alert => ({ key: noticeKey.paneOpen(j.id), tone: 'warn', label: 'pane open', text: `${nameOf(j.id)} — its pane may still be open: the hopper could not reach its machine (${j.cleanupDeferred!.error})`, at: j.cleanupDeferred!.at })),
-    ...ended.filter((j) => j.status === 'failed').slice(0, 5).map((j): Alert => ({ key: noticeKey.failed(j.id), tone: 'bad', label: 'failed', text: `${nameOf(j.id)} — ${j.error ?? ''}`, ...(j.finishedAt ? { at: j.finishedAt } : {}) })),
+    ...endedHere.filter((j) => j.cleanupDeferred).map((j): Alert => ({ key: noticeKey.paneOpen(j.id), tone: 'warn', label: 'pane open', text: `${nameOf(j.id)}: its pane may still be open: the hopper could not reach its machine (${j.cleanupDeferred!.error})`, at: j.cleanupDeferred!.at })),
+    ...endedHere.filter((j) => j.status === 'failed').slice(0, 5).map((j): Alert => ({ key: noticeKey.failed(j.id), tone: 'bad', label: 'failed', text: `${nameOf(j.id)}: ${j.error ?? ''}`, ...(j.finishedAt ? { at: j.finishedAt } : {}) })),
   ];
   const alerts = all.filter((a) => !dismissed.includes(a.key));
   const hidden = all.filter((a) => dismissed.includes(a.key)).map((a) => a.key);

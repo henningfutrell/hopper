@@ -25,7 +25,7 @@ export function parseTemplates(text: string): ParsedTemplates {
     if (line === '') continue;
     const [key, value, ...rest] = line.split(/\s+/);
     if (!key || !value || rest.length > 0 || !(SANDBOX_STRICTNESS as readonly string[]).includes(value)) {
-      return { ok: false, error: `Line ${i + 1}: "${line}" — write a template name, then relaxed, standard, strict or locked` };
+      return { ok: false, error: `Line ${i + 1}: "${line}": write a template name, then relaxed, standard, strict or locked` };
     }
     templates[key] = value as SandboxStrictnessLevel;
   }

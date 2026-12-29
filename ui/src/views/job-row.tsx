@@ -3,7 +3,8 @@
 // the pull request it waits on and what runs after its merge), its delivery step while its kept delivery track is open
 // (issue #2775: a fix merged but not promoted shows where it stops, not done), and last event. A click on the row, but on
 // a link, opens its run graph under it (jobs.tsx). Narrow screens drop the issue, the lane, the time, the pull request, the
-// delivery step and the last event; each cell's whole text is in its title. It renders again only when what it shows changes, so the list stays
+// delivery step and the last event; each cell's whole text is in its title. Issue #3504: the title takes the width the
+// other columns leave, and In stage is wide enough that a duration is never cut. It renders again only when what it shows changes, so the list stays
 // quick with hundreds of jobs.
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { memo } from 'react';
@@ -34,21 +35,23 @@ export function PullRequest({ pr }: { pr: NonNullable<JobGraphNode['pullRequest'
 }
 
 export const issueOf = (n: JobGraphNode): string | undefined => (n.repo && n.number !== undefined ? `${n.repo}#${n.number}` : undefined);
+/** The issue as its cell shows it (issue #3504): the repository's own name and the number, so the number is never cut. */
+const shortIssueOf = (n: JobGraphNode): string | undefined => (n.repo && n.number !== undefined ? `${n.repo.split('/').pop()}#${n.number}` : undefined);
 
 /**
  * The table's columns, its header and each row's cells in one order. A column a narrow screen drops hides its cells and
  * keeps its `col` at no width, so the table always has every column and a run graph's row spans them all.
  */
 const COLS = [
-  { slot: 'row-expand', label: '', width: 'w-10', shown: '' },
-  { slot: 'row-stage', label: 'Stage', width: 'w-48', shown: '' },
-  { slot: 'row-issue', label: 'Issue', width: 'w-0 sm:w-56', shown: 'hidden sm:table-cell' },
+  { slot: 'row-expand', label: '', width: 'w-8', shown: '' },
+  { slot: 'row-stage', label: 'Stage', width: 'w-36', shown: '' },
+  { slot: 'row-issue', label: 'Issue', width: 'w-0 sm:w-36', shown: 'hidden sm:table-cell' },
   { slot: 'row-title', label: 'Title', width: '', shown: '' },
-  { slot: 'row-lane', label: 'Lane', width: 'w-0 lg:w-36', shown: 'hidden lg:table-cell', title: 'its lane and machine' },
-  { slot: 'row-since', label: 'In stage', width: 'w-0 md:w-16', shown: 'hidden md:table-cell', title: 'how long it is in its stage' },
-  { slot: 'row-pull-request', label: 'Pull request', width: 'w-0 md:w-56', shown: 'hidden md:table-cell' },
-  { slot: 'row-delivery', label: 'Delivery', width: 'w-0 xl:w-32', shown: 'hidden xl:table-cell', title: 'the delivery step its change is in, while its delivery track is open' },
-  { slot: 'row-last-event', label: 'Last event', width: 'w-0 2xl:w-64', shown: 'hidden 2xl:table-cell' },
+  { slot: 'row-lane', label: 'Lane', width: 'w-0 lg:w-32', shown: 'hidden lg:table-cell', title: 'its lane and machine' },
+  { slot: 'row-since', label: 'In stage', width: 'w-0 md:w-24', shown: 'hidden md:table-cell', title: 'how long it is in its stage' },
+  { slot: 'row-pull-request', label: 'Pull request', width: 'w-0 md:w-40', shown: 'hidden md:table-cell' },
+  { slot: 'row-delivery', label: 'Delivery', width: 'w-0 xl:w-28', shown: 'hidden xl:table-cell', title: 'the delivery step its change is in, while its delivery track is open' },
+  { slot: 'row-last-event', label: 'Last event', width: 'w-0 2xl:w-56', shown: 'hidden 2xl:table-cell' },
 ] as const;
 type Col = (typeof COLS)[number]['slot'];
 const COL = Object.fromEntries(COLS.map((c) => [c.slot, c.shown])) as Record<Col, string>;
@@ -99,7 +102,7 @@ export const JobRow = memo(function JobRow({ node, lane, last, since, delivery, 
         </button>
       </td>
       <td data-slot="row-stage" className={cn(CELL, COL['row-stage'])} title={node.stageText}><StageBadge stage={node.stage} text={node.stageText} /></td>
-      <td data-slot="row-issue" className={cn(CELL, 'font-mono', COL['row-issue'])} title={issue}>{issue ? <GhLink url={node.url}>{issue}</GhLink> : 'no issue'}</td>
+      <td data-slot="row-issue" className={cn(CELL, 'font-mono', COL['row-issue'])} title={issue}>{issue ? <GhLink url={node.url}>{shortIssueOf(node)}</GhLink> : 'no issue'}</td>
       <td data-slot="row-title" className={cn(CELL, COL['row-title'])} title={`${node.label}\njob ${jobId}`}>
         <span className="flex min-w-0 items-center gap-2">
           <a href={jobHref(jobId)} className="min-w-0 truncate text-sm font-medium text-foreground underline-offset-4 hover:underline">{node.label}</a>
@@ -107,7 +110,7 @@ export const JobRow = memo(function JobRow({ node, lane, last, since, delivery, 
         </span>
       </td>
       <td data-slot="row-lane" className={cn(CELL, COL['row-lane'])} title={lane}>{lane}</td>
-      <td data-slot="row-since" className={cn(CELL, 'num', COL['row-since'])} title={node.stageSince ? `in this stage since ${node.stageSince}` : undefined}>{since ?? ''}</td>
+      <td data-slot="row-since" className={cn(CELL, 'num whitespace-nowrap', COL['row-since'])} title={node.stageSince ? `in this stage since ${node.stageSince}` : undefined}>{since ?? ''}</td>
       <td data-slot="row-pull-request" className={cn(CELL, COL['row-pull-request'])} title={partly ? `waits on the merge of ${prLabel(partly.pullRequest)}; then ${partly.afterMerge}` : undefined}>
         {node.pullRequest && <PullRequest pr={node.pullRequest} />}
         {partly && (
@@ -120,7 +123,7 @@ export const JobRow = memo(function JobRow({ node, lane, last, since, delivery, 
         title={delivery ? `in ${stepLabel(delivery.step)} since ${delivery.since}; ${delivery.held ? `held: ${delivery.held === 'person' ? 'a person took ownership of it' : 'paused'}` : `waits on ${delivery.waitingOn}`}` : undefined}>
         {delivery ? `${stepLabel(delivery.step)}${delivery.held ? ', held' : ''}` : ''}
       </td>
-      <td data-slot="row-last-event" className={cn(CELL, COL['row-last-event'])} title={last ? `${last.at} ${last.type}${detail ? ` — ${detail}` : ''}` : undefined}>
+      <td data-slot="row-last-event" className={cn(CELL, COL['row-last-event'])} title={last ? `${last.at} ${last.type}${detail ? `: ${detail}` : ''}` : undefined}>
         {last ? <>
           <span className="num font-mono text-muted-foreground/80">{clock(last.at)}</span>{' '}
           <span className={cn('font-mono font-medium', TEXT[eventTone(last.type)])}>{last.type}</span>

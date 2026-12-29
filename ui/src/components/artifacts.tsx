@@ -104,7 +104,7 @@ export function ArtifactEmbeds({ text }: { text: string }) {
       {found.map((a) => (
         <figure key={a.id} className="space-y-1">
           <ArtifactPreview artifact={a} height={320} />
-          <figcaption className="text-xs text-muted-foreground"><a className="hover:underline" href={`#artifacts/${a.id}`}>{a.title}</a>{a.summary ? ` — ${a.summary}` : ''}</figcaption>
+          <figcaption className="text-xs text-muted-foreground"><a className="hover:underline" href={`#artifacts/${a.id}`}>{a.title}</a>{a.summary ? `: ${a.summary}` : ''}</figcaption>
         </figure>
       ))}
     </div>

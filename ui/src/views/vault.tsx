@@ -51,7 +51,7 @@ export type Send = (e: Edit, done: string) => Promise<boolean>;
 function KeptIn({ backends, kept, local, onChange }: { backends: VaultBackendView[]; kept: string; local: boolean; onChange: (k: string) => void }) {
   const choices = [...(local ? [{ name: '', label: 'This hopper' }] : []), ...backends.map((b) => ({ name: b.name, label: b.name }))];
   return (
-    <div className="space-y-1"><Label>Kept in — this hopper, or a vault backend you added in Plugins</Label>
+    <div className="space-y-1"><Label>Kept in: this hopper, or a vault backend you added in Plugins</Label>
       <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Kept in">
         {choices.map((c) => (
           <button key={c.name} type="button" role="radio" aria-checked={kept === c.name} onClick={() => onChange(c.name)}
@@ -86,25 +86,25 @@ export function SetForm({ secret, mintsFor, backends, local, busy, send, onDone 
       if (ok) onDone();
     }}>
       {!secret && (
-        <label className="block space-y-1"><Label>Name — how a job asks for it; fixed once set</Label>
+        <label className="block space-y-1"><Label>Name: how a job asks for it; fixed once set</Label>
           <Input className="h-9 font-mono text-sm" value={name} required autoCapitalize="off" autoCorrect="off" spellCheck={false}
             placeholder="KUBE_TOKEN" onChange={(e) => setName(e.target.value)} />
           {problem && <div className="text-xs text-bad">{problem}</div>}</label>
       )}
-      <label className="block space-y-1"><Label>Scope — what it reaches, in your words (optional)</Label>
+      <label className="block space-y-1"><Label>Scope: what it reaches, in your words (optional)</Label>
         <Input className="h-9 text-sm" value={scope} maxLength={200} placeholder="k3s lab, namespace default, read-only" onChange={(e) => setScope(e.target.value)} /></label>
-      <label className="block space-y-1"><Label>Mints for — the hopper mints short-lived credentials from it and never gives it out (optional)</Label>
+      <label className="block space-y-1"><Label>Mints for: the hopper mints short-lived credentials from it and never gives it out (optional)</Label>
         <Input className="h-9 font-mono text-sm" value={mintsSaid} maxLength={220} autoCapitalize="off" autoCorrect="off" spellCheck={false}
           placeholder="cluster/lab, aws-account/123456789012 or database/lab/apps/orders" onChange={(e) => setMintsSaid(e.target.value)} />
         {typeof mints === 'string' && <div className="text-xs text-bad">{mints}</div>}</label>
       {backends.length > 0 && <KeptIn backends={backends} kept={kept} local={local} onChange={setKept} />}
       {backend ? (
-        <label className="block space-y-1"><Label>Where it is in {backend.name} — read there each time a job asks; the hopper keeps no copy</Label>
+        <label className="block space-y-1"><Label>Where it is in {backend.name}: read there each time a job asks; the hopper keeps no copy</Label>
           <Input className="h-9 font-mono text-sm" value={reference} required maxLength={500} autoCapitalize="off" autoCorrect="off" spellCheck={false}
             placeholder={referenceHint(backend.plugin)} onChange={(e) => setReference(e.target.value)} />
           {(backend.problem ?? backend.setup) && <div className="text-xs text-warn break-words">{backend.problem ?? backend.setup}</div>}</label>
       ) : (
-        <label className="block space-y-1"><Label>Value — kept encrypted; never shown again, to anyone</Label>
+        <label className="block space-y-1"><Label>Value: kept encrypted; never shown again, to anyone</Label>
           <ValueInput value={value} onChange={setValue} />
           {valueShape.shape && <div className="text-xs text-muted-foreground break-words">{valueShape.shape}</div>}
           {valueShape.problem && <div className="text-xs text-bad">{valueShape.problem}</div>}</label>

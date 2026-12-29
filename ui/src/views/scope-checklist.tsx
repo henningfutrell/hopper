@@ -21,7 +21,7 @@ export function ScopeChecklist({ registry, scopes, onChange, role, disabled }: {
   return (
     <div className="space-y-3">
       <div className="space-y-1">
-        <Label>Presets — one click ticks their boxes below; change them as you like</Label>
+        <Label>Presets: one click ticks their boxes below; change them as you like</Label>
         <ul className="grid gap-2 sm:grid-cols-2">
           {registry.presets.map((p) => (
             <li key={p.id} className={`rounded-md border p-2 ${preset === p.id ? 'border-primary' : ''}`}>
@@ -31,9 +31,9 @@ export function ScopeChecklist({ registry, scopes, onChange, role, disabled }: {
           ))}
         </ul>
       </div>
-      <p className="text-xs text-muted-foreground" data-testid="grant-scopes">Scopes it holds: {scopes.length ? <code>{scopes.join(' ')}</code> : 'none — tick at least one'}</p>
+      <p className="text-xs text-muted-foreground" data-testid="grant-scopes">Scopes it holds: {scopes.length ? <code>{scopes.join(' ')}</code> : 'none: tick at least one'}</p>
       {box.length > 0 && (
-        <p className="rounded-md border border-warn p-2 text-xs">A box grant: {box.length} ticked {box.length === 1 ? 'scope is a box action' : 'scopes are box actions'} — {box.map((p) => p.scope).join(', ')} —: they start jobs, run commands, approve or merge, update, or change the work on a machine. Access decides each one too.</p>
+        <p className="rounded-md border border-warn p-2 text-xs">A box grant: {box.length} ticked {box.length === 1 ? 'scope is a box action' : 'scopes are box actions'} ({box.map((p) => p.scope).join(', ')}). They start jobs, run commands, approve or merge, update, or change the work on a machine. Access decides each one too.</p>
       )}
       {registry.sections.map((s) => (
         <fieldset key={s.id} className="space-y-1 rounded-md border p-3" disabled={disabled}>

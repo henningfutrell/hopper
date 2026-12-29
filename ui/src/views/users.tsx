@@ -163,6 +163,6 @@ function spendNote(m: InstanceSpend): string {
 
 /** A usage total as people read it: a share of the summed limit for `%`, else used of limit in the unit. */
 function usageText(u: UsageTotal): string {
-  if (u.unit === '%') return u.limit > 0 ? `${Math.round((u.used / u.limit) * 100)}%` : '—';
+  if (u.unit === '%') return u.limit > 0 ? `${Math.round((u.used / u.limit) * 100)}%` : '-';
   return `${u.used} of ${u.limit} ${u.unit}`;
 }

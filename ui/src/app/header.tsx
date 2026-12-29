@@ -1,12 +1,11 @@
-// The top bar: version (opens the version and update panel, on every screen), connection,
-// router health, uptime, the help pages (issue #782), the API reference, and the user menu: who you are, the theme, the device link and Sign out
+// The top bar: brand, the version badge (opens the version and update panel, on every screen), search, the live counts,
+// the hopper's status (status-popover.tsx, issue #3502: the connection dot, which opens version, uptime, router mode, yolo
+// mode, a stall and stray processes), the help pages (issue #782), the API reference, and the user menu: who you are, the theme, the device link and Sign out
 // behind one button at every width (issue #666). Shown only signed in (issue #213).
 // A GitHub connection that ended asks to connect again here, on every screen (issue #441), whatever the person signed in
 // with: the connection is a source, and its end ends no session (issue #1380). Pending logins are
-// counted here on every screen, warning when one expires soon, a link to the Logins view (issue #477). Yolo mode shows here
-// on every screen (issue #897): off, on, or on in some repositories, a link to its one switch in Settings → Yolo mode.
+// counted here on every screen, warning when one expires soon, a link to the Logins view (issue #477).
 // Machines whose disk is low show here on every screen (issue #2494), a link to Machines, critical when one takes no job at all.
-// A stall of the hopper's event loop shows here for 10 minutes, a warning with how long it was and the routes in flight (issue #1002).
 // The header badges (issue #1181) show here on every screen: the Dashboard's KPI cards the user chose in Customize, each its
 // card's own total (`useKpis`), so a badge and its card never disagree; one Lanes badge until chosen. In flight (issue #1113)
 // is the work-item ledger's count, a link to the Jobs view filtered to them; the others link to the Dashboard.
@@ -16,39 +15,25 @@
 // and more, and Cmd-K or Ctrl-K opens it too. It is an icon on a phone.
 // On a phone the wordmark, the help link and the API reference give way (Help stays in the user menu), so the version badge with its channel, the connection dot and
 // the user menu are all the bar holds (issues #497, #666).
-import { Activity, BookOpen, CircleCheck, CircleHelp, CircleX, HardDrive, KeyRound, Layers, MessageCircleQuestion, Timer, Zap } from 'lucide-react';
+import { Activity, BookOpen, CircleCheck, CircleHelp, CircleX, HardDrive, KeyRound, Layers, MessageCircleQuestion, Timer } from 'lucide-react';
 import logo from '../../../site/hopper-logo.svg';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { Dot, StatusBadge } from '@/components/status';
-import { duration } from '@/model/format';
 import { IN_FLIGHT_SECTION } from '@/model/jobs-view';
 import { inFlightParts } from '@/model/in-flight';
 import { BADGES, shownBadges } from '@/model/header-badges';
-import type { HeaderBadge, Health } from '@/model/wire';
+import type { HeaderBadge } from '@/model/wire';
 import { connectionEnded } from '@/model/sources';
 import { diskAlert } from '@/model/disk-alert';
-import { yoloIndicator } from '@/model/yolo-mode';
 import { useHopper } from '@/store';
 import { cn } from '@/lib/utils';
-import { useHeaderBadges, useYoloMode } from '@/store/polled';
+import { useHeaderBadges } from '@/store/polled';
 import { useKpis, useLoginsBadge } from '@/store/selectors';
 import { FileIssueButton } from './file-issue';
 import { CommandPaletteButton } from './command-palette';
+import { StatusPopover } from './status-popover';
 import { UpdateButton } from './update';
 import { UserMenu } from './user-menu';
-
-/** What a stall of the event loop was (issue #1002): how long, when, the routes in flight, the database's part (issue #1154), the processes it started (issue #2367), and the code it ran (issue #1383). */
-const stallTitle = (s: NonNullable<Health['eventLoopStall']>): string =>
-  `The hopper stopped answering for ${(s.ms / 1000).toFixed(1)} s at ${new Date(s.at).toLocaleTimeString()}${s.during.length ? `, during ${s.during.join(', ')}` : ''}.`
-  + `${s.store ? ` The database held it for ${(s.store.ms / 1000).toFixed(1)} s (${s.store.calls.map((c) => c.what).join(', ')}).` : ''}`
-  + `${s.processes ? ` It started ${s.processes.count} process${s.processes.count > 1 ? 'es' : ''} (${s.processes.programs.map((p) => p.what).join(', ')}).` : ''}`
-  + `${s.held?.[0]?.frames[0] ? ` It ran ${s.held[0].frames[0]}.` : ''} Its log says more.`;
-
-/** What the stray child processes are (issue #2623): how many, which programs, and the fix. */
-const strayTitle = (s: NonNullable<Health['strayChildren']>): string =>
-  `The hopper holds ${s.zombies} ended and ${s.orphans} running child processes it did not start (${s.programs.join(', ')}).`
-  + ' It runs with no init to take them: start its container with an init (the image\'s own entrypoint, or --init).';
 
 const BADGE_ICONS: Record<HeaderBadge, typeof Activity> = {
   inFlight: Activity, lanes: Layers, waiting: Timer, waitingAnswer: MessageCircleQuestion, finished: CircleCheck, failed: CircleX,
@@ -78,10 +63,8 @@ function HeaderBadges() {
 
 export function Header({ nav }: { nav?: React.ReactNode }) {
   const health = useHopper((s) => s.health);
-  const conn = useHopper((s) => s.conn);
   const ended = useHopper((s) => connectionEnded(s.sources));
   const logins = useLoginsBadge();
-  const yolo = yoloIndicator(useYoloMode());
   const disk = diskAlert(useHopper((s) => s.machines));
   return (
     <header className="sticky top-0 z-30 border-b bg-background/80 backdrop-blur-md">
@@ -113,24 +96,7 @@ export function Header({ nav }: { nav?: React.ReactNode }) {
               <KeyRound className="size-3.5" /><span className="num">{logins.n}</span> <span className="max-sm:sr-only">{logins.n === 1 ? 'login' : 'logins'} pending</span>
             </a>
           )}
-          {yolo && (
-            <a data-yolo={yolo.on ? 'on' : 'off'} href="#settings/yolo-mode" title={yolo.title}
-              className={cn('flex items-center gap-1 rounded-md border px-2 py-1 font-medium',
-                yolo.on ? 'border-warn/40 bg-warn/10 text-warn hover:bg-warn/15' : 'border-border text-muted-foreground hover:bg-muted/60')}>
-              <Zap className="size-3.5" aria-hidden /><span className={cn(!yolo.on && 'max-sm:sr-only')}>{yolo.words}</span>
-            </a>
-          )}
-          <div className="hidden items-center gap-1.5 md:flex">
-            <span className="text-muted-foreground">router</span>
-            <span className="font-mono">{health?.router ?? '…'}</span>
-            {health?.fallback && <StatusBadge status="fallback" tone="warn" />}
-          </div>
-          {health?.eventLoopStall && <StatusBadge status="stalled" tone="warn" title={stallTitle(health.eventLoopStall)} />}
-          {health?.strayChildren && <StatusBadge status="zombies" tone="warn" title={strayTitle(health.strayChildren)} />}
-          <span className="num hidden text-muted-foreground sm:inline">up {health ? duration(health.uptimeS) : '…'}</span>
-          <span data-slot="connection" className="flex items-center gap-1.5 text-muted-foreground">
-            <Dot tone={conn === 'live' ? 'ok' : 'warn'} pulse={conn === 'live'} /><span className="hidden sm:inline">{conn}</span>
-          </span>
+          <StatusPopover />
           <FileIssueButton compact />
           <Tooltip>
             <TooltipTrigger asChild>

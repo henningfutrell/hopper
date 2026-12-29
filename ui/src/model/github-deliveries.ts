@@ -9,7 +9,7 @@ export const deliveryUrl = (origin: string, path: string): string => `${origin.r
 
 export function deliverySecretLine(s: DeliverySecretView): string {
   if (!s.set) return 'No secret: the hopper takes no delivery.';
-  return `Set${s.last4 ? ` — ends in ${s.last4}` : ''} — ${s.setAt ? when(s.setAt) : ''}${s.setBy ? ` by ${s.setBy}` : ''} · sealed`;
+  return `Set${s.last4 ? `, ends in ${s.last4}` : ''}: ${s.setAt ? when(s.setAt) : ''}${s.setBy ? ` by ${s.setBy}` : ''} · sealed`;
 }
 
 /** A relay from GitHub to this hopper with the GitHub CLI's webhook extension: GitHub needs no route to the hopper. */

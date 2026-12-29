@@ -170,8 +170,8 @@ export function notReadyLines(machines: readonly CredentialChecked[]): string[] 
     const name = m.label || m.id;
     const card = credentialCard(m);
     const holds = m.infraCredentials?.join(', ');
-    if (card?.state === 'held') return [`${name}: not taking jobs — its job user holds ${holds}`];
-    if (m.addressProblem) return [`${name}: not ready — ${m.addressProblem}`];
+    if (card?.state === 'held') return [`${name}: not taking jobs, its job user holds ${holds}`];
+    if (m.addressProblem) return [`${name}: not ready: ${m.addressProblem}`];
     return card?.state === 'warning' ? [`${name}: takes jobs, but its job user holds ${holds}`] : [];
   });
 }
