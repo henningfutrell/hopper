@@ -48,7 +48,7 @@ function Row({ entry, open, onOpen }: { entry: TranscriptArchiveEntry; open: boo
       <td className="py-1 pr-2">{entryTitle(entry)}</td>
       <td className="py-1 pr-2">{entry.class}</td>
       <td className="py-1 pr-2">{entryCallee(entry)}</td>
-      <td className="py-1 pr-2">{entry.startedAt ? zonedTime(entry.startedAt) : entry.readAt ? zonedTime(entry.readAt) : '—'}</td>
+      <td className="py-1 pr-2">{entry.startedAt ? zonedTime(entry.startedAt) : entry.readAt ? zonedTime(entry.readAt) : '-'}</td>
       <td className="py-1 pr-2">{entryUse(entry)}</td>
       <td className="py-1">{entry.path && <Button size="sm" variant="ghost" aria-pressed={open} onClick={onOpen}>{open ? 'Close' : 'Read'}</Button>}</td>
     </tr>

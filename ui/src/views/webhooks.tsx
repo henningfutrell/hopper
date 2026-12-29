@@ -82,7 +82,7 @@ function SigningPicker({ value, onChange, disabled }: { value: WebhookSigning; o
   const help = SIGNING_CHOICES.find((c) => c.mode === value.mode)?.help;
   return (
     <div className="space-y-1">
-      <label className="block space-y-1"><Label>Signing mode — what the receiver checks; the secret is used as it is in every mode</Label>
+      <label className="block space-y-1"><Label>Signing mode: what the receiver checks; the secret is used as it is in every mode</Label>
         <select className={`${FIELD} h-9 text-sm`} value={value.mode} disabled={disabled}
           onChange={(e) => onChange({ mode: e.target.value as WebhookSigning['mode'] })}>
           {SIGNING_CHOICES.map((c) => <option key={c.mode} value={c.mode}>{c.label}</option>)}
@@ -111,7 +111,7 @@ function SubscriptionForm({ initial, adding, busy, onSubmit, onCancel }: {
     <form onSubmit={submit} className="space-y-3" data-slot="subscription-form">
       <div className="grid gap-3 md:grid-cols-2">
         {adding && (
-          <label className="block space-y-1"><Label>Name — the subscription's key; fixed once added</Label>
+          <label className="block space-y-1"><Label>Name: the subscription's key; fixed once added</Label>
             <Input className="h-9 font-mono text-sm" value={v.name} required autoCapitalize="off" autoCorrect="off" spellCheck={false}
               onChange={(e) => setV({ ...v, name: e.target.value })} /></label>
         )}
@@ -120,7 +120,7 @@ function SubscriptionForm({ initial, adding, busy, onSubmit, onCancel }: {
             placeholder="http://127.0.0.1:4795/hook" onChange={(e) => setV({ ...v, url: e.target.value })} /></label>
         {adding && (
           <label className="block space-y-1 md:col-span-2" title={`Leave empty and the hopper makes one, shown once to copy to the receiver; or type the receiver's: ${SECRET_HELP}`}>
-            <Label>Signing secret — empty: the hopper makes one; or the receiver's, {SECRET_HELP}</Label>
+            <Label>Signing secret: empty: the hopper makes one; or the receiver's, {SECRET_HELP}</Label>
             <SecretInput value={v.secret} onChange={(secret) => setV({ ...v, secret })} /></label>
         )}
         <div className="md:col-span-2"><SigningPicker value={v.signing} disabled={busy} onChange={(signing) => setV({ ...v, signing })} /></div>
@@ -157,7 +157,7 @@ function ReplaceForm({ name, busy, send, onDone }: { name: string; busy: boolean
       e.preventDefault();
       if (await send({ action: 'replace', name, secret }, `${name}: secret replaced; deliveries sign with it from the next one`)) onDone();
     }}>
-      <label className="block space-y-1"><Label>New signing secret — the receiver's: {SECRET_HELP}</Label>
+      <label className="block space-y-1"><Label>New signing secret: the receiver's: {SECRET_HELP}</Label>
         <SecretInput value={secret} required onChange={setSecret} /></label>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" size="sm" disabled={busy || !secret}>Replace secret</Button>

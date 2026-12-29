@@ -123,7 +123,7 @@ export const JobRow = memo(function JobRow({ node, lane, last, since, delivery, 
         title={delivery ? `in ${stepLabel(delivery.step)} since ${delivery.since}; ${delivery.held ? `held: ${delivery.held === 'person' ? 'a person took ownership of it' : 'paused'}` : `waits on ${delivery.waitingOn}`}` : undefined}>
         {delivery ? `${stepLabel(delivery.step)}${delivery.held ? ', held' : ''}` : ''}
       </td>
-      <td data-slot="row-last-event" className={cn(CELL, COL['row-last-event'])} title={last ? `${last.at} ${last.type}${detail ? ` — ${detail}` : ''}` : undefined}>
+      <td data-slot="row-last-event" className={cn(CELL, COL['row-last-event'])} title={last ? `${last.at} ${last.type}${detail ? `: ${detail}` : ''}` : undefined}>
         {last ? <>
           <span className="num font-mono text-muted-foreground/80">{clock(last.at)}</span>{' '}
           <span className={cn('font-mono font-medium', TEXT[eventTone(last.type)])}>{last.type}</span>

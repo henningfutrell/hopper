@@ -12,7 +12,7 @@ export interface YoloDraft { on: boolean; repos: Record<string, YoloSetting> }
 export type YoloPatch = { on?: boolean; repos?: Record<string, boolean | null>; push?: string[] };
 
 export const YOLO_WARNING = 'With yolo mode on, the hopper merges a job\'s pull request once the repo\'s checks pass, or two minutes after its last push when the repo has no checks: no person reviews the change first. '
-  + 'If the repo has no branch protection, nothing else stops the merge, and a merge to the default branch runs whatever it triggers there — '
+  + 'If the repo has no branch protection, nothing else stops the merge, and a merge to the default branch runs whatever it triggers there: '
   + 'a release, an image build, a deploy. Turn it on only for repos where you accept that. A job is done either way: done is its pull request, ready for review.';
 
 /** Yolo mode on a repository the hopper does not work on (issue #1806): what naming it on allows. */
@@ -101,7 +101,7 @@ const GATE_TEXT: Record<MergeGate, string> = { ready: 'merged when ready, no per
 export const gateText = (g: MergeGate): string => GATE_TEXT[g];
 
 
-export const DIRECT_PUSH_WARNING = 'With direct push on for a repository, a job may push its commits straight to the repository\'s target branch — its landing branch, else its default branch — with no pull request: no person reviews the change first. '
+export const DIRECT_PUSH_WARNING = 'With direct push on for a repository, a job may push its commits straight to the repository\'s target branch, its landing branch, else its default branch, with no pull request: no person reviews the change first. '
   + 'The hopper takes only a push that adds commits on top of the branch, never one that rewrites it, and only where your GitHub connection can push. A push to the default branch runs whatever it triggers there. '
   + 'It is off unless you name the repository here, any repository your connection can push to. Each push is on the job\'s timeline.';
 

@@ -187,7 +187,7 @@ function RulesPanel({ ctx }: { ctx: PluginCtx }) {
       setRouting(await post<RoutingReport>('/ui/api/routing', { rules: list.map(fromDraft), version: report.version }));
       setDrafts(null);
       void refreshPlugins(); // the plugins config has a new version
-      toast.success('Routing rules saved — they apply to new jobs');
+      toast.success('Routing rules saved: they apply to new jobs');
     } catch (e) {
       if (e instanceof SessionRejected) useHopper.setState({ authed: false });
       toast.error((e as Error).message);
@@ -204,7 +204,7 @@ function RulesPanel({ ctx }: { ctx: PluginCtx }) {
         A machine named in the issue text does not pin the job: only a rule here pins a machine.
       </p>
       {report.error && <div className="text-xs text-bad">{report.error}</div>}
-      {report.skipped.map((s) => <div key={s.rule} className="text-xs text-warn">skipped at intake: {s.rule} — {s.reason}</div>)}
+      {report.skipped.map((s) => <div key={s.rule} className="text-xs text-warn">skipped at intake: {s.rule}: {s.reason}</div>)}
       {list.length
         ? <ol className="grid gap-3">{list.map((d, i) => (
           <RuleCard key={i} d={d} i={i} n={list.length} sources={sources} disabled={disabled}

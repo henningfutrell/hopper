@@ -11,7 +11,7 @@ export const MODE_TEXT: Readonly<Record<MinorDecisionMode, string>> = {
 };
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
-export const rate = (x: number | null): string => (x === null ? '—' : pct(x));
+export const rate = (x: number | null): string => (x === null ? '-' : pct(x));
 
 /** An option by its label and id; a value no option has (a typed answer) as it is. */
 export function optionText(options: readonly MinorDecisionOption[], id: string): string {
@@ -33,7 +33,7 @@ function fate(p: Pick): string {
 export function pickSummary(p: Pick): string {
   if (p.pick === undefined) return `no pick${p.error ? `: ${p.error}` : ''}`;
   const kinds = p.categories && p.categories.length > 0 ? ` (${p.categories.join(', ')})` : '';
-  return `${optionText(p.options, p.pick)}${kinds} at ${pct(p.confidence ?? 0)} — ${fate(p)}`;
+  return `${optionText(p.options, p.pick)}${kinds} at ${pct(p.confidence ?? 0)}: ${fate(p)}`;
 }
 
 /** Whether Jev agreed with what was decided after the pick; empty while it is not known, or a person overrode it. */
@@ -53,7 +53,7 @@ export function keyStatus(k: TypesafeKeyView): string {
   const parts = ['Set'];
   if (k.last4) parts.push(`ends in ${k.last4}`);
   if (k.setAt) parts.push(`set ${k.setAt.slice(0, 16).replace('T', ' ')} UTC${k.setBy ? ` by ${k.setBy}` : ''}`);
-  return parts.join(' — ');
+  return parts.join(', ');
 }
 
 /** The note while the runtime still gives the variable the key was imported from: the hopper does not read it. */

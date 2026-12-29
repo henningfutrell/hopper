@@ -14,7 +14,7 @@ describe('a shared secret on the page (issue #718)', () => {
   });
 
   it('says who set it last and when, and that it is sealed', () => {
-    expect(sharedSecretLine(secret({ changedBy: 'Bea' }))).toMatch(/^Set — .* by Bea · sealed$/);
+    expect(sharedSecretLine(secret({ changedBy: 'Bea' }))).toMatch(/^Set: .* by Bea · sealed$/);
   });
 
   it('reads the readers typed: none is every user; a user id holds no space, : or #', () => {

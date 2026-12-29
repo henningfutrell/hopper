@@ -55,7 +55,7 @@ function Editor({ server, onSaved }: { server: JobRulesView; onSaved: (v: JobRul
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        {server.missing && <StatusBadge status="the default — none saved" tone="muted" />}
+        {server.missing && <StatusBadge status="the default: none saved" tone="muted" />}
         {ed.dirty && <StatusBadge status="unsaved" tone="warn" />}
       </div>
       <Textarea name="job-rules" rows={10} className="font-mono text-xs" value={ed.text} readOnly={!authed} disabled={busy}
@@ -132,17 +132,17 @@ export function JobRules() {
         {view ? (
           <>
             <section className="space-y-2">
-              <h3 className="text-sm"><span className="font-medium">Rules</span><span className="text-muted-foreground"> — every job's prompt carries them; the next job to start gets an edit</span></h3>
+              <h3 className="text-sm"><span className="font-medium">Rules</span><span className="text-muted-foreground">: every job's prompt carries them; the next job to start gets an edit</span></h3>
               <Editor server={view} onSaved={setView} />
             </section>
             {repos && (
               <section className="space-y-2">
-                <h3 className="text-sm"><span className="font-medium">Per repository</span><span className="text-muted-foreground"> — after the rules, every job of that repository, or of every repository of an owner (owner/*), gets them</span></h3>
+                <h3 className="text-sm"><span className="font-medium">Per repository</span><span className="text-muted-foreground">: after the rules, every job of that repository, or of every repository of an owner (owner/*), gets them</span></h3>
                 <RepoRules key={repos.version} server={repos} onSaved={setRepos} />
               </section>
             )}
             <section className="space-y-2">
-              <h3 className="text-sm"><span className="font-medium">Fixed</span><span className="text-muted-foreground"> — after the rules, not edited: the job's work tree, and the protocol the hopper reads back</span></h3>
+              <h3 className="text-sm"><span className="font-medium">Fixed</span><span className="text-muted-foreground">: after the rules, not edited: the job's work tree, and the protocol the hopper reads back</span></h3>
               <ol data-slot="fixed-job-lines" className="space-y-1.5 rounded-md border bg-muted/40 p-3 font-mono text-xs text-muted-foreground">
                 {view.fixed.map((line) => <li key={line} className="break-words">{line}</li>)}
               </ol>

@@ -17,5 +17,5 @@ export function agreementLine(s: AutoAnswerStats): string {
 
 /** A level's confidence spread (issue #679): each confidence with its count, and how many fall below the threshold. */
 export function spreadLine(s: ConfidenceSpread, threshold: Confidence): string {
-  return `${s.level}: ${s.high} high · ${s.medium} medium · ${s.low} low · ${s.none} none — ${s.below} of ${s.total} below ${threshold}`;
+  return `${s.level}: ${s.high} high · ${s.medium} medium · ${s.low} low · ${s.none} none: ${s.below} of ${s.total} below ${threshold}`;
 }

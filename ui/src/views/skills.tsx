@@ -59,7 +59,7 @@ function WorkSkills({ view, onChange }: { view: SkillLibraryView; onChange: (v: 
         ))}
       </div>
       <div className="space-y-2">
-        <h3 className="text-sm"><span className="font-medium">Per repository</span><span className="text-muted-foreground"> — wins over the choice above</span></h3>
+        <h3 className="text-sm"><span className="font-medium">Per repository</span><span className="text-muted-foreground">: wins over the choice above</span></h3>
         {repoRows(view).length === 0 && adding === null && <div className="text-xs text-muted-foreground">No repository has a choice of its own.</div>}
         {repoRows(view).map(({ repo, choice }) => (
           <div key={repo} data-slot="repo-work-skills" data-repo={repo} className="grid items-center gap-2 sm:grid-cols-[12rem_repeat(3,minmax(0,1fr))]">

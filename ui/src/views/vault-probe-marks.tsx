@@ -10,7 +10,7 @@ import type { TemplateView } from '@/model/wire';
 export function ProbeMarksInput({ t, marks, busy, onChange }: { t: TemplateView; marks: Record<string, string>; busy: boolean; onChange: (m: Record<string, string>) => void }) {
   const probes = markableProbes(t, marks);
   return (
-    <div className="space-y-1"><Label>Read probes of the read-only check — mark a read that a correct credential refuses</Label>
+    <div className="space-y-1"><Label>Read probes of the read-only check: mark a read that a correct credential refuses</Label>
       {probes.length === 0 ? <div className="text-xs text-muted-foreground">The check has not run yet: its read probes show here after it runs.</div> : (
         <ul className="space-y-1" aria-label="Probe marks">
           {probes.map((id) => (

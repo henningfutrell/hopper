@@ -31,7 +31,7 @@ export function instanceStateText(v: Pick<WorkflowInstanceView, 'state' | 'outco
 }
 
 /** A judge's verdict with its round and note. */
-export const verdictText = (v: JudgeVerdict): string => `Round ${v.round}: ${v.verdict}${v.note ? ` — ${v.note}` : ''}`;
+export const verdictText = (v: JudgeVerdict): string => `Round ${v.round}: ${v.verdict}${v.note ? `: ${v.note}` : ''}`;
 
 /** A blank definition to start from: a pipeline of one stage done as a job. */
 export const NEW_DEFINITION = JSON.stringify({ kind: 'pipeline', name: 'my-workflow', stages: [{ name: 'first', runner: 'job', input: { brief: 'What the job does.' } }] }, null, 2);

@@ -13,8 +13,8 @@ describe('the intake strictness panel', () => {
   });
 
   it('refuses a line it cannot read, and says which', () => {
-    expect(parseOverrides('manual loose')).toEqual({ ok: false, error: 'Line 1: "manual loose" — write a source or owner/name, then open, standard, strict or closed' });
-    expect(parseOverrides('manual open\nocto/tools')).toEqual({ ok: false, error: 'Line 2: "octo/tools" — write a source or owner/name, then open, standard, strict or closed' });
+    expect(parseOverrides('manual loose')).toEqual({ ok: false, error: 'Line 1: "manual loose": write a source or owner/name, then open, standard, strict or closed' });
+    expect(parseOverrides('manual open\nocto/tools')).toEqual({ ok: false, error: 'Line 2: "octo/tools": write a source or owner/name, then open, standard, strict or closed' });
   });
 
   it('says what each strictness lets run', () => {

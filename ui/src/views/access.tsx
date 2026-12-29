@@ -97,7 +97,7 @@ function Approvals({ view, onChanged }: { view: AccessView; onChanged: (v: Acces
         <details className="mt-3 text-xs text-muted-foreground">
           <summary>Revoked ({view.revoked.length})</summary>
           <ul className="mt-1 space-y-1">
-            {view.revoked.map((r) => <li key={r.id} data-revoked={r.id}>{r.template}: {profileText(r)} — revoked by {r.revokedBy} at {clock(r.revokedAt)}</li>)}
+            {view.revoked.map((r) => <li key={r.id} data-revoked={r.id}>{r.template}: {profileText(r)}: revoked by {r.revokedBy} at {clock(r.revokedAt)}</li>)}
           </ul>
         </details>
       )}
@@ -202,7 +202,7 @@ export function Access() {
         summary={view.status.state === 'connected' ? 'OpenFGA is connected' : `OpenFGA ${view.status.state === 'not-configured' ? 'is not set up' : 'cannot be asked'}: every credential is denied`}>
         <div className="space-y-2">
           <p className="text-sm text-muted-foreground">
-            Before a credential is given, the hopper asks OpenFGA whether the requester — a job, a box or a user — reaches a template
+            Before a credential is given, the hopper asks OpenFGA whether the requester, a job, a box or a user, reaches a template
             approved for that operation on that asset. Revoking an approval denies the next request; nothing already given is widened.
             Who may do what on each asset: <a href="#users-access/permissions" className="underline underline-offset-2 hover:text-foreground">Permission matrix</a>.
           </p>

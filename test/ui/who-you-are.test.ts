@@ -99,12 +99,16 @@ describe('sign in first', () => {
   });
 });
 
-describe('the top bar has no router mode (issue #211)', () => {
+describe('the top bar has no router mode (issues #211, #3502)', () => {
   it('signed in as an admin: the router\'s name, and no shadow or active switch', async () => {
     await render('../../ui/src/app/header.tsx', 'Header', {
       authed: true, signIn: offer(true), user: { id: 'owner', name: 'Owner', role: 'admin', realm: 'corp', identity: 'owner' },
       health: { ok: true, version: '0', router: 'gate-router', fallback: false, executors: [], uptimeS: 1 },
     });
+    // The router's name moved into the status popover (issue #3502): the connection dot opens it.
+    expect(document.querySelector('header')!.textContent).not.toContain('gate-router');
+    await act(async () => { document.querySelector<HTMLElement>('header [data-slot="connection"]')!.click(); });
+    await vi.waitFor(() => expect(document.querySelector('[data-slot="status-popover"]')).not.toBeNull());
     const text = document.body.textContent ?? '';
     expect(text).toContain('gate-router');
     expect(text).not.toMatch(/shadow|active/);

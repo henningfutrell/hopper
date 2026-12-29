@@ -92,7 +92,7 @@ describe('Access requests: a credential a job asked for (issue #583)', () => {
     expect(c.textContent).toContain('Waits: job f3b1c2d4 on hopper-sandbox-web: deploy the web service');
     expect(c.textContent).toContain('How to get one: Ask whoever runs example-api for a token');
     const kinds = [...c.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
-    expect(kinds.map((k) => k.parentElement!.textContent)).toEqual(['an API token', 'a config file', 'Something else — say what it is']);
+    expect(kinds.map((k) => k.parentElement!.textContent)).toEqual(['an API token', 'a config file', 'Something else: say what it is']);
     expect(kinds[0]!.checked).toBe(true);
     const value = c.querySelector<HTMLInputElement>('input[type="password"]')!;
     expect(value.autocomplete).toBe('new-password');

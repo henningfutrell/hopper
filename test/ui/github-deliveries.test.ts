@@ -13,7 +13,7 @@ describe('Settings → GitHub webhook (issue #1079)', () => {
 
   it('the secret: set, its last 4 characters and who; or not set', () => {
     expect(deliverySecretLine({ set: false })).toBe('No secret: the hopper takes no delivery.');
-    expect(deliverySecretLine({ set: true, last4: 'beef', setBy: 'Ada', setAt: AT })).toMatch(/^Set — ends in beef — .* by Ada · sealed$/);
+    expect(deliverySecretLine({ set: true, last4: 'beef', setBy: 'Ada', setAt: AT })).toMatch(/^Set, ends in beef: .* by Ada · sealed$/);
   });
 
   it('the relay command names the repository, the event, the URL and where the secret goes', () => {

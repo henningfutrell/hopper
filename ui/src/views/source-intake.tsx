@@ -18,7 +18,7 @@ function Migration({ m }: { m: IntakeMigration }) {
     <details data-intake-migration className="rounded-md border bg-muted/30 px-2 py-1">
       <summary className="cursor-pointer">Moved to the current intake rules on {new Date(m.at).toLocaleString()}: {plural(m.changes.length, 'change')}</summary>
       <ul className="mt-1 space-y-0.5">
-        {m.changes.map((c) => <li key={`${c.key} ${c.change}`}><GhLink url={c.key}>{c.key}</GhLink> — {c.change}</li>)}
+        {m.changes.map((c) => <li key={`${c.key} ${c.change}`}><GhLink url={c.key}>{c.key}</GhLink>: {c.change}</li>)}
       </ul>
     </details>
   );

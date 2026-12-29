@@ -34,16 +34,16 @@ function ShareForm({ busy, send, onDone }: { busy: boolean; send: (e: SharedEdit
       setValue('');
       if (ok) onDone();
     }}>
-      <label className="block space-y-1"><Label>Name — a template names it as shared/&lt;name&gt;; the same name again replaces it</Label>
+      <label className="block space-y-1"><Label>Name: a template names it as shared/&lt;name&gt;; the same name again replaces it</Label>
         <Input className="h-9 font-mono text-sm" value={name} required autoCapitalize="off" autoCorrect="off" spellCheck={false}
           placeholder="AWS_DIAG" onChange={(e) => setName(e.target.value)} />
         {problem && <div className="text-xs text-bad">{problem}</div>}</label>
-      <label className="block space-y-1"><Label>Scope — what it reaches, in your words (optional)</Label>
+      <label className="block space-y-1"><Label>Scope: what it reaches, in your words (optional)</Label>
         <Input className="h-9 text-sm" value={scope} maxLength={200} placeholder="AWS lab account, read-only" onChange={(e) => setScope(e.target.value)} /></label>
-      <label className="block space-y-1"><Label>Readers — user ids whose agents may read it; empty: every user's (optional)</Label>
+      <label className="block space-y-1"><Label>Readers: user ids whose agents may read it; empty: every user's (optional)</Label>
         <Input className="h-9 font-mono text-sm" value={readers} maxLength={4000} autoCapitalize="off" autoCorrect="off" spellCheck={false}
           placeholder="every user" onChange={(e) => setReaders(e.target.value)} /></label>
-      <label className="block space-y-1"><Label>Value — kept encrypted; never shown again, to anyone</Label>
+      <label className="block space-y-1"><Label>Value: kept encrypted; never shown again, to anyone</Label>
         <ValueInput value={value} onChange={setValue} /></label>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={busy || !n || problem !== undefined || value === ''}>Share secret</Button>

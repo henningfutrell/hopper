@@ -65,7 +65,7 @@ function ForkLine({ f, q }: { f: QuestionFork; q: QuestionView }) {
   return (
     <div data-slot="fork" data-fork={f.jobId} className="flex flex-wrap items-center gap-2 rounded-md border border-question/40 bg-question/5 p-2 text-sm">
       <GitFork className="size-4 text-question" />
-      <span className="min-w-0 flex-1">{head}{f.note && <>: <InlineMarkdown text={f.note} /></>}{f.running && <span className="text-muted-foreground"> — {status}</span>}
+      <span className="min-w-0 flex-1">{head}{f.note && <>: <InlineMarkdown text={f.note} /></>}{f.running && <span className="text-muted-foreground">: {status}</span>}
         {answeredWithout && <span className="block text-xs text-muted-foreground">The question was answered while it ran; the fork was given the answer, and its result no longer goes to the job.</span>}
       </span>
       <a href={forkLink(f.kind, f.itemId)} className="text-xs underline">{f.itemId ? `Open the ${REVIEW_UI[f.kind].noun}` : `Open its job (${f.jobId.slice(0, 8)})`}</a>
@@ -105,7 +105,7 @@ function ShiftForm({ q, to, onDone }: { q: QuestionView; to: ReviewKind; onDone:
         {modes.map((m) => (
           <label key={m} className="flex items-start gap-2">
             <input type="radio" name={`mode-${q.id}`} value={m} checked={mode === m} disabled={busy} onChange={() => setMode(m)} className="mt-1" />
-            <span><span className="font-medium">{MODE[m].label}</span>{m === offered.defaultMode && <span className="text-muted-foreground"> (default)</span>}<span className="text-muted-foreground"> — {MODE[m].help(SHIFT[to].noun)}</span></span>
+            <span><span className="font-medium">{MODE[m].label}</span>{m === offered.defaultMode && <span className="text-muted-foreground"> (default)</span>}<span className="text-muted-foreground">: {MODE[m].help(SHIFT[to].noun)}</span></span>
           </label>
         ))}
       </fieldset>
@@ -179,7 +179,7 @@ function SettingsForm({ view, onSaved }: { view: PhaseShiftSettingsView; onSaved
         {(['fork', 'switch'] as const).map((m) => (
           <label key={m} className="flex items-start gap-2">
             <input type="radio" name="defaultMode" value={m} checked={defaultMode === m} disabled={busy} onChange={() => setDefaultMode(m)} className="mt-1" />
-            <span><span className="font-medium">{MODE[m].label}</span><span className="text-muted-foreground"> — {MODE[m].help('the research or the proposal')}</span></span>
+            <span><span className="font-medium">{MODE[m].label}</span><span className="text-muted-foreground">: {MODE[m].help('the research or the proposal')}</span></span>
           </label>
         ))}
       </fieldset>

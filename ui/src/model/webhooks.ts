@@ -64,6 +64,6 @@ export function healthOf(sub: WebhookView): { tone: 'warn' | 'bad'; text: string
   const last = h.lastError ? ` · ${h.lastError}` : '';
   const text = `${h.failures} failed attempt${h.failures === 1 ? '' : 's'} in a row${last}`;
   if (!h.failing) return { tone: 'warn', text };
-  const refused = h.lastStatusCode === 401 || h.lastStatusCode === 403 ? ' — the receiver refuses it: check the signing mode and secret' : '';
+  const refused = h.lastStatusCode === 401 || h.lastStatusCode === 403 ? '. The receiver refuses it: check the signing mode and secret' : '';
   return { tone: 'bad', text: `failing: ${text}${refused}` };
 }

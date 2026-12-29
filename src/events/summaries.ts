@@ -11,6 +11,8 @@ export function summarize(doc: string): string {
   const plain = doc
     .replace(/\s*\((?:issues? |parts? |phase |slice )[^()]*(?:\([^()]*\)[^()]*)*\)/g, '')
     .replace(/\s*(?:—\s*|,\s*)?issues? #\d+(?:,? (?:and )?#\d+)*(?: parts? \d+(?:,? (?:and )?\d+)*)?/g, '')
+    .replace(/\s*—\s*(?=[,.;:)]|$)/g, '')
+    .replace(/\s*—\s*/g, ', ') // the UI shows no em-dash (issue #3502)
     .replace(/\s+/g, ' ').trim();
   let line = plain.slice(0, sentenceEnd(plain)).trim();
   if (line.length > SUMMARY_MAX) line = `${line.slice(0, SUMMARY_MAX - 1).replace(/\s+\S*$/, '')}…`;

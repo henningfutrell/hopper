@@ -39,7 +39,7 @@ describe('Needs you rows (issue #897)', () => {
       { repo: 'o/b', config: { tested: 'dev', everyMerges: 5, everyMinutes: 60 }, state: { repo: 'o/b' } },
     ] } as unknown as LandingBatchesView;
     const lines = stuckLandingLines(view);
-    expect(lines).toEqual(['o/a: the start of a batch run: GitHub answered 422 — Restart batch in Settings → Landing batches']);
+    expect(lines).toEqual(['o/a: the start of a batch run: GitHub answered 422. Restart batch in Settings → Landing batches']);
     const row = needsYouRows(counts({ stuckLanding: lines })).find((r) => r.kind === 'landing')!;
     expect(row).toMatchObject({ n: 1, href: '#settings/landing-batches', details: lines });
     expect(stuckLandingLines(undefined)).toEqual([]);

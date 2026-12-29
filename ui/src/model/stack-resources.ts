@@ -19,13 +19,13 @@ const plural = (n: number, one: string, many: string): string => `${n} ${n === 1
 
 /** CPU cores busy, against the quota when one is set; while it runs with no reading yet, it is measured at the next read. */
 export function cpuText(c: ContainerReading): string {
-  if (c.cpuCores === undefined) return c.state === 'running' ? 'measuring' : '—';
+  if (c.cpuCores === undefined) return c.state === 'running' ? 'measuring' : '-';
   return c.cpuLimitCores !== undefined ? `${cores(c.cpuCores)} of ${cores(c.cpuLimitCores)} cores` : `${cores(c.cpuCores)} cores`;
 }
 
 /** Memory in use against its limit, with the share; no limit says so. */
 export function memoryText(c: ContainerReading): string {
-  if (c.memUsedBytes === undefined) return '—';
+  if (c.memUsedBytes === undefined) return '-';
   if (c.memLimitBytes === undefined) return `${sizeText(c.memUsedBytes)}, no limit`;
   return `${sizeText(c.memUsedBytes)} of ${sizeText(c.memLimitBytes)} (${Math.round((c.memUsedBytes / c.memLimitBytes) * 100)}%)`;
 }
@@ -35,7 +35,7 @@ export const memoryFrac = (c: ContainerReading): number | undefined =>
   c.memUsedBytes !== undefined && c.memLimitBytes ? Math.min(1, c.memUsedBytes / c.memLimitBytes) : undefined;
 
 export const networkText = (c: ContainerReading): string =>
-  c.netRxBytes === undefined && c.netTxBytes === undefined ? '—' : `in ${sizeText(c.netRxBytes ?? 0)}, out ${sizeText(c.netTxBytes ?? 0)}`;
+  c.netRxBytes === undefined && c.netTxBytes === undefined ? '-' : `in ${sizeText(c.netRxBytes ?? 0)}, out ${sizeText(c.netTxBytes ?? 0)}`;
 
 /** Disk read and written since it started, and its writable layer. */
 export function diskText(c: ContainerReading): string {
@@ -43,7 +43,7 @@ export function diskText(c: ContainerReading): string {
     c.diskReadBytes !== undefined || c.diskWriteBytes !== undefined ? `read ${sizeText(c.diskReadBytes ?? 0)}, written ${sizeText(c.diskWriteBytes ?? 0)}` : '',
     c.layerBytes !== undefined ? `layer ${sizeText(c.layerBytes)}` : '',
   ].filter(Boolean);
-  return parts.length ? parts.join('; ') : '—';
+  return parts.length ? parts.join('; ') : '-';
 }
 
 /** Each named volume with its size, when the runtime said. */

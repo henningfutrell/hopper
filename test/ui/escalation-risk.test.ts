@@ -55,6 +55,6 @@ describe('the confidence spread line', () => {
   const s = (over: Partial<ConfidenceSpread>): ConfidenceSpread => ({ level: 'fable', high: 1, medium: 2, low: 0, none: 1, total: 4, below: 3, flagged: true, ...over });
 
   it('each confidence with its count, and how many fall below the threshold', () => {
-    expect(spreadLine(s({}), 'high')).toBe('fable: 1 high · 2 medium · 0 low · 1 none — 3 of 4 below high');
+    expect(spreadLine(s({}), 'high')).toBe('fable: 1 high · 2 medium · 0 low · 1 none: 3 of 4 below high');
   });
 });

@@ -38,7 +38,7 @@ describe('a system secret on the page (issue #658)', () => {
 
   it('says set, its last 4 characters, who and that it is sealed', () => {
     const line = systemSecretLine(secret('webhook.3f2c.signing-secret', 'webhook', { last4: 'wxyz', setBy: 'Ada' }));
-    expect(line).toMatch(/^Set — ends in wxyz — .* by Ada · sealed$/);
+    expect(line).toMatch(/^Set, ends in wxyz: .* by Ada · sealed$/);
     expect(systemSecretLine(secret('sign-in.corp.clientSecret', 'sign-in', { scope: 'instance' }))).toContain('the whole hopper');
   });
 
@@ -46,7 +46,7 @@ describe('a system secret on the page (issue #658)', () => {
     expect(auditLine({ seq: 1, at: AT, type: 'vault.secret_set', name: 'webhook.3f2c.signing-secret', by: 'Ada', detail: 'rotated' })).toMatch(/ · webhook\.3f2c\.signing-secret · rotated · Ada$/);
     expect(auditLine({ seq: 2, at: AT, type: 'vault.secret_read', name: 'connected-account.github.access-token', by: 'hopper', detail: 'GitHub' })).toMatch(/ · read by the hopper \(GitHub\)$/);
     expect(auditLine({ seq: 3, at: AT, type: 'vault.secret_migrated', name: 'sign-in.corp.clientSecret', detail: 'moved from sign-in' })).toMatch(/ · moved into the vault$/);
-    expect(auditLine({ seq: 4, at: AT, type: 'vault.refused', name: 'typesafe-api-key', detail: "a job's ask refused (job j1): no" })).toMatch(/refused to a job — a job's ask refused \(job j1\): no$/);
+    expect(auditLine({ seq: 4, at: AT, type: 'vault.refused', name: 'typesafe-api-key', detail: "a job's ask refused (job j1): no" })).toMatch(/refused to a job: a job's ask refused \(job j1\): no$/);
   });
 
   it('one kept in a vault backend says where, and that the hopper holds it in memory only; only a user\'s TypeSafe key and webhook secrets may be', () => {

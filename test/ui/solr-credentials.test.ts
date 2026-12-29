@@ -14,7 +14,7 @@ describe('Settings → Search (issue #2990)', () => {
 
   it('the vault\'s pair: who and when, or none', () => {
     expect(solrKeptLine({ set: false })).toBe('None kept in the vault.');
-    expect(solrKeptLine({ set: true, setBy: 'Ada', setAt: '2026-11-23T10:00:00Z' })).toMatch(/^Kept in the vault — .* by Ada · sealed$/);
+    expect(solrKeptLine({ set: true, setBy: 'Ada', setAt: '2026-11-23T10:00:00Z' })).toMatch(/^Kept in the vault: .* by Ada · sealed$/);
   });
 
   it('a pair can be set only while search is on and the launch gives none', () => {

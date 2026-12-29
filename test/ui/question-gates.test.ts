@@ -22,7 +22,7 @@ describe('gateChain', () => {
   });
 
   it('a level that cannot run says so: it escalates every question', () => {
-    expect(gateChain(base, 6)[1]).toMatchObject({ name: 'level-2', label: 'cannot run — escalates', tone: 'bad', reason: 'no claude' });
+    expect(gateChain(base, 6)[1]).toMatchObject({ name: 'level-2', label: 'cannot run: escalates', tone: 'bad', reason: 'no claude' });
   });
 
   it('a level that names no machine and has none to run on needs a machine: it says so plainly (#442)', () => {
@@ -40,13 +40,13 @@ describe('gateChain', () => {
   it('a level whose machine cannot run claude now (offline) cannot run: it escalates, with the reason and how to fix it (#482)', () => {
     const note = 'machine studio is offline: questions skip this level until it is back.';
     const report = { escalationLevels: [{ ...base.escalationLevels[0]!, machine: { needsMachine: false, cannotRun: true, note } }] } as unknown as PluginsReport;
-    expect(gateChain(report, 6)[0]).toMatchObject({ name: 'level-1', label: 'cannot run — escalates', tone: 'bad', reason: note });
+    expect(gateChain(report, 6)[0]).toMatchObject({ name: 'level-1', label: 'cannot run: escalates', tone: 'bad', reason: note });
   });
 
   it('no levels: questions go straight to the owner', () => {
     const none = { escalationLevels: [] } as unknown as PluginsReport;
     expect(gateChain(none, 6).map((s) => s.stage)).toEqual(['level', 'risk-rules', 'human']);
-    expect(gateChain(none, 6)[0]).toMatchObject({ name: null, label: 'none — straight to the owner', tone: 'muted' });
+    expect(gateChain(none, 6)[0]).toMatchObject({ name: null, label: 'none: straight to the owner', tone: 'muted' });
   });
 });
 

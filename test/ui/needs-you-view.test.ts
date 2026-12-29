@@ -203,14 +203,13 @@ describe('Needs you lists every kind with something waiting, with its count, and
     expect(row('questions')!.closest('[data-slot="needs-you-empty"]')!.querySelector('[data-needs-you-count]')!.textContent).toBe('0');
     await vi.waitFor(() => expect(row('plans')?.querySelector('[data-needs-you-count]')?.textContent).toBe('1'));
     expect(row('plans')!.querySelector('a')!.getAttribute('href')).toBe('#infra');
-    await vi.waitFor(() => expect(row('pull-requests')?.querySelector('[data-needs-you-count]')?.textContent).toBe('1'));
-    expect(row('pull-requests')!.querySelector('a')!.getAttribute('href')).toBe('#pull-requests');
+    await vi.waitFor(() => expect(row('pull-requests')?.querySelector('[data-needs-you-count]')?.textContent).toBe('1')); expect(row('pull-requests')!.querySelector('a')!.getAttribute('href')).toBe('#pull-requests');
     // Issue #927: why the hopper gave up shows under its row, not only on the card.
     expect(row('pull-requests')!.querySelector('[data-needs-you-detail]')!.textContent).toBe('octo-user/hopper#8: checks still fail after 3 fixes: a person must look at them');
     // Issue #1128: a signed-out tool shows as soon as its source reads it, and links to Accounts, where a person signs it in.
     await vi.waitFor(() => expect(row('accounts')?.querySelector('[data-needs-you-count]')?.textContent).toBe('1'));
-    expect(row('accounts')!.querySelector('a')!.getAttribute('href')).toBe('#machines/accounts');
-    expect(row('accounts')!.querySelector('[data-needs-you-detail]')!.textContent).toBe('Claude on Server: signed in as nobody. Sign it in from Accounts');
+    expect([row('accounts')!.querySelector('a')!.getAttribute('href'), row('accounts')!.querySelector('[data-needs-you-detail]')!.textContent])
+      .toEqual(['#machines/accounts', 'Claude on Server: signed in as nobody. Sign it in from Accounts']);
   });
 });
 
@@ -222,8 +221,7 @@ describe('the header\'s status popover shows yolo mode on every screen, and link
     await act(async () => { document.querySelector<HTMLElement>('header [data-slot="connection"]')!.click(); });
     const yolo = () => document.querySelector<HTMLAnchorElement>('[data-slot="status-popover"] [data-yolo]');
     await vi.waitFor(() => expect(yolo()?.textContent).toBe('yolo on: 1 of 2 repos'));
-    expect(yolo()!.getAttribute('href')).toBe('#settings/yolo-mode');
-    expect(yolo()!.getAttribute('data-yolo')).toBe('on');
+    expect([yolo()!.getAttribute('href'), yolo()!.getAttribute('data-yolo')]).toEqual(['#settings/yolo-mode', 'on']);
   });
 });
 
