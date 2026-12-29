@@ -49,7 +49,7 @@ describe('the refusal', () => {
 describe('the herdr install pack in a refusal (issue #3483)', () => {
   it('names the line that installs herdr there, at the URL that machine reaches', async () => {
     const r = await herdrRefusal(options('studio', { executors: ['pi'] }), CONFIGURED, async () => true, async (m) => herdrInstallAt(`http://${m}.test/`));
-    expect(r).toMatchObject({ code: 'herdr-required', error: expect.stringContaining("run it: curl -fsSL 'http://studio.test/client/herdr' | sh — then save again.") });
+    expect(r).toMatchObject({ code: 'herdr-required', error: expect.stringContaining("run it: curl -fsSL 'http://studio.test/client/herdr' | sh, then save again.") });
     expect(herdrInstallIn(r!.error)).toEqual({ url: 'http://studio.test/client/herdr', command: "curl -fsSL 'http://studio.test/client/herdr' | sh" });
     expect(herdrInstallIn('herdr is required: install it')).toBeUndefined();
   });
