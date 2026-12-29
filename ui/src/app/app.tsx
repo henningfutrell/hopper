@@ -65,7 +65,7 @@ const VIEW: Record<View, () => React.ReactNode> = {
   ask: AskHopper,
   activity: tabs('activity', { events: Events, decisions: Decisions }),
   machines: tabs('machines', { machines: Machines, accounts: Accounts, logins: Logins }),
-  usage: tabs('usage', { usage: Usage, resources: Resources, financials: Financials }),
+  usage: tabs('usage', { usage: Usage, resources: Resources, tokens: Financials }),
 };
 
 function Loading() {

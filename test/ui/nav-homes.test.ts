@@ -97,7 +97,7 @@ describe('the nav groups after the merge', () => {
       ask: ['direct-jobs', 'direct-queries'],
       activity: ['events', 'decisions'],
       machines: ['machines', 'accounts', 'logins'],
-      usage: ['usage', 'resources', 'financials'],
+      usage: ['usage', 'resources', 'tokens'],
     });
   });
 });
@@ -116,6 +116,9 @@ describe('an old hash', () => {
     ['#direct-jobs', '#ask/direct-jobs', '#ask', '#ask/direct-jobs'],
     ['#direct-queries', '#ask/direct-queries', '#ask', '#ask/direct-queries'],
     ['#queue', '#jobs/queue', '#jobs', '#jobs/queue'],
+    // Issue #3501 part 2: the Financials tab is the Tokens tab.
+    ['#usage/financials', '#usage/tokens', '#usage', '#usage/tokens'],
+    ['#financials', '#usage/tokens', '#usage', '#usage/tokens'],
   ];
   for (const [old, to, entry, tab] of MOVED) {
     it(`${old} opens ${to}`, async () => {

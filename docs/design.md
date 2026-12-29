@@ -41692,8 +41692,17 @@ mixed settings with monitoring. Settings, Usage alerts listed each rule twice: o
   alerts at 1440x900 and 1920x1080 and fails on content past the window's right edge, on a card body more than 48 px
   taller than what it holds, and on a rules page 5,000 px tall or more.
 
-Left for the next part: the Financials tab becomes Breakdown, with real token counts only and one "Group by" select in place
-of its filter pills, and the cost rules go, once the price book is removed (issue #3499).
+Part 2 (2026-12-29), after the price book went (issue #3499, which also removed the cost rules):
+
+- **The Financials tab is Tokens** (`#usage/tokens`). Not "Breakdown": the glossary keeps that word out, as a synonym of a
+  usage dimension. An old `#usage/financials` or `#financials` link opens the Tokens tab. The API, the settings record and
+  the Dashboard panel keep the name financials.
+- **One select each** for the range, the group and the tag key, in place of the rows of pills that wrapped onto two lines;
+  the filter input stays.
+- **Counts as the logs report them.** Each row shows, after the columns the financials settings name, its turns, input,
+  output, cache read and cache write tokens and its failed test runs (`COUNT_COLUMNS`, `ui/src/model/financials.ts`); each
+  sorts. The settings' cache read ratio column is now "Cache read share", so that the two headers differ.
+- The Needs you Alerts row links to `#usage`, where the open alerts are since part 1.
 
 ## Usage pull (issue #3076, part 1, 2026-12-02)
 

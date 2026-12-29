@@ -22,7 +22,7 @@ describe('Needs you rows (issue #897)', () => {
   it('one row per kind, in order, each linked to its one home, with what it counts', () => {
     const rows = needsYouRows(counts());
     expect(rows.map((r) => r.kind)).toEqual(NEEDS_YOU_KINDS);
-    expect(rows.map((r) => r.href)).toEqual(['#intake', '#approvals/access-requests', '#approvals/access-requests', '#settings/job-egress', '#infra', '#questions', '#proposals', '#research', '#machines/logins', '#machines/accounts', '#machines', '#failures', '#parked', '#usage/financials', '#pull-requests', '#pull-requests', '#settings/landing-batches', '#tagged', '#vault', '#reports', '#jobs/queue']);
+    expect(rows.map((r) => r.href)).toEqual(['#intake', '#approvals/access-requests', '#approvals/access-requests', '#settings/job-egress', '#infra', '#questions', '#proposals', '#research', '#machines/logins', '#machines/accounts', '#machines', '#failures', '#parked', '#usage', '#pull-requests', '#pull-requests', '#settings/landing-batches', '#tagged', '#vault', '#reports', '#jobs/queue']);
     expect(rows.every((r) => r.n === 0 && r.what.length > 0)).toBe(true);
   });
 

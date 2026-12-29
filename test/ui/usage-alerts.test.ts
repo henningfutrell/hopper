@@ -38,7 +38,7 @@ describe('Needs you\'s Alerts row (issue #3023 part 4)', () => {
       usageAlerts: lines, usageAlertsHigh: 1, sections: { questions: none, proposals: none, research: none, logins: none, failures: none, parked: none } };
     const rows = needsYouRows(counts);
     const row = rows.find((r) => r.kind === 'alerts')!;
-    expect(row).toMatchObject({ label: 'Alerts', href: '#usage/financials', n: 3, high: 1, details: lines });
+    expect(row).toMatchObject({ label: 'Alerts', href: '#usage', n: 3, high: 1, details: lines });
     expect(rows.findIndex((r) => r.kind === 'alerts')).toBe(rows.findIndex((r) => r.kind === 'budgets') + 1);
     expect(needsYouRows({ ...counts, usageAlerts: undefined, usageAlertsHigh: undefined }).find((r) => r.kind === 'alerts')).toMatchObject({ n: 0, high: 0 });
   });
