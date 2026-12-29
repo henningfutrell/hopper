@@ -7,6 +7,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { startTestApp, tempDbPath, type TestApp } from '../support/app.ts';
+import { createFakeModelOffers } from '../support/fake-model-offers.ts';
 import { useStandInPodman } from '../support/stand-in-podman.ts';
 
 const FAKE = join(import.meta.dirname, '..', 'adapters', 'fake-print-agent.mjs');
@@ -35,7 +36,8 @@ async function boot(): Promise<TestApp> {
   const a = await startTestApp({
     dbPath: db.dbPath,
     plugins: { executors: [{ name: 'test', plugin: 'test' }, { name: 'codex', plugin: 'codex', options: { bin: FAKE, args: [] } }], machines: [{ name: 'local', plugin: 'local', options: { lanes: 1, workTree: '~/print-work' } }] },
-    seams: { levels: [] },
+    // The machine offers both models the stage strategy picks (issue #3500).
+    seams: { levels: [], modelOffers: createFakeModelOffers(['gpt-5.5-mini', 'gpt-5.5']) },
   });
   apps.push(a);
   return a;
