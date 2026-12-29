@@ -45,18 +45,18 @@ describe('the stamp check under a brake', () => {
     const j = stamped(job('a', { source: src() }), 'approved');
     expect(stampHold(KEY, j)).toBeUndefined();
     expect(stampHold(KEY, j, brakeOf(strict, j.source))).toBe(
-      'trust stamp approved is below trusted (intake strictness strict for o/r): held — an admin changes the intake strictness in Settings → Intake, or a person cancels it',
+      'trust stamp approved is below trusted (intake strictness strict for o/r): held; an admin changes the intake strictness in Settings → Intake, or a person cancels it',
     );
   });
 
   it('under approved: held as before, whatever the brake', () => {
     const j = stamped(job('a', { source: src() }), 'untrusted');
-    expect(stampHold(KEY, j, brakeOf(strict, j.source))).toBe('trust stamp untrusted is below trusted: held — a person approves its item in Intake, or cancels it');
+    expect(stampHold(KEY, j, brakeOf(strict, j.source))).toBe('trust stamp untrusted is below trusted: held; a person approves its item in Intake, or cancels it');
   });
 
   it('open lets a screened job run', () => {
     const j = stamped(job('a', { source: src() }), 'screened');
     expect(stampHold(KEY, j, brakeOf({ ...DEFAULT_INTAKE_STRICTNESS, default: 'open' }, j.source))).toBeUndefined();
-    expect(stampHold(KEY, j, brakeOf(DEFAULT_INTAKE_STRICTNESS, j.source))).toBe('trust stamp screened is below approved: held — a person approves its item in Intake, or cancels it');
+    expect(stampHold(KEY, j, brakeOf(DEFAULT_INTAKE_STRICTNESS, j.source))).toBe('trust stamp screened is below approved: held; a person approves its item in Intake, or cancels it');
   });
 });

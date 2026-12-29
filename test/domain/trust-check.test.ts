@@ -84,7 +84,7 @@ describe('the check on the stamp', () => {
   it('a job the check lowered is held with its reason, and a person approves it to approved', () => {
     const j = approvedJob();
     const low = { ...j, stamp: checkedStamp(KEY, j, applied('lower:untrusted:touches_ci'), LATER)! };
-    expect(stampHold(KEY, low)).toBe('trust stamp untrusted is below approved (Jev\'s trust check: it changes CI, workflow files or branch rules): held — a person approves its trust on the job, or cancels it');
+    expect(stampHold(KEY, low)).toBe('trust stamp untrusted is below approved (Jev\'s trust check: it changes CI, workflow files or branch rules): held; a person approves its trust on the job, or cancels it');
     expect(trustApprovable(KEY, low)).toBe(true);
     const ok = { ...low, stamp: trustApprovedStamp(KEY, low, LATER) };
     expect(verifiedLevel(KEY, ok)).toBe('approved');
@@ -97,14 +97,14 @@ describe('the check on the stamp', () => {
   it('a job with no item is held below approved, and a person approves its trust on the job (issue #1974)', () => {
     const bare = stamped(job('a'));
     expect(verifiedLevel(KEY, bare)).toBe('untrusted');
-    expect(stampHold(KEY, bare)).toBe('trust stamp untrusted is below approved: held — a person approves its trust on the job, or cancels it');
+    expect(stampHold(KEY, bare)).toBe('trust stamp untrusted is below approved: held; a person approves its trust on the job, or cancels it');
     expect(trustApprovable(KEY, bare)).toBe(true);
     expect(verifiedLevel(KEY, { ...bare, stamp: trustApprovedStamp(KEY, bare, LATER) })).toBe('approved');
   });
 
   it('a job of an item whose origin is not judged is held for its item in Intake, not approved on the job (issue #1974)', () => {
     const unjudged = stamped(job('a', { source: github({ origin: undefined }) }));
-    expect(stampHold(KEY, unjudged)).toBe('trust stamp untrusted is below approved: held — a person approves its item in Intake, or cancels it');
+    expect(stampHold(KEY, unjudged)).toBe('trust stamp untrusted is below approved: held; a person approves its item in Intake, or cancels it');
   });
 
   it('a person approves no other job: one the rules hold, one the check kept, a quarantined one', () => {

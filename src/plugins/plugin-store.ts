@@ -275,7 +275,7 @@ export function createPluginStore(o: PluginStoreOptions): PluginStore {
     await o.plugins.edit({ action: 'rescan' });
     noteLoaded();
     o.events.append({ type: 'plugin.installed', data: { id, role: c.role, commit: at } });
-    o.logger.info(`hopper: plugin ${id} installed from the plugin store at ${at}${pending.has(id) ? ' — restart pending' : ''}`);
+    o.logger.info(`hopper: plugin ${id} installed from the plugin store at ${at}${pending.has(id) ? ': restart pending' : ''}`);
     return { ok: true, report: report() };
   }
 

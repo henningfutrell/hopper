@@ -54,7 +54,7 @@ describe('a person\'s deny at gate 2', () => {
   it('below approved, the job waits for a person to approve its trust, who signs approved', () => {
     const j = denied(stamped(job('a', { source: github({ origin: 'approved', author: 'stranger' }) })));
     expect(j.stamp.level).toBe('screened');
-    expect(stampHold(KEY, j)).toBe('trust stamp screened is below approved (a person declined its sandbox request): held — a person approves its trust on the job, or cancels it');
+    expect(stampHold(KEY, j)).toBe('trust stamp screened is below approved (a person declined its sandbox request): held; a person approves its trust on the job, or cancels it');
     expect(trustApprovable(KEY, j)).toBe(true);
     const approved = { ...j, stamp: trustApprovedStamp(KEY, j, LATER) };
     expect(approved.stamp).toMatchObject({ level: 'approved', by: 'person' });

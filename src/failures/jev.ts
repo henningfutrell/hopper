@@ -11,12 +11,12 @@ import { consequentialOf } from '../minor-decisions/guard.ts';
 import { STALE_AFTER_MS } from './assess.ts';
 
 const OPTIONS: MinorDecisionOption[] = [
-  { id: 'retry', label: 'Run it again: the failure looks passing — a flake, a timeout, a lost connection, a busy machine' },
+  { id: 'retry', label: 'Run it again: the failure looks passing: a flake, a timeout, a lost connection, a busy machine' },
   { id: 'person', label: 'Hand it to a person: the failure needs a fix to the work, the repository or the machine, or a judgement' },
 ];
 const INSTRUCTIONS = 'A job run by a coding agent failed, and no known cause explains the error. Pick what to do with it.';
 const DONE_CHECK_OPTIONS: MinorDecisionOption[] = [
-  { id: 'retry', label: 'Run it again: the work is not on GitHub — no pull request ready for review, the issue open —, and a new run can finish it' },
+  { id: 'retry', label: 'Run it again: the work is not on GitHub (no pull request ready for review, the issue open), and a new run can finish it' },
   { id: 'person', label: 'Hand it to a person: the work needs a judgement, a fix, or it was done some way GitHub cannot show' },
 ];
 const DONE_CHECK_INSTRUCTIONS = 'A job run by a coding agent said it was done, but its GitHub issue, looked at three times, shows the work not done: the issue open, and no pull request that closes or references it ready for review or merged. Pick what to do with it.';

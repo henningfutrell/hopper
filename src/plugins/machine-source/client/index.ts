@@ -18,7 +18,7 @@ const client: PluginDefinition<'machine-source', ClientOptions> = {
   describe: 'A client target: a machine running the hopper client, dialled in to this hopper (added with Add machine)',
   options: (z) => z.strictObject({
     key: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'key must be a machine key: the public half of its link key, 43 base64url characters')
-      .meta({ commandBearing: true, description: 'its machine key, recorded when it joined: the public half of its link key — the one machine its jobs go to' }),
+      .meta({ commandBearing: true, description: 'its machine key, recorded when it joined: the public half of its link key, the one machine its jobs go to' }),
     template: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/).optional()
       .meta({ commandBearing: true, description: 'the template it joined as (issue #558): its join line named it; what of the vault its jobs may ask for' }),
     pool: z.literal(true).optional()

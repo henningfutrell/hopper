@@ -79,7 +79,7 @@ describe('Jev\'s trust check (issue #655 part 4)', () => {
     const { a, token } = await start(fakeJev(() => ({ ok: true, pick: 'lower:untrusted:touches_ci', confidence: 0.95 })), 'active');
     const job = await a.pull(ok);
     const held = await waitFor(async () => { const j = stored(a, job.id); return j.status === 'held' && j.holdReason?.includes('Jev\'s trust check') ? j : undefined; }, { what: 'the job held by the check' });
-    expect(held.holdReason).toBe('trust stamp untrusted is below approved (Jev\'s trust check: it changes CI, workflow files or branch rules): held — a person approves its trust on the job, or cancels it');
+    expect(held.holdReason).toBe('trust stamp untrusted is below approved (Jev\'s trust check: it changes CI, workflow files or branch rules): held; a person approves its trust on the job, or cancels it');
     expect(held.stamp).toMatchObject({ level: 'untrusted', by: 'jev', reasons: ['source:configured', 'jev:touches_ci'] });
     expect((await ofType(a, 'job.trust_lowered', job.id)).map((e) => e.data)).toEqual([{ from: 'approved', to: 'untrusted', reason: 'jev:touches_ci', by: 'jev' }]);
 

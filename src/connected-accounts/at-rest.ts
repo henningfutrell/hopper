@@ -27,7 +27,7 @@ export const refreshTokenName = (p: ConnectedAccountProvider): SystemSecretName 
 export type Read = { stored: ConnectedAccount; account: ConnectedAccount } | { stored: ConnectedAccount; unreadable: string };
 
 /** What to do about tokens the runtime cannot open: the key back, never a new sign-in. */
-export const GIVE_THE_KEY = `give the hopper the key it was sealed under — as ${MASTER_KEY_VARIABLE}, or as ${PREVIOUS_KEYS_VARIABLE} beside a new one — and restart`;
+export const GIVE_THE_KEY = `give the hopper the key it was sealed under (as ${MASTER_KEY_VARIABLE}, or as ${PREVIOUS_KEYS_VARIABLE} beside a new one) and restart`;
 
 /** Why no token is kept: the master key is missing (issue #659). Nothing stored is changed. */
 export const NO_KEY = `the master key is missing, so the hopper keeps no new token: give it as ${MASTER_KEY_VARIABLE} at launch and restart (docs/deploy.md "The master key")`;

@@ -69,7 +69,7 @@ describe('Sources view: GitHub', () => {
   });
 
   it('a connection sealed under another key says to give the key back: no connect offered, no ended banner (#514)', async () => {
-    const error = 'GitHub: a stored token cannot be opened: it was altered, or sealed under another HOPPER_MASTER_KEY; give the hopper the key it was sealed under — as HOPPER_MASTER_KEY, or as HOPPER_MASTER_KEY_PREVIOUS beside a new one — and restart';
+    const error = 'GitHub: a stored token cannot be opened: it was altered, or sealed under another HOPPER_MASTER_KEY; give the hopper the key it was sealed under (as HOPPER_MASTER_KEY, or as HOPPER_MASTER_KEY_PREVIOUS beside a new one) and restart';
     await boot({
       '/api/sources': { sources: [source('github-account', 'github-account', 'disabled', { paused: error })] },
       '/api/connected-accounts': { accounts: [{ provider: 'github', key: 'github', via: 'the hopper\'s app', state: 'unreadable', account: 'octo-user', connectedAt: '2026-10-07T00:00:00.000Z', error }] },

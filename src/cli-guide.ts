@@ -15,8 +15,8 @@ function holdLine(reason: string, example: string): string {
 
 const HOLDS = [
   holdLine('quarantined by a person', QUARANTINED_HOLD),
-  holdLine('trust stamp <level> is below <level> (…): held — a person approves its trust on the job', 'trust stamp untrusted is below approved (edit:text): held — a person approves its trust on the job, or cancels it'),
-  holdLine('trust stamp <level> is below <level>: held — a person approves its item in Intake', 'trust stamp untrusted is below approved: held — a person approves its item in Intake, or cancels it'),
+  holdLine('trust stamp <level> is below <level> (…): held; a person approves its trust on the job', 'trust stamp untrusted is below approved (edit:text): held; a person approves its trust on the job, or cancels it'),
+  holdLine('trust stamp <level> is below <level>: held; a person approves its item in Intake', 'trust stamp untrusted is below approved: held; a person approves its item in Intake, or cancels it'),
   holdLine('queued before trusted origins', 'queued before trusted origins: held until its issue is judged'),
   holdLine('trust stamp … (intake strictness …)', 'trust stamp approved is below trusted (intake strictness strict at the repository): held'),
   holdLine('no trust stamp / its trust stamp does not match the job', STAMP_MISSING),

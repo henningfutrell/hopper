@@ -132,7 +132,7 @@ export async function checkAnalyticsKey(baseUrl: string, key: string, now: Date)
 const claudeAnalytics: PluginDefinition<'usage-source', ClaudeAnalyticsOptions> = {
   id: 'claude-analytics',
   role: 'usage-source',
-  describe: 'Claude Enterprise accounts\' daily usage — cost, tokens and Claude Code activity, one day late — from the Claude Enterprise Analytics API, with the analytics key set in Settings, Usage data; shown only, it never limits a job',
+  describe: 'Claude Enterprise accounts\' daily usage (cost, tokens and Claude Code activity, one day late) from the Claude Enterprise Analytics API, with the analytics key set in Settings, Usage data; shown only, it never limits a job',
   options: (z) => z.object({
     baseUrl: z.url().default(ANALYTICS_BASE_URL).meta({ commandBearing: true, description: 'where the analytics key is sent: the Claude API' }),
     intervalSeconds: z.number().int().min(3600).default(21600).meta({ description: 'seconds between reads (the data is daily)' }),

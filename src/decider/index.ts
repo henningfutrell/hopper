@@ -26,7 +26,7 @@ export const AWAITING_ACCEPTANCE = 'awaiting acceptance';
 export const TEXT_CHANGED = 'its item changed since the snapshot: keep the original, accept the new text, or cancel';
 
 /** Queued before origins were judged (issue #652): nothing starts it until its issue is of a trusted origin or approved. */
-export const ORIGIN_PENDING = 'queued before trusted origins: held until its issue is judged — approve its request card in Intake, or cancel it';
+export const ORIGIN_PENDING = 'queued before trusted origins: held until its issue is judged; approve its request card in Intake, or cancel it';
 
 /** A machine's or executor's usage in a reason: `42% used`, or, with no reading (issue #2919), which source has none. */
 const usedNote = (usedFrac: number, unknown: readonly string[] | undefined): string =>

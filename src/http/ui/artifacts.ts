@@ -60,7 +60,7 @@ export function linkBaseOf(raw: string, origins: string[]): string {
   let u: URL | undefined;
   try { u = new URL(raw); } catch { u = undefined; }
   if (!u || (u.pathname !== '/' && u.pathname !== '') || u.search !== '' || u.hash !== '' || u.username !== '' || u.password !== '') {
-    throw new HttpError(400, `a link base is an origin only — scheme, host and port, no path: not ${raw}`);
+    throw new HttpError(400, `a link base is an origin only (scheme, host and port, no path), not ${raw}`);
   }
   if (!origins.includes(u.origin)) throw new HttpError(400, `the hopper does not answer at ${u.origin}: give one of ${origins.join(', ')}, or leave it empty`);
   return u.origin;
