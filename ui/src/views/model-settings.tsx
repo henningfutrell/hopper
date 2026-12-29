@@ -40,7 +40,7 @@ function HarnessRow({ harness, settings, offers, onSaved }: { harness: Harness; 
     <div data-slot="model-harness" data-harness={harness} className="space-y-2 border-t pt-3">
       <p className="font-medium">{harness}</p>
       <p data-slot="model-default" className="text-xs">
-        Default: {own.default ?? 'none — the launch passes no model'}
+        Default: {own.default ?? 'none: the launch passes no model'}
         {own.default && <Button size="sm" variant="ghost" className="ml-2 h-6" disabled={busy} onClick={() => void save({ model: null })}>Take off</Button>}
       </p>
       {Object.entries(own.repos ?? {}).map(([r, m]) => (
