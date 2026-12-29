@@ -29,7 +29,7 @@ function dashes(file: string): string[] {
 
 /** The daemon's files whose text the UI shows as it is. */
 const DAEMON = ['src/domain/trust-stamp.ts', 'src/domain/fencing.ts', 'src/engine/kind-checks.ts', 'src/decider/index.ts',
-  'src/failures/jev.ts', 'src/domain/scope-registry.ts', 'src/cli-guide.ts', 'src/plugins/executor/herdr-claude/index.ts',
+  'src/failures/jev.ts', 'src/failures/causes.ts', 'src/domain/scope-registry.ts', 'src/cli-guide.ts', 'src/plugins/executor/herdr-claude/index.ts',
   'src/plugins/machine-source/client/index.ts', 'src/plugins/escalation-level/anthropic-api/index.ts',
   'src/plugins/usage-source/claude-analytics/index.ts', 'src/plugins/plugin-store.ts', 'src/connected-accounts/at-rest.ts',
   'src/http/ui/artifacts.ts', 'src/http/ui/sign-in.ts', 'src/executors/herdr-required.ts'].map((f) => join(ROOT, f));
