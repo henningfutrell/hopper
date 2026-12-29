@@ -72,6 +72,19 @@ describe('the health list in the UI (issue #3341)', () => {
     expect(banner.querySelector('a')!.getAttribute('href')).toBe('#health');
   });
 
+  it('is one compact line; Details opens the list of what is red, and the choice stays for the session (issue #3502)', async () => {
+    sessionStorage.clear();
+    await boot('#health', { at: 'now', red: 1, items: [LANE, QUESTIONS] });
+    await vi.waitFor(() => expect(document.querySelector('[data-red-banner]')).not.toBeNull());
+    const banner = () => document.querySelector('[data-red-banner]')!;
+    expect(banner().querySelector('p')!.className).toContain('truncate');
+    expect(banner().querySelector('[data-slot="red-banner-items"]')).toBeNull();
+    await act(async () => { banner().querySelector<HTMLButtonElement>('[data-slot="red-banner-toggle"]')!.click(); });
+    expect(banner().querySelector('[data-slot="red-banner-items"]')!.textContent).toContain('The lane m-1/lane-2 is unhealthy');
+    expect(banner().querySelectorAll('[data-slot="red-banner-items"] li')).toHaveLength(1);
+    expect(sessionStorage.getItem('hopper.red-banner.open')).toBe('1');
+  });
+
   it('lists each item with its cause and fix on the Health page; a cleared one is marked', async () => {
     await boot('#health', { at: 'now', red: 1, items: [LANE, QUESTIONS] });
     await vi.waitFor(() => expect(document.querySelectorAll('[data-red-item]')).toHaveLength(2));

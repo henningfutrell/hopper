@@ -5,6 +5,7 @@
 // browser (hooks/use-machines-layout.ts).
 import { ChevronDown, ChevronRight, LayoutGrid, List, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
+import { ModeToggle } from '@/components/pager';
 import { StatusBadge, TEXT } from '@/components/status';
 import { setMachinesMode, toggleMachinesSection, useMachinesCollapsed, useMachinesMode } from '@/hooks/use-machines-layout';
 import { useNow } from '@/hooks/use-now';
@@ -31,15 +32,14 @@ export function MachinesSection({ id, title, count, action, children }: { id: st
   );
 }
 
-/** Cards or List, the Jobs view's segmented control. */
+const MODES = [
+  { mode: 'cards', label: 'Cards', icon: LayoutGrid, title: 'Each machine with its lanes' },
+  { mode: 'list', label: 'Rows', icon: List, title: 'One line per machine' },
+] as const;
+
+/** Cards or Rows, the one view toggle of the UI (issue #3502). */
 export function MachinesModeToggle() {
-  const mode = useMachinesMode();
-  return (
-    <div role="group" aria-label="View mode" className="inline-flex rounded-md border">
-      <button type="button" data-slot="machines-mode-cards" aria-pressed={mode === 'cards'} onClick={() => setMachinesMode('cards')} className={cn('inline-flex items-center gap-1 px-2 py-1 text-xs', mode === 'cards' && 'bg-muted')}><LayoutGrid className="size-3.5" />Cards</button>
-      <button type="button" data-slot="machines-mode-list" aria-pressed={mode === 'list'} onClick={() => setMachinesMode('list')} className={cn('inline-flex items-center gap-1 border-l px-2 py-1 text-xs', mode === 'list' && 'bg-muted')}><List className="size-3.5" />List</button>
-    </div>
-  );
+  return <ModeToggle slot="machines-mode" value={useMachinesMode()} choices={MODES} onPick={setMachinesMode} />;
 }
 
 function MachineRow({ m, ctx, open, onToggle, now }: { m: MachineView; ctx: Ctx; open: boolean; onToggle: () => void; now: number }) {

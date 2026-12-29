@@ -4,7 +4,7 @@
 // A device grant's link (#users-access/api-tokens/<user code>) opens API tokens with that code.
 import { Grid3x3, KeySquare, Ticket, type LucideIcon, Users as UsersIcon } from 'lucide-react';
 import { useSection } from '@/app/nav';
-import { cn } from '@/lib/utils';
+import { LinkTabs } from '@/components/link-tabs';
 import { Access } from '@/views/access';
 import { ApiTokens } from '@/views/api-tokens';
 import { PermissionMatrix } from '@/views/permission-matrix';
@@ -26,18 +26,8 @@ export function UsersAccess() {
   const Current = ITEMS[section].view;
   return (
     <div className="space-y-3">
-      <nav data-slot="users-access-nav" aria-label="Users & access sections" className="flex flex-wrap gap-1">
-        {SECTIONS.map((s) => {
-          const { label, icon: Icon } = ITEMS[s];
-          return (
-            <a key={s} href={`#users-access/${s}`} aria-current={s === section ? 'page' : undefined}
-              className={cn('flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-sm text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground',
-                s === section && 'border-foreground/20 bg-muted text-foreground')}>
-              <Icon className="size-3.5" />{label}
-            </a>
-          );
-        })}
-      </nav>
+      <LinkTabs slot="users-access-nav" label="Users & access sections" current={section}
+        tabs={SECTIONS.map((s) => ({ id: s, href: `#users-access/${s}`, label: ITEMS[s].label, icon: ITEMS[s].icon }))} />
       <Current />
     </div>
   );

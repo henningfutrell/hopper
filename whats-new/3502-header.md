@@ -1,0 +1,1 @@
+- The top bar is calmer: the version, uptime, router mode and yolo mode are in one status menu behind the connection dot. The red health banner is one short line with a Details switch, and tabs and view switches look the same on every page.

@@ -71,11 +71,11 @@ afterEach(async () => {
 });
 
 describe('the top bar on a phone (issue #666)', () => {
-  it('shows only the logo, the version badge with its channel, the command palette\'s button, the connection dot and the user menu button', async () => {
+  it('shows only the logo, the version badge with its channel, the command palette\'s button, the status button with the connection dot and the user menu button', async () => {
     await render();
     const header = document.querySelector('header')!;
     const controls = [...header.querySelectorAll<HTMLElement>('button, a')].filter((c) => !hiddenOnPhone(c));
-    expect(controls.map((c) => c.getAttribute('aria-label'))).toEqual(['Version and updates: beta channel', 'Search or run a command', 'User menu: Bea Lind, admin']);
+    expect(controls.map((c) => c.getAttribute('aria-label'))).toEqual(['Version and updates: beta channel', 'Search or run a command', 'Hopper status: live', 'User menu: Bea Lind, admin']);
     expect(header.querySelector('img')).not.toBeNull();
     expect(hiddenOnPhone(header.querySelector('[data-slot="badge-channel"]'))).toBe(false);
     expect(hiddenOnPhone(header.querySelector('[data-slot="connection"]'))).toBe(false);
@@ -86,6 +86,36 @@ describe('the top bar on a phone (issue #666)', () => {
     await render();
     expect(trigger()?.textContent).toBe('BL');
     expect(trigger()?.className).toMatch(/(^|\s)size-11(\s|$)/);
+  });
+});
+
+describe('the top bar\'s status popover (issue #3502)', () => {
+  it('keeps the version, uptime and router mode out of the bar, and shows them in the popover', async () => {
+    await render();
+    const header = document.querySelector('header')!;
+    expect(header.textContent).not.toContain('router');
+    expect(header.textContent).not.toContain('up 1s');
+    expect(header.textContent).not.toContain('c0ffee1');
+    const status = header.querySelector<HTMLElement>('[data-slot="connection"]')!;
+    expect(status.textContent).toContain('live');
+    await act(async () => { status.click(); });
+    const popover = () => document.querySelector<HTMLElement>('[data-slot="status-popover"]');
+    await vi.waitFor(() => expect(popover()).not.toBeNull());
+    expect(popover()!.textContent).toContain('0.1.0 · c0ffee1');
+    expect(popover()!.textContent).toContain('gate');
+    expect(popover()!.querySelector('[data-slot="status-uptime"]')!.textContent).toBe('1s');
+  });
+
+  it('shows a stall of the event loop in the popover, and turns the dot to warn', async () => {
+    await render();
+    const { useHopper } = (await import(store)) as Store;
+    await act(async () => {
+      useHopper.setState({ health: { ok: true, version: '0.1.0', router: 'gate', fallback: false, executors: [], uptimeS: 1, eventLoopStall: { ms: 2500, at: '2026-10-06T10:00:00Z', during: ['GET /api/jobs'] } } });
+    });
+    const status = document.querySelector<HTMLElement>('header [data-slot="connection"]')!;
+    expect(status.hasAttribute('data-warn')).toBe(true);
+    await act(async () => { status.click(); });
+    await vi.waitFor(() => expect(document.querySelector('[data-slot="status-stall"]')?.textContent).toContain('stopped answering for 2.5 s'));
   });
 });
 
