@@ -1,0 +1,1 @@
+- Reports, Infra and Topology now use the full width of the screen.

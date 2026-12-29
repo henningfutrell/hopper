@@ -91,7 +91,7 @@ export function BugReports() {
   }, 'an operator or admin');
   const reports = view?.reports ?? null;
   return (
-    <Panel title="Your reports" icon={Bug} className="max-w-3xl">
+    <Panel title="Your reports" icon={Bug}>
       <div data-slot="bug-reports" className="space-y-3">
         <p role="alert" data-slot="bug-reports-warning" className="rounded-md border border-destructive/50 p-2 text-sm font-medium">{PUBLIC_REPORT_WARNING}</p>
         {view && (
