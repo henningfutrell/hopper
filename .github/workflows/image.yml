@@ -1,8 +1,9 @@
 # Builds the Dockerfile and publishes it as the public image ghcr.io/henningfutrell/hopper (issue #125),
 # the image compose.yaml pulls. One tag per update channel (issue #423): `dev`, `beta` and `stable` follow
 # the branch of that name, `latest` follows `stable`, and `sha-<commit>` pins one build. `canary` follows the
-# stable candidate on the canary branch, which the canary subset pulls first (issue #1073 part 5). Intel/AMD and ARM
-# (arm64 is built under QEMU). Pushed with the workflow's own token; the package is public.
+# stable candidate on the canary branch, which the canary subset pulls first (issue #1073 part 5). Intel/AMD and ARM:
+# the hopper's image on a native runner of each (issue #3540), the other images under QEMU. Pushed with the workflow's
+# own token; the package is public.
 name: image
 
 on:
@@ -22,11 +23,88 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
-    runs-on: ubuntu-latest
+  # The hopper's image, one build per platform on a runner of that platform (issue #3540): no QEMU. Under QEMU the
+  # arm64 `npm ci` crashed again and again with an illegal instruction, and no image was published. Each build pushes
+  # its image by digest only; `publish` then joins the two digests into one multi-platform image under the tags.
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            arch: amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/henningfutrell/hopper
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          # What the image is built from, written into it (issue #409): Settings → Version history and the update check.
+          build-args: |
+            HOPPER_REPO=${{ github.server_url }}/${{ github.repository }}.git
+            HOPPER_BRANCH=${{ github.ref_name }}
+            HOPPER_COMMIT=${{ github.sha }}
+          platforms: ${{ matrix.platform }}
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=ghcr.io/henningfutrell/hopper,push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=hopper-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=hopper-${{ matrix.arch }}
+      # The image of this platform starts and answers its health check, on a throwaway database. Its digest has no tag
+      # yet: when it does not start, `publish` does not run.
+      - name: Start the image
+        env:
+          IMAGE: ghcr.io/henningfutrell/hopper@${{ steps.build.outputs.digest }}
+        run: |
+          docker run -d --name postgres --network host -e POSTGRES_PASSWORD=start-check postgres:17-alpine
+          for i in $(seq 30); do docker exec postgres pg_isready -h 127.0.0.1 -U postgres && break; sleep 2; done
+          docker run -d --name hopper --network host \
+            -e HOPPER_DATABASE_URL=postgres://postgres:start-check@127.0.0.1:5432/postgres \
+            -e HOPPER_MASTER_KEY="$(openssl rand -hex 32)" "$IMAGE"
+          for i in $(seq 60); do
+            if curl -fsS http://127.0.0.1:4790/api/health; then echo; docker exec hopper uname -m; exit 0; fi
+            sleep 2
+          done
+          docker logs hopper
+          exit 1
+      - name: Keep the digest
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  # Both platforms of the hopper's image, linux/amd64,linux/arm64, under the tags (issue #423). Runs only when both
+  # builds passed: no tag moves to an image that lacks a platform.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digest-*
+          merge-multiple: true
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -42,20 +120,19 @@ jobs:
             type=raw,value=latest,enable=${{ github.ref_name == 'stable' }}
             type=ref,event=branch
             type=sha,format=short
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          # What the image is built from, written into it (issue #409): Settings → Version history and the update check.
-          build-args: |
-            HOPPER_REPO=${{ github.server_url }}/${{ github.repository }}.git
-            HOPPER_BRANCH=${{ github.ref_name }}
-            HOPPER_COMMIT=${{ github.sha }}
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+      - name: Join the platforms under the tags
+        working-directory: ${{ runner.temp }}/digests
+        run: |
+          test "$(ls | wc -l)" -eq 2
+          docker buildx imagetools create $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf 'ghcr.io/henningfutrell/hopper@sha256:%s ' *)
+      - name: Check both platforms
+        env:
+          IMAGE: ghcr.io/henningfutrell/hopper:${{ steps.meta.outputs.version }}
+        run: |
+          platforms="$(docker buildx imagetools inspect --raw "$IMAGE" | jq -r '[.manifests[].platform | select(.os != "unknown") | .os + "/" + .architecture] | sort | join(",")')"
+          echo "platforms: $platforms"
+          test "$platforms" = "linux/amd64,linux/arm64"
 
   # The sandbox boxes Add machine's line runs (issue #308, scripts/box/Dockerfile), one per harness (issue #865,
   # src/sandbox/box-image.ts BOX_AGENTS): tags of the same public
