@@ -5,7 +5,8 @@
 // Feature: usage alerts in the UI
 //   Scenario: the job's Alerts panel lists its alerts, open first, and hides when it has none
 //   Scenario: Acknowledge and Snooze send the act and show the answer
-//   Scenario: the Financials view's Alerts panel says so when no alert was raised
+//   Scenario: Usage's Open alerts groups the alerts that wait on a person by rule, and acts on all of a group (issue #3501)
+//   Scenario: Usage's Open alerts says so when no alert is open (issue #3501)
 //   Scenario: Settings lists the rules and saves the JSON
 //   Scenario: Preview shows what the edited rules would have raised, and saves nothing (part 5)
 //   Scenario: the form edits a rule, removes one and adds one, and the JSON and the save follow it (part 33)
@@ -48,7 +49,7 @@ function fakeDaemon() {
   });
 }
 
-async function render(module: string, name: string, props: Record<string, unknown> = {}) {
+async function render(module: string, name: string, props: Record<string, unknown> = {}, signedIn = false) {
   calls = [];
   localStorage.clear();
   localStorage.setItem('jh_session', 'a'.repeat(64));
@@ -58,6 +59,8 @@ async function render(module: string, name: string, props: Record<string, unknow
   vi.resetModules();
   // Browser code, type-checked by ui/tsconfig.json: imported by path.
   const m = (await import(module)) as Record<string, (p: Record<string, unknown>) => ReturnType<typeof createElement>>;
+  // The shared reads (store/polled.ts) read only once signed in.
+  if (signedIn) ((await import('../../ui/src/store/index.ts')) as { useHopper: { setState: (s: object) => void } }).useHopper.setState({ authed: true });
   await act(async () => { root = createRoot(document.getElementById('root')!); root.render(createElement(m[name]!, props)); });
   await settle();
 }
@@ -95,11 +98,35 @@ describe('the Alerts panel (issue #3023 part 4)', () => {
     expect(texts('usage-alert-state')[0]).toContain('snoozed until 2099-01-01 00:00 UTC');
   });
 
-  it('on the Financials view, reads the newest alerts and says so when none was raised', async () => {
-    alerts = [];
-    await render(VIEW, 'FinancialsAlerts');
-    expect(calls[0]).toMatchObject({ path: '/api/usage/alerts?state=all&limit=50' });
-    expect(document.querySelector('[data-slot="usage-alerts"]')?.textContent).toContain('No usage alert was raised.');
+});
+
+describe('Open alerts on Usage (issue #3501)', () => {
+  it('groups the alerts that wait on a person by rule, newest time and jobs, and acknowledges all of a group', async () => {
+    alerts = [
+      alert('a1', { jobId: 'job-one', raisedAt: '2026-12-02T11:00:00.000Z' }), alert('a2', { jobId: 'job-two', repo: 'acme/app', raisedAt: '2026-12-02T11:30:00.000Z' }),
+      alert('c1', { rule: 'budget', kind: 'budget', severity: 'critical', jobId: undefined, subject: 'day', text: 'Day budget at 90%.' }),
+      alert('done', { acknowledgedAt: '2026-12-02T11:40:00.000Z' }),
+    ];
+    await render(VIEW, 'UsageOpenAlerts', {}, true);
+    expect(calls[0]).toMatchObject({ path: '/api/usage/alerts?state=open', method: 'GET' });
+    const groups = [...document.querySelectorAll('[data-slot="usage-alert-group"]')];
+    expect(groups.map((g) => g.getAttribute('data-rule'))).toEqual(['budget', 'runaway-calls']);
+    expect(texts('usage-alert-group-text')).toEqual(['Day budget at 90%.', 'Alert a2.']);
+    expect(texts('usage-alert-group-line')[1]).toMatch(/^2 open · newest \d{4}-\d{2}-\d{2} \d{2}:\d{2} · acme\/app, 2 jobs/);
+    await click(button(/^Acknowledge$/, groups[1]!));
+    expect(calls.filter((c) => c.method === 'POST')).toEqual([
+      { path: '/ui/api/usage-alerts/a2', method: 'POST', body: { action: 'acknowledge' } },
+      { path: '/ui/api/usage-alerts/a1', method: 'POST', body: { action: 'acknowledge' } },
+    ]);
+    await click(button(/^Snooze 1 hour$/, document.querySelector('[data-rule="budget"]')!));
+    expect(calls.filter((c) => c.method === 'POST').at(-1)).toEqual({ path: '/ui/api/usage-alerts/c1', method: 'POST', body: { action: 'snooze', minutes: 60 } });
+  });
+
+  it('says so when no alert waits on a person', async () => {
+    alerts = [alert('gone', { clearedAt: '2026-12-02T11:50:00.000Z' })];
+    await render(VIEW, 'UsageOpenAlerts', {}, true);
+    expect(texts('usage-alerts-none')).toEqual(['No open alerts.']);
+    expect(document.querySelector('[data-slot="usage-alert-group"]')).toBeNull();
   });
 });
 

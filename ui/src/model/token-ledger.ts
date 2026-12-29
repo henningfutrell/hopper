@@ -74,7 +74,7 @@ export interface TokenDayPart { key: string; tokens: number; costUsd: number }
 export interface TokenDay { day: string; tokens: number; costUsd: number; parts: TokenDayPart[] }
 export interface TokenStack { key: string; color: string }
 
-const STACK_COLORS = ['var(--busy)', 'var(--ok)', 'var(--warn)', 'var(--question)', 'var(--operator)', 'var(--bad)'] as const;
+const STACK_COLORS = ['var(--busy)', 'var(--ok)', 'var(--brand)', 'var(--question)', 'var(--operator)', 'var(--bad)'] as const;
 /** The stack that holds what the biggest ones leave. */
 export const OTHER = 'other';
 const DAY = 86_400_000;

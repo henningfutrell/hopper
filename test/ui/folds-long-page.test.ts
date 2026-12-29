@@ -37,8 +37,9 @@ async function foldsAndKeeps(hash: string, routes: Record<string, unknown>, titl
 }
 
 describe('folds on the long pages (issue #2353)', () => {
-  it('Usage: Accounts folds and stays folded', () => foldsAndKeeps('#usage', {}, 'Accounts'));
-  it('Usage: Lane effect folds and stays folded', () => foldsAndKeeps('#usage', {}, 'Lane effect'));
+  it('Usage: Open alerts folds and stays folded', () => foldsAndKeeps('#usage', {}, 'Open alerts'));
+  it('Usage: Usage limits and lanes folds and stays folded', () => foldsAndKeeps('#usage', {}, 'Usage limits and lanes'));
+  it('Accounts: Part accounts folds and stays folded', () => foldsAndKeeps('#accounts', TOOL_ACCOUNTS, 'Part accounts'));
   it('Resources: Postgres folds and stays folded', () => foldsAndKeeps('#resources', RESOURCES, 'Postgres'));
   it('Resources: Containers folds and stays folded', () => foldsAndKeeps('#resources', RESOURCES, 'Containers'));
   it('Accounts: a tool account folds and stays folded', () => foldsAndKeeps('#accounts', TOOL_ACCOUNTS, 'a@example.com'));

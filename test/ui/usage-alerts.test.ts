@@ -6,7 +6,7 @@ import type { UsageAlert, UsageAlertRule } from '../../src/domain/usage-alerts.t
 import { DEFAULT_USAGE_ALERTS } from '../../src/domain/usage-alerts.ts';
 import { needsYouRows, type NeedsYouCounts } from '../../ui/src/model/needs-you.ts';
 import {
-  alertActions, alertLines, alertState, jobAlertsPath, openAlertLines, ruleLine, rulesBody, rulesText, previewBody, previewLines, RECENT_ALERTS_PATH, OPEN_ALERTS_PATH,
+  alertActions, alertLines, alertState, jobAlertsPath, openAlertLines, ruleLine, rulesBody, rulesText, previewBody, previewLines, OPEN_ALERTS_PATH,
 } from '../../ui/src/model/usage-alerts.ts';
 
 const NOW = Date.parse('2026-12-02T12:00:00Z');
@@ -46,7 +46,6 @@ describe('Needs you\'s Alerts row (issue #3023 part 4)', () => {
   it('reads the open alerts for Needs you, a job\'s alerts for its job view, and the newest for the Financials view', () => {
     expect(OPEN_ALERTS_PATH).toBe('/api/usage/alerts?state=open');
     expect(jobAlertsPath('j 1')).toBe('/api/usage/alerts?state=all&job=j+1&limit=50');
-    expect(RECENT_ALERTS_PATH).toBe('/api/usage/alerts?state=all&limit=50');
   });
 });
 

@@ -26,7 +26,7 @@ const DAY_MS = 86_400_000;
 export const ANALYTICS_BASE_URL = 'https://api.anthropic.com';
 
 export const NOT_CONFIGURED = 'analytics key not configured: the organization\'s Primary Owner makes a key with the read:analytics scope '
-  + '(claude.ai → Organization settings → API), and an admin sets it on Usage';
+  + '(claude.ai → Organization settings → API), and an admin sets it in Settings, Usage data';
 
 /** What a call answered: its JSON, or why not. Never the key: an error names the status and the API's own message. */
 type Answer = { json: unknown } | { status: number; message: string } | { error: string };
@@ -132,13 +132,13 @@ export async function checkAnalyticsKey(baseUrl: string, key: string, now: Date)
 const claudeAnalytics: PluginDefinition<'usage-source', ClaudeAnalyticsOptions> = {
   id: 'claude-analytics',
   role: 'usage-source',
-  describe: 'Claude Enterprise accounts\' daily usage — cost, tokens and Claude Code activity, one day late — from the Claude Enterprise Analytics API, with the analytics key set on Usage; shown only, it never limits a job',
+  describe: 'Claude Enterprise accounts\' daily usage — cost, tokens and Claude Code activity, one day late — from the Claude Enterprise Analytics API, with the analytics key set in Settings, Usage data; shown only, it never limits a job',
   options: (z) => z.object({
     baseUrl: z.url().default(ANALYTICS_BASE_URL).meta({ commandBearing: true, description: 'where the analytics key is sent: the Claude API' }),
     intervalSeconds: z.number().int().min(3600).default(21600).meta({ description: 'seconds between reads (the data is daily)' }),
   }),
   // Never a call to the API here: whether the key is set and works shows in the source's state.
-  detect: async (_sys, o) => ({ status: 'available', detail: `the Analytics API at ${o.baseUrl}, with the analytics key set on Usage` }),
+  detect: async (_sys, o) => ({ status: 'available', detail: `the Analytics API at ${o.baseUrl}, with the analytics key set in Settings, Usage data` }),
   create(ctx, o) {
     const call = (key: string, path: string, query: [string, string][], beta: boolean, signal: AbortSignal): Promise<Answer> =>
       callApi(o.baseUrl, key, path, query, beta, signal);

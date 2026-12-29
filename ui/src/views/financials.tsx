@@ -3,8 +3,8 @@
 // the period before and its run-rate forecast; the range's days stacked (GET /api/usage/tokens?by=day&split=…); the rows
 // of the group, which sort by any column and filter by their key; a row drills down to its jobs, each linked to its job
 // view and its Tokens panel; then the model mix, the unit cost, the oversized jobs and the cache shifts
-// (financials-parts.tsx); part 3, each budget against its spend (financials-budgets.tsx); the usage alerts (issue #3023 part 4,
-// usage-alerts.tsx); part 4, the first read leaves the range to the financials settings' default, and the rows show the columns
+// (financials-parts.tsx); part 3, each budget against its spend (financials-budgets.tsx); the usage alerts moved to Usage (issue #3501);
+// part 4, the first read leaves the range to the financials settings' default, and the rows show the columns
 // and the money the decimals those settings name; part 5, the groups by user, project, tag (with its key), provider, harness
 // and billing mode, and the billed cost apart from the equivalent; part 6, the subscription value (financials-value.tsx); part 7, the reasoning share (financials-reasoning.tsx). Issue #3321: the groups by caller and by class (job or supporting), the supporting calls apart, a call of unknown use said so. Export CSV or JSON reads the same query as a file.
 // Counts only. Read only.
@@ -28,7 +28,6 @@ import { FinancialsParts } from './financials-parts';
 import { SubscriptionValuePanel } from './financials-value';
 import { ReasoningSharePanel } from './financials-reasoning';
 import { WorkUnitsPanel } from './financials-units';
-import { FinancialsAlerts } from './usage-alerts';
 
 const DAY = 86_400_000;
 const dateOf = (iso: string): string => iso.slice(0, 10);
@@ -217,7 +216,6 @@ export function Financials() {
       {view && <SubscriptionValuePanel view={view} />}
       {view && <ReasoningSharePanel view={view} />}
       {view && <WorkUnitsPanel view={view} />}
-      <FinancialsAlerts />
       {view && view.total.tokens > 0 && <FinancialsParts view={view} />}
     </div>
   );

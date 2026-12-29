@@ -4,7 +4,7 @@
 // the nav badge. Never a token. Sign in (issue #1128, an operator): starts the tool's sign-in on that machine, which waits in Logins
 // for the person to open its page and paste the code it shows. A machine whose job user holds infra credentials is flagged as not
 // ready, with their names (issues #1128 part 7, #1248). A machine not signed in says who it was last signed in as (issue #1269).
-// Each card folds, and stays folded over a reload (issue #2353).
+// Each card folds, and stays folded over a reload (issue #2353). Below them, the accounts each part acts as (issue #3501, part-accounts.tsx).
 import { LogIn, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,7 @@ import type { ToolAccount, ToolAccountMachine } from '@/model/wire';
 import { actFor, refreshLogins } from '@/store';
 import { useToolAccounts } from '@/store/polled';
 import { useCanOperate } from '@/store/selectors';
+import { PartAccounts } from './part-accounts';
 
 /** Start the tool's sign-in on the machine, then go to Logins, where it waits for its code. */
 function SignIn({ m }: { m: ToolAccountMachine }) {
@@ -78,11 +79,8 @@ function AccountCard({ a, now }: { a: ToolAccount; now: number }) {
 export function Accounts() {
   const now = useNow();
   const report = useToolAccounts();
-  if (!report) return <Panel title="Accounts" icon={UserRound}><Empty>reading the tool accounts…</Empty></Panel>;
-  if (!report.accounts.length) return <Panel title="Accounts" icon={UserRound}><Empty>no usage source reads a tool account yet: add one for each machine in <a className="underline" href="#plugins">Plugins</a> (claude-plan)</Empty></Panel>;
-  return (
-    <div className="grid gap-3 lg:grid-cols-2">
-      {report.accounts.map((a) => <AccountCard key={`${a.service}/${a.identity ?? a.login}`} a={a} now={now} />)}
-    </div>
-  );
+  const tools = !report ? <Panel title="Accounts" icon={UserRound}><Empty>reading the tool accounts…</Empty></Panel>
+    : !report.accounts.length ? <Panel title="Accounts" icon={UserRound}><Empty>no usage source reads a tool account yet: add one for each machine in <a className="underline" href="#plugins">Plugins</a> (claude-plan)</Empty></Panel>
+      : <div className="grid gap-3 lg:grid-cols-2">{report.accounts.map((a) => <AccountCard key={`${a.service}/${a.identity ?? a.login}`} a={a} now={now} />)}</div>;
+  return <div className="space-y-3">{tools}<PartAccounts /></div>;
 }
