@@ -95,8 +95,8 @@ describe('instanceState', () => {
   });
 
   it('a saved edit says it applied, and when', () => {
-    expect(appliedMessage('Removed github', undefined)).toBe('Removed github — applied');
-    expect(appliedMessage('Removed github', '2026-10-07T10:00:00.000Z')).toMatch(/^Removed github — applied at \S/);
+    expect(appliedMessage('Removed github', undefined)).toBe('Removed github: applied');
+    expect(appliedMessage('Removed github', '2026-10-07T10:00:00.000Z')).toMatch(/^Removed github: applied at \S/);
   });
 });
 

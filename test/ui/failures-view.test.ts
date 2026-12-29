@@ -187,7 +187,7 @@ describe('the Failures view', () => {
     expect(buttonsIn(handoffRow())).toEqual(expect.arrayContaining(['Continue', 'Run again', 'Done', "Won't do"]));
     expect(buttonsIn(handoffRow('h2'))).not.toContain('Continue');
     expect(buttonsIn(handoffRow('h2'))).toContain('Done');
-    expect(handoffRow('h2')!.querySelector('[data-resolution="continue"]')!.textContent).toContain('not now — a newer job of its item exists');
+    expect(handoffRow('h2')!.querySelector('[data-resolution="continue"]')!.textContent).toContain('not now: a newer job of its item exists');
     await unmount();
     await boot('#failures', { failures: view({ handoffs: [handoff()] }), role: 'viewer' });
     expect(handoffRow()!.querySelector('[data-slot="resolve"]')).toBeNull();

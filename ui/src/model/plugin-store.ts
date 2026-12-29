@@ -15,7 +15,7 @@ export interface StoreEntryView {
 export function storeEntryView(e: PluginStoreEntry, installable = true): StoreEntryView {
   if (!installable) return { ...storeEntryView(e), install: null };
   const removable = e.installed !== undefined;
-  const pending = e.restartPending ? ' — restart pending' : '';
+  const pending = e.restartPending ? ': restart pending' : '';
   if (!e.listed) return { label: 'no longer in the plugin store', tone: 'warn', install: null, removable };
   if (!e.installed) return { label: 'not installed', tone: 'muted', install: 'Install', removable };
   if (!e.installed.current) return { label: `update available${pending}`, tone: 'warn', install: 'Update', removable };

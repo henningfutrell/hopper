@@ -133,7 +133,7 @@ export function instanceState(report: PluginsReport, role: Role, name: string): 
 
 /** What a saved plugins edit says (issue #356): it applied when saved, no restart; when, if the hopper says. */
 export function appliedMessage(done: string, loadedAt: string | undefined): string {
-  return loadedAt ? `${done} — applied at ${new Date(loadedAt).toLocaleTimeString()}` : `${done} — applied`;
+  return loadedAt ? `${done}: applied at ${new Date(loadedAt).toLocaleTimeString()}` : `${done}: applied`;
 }
 
 export const ROLE_TITLES: Record<Role, string> = {

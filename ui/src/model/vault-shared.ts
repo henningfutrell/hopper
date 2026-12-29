@@ -10,7 +10,7 @@ export const sharedReadersText = (s: Pick<SharedSecretView, 'readers'>): string 
   s.readers ? `the agents of ${s.readers.join(', ')}` : 'every user\'s agents';
 
 /** The card's line: who set it last and when, and how it is kept. */
-export const sharedSecretLine = (s: SharedSecretView): string => `Set — ${when(s.changedAt)} by ${s.changedBy} · sealed`;
+export const sharedSecretLine = (s: SharedSecretView): string => `Set: ${when(s.changedAt)} by ${s.changedBy} · sealed`;
 
 /** The readers typed: user ids, comma- or space-separated, each once; none (undefined) shares with every user. */
 export function readersOf(raw: string): string[] | undefined {

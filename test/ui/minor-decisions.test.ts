@@ -10,21 +10,21 @@ const base = {
 
 describe('decider calls model', () => {
   it('rate: a percent, or a dash with nothing compared', () => {
-    expect(rate(null)).toBe('—');
+    expect(rate(null)).toBe('-');
     expect(rate(2 / 3)).toBe('67%');
     expect(rate(1)).toBe('100%');
   });
 
   it('pickSummary: the option, the confidence and what became of it', () => {
-    expect(pickSummary({ ...base, pick: '2', confidence: 0.931, notApplied: 'shadow' })).toBe('journal (2) at 93% — recorded only');
-    expect(pickSummary({ ...base, pick: '1', confidence: 0.6, mode: 'active', notApplied: 'below_threshold' })).toBe('ledger (1) at 60% — below the 85% needed');
-    expect(pickSummary({ ...base, pick: '1', confidence: 0.99, mode: 'active', notApplied: 'consequential', consequential: ['delete'] })).toBe('ledger (1) at 99% — consequential (delete): never decided by Jev');
-    expect(pickSummary({ ...base, pick: '1', confidence: 0.99, mode: 'active', applied: true })).toBe('ledger (1) at 99% — applied');
+    expect(pickSummary({ ...base, pick: '2', confidence: 0.931, notApplied: 'shadow' })).toBe('journal (2) at 93%: recorded only');
+    expect(pickSummary({ ...base, pick: '1', confidence: 0.6, mode: 'active', notApplied: 'below_threshold' })).toBe('ledger (1) at 60%: below the 85% needed');
+    expect(pickSummary({ ...base, pick: '1', confidence: 0.99, mode: 'active', notApplied: 'consequential', consequential: ['delete'] })).toBe('ledger (1) at 99%: consequential (delete): never decided by Jev');
+    expect(pickSummary({ ...base, pick: '1', confidence: 0.99, mode: 'active', applied: true })).toBe('ledger (1) at 99%: applied');
     expect(pickSummary({ ...base, error: 'TypeSafe answered 503', notApplied: 'no_pick' })).toBe('no pick: TypeSafe answered 503');
-    expect(pickSummary({ ...base, pick: '2', confidence: 0.9, mode: 'active', notApplied: 'too_late' })).toBe('journal (2) at 90% — too late: decided before Jev answered');
+    expect(pickSummary({ ...base, pick: '2', confidence: 0.9, mode: 'active', notApplied: 'too_late' })).toBe('journal (2) at 90%: too late: decided before Jev answered');
     // A risk call's kinds (issue #679), after the risk it picked.
     expect(pickSummary({ ...base, options: [{ id: 'real', label: 'a real risk' }], pick: 'real', categories: ['credentials', 'ci'], confidence: 0.9, notApplied: 'shadow' }))
-      .toBe('a real risk (real) (credentials, ci) at 90% — recorded only');
+      .toBe('a real risk (real) (credentials, ci) at 90%: recorded only');
   });
 
   // Who decided is the question form's marker (issue #1169, answer-source.test.ts); this line says only whether Jev agreed.
@@ -41,12 +41,12 @@ describe('decider calls model', () => {
 
   it('pickedEventDetail: a pick event as one line', () => {
     expect(pickedEventDetail({ point: 'failure-assessment', options: [{ id: 'retry', label: 'Run it again' }, { id: 'person', label: 'Hand it to a person' }], pick: 'retry', confidence: 0.9, mode: 'active', threshold: 0.85, applied: true }))
-      .toBe('Jev: Run it again (retry) at 90% — applied');
+      .toBe('Jev: Run it again (retry) at 90%: applied');
   });
 
   it('keyStatus: set or not set, the last 4 characters, and when; never more of the key (issue #657)', () => {
     expect(keyStatus({ set: false })).toBe('Not set');
-    expect(keyStatus({ set: true, last4: 'wxyz', setAt: '2026-10-10T15:30:12.000Z', setBy: 'Ada' })).toBe('Set — ends in wxyz — set 2026-10-10 15:30 UTC by Ada');
+    expect(keyStatus({ set: true, last4: 'wxyz', setAt: '2026-10-10T15:30:12.000Z', setBy: 'Ada' })).toBe('Set, ends in wxyz, set 2026-10-10 15:30 UTC by Ada');
   });
 
   it('environmentNote: the variable the key came from, to remove', () => {

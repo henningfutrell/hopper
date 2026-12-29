@@ -27,7 +27,7 @@ export function parseOverrides(text: string): ParsedOverrides {
     if (line === '') continue;
     const [key, value, ...rest] = line.split(/\s+/);
     if (!key || !value || rest.length > 0 || !(STRICTNESS as readonly string[]).includes(value)) {
-      return { ok: false, error: `Line ${i + 1}: "${line}" — write a source or owner/name, then open, standard, strict or closed` };
+      return { ok: false, error: `Line ${i + 1}: "${line}": write a source or owner/name, then open, standard, strict or closed` };
     }
     if (key.includes('/')) repos[key.toLowerCase()] = value as Strictness;
     else sources[key] = value as Strictness;

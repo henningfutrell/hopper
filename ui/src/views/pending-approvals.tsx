@@ -46,8 +46,8 @@ function Content({ v }: { v: PendingApprovalsView }) {
           <div data-slot="pending-approvals-empty" className="space-y-2 py-4 text-center text-muted-foreground">
             <p className="font-medium text-foreground">Nothing waits on you.</p>
             <p className="mx-auto max-w-xl text-xs">
-              This page lists each GitHub Actions run that waits for a deployment approval you can give — a terraform apply or a production
-              promote, for example — in the repositories of the organizations your job repositories are in. The hopper reads them every 5
+              This page lists each GitHub Actions run that waits for a deployment approval you can give, a terraform apply or a production
+              promote, for example, in the repositories of the organizations your job repositories are in. The hopper reads them every 5
               minutes. It never approves or rejects a deployment: open the run on GitHub to do that.
             </p>
           </div>

@@ -38,7 +38,7 @@ export function ReadPolicy({ entries, onView }: { entries: string[]; onView: (v:
       <p className="text-sm text-muted-foreground">A job can ask the hopper for the template its work needs. When every need is a read on an asset this policy holds, the hopper approves the new template itself. {readPolicyText(entries)}</p>
       {draft !== null ? (
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-          <label className="block space-y-1"><Label>One entry per line — an asset (cluster/lab), or every asset whose name starts so (aws-account/*)</Label>
+          <label className="block space-y-1"><Label>One entry per line: an asset (cluster/lab), or every asset whose name starts so (aws-account/*)</Label>
             <Textarea className="font-mono text-sm" rows={5} value={draft} autoCapitalize="off" autoCorrect="off" spellCheck={false}
               placeholder={'cluster/lab\nnamespace/lab/*\naws-account/123456789012'} onChange={(e) => setDraft(e.target.value)} /></label>
           <div className="flex flex-wrap gap-2">

@@ -42,7 +42,7 @@ export const canRestart = (r: LandingBatchRepoView): boolean => r.state.running 
 
 /** Needs you's Landing row (issue #1333): one line per repository whose landing pass is stuck. */
 export function stuckLandingLines(view: { repos: readonly LandingBatchRepoView[] } | undefined): string[] {
-  return (view?.repos ?? []).flatMap((r) => (r.stuck ? [`${r.repo}: ${r.stuck.error} — Restart batch in Settings → Landing batches`] : []));
+  return (view?.repos ?? []).flatMap((r) => (r.stuck ? [`${r.repo}: ${r.stuck.error}. Restart batch in Settings → Landing batches`] : []));
 }
 
 /** Where a repository's canary stands (part 5): none without a canary window; a problem, or why, and the newest candidate. */

@@ -171,7 +171,7 @@ describe('the Usage page of the claude-analytics source (issue #2966)', () => {
     expect(text('usage-analytics-key-status')).toBe('Not set');
     await type(keyInput()!, 'sk-ant-admin-key-wxyz');
     await act(async () => { button('Save')!.click(); });
-    await vi.waitFor(() => expect(text('usage-analytics-key-status')).toMatch(/^Set — ends in wxyz/));
+    await vi.waitFor(() => expect(text('usage-analytics-key-status')).toMatch(/^Set, ends in wxyz/));
     expect(calls.filter((c) => c.method === 'POST')).toEqual([{ method: 'POST', path: '/ui/api/claude-analytics-key', body: { action: 'set', value: 'sk-ant-admin-key-wxyz' } }]);
     expect(keyInput()!.value).toBe('');
   });

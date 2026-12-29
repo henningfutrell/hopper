@@ -16,8 +16,8 @@ describe('job egress asks on Needs you (issue #2849 part 3)', () => {
     };
     const lines = egressAskLines(view);
     expect(lines).toEqual([
-      'paste.example.com:443: refused to 2 jobs of octo/tools — approve or dismiss it in Settings → Job egress',
-      'data.example.net:443: refused to 1 job of no repository — approve or dismiss it in Settings → Job egress',
+      'paste.example.com:443: refused to 2 jobs of octo/tools. Approve or dismiss it in Settings → Job egress',
+      'data.example.net:443: refused to 1 job of no repository. Approve or dismiss it in Settings → Job egress',
     ]);
     const row = needsYouRows(counts(lines)).find((r) => r.kind === 'egress')!;
     expect(row).toMatchObject({ label: 'Job egress asks', href: '#settings/job-egress', n: 2, details: lines });

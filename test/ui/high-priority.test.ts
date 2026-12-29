@@ -54,6 +54,6 @@ describe('high priority in the UI', () => {
     expect(reliabilityText({ ...lane, runs: 0, laneFaults: 0, score: 0 })).toBe('no runs');
     expect(startText(12_400)).toBe('12 s');
     expect(startText(95_000)).toBe('1 min 35 s');
-    expect(startText(undefined)).toBe('—');
+    expect(startText(undefined)).toBe('-');
   });
 });

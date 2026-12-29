@@ -196,7 +196,7 @@ export function VersionDetails({ className }: { className?: string }) {
         <dt className="text-muted-foreground">Version</dt>
         <dd className="font-mono">{version ?? '…'}</dd>
         <dt className="text-muted-foreground">Installed</dt>
-        <dd className="font-mono">{s.installed ? `${s.installed.branch} ${short(s.installed.commit)}` : '—'}</dd>
+        <dd className="font-mono">{s.installed ? `${s.installed.branch} ${short(s.installed.commit)}` : '-'}</dd>
         {s.installed && <><dt className="text-muted-foreground">Installed on</dt><dd>{new Date(s.installed.installedAt).toLocaleString()}</dd></>}
         {s.target && <><dt className="text-muted-foreground">Newest</dt><dd className="font-mono">{s.target.ref} {short(s.target.commit)}</dd></>}
         <dt className="text-muted-foreground">Checked</dt>

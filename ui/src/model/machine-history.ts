@@ -93,7 +93,7 @@ export function resourcesText(r: ResourceReading | undefined, now = Date.now()):
     ...(r.cpuThrottledFrac ? [`throttled in ${pct(r.cpuThrottledFrac)} of its periods`] : []),
   ].join(' · ');
   const used = r.memTotalBytes - r.memAvailableBytes;
-  const share = r.memTotalBytes > 0 ? pct(used / r.memTotalBytes) : '—';
+  const share = r.memTotalBytes > 0 ? pct(used / r.memTotalBytes) : '-';
   const swap = r.swapTotalBytes ? ` · swap ${gb(r.swapUsedBytes ?? 0)} of ${gb(r.swapTotalBytes)}` : '';
   // A WSL machine (issue #868): its VM keeps the page cache, so it holds more than it uses; Windows' free memory is what runs out.
   const held = r.vmHeldBytes !== undefined ? ` · VM holds ${gb(r.vmHeldBytes)}` : '';

@@ -47,7 +47,7 @@ function Chain({ gates }: { gates: Gate[] }) {
 function Stage({ n, title, what, children }: { n?: number; title: string; what: string; children: React.ReactNode }) {
   return (
     <section className="space-y-2">
-      <h3 className="text-sm">{n !== undefined && <span className="num text-muted-foreground">{n} · </span>}<span className="font-medium">{title}</span><span className="text-muted-foreground"> — {what}</span></h3>
+      <h3 className="text-sm">{n !== undefined && <span className="num text-muted-foreground">{n} · </span>}<span className="font-medium">{title}</span><span className="text-muted-foreground">: {what}</span></h3>
       {children}
     </section>
   );
@@ -81,7 +81,7 @@ function RulesEditorPanel({ server, onSaved }: { server: RulesView; onSaved: (v:
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        {server.missing && <StatusBadge status="missing — no standing rules" tone="warn" />}
+        {server.missing && <StatusBadge status="missing: no standing rules" tone="warn" />}
         {ed.dirty && <StatusBadge status="unsaved" tone="warn" />}
       </div>
       <Textarea name="rules" rows={8} className="font-mono text-xs" value={ed.text} readOnly={!authed} disabled={busy}
@@ -173,7 +173,7 @@ function AutoAnswer({ view, onSaved }: { view: AutoAnswerView; onSaved: (v: Auto
           {view.calibration.map((c) => (
             <div key={c.level} data-level={c.level} data-flagged={c.flagged} className={c.flagged ? 'text-warn' : 'num text-muted-foreground'}>
               <span className="num">{spreadLine(c, view.threshold)}</span>
-              {c.flagged && <span> — Most of {c.level}'s answers fall below the threshold, so they seldom go into a job by themselves.</span>}
+              {c.flagged && <span>: Most of {c.level}'s answers fall below the threshold, so they seldom go into a job by themselves.</span>}
             </div>
           ))}
         </div>
@@ -212,7 +212,7 @@ export function QuestionGates() {
               {gates && <AutoAnswer view={gates.autoAnswer} onSaved={(autoAnswer) => setGates({ ...gates, autoAnswer })} />}
               {levels.length
                 ? levels.map((inst) => <InstanceForm key={inst.name} role="escalation-level" inst={inst} />)
-                : <div className="text-xs text-muted-foreground">none — questions go straight to the owner</div>}
+                : <div className="text-xs text-muted-foreground">none: questions go straight to the owner</div>}
             </Stage>
           )}
           {gates && (

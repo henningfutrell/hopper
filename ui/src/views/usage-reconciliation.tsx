@@ -9,7 +9,7 @@ import { reconciliationLine } from '@/model/usage-pricing';
 import type { UsageReconciliation } from '@/model/wire';
 
 const DAYS = 30;
-const money = (n: number | undefined): string => (n === undefined ? '—' : `${n < 0 ? '−' : ''}$${Math.abs(n).toFixed(2)}`);
+const money = (n: number | undefined): string => (n === undefined ? '-' : `${n < 0 ? '−' : ''}$${Math.abs(n).toFixed(2)}`);
 
 export function ReconciliationTable() {
   const [r, setR] = useState<UsageReconciliation | undefined>();

@@ -133,7 +133,7 @@ function Timeline({ job }: { job: Job }) {
 /** One of the job's own events in plain words, with no title: the row names the job. */
 const actionText = (e: DomainEvent): string => {
   const detail = detailOf(e);
-  return detail ? `${e.type} — ${detail}` : e.type;
+  return detail ? `${e.type}: ${detail}` : e.type;
 };
 
 function ActionLine({ e }: { e: DomainEvent }) {

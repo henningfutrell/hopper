@@ -61,10 +61,10 @@ export function machineRow(m: MachineView): { lanes: string; cpu: string; memory
   const r = m.resources;
   return {
     lanes: `${m.lanes.filter((l) => l.state !== 'idle').length}/${m.maxLanes}`,
-    cpu: r?.cpuBusyFrac !== undefined ? pct(r.cpuBusyFrac) : '—',
-    memory: r && r.memTotalBytes > 0 ? pct((r.memTotalBytes - r.memAvailableBytes) / r.memTotalBytes) : '—',
-    disk: m.disk && m.disk.totalBytes > 0 ? `${pct(m.disk.freeBytes / m.disk.totalBytes)} free` : '—',
-    version: m.client?.release ?? '—',
+    cpu: r?.cpuBusyFrac !== undefined ? pct(r.cpuBusyFrac) : '-',
+    memory: r && r.memTotalBytes > 0 ? pct((r.memTotalBytes - r.memAvailableBytes) / r.memTotalBytes) : '-',
+    disk: m.disk && m.disk.totalBytes > 0 ? `${pct(m.disk.freeBytes / m.disk.totalBytes)} free` : '-',
+    version: m.client?.release ?? '-',
   };
 }
 

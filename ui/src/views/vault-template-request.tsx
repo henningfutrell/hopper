@@ -68,7 +68,7 @@ export function TemplateRequest({ onView }: { onView: (v: VaultView) => void }) 
     <Panel title="Template request" icon={Hammer} bodyClassName="space-y-3">
       <p className="text-sm text-muted-foreground">Write what a box must do, in plain words, and the hopper makes its template: the box image with the tools that work uses, one operation profile per need, and no secret. You see the needs it read and the template before it is made. A job asks for one the same way.</p>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void show(); }}>
-        <label className="block space-y-1"><Label>One line each — plain words (get pods on cluster lab) or a need (read/cluster/lab)</Label>
+        <label className="block space-y-1"><Label>One line each: plain words (get pods on cluster lab) or a need (read/cluster/lab)</Label>
           <Textarea className="font-mono text-sm" rows={4} value={needs} autoCapitalize="off" autoCorrect="off" spellCheck={false}
             placeholder={'kubectl get pods in namespace web on cluster lab\nterraform plan on workspace network\nread/aws-account/123456789012'} onChange={(e) => { setNeeds(e.target.value); setShown(null); }} /></label>
         <div className="flex flex-wrap gap-2">

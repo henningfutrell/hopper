@@ -38,7 +38,7 @@ export function BackendsInput({ profiles, busy, onChange }: { profiles: Operatio
       autoCapitalize="off" autoCorrect="off" spellCheck={false} onChange={(e) => set(name, key, e.target.value)} />
   );
   return (
-    <div className="space-y-1"><Label>State backend of each terraform workspace — the read-only check pushes a state of its own there, which must be refused</Label>
+    <div className="space-y-1"><Label>State backend of each terraform workspace: the read-only check pushes a state of its own there, which must be refused</Label>
       {workspaces.map((p) => (
         <div key={p.asset.name} className="flex flex-wrap items-center gap-2">
           <span className="w-32 truncate font-mono text-xs">{p.asset.name}</span>

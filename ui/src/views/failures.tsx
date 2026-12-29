@@ -188,7 +188,7 @@ function Resolve({ h }: { h: HandoffView }) {
                   onClick={() => void run(action, label)}>{sent === action ? PENDING[action] : label}</Button>
                 : <span className="font-medium text-muted-foreground">{label}:</span>}
               <span className={main && allowed.ok ? 'text-foreground' : 'text-muted-foreground'}>
-                {allowed.ok ? (main ? h.card.why : resolutionLeadsTo(action, h)) : `not now — ${allowed.why}`}
+                {allowed.ok ? (main ? h.card.why : resolutionLeadsTo(action, h)) : `not now: ${allowed.why}`}
               </span>
             </li>
           );

@@ -33,16 +33,16 @@ export function GrantEdit({ grant, registry, role, fields, busy, onSave, onCance
     <form className="w-full space-y-3 rounded-md border p-3" aria-label={`Edit ${grant.label}`} onSubmit={(e) => { e.preventDefault(); if (body) onSave(body); }}>
       <p className="text-sm text-muted-foreground">The grant keeps its tokens. The agent gets the new permissions at its next request, and changes nothing on its side.</p>
       {fields.includes('role') && (
-        <label className="block space-y-1"><Label>Role — at most yours</Label>
+        <label className="block space-y-1"><Label>Role: at most yours</Label>
           <select className="h-9 rounded-md border bg-transparent px-2 text-sm" value={as} onChange={(e) => setAs(e.target.value as UiRole)}>
             {roles.map((r) => <option key={r} value={r}>{r}</option>)}
           </select></label>
       )}
       {fields.includes('limits') && (
         <>
-          <label className="block space-y-1"><Label>Only these repositories — owner/name, by commas; empty: any</Label>
+          <label className="block space-y-1"><Label>Only these repositories: owner/name, by commas; empty: any</Label>
             <Input className="h-9 text-sm" name="edit-limit-repos" value={repos} onChange={(e) => setRepos(e.target.value)} /></label>
-          <label className="block space-y-1"><Label>Only these job sources — by commas; empty: any</Label>
+          <label className="block space-y-1"><Label>Only these job sources: by commas; empty: any</Label>
             <Input className="h-9 text-sm" name="edit-limit-sources" value={sources} onChange={(e) => setSources(e.target.value)} /></label>
         </>
       )}

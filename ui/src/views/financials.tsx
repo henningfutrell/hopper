@@ -114,11 +114,11 @@ function Rows({ view, query }: { view: FinancialsView; query: FinancialsQuery })
       case 'jobs': return r.jobs;
       case 'tokens': return tokenCount(r.tokens);
       case 'costUsd': return cost(r, d);
-      case 'billedUsd': return r.cost ? money(r.cost.billedUsd, d) : '—';
+      case 'billedUsd': return r.cost ? money(r.cost.billedUsd, d) : '-';
       case 'share': return percent(r.share);
       case 'change': return <span title={`${money(r.previousCostUsd, d)} in the period before`}>{changeText(r.change)}</span>;
-      case 'forecast': return r.forecast ? <span title={forecastTitle(r.forecast, d)}>{money(r.forecast.forecastUsd, d)}</span> : '—';
-      case 'cacheReadRatio': return r.cacheReadRatio === undefined ? '—' : percent(r.cacheReadRatio);
+      case 'forecast': return r.forecast ? <span title={forecastTitle(r.forecast, d)}>{money(r.forecast.forecastUsd, d)}</span> : '-';
+      case 'cacheReadRatio': return r.cacheReadRatio === undefined ? '-' : percent(r.cacheReadRatio);
     }
   };
   return (

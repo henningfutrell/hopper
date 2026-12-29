@@ -36,7 +36,7 @@ export function RequestItem({ r, can, busy, send }: { r: CredentialRequest; can:
           const ok = await send({ action: 'give-credential', request: r.id, name: name.trim(), kind, ...(note.trim() ? { note: note.trim() } : {}), ...(value ? { value } : {}) }, `${r.title}: given as ${name.trim()}`);
           if (ok) setValue('');
         }}>
-          <div className="space-y-1" role="radiogroup" aria-label="What you give"><Label>What you give — the first is the hopper's suggestion; any kind works</Label>
+          <div className="space-y-1" role="radiogroup" aria-label="What you give"><Label>What you give: the first is the hopper's suggestion; any kind works</Label>
             {kindChoices(r).map((k) => (
               <label key={k.id} className="flex items-start gap-2 text-sm">
                 <input type="radio" name={`kind-${r.id}`} className="mt-1" checked={kind === k.id} onChange={() => setKind(k.id)} />{k.title}
@@ -44,12 +44,12 @@ export function RequestItem({ r, can, busy, send }: { r: CredentialRequest; can:
             ))}
           </div>
           {kind === 'other' && (
-            <label className="block space-y-1"><Label>What it is, in your words — the job reads this, never the value</Label>
+            <label className="block space-y-1"><Label>What it is, in your words: the job reads this, never the value</Label>
               <Input className="h-9 text-sm" value={note} maxLength={200} placeholder="a team key, read-only" onChange={(e) => setNote(e.target.value)} /></label>
           )}
-          <label className="block space-y-1"><Label>Vault secret name{r.existing.length ? ` — or one you set before: ${r.existing.join(', ')}` : ''}</Label>
+          <label className="block space-y-1"><Label>Vault secret name{r.existing.length ? `: or one you set before: ${r.existing.join(', ')}` : ''}</Label>
             <Input className="h-9 font-mono text-sm" value={name} required maxLength={64} autoCapitalize="off" autoCorrect="off" spellCheck={false} onChange={(e) => setName(e.target.value)} /></label>
-          <label className="block space-y-1"><Label>Value — kept encrypted; never shown again, to anyone{existing ? ' (empty: keep the one the vault holds)' : ''}</Label>
+          <label className="block space-y-1"><Label>Value: kept encrypted; never shown again, to anyone{existing ? ' (empty: keep the one the vault holds)' : ''}</Label>
             <ValueInput value={value} onChange={setValue} required={!existing} /></label>
           <p className="text-xs text-muted-foreground">Boxes of {r.template} may then ask for it, whatever job runs in them.</p>
           <div className="flex flex-wrap items-center gap-2">

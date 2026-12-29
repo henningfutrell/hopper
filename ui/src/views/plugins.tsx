@@ -56,7 +56,7 @@ function LevelsSummary({ report }: { report: PluginsReport }) {
               );
             })}
           </ol>
-          : <Empty>none — questions go straight to the owner</Empty>}
+          : <Empty>none: questions go straight to the owner</Empty>}
         <div className="text-muted-foreground">Add, remove, reorder and tune the levels in <a href="#settings/questions" className="underline underline-offset-2">Question gates</a>, next to the risk rules and the owner.</div>
       </div>
     </Panel>

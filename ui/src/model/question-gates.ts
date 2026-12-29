@@ -23,11 +23,11 @@ export function gateChain(report: PluginsReport, riskRuleCount: number): Gate[] 
   const levels: Gate[] = report.escalationLevels.map(({ instance }) => {
     const st = instanceState(report, 'escalation-level', instance.name);
     const why = st.reason ?? (st.detection && st.detection.status !== 'available' ? `${st.detection.status}: ${st.detection.reason}` : undefined);
-    const label = st.label === 'cannot run' ? 'cannot run — escalates' : st.label;
+    const label = st.label === 'cannot run' ? 'cannot run: escalates' : st.label;
     return { stage: 'level', name: instance.name, plugin: instance.plugin, label, tone: st.tone, ...(why ? { reason: why } : {}) };
   });
   return [
-    ...(levels.length ? levels : [{ stage: 'level' as const, name: null, label: 'none — straight to the owner', tone: 'muted' as const }]),
+    ...(levels.length ? levels : [{ stage: 'level' as const, name: null, label: 'none: straight to the owner', tone: 'muted' as const }]),
     { stage: 'risk-rules', name: `${riskRuleCount} rules`, label: 'code, cannot be weakened', tone: 'muted' },
     { stage: 'human', name: 'Owner', label: 'last stop', tone: 'muted' },
   ];

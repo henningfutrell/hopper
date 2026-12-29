@@ -18,7 +18,7 @@ export const isJobEgressView = (v: unknown): v is JobEgressView =>
 
 /** One line per host the jobs asked for: the host, whose jobs, and how many. */
 export function egressAskLines(view: JobEgressView | undefined): string[] {
-  return (view?.asks ?? []).map((a) => `${a.host}: refused to ${a.jobIds.length === 1 ? '1 job' : `${a.jobIds.length} jobs`} of ${a.repo ?? 'no repository'} — approve or dismiss it in Settings → Job egress`);
+  return (view?.asks ?? []).map((a) => `${a.host}: refused to ${a.jobIds.length === 1 ? '1 job' : `${a.jobIds.length} jobs`} of ${a.repo ?? 'no repository'}. Approve or dismiss it in Settings → Job egress`);
 }
 
 /** The entries of a text field, a host a line or split by spaces or commas. */

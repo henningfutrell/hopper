@@ -125,7 +125,7 @@ function Subject({ e, nameOf, machines }: { e: DomainEvent; nameOf: (jobId: stri
 /** One event as plain text, for a copy of a log: seq, time, type, subject and detail. */
 export function eventLineText(e: DomainEvent, nameOf: (jobId: string) => string, machines: Machines): string {
   const detail = detailOf(e);
-  return `#${e.seq} ${e.at} ${e.type} ${subjectOf(e, nameOf, machines)}${detail ? ` — ${detail}` : ''}`;
+  return `#${e.seq} ${e.at} ${e.type} ${subjectOf(e, nameOf, machines)}${detail ? `: ${detail}` : ''}`;
 }
 
 /** One event as a line of text in a log (issue #1169): time, type (coloured by what ended or started), subject. */
@@ -146,7 +146,7 @@ export function EventLine({ e, nameOf, machines, className }: { e: DomainEvent; 
     <div data-event-seq={e.seq} className={cn('grid grid-cols-[4.5rem_8.5rem_minmax(0,1fr)] items-baseline gap-2 text-xs', className)}>
       <span className="num font-mono text-muted-foreground/80" title={e.at}>{clock(e.at)}</span>
       <span className={cn('truncate font-mono font-medium', TEXT[eventTone(e.type)])}>{e.type}</span>
-      <span className="min-w-0 truncate" title={detail ? `${subject} — ${detail}` : subject}>
+      <span className="min-w-0 truncate" title={detail ? `${subject}: ${detail}` : subject}>
         <Subject e={e} nameOf={nameOf} machines={machines} />
       </span>
     </div>

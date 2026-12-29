@@ -169,8 +169,8 @@ describe('question gates panel', () => {
   it('issue #679: each level\'s confidence spread; a level whose answers mostly fall below the threshold is flagged', async () => {
     await boot();
     const box = panel()!.querySelector('[data-slot="confidence-spread"]')!;
-    expect(box.textContent).toContain('opus: 3 high · 0 medium · 0 low · 0 none — 0 of 3 below high');
-    expect(box.textContent).toContain('fable: 1 high · 2 medium · 0 low · 1 none — 3 of 4 below high');
+    expect(box.textContent).toContain('opus: 3 high · 0 medium · 0 low · 0 none: 0 of 3 below high');
+    expect(box.textContent).toContain('fable: 1 high · 2 medium · 0 low · 1 none: 3 of 4 below high');
     const flagged = [...box.querySelectorAll('[data-flagged="true"]')];
     expect(flagged.map((f) => f.getAttribute('data-level'))).toEqual(['fable']);
     expect(flagged[0]!.textContent).toMatch(/Most of fable's answers fall below the threshold/);

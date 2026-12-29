@@ -185,7 +185,7 @@ export function BlastRadiusPanel() {
       <p data-slot="blast-radius-summary" className="text-sm text-muted-foreground">{summaryOf(view)}</p>
       <p className="text-xs text-muted-foreground">
         Each machine is discovered through its own connection: its tools, each AWS identity and what policy simulation allows it, each kubectl
-        context and what can-i allows there, and the credential sources present — names only, never a secret. Write reach to prod, or reach that can
+        context and what can-i allows there, and the credential sources present: names only, never a secret. Write reach to prod, or reach that can
         grant itself more, is high; any other write reach is medium.
       </p>
       <div className="divide-y">{view.machines.map((m) => <MachineRow key={m.machineId} m={m} operator={operator} />)}</div>

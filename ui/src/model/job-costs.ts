@@ -15,7 +15,7 @@ export function durationText(ms: number): string {
   return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
 }
 
-const pair = (c: ResourceCost | undefined, text: (n: number) => string): string => (c ? `${text(c.avg)} avg · ${text(c.peak)} peak` : '—');
+const pair = (c: ResourceCost | undefined, text: (n: number) => string): string => (c ? `${text(c.avg)} avg · ${text(c.peak)} peak` : '-');
 
 export const cpuText = (c: ResourceCost | undefined): string => pair(c, (n) => `${Math.round(n * 100)}%`);
 
@@ -24,5 +24,5 @@ export const bytesText = (c: ResourceCost | undefined): string =>
 
 export function usageText(usage: Readonly<Record<string, number>>): string {
   const parts = Object.entries(usage).map(([w, f]) => `${w} ${(f * 100).toFixed(1)}%`);
-  return parts.length ? parts.join(' · ') : '—';
+  return parts.length ? parts.join(' · ') : '-';
 }

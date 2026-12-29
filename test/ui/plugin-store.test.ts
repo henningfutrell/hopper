@@ -17,7 +17,7 @@ describe('plugin store model', () => {
   });
 
   it('says a reinstalled plugin waits for a restart', () => {
-    expect(storeEntryView(entry({ installed: installed(true), restartPending: true })).label).toBe('installed — restart pending');
+    expect(storeEntryView(entry({ installed: installed(true), restartPending: true })).label).toBe('installed: restart pending');
   });
 
   it('offers only Remove for a store install the catalogue no longer lists', () => {

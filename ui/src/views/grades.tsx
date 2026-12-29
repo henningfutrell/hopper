@@ -60,7 +60,7 @@ export function Grades() {
       <Panel title="Grades" icon={Award} toolbar={toolbar} bodyClassName="space-y-2 p-3 text-sm">
         <p className="text-xs text-muted-foreground">
           The hopper grades each job that ended done or failed from its outcome, checks, pull request, rework, cost and time.
-          A person can grade a job too, on its page. An item — the whole work of one issue — is graded over its jobs once it
+          A person can grade a job too, on its page. An item, the whole work of one issue, is graded over its jobs once it
           ended done or failed.
         </p>
         {!view ? <p className="text-muted-foreground">Loading…</p> : view.groups.length === 0 ? <Empty>{of === 'jobs' ? 'no graded job yet' : 'no graded item yet'}</Empty> : (

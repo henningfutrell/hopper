@@ -49,7 +49,7 @@ describe('the scope checklist (#909)', () => {
 
   it('a ticked box action says it is a box grant; a scope above the grant\'s role is marked', async () => {
     const el = await render(['*:read', 'sources:intake'], () => {}, 'viewer');
-    expect(el.textContent).toContain('A box grant: 1 ticked scope is a box action — sources:intake');
+    expect(el.textContent).toContain('A box grant: 1 ticked scope is a box action (sources:intake)');
     expect(box(el, 'sources:intake').closest('label')!.textContent).toContain('needs operator');
   });
 });

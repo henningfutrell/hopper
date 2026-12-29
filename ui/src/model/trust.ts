@@ -15,7 +15,7 @@ const LEVEL: Record<Level, string> = {
   approved: 'approved: a person approved it',
   screened: 'screened: nothing found, no person approved it',
   untrusted: 'untrusted: held until a person approves it',
-  quarantined: 'quarantined — held, and it reaches nothing through the hopper',
+  quarantined: 'quarantined: held, and it reaches nothing through the hopper',
 };
 
 /** The job's trust level in plain words; undefined: it has no stamp. */

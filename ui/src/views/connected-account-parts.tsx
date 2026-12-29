@@ -120,7 +120,7 @@ function JobRepositories({ installations, installUrl, where, saved, canAdmin, sa
         {installUrl && <div><a className="underline" href={installUrl} target="_blank" rel="noreferrer">Add the app to another account or organization</a></div>}
         {unreached.length > 0 && (
           <ul className="rounded-md border bg-muted/30 px-2 py-1">
-            {unreached.map((r) => <li key={r} data-repository={r} hidden={!matches(r)} className="font-mono break-all">{box(r)}<span className="text-warn"> — {where} does not reach it</span></li>)}
+            {unreached.map((r) => <li key={r} data-repository={r} hidden={!matches(r)} className="font-mono break-all">{box(r)}<span className="text-warn">: {where} does not reach it</span></li>)}
           </ul>
         )}
       </div>
@@ -138,7 +138,7 @@ function Installation({ installation: i, matches, box }: { installation: AppInst
       <div>
         {i.avatarUrl && <img data-owner-avatar src={i.avatarUrl} alt="" width={16} height={16} loading="lazy" referrerPolicy="no-referrer" className="mr-1 inline-block size-4 rounded-full align-text-bottom" />}
         On <span className="font-mono">{i.account}</span>: {i.repositorySelection === 'all' ? 'all repositories' : 'chosen repositories'}
-        {n === 0 ? <span className="text-warn"> — it reaches no repository there yet.</span> : <> — {n} {n === 1 ? 'repository' : 'repositories'}:</>}
+        {n === 0 ? <span className="text-warn">: it reaches no repository there yet.</span> : <>: {n} {n === 1 ? 'repository' : 'repositories'}:</>}
       </div>
       {n > 0 && (
         <ul className="max-h-48 overflow-y-auto rounded-md border bg-muted/30 px-2 py-1">

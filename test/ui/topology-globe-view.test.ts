@@ -62,11 +62,11 @@ describe('the Topology globe', () => {
     expect(drawn.regions.map((r) => r.region)).toEqual(['eu-west-1', 'us-east-1']);
     expect(drawn.arcs).toEqual([{ from: 'eu-west-1', to: 'us-east-1', links: 1 }]);
     const [eu, us] = regionLines(el);
-    expect(eu).toMatch(/^eu-west-1 \(Ireland\): \d+ nodes — /);
-    expect(us).toBe('us-east-1 (N. Virginia): 2 nodes — 1 bucket, 1 database');
+    expect(eu).toMatch(/^eu-west-1 \(Ireland\): \d+ nodes \(/);
+    expect(us).toBe('us-east-1 (N. Virginia): 2 nodes (1 bucket, 1 database)');
     const unplaced = el.querySelector('[data-slot="topology-globe-unplaced"]')!.textContent;
-    expect(unplaced).toContain('bucket old-files — no region');
-    expect(unplaced).toContain('bucket moon-files — region eu-moon-9 has no known place');
+    expect(unplaced).toContain('bucket old-files: no region');
+    expect(unplaced).toContain('bucket moon-files: region eu-moon-9 has no known place');
   });
 
   it('a click on a region lists its nodes; a click on a node shows the same details as the graph', async () => {
@@ -93,11 +93,11 @@ describe('the Topology globe', () => {
     select(el, 'Kind', 'bucket');
     click(button(el, 'Globe'));
     await settle();
-    expect(regionLines(el)).toEqual(['us-east-1 (N. Virginia): 1 node — 1 bucket']);
+    expect(regionLines(el)).toEqual(['us-east-1 (N. Virginia): 1 node (1 bucket)']);
     expect(scene.drawn.at(-1)!.regions.map((r) => r.region)).toEqual(['us-east-1']);
     select(el, 'Kind', 'database');
     await settle();
-    expect(regionLines(el)).toEqual(['eu-west-1 (Ireland): 1 node — 1 database', 'us-east-1 (N. Virginia): 1 node — 1 database']);
+    expect(regionLines(el)).toEqual(['eu-west-1 (Ireland): 1 node (1 database)', 'us-east-1 (N. Virginia): 1 node (1 database)']);
     click(button(el, 'Graph'));
     expect(el.querySelector<HTMLSelectElement>('select[aria-label="Kind"]')!.value).toBe('database');
     expect(el.querySelectorAll('[data-slot="topology-graph"] circle')).toHaveLength(2);

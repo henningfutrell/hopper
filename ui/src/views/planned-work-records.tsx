@@ -65,7 +65,7 @@ export function PlanSyncControl({ plan, onPlan, onError }: { plan: WorkPlan; onP
   };
   return (
     <div data-slot="planned-work-sync" data-sync={plan.sync} className="flex flex-wrap items-center gap-2 px-1 text-xs text-muted-foreground">
-      <span>{plan.sync === 'github' ? 'Sync from GitHub sub-issues: on' : 'Sync from GitHub: off — only the plan store has this plan'}
+      <span>{plan.sync === 'github' ? 'Sync from GitHub sub-issues: on' : 'Sync from GitHub: off: only the plan store has this plan'}
         {plan.syncedAt ? ` · last sync ${new Date(plan.syncedAt).toLocaleString()}` : ''}</span>
       {canOperate && (plan.sync === 'github'
         ? <><Button type="button" size="xs" variant="ghost" disabled={busy} onClick={() => send({})} data-slot="planned-work-sync-now">Sync now</Button>

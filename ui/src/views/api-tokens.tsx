@@ -123,7 +123,7 @@ export function ApiTokens() {
         <a className="underline" href="/help/api-tokens" target="_blank" rel="noopener">Help: API tokens and grants</a></p>
       {instanceAdmin && settings && (
         <form className="flex flex-wrap items-end gap-2 rounded-md border p-3" onSubmit={(e) => { e.preventDefault(); void saveSettings({ tokenMinutes: lifetime }, `API tokens now live ${lifetime} minutes`); }}>
-          <label className="block space-y-1"><Label>API-token lifetime in minutes — {settings.min} to {settings.max}</Label>
+          <label className="block space-y-1"><Label>API-token lifetime in minutes: {settings.min} to {settings.max}</Label>
             <Input className="h-9 w-24 text-sm" type="number" name="access-minutes" min={settings.min} max={settings.max} value={lifetime} onChange={(e) => setLifetime(Number(e.target.value))} /></label>
           <Button type="submit" size="sm" variant="outline" disabled={busy || lifetime === settings.tokenMinutes || !Number.isInteger(lifetime) || lifetime < settings.min || lifetime > settings.max}>Save</Button>
           <span className="text-xs text-muted-foreground">Applies to API tokens issued from now on.</span>
@@ -131,7 +131,7 @@ export function ApiTokens() {
       )}
       {instanceAdmin && settings && (
         <form className="flex flex-wrap items-end gap-2 rounded-md border p-3" onSubmit={(e) => { e.preventDefault(); void saveSettings({ usageRetentionDays: retention }, `The key history now keeps ${retention} days`); }}>
-          <label className="block space-y-1"><Label>Key history kept, in days — 1 to 3650</Label>
+          <label className="block space-y-1"><Label>Key history kept, in days: 1 to 3650</Label>
             <Input className="h-9 w-24 text-sm" type="number" name="usage-retention-days" min={1} max={3650} value={retention} onChange={(e) => setRetention(Number(e.target.value))} /></label>
           <Button type="submit" size="sm" variant="outline" disabled={busy || retention === settings.usageRetentionDays || !Number.isInteger(retention) || retention < 1 || retention > 3650}>Save</Button>
           <span className="text-xs text-muted-foreground">Older entries are removed at once, and then each hour.</span>
@@ -142,9 +142,9 @@ export function ApiTokens() {
       {minted && (
         <div className="space-y-2 rounded-md border border-warn p-3">
           <p className="text-sm font-medium">{minted.view.label}: copy both now. They are not shown again.</p>
-          <Label>Refresh token — the agent keeps it in its own secret store, and replaces it at each refresh</Label>
+          <Label>Refresh token: the agent keeps it in its own secret store, and replaces it at each refresh</Label>
           <Input readOnly className="h-9 font-mono text-xs" value={minted.refresh} onFocus={(e) => e.target.select()} />
-          <Label>API token — works now, until {new Date(minted.expiresAt).toLocaleTimeString()}</Label>
+          <Label>API token: works now, until {new Date(minted.expiresAt).toLocaleTimeString()}</Label>
           <Input readOnly className="h-9 font-mono text-xs" value={minted.token} onFocus={(e) => e.target.select()} />
           <Button size="sm" variant="outline" onClick={() => setMinted(undefined)}>Done</Button>
         </div>
@@ -155,27 +155,27 @@ export function ApiTokens() {
           const limits = typedLimits(repos, sources);
           void send({ action: 'mint', label: label.trim(), ...(holder.trim() ? { holder: holder.trim() } : {}), role: grantRole!, scopes, box, days: forever ? null : days, ...(limits ? { limits } : {}) });
         }}>
-          <label className="block space-y-1"><Label>Label — what it is for</Label>
+          <label className="block space-y-1"><Label>Label: what it is for</Label>
             <Input className="h-9 text-sm" value={label} required maxLength={64} placeholder="Grok Bot" onChange={(e) => setLabel(e.target.value)} /></label>
-          <label className="block space-y-1"><Label>Holder — who keeps it</Label>
+          <label className="block space-y-1"><Label>Holder: who keeps it</Label>
             <Input className="h-9 text-sm" value={holder} maxLength={64} placeholder="grok-bot" onChange={(e) => setHolder(e.target.value.toLowerCase())} /></label>
-          <label className="block space-y-1"><Label>Role — at most yours</Label>
+          <label className="block space-y-1"><Label>Role: at most yours</Label>
             <select className="h-9 rounded-md border bg-transparent px-2 text-sm" value={grantRole} onChange={(e) => setAs(e.target.value as UiRole)}>
               {roles.map((r) => <option key={r} value={r}>{r}</option>)}
             </select></label>
-          <label className="block space-y-1"><Label>Only these repositories — owner/name, by commas; empty: any</Label>
+          <label className="block space-y-1"><Label>Only these repositories: owner/name, by commas; empty: any</Label>
             <Input className="h-9 text-sm" name="limit-repos" value={repos} placeholder="acme/app, acme/api" onChange={(e) => setRepos(e.target.value)} /></label>
-          <label className="block space-y-1"><Label>Only these job sources — by commas; empty: any</Label>
+          <label className="block space-y-1"><Label>Only these job sources: by commas; empty: any</Label>
             <Input className="h-9 text-sm" name="limit-sources" value={sources} placeholder="github" onChange={(e) => setSources(e.target.value)} /></label>
           {(repos.trim() || sources.trim()) && <p className="text-xs text-muted-foreground">Its tokens then act only on the jobs, questions, pull requests and items of these. A route that names no repository or job source, such as a setting, is refused. Reads are not limited.</p>}
           {registry ? <ScopeChecklist registry={registry} scopes={scopes} onChange={setScopes} role={grantRole!} disabled={busy} /> : <p className="text-sm text-muted-foreground">Loading the scopes…</p>}
           <div className="flex flex-wrap items-end gap-3">
-            <label className="block space-y-1"><Label>Lives at most, in days — 1 to 365</Label>
+            <label className="block space-y-1"><Label>Lives at most, in days: 1 to 365</Label>
               <Input className="h-9 w-24 text-sm" type="number" min={1} max={365} value={days} disabled={forever} onChange={(e) => setDays(Number(e.target.value))} /></label>
             {role === 'admin' && (
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={forever} disabled={busy} onChange={(e) => setForever(e.target.checked)} />
-                <span>No fixed end — it lives while it is used, until you revoke it</span>
+                <span>No fixed end: it lives while it is used, until you revoke it</span>
               </label>
             )}
           </div>
@@ -233,7 +233,7 @@ export function ApiTokens() {
         </ul>
       )}
       <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); setLooked(lookup.trim() || undefined); }}>
-        <label className="block space-y-1"><Label>History of a revoked or expired key — its id</Label>
+        <label className="block space-y-1"><Label>History of a revoked or expired key: its id</Label>
           <Input className="h-9 w-48 font-mono text-xs" name="key-history-id" value={lookup} maxLength={103} placeholder="0123456789abcdef" onChange={(e) => setLookup(e.target.value.trim())} /></label>
         <Button type="submit" size="sm" variant="outline" disabled={!isKeyId(lookup)}><History />Show</Button>
       </form>
