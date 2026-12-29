@@ -1,4 +1,4 @@
-// The Usage pages in a browser (issue #3501): Usage, Resources and Settings, Usage alerts, in Chromium at 1440x900 and
+// The Usage pages in a browser (issue #3501): Usage, Resources, Tokens (part 2) and Settings, Usage alerts, in Chromium at 1440x900 and
 // 1920x1080, against the real daemon and the real database. Usage's cards stretched to their column's height and left
 // empty boxes hundreds of pixels tall, and the alert rules filled a page 13,832 px tall. Only a real layout shows it, so
 // happy-dom cannot test it. Each page: nothing runs past the window's right edge, no card is much taller than what it
@@ -103,6 +103,7 @@ const SIZES = [[1440, 900], [1920, 1080]] as const;
 const PAGES = [
   { hash: '#usage', ready: '[data-slot=usage-alert-group]' },
   { hash: '#usage/resources', ready: '[data-slot=card]' },
+  { hash: '#usage/tokens', ready: '[data-slot=financials-group]' },
   { hash: '#settings/usage-alerts', ready: '[data-slot=usage-alert-rule]' },
 ] as const;
 
@@ -118,6 +119,12 @@ describe.skipIf(SKIP !== undefined)('the Usage pages at desktop sizes (issue #35
       expect(await page.locator('[data-slot=usage-alert-group]').count()).toBe(2);
       expect(await page.getByText('Claude Analytics API', { exact: true }).count()).toBe(0);
       expect(await page.getByText('Lane effect', { exact: true }).count()).toBe(0);
+    }
+    if (hash === '#usage/tokens') {
+      // Part 2: one select for the group and one for the range, no rows of pills, and no dollar figure.
+      expect(await page.locator('[role=group][aria-label="Group by"]').count()).toBe(0);
+      expect(await page.locator('select[data-slot=financials-range]').count()).toBe(1);
+      expect(await page.locator('main').textContent()).not.toMatch(/\$\d/);
     }
     if (hash === '#settings/usage-alerts') {
       // The rules are one table, and no rule's fields are open: the page is short.

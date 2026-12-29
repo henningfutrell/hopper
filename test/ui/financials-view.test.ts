@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Issue #3022 part 2: the Financials view, a tab of Usage (#usage/financials), and its Dashboard panel, rendered against a
+// Issue #3022 part 2: the Financials view, the Tokens tab of Usage (#usage/tokens, issue #3501 part 2), and its Dashboard panel, rendered against a
 // fake of GET /api/usage/financials and GET /api/usage/tokens. The view picks a range and a group, sorts and filters the
 // rows, shows the forecast's and the tokens per merged pull request's inputs on hover, drills down from a row to its jobs
 // (each linked to its job view, which holds its Tokens panel) and exports CSV or JSON. The panel shows this month's tokens
@@ -94,6 +94,12 @@ const texts = (slot: string) => [...document.querySelectorAll(`[data-slot="${slo
 const button = (text: RegExp) => [...document.querySelectorAll('button')].find((b) => text.test(b.textContent ?? '')) as HTMLButtonElement | undefined;
 const financialsCalls = () => calls.filter((c) => c.startsWith('/api/usage/financials'));
 async function click(el: HTMLElement | undefined) { await act(async () => { el!.click(); }); for (let i = 0; i < 2; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); }
+async function choose(slot: string, value: string) {
+  const el = document.querySelector<HTMLSelectElement>(`[data-slot="${slot}"]`)!;
+  await act(async () => { el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); });
+  for (let i = 0; i < 2; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+}
+const optionsOf = (slot: string) => [...document.querySelectorAll<HTMLOptionElement>(`[data-slot="${slot}"] option`)].map((o) => o.textContent);
 async function type(el: HTMLInputElement, value: string) {
   await act(async () => {
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el) as object, 'value')!.set!.call(el, value);
@@ -198,6 +204,10 @@ describe('the Financials view', () => {
     expect(texts('financials-change')).toEqual(['+100% against 4.0k tokens in the period before']);
     expect(document.querySelector('[data-slot="financials-forecast"]')!.getAttribute('title')).toBe('Run rate: 8.0k tokens used in 2.0 of 31 days, so 124k tokens by the end of the range.');
     expect(texts('financials-row-key')).toEqual(['o/a', 'o/b']);
+    // Issue #3501 part 2: each row also shows the counts the logs report, the failed test runs too.
+    const head = [...document.querySelector('[data-slot="financials-row"]')!.closest('table')!.querySelectorAll('thead th')].map((h) => h.textContent);
+    expect(head.slice(-6)).toEqual(['Turns', 'Input', 'Output', 'Cache read', 'Cache write', 'Failed test runs']);
+    expect([...document.querySelectorAll('[data-slot="financials-row"]')[0]!.querySelectorAll('td')].slice(-6).map((c) => c.textContent)).toEqual(['1', '3.0k', '0', '3.0k', '0', '0']);
     expect(texts('financials-tier').map((t) => t.split(' ')[0])).toEqual(['strong6.0k', 'cheap2.0k']);
     expect(document.querySelector('[data-slot="financials-unit-all"]')!.getAttribute('title')).toBe(
       '3 merged pull requests: mean 1.2M tokens, median 800k tokens, worst decile 2.5M tokens (the 90th percentile).');
@@ -227,13 +237,13 @@ describe('the Financials view', () => {
     expect(units[0]!.title).toMatch(/^A job finished, by jobs of the kinds research\. 2 done: mean 3\.0k tokens/);
   });
 
-  it('a group, a range or custom dates read again', async () => {
+  it('a group, a range or custom dates, each one select (issue #3501 part 2), read again', async () => {
     await render(VIEW_MODULE, 'Financials');
-    await click(button(/^Model$/));
+    await choose('financials-group', 'model');
     expect(financialsCalls().at(-1)).toBe('/api/usage/financials?by=model');
-    await click(button(/^Last 7 days$/));
+    await choose('financials-range', 'week');
     expect(financialsCalls().at(-1)).toBe('/api/usage/financials?range=week&by=model');
-    await click(button(/^Custom$/));
+    await choose('financials-range', 'custom');
     await type(document.querySelector<HTMLInputElement>('[data-slot="financials-from"]')!, '2026-11-01');
     await type(document.querySelector<HTMLInputElement>('[data-slot="financials-to"]')!, '2026-11-30');
     expect(financialsCalls().at(-1)).toBe('/api/usage/financials?range=custom&from=2026-11-01&to=2026-11-30&by=model');
@@ -241,14 +251,14 @@ describe('the Financials view', () => {
 
   it('a tag group reads the tag key picked (part 5)', async () => {
     await render(VIEW_MODULE, 'Financials');
-    await click(button(/^Tag$/));
+    await choose('financials-group', 'tag');
     expect(financialsCalls().at(-1)).toBe('/api/usage/financials?by=tag&tag=team');
-    await click(button(/^Cost center$/));
+    await choose('financials-tag', 'cost_center');
     expect(financialsCalls().at(-1)).toBe('/api/usage/financials?by=tag&tag=cost_center');
-    await click(button(/^Project$/));
+    await choose('financials-group', 'project');
     expect(financialsCalls().at(-1)).toBe('/api/usage/financials?by=project');
-    expect(button(/^Billing mode$/)).toBeUndefined();
-    expect(button(/^Provider$/)).toBeUndefined();
+    expect(optionsOf('financials-group')).not.toContain('Billing mode');
+    expect(optionsOf('financials-group')).not.toContain('Provider');
   });
 
   it('a column header sorts the rows, and the filter keeps the rows whose key holds its text', async () => {
@@ -287,6 +297,6 @@ describe('the Dashboard\'s Financials panel', () => {
     expect(document.querySelector('[data-slot="financials-panel-forecast"]')!.getAttribute('title')).toBe('Run rate: 8.0k tokens used in 2.0 of 31 days, so 124k tokens by the end of the range.');
     expect(texts('financials-panel-row')).toEqual(['o/a6.0k tokens75%', 'o/b2.0k tokens25%']);
     expect(document.querySelector('[data-slot="financials-panel-seats"]')).toBeNull();
-    expect(document.querySelector<HTMLAnchorElement>('[data-slot="financials-panel-open"]')!.getAttribute('href')).toBe('#usage/financials');
+    expect(document.querySelector<HTMLAnchorElement>('[data-slot="financials-panel-open"]')!.getAttribute('href')).toBe('#usage/tokens');
   });
 });

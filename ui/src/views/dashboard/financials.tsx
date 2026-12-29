@@ -1,6 +1,6 @@
 // The Dashboard's Financials panel (issue #3022 part 2): this month's tokens so far — GET /api/usage/financials, read again
 // every five minutes —, their change against last month, the run-rate forecast to the month's end with its inputs on hover,
-// and the repositories that used most. It links to the Financials view (#usage/financials). Counts only.
+// and the repositories that used most. It links to the Tokens tab of Usage (#usage/tokens, issue #3501 part 2). Counts only.
 import { Landmark } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Empty, Panel } from '@/components/panel';
@@ -16,7 +16,7 @@ export function FinancialsPanel() {
   const [view, setView] = useState<FinancialsView | null>(null);
   const load = useCallback(() => get<FinancialsView>(financialsPath({ range: 'month', by: 'repo' })).then((v) => { if (Array.isArray(v?.rows)) setView(v); }), []);
   usePoll(load, 5 * 60_000);
-  const open = <a data-slot="financials-panel-open" href="#usage/financials" className="text-xs text-muted-foreground hover:underline">Open Financials</a>;
+  const open = <a data-slot="financials-panel-open" href="#usage/tokens" className="text-xs text-muted-foreground hover:underline">Open the Tokens tab</a>;
   return (
     <Panel title="Financials" icon={Landmark} count="this month" action={open}>
       {view === null ? <Empty>Loading…</Empty> : view.total.tokens === 0 ? <Empty>No token use this month yet.</Empty> : (

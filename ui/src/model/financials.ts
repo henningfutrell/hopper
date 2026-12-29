@@ -30,19 +30,25 @@ export function financialsPath(q: Partial<Record<(typeof ORDER)[number], string 
 }
 
 /** The columns a person sorts the rows by. */
-export const SORT_COLUMNS = ['key', 'jobs', 'tokens', 'share', 'change', 'forecast', 'cacheReadRatio'] as const;
+export const SORT_COLUMNS = ['key', 'jobs', 'tokens', 'share', 'change', 'forecast', 'cacheReadRatio', 'turns', 'input', 'output', 'cacheRead', 'cacheWrite', 'failedTests'] as const;
 export type SortColumn = (typeof SORT_COLUMNS)[number];
 export type SortDir = 'asc' | 'desc';
 
 /** The columns of the rows, in their order, with their headers. */
 export const COLUMNS: readonly { col: FinancialColumn; label: string }[] = [
   { col: 'jobs', label: 'Jobs' }, { col: 'tokens', label: 'Tokens' }, { col: 'share', label: 'Share' },
-  { col: 'change', label: 'Change' }, { col: 'forecast', label: 'Forecast' }, { col: 'cacheReadRatio', label: 'Cache read' },
+  { col: 'change', label: 'Change' }, { col: 'forecast', label: 'Forecast' }, { col: 'cacheReadRatio', label: 'Cache read share' },
 ];
 /** The columns the settings show, in their order. */
 export const shownColumns = (shown: readonly FinancialColumn[]): { col: FinancialColumn; label: string }[] => COLUMNS.filter((c) => shown.includes(c.col));
+/** The counts each row always shows after the settings' columns (issue #3501 part 2): what the agents' logs report, no figure worked out. */
+export type CountColumn = 'turns' | 'input' | 'output' | 'cacheRead' | 'cacheWrite' | 'failedTests';
+export const COUNT_COLUMNS: readonly { col: CountColumn; label: string }[] = [
+  { col: 'turns', label: 'Turns' }, { col: 'input', label: 'Input' }, { col: 'output', label: 'Output' },
+  { col: 'cacheRead', label: 'Cache read' }, { col: 'cacheWrite', label: 'Cache write' }, { col: 'failedTests', label: 'Failed test runs' },
+];
 
-const valueOf = (r: FinancialRow, c: SortColumn): number | string | undefined => (c === 'forecast' ? r.forecast?.forecastTokens : r[c]);
+const valueOf = (r: FinancialRow, c: SortColumn): number | string | undefined => (c === 'forecast' ? r.forecast?.forecastTokens : c === 'failedTests' ? (r.failedTests ?? 0) : r[c]);
 
 /** The rows sorted by a column; a row with no value in it (no change, no forecast) last either way, then by key. */
 export function sortRows(rows: readonly FinancialRow[], by: SortColumn, dir: SortDir): FinancialRow[] {
