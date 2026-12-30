@@ -14,7 +14,7 @@ import { SOURCE_CALLS_TABLE } from './source-calls.ts';
 import { OUTBOUND_SEND_TABLE } from './outbound-sends.ts';
 import { GITHUB_OUTBOX_TABLE } from './github-outbox.ts';
 import { workItemLedger } from './work-items.ts';
-import { rebuildWorkItems } from './work-items.ts';
+import { ledgerClosedCulprits, rebuildWorkItems } from './work-items.ts';
 import { REPO_CHECKS_TABLE } from './repo-checks.ts';
 import { LAST_ACCOUNT_TABLE } from './last-accounts.ts';
 import { APP_INSTALLATIONS_TABLE } from './app-installations.ts';
@@ -349,4 +349,7 @@ export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // book setting removed, the cost fields of the settings records that held one taken out, and each open alert of a rule
   // that read a cost cleared. A build before stops on this store anyway (a newer schema, issue #527).
   noPrices,
+  // 140: The work-item ledger, rebuilt (issue #3545): a culprit of a red batch whose issue closed as completed after it (a
+  // reapply's merge, or a person) is done, not failed. Rows only, states the build before already knows.
+  ledgerClosedCulprits,
 ];

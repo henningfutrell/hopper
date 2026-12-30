@@ -179,7 +179,8 @@ const NOT_COMPLETED: readonly string[] = ['not_planned', 'duplicate'];
 /**
  * Where the item stands: what the events say, unless they say no job or person acts on it and GitHub says it ended. A
  * culprit of a red batch, and its change reverted from the landing branch, is failed (issue #1175): its merge shipped
- * nothing that stays, whatever its issue says, until a new job takes the item over.
+ * nothing that stays, until a new job takes the item over or its issue closes as completed after it (`applyRead`, issue
+ * #3545).
  */
 export function stateOf(i: Pick<WorkItem, 'eventState' | 'pullRequest' | 'pullRequestState' | 'issueState' | 'issueReason' | 'landing'>): WorkItemState {
   if (isActive(i.eventState)) return i.eventState;
@@ -383,7 +384,9 @@ export function applyLandingEvent(item: WorkItem, event: Pick<DomainEvent, 'type
  * The item after a read of GitHub; undefined: it says nothing new. A read of the issue older than the item's newest event is
  * old news. A reopen after a close (issue #1232) ends its landing stage: the merge it waited on is history, and the reopen is
  * a person's, so the hopper does not take the item for one its batch promoted and close its issue again. A block that a close as
- * completed hid (issue #1892) is history at the reopen: the item is done, and Intake judges the reopen as a done item's.
+ * completed hid (issue #1892) is history at the reopen: the item is done, and Intake judges the reopen as a done item's. A
+ * close after a culprit's stage (issue #3545) ends that stage when it is a close as completed: the red batch closes no issue, so the
+ * close is a later job's merge (the fix issue's reapply) or a person's, and the item is done. A close as not planned keeps it.
  */
 export function applyRead(item: WorkItem, read: LedgerRead): WorkItem | undefined {
   const { state: _s, stateSince: _ss, version: _v, ...base } = item;
@@ -399,7 +402,7 @@ export function applyRead(item: WorkItem, read: LedgerRead): WorkItem | undefine
   if (issueState === 'open' && item.issueState === 'closed' && base.eventState === 'blocked' && !NOT_COMPLETED.includes(item.issueReason ?? '')) {
     Object.assign(next, { eventState: 'done' }); for (const k of ['blockedCause', 'waitingOn', 'personAsked', 'runAgainAsked'] as const) delete next[k];
   }
-  if (item.issueState === 'closed' && issueState === 'open') delete next.landing; return settled(item, next, read.at);
+  if (issueState === 'open' ? item.issueState === 'closed' : item.issueState !== 'closed' && !NOT_COMPLETED.includes(issueReason ?? '') && isLandingUndone(landingOf(item))) delete next.landing; return settled(item, next, read.at);
 }
 
 /**
