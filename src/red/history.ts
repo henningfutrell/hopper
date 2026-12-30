@@ -96,8 +96,8 @@ const LANDING_PARTS: readonly { red: string; ok: readonly string[]; what: string
     fix: { text: 'Read the failing checks of the batch run\'s pull request. The batch runner finds the culprit and reverts it by itself; a batch that stays red needs a fix on the landing branch.', setting: '#settings/landing-batches' },
   },
   {
-    red: 'landing_batch.revert_failed', ok: ['landing_batch.reverted'], what: 'The revert of a red batch\'s culprit failed', down: true,
-    fix: { text: 'Revert the culprit on the landing branch by hand: the hopper could not.', setting: '#pull-requests' },
+    red: 'landing_batch.revert_failed', ok: ['landing_batch.reverted', 'landing_batch.promoted'], what: 'The revert of a red batch\'s culprit failed', down: true,
+    fix: { text: 'Revert the culprit on the landing branch by hand, or fix it forward: the hopper could not revert it. The item clears when a later batch of the repository is promoted.', setting: '#pull-requests' },
   },
   {
     red: 'landing_batch.back_merge_failed', ok: ['landing_batch.back_merged'], what: 'The back-merge of a batch failed', down: true,

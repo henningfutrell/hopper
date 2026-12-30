@@ -96,6 +96,8 @@ export interface PluginHost {
   duplicateJobSources(): ReadonlyMap<string, string>;
   /** Every machine of every machine source, in the plugins config order; follows the plugins config live. One that cannot run lists none. Valid after start(). */
   machines(): MachineSource;
+  /** The default escalation machine the plugins config names now, if any (issue #3544: the hopper's own print runs pick it). */
+  escalationMachine(): string | undefined;
   /** The usage sources now that run; follows the plugins config live (issue #356). Valid after start(). */
   usageSources(): UsageSource[];
   /** The notifiers now that run (and, once started, did not throw); follows the plugins config live (issue #356). Valid after start(). */

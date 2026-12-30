@@ -20031,7 +20031,11 @@ decide (for a question, its options in a few words each). The agent's Markdown i
   (`ui/src/model/card-text.ts`): it may not import `src/` at run time.
 - **The model** (`src/tldr/haiku.ts`). Claude Haiku (the `haiku` alias) through the `claude` CLI in print mode, locked
   down as an escalation level's run is (no tools, MCP, settings or session; the answer bound to a JSON Schema; the prompt
-  on stdin), with the user's CLI config dirs, in the user's work dir; 60 s at most. Jev (issue #550) is not asked: it
+  on stdin); 60 s at most. It runs on a machine signed in to Claude, never in the hopper's own process by default (issue
+  #3544, `src/plugins/machine-print.ts`): the machine is picked as for a claude-cli level that names none — the only
+  machine that can run claude, else the default escalation machine —; on a client target its client runs claude (`POST
+  /level`), on an ssh target through its connection, on this machine here. No such machine: the call fails and says why
+  and how to fix it. The fences, triage and completion model reviews run the same way. Jev (issue #550) is not asked: it
   picks one of a decision's options and writes no text. Tests put a double at the seam (`UserSeams.tldrWriter`); the
   test app's default fails, so no test starts `claude`. Checked once against the real CLI (`claude-haiku-4-5`): a long
   question with an injected instruction gave a plain two-sentence TL;DR with its options, the instruction ignored.
@@ -44275,7 +44279,7 @@ had to know each place.
   records that ended `error`, `timeout` or `cut_off` in the window, grouped by the caller's subsystem (the question model as
   `questions`, the review levels as `review`, a plugin as `plugin:<id>`, …), and the newest `answered` call of that subsystem;
   the waiting room watcher's `…_run_ended` events (`failed`, `unread`; `recorded` is the part working); `landing_batch.failed`
-  until `landing_batch.promoted` of its repository, `landing_batch.revert_failed` until `…reverted`,
+  until `landing_batch.promoted` of its repository, `landing_batch.revert_failed` until `…reverted` or `…promoted` (a later green batch: the culprit was fixed forward, issue #3546),
   `landing_batch.back_merge_failed` until `…back_merged`; `update.failed` until `update.applied`. From a part's state now
   (`src/red/state.ts`): a job source whose state is `error`, a GitHub source's `detail.outboxFailed`, the plugins' load errors,
   the machines' unhealthy lanes, a component watcher's failed check and each kind of drift it found, an attached MCP server

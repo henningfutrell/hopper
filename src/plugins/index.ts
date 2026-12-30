@@ -265,7 +265,7 @@ export function createPluginHost(o: PluginHostOptions): PluginHost {
     executors: () => [...started(executors.built)],
     jobSources: () => [...started(jobSources.built)],
     duplicateJobSources: () => (configured ? duplicateJobSources(instances(), find) : new Map()),
-    machines: () => { started(machines.built); return liveMachines; },
+    machines: () => { started(machines.built); return liveMachines; }, escalationMachine: () => configured?.escalationMachine,
     usageSources: () => started(usageSources.built).flatMap((b) => (b.instance ? [b.instance] : [])),
     notifiers: () => started(notifiers.built).flatMap((b) => (b.instance ? [b.instance] : [])),
     vaultBackends: () => (vaultBackends.built ?? []).map(configuredBackend), memoryBackend: memory.backend, watchMonitor: (name, target) => watchThrough(monitors.built ?? [], name, target), browserDriver: (browser, endpoint) => connectThrough(browserDrivers.built ?? [], browser, endpoint), inspectGateways: (request, keep) => inspectThrough(gateways.built ?? [], request, keep), decidePolicy: (request) => decideThrough(policies.built ?? [], request), taxonomy: () => taxonomy.taxonomy(), askAdvisors: (subject, names) => askThrough(advisors.built ?? [], subject, names), inspectUiChecks: (visit, names) => checkThrough(uiChecks.built ?? [], visit, names), signalFormat: (name) => formatThrough(signalFormats.built ?? [], name), changeClassifier: (name) => classifierThrough(changeClassifiers.built ?? [], name),
