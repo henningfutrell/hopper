@@ -20031,7 +20031,11 @@ decide (for a question, its options in a few words each). The agent's Markdown i
   (`ui/src/model/card-text.ts`): it may not import `src/` at run time.
 - **The model** (`src/tldr/haiku.ts`). Claude Haiku (the `haiku` alias) through the `claude` CLI in print mode, locked
   down as an escalation level's run is (no tools, MCP, settings or session; the answer bound to a JSON Schema; the prompt
-  on stdin), with the user's CLI config dirs, in the user's work dir; 60 s at most. Jev (issue #550) is not asked: it
+  on stdin); 60 s at most. It runs on a machine signed in to Claude, never in the hopper's own process by default (issue
+  #3544, `src/plugins/machine-print.ts`): the machine is picked as for a claude-cli level that names none — the only
+  machine that can run claude, else the default escalation machine —; on a client target its client runs claude (`POST
+  /level`), on an ssh target through its connection, on this machine here. No such machine: the call fails and says why
+  and how to fix it. The fences, triage and completion model reviews run the same way. Jev (issue #550) is not asked: it
   picks one of a decision's options and writes no text. Tests put a double at the seam (`UserSeams.tldrWriter`); the
   test app's default fails, so no test starts `claude`. Checked once against the real CLI (`claude-haiku-4-5`): a long
   question with an injected instruction gave a plain two-sentence TL;DR with its options, the instruction ignored.
