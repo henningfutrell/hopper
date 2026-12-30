@@ -72,7 +72,7 @@ export async function jobShown(id: string, get: Getter): Promise<Record<string, 
 /** The job commands' usage lines. */
 export const JOB_USAGE = `  Every hopper job <verb> <id> takes the job's full id or its short id (its first 8 characters or more, as the views show it).
 ${JOB_LIST_USAGE}
-  hopper job show <id>                               one job: its state, and why it is held or waits (holdReason, waitReason), the hold its
+  hopper job show <id>                               one job: its state, the issues it depends on (dependsOn), why it is held or waits (holdReason, waitReason), the hold its
                                                      trust stamp gives now (trust), and for a held job each next action: the command that
                                                      clears the hold and who may run it (next); or, on its own wait, what it waits on
   hopper job accept <id>                             let a waiting job through the queue gate: it joins the end of the user order

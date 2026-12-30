@@ -10444,6 +10444,15 @@ events after which a dependency may have ended (`DEPENDENCY_CHECK_EVENTS`: a job
 batch run promoted, an item's issue closed) run the pass at the next tick, not a minute later. The batch run into the
 tested branch carries `Closes` for each issue of its job pull requests (issues #1175, #1356), so its merge closes them.
 
+**Dependencies after an edit** (issue #3552). An item edited after its job exists holds the job with the text change
+(issue #662, "Item snapshots"). When a person accepts the new text (`acceptNewText`), `rereadDependencies` reads its
+dependencies again from the new text and the kept work plans, as at intake. A dependency it still names keeps the state the
+pass read; one it names now is `open`; one it no longer names leaves `dependsOn` and holds the job no more; one the watcher
+linked stays. An accepted job that has not started goes back to the room when an open one was added, as at a wait tag
+(`accepted: false`). Each such change is `job.dependencies_changed { added, removed, open, returned }`, which wakes the
+engine and runs the pass at the next tick. Keep the original text changes no dependency. The job view (`depends on`) and
+`hopper job show` (`dependsOn`) show the dependencies the job has now.
+
 **Plan step dependencies** (part 4, "Planned work", issue #2840). At intake the hopper also reads the kept work plans
 (`workPlans.list()`, `intakeDependencies`; pure: `planDependenciesOf`): when the item's issue is a plan task's own issue or
 one under it, each issue that blocks that plan task (its `dependsOn`, GitHub's `blocked_by` as the plan sync read it) is a
