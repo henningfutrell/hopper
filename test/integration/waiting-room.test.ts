@@ -95,7 +95,7 @@ describe('the waiting room (issue #3025)', () => {
     await inRoom(a, job.id, 'blocked');
     expect(await entry(a, job.id)).toMatchObject({ ready: false, on: ['octo/app#30'], reason: 'waiting room: blocked on octo/app#30' });
 
-    a.source.endWatched('octo/app', 30, 'closed');
+    a.source.endWatched('octo/app', 30, 'closed', { merged: true });
     await a.waitForStatus(job.id, 'finished', 15_000);
     const ended = (await a.events('types=job.dependency_ended')).find((e) => e.jobId === job.id);
     expect(ended?.data).toEqual({ dependency: 'octo/app#30', url: 'https://github.com/octo/app/issues/30', state: 'ended', open: 0 });
@@ -214,7 +214,7 @@ describe('plan step dependencies, the GitLab wait label, and priority levels (is
     const job = await offer(a, 62);
     expect(job.dependsOn).toEqual([{ repo: 'octo/app', number: 61, url: 'https://github.com/octo/app/issues/61', state: 'open' }]);
     await inRoom(a, job.id, 'blocked');
-    a.source.endWatched('octo/app', 61, 'closed');
+    a.source.endWatched('octo/app', 61, 'closed', { merged: true });
     await a.waitForStatus(job.id, 'finished', 15_000);
   });
 

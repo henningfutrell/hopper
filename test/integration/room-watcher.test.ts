@@ -115,7 +115,7 @@ describe('the waiting room watcher (issue #3026)', () => {
     const settled = (await a.events('types=waiting_room.watcher_acted')).filter((e) => e.jobId === second.id);
     expect(settled[0]?.data).toMatchObject({ kind: 'link', outcome: 'applied', trigger: 'sweep', level: 'auto-reorder', dependency: 'octo/app#19' });
 
-    a.source.endWatched('octo/app', 19, 'closed');
+    a.source.endWatched('octo/app', 19, 'closed', { merged: true });
     await inRoom(a, second.id, 'default');
 
     // Undoing the reorder puts back the room order it replaced: none.
