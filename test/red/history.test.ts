@@ -98,6 +98,16 @@ describe('landing batch items (CI)', () => {
     const [item] = landingItems([event('landing_batch.revert_failed', '2026-12-09T10:00:00.000Z', { repo: 'o/r', reason: 'a direct commit' })], s);
     expect(item).toMatchObject({ severity: 'critical', count: 1, what: expect.stringMatching(/revert/) });
   });
+
+  it('clears a failed revert when a later batch of its repository is promoted (fixed forward)', () => {
+    const failed = event('landing_batch.revert_failed', '2026-12-09T10:00:00.000Z', { repo: 'o/r', reason: 'merge conflict' });
+    const promoted = event('landing_batch.promoted', '2026-12-09T12:00:00.000Z', { repo: 'o/r' });
+    expect(landingItems([promoted, failed], s).find((i) => i.what.includes('revert'))).toMatchObject({ clearedAt: '2026-12-09T12:00:00.000Z' });
+    const earlier = { ...promoted, at: '2026-12-09T09:00:00.000Z' } as DomainEvent;
+    expect(landingItems([failed, earlier], s).find((i) => i.what.includes('revert'))!.clearedAt).toBeUndefined();
+    const other = { ...promoted, data: { repo: 'o/other' } } as DomainEvent;
+    expect(landingItems([other, failed], s).find((i) => i.what.includes('revert'))!.clearedAt).toBeUndefined();
+  });
 });
 
 describe('self-update items', () => {
