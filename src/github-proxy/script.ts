@@ -62,6 +62,7 @@ this machine needs no GitHub login. Never run gh auth login or start a device lo
                                                          a short title, a short generic description. A person
                                                          approves it before it is posted; see the warning below)
 
+-R OWNER/NAME is --repo OWNER/NAME, and --flag=VALUE is --flag VALUE, as with gh. The repository must be one this job may act on.
 Prints the answer as JSON, with the url and as (the GitHub account that acted). A refusal prints why and exits 1: do not try another way around it.
 Read GitHub only this way: never curl api.github.com, never gh api, never a browser. A read is answered from what the
 hopper read last when that is at most 30 seconds old, or when the pull request is merged: source cache, else source
@@ -136,6 +137,14 @@ esac
 n=$#; i=0; ownkey=
 while [ "$i" -lt "$n" ]; do
   a=$1; shift; i=$((i + 1))
+  # A flag's value the ways gh takes it (issue #3556): -R for --repo, -RVALUE, --flag=VALUE, and one word "--flag VALUE".
+  case "$a" in
+    -R) a=--repo ;;
+    -R=*) set -- "\${a#-R=}" "$@"; n=$((n + 1)); a=--repo ;;
+    -R?*) set -- "\${a#-R}" "$@"; n=$((n + 1)); a=--repo ;;
+    --*=*) set -- "\${a#*=}" "$@"; n=$((n + 1)); a=\${a%%=*} ;;
+    --*' '*) set -- "\${a#* }" "$@"; n=$((n + 1)); a=\${a%% *} ;;
+  esac
   case "$a" in
     --force) set -- "$@" --data-urlencode "force=true" ;;
     --required) set -- "$@" --data-urlencode "required=true" ;;
@@ -151,7 +160,7 @@ while [ "$i" -lt "$n" ]; do
       else
         set -- "$@" --data-urlencode "\${a#--}=$v"
       fi ;;
-    ''|*[!0-9]*) echo "hopper-gh: unknown argument $a (sh \\"\\$HOPPER_GH\\" help)" >&2; exit 2 ;;
+    ''|*[!0-9]*) echo "hopper-gh: unknown argument $a: a flag takes its value next, as --repo OWNER/NAME or -R OWNER/NAME (sh \\"\\$HOPPER_GH\\" help)" >&2; exit 2 ;;
     *) set -- "$@" --data-urlencode "number=$a" ;;
   esac
 done

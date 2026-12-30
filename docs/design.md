@@ -10400,14 +10400,15 @@ started; the backburner keeps an issue out of discovery and cancels its waiting 
 **The room is the waiting jobs not yet accepted.** It sits in front of the queue gate's auto-accept: before each Decision
 (`autoAccept`, `src/engine/queue-gate.ts`) the room judges every unaccepted job (`judgeRoom`, `src/engine/waiting-room.ts`;
 pure: `roomHoldOf`, `src/domain/waiting-room.ts`), and the pre-sort takes only the ones it lets go. A job in the room holds
-no lane; the decider holds it `awaiting acceptance: <roomReason>`. With the gate on `review` the room changes nothing: every
-job waits for a person, as before. In the room, a job waits while, first match:
+no lane; the decider holds it `awaiting acceptance: <roomReason>`. With the gate on `review` every job waits for a person,
+as before; the room still judges each tick, so a job keeps why it waits and a released one goes on once its dependencies
+end (issue #3555). In the room, a job waits while, first match:
 
 1. a person **held** it (`roomHeld`, `job.room_held`);
 2. it carries the **wait tag** — whatever the disposition, a trusted author or the hot tag (the wait tag wins, and the
    reason says so);
-3. it is **flagged** for a person: a dependency cannot be read (`not_found`), or open dependencies among the waiting jobs
-   make a cycle (`dependencyCycles`);
+3. it is **flagged** for a person: a dependency cannot be read (`not_found`), closed with no merged change (`unmerged`,
+   issue #3555), or open dependencies among the waiting jobs make a cycle (`dependencyCycles`);
 4. it is **blocked**: an issue it depends on is open (a **dependency hold**; the hot tag does not pass it);
 5. the **disposition** is `wait` and it carries no **hot tag**.
 
@@ -10434,8 +10435,11 @@ again. A tend job never goes back.
 links; never the item itself. Each is kept on the job (`dependsOn`, state `open`). The **dependency pass**
 (`createDependencyChecks`, its sweep lease `dependency-holds`) runs on the engine tick, at most every 30 ticks (a minute
 at the default tick), and reads each open dependency of the room's jobs through `waitReads.endedWatched` — the reads of a
-wait check (issue #1694), the job's source asked, never a lane or an agent session. An issue closed, or a pull request
-merged or closed, is `ended`; one the source cannot read is `not_found`. Each change is `job.dependency_ended { dependency,
+wait check (issue #1694), the job's source asked, never a lane or an agent session. Only a merged change meets a dependency
+(issue #3555): an issue a merged pull request closed (on GitHub `endedWatched` says `merged` when the issue's closer is a
+merged pull request and it was not closed as not planned or a duplicate), or a pull request merged, is `ended`; an issue
+or a pull request closed with no merged change is `unmerged`, which flags the job for a person; one the source cannot read
+is `not_found`. Each change is `job.dependency_ended { dependency,
 url, state, open }` and wakes the engine. The hopper's own word ends a dependency too (issue #3330): a job's pull request
 merges on the landing branch, and GitHub closes no issue for a merge into a branch that is not the default one. So the pass
 first asks the work-item ledger: an item `done` (its job's pull request merged, and not reverted as a culprit) is `ended`
@@ -10462,7 +10466,14 @@ add to it: dependencies are read once, at intake.
 
 **Acts** (operator, each recorded with who): **Release** (`POST /ui/api/waiting-room/release { jobIds }`, `hopper waiting
 release <id>...`) accepts each job (`job.accepted { by: user }`) and records `job.room_released { by, reason }`, the reason
-what held it — so an early release of a dependency hold is audited; a job not in the room → 409, and none is released.
+what held it; a job not in the room → 409, and none is released. **A release ends every hold but an open dependency**
+(issue #3555, `releaseInRoom`): it overrides each dependency that flags the job — `unmerged`, `not_found`, or open on a
+cycle — as `overriddenBy` the person, which holds it no more; while a dependency is still open the job stays in the room,
+not accepted, `roomReleased` by the person, blocked (`waiting room: blocked on owner/name#N; released by <who>, it goes on
+when they end`), and the event says `blockedOn`. When the last one ends, the room accepts it by the user at the next
+Decision, whatever the gate, and records `job.room_released { by, reason, dependenciesEnded: true }`. A person's accept in
+the Queue view (`POST /ui/api/queue/order`, `hopper job accept`) does the same for a job not yet accepted. A hold ends
+`roomReleased`.
 **Hold** (`POST /ui/api/waiting-room/hold { jobIds }`, `hopper waiting hold <id>...`) puts a waiting job that has not
 started back in the room (no longer accepted, its user rank gone); a job that ran before or resumes with an answer → 409.
 **The wait label on GitHub** (part 3): in the act's own transaction, a hold of a job with a GitHub issue keeps a GitHub
