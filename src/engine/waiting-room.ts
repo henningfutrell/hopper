@@ -9,8 +9,8 @@
 // request merged or a batch run promoted runs the pass at the next tick (`soon`), not a minute later.
 import type { Job, JobId, QueueGateMode } from '../domain/types.ts';
 import type { SourceItem } from '../domain/ports.ts';
-import { DEFAULT_WAITING_ROOM, dependenciesIn, dependencyCycles, dependencyName, levelOf, planDependenciesOf, roomHoldOf, roomLabelChange, sortRoom, waitTagOf, type RoomDependency, type RoomEntry, type RoomHold, type WaitingRoomSettings, type WaitingRoomView } from '../domain/waiting-room.ts';
-import { NOT_FOUND, type WatchedRef } from '../domain/watched-items.ts';
+import { DEFAULT_WAITING_ROOM, dependenciesIn, dependencyCycles, dependencyName, levelOf, planDependenciesOf, releasedDependencies, roomHoldOf, roomLabelChange, sortRoom, waitTagOf, type RoomDependency, type RoomEntry, type RoomHold, type WaitingRoomSettings, type WaitingRoomView } from '../domain/waiting-room.ts';
+import { NOT_FOUND, type WatchedEnd, type WatchedRef } from '../domain/watched-items.ts';
 import { GITLAB_SOURCE_KIND } from '../domain/gitlab-account.ts';
 import type { WatcherAct } from '../domain/room-watcher.ts';
 import type { EngineContext } from './context.ts';
@@ -39,12 +39,37 @@ export function roomHolds(c: Pick<EngineContext, 'store' | 'waitingRoomDefault'>
   return holds;
 }
 
-/** The jobs of `unaccepted` the room lets go; each job keeps why the room holds it, written only when it changed. */
+/**
+ * The jobs of `unaccepted` the room lets go; each job keeps why the room holds it, written only when it changed. A job a person
+ * released while an open dependency held it (issue #3555) is accepted by the user once nothing holds it, whatever the gate.
+ */
 export function judgeRoom(c: EngineContext, unaccepted: readonly Job[]): Job[] {
   const holds = roomHolds(c, unaccepted);
   const changed = unaccepted.filter((j) => j.roomReason !== holds.get(j.id)?.reason);
-  if (changed.length) c.store.tx(() => { for (const j of changed) c.store.jobs.update(j.id, { roomReason: holds.get(j.id)?.reason }); });
-  return unaccepted.filter((j) => !holds.has(j.id));
+  const released = unaccepted.filter((j) => j.roomReleased && !holds.has(j.id));
+  if (changed.length || released.length) c.store.tx(() => {
+    for (const j of changed) c.store.jobs.update(j.id, { roomReason: holds.get(j.id)?.reason });
+    for (const j of released) {
+      c.store.jobs.update(j.id, { roomReleased: undefined });
+      acceptJob(c, j, 'user');
+      c.store.events.append({ type: 'job.room_released', jobId: j.id, data: { by: j.roomReleased!, ...(j.roomReason ? { reason: j.roomReason } : {}), dependenciesEnded: true } });
+    }
+  });
+  return unaccepted.filter((j) => !holds.has(j.id) && !j.roomReleased);
+}
+
+/**
+ * In the caller's transaction, a person's release or accept of `job` in the room (issue #3555): each dependency that flags it
+ * is overridden (`releasedDependencies`). With an open dependency still holding it, it stays in the room, `roomReleased`, and
+ * the hold that stands is returned; else it is accepted by the user, at `rank` of the user order when given.
+ */
+export function releaseInRoom(c: EngineContext, job: Job, by: string, cycles: ReadonlySet<string>, rank?: number): RoomHold | undefined {
+  const dependsOn = releasedDependencies(job, by, cycles);
+  const hold = roomHoldOf({ ...job, dependsOn, roomHeld: undefined, roomFlag: undefined, roomReleased: by }, waitingRoomOf(c));
+  c.store.jobs.update(job.id, { roomHeld: undefined, roomRank: undefined, roomFlag: undefined, ...(dependsOn ? { dependsOn } : {}), roomReleased: hold ? by : undefined, roomReason: hold?.reason });
+  if (!hold) acceptJob(c, job, 'user', rank);
+  else if (rank !== undefined) c.store.jobs.update(job.id, { userRank: rank });
+  return hold;
 }
 
 /** Why the gate, not the room, holds a job: the gate is set to review, or the pre-sort did not take it yet (its hourly limit). */
@@ -139,13 +164,14 @@ export function createWaitingRoomCommands(c: EngineContext): WaitingRoomCommands
     releaseFromRoom(jobIds, by) {
       return store.tx(() => {
         const jobs = named(c, jobIds, (j) => (isWaiting(j) && j.accepted === false ? undefined : 'is not in the waiting room'));
-        const holds = roomHolds(c, unacceptedJobs(c));
+        const unaccepted = unacceptedJobs(c);
+        const holds = roomHolds(c, unaccepted);
+        const cycles = dependencyCycles(unaccepted);
         return jobs.map((job) => {
           const reason = holds.get(job.id)?.reason ?? job.roomReason;
           keepLabelInStep(c, job, 'release');
-          store.jobs.update(job.id, { roomHeld: undefined, roomReason: undefined, roomRank: undefined, roomFlag: undefined });
-          acceptJob(c, job, 'user');
-          store.events.append({ type: 'job.room_released', jobId: job.id, data: { by, ...(reason ? { reason } : {}) } });
+          const still = releaseInRoom(c, job, by, cycles);
+          store.events.append({ type: 'job.room_released', jobId: job.id, data: { by, ...(reason ? { reason } : {}), ...(still?.on ? { blockedOn: still.on } : {}) } });
           return store.jobs.get(job.id)!;
         });
       });
@@ -160,7 +186,7 @@ export function createWaitingRoomCommands(c: EngineContext): WaitingRoomCommands
         });
         return jobs.map((job) => {
           keepLabelInStep(c, job, 'hold');
-          const next = store.jobs.update(job.id, { accepted: false, roomHeld: true, roomReason: 'waiting room: held by a person', userRank: undefined });
+          const next = store.jobs.update(job.id, { accepted: false, roomHeld: true, roomReleased: undefined, roomReason: 'waiting room: held by a person', userRank: undefined });
           store.events.append({ type: 'job.room_held', jobId: job.id, data: { by } });
           return next;
         });
@@ -267,6 +293,13 @@ export function createDependencyChecks(c: EngineContext, everyMs: number): { run
 const ledgerDone = (c: Pick<EngineContext, 'store'>, d: RoomDependency): boolean =>
   c.store.workItems.get(d.url)?.state === 'done' || c.store.workItems.get(`https://github.com/${d.repo}/issues/${d.number}`)?.state === 'done';
 
+/**
+ * What the dependency pass keeps of an end it read (issue #3555): only a merged change meets a dependency — an issue a merged
+ * pull request closed (`merged` on its end), a pull request merged, or the hopper's own word (`done`); an issue or a pull request closed
+ * with no merged change is `unmerged`, which flags the job for a person.
+ */
+const dependencyStateOf = (e: Pick<WatchedEnd, 'state' | 'merged'>): RoomDependency['state'] => (e.state === NOT_FOUND ? 'not_found' : e.merged || e.state === 'merged' || e.state === 'done' ? 'ended' : 'unmerged');
+
 /** Read `job`'s open dependencies; record each that ended or cannot be read. The ledger first: a done item needs no read. */
 async function checkJob(c: EngineContext, job: Job): Promise<void> {
   const open = (job.dependsOn ?? []).filter((d) => d.state === 'open');
@@ -276,20 +309,20 @@ async function checkJob(c: EngineContext, job: Job): Promise<void> {
     console.warn(`hopper: reading the issues job ${job.id} depends on failed, read again later: ${(e as Error).message}`);
     return undefined;
   });
-  const ended = [...done.map((d) => ({ ref: { kind: 'issue', repo: d.repo, number: d.number } as WatchedRef, state: 'done' })), ...read ?? []];
+  const ended: Pick<WatchedEnd, 'ref' | 'state' | 'merged'>[] = [...done.map((d) => ({ ref: { kind: 'issue', repo: d.repo, number: d.number } as WatchedRef, state: 'done' })), ...read ?? []];
   if (!ended.length) return;
-  const states = new Map(ended.map((e) => [e.ref.kind === 'issue' ? depKey(e.ref.repo, e.ref.number) : '', e.state]));
+  const states = new Map(ended.map((e) => [e.ref.kind === 'issue' ? depKey(e.ref.repo, e.ref.number) : '', e]));
   const woke = c.store.tx(() => {
     const now = c.store.jobs.get(job.id);
     if (!now || !isWaiting(now) || now.accepted !== false) return false;
     const deps: RoomDependency[] = (now.dependsOn ?? []).map((d) => {
       const state = d.state === 'open' ? states.get(depKey(d.repo, d.number)) : undefined;
-      return state === undefined ? d : { ...d, state: state === NOT_FOUND ? 'not_found' : 'ended' };
+      return state === undefined ? d : { ...d, state: dependencyStateOf(state) };
     });
     const changed = deps.filter((d, i) => d.state !== now.dependsOn![i]!.state);
     if (!changed.length) return false;
     c.store.jobs.update(job.id, { dependsOn: deps });
-    for (const d of changed) c.store.events.append({ type: 'job.dependency_ended', jobId: job.id, data: { dependency: dependencyName(d), url: d.url, state: d.state === 'not_found' ? 'not_found' : 'ended', open: deps.filter((x) => x.state === 'open').length } });
+    for (const d of changed) c.store.events.append({ type: 'job.dependency_ended', jobId: job.id, data: { dependency: dependencyName(d), url: d.url, state: d.state as 'ended' | 'unmerged' | 'not_found', open: deps.filter((x) => x.state === 'open').length } });
     return true;
   });
   if (woke) c.trigger('job.dependency_ended');

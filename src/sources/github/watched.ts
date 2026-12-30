@@ -6,6 +6,7 @@
 // and the issue one reads (part 2); a branch one reads, its tip and the checks of that commit (part 3); the deployments to an
 // environment one reads, the newest one and its newest status (part 4). An open issue that carries `hopper:done` ended too
 // (issue #3330): its job's pull request merged on the landing branch, which closes no issue while the default branch is another.
+// A closed issue says whether a merged pull request closed it (`merged`, issue #3555): a dependency is met only by a merged change.
 import type { MonitoredDeployment } from '../../domain/deployment-monitors.ts';
 import type { MonitoredIssue, MonitoredBranch, MonitoredPullRequest } from '../../domain/monitors.ts';
 import type { WaitedChecks, WaitedReviews } from '../../domain/wait-checks.ts';
@@ -20,7 +21,7 @@ const notFound = (e: unknown): boolean =>
 const urlOf = (ref: WatchedRef): string =>
   ref.kind === 'run' ? `https://github.com/${ref.repo}/actions/runs/${ref.runId}` : `https://github.com/${ref.repo}/issues/${ref.number}`;
 
-async function endOf(api: Pick<GitHubApi, 'pullRequest' | 'getIssue' | 'workflowRun'>, ref: WatchedRef): Promise<WatchedEnd | undefined> {
+async function endOf(api: Pick<GitHubApi, 'pullRequest' | 'getIssue' | 'workflowRun' | 'closingPullRequest'>, ref: WatchedRef): Promise<WatchedEnd | undefined> {
   if (ref.kind === 'run') {
     if (!api.workflowRun) return undefined;
     const run = await api.workflowRun(ref.repo, ref.runId);
@@ -32,11 +33,14 @@ async function endOf(api: Pick<GitHubApi, 'pullRequest' | 'getIssue' | 'workflow
     return pr.state === 'open' ? undefined : { ref, url: pr.url, state: pr.state, ...(at ? { at } : {}) };
   }
   const issue = await api.getIssue(ref.repo, ref.number);
-  if (issue.state === 'closed') return { ref, url: issue.url, state: 'closed', ...(issue.closedAt ? { at: issue.closedAt } : {}) };
+  if (issue.state === 'closed') {
+    const merged = issue.stateReason !== 'not_planned' && issue.stateReason !== 'duplicate' && (await api.closingPullRequest(ref.repo, ref.number)) !== undefined;
+    return { ref, url: issue.url, state: 'closed', ...(issue.closedAt ? { at: issue.closedAt } : {}), ...(merged ? { merged: true as const } : {}) };
+  }
   return issue.labels.some((l) => l.toLowerCase() === LABEL_DONE) ? { ref, url: issue.url, state: 'done' } : undefined;
 }
 
-export async function endedWatched(api: Pick<GitHubApi, 'pullRequest' | 'getIssue' | 'workflowRun'>, refs: WatchedRef[]): Promise<WatchedEnd[]> {
+export async function endedWatched(api: Pick<GitHubApi, 'pullRequest' | 'getIssue' | 'workflowRun' | 'closingPullRequest'>, refs: WatchedRef[]): Promise<WatchedEnd[]> {
   const ended: WatchedEnd[] = [];
   for (const ref of refs) {
     try {

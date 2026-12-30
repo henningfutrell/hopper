@@ -7,6 +7,16 @@
     },
     "reason": {
       "type": "string"
+    },
+    "blockedOn": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "dependenciesEnded": {
+      "type": "boolean",
+      "const": true
     }
   },
   "required": [
