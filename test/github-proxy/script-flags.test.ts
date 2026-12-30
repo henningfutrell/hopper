@@ -68,9 +68,9 @@ describe('hopper-gh takes --repo and -R as gh does (issue #3556)', () => {
   it('takes the other flags so too, a value that holds = or spaces whole', async () => {
     const h = await hopper();
     expect((await run(['issue', 'comment', '7', '-R', 'octo/tools', '--body=a = b, and c'], h.url)).code).toBe(0);
-    expect((await run(['pr', 'edit', '8', '--repo=octo/tools', '--title Fix the parser'], h.url)).code).toBe(0);
+    expect((await run(['issue', 'create', '--repo=octo/tools', '--title Fix the parser', '--body', 'b', '--key', 'key-3556'], h.url)).code).toBe(0);
     expect(h.forms[0]).toMatchObject({ op: 'issue.comment', repo: 'octo/tools', number: '7', body: 'a = b, and c' });
-    expect(h.forms[1]).toEqual({ op: 'pr.edit', repo: 'octo/tools', number: '8', title: 'Fix the parser' });
+    expect(h.forms[1]).toEqual({ op: 'issue.create', repo: 'octo/tools', title: 'Fix the parser', body: 'b', key: 'key-3556' });
   });
 
   for (const form of [['--repo', 'else/where'], ['-R', 'else/where'], ['--repo=else/where']]) {
