@@ -44275,7 +44275,7 @@ had to know each place.
   records that ended `error`, `timeout` or `cut_off` in the window, grouped by the caller's subsystem (the question model as
   `questions`, the review levels as `review`, a plugin as `plugin:<id>`, …), and the newest `answered` call of that subsystem;
   the waiting room watcher's `…_run_ended` events (`failed`, `unread`; `recorded` is the part working); `landing_batch.failed`
-  until `landing_batch.promoted` of its repository, `landing_batch.revert_failed` until `…reverted`,
+  until `landing_batch.promoted` of its repository, `landing_batch.revert_failed` until `…reverted` or `…promoted` (a later green batch: the culprit was fixed forward, issue #3546),
   `landing_batch.back_merge_failed` until `…back_merged`; `update.failed` until `update.applied`. From a part's state now
   (`src/red/state.ts`): a job source whose state is `error`, a GitHub source's `detail.outboxFailed`, the plugins' load errors,
   the machines' unhealthy lanes, a component watcher's failed check and each kind of drift it found, an attached MCP server
