@@ -33,6 +33,8 @@ async function boot(gh: FakeGitHub) {
 const job = async (a: TestApp, id: string) => (await a.api<Job>('GET', `/api/jobs/${id}`)).body;
 const jobOf = async (a: TestApp, url: string) => (await a.api<{ jobs: Job[] }>('GET', '/api/jobs?limit=1000')).body.jobs.find((j) => j.source?.key === url)!;
 const open = (j: Job) => (j.dependsOn ?? []).filter((d) => d.state === 'open').map((d) => d.number);
+/** A merged pull request closes the issue (issue #3555): only a merged change meets a dependency. */
+const merge = () => { const at = new Date().toISOString(); return { createdAt: at, mergedAt: at }; };
 type Room = { jobs: { jobId: string; kind: string; on: string[] }[] };
 const entry = async (a: TestApp, id: string) => (await a.api<Room>('GET', '/api/waiting-room')).body.jobs.find((j) => j.jobId === id);
 
@@ -63,8 +65,8 @@ describe('dependencies added or taken out after the job exists (issue #3552)', (
     const [changed] = await a.events('types=job.dependencies_changed');
     expect(changed).toMatchObject({ jobId: queued.id, data: { added: [`${REPO}#${added.number}`], removed: [], open: 2, returned: false } });
 
-    // The first dependency ends: the job still waits on the one the edit added.
-    gh.closeIssue(REPO, first.number, 'owner');
+    // The first dependency ends by a merged change (issue #3555): the job still waits on the one the edit added.
+    gh.closeByPullRequest(REPO, first.number, merge());
     await waitFor(async () => (await job(a, queued.id)).dependsOn?.find((d) => d.number === first.number)?.state === 'ended', { what: 'the first dependency ended', timeoutMs: 15_000 });
     await waitFor(async () => (await entry(a, queued.id))?.kind === 'blocked', { what: 'blocked on the added one' });
     expect((await entry(a, queued.id))?.on).toEqual([`${REPO}#${added.number}`]);
@@ -106,7 +108,7 @@ describe('dependencies added or taken out after the job exists (issue #3552)', (
 
     // Back in the room, it goes on as any job there does: here the gate auto-accepts it once the dependency ends.
     expect((await a.ui('/ui/api/queue-gate', { mode: 'auto-accept', autoAcceptPerHour: null }, { token })).status).toBe(200);
-    gh.closeIssue(REPO, added.number, 'owner');
+    gh.closeByPullRequest(REPO, added.number, merge());
     const ran = await a.waitForStatus(queued.id, 'failed', 15_000);
     expect(ran.error).toBe('the job ran');
   });

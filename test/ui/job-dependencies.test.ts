@@ -18,6 +18,18 @@ describe('job dependencies (issue #3552)', () => {
     ]);
   });
 
+  it('one closed with no merged change holds the job, until a person\'s release overrides it (issue #3555)', () => {
+    expect(dependencyLines({
+      dependsOn: [
+        { repo: 'octo/app', number: 2, url: 'https://github.com/octo/app/issues/2', state: 'unmerged', overriddenBy: 'Pat' },
+        { repo: 'octo/app', number: 3, url: 'https://github.com/octo/app/issues/3', state: 'unmerged' },
+      ],
+    })).toEqual([
+      { name: 'octo/app#3', url: 'https://github.com/octo/app/issues/3', state: 'unmerged', text: 'closed with no merged change: a person looks at it' },
+      { name: 'octo/app#2', url: 'https://github.com/octo/app/issues/2', state: 'ended', text: 'closed with no merged change: overridden by Pat' },
+    ]);
+  });
+
   it('a job with no dependencies has no lines', () => {
     expect(dependencyLines({})).toEqual([]);
   });

@@ -12,6 +12,7 @@
       "type": "string",
       "enum": [
         "ended",
+        "unmerged",
         "not_found"
       ]
     },

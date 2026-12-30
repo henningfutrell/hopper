@@ -9,7 +9,8 @@ import { nowIso, type EngineContext } from './context.ts';
 import { cleanupDue } from './cleanup.ts';
 import { EngineError } from './errors.ts';
 import { queueOrder } from './queue-order.ts';
-import { judgeRoom, roomHolds } from './waiting-room.ts';
+import { dependencyCycles } from '../domain/waiting-room.ts';
+import { judgeRoom, releaseInRoom, roomHolds } from './waiting-room.ts';
 
 const HOUR_MS = 3_600_000;
 /** The most recent acceptances read to count the last hour's: well past any useful throttle. */
@@ -68,9 +69,10 @@ function allowance(c: EngineContext, gate: QueueGate): number {
 /** Before each Decision: an auto-accepting gate applies the pre-sort, throttled. */
 export function autoAccept(c: EngineContext): void {
   const gate = gateOf(c);
-  if (gate.mode !== 'auto-accept') return;
-  // The waiting room (issue #3025) holds what it holds: the pre-sort takes only the rest.
+  // The waiting room (issue #3025) holds what it holds: the pre-sort takes only the rest. It judges whatever the gate, so a
+  // job keeps why it waits and a released one goes on once its dependencies end (issue #3555).
   const unaccepted = judgeRoom(c, unacceptedJobs(c));
+  if (gate.mode !== 'auto-accept') return;
   if (unaccepted.length) applyPreSort(c, unaccepted, preSort(c, unaccepted), allowance(c, gate));
 }
 
@@ -85,9 +87,10 @@ export interface QueueGateCommands {
    * The user order: these waiting jobs, first to last. Each is accepted (by the user) if it was not;
    * any job ranked before and not listed loses its rank, whatever its status (issue #1776: a job that comes back
    * to the queue never brings an old rank). `adjusted`: each listed job the queue order puts at another place than
-   * the list, with why — a job the user did not place, of higher effective priority, goes ahead of it.
+   * the list, with why — a job the user did not place, of higher effective priority, goes ahead of it. An open dependency
+   * still holds a job accepted so (issue #3555): it stays in the waiting room, released by `by`, until the dependency ends.
    */
-  orderQueue(jobIds: readonly string[]): QueueOrdered;
+  orderQueue(jobIds: readonly string[], by?: string): QueueOrdered;
   /** Reject a waiting job, with the user's reason if given: it ends `rejected`, its source is told. */
   reject(id: string, reason?: string): Job;
   /** Apply the pre-sort now, whatever the gate: reject what it rejects, accept the rest. */
@@ -134,7 +137,7 @@ export function createQueueGateCommands(c: EngineContext, cleanup: (jobId: strin
       return to;
     },
 
-    orderQueue(jobIds) {
+    orderQueue(jobIds, by = 'user') {
       return store.tx(() => {
         const jobs = jobIds.map((id) => {
           const job = store.jobs.get(id);
@@ -145,8 +148,10 @@ export function createQueueGateCommands(c: EngineContext, cleanup: (jobId: strin
         for (const j of store.jobs.list()) {
           if (j.userRank !== undefined && !listed.has(j.id)) store.jobs.update(j.id, { userRank: undefined });
         }
+        // An open dependency still holds a job the user accepts (issue #3555): it waits in the room until it ends.
+        const cycles = jobs.some((j) => j.accepted === false) ? dependencyCycles(unacceptedJobs(c)) : new Set<string>();
         jobs.forEach((job, rank) => {
-          if (job.accepted === false) acceptJob(c, job, 'user', rank);
+          if (job.accepted === false) releaseInRoom(c, job, by, cycles, rank);
           else store.jobs.update(job.id, { userRank: rank });
         });
         store.events.append({ type: 'queue.ordered', data: { jobIds: [...jobIds] } });

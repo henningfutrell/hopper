@@ -19,9 +19,9 @@ export const NOT_FOUND = 'not_found';
 /**
  * A watched thing seen ended: an issue `closed`, a pull request `merged` or `closed`, a run completed with its conclusion; or
  * one that does not exist, `not_found`. `at` (issue #2219): when it ended, when the source says (an issue's close, a pull
- * request's merge or close).
+ * request's merge or close). `merged` (issue #3555): an issue a merged pull request closed, when the source can tell.
  */
-export interface WatchedEnd { ref: WatchedRef; url: string; state: string; at?: string }
+export interface WatchedEnd { ref: WatchedRef; url: string; state: string; at?: string; merged?: true }
 
 /** A watched thing, and the jobs whose waits name it. */
 export interface Watched { ref: WatchedRef; jobIds: string[] }

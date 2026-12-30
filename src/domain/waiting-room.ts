@@ -55,10 +55,12 @@ export function levelOf(priority: number, levels: readonly PriorityLevel[]): str
 
 /**
  * An issue a job depends on, as its text named it at intake (`Depends on #N`, `Blocked by owner/repo#N`, a link), and what
- * the sync read of it last: `open`, `ended` (the issue closed or the pull request merged or closed), or `not_found`. `by`:
- * `watcher` when the waiting room watcher linked it (issue #3026), not the item's text or a plan.
+ * the sync read of it last: `open`, `ended` (a merged change closed the issue, the pull request merged, or the hopper holds it
+ * done), `unmerged` (closed with no merged change, issue #3555), or `not_found`. `by`: `watcher` when the waiting room watcher
+ * linked it (issue #3026), not the item's text or a plan. `overriddenBy`: who released the job while it flagged the job (an
+ * `unmerged` or `not_found` one, or one on a cycle): it holds the job no more.
  */
-export interface RoomDependency { repo: string; number: number; url: string; state: 'open' | 'ended' | 'not_found'; by?: 'watcher' }
+export interface RoomDependency { repo: string; number: number; url: string; state: 'open' | 'ended' | 'unmerged' | 'not_found'; by?: 'watcher'; overriddenBy?: string }
 
 /** Why a job waits in the room. `on`: the dependencies that hold it (`owner/repo#N`). */
 export interface RoomHold { kind: 'held' | 'wait-tag' | 'flagged' | 'blocked' | 'default'; reason: string; on?: string[] }
@@ -81,6 +83,11 @@ export interface JobRoomFields {
   roomFlag?: { actId?: string; by?: string; kind: 'flag' | 'hold' | 'join'; reason: string; into?: string };
   /** The Signal rule that gave it the hot fast path at intake (issue #3164 part 4), by its name; a wait tag still wins. */
   roomHot?: string;
+  /**
+   * Who released or accepted it while an open dependency held it (issue #3555): it stays in the room, held only by its open
+   * dependencies, and is accepted by the user when the last one ends. A hold ends it.
+   */
+  roomReleased?: string;
 }
 
 /** One job in the room, as the waiting room read (`GET /api/waiting-room`) shows it. `ready`: nothing but the default, a tag or a person holds it. `roomRank`: its place in the room order. */
@@ -102,7 +109,7 @@ export const sortRoom = <E extends Pick<RoomEntry, 'roomRank' | 'priority' | 'qu
 /** The waiting room read: its settings, the default ones, the queue gate's mode and each job in the room. */
 export interface WaitingRoomView { settings: WaitingRoomSettings; defaults: WaitingRoomSettings; gate: QueueGateMode; jobs: RoomEntry[] }
 
-type RoomJob = Pick<Job, 'id' | 'source' | 'dependsOn' | 'roomHeld' | 'roomFlag' | 'roomHot'> & { spec?: Pick<Job['spec'], 'tend'> };
+type RoomJob = Pick<Job, 'id' | 'source' | 'dependsOn' | 'roomHeld' | 'roomFlag' | 'roomHot' | 'roomReleased'> & { spec?: Pick<Job['spec'], 'tend'> };
 
 const LINE = /\b(?:depends\s+on|blocked\s+by)\b:?([^\n]*)/gi;
 const BARE = /(?<![\w/#-])#(\d+)\b/g;
@@ -199,16 +206,20 @@ export function roomHoldOf(job: RoomJob, s: WaitingRoomSettings, cycles: Readonl
   // Tending (issue #967) fixes a pull request that is open already: it never waits in the room.
   if (job.spec?.tend) return undefined;
   const room = effectiveRoom(s, job);
+  const deps = room.dependencyHolds ? (job.dependsOn ?? []).filter((d) => !d.overriddenBy) : [];
+  const open = deps.filter((d) => d.state === 'open').map(dependencyName);
+  // A person released it (issue #3555): only its open dependencies hold it now.
+  if (job.roomReleased) return open.length ? { kind: 'blocked', reason: `waiting room: blocked on ${open.join(', ')}; released by ${job.roomReleased}, it goes on when they end`, on: open } : undefined;
   const hot = labelIn(job, room.hotLabels) ?? (job.roomHot ? `Signal rule ${job.roomHot}` : undefined);
   const wait = labelIn(job, room.waitLabels);
   if (wait) return { kind: 'wait-tag', reason: `waiting room: tagged ${wait}${hot ? ` (it wins over ${hot})` : ''}` };
   if (job.roomFlag?.kind === 'flag') return { kind: 'flagged', reason: `waiting room: flagged for a person by the watcher: ${job.roomFlag.reason}` };
   if (job.roomFlag?.kind === 'join') return { kind: 'held', reason: `waiting room: joined into job ${job.roomFlag.into ?? '?'} by ${job.roomFlag.by ?? 'the watcher'}${job.roomFlag.reason ? `: ${job.roomFlag.reason}` : ''}` };
   if (job.roomFlag) return { kind: 'held', reason: `waiting room: held by the watcher: ${job.roomFlag.reason}` };
-  const deps = room.dependencyHolds ? job.dependsOn ?? [] : [];
   const missing = deps.filter((d) => d.state === 'not_found').map(dependencyName);
   if (missing.length) return { kind: 'flagged', reason: `waiting room: flagged for a person: ${missing.join(', ')} cannot be read`, on: missing };
-  const open = deps.filter((d) => d.state === 'open').map(dependencyName);
+  const unmerged = deps.filter((d) => d.state === 'unmerged').map(dependencyName);
+  if (unmerged.length) return { kind: 'flagged', reason: `waiting room: flagged for a person: ${unmerged.join(', ')} closed with no merged change; release it to go on without it`, on: unmerged };
   if (open.length && cycles.has(job.id)) return { kind: 'flagged', reason: 'waiting room: flagged for a person: its dependencies make a cycle', on: open };
   if (open.length) return { kind: 'blocked', reason: `waiting room: blocked on ${open.join(', ')}`, on: open };
   // A direct job is a person's own submission (issue #901): it waits only for a tag, a dependency or a person.
@@ -216,11 +227,20 @@ export function roomHoldOf(job: RoomJob, s: WaitingRoomSettings, cycles: Readonl
   return { kind: 'default', reason: 'waiting room: the default is to wait; release it, or tag it hopper:hot' };
 }
 
+/**
+ * `job`'s dependencies after a person's release by `by` (issue #3555): each that flags the job — `unmerged`, `not_found`, or
+ * open on a cycle — is overridden; an open one off a cycle is kept, so it still holds the job.
+ */
+export function releasedDependencies(job: Pick<Job, 'id' | 'dependsOn'>, by: string, cycles: ReadonlySet<string>): RoomDependency[] | undefined {
+  const flags = (d: RoomDependency): boolean => d.state === 'unmerged' || d.state === 'not_found' || (d.state === 'open' && cycles.has(job.id));
+  return job.dependsOn?.map((d) => (d.overriddenBy || !flags(d) ? d : { ...d, overriddenBy: by }));
+}
+
 /** The waiting jobs on a cycle of open dependencies among `jobs` (a job's issue named by another's dependency). */
 export function dependencyCycles(jobs: readonly RoomJob[]): Set<string> {
   const byIssue = new Map<string, RoomJob>();
   for (const j of jobs) if (j.source?.repo && j.source.number !== undefined) byIssue.set(refKey(j.source.repo, j.source.number), j);
-  const next = (j: RoomJob): string[] => (j.dependsOn ?? []).filter((d) => d.state === 'open').map((d) => byIssue.get(refKey(d.repo, d.number))?.id).filter((id): id is string => id !== undefined);
+  const next = (j: RoomJob): string[] => (j.dependsOn ?? []).filter((d) => d.state === 'open' && !d.overriddenBy).map((d) => byIssue.get(refKey(d.repo, d.number))?.id).filter((id): id is string => id !== undefined);
   const byId = new Map(jobs.map((j) => [j.id, j]));
   const onCycle = new Set<string>();
   // A job is on a cycle when it reaches itself.
