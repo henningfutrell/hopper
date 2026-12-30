@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { JobSourceRef } from '../../src/domain/types.ts';
 import { migrateTenant, TENANT_SCHEMA_VERSION } from '../../src/store/tenant-migrations.ts';
 import { RECENT_TENANT_MIGRATIONS } from '../../src/store/tenant-migrations-recent.ts';
-import { workItemLedger } from '../../src/store/work-items.ts';
+import { ledgerClosedCulprits, workItemLedger } from '../../src/store/work-items.ts';
 import { spec, useTempStore } from './helpers.ts';
 
 const t = useTempStore();
@@ -164,6 +164,28 @@ describe('the work-item ledger in the database', () => {
     db.run('INSERT INTO events (id, type, at, job_id, data) VALUES (?, ?, ?, ?, ?)', 'e3', 'job.dismissed', '2026-10-13T10:02:00.000Z', 'j1', '{"by":"user"}');
     migrateTenant(db);
     expect(db.all('SELECT key, state FROM work_items')).toEqual([{ key: KEY, state: 'dropped' }]);
+    db.close();
+  });
+
+  it('migration 140 makes a culprit whose issue closed as completed after its revert done, as the build before kept it failed (issue #3545)', () => {
+    const url = t.url();
+    const db = t.tenantAt(url, TENANT_SCHEMA_VERSION - (RECENT_TENANT_MIGRATIONS.length - RECENT_TENANT_MIGRATIONS.indexOf(ledgerClosedCulprits)));
+    db.run('INSERT INTO jobs (id, status, created_at, source_key, body) VALUES (?, ?, ?, ?, ?)', 'j1', 'done', '2026-10-13T10:00:00.000Z', KEY, JSON.stringify({ id: 'j1', source: ref(KEY, 1) }));
+    const tip = '0123456789abcdef0123456789abcdef01234567';
+    const events: [string, string | null, Record<string, unknown>][] = [
+      ['job.queued', 'j1', {}],
+      ['job.finished', 'j1', { result: 'pull request ready for review' }],
+      ['job.pull_request_merged', 'j1', { pullRequest: PR, part: false }],
+      ['landing_batch.culprit', null, { repo: 'o/r', tested: 'dev', tip, index: 0, sha: 'a', pullRequest: 3, checks: [], reason: 'checks failed: test', results: [] }],
+      ['landing_batch.revert_opened', null, { repo: 'o/r', tip, sha: 'a', culpritPullRequest: 3, pullRequest: 101, url: 'https://github.com/o/r/pull/101' }],
+      ['landing_batch.reverted', null, { repo: 'o/r', tip, sha: 'a', pullRequest: 101, url: 'https://github.com/o/r/pull/101' }],
+      ['work_item.issue_closed', null, { key: KEY, reason: 'completed', via: 'read' }],
+    ];
+    events.forEach(([type, job, data], n) => db.run('INSERT INTO events (id, type, at, job_id, data) VALUES (?, ?, ?, ?, ?)', `e${n}`, type, `2026-10-13T10:0${n}:00.000Z`, job, JSON.stringify(data)));
+    // The row as the build before kept it.
+    db.run('INSERT INTO work_items (key, state, state_since, job_id, pull_request, version, body) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (key) DO NOTHING', KEY, 'failed', '2026-10-13T10:05:00.000Z', 'j1', PR, 9, JSON.stringify({ key: KEY, state: 'failed' }));
+    migrateTenant(db);
+    expect(db.all('SELECT key, state FROM work_items')).toEqual([{ key: KEY, state: 'done' }]);
     db.close();
   });
 

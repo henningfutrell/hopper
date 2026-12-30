@@ -28718,12 +28718,28 @@ into the default branch, so GitHub closes them, as it would close the issue of a
 itself closes no issue. A red batch run is closed, not merged, and closes nothing. The bisect's runs are never merged.
 
 **A culprit is not done** (`stateOf`, `src/domain/work-items.ts`). An item whose landing stage is `culprit` or `reverted`
-(`isLandingUndone`) is `failed`, whatever its issue says, until a new job takes it over (`job.queued` clears the stage):
+(`isLandingUndone`) is `failed`, until a new job takes it over (`job.queued` clears the stage) or its issue closes as
+completed after the stage (issue #3545, below):
 its change is off the landing branch. Its row names its fix issue (`landing.fixIssue`), and Pull requests → Landing lists
 it. The ledger settles the state at each landing event (`applyLandingEvent`). Its issue is open (the batch that carried it
 was red, so nothing closed it), and its item waits on no batch, so the next sync offers it as a reopened card: a person
 runs it again, or lets the fix issue's job do the work. Tenant migration 59 rebuilds the ledger, so a culprit recorded
 before it is failed too.
+
+**A culprit whose issue closes as completed is done** (issue #3545, `applyRead`, `src/domain/work-items.ts`). The fix
+issue's job reapplies the change, and its merge or a person closes the culprit's issue as completed. Before, no new job took
+the item over, so it stayed `failed` while GitHub said done: the ledger-vs-GitHub watcher reported `failed_but_finished`, and a
+resync changed nothing, because the ledger already held the issue closed. Now a read or a delivery that closes the issue as
+completed (the ledger held it not closed) ends a `culprit` or `reverted` stage, as a reopen ends a stage: the item is `done`. A
+close as not planned or as a duplicate keeps the stage: nothing shipped, so the item stays `failed`. A close the ledger held
+before the stage is no new close, and keeps it too. Tenant migration 140 rebuilds the ledger, so the items the build before
+kept `failed` this way are `done` at the first start. The stage leaves the item, so Pull requests → Landing no longer lists
+it. Not taken: a time-free rule in `stateOf` (a closed issue always wins over the stage). The ledger does not keep when an
+issue closed, and a close by the merge itself, on a repository whose landing branch is its default branch, would then read
+a reverted change as done.
+
+**Verification:** `test/domain/landing-closes.test.ts` (a reverted culprit closed as completed is done, by the read and by the
+event; as not planned it stays failed; a close held before the stage keeps it), `test/store/work-items.test.ts` (migration 140).
 
 Not taken: the hopper closing each issue itself after a promotion. That is a GitHub write of the hopper's own, and the
 rule is that the merge closes an issue, never the hopper ("GitHub text is neutral" in `AGENTS.md`). An issue closed
