@@ -6,7 +6,7 @@
 // Feature: issues fixed on the landing branch
 //   Scenario: a merge on the landing branch waits on its batch until a batch run promotes it, or it turns out a culprit
 //   Scenario: a culprit and a reverted one are failed in the ledger; a new job takes the item over
-//   Scenario: a reverted one whose issue closes as completed after the revert is done (issue #3545); closed as not planned, dropped
+//   Scenario: a reverted one whose issue closes as completed after the revert is done (issue #3545); closed as not planned, it stays failed
 //   Scenario: a batch run's pull request closes the issues of the job pull requests in it, not a part or a culprit
 //   Scenario: a job pull request's own closing keywords are closed by its batch run, whatever its job does now (issue #1356)
 import { describe, expect, it } from 'vitest';
@@ -93,8 +93,8 @@ describe('a culprit and a reverted one are not done (issue #1175)', () => {
     // As the fallback read records it, through the event.
     expect(applyEvent(reverted, { type: 'work_item.issue_closed', at: '2026-10-14T12:00:00.000Z', data: { key: reverted.key, reason: 'completed', via: 'read' } }, reverted.key))
       .toMatchObject({ state: 'done' });
-    // Closed as not planned, it is dropped; a culprit not yet reverted ends the same way.
-    expect(applyRead(reverted, { kind: 'issue', at: '2026-10-14T12:00:00.000Z', state: 'closed', reason: 'not_planned' })).toMatchObject({ state: 'dropped' });
+    // Closed as not planned, nothing shipped: it stays failed. A culprit not yet reverted ends as a reverted one does.
+    expect(applyRead(reverted, { kind: 'issue', at: '2026-10-14T12:00:00.000Z', state: 'closed', reason: 'not_planned' })).toMatchObject({ state: 'failed', landing: { stage: 'reverted' } });
     expect(applyRead(fold(item(2), RED), { kind: 'issue', at: '2026-10-14T12:00:00.000Z', state: 'closed', reason: 'completed' })).toMatchObject({ state: 'done' });
   });
 

@@ -38,6 +38,9 @@ const CHECK_COLUMNS = `ALTER TABLE work_items ADD COLUMN IF NOT EXISTS owner TEX
   ADD COLUMN IF NOT EXISTS follows TEXT;
   CREATE INDEX IF NOT EXISTS work_items_follows ON work_items (follows)`;
 
+/** Tenant migration 140 (issue #3545): the ledger rebuilt, so a culprit whose issue closed as completed after it is done. */
+export const ledgerClosedCulprits = (db: Db): void => { rebuildWorkItems(db); };
+
 /** Tenant migration 55: the ledger's tables, filled from every event and the issue graph. */
 export const workItemLedger = (db: Db): void => {
   db.exec(WORK_ITEM_TABLE);
