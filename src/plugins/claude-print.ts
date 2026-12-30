@@ -120,7 +120,7 @@ export function claudeArgv(o: Pick<ClaudePrintOptions, 'model' | 'effort' | 'jso
   return levelArgv(o);
 }
 
-type Ran<T extends object> = T & { model?: string };
+export type Ran<T extends object> = T & { model?: string };
 
 /** What a print run printed: the schema-valid structured_output with the model that ran, or `{ error }`. */
 export function parsePrint<T extends object>(stdout: string, schema: z.ZodType<T>): Ran<T> | { error: string } {
