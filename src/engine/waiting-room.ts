@@ -214,8 +214,31 @@ export function intakeDependencies(c: Pick<EngineContext, 'store'>, item: Pick<S
 
 const depKey = (repo: string, number: number): string => `${repo.toLowerCase()}#${number}`;
 
+/**
+ * In the caller's transaction, after a person accepted the new text of `job`'s item (issue #3552): its dependencies read
+ * again from `body`, as at intake. One it still names keeps what the dependency pass read of it; one it names now is open;
+ * one it no longer names holds it no more; one the watcher linked stays. An accepted job that has not started goes back to
+ * the room when an open one was added, as at a wait tag. `job.dependencies_changed` when they changed.
+ */
+export function rereadDependencies(c: Pick<EngineContext, 'store'>, job: Job, body: string): Job {
+  const before = job.dependsOn ?? [];
+  const kept = new Map(before.map((d) => [depKey(d.repo, d.number), d]));
+  const read = intakeDependencies(c, { body, repo: job.source?.repo, number: job.source?.number }).map((d) => kept.get(depKey(d.repo, d.number)) ?? d);
+  const named = new Set(read.map((d) => depKey(d.repo, d.number)));
+  const deps = [...read, ...before.filter((d) => d.by === 'watcher' && !named.has(depKey(d.repo, d.number)))];
+  const now = new Set(deps.map((d) => depKey(d.repo, d.number)));
+  const added = deps.filter((d) => !kept.has(depKey(d.repo, d.number)));
+  const removed = before.filter((d) => !now.has(depKey(d.repo, d.number)));
+  if (!added.length && !removed.length) return job;
+  const notStarted = isWaiting(job) && job.accepted !== false && job.attempts === 0 && job.pendingAnswer === undefined && job.resumeOn === undefined && !job.spec.tend;
+  const returned = notStarted && added.some((d) => d.state === 'open');
+  const next = c.store.jobs.update(job.id, { dependsOn: deps.length ? deps : undefined, ...(returned ? { accepted: false, userRank: undefined } : {}) });
+  c.store.events.append({ type: 'job.dependencies_changed', jobId: job.id, data: { added: added.map(dependencyName), removed: removed.map(dependencyName), open: deps.filter((d) => d.state === 'open').length, returned } });
+  return next;
+}
+
 /** The events after which a dependency may have ended (issue #3330): the pass runs at the next tick. */
-export const DEPENDENCY_CHECK_EVENTS: ReadonlySet<string> = new Set(['job.pull_request_merged', 'job.finished', 'landing_batch.promoted', 'work_item.issue_closed']);
+export const DEPENDENCY_CHECK_EVENTS: ReadonlySet<string> = new Set(['job.pull_request_merged', 'job.finished', 'landing_batch.promoted', 'work_item.issue_closed', 'job.dependencies_changed']);
 
 /** The dependency pass: one at a time, at most once each `everyMs`, or at the next tick after `soon`. */
 export function createDependencyChecks(c: EngineContext, everyMs: number): { run(): Promise<void>; soon(): void } {

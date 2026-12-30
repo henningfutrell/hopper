@@ -509,6 +509,7 @@
  "job.room_join_ended": "The job `into`, which a job in the waiting room was joined into, ended",
  "job.room_returned": "A wait tag was added to the issue of an accepted job that has not started, as a sync read it",
  "job.dependency_ended": "An issue a job in the waiting room depends on (its text said `Depends on` or `Blocked by` it) ended, as the dependency pass read it",
+ "job.dependencies_changed": "A person accepted the new text of a job's item, and the issues it depends on changed",
  "waiting_room.changed": "An admin set the user's waiting room",
  "waiting_room.signal_rules_changed": "An admin set the user's Signal rules",
  "waiting_room.ordered": "A person set the waiting room order",

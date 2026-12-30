@@ -530,6 +530,7 @@
         "job.room_join_ended",
         "job.room_returned",
         "job.dependency_ended",
+        "job.dependencies_changed",
         "waiting_room.changed",
         "waiting_room.signal_rules_changed",
         "waiting_room.ordered",

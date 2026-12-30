@@ -12,6 +12,7 @@ import { TERMINAL_STATUSES, type ActingPerson, type Job, type JobId } from '../d
 import { EDIT_REASON } from '../domain/trust-stamp.ts';
 import { nowIso, type EngineContext } from './context.ts';
 import { EngineError } from './errors.ts';
+import { rereadDependencies } from './waiting-room.ts';
 
 /** What the snapshot makes of an item about to become a job: the item to run, the text to record, or the change that holds it. */
 export interface SnapshotGate { item: SourceItem; record?: ItemText; change?: TextChange }
@@ -149,7 +150,7 @@ export function keepOriginal(c: EngineContext, id: string, acting: ActingPerson)
 
 /**
  * In the tx: Accept the new text (owner only: the route asks Access first). The live text is the item's new snapshot, and
- * the job runs it. item.new_text_accepted, then item.snapshot_recorded.
+ * the job runs it, held on the dependencies it names (issue #3552). item.new_text_accepted, then item.snapshot_recorded.
  */
 export function acceptNewText(c: EngineContext, id: string, acting: ActingPerson): Job {
   const job = held(c, id);
@@ -162,5 +163,6 @@ export function acceptNewText(c: EngineContext, id: string, acting: ActingPerson
     data: { key: job.source!.key, fromHash: change.snapshotHash, toHash: change.liveHash, editors: [...new Set(change.edits.map((e) => e.editor))], ...acting },
   });
   recordSnapshot(c, next, job.source!.key, change.to, 'accepted');
-  return next;
+  // The new text may name other dependencies (issue #3552): the waiting room holds the job on what it names now.
+  return rereadDependencies(c, next, change.to.body);
 }

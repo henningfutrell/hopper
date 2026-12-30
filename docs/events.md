@@ -12170,6 +12170,30 @@ Version 1 (`docs/schemas/job.dependency_ended.v1.json`). An issue a job in the w
 }
 ```
 
+## `job.dependencies_changed`
+
+Version 1 (`docs/schemas/job.dependencies_changed.v1.json`). A person accepted the new text of a job's item (issue #3552, `item.new_text_accepted`), and the issues it depends on changed: the hopper read them again from the new text and the kept work plans, as at intake. `added`: the ones it names now (`owner/name#N`), each open until the dependency pass reads it ended; `removed`: the ones it no longer names, which hold it no more. `open`: how many of its dependencies are open now. `returned`: the job was accepted and had not started, and an open one was added, so it waits in the waiting room again, as at a wait tag. One the watcher linked stays.
+
+| field | type | required |
+|---|---|---|
+| `added` | string[] | yes |
+| `removed` | string[] | yes |
+| `open` | integer | yes |
+| `returned` | boolean | yes |
+
+```json
+{
+  "added": [
+    "octo/app#14"
+  ],
+  "removed": [
+    "octo/app#12"
+  ],
+  "open": 1,
+  "returned": false
+}
+```
+
 ## `waiting_room.changed`
 
 Version 1 (`docs/schemas/waiting_room.changed.v1.json`). An admin set the user's waiting room (issue #3025, `POST /ui/api/waiting-room/settings`): `disposition`, what a job the queue gate would auto-accept does (`wait` in the room, or `auto-launch`); `waitLabels` and `hotLabels`, the label names of the wait tag and the hot tag; `dependencyHolds`, whether an open dependency holds a job; `overrides`, how many organisation, repository and source overrides there are; `order`, what orders the room after the room order (`priority` or `oldest`), and `priorityLevels`, how many priority levels there are (part 4; absent on an older event). `by` is who.

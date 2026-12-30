@@ -11,7 +11,7 @@
 // #2775). Its facts name the GitHub
 // identity that acts for it (issue #1380): the login its GitHub requests named, else its user's connected account; for a
 // GitLab job (issue #1448 part 3), the GitLab username its pushes named, else its user's GitLab account. A held
-// job says why it is held (issue #874), a gate hold with the machines' names. File an issue beside its state opens with
+// job says why it is held (issue #874), a gate hold with the machines' names, and the issues it depends on now (issue #3552). File an issue beside its state opens with
 // this job as the context (issue #471). Its trust level follows, with Quarantine or Lift quarantine (issue #655). Its place
 // in the waiting room, now and as each snapshot of the room order moved it, follows its facts (issue #3374). One header card
 // (issue #3504): the title and state, where it stands and what is next, what waits on the person, then its facts, each
@@ -44,7 +44,7 @@ import { JobTranscript } from './job-transcript'; import { JobTranscriptArchive 
 import { JobTokens } from './job-tokens'; import { JobUsageEvents } from './job-usage-events'; import { JobCompletionReview } from './job-completion-review'; import { JobGrade } from './job-grade';
 import { JobDelivery } from './job-delivery';
 import { JobTrust } from './job-trust';
-import { JobCritical } from './job-critical';
+import { JobCritical } from './job-critical'; import { JobDependencies } from './job-dependencies';
 import { BomGraph, BomTable, JobHeader, useJobBom, WaitingPinned } from './job-bom';
 
 type Read = { state: 'reading' } | { state: 'found'; job: Job } | { state: 'none' };
@@ -143,6 +143,7 @@ export function JobView() {
             {read.job.status === 'held' && read.job.holdReason && (
               <Fact label="held"><span data-slot="job-hold-reason" className="text-warn">{heldAtGate(read.job) ? gateHoldText(read.job.holdReason, machines) : read.job.holdReason}</span></Fact>
             )}
+            <JobDependencies job={read.job} />
             <JobTrust job={read.job} />
             <JobCritical job={read.job} />
             {read.job.laneId && <Fact label="lane">{laneName(read.job.laneId, machines)}</Fact>}
