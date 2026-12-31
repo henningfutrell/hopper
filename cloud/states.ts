@@ -12,7 +12,7 @@ export const SNAPSHOT_MAX_BYTES = 192 * 1024;
 /** The most instance states hopper.io keeps, so memory stays bounded (R7). */
 export const STATES_MAX = 10_000;
 
-const EXECUTORS = ['herdr-claude', 'claude', 'codex', 'cursor-agent', 'opencode', 'omp', 'command', 'kubernetes', 'test', 'other'] as const;
+const EXECUTORS = ['herdr-claude', 'herdr-omp', 'claude', 'codex', 'cursor-agent', 'opencode', 'omp', 'command', 'kubernetes', 'test', 'other'] as const;
 const NOT_TAKING = ['no-lanes', 'offline', 'leaving', 'drained', 'template-waiting', 'disk-low', 'work-tree', 'address', 'herdr'] as const;
 const strict = z.strictObject;
 const count = z.number().int().min(0);
