@@ -40,8 +40,6 @@ const CHECK_COLUMNS = `ALTER TABLE work_items ADD COLUMN IF NOT EXISTS owner TEX
 
 /** Tenant migration 140 (issue #3545): the ledger rebuilt, so a culprit whose issue closed as completed after it is done. */
 export const ledgerClosedCulprits = (db: Db): void => { rebuildWorkItems(db); };
-/** Tenant migration 141 (issue #3569): the ledger rebuilt, so a graph read older than an issue's close no longer reopens it. */
-export const ledgerIssueStateOrder = (db: Db): void => { rebuildWorkItems(db); };
 
 /** Tenant migration 55: the ledger's tables, filled from every event and the issue graph. */
 export const workItemLedger = (db: Db): void => {
