@@ -10,6 +10,15 @@ const WORKING = /^\s*⎋\s+Working[.…]/;
 const TOOL_STATUS = /^\s*[✓✔⏳]\s+(?:Read|Write|Edit|Bash|Search|Find|Task|Fetch|Glob|Grep)\b/;
 const ECHO = /^\s*(?:❯|>|You:)\s*/;
 const SETUP_TITLES = /(?:Sign in to your providers|Choose your default model|Choose glyph mode|Choose composer shape|Pick a theme|Keep omp up to date)/i;
+/**
+ * omp's own hints on the composer's foot line, never typed input: "⇧⇥ to change thinking effort", and, while
+ * subagents run, "←← to see 2 running agents" (seen live: read as a prompt sitting unsent, jobs failed as lost sends).
+ */
+const COMPOSER_CHROME = /(?:⇧⇥|shift\+tab|thinking effort|to change|to send|to see \d+ running agents?|[←→]\s*to see|\balt\+a\b|ctrl\+o|to expand)/i;
+/** omp's activity line above its composer while it works, e.g. "⎋ Locating source snapshot download pattern". */
+const ACTIVITY = /^\s*⎋\s+\S/;
+/** The status band while omp works starts with a braille spinner and elapsed time, e.g. "⠇ 1m > ◒ GPT-6.1 Sol > …". */
+const BUSY_BAND = /^\s*[╭│ ]*[⠁-⣿]\s*\d+[smh]\s*>/;
 
 /** The first-run pages only: Esc skips setup, but must never approve an unrelated tool dialog. */
 export function ompSetupScreen(text: string): { ask: string; dismissible: boolean } | undefined {
@@ -44,7 +53,7 @@ export function ompInputBoxText(text: string): string | undefined {
   const typed = lines.slice(box.start + 1, box.end).map((l) => l.replace(/^\s*[│┃]?\s*[❯>]?\s*/, '').replace(/[│┃]\s*$/, '').trim()).filter(Boolean);
   if (box.foot) {
     const rest = lines[box.end]!.replace(FOOT, '').trim();
-    if (rest && !/(?:⇧⇥|shift\+tab|thinking effort|to change|to send)/i.test(rest)) typed.push(rest);
+    if (rest && !COMPOSER_CHROME.test(rest)) typed.push(rest);
   }
   return typed.join('\n');
 }
@@ -76,8 +85,35 @@ export function ompTypedAfterQuestion(text: string, anchor: string): string | un
   return typed?.replace(ECHO, '').trim() || undefined;
 }
 
-/** Background work explicitly named by omp's status band, not a mention in the answer. */
+/** Subagents omp lists above its composer, e.g. " Subagents · 2 running", or its footer's "←← to see 2 running agents". */
+const SUBAGENTS = [/^\s*Subagents\s*·\s*(\d+)\s+running\b/i, /to see (\d+) running agents?\b/i];
+
+/**
+ * Background work omp names: its status band ("2 background tasks"), its subagent list, or the footer hint
+ * for running subagents. Not a mention in the answer.
+ */
 export function ompBackgroundWork(text: string): string | undefined {
-  const status = text.split('\n').findLast((l) => BAND.test(l));
-  return status ? /\b\d+ (?:background (?:tasks?|jobs?)|running (?:tasks?|jobs?)|shells?|agents?)\b/.exec(status)?.[0] : undefined;
+  const lines = text.split('\n');
+  const status = lines.findLast((l) => BAND.test(l));
+  const band = status ? /\b\d+ (?:background (?:tasks?|jobs?)|running (?:tasks?|jobs?)|shells?|agents?)\b/.exec(status)?.[0] : undefined;
+  if (band) return band;
+  for (const re of SUBAGENTS) {
+    for (const l of lines) {
+      const m = re.exec(l);
+      if (m && Number(m[1]) > 0) return m[1] + ' running agent' + (m[1] === '1' ? '' : 's');
+    }
+  }
+  return undefined;
+}
+
+/**
+ * omp is busy on screen: its activity line, a spinner on its status band, or running subagents. herdr can
+ * report omp idle while it works (seen live), so the screen, not only herdr's status, says whether a send arrived.
+ */
+export function ompShowsBusy(text: string): boolean {
+  if (ompSetupScreen(text)) return false;
+  const lines = text.split('\n');
+  if (ompBackgroundWork(text)) return true;
+  const end = composer(lines)?.start ?? lines.length;
+  return lines.some((l) => BUSY_BAND.test(l)) || lines.slice(Math.max(0, end - 3), end).some((l) => ACTIVITY.test(l));
 }

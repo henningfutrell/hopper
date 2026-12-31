@@ -10,7 +10,7 @@ import type { HerdrClient } from './client.ts';
 import { outsideItsPane, type PaneRestored } from './restored.ts';
 import { exitedError } from './exited.ts';
 import { limitFailure, limitPromptIn, type LimitPrompt } from '../../domain/limit-prompts.ts';
-import { ompBackgroundWork, ompInputBoxText, readOmpTurn } from './omp-screen.ts';
+import { ompBackgroundWork, ompInputBoxText, ompShowsBusy, readOmpTurn } from './omp-screen.ts';
 import { limitPromptOnTurn } from './limit-screen.ts';
 import { CTRL_END, FOOTER_ANCHOR, afterLoginReport, autoDenyMs, backgroundWork, dialogText, inputBoxText, isScrolledUp, readTurn, turnText, type AuthFields } from './screen.ts';
 
@@ -229,7 +229,12 @@ async function watch(w: TurnWatch): Promise<Watched> {
       if (limit) return { kind: 'failed', error: limitFailure(limit), tail: hideCodes(tail(recent, OUTPUT_LINES), recent) };
       if (agent.status === 'blocked' && (moved || !w.blockedAtSend || stalled)) return asked(await blockedQuestion(w, recent));
       const ended = worked && ready && (moved || stalled);
-      const lost = ended && !moved && (!turn.anchorFound || (w.agentKind === 'omp' ? Boolean(ompInputBoxText(recent)) : inputBoxText(recent) !== ''));
+      // omp does not echo a send where the anchor can be found, and herdr's state counter can stay put while it works
+      // (seen live: working jobs failed as lost sends). For omp a send is lost only when omp shows no work and no
+      // running subagents, and either the text sits unsent in its input or the anchor is nowhere on screen.
+      const lost = ended && !moved && (w.agentKind === 'omp'
+        ? !ompShowsBusy(recent) && (Boolean(ompInputBoxText(recent)) || !turn.anchorFound)
+        : (!turn.anchorFound || inputBoxText(recent) !== ''));
       // A turn boundary (issue #997): the turn ended, or Claude sits ready in a watch that waits for it to work by itself.
       const boundary = ready && !login && (ended ? !lost && !WAITS_ON_A_PERSON.includes(turn.lastMarker ?? '') : !worked);
       if (boundary && w.notesWaiting?.()) return { notes: true };
