@@ -26801,6 +26801,15 @@ after its job failed, stayed `pr_open` or `failed` until the next read happened 
   fallback read. The reducer folds it as a read of the issue (`applyRead`): an item no job or person acts on is done
   when closed as completed, dropped when not planned; reopened, it stands where its events put it. One rule makes the
   event for both (`issueChangeEvent`), and none when the ledger holds that state already.
+- **The newest issue state wins** (issue #3569). The item keeps `issueAt`, when the ledger learned its `issueState`: the
+  time of the event or the read that set it. `applyRead` drops a read of the issue older than that, or older than the
+  item's newest event; a new job of the item clears it. A rebuild replays every event first and then applies each stored
+  issue graph read with its `read_at`. Before this rule, a graph read made while the issue was open, after the item got
+  done or partly done, reopened the issue in the ledger over its later close: each update that rebuilt the ledger
+  (migrations 127, 140, `hopper ledger rebuild`, a catch-up after a move to an older update channel) brought back
+  `issue_state` drift for every such item, and the watcher's check at the start ran before the fallback read's first
+  read. Tenant migration 141 rebuilds the ledger with the rule: the rows kept stale are corrected at the update, and no
+  job and no GitHub issue changes.
 - **The fallback read** (`src/work-items/fallback-read.ts`, one per user, in the user's runtime): every 5 minutes it
   picks up to 50 items no job or person acts on and not done (`FALLBACK_READ_STATES`: `pr_open`, `partly_done`,
   `failed`, `dropped`; issue #1105: a part merged or a dropped item may close as completed too), and the items done in
@@ -26808,7 +26817,9 @@ after its job failed, stayed `pr_open` or `failed` until the next read happened 
   issue closed later with no delivery the hopper heard, so the ledger-vs-GitHub watcher reported `issue_state` drift), of a GitHub issue, with
   no news for 30 minutes — no event moved them and it did not read them — (`fallbackReadPick`). The done items with their issue
   open need no quiet time: it reads them at each read, the one read longest ago first (issue #3438: after 30 quiet minutes, a
-  close stayed out of the ledger past the watcher's 10-minute grace, and the watcher filed `issue_state` drift for it). Its first read, a minute
+  close stayed out of the ledger past the watcher's 10-minute grace, and the watcher filed `issue_state` drift for it). A done
+  item done before the week with its issue open is read too, as the others once it is quiet (issue #3569): its issue's close
+  reaches the ledger however long ago its job ended. Its first read, a minute
   after the start, reads every such item, quiet or not and past the limit: the rows the ledger holds are reconciled with
   GitHub at each start (issue #1105; a migration cannot read GitHub). It reads their issues in one GraphQL call through the component
   watchers' `states` (the user's own connection, the shared rate limiter, a reconcile call), and records each close or
