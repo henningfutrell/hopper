@@ -167,6 +167,9 @@ describe('the reap stops the job\'s scope (issue #410)', () => {
     execFileSync('systemd-run', ['--user', '--scope', '--quiet', '--collect', `--unit=${unit}`, '-p', 'KillMode=control-group', '-p', 'TimeoutStopSec=10s', '--',
       'sh', '-c', `env -i setsid bash -c 'exec -a ${marker} sleep 300' </dev/null >/dev/null 2>&1 &`], { timeout: 10000 });
     const running = (): boolean => spawnSync('pgrep', ['-f', marker]).status === 0;
+    // The scope's shell returns before its background child has exec'd under the marker: wait for it, up to 5 s.
+    const until = Date.now() + 5000;
+    while (!running() && Date.now() < until) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
     expect(running()).toBe(true);
     expect(reap(id, '')).toContain(REAP_DONE);
     expect(running()).toBe(false);
