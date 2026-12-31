@@ -19,7 +19,7 @@ describe('the fallback read reconciles done and partly done items with GitHub', 
   it('records a missed close once, long after the job ended; open and reopened issues stay open; no job runs again', async () => {
     const store = t.open(t.url(), fixedClock(NOW));
     // 1: done, and 2: partly done, long ago, their issues read open; both closed on GitHub with no delivery heard.
-    // 3: done, its issue open on GitHub. 4: done, its issue closed in the ledger and reopened on GitHub.
+    // 3: done, its issue open on GitHub. 4: done, its issue closed and then reopened, as deliveries said, and open on GitHub.
     const item = (n: number, base: string, finished: Record<string, unknown>, merged: Record<string, unknown>) => {
       const job = store.jobs.create(spec, 50, ref(n));
       store.events.append({ type: 'job.queued', jobId: job.id, data: { spec, priority: 50 }, at: base });
@@ -32,6 +32,7 @@ describe('the fallback read reconciles done and partly done items with GitHub', 
     item(3, LONG_AGO, { result: 'pull request ready for review' }, { pullRequest: pr(13), part: false });
     item(4, LONG_AGO, { result: 'pull request ready for review' }, { pullRequest: pr(14), part: false });
     store.events.append({ type: 'work_item.issue_closed', data: { key: url(4), reason: 'completed', via: 'delivery' }, at: at(LONG_AGO, 10) });
+    store.events.append({ type: 'work_item.issue_reopened', data: { key: url(4), via: 'delivery' }, at: at(LONG_AGO, 20) });
     expect(store.workItems.get(url(1))).toMatchObject({ state: 'done', issueState: 'open' });
     expect(store.workItems.get(url(2))).toMatchObject({ state: 'partly_done', issueState: 'open' });
 
@@ -50,7 +51,7 @@ describe('the fallback read reconciles done and partly done items with GitHub', 
     const before = jobs();
 
     // A round, not the first read: the done item long done is read once it is quiet, as the partly done one.
-    expect(await read.readOnce()).toBe(3);
+    expect(await read.readOnce()).toBe(2);
     expect(asked[0]).toEqual(expect.arrayContaining([url(1), url(2), url(3), url(4)]));
     expect(store.workItems.get(url(1))).toMatchObject({ state: 'done', issueState: 'closed', issueReason: 'completed' });
     expect(store.workItems.get(url(2))).toMatchObject({ state: 'done', issueState: 'closed', issueReason: 'completed' });

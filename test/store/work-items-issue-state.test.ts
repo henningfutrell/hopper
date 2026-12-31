@@ -34,9 +34,11 @@ describe('the issue state the ledger holds', () => {
       // The issue closes later: a delivery, or the fallback read.
       store.events.append({ type: 'work_item.issue_closed', data: { key: KEY, reason: 'completed', via: 'read' }, at: at(10) });
       expect(store.workItems.get(KEY)).toMatchObject({ state: 'done', issueState: 'closed', issueReason: 'completed' });
-      const live = store.workItems.list();
+      // The rebuild holds the same rows; it skips the graph read the close made old news, so the version counts one move less.
+      const rows = () => store.workItems.list().map(({ version: _v, ...rest }) => rest);
+      const live = rows();
       store.workItems.rebuild();
-      expect(store.workItems.list()).toEqual(live);
+      expect(rows()).toEqual(live);
       // A graph read older than the close is old news; a newer one that says open is a reopen.
       store.issueGraph.record(KEY, openNode, at(5));
       expect(store.workItems.get(KEY)).toMatchObject({ state: 'done', issueState: 'closed' });
