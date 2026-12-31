@@ -1,0 +1,19 @@
+├─ src/infrastructure/supabaseSetupMasterScheduleRepository.js:raw
+   ├─ features/setup-backup-safety.feature
+   └─ e2e/setup-backup-safety.spec.js:raw
+
+ TODO
+  ├─ Tasks · 0/4
+  │  ├─ ☐ Inspect decisions, existing pull request, and schedule paths
+  │  ├─ ☐ Implement safe schedule transfer and single editor
+  │  ├─ ☐ Run focused checks and record the decision
+  │  └─ ☐ Publish the verified pull request update
+  └─────
+
+ Subagents · 2 running                                                                                           Alt+A
+  ├─ ⟳ EarlyDecisionReview ⟦scout⟧ # Target ↵ Read all files in docs/decisions whose historical numeric ADR prefix is…
+  └─ ⟳ LaterDecisionReview ⟦scout⟧ # Target ↵ Read all remaining docs/decisions files: historical numeric ADR prefixe…
+
+  ⎋ Locating source snapshot download pattern                 🗓️ MASTER: Move Setup timeline to master_schedule_entries
+ ⠇ 1m > ◒ GPT-6.1 Sol > 🌳 …676-4e2a-81ad-516ae3535061 > ⑂ setup-master-recovery-source ?1 > S0.25 (+0.07) ▶─18%─┃500K─
+╰─                                                                                           ←← to see 2 running agents
