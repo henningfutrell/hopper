@@ -55,6 +55,7 @@ import { WEBHOOK_SIGNING_HEALTH } from './webhooks.ts';
 import { ORDER_SNAPSHOT_TABLE } from './order-snapshots.ts';
 import { claudeModelDefault } from './migration-claude-model.ts';
 import { noPrices } from './migration-no-prices.ts';
+import { ledgerIssueStateOrder } from './work-items.ts';
 
 export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 48: Job checkpoints (issue #921): each job's latest patch and agent session. A table only: the build before runs on it.
@@ -352,4 +353,8 @@ export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 140: The work-item ledger, rebuilt (issue #3545): a culprit of a red batch whose issue closed as completed after it (a
   // reapply's merge, or a person) is done, not failed. Rows only, states the build before already knows.
   ledgerClosedCulprits,
+  // 141: The work-item ledger, rebuilt (issue #3569): an issue graph read older than the issue state the ledger holds is old
+  // news, so a done or partly done item whose issue closed after a graph read of it is no longer held open. Rows only, and the
+  // items' `issueAt`, a field the build before does not read; no job and no GitHub issue changes.
+  ledgerIssueStateOrder,
 ];
