@@ -16,11 +16,11 @@ export const CHECKPOINT_END = 'hopper-checkpoint-end';
 
 // $1 the job id, $2 its worktree (`<work tree>/.worktrees/<name>/<job id>`, issue #1188; or in its own scratch
 // dir; or, for a job that started before issue #1188 and still runs, `<work tree>/.hopper-scratch/<job id>/<name>` or
-// `<work tree>/workspace/worktrees/<name>-<job id>`, issue #1353), $3 its agent session id, $4 the most bytes. Prints
+// `<work tree>/workspace/worktrees/<name>-<job id>`, issue #1353), $3 its agent session id, $4 the most bytes, $5 the harness (absent: Claude). Prints
 // `hopper-checkpoint none <why>`, or the checkpoint between the begin and end marks. The base: the job's branch as pushed
 // when its HEAD holds it, else where HEAD left the default branch, else HEAD. Git never prompts and never fetches.
 const SCRIPT = [
-  'id=$1; w=$2; s=$3; max=$4;',
+  'id=$1; w=$2; s=$3; max=$4; kind=${5:-claude};',
   'no() { echo "not the job\'s worktree: $w" >&2; exit 2; };',
   'case $w in */../*|*/..) no;; /*/.hopper-scratch/"$id"/*|/*/workspace/worktrees/*-"$id") ;; /*/.worktrees/@*/*) case $w in /*/.worktrees/@scratch/"$id"/*) ;; *) no;; esac;; /*/.worktrees/*/"$id") ;; *) no;; esac;',
   'case $s in ""|*[!0-9A-Za-z-]*) echo "not a session id: $s" >&2; exit 2;; esac;',
@@ -37,7 +37,8 @@ const SCRIPT = [
   'GIT_INDEX_FILE="$t/index" git read-tree HEAD && GIT_INDEX_FILE="$t/index" git add -A -- . ":(exclude)node_modules" && tree=$(GIT_INDEX_FILE="$t/index" git write-tree) || none "git could not read the work tree";',
   'git diff --binary --no-color --no-ext-diff --no-renames "$base" "$tree" > "$t/p" || none "git could not make the patch";',
   'gzip -c < "$t/p" > "$t/p.gz" || none "gzip failed";',
-  'f=; for c in "${CLAUDE_CONFIG_DIR:-}" "$HOME/.claude"; do [ -n "$c" ] || continue; for g in "$c"/projects/*/"$s".jsonl; do [ -f "$g" ] && f=$g; done; done;',
+  'f=; if [ "$kind" = omp ]; then c="${PI_CODING_AGENT_DIR:-$HOME/.omp/agent}"; for g in "$c"/sessions/*/*_"$s".jsonl "$c"/sessions/*/"$s".jsonl; do [ -f "$g" ] && f=$g; done;',
+  'else for c in "${CLAUDE_CONFIG_DIR:-}" "$HOME/.claude"; do [ -n "$c" ] || continue; for g in "$c"/projects/*/"$s".jsonl; do [ -f "$g" ] && f=$g; done; done; fi;',
   'if [ -n "$f" ]; then gzip -c < "$f" > "$t/s.gz" || none "gzip failed"; fi;',
   'n=$(cat "$t"/*.gz | wc -c | tr -d " ");',
   '[ "$n" -le "$max" ] || none "too large: $n bytes compressed, more than $max";',
@@ -67,16 +68,17 @@ export const isJobWorktreeOf = (path: unknown, jobId: string): path is string =>
     || path.includes(`/.hopper-scratch/${jobId}/`) || new RegExp(`/workspace/worktrees/[^/]+-${jobId}$`).test(path));
 
 /** The argv that takes a job's checkpoint. */
-export const checkpointArgv = (jobId: string, worktree: string, session: string, maxBytes = CHECKPOINT_MAX_BYTES): string[] =>
-  ['sh', '-c', SCRIPT, 'sh', jobId, worktree, session, String(maxBytes)];
+export const checkpointArgv = (jobId: string, worktree: string, session: string, maxBytes = CHECKPOINT_MAX_BYTES, kind?: 'claude' | 'omp'): string[] =>
+  ['sh', '-c', SCRIPT, 'sh', jobId, worktree, session, String(maxBytes), ...(kind === 'omp' ? ['omp'] : [])];
 
 /** The argv a client's `POST /checkpoint {jobId, worktree, session}` asks for; else why it is refused. */
 export function checkpointOf(body: unknown): string[] | string {
-  const b = (typeof body === 'object' && body !== null ? body : {}) as { jobId?: unknown; worktree?: unknown; session?: unknown };
+  const b = (typeof body === 'object' && body !== null ? body : {}) as { jobId?: unknown; worktree?: unknown; session?: unknown; kind?: unknown };
   if (typeof b.jobId !== 'string' || !JOB_ID.test(b.jobId)) return 'jobId must be a job id';
   if (!isJobWorktreeOf(b.worktree, b.jobId)) return 'worktree must be the job\'s own worktree, in its work tree\'s workspace or its scratch dir';
   if (!isSessionId(b.session)) return 'session must be a session id';
-  return checkpointArgv(b.jobId, b.worktree, b.session);
+  if (b.kind !== undefined && b.kind !== 'claude' && b.kind !== 'omp') return 'kind must be claude or omp';
+  return checkpointArgv(b.jobId, b.worktree, b.session, CHECKPOINT_MAX_BYTES, b.kind);
 }
 
 /** What the script printed. */
@@ -122,7 +124,7 @@ export const RESTORE_REMOTE_OUT_OF_REACH = 'hopper: the remote is out of reach';
 // Run by `sh` in the job's worktree, with the job's variables (HOPPER_URL, HOPPER_TOKEN_FILE; git reaches GitHub through
 // the hopper; a token file not readable yet is waited for a few seconds, issue #2316; a base not fetched with the remote not
 // answering is said apart from a base not on it, issue #2639): $1 the base, $2 the branch (empty: none), $3 the session id, $4 1 when the checkpoint holds the session,
-// $5 the checkpoint's head when the remote holds it (issue #2459; empty: not pushed): after the patch, the branch moves to
+// $5 the checkpoint's head when the remote holds it (issue #2459; empty: not pushed), $6 the harness (absent: Claude): after the patch, the branch moves to
 // it and the work tree stays, so only the work not committed is uncommitted; a file the patch left out takes its content.
 // It gets the checkpoint's parts from the hopper first, then checks out the base (fetched when it is not here), applies
 // the patch as uncommitted changes, and puts the session where the agent finds it for this directory. A worktree that
@@ -131,7 +133,7 @@ export const RESTORE_REMOTE_OUT_OF_REACH = 'hopper: the remote is out of reach';
 // and is said on a line of its own, the whole patch and the list kept in the worktree's git dir, said last.
 // Prints its outcome last.
 const RESTORE_SCRIPT = [
-  'base=$1 b=$2 s=$3 hs=$4 h=${5:-};',
+  'base=$1 b=$2 s=$3 hs=$4 h=${5:-} kind=${6:-claude};',
   'export GIT_TERMINAL_PROMPT=0;',
   'no() { echo "hopper: $*" >&2; echo failed; exit 0; };',
   'k=0; while [ -n "$HOPPER_URL" ] && [ -n "$HOPPER_TOKEN_FILE" ] && [ ! -r "$HOPPER_TOKEN_FILE" ] && [ $k -lt 5 ]; do sleep 1; k=$((k+1)); done;',
@@ -141,8 +143,9 @@ const RESTORE_SCRIPT = [
   'get() { printf "authorization: Bearer %s\\n" "$(cat "$HOPPER_TOKEN_FILE")" | curl -sS --fail -H @- -o "$2" "$HOPPER_URL/job/checkpoint/$1"; };',
   'get patch "$t/p" || no "could not get the checkpoint\'s patch";',
   'if [ "$hs" = 1 ]; then get session "$t/s" || no "could not get the checkpoint\'s session"; fi;',
-  'd="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/$(pwd -P | sed "s/[^A-Za-z0-9]/-/g")";',
-  'place() { [ "$hs" = 1 ] || return 0; [ -f "$d/$s.jsonl" ] && return 0; mkdir -p "$d" && cp "$t/s" "$d/$s.jsonl"; };',
+  'if [ "$kind" = omp ]; then d="${PI_CODING_AGENT_DIR:-$HOME/.omp/agent}/sessions/--$(pwd -P | sed \'s@^[/\\\\]*@@; s@[/\\\\:]@-@g\')--"; sf="1970-01-01T00-00-00-000Z_$s.jsonl";',
+  'else d="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/$(pwd -P | sed "s/[^A-Za-z0-9]/-/g")"; sf="$s.jsonl"; fi;',
+  'place() { [ "$hs" = 1 ] || return 0; if [ "$kind" = omp ]; then for f in "$d"/*_"$s".jsonl "$d"/"$s".jsonl; do [ -f "$f" ] && return 0; done; else [ -f "$d/$sf" ] && return 0; fi; mkdir -p "$d" && cp "$t/s" "$d/$sf"; };',
   'if [ -n "$(git status --porcelain -- . ":(exclude)node_modules" 2>/dev/null)" ]; then place || no "could not put the session"; rm -rf "$t"; echo kept; exit 0; fi;',
   'git cat-file -e "$base^{commit}" 2>/dev/null || git fetch --quiet origin "$base" 2>/dev/null || { [ -n "$b" ] && git fetch --quiet origin "$b"; };',
   'git cat-file -e "$base^{commit}" 2>/dev/null || { git ls-remote origin HEAD >/dev/null 2>&1 || no "the remote is out of reach: could not fetch the checkpoint\'s base $base"; no "the checkpoint\'s base $base is not on the remote"; };',
@@ -163,9 +166,9 @@ const RESTORE_SCRIPT = [
 const shq = (s: string): string => `'${s.replaceAll("'", "'\\''")}'`;
 
 /** What a restore is given: `pushed`, the checkpoint's head when the remote holds it (issue #2459). */
-export interface RestoreArgs { base: string; branch?: string; session: string; hasSession: boolean; pushed?: string }
+export interface RestoreArgs { base: string; branch?: string; session: string; hasSession: boolean; pushed?: string; kind?: 'claude' | 'omp' }
 
-const restoreArgs = (o: RestoreArgs): string[] => [o.base, o.branch ?? '', o.session, o.hasSession ? '1' : '0', ...(o.pushed ? [o.pushed] : [])];
+const restoreArgs = (o: RestoreArgs): string[] => [o.base, o.branch ?? '', o.session, o.hasSession ? '1' : '0', ...(o.kind === 'omp' ? [o.pushed ?? '', 'omp'] : o.pushed ? [o.pushed] : [])];
 
 /** The one-line restore command for the pane's shell, in the job's worktree: it says its outcome as two printf words. */
 export function restoreCommand(o: RestoreArgs): string {

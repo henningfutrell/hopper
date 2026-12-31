@@ -1,9 +1,9 @@
 // The end of a herdr-claude job's pane (issues #371, #401, #410): Claude gets a moment to exit, the job's machine stops its
 // scope and processes and reaps its scratch dir, and the pane closes. Split from executor.ts for its line budget.
-import type { ExecutionOutcome, Reaped } from '../../domain/ports.ts';
+import type { ExecutionContext, ExecutionOutcome, Reaped } from '../../domain/ports.ts';
 import type { LaneId } from '../../domain/types.ts';
 import { HerdrError, type HerdrClient } from './client.ts';
-import type { Interrupt, Sleep } from './monitor.ts';
+import { abortReason, type Interrupt, type Sleep } from './monitor.ts';
 import { samePane, timeoutLiveness, type HeldPane, type Scratch, type Where } from './panes.ts';
 import { labelNamesJob } from './pane-key.ts';
 import { jobScratchOf } from './start.ts';
@@ -88,5 +88,22 @@ export function paneEnds(o: PaneEndDeps) {
     return { kind: 'failed', error: 'timed out', liveness: timeoutLiveness(o.outputAt.get(pane.jobId), reaped.get(pane.jobId)) };
   }
 
-  return { reap, exitAndClose, settle };
+  /** Runs one lane's body; errors release its pane, and every outcome releases the lane mapping. */
+  async function onLane(ctx: ExecutionContext, getPane: () => HeldPane | undefined, body: () => Promise<ExecutionOutcome | Interrupt>): Promise<ExecutionOutcome> {
+    try {
+      const result = await body();
+      const pane = getPane();
+      return pane ? await settle(result, pane) : ('interrupt' in result ? { kind: 'failed', error: 'aborted' } : result);
+    } catch (err) {
+      const pane = getPane();
+      if (pane && !(ctx.signal.aborted && abortReason(ctx.signal) !== 'cancel')) await exitAndClose(pane);
+      return { kind: 'failed', error: `herdr: ${(err as Error).message}` };
+    } finally {
+      const held = lanes.get(ctx.laneId);
+      const pane = getPane();
+      if (held && pane && samePane(held, pane)) lanes.delete(ctx.laneId);
+    }
+  }
+
+  return { reap, exitAndClose, settle, onLane };
 }

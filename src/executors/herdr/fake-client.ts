@@ -7,7 +7,7 @@ import { fakeMachineShell } from './fake-machine.ts';
 import { echoOf, jobRemoteOf, seedSays, shellSays, workspaceSays, type FakeClaudeConfig } from './fake-shell.ts';
 import { CTRL_END } from './screen.ts';
 import type { AgentInfo, AgentStatus, HerdrClient } from './client.ts';
-import { listedPanes, newPane, type Pane } from './fake-panes.ts';
+import { advancePane, listedPanes, newPane, type Pane } from './fake-panes.ts';
 import type { FakeHerdrClient, FakeHerdrOptions, FakeTurn } from './fake-options.ts';
 import { WINDOWS_SHELLS, enterGoesOn, paneScreen, startupScreen, startupScreens, wrap } from './fake-screens.ts';
 
@@ -84,46 +84,8 @@ export function createFakeHerdrClient(o: FakeHerdrOptions = {}): FakeHerdrClient
 
   const submit = (p: Pane, text: string): void => {
     p.input = undefined;
-    p.lines.push(...wrap(text, width));
+    p.lines.push(...(p.kind === 'omp' ? text.split('\n') : wrap(text, width)));
     wake(p);
-  };
-
-  const advance = (p: Pane): void => {
-    if (p.lateIn !== undefined && p.status !== 'blocked' && !p.turn && --p.lateIn <= 0) {
-      p.lateIn = undefined;
-      p.lines.push(...o.lateDialog!.lines);
-      [p.dialogLines, p.mode] = [o.lateDialog!.lines.length, 'late'];
-      return settle(p, 'blocked');
-    }
-    if (p.echoPolls !== undefined) {
-      if (--p.echoPolls > 0) return;
-      p.echoPolls = undefined;
-      p.lines.push('✻ Welcome to Claude Code');
-      settle(p, 'idle');
-      return;
-    }
-    if (p.background && p.status === 'idle' && p.background.prints?.length) p.lines.push(p.background.prints.shift()!);
-    if (p.background && p.status === 'idle' && --p.background.polls <= 0) {
-      const { wakes } = p.background;
-      p.background = undefined;
-      if (wakes !== false) wake(p);
-      return;
-    }
-    if (p.status !== 'working' || !p.turn) return;
-    const t = p.turn;
-    if (p.step < (t.steps?.length ?? 0)) {
-      p.lines.push(t.steps![p.step++]!);
-      return;
-    }
-    // Its steps shown, a turn that never ends works on, silent (issue #630).
-    if (t.end === 'working') return;
-    if (t.hiddenUntilScrolled) p.hidden = [...t.output, '✻ Cooked for 1s'];
-    else p.lines.push(...t.output, '✻ Cooked for 1s');
-    p.turn = undefined;
-    if (t.background) p.background = { ...t.background, ...(t.background.prints ? { prints: [...t.background.prints] } : {}) };
-    if (t.end === 'blocked' && t.dialog) { p.lines.push(...t.dialog); p.dialogLines = t.dialog.length; }
-    if (t.end === 'exit') exit(p);
-    else settle(p, t.end === 'blocked' ? 'blocked' : 'idle');
   };
 
   const fake: FakeHerdrClient = {
@@ -137,7 +99,7 @@ export function createFakeHerdrClient(o: FakeHerdrOptions = {}): FakeHerdrClient
       for (const p of panes.values()) {
         if (p.closed) continue;
         p.terminal = `term_${p.id}_${restarts}`;
-        p.lines.push('$ ', ...(p.agent ? ['✻ Welcome back to Claude Code'] : []));
+        p.lines.push('$ ', ...(p.agent ? [p.kind === 'omp' ? 'omp' : '✻ Welcome back to Claude Code'] : []));
         p.turn = undefined;
         if (p.agent) settle(p, 'idle');
       }
@@ -176,7 +138,7 @@ export function createFakeHerdrClient(o: FakeHerdrOptions = {}): FakeHerdrClient
     async findTab(args) {
       record('findTab', args);
       const p = [...panes.values()].find((x) => !x.closed && x.label === args.label && x.id.startsWith(`${args.workspaceId}:`));
-      return p ? { tabId: p.tabId ?? p.id, paneId: p.id, terminalId: p.terminal, ...(p.agent ? { agent: 'claude' } : {}) } : null;
+      return p ? { tabId: p.tabId ?? p.id, paneId: p.id, terminalId: p.terminal, ...(p.agent ? { agent: p.kind ?? 'claude' } : {}) } : null;
     },
     async startAgent(args) {
       record('startAgent', args);
@@ -184,11 +146,19 @@ export function createFakeHerdrClient(o: FakeHerdrOptions = {}): FakeHerdrClient
       fake.agentStarts.push(args);
       const p = livePane(args.paneId);
       p.agent = args.name;
-      p.lines.push(`claude ${args.args.join(' ')}`);
+      p.kind = args.kind;
+      p.lines.push(`${args.kind ?? 'claude'} ${args.args.join(' ')}`);
       if (timedOutStarts-- > 0) {
         p.lines.push(...(o.startupTimeoutScreen ?? []));
         settle(p, 'unknown');
         throw new HerdrError('timeout', 'timed out waiting for agent startup');
+      }
+      if (args.kind === 'omp') {
+        p.ompSetups = o.ompSetupScreens?.map((page) => [...page]);
+        p.mode = p.ompSetups?.length ? 'omp-setup' : 'none';
+        p.lines = p.ompSetups?.shift() ?? ['omp'];
+        settle(p, 'idle');
+        return { ok: true };
       }
       if (o.lateDialog) p.lateIn = o.lateDialog.after;
       const dialogs = startupScreens(o, claudeConfig);
@@ -218,7 +188,7 @@ export function createFakeHerdrClient(o: FakeHerdrOptions = {}): FakeHerdrClient
       record('getAgent', name);
       const p = byAgent(name);
       if (!p) return null;
-      advance(p);
+      advancePane(p, o, wake, settle, exit);
       return p.agent ? { status: p.status, stateChangeSeq: p.seq, paneId: p.id, terminalId: p.terminal } : null;
     },
     async read(paneId, opts) {
@@ -240,6 +210,11 @@ export function createFakeHerdrClient(o: FakeHerdrOptions = {}): FakeHerdrClient
       record('sendText', paneId, text);
       const p = livePane(paneId);
       fake.texts.push({ paneId, text });
+      if (p.kind === 'omp' && text !== CTRL_END) {
+        const pasted = text.startsWith('\x1b[200~') && text.endsWith('\x1b[201~') ? text.slice(6, -6) : text;
+        p.input = (p.input ?? '') + pasted;
+        return;
+      }
       if (text === CTRL_END && p.hidden) { p.lines.push(...p.hidden); p.hidden = undefined; }
       // A digit at a dialog picks that option: Claude goes on with the next scripted turn.
       if (/^\d$/.test(text) && p.agent && p.mode === 'login') return goOn(p);
@@ -261,7 +236,19 @@ export function createFakeHerdrClient(o: FakeHerdrOptions = {}): FakeHerdrClient
       fake.keys.push({ paneId, keys });
       for (const key of keys) {
         if (key !== 'ctrl+c') p.ctrlC = 0;
-        if (key === 'enter' && p.input !== undefined && p.agent && p.status !== 'blocked') submit(p, p.input);
+        if (p.kind === 'omp' && p.mode === 'omp-setup' && key === 'esc') {
+          p.lines = p.ompSetups?.shift() ?? ['omp'];
+          if (!p.ompSetups?.length && !/\bSetup step\b/.test(p.lines.join('\n'))) p.mode = 'none';
+          continue;
+        }
+        if (key === 'enter' && p.input !== undefined && p.agent && p.status !== 'blocked') {
+          if (p.kind === 'omp') {
+            fake.prompts.push({ name: p.agent, text: p.input });
+            if (droppedPrompts-- > 0) { p.input = undefined; continue; }
+            if (leftInInput-- > 0) continue;
+          }
+          submit(p, p.input);
+        }
         else if (key === 'down') p.sawDown = true;
         else if (key === 'enter' && enterGoesOn(p.mode, p.sawDown) !== undefined) {
           if (enterGoesOn(p.mode, p.sawDown)) goOn(p);

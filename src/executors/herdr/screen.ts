@@ -274,7 +274,11 @@ function failedReason(lines: string[], index: number): string {
 export function readTurn(text: string, anchor: string, markersAfter = 0): TurnView {
   const all = text.split('\n');
   const at = anchorLine(all, anchor);
-  const lines = turnLines(all, at);
+  return readProtocolLines(turnLines(all, at), at >= 0, markersAfter);
+}
+
+/** The shared job protocol after a harness has removed its own input echo and terminal chrome. */
+export function readProtocolLines(lines: string[], anchorFound: boolean, markersAfter = 0): TurnView {
   let markerIndex = -1;
   lines.forEach((l, i) => { if (i >= markersAfter && markerOf(l)) markerIndex = i; });
   const found = markerIndex >= 0 ? markerOf(lines[markerIndex]!) : null;
@@ -295,7 +299,7 @@ export function readTurn(text: string, anchor: string, markersAfter = 0): TurnVi
     assistantText: shown.length ? blockText(shown, lastAt >= 0 ? markerIndex - [...authLines].filter((k) => k < markerIndex).length : shown.length - 1) : '',
     lastLine: nonEmpty.at(-1) ?? '',
     outputLines: lines.length,
-    anchorFound: at >= 0,
+    anchorFound,
   };
   if (view.lastMarker === 'failed') view.failedReason = failedReason(lines, markerIndex);
   if (view.lastMarker === 'auth') view.auth = auth;

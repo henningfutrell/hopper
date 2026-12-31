@@ -9,7 +9,9 @@ import type { HerdrClient } from './client.ts';
 import { RECENT_LINES } from './monitor.ts';
 import { lastLineOf, paneStateOf } from './panes.ts';
 import { backgroundWork, readTurn, typedAfterQuestion } from './screen.ts';
+import { ompBackgroundWork, ompInputBoxText, ompSetupScreen, ompTypedAfterQuestion, readOmpTurn } from './omp-screen.ts';
 import { outsideItsPane } from './restored.ts';
+import { promptInPane } from './pane-prompt.ts';
 import type { PaneState, TurnAnchor } from './start.ts';
 
 /**
@@ -19,28 +21,36 @@ import type { PaneState, TurnAnchor } from './start.ts';
 const LAPSE_SLACK_MS = 5000;
 
 /** The typed answer (if readable) and the state to reattach with, once Claude moved past the turn that stopped on the question; null while it still waits. */
-export async function readPaneAnswer(herdr: HerdrClient, s: PaneState & { turn: TurnAnchor }, clock: Clock): Promise<PaneAnswer | null> {
+export async function readPaneAnswer(herdr: HerdrClient, s: PaneState & { turn: TurnAnchor }, clock: Clock, kind: 'claude' | 'omp' = 'claude'): Promise<PaneAnswer | null> {
   const agent = await herdr.getAgent(s.agentName);
   if (!agent || agent.paneId !== s.paneId) return null;
   // Stopped before parkedSeq was saved: the send's seq (the turn had already ended past it).
   const stopped = s.parkedSeq ?? s.turn.seq;
-  if (agent.stateChangeSeq <= stopped) return null;
+  if (agent.stateChangeSeq <= stopped && !(kind === 'omp' && s.turn.unsent)) return null;
   // A dialog before the job's text was sent (issue #534): Claude past it is the answer; reattach sends the text.
   if (s.turn.unsent) {
     if (agent.status === 'blocked') return null;
+    if (kind === 'omp') {
+      const screen = await herdr.read(s.paneId, { source: 'visible', lines: 60 });
+      if (ompSetupScreen(screen) || ompInputBoxText(screen) === undefined) return null;
+    }
     const { parkedSeq: _seq, lapsesAt: _at, ...kept } = s;
     return { executorState: { ...kept } };
   }
   const recent = await herdr.read(s.paneId, { source: 'recent-unwrapped', lines: RECENT_LINES });
-  const typed = typedAfterQuestion(recent, s.turn.anchor);
+  const typed = (kind === 'omp' ? ompTypedAfterQuestion : typedAfterQuestion)(recent, s.turn.anchor);
   // A seq move alone may be herdr's own idle/done flip; working, or a typed echo, is the owner. Past its own wait (issue
   // #483), new output is Claude gone on by itself, though its turn may be over by the time it is looked at.
-  const wentOn = typed === undefined && s.turn.markersAfter !== undefined && readTurn(recent, s.turn.anchor).outputLines > s.turn.markersAfter;
+  const view = kind === 'omp' && typed === undefined ? readOmpTurn(recent, s.turn.anchor) : undefined;
+  // omp's native transcript has no textual user/assistant gutters: a whole working/idle cycle is
+  // evidence of a pane answer even when the plain-text read cannot recover what the person typed.
+  const ompWentOn = kind === 'omp' && agent.status !== 'blocked' && agent.stateChangeSeq > stopped + 1;
+  const wentOn = typed === undefined && (ompWentOn || (s.turn.markersAfter !== undefined && (view ?? readTurn(recent, s.turn.anchor)).outputLines > s.turn.markersAfter));
   if (agent.status !== 'working' && typed === undefined && !wentOn) return null;
   // Claude went on by itself in the same turn (issue #483): the wait it took stays left out.
   const turn: TurnAnchor = typed
     ? { seq: stopped, anchor: lastLineOf(typed), blockedAtSend: false }
-    : { seq: stopped, anchor: s.turn.anchor, blockedAtSend: false, ...(s.turn.markersAfter !== undefined ? { markersAfter: s.turn.markersAfter } : {}) };
+    : { seq: stopped, anchor: s.turn.anchor, blockedAtSend: false, ...(ompWentOn && view?.lastMarker === 'question' ? { markersAfter: view.outputLines } : s.turn.markersAfter !== undefined ? { markersAfter: s.turn.markersAfter } : {}) };
   const { parkedSeq: _drop, lapsesAt, ...rest } = s;
   // Nothing typed, and the dialog's countdown has run out: Claude Code denied it by itself, nobody answered (issue #376).
   const lapsed = typed === undefined && lapsesAt !== undefined && clock.now().getTime() >= Date.parse(lapsesAt) - LAPSE_SLACK_MS;
@@ -52,27 +62,31 @@ export async function readPaneAnswer(herdr: HerdrClient, s: PaneState & { turn: 
  * A job waiting on its own background command (issue #1037): true while its agent and pane live and the footer names
  * background work; false when it names none, or the agent or pane is gone; null when herdr does not answer.
  */
-async function ownCommandRunsIn(herdr: HerdrClient, s: Pick<PaneState, 'agentName' | 'paneId'>): Promise<boolean | null> {
+async function ownCommandRunsIn(herdr: HerdrClient, s: Pick<PaneState, 'agentName' | 'paneId'>, kind: 'claude' | 'omp'): Promise<boolean | null> {
   try {
     const agent = await herdr.getAgent(s.agentName);
     if (!agent || agent.paneId !== s.paneId) return false;
-    return backgroundWork(await herdr.read(s.paneId, { source: 'recent-unwrapped', lines: RECENT_LINES })) !== undefined;
+    return (kind === 'omp' ? ompBackgroundWork : backgroundWork)(await herdr.read(s.paneId, { source: 'recent-unwrapped', lines: RECENT_LINES })) !== undefined;
   } catch {
     return null;
   }
 }
 
 /** The executor's probes of a job waiting on its own command (issue #1037): whether it still runs, and its one nudge. */
-export function ownCommandProbes(herdrOn: (s: PaneState) => HerdrClient): Required<Pick<Executor, 'ownCommandRuns' | 'nudgeInPane'>> {
+export function ownCommandProbes(herdrOn: (s: PaneState) => HerdrClient, kind: 'claude' | 'omp' = 'claude'): Required<Pick<Executor, 'ownCommandRuns' | 'nudgeInPane'>> {
   return {
     ownCommandRuns: (job) => {
       const s = paneStateOf(job);
       // herdrOn throws for a client target out of reach: that cannot be told now.
-      return s ? Promise.resolve().then(() => ownCommandRunsIn(herdrOn(s), s)).catch(() => null) : Promise.resolve(false);
+      return s ? Promise.resolve().then(() => ownCommandRunsIn(herdrOn(s), s, kind)).catch(() => null) : Promise.resolve(false);
     },
     nudgeInPane: (job, text) => {
       const s = paneStateOf(job);
-      return s ? Promise.resolve().then(() => herdrOn(s).prompt(s.agentName, text)).then(() => true, () => false) : Promise.resolve(false);
+      return s ? Promise.resolve().then(async () => {
+        const herdr = herdrOn(s);
+        if (kind === 'omp') await promptInPane(herdr, s.paneId, text);
+        else await herdr.prompt(s.agentName, text);
+      }).then(() => true, () => false) : Promise.resolve(false);
     },
   };
 }

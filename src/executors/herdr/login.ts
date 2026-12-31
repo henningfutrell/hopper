@@ -6,6 +6,7 @@ import { DEFAULT_EXPIRES_IN_SEC } from '../../logins/recognise.ts';
 import type { LoginSignal } from '../../logins/signals.ts';
 import type { LoginWait } from './monitor.ts';
 import { readTurn, type AuthFields } from './screen.ts';
+import { readOmpTurn } from './omp-screen.ts';
 
 /** The login kinds a job reports. */
 const JOB_LOGIN_KINDS: readonly LoginKind[] = ['device_code'];
@@ -148,8 +149,8 @@ export function afterLoginAct(said: Exclude<LoginCheck, { act: 'wait' } | { act:
 }
 
 /** After a restart: the login's URL and code back from the screen, while Claude still waits on it there (they went with the process). */
-export function restoreLogin(ctx: ExecutionContext, screen: string, anchor: string, login: LoginRef, now: Date): void {
-  const t = readTurn(screen, anchor);
+export function restoreLogin(ctx: ExecutionContext, screen: string, anchor: string, login: LoginRef, now: Date, kind: 'claude' | 'omp' = 'claude'): void {
+  const t = (kind === 'omp' ? readOmpTurn : readTurn)(screen, anchor);
   const report = t.lastMarker === 'auth' && t.auth ? loginReportOf(t.auth, now) : undefined;
   if (!report || 'problem' in report || report.tool !== login.tool) return;
   try { ctx.logins?.report(report, { renewable: true, restore: true }); } catch { /* the login then shows its code as not kept */ }

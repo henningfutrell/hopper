@@ -11,6 +11,7 @@ import { FOOTER_ANCHOR } from './screen.ts';
 import { jobScratchOf, type PaneState } from './start.ts';
 
 export interface PaneOpenDeps {
+  agentKind?: 'claude' | 'omp';
   onLane(ctx: ExecutionContext, getPane: () => HeldPane | undefined, body: () => Promise<ExecutionOutcome | Interrupt>): Promise<ExecutionOutcome>;
   startIn(ctx: ExecutionContext, p: ClaudeJobPayload, held: (s: PaneState | undefined) => void): Promise<PaneState | ExecutionOutcome | Interrupt>;
   exitAndClose(pane: HeldPane, scratch: Scratch): Promise<string | undefined>;
@@ -19,11 +20,11 @@ export interface PaneOpenDeps {
 export function paneOpen(d: PaneOpenDeps): Required<Pick<Executor, 'credentialsAt' | 'open'>> {
   return {
     credentialsAt(ctx) {
-      const p = payloadOn(ctx);
+      const p = payloadOn(ctx, d.agentKind);
       return 'kind' in p ? undefined : { scratch: jobScratchOf(p.cwd, ctx.job.id), makeWorkTree: p.makeWorkTree === true };
     },
     async open(ctx, again) {
-      const p = payloadOn(ctx);
+      const p = payloadOn(ctx, d.agentKind);
       if ('kind' in p) return p;
       ctx.workTree(p.cwd);
       // A try a stop cut short: the pane it opened with the task saved is the job's; one it left before that is closed

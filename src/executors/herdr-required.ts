@@ -1,15 +1,14 @@
-// The herdr guard (issue #3477, design.md "omp needs herdr"): omp runs only on a machine where herdr is installed. The
-// check runs through the machine's own connection — this machine, ssh, or a client target's `/turn` — before each omp
-// turn, and before an edit of the plugins config that would let omp run there. It looks where every herdr call does.
+// The herdr guard (issue #3477, design.md "omp needs herdr"): omp and herdr-omp run only where herdr is installed.
+// The check runs through the machine's own connection — this machine, ssh, or a client target's `/turn` — before
+// print-mode turns and edits that would let either plugin run there. It looks where every herdr call does.
 import type { HerdrInstall } from '../domain/herdr-install.ts';
 import type { MachineSnapshot } from '../domain/types.ts';
-import type { PrintAgent } from './print-agents.ts';
 import type { Ran } from './command.ts';
 import { runOnMachine, type MachineRunHost } from './run-on.ts';
 import { REMOTE_PATH } from './ssh.ts';
 
-/** The print-mode agents that run only where herdr is installed: also the ids of their executor plugins. */
-const NEEDS_HERDR: readonly PrintAgent[] = ['omp'];
+/** Executor plugins whose jobs run only where herdr is installed. */
+const NEEDS_HERDR: readonly string[] = ['omp', 'herdr-omp'];
 export const requiresHerdr = (plugin: string | undefined): boolean => (NEEDS_HERDR as readonly (string | undefined)[]).includes(plugin);
 
 const CHECK_MS = 15_000;
