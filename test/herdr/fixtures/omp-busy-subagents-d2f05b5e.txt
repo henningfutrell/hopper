@@ -1,0 +1,19 @@
+├─ 🟨 src/infrastructure/classroomReportRepository.js
+ ├─ 🟨 src/infrastructure/classroomRoundSchedule.js
+ └─ … 37 more files
+
+ TODO
+  ├─ Tasks · 0/3
+  │  ├─ ☐ Check decisions and existing MC monitoring work
+  │  ├─ ☐ Complete and verify any missing behavior
+  │  └─ ☐ Publish the result through the hopper
+  └─────
+
+ Subagents · 3 running                                                                                           Alt+A
+  ├─ ⟳ EarlyDecisions ⟦scout⟧ Read all docs/decisions/ADR-NNN.md and ADR-NNN-2.md records numbered 001 through 299, p…
+  ├─ ⟳ LaterDecisions ⟦scout⟧ Read all docs/decisions/ADR-NNN.md and ADR-NNN-2.md records numbered 300 through 525. S…
+  └─ ⟳ CurrentDecisions ⟦scout⟧ Read all timestamp-named docs/decisions/ADR-2026*.md records. Summarize implemented #…
+
+  ⎋ Reading marking page implementation                                ⏱️ MC: Configure MC per-service monitoring rules
+ ⠇ 1m > ◒ GPT-6.1 Sol > 🌳 dbc/d2f05b5e-22d6-43d7-8a74-b3b56f9817ac > ⑂ detached ?1 > S0.36 (+0.18) ▶─17%─┃500K─◀ 👥 3
+╰─                                                                                           ←← to see 3 running agents
