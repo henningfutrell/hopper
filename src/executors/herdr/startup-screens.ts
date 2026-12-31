@@ -7,6 +7,7 @@
 import { isBypassDialog, isImportsDialog, showsDialog } from './screen.ts';
 import { isTrustDialog } from './trust-dialog.ts';
 import { LOGIN_SCREEN_MARK, NOT_SIGNED_IN } from '../../domain/types.ts';
+import { ompInputBoxText, ompSetupScreen } from './omp-screen.ts';
 
 /** What decides the answer to a startup screen: the instance's options and the directory Claude starts in. */
 export interface StartupPolicy {
@@ -31,7 +32,8 @@ const PRESS_ENTER = /Press Enter to continue/i;
 const DOWN_ENTER = ['down', 'enter'];
 
 /** Claude's input box: a rule, the ❯ line, and a rule below it. Claude is ready for the prompt. */
-export function promptShown(text: string): boolean {
+export function promptShown(text: string, kind: 'claude' | 'omp' = 'claude'): boolean {
+  if (kind === 'omp') return ompInputBoxText(text) !== undefined;
   const lines = text.split('\n');
   return lines.some((l, i) => SEPARATOR.test(l) && /^\s*❯/.test(lines[i + 1] ?? '') && lines.slice(i + 2).some((m) => SEPARATOR.test(m)));
 }
@@ -62,7 +64,14 @@ export const asksSomething = (text: string): boolean => showsDialog(text) || cur
  * What the hopper does at the startup screen on `text` (the table in design.md "Startup screens"), or undefined when
  * the screen asks nothing: Claude is still drawing, or a launch or setup command is still on it (issue #527).
  */
-export function startupStep(text: string, o: StartupPolicy): StartupStep | undefined {
+export function startupStep(text: string, o: StartupPolicy, kind: 'claude' | 'omp' = 'claude'): StartupStep | undefined {
+  if (kind === 'omp') {
+    const setup = ompSetupScreen(text);
+    if (!setup) return undefined;
+    return o.unattended && setup.dismissible
+      ? { keys: ['esc'], did: 'skipped an optional omp setup screen' }
+      : { ask: setup.ask };
+  }
   const w = o.trustWorkdir ? o.workspace : undefined;
   if (w && (isTrustDialog(text, w.here, w.main) || isTrustDialog(text, o.cwd, w.main))) return { keys: DOWN_ENTER, did: `trusted workdir ${o.cwd}` };
   if (isImportsDialog(text)) {
@@ -82,7 +91,8 @@ export function startupStep(text: string, o: StartupPolicy): StartupStep | undef
  * Claude stands at a screen before its prompt, though herdr may call it idle (issue #533): no input box and the screen
  * asks something, or the prompt says Claude is not signed in.
  */
-export const standsBeforePrompt = (text: string): boolean => (!promptShown(text) && asksSomething(text)) || notSignedIn(text);
+export const standsBeforePrompt = (text: string, kind: 'claude' | 'omp' = 'claude'): boolean =>
+  kind === 'omp' ? ompSetupScreen(text) !== undefined : (!promptShown(text) && asksSomething(text)) || notSignedIn(text);
 
 const words = (s: string): string => s.replace(/^[\s❯✔✓]+/, '').replace(/[\s.]+$/, '').replace(/\s+/g, ' ').trim().toLowerCase();
 

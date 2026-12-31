@@ -59,7 +59,7 @@ install page has the steps: https://henningfutrell.github.io/hopper/install.html
 | Node.js ≥ 24 | the daemon (TypeScript, run directly) |
 | Postgres (any; `deploy/compose.yaml` has one) | everything the daemon keeps |
 | Docker | the bundled Postgres of the host install, `npm test` |
-| herdr ([herdr.dev](https://herdr.dev)), at `~/.local/bin/herdr` | the panes jobs run in (`herdr-claude` executor), on each machine that runs Claude jobs |
+| herdr ([herdr.dev](https://herdr.dev)), at `~/.local/bin/herdr` | the panes jobs run in (`herdr-claude` and `herdr-omp` executors), on each machine that runs interactive agent jobs |
 | the `claude` CLI, signed in | jobs (on each machine that runs them), the escalation levels (here, or on the machine each designates; or none, with an API key), usage readings |
 | your GitHub, signed in with in the UI (default), or a GitHub App an admin creates | reading and labelling the issues that are jobs ([Connect GitHub](#connect-github)) |
 
@@ -284,7 +284,7 @@ shows in the Machines view, online, a few seconds later. Nothing is typed into t
 listens on the machine (it dials in to the hopper's own URL); no ssh, no keys to copy, no restart. The
 line carries a one-time join code: it works once, for 10 minutes.
 
-- **A computer**: for `herdr-claude` and `omp` jobs, first run the herdr line that Add machine shows. Then run the join line
+- **A computer**: for `herdr-claude`, `herdr-omp` and `omp` jobs, first run the herdr line that Add machine shows. Then run the join line
   in a terminal there. It checks Node.js ≥ 24, installs the
   hopper's client, joins, and runs it as the user units `hopper-client` and `hopper-client-herdr`. With no
   herdr there it says so and runs the client alone: then give the machine only executors that need no herdr
@@ -418,6 +418,39 @@ servers. The hopper shows the version on its own host in **Plugins → Shipped p
 The hopper publishes a box image of each agent: `ghcr.io/henningfutrell/hopper:box-<agent>`, for `claude`, `codex`,
 `cursor`, `omp` and `opencode`. The sandbox playground starts a box of the agent you pick, and the Helm chart's lane
 pods run the agent `lanes.agent` names.
+
+### Interactive omp in herdr
+
+Choose the opt-in `herdr-omp` executor to run omp interactively, one tab per job in the hopper's own herdr session.
+It does not replace `herdr-claude` or the print-mode `omp` executor. Install herdr with the machine's install line above,
+install omp, and sign omp in on every machine that runs these jobs. Claude Code is not needed.
+
+Add an executor instance in Settings → Plugins, then give that instance to the machine in Machines and select it for
+the job or its routing rule. For example, these are the relevant sections of the database's **JSON** plugins config
+(keep the other sections and executor instances you already use):
+
+```json
+{
+  "version": 1,
+  "executors": [
+    { "name": "herdr-claude", "plugin": "herdr-claude" },
+    { "name": "herdr-omp", "plugin": "herdr-omp", "options": { "session": "hopper", "yolo": true } },
+    { "name": "omp", "plugin": "omp" }
+  ],
+  "machineDefaults": { "lanes": 1, "executors": ["herdr-omp"] }
+}
+```
+
+Machine defaults apply only to machines added later: give an existing machine `herdr-omp` explicitly. The session defaults
+to `hopper`; never use the user's `default` session. **Yolo** defaults on and adds omp's `--auto-approve`; turn it off to
+remove bypass arguments and let omp ask for permission. The other `args` are omp arguments, not Claude arguments.
+`ompBin` defaults to `omp` and is checked during detection only: herdr starts `omp` by name from the job machine's PATH;
+it cannot launch a custom executable path. `bin` selects the local herdr CLI, not omp.
+
+Choose the model under the **omp** harness in Settings → Models (or `hopper model set omp <model>`). Models are read live
+with `omp models ls --json`, including at launch; a model no longer offered stops the job rather than falling back to
+Claude or another model. The job payload accepts `prompt`, `cwd`, `model` and `timeoutMs`, as the interactive Claude
+executor does.
 
 ### Send jobs to one machine
 

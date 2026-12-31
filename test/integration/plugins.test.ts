@@ -58,7 +58,7 @@ describe('router chosen from what is detected, no grok-bot-jev checkout', () => 
       ['1password', true], ['accessibility', true], ['always-proceed', false], ['anthropic-api', true], ['bitwarden', true], ['broken-link', true], ['change-kinds', true], ['claude', true], ['claude-analytics', true],
       ['claude-cli', true], ['claude-plan', true], ['client', true], ['cloudwatch', true], ['codex', true], ['command', true], ['command-usage', true], ['console-error', true],
       ['container', true], ['cursor-agent', true], ['database', true], ['dead-end', true], ['default-taxonomy', true], ['designer', true], ['dynatrace', true], ['failed-request', true],
-      ['gate-router', true], ['github-account', true], ['gitlab-account', true], ['grokbot-routine', true], ['hashicorp-vault', true], ['herdr-claude', true], ['hopper', true], ['http', true],
+      ['gate-router', true], ['github-account', true], ['gitlab-account', true], ['grokbot-routine', true], ['hashicorp-vault', true], ['herdr-claude', true], ['herdr-omp', true], ['hopper', true], ['http', true],
       ['kubernetes', true], ['kubernetes-cluster', true], ['layout', true], ['local', true], ['mcp-signals', true], ['needs-role', true], ['never-enabled', true], ['newest-first', true],
       ['oldest-first', true], ['omp', true], ['opencode', true], ['pagerduty', true], ['pass-through', true], ['playwright', true], ['priority', true], ['puppeteer', true],
       ['selenium', true], ['sentry', true], ['signed-webhook', true], ['slack', true], ['slow-state', true], ['ssh', true], ['teams', true], ['test', true],

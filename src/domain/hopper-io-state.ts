@@ -21,7 +21,7 @@ export type HopperIoNotTaking = (typeof HOPPER_IO_NOT_TAKING)[number];
  * other plugin. A machine's executors are instance names the plugins config gives them, which can hold a host name, so
  * only the plugin's kind goes out. A new built-in executor is listed here (the test checks the list).
  */
-export const HOPPER_IO_EXECUTORS = ['herdr-claude', 'claude', 'codex', 'cursor-agent', 'opencode', 'omp', 'command', 'kubernetes', 'test', 'other'] as const;
+export const HOPPER_IO_EXECUTORS = ['herdr-claude', 'herdr-omp', 'claude', 'codex', 'cursor-agent', 'opencode', 'omp', 'command', 'kubernetes', 'test', 'other'] as const;
 export type HopperIoExecutor = (typeof HOPPER_IO_EXECUTORS)[number];
 const KNOWN_EXECUTORS: ReadonlySet<string> = new Set(HOPPER_IO_EXECUTORS.filter((e) => e !== 'other'));
 

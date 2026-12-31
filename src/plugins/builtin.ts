@@ -6,6 +6,7 @@ import codex from './executor/codex/index.ts';
 import command from './executor/command/index.ts';
 import cursorAgent from './executor/cursor-agent/index.ts';
 import herdrClaude from './executor/herdr-claude/index.ts';
+import herdrOmp from './executor/herdr-omp/index.ts';
 import kubernetes from './executor/kubernetes/index.ts';
 import omp from './executor/omp/index.ts';
 import opencode from './executor/opencode/index.ts';
@@ -61,7 +62,7 @@ import changeKinds from './change-classifier/change-kinds/index.ts';
 import type { PluginDefinition } from './sdk.ts';
 
 export const BUILTIN_PLUGINS: readonly PluginDefinition[] = [
-  gateRouter, passThrough, priority, oldestFirst, newestFirst, claudeCli, anthropicApi, herdrClaude, cursorAgent, codex, opencode, omp, claude, testExecutor, command, kubernetes, githubAccount, gitlabAccount, signedWebhook, mcpSignals, uiAudit, local, ssh, container, client, kubernetesCluster, claudePlan, claudeAnalytics, commandUsage, grokbotRoutine,
+  gateRouter, passThrough, priority, oldestFirst, newestFirst, claudeCli, anthropicApi, herdrClaude, herdrOmp, cursorAgent, codex, opencode, omp, claude, testExecutor, command, kubernetes, githubAccount, gitlabAccount, signedWebhook, mcpSignals, uiAudit, local, ssh, container, client, kubernetesCluster, claudePlan, claudeAnalytics, commandUsage, grokbotRoutine,
   hashicorpVault, onePassword, bitwarden, memoryDatabase, memoryHttp, playwright, puppeteer, selenium, defaultTaxonomy, designer,
   uiCheckConsoleError, uiCheckFailedRequest, uiCheckBrokenLink, uiCheckDeadEnd, uiCheckAccessibility, uiCheckLayout, uiCheckSlowState, uiCheckNeverEnabled, uiCheckNeedsRole,
   signalFormatHopper, signalFormatSentry, signalFormatPagerduty, signalFormatCloudwatch, signalFormatDynatrace, signalFormatSlack, signalFormatTeams, signalFormatZoom, signalFormatTranscript,

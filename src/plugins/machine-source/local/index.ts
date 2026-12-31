@@ -48,7 +48,7 @@ export function localPlugin(start: StartSession = startHerdrSession, resources?:
       usageLimits: usageLimitsOption(z),
       executors: z.array(z.string().min(1)).optional().meta({ description: 'executor instances that run on this machine; absent: every registered one' }),
       session: z.string().min(1).superRefine((s, c) => { const p = sessionProblem(s); if (p) c.addIssue({ code: 'custom', message: p }); }).optional()
-        .meta({ description: 'the herdr session jobs here run in, started by the hopper; absent: the herdr-claude instance\'s own' }),
+        .meta({ description: 'the herdr session jobs here run in, started by the hopper; absent: the herdr executor instance\'s own' }),
       workTree: workTreeOption(z),
       workTrees: workTreesOption(z),
       ...diskLowShape(z), ...memoryFloorShape(z), ...jobLimitsShape(z),

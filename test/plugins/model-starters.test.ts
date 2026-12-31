@@ -29,6 +29,7 @@ const KNOWN: Record<string, string> = {
   'src/plugins/executor/omp/index.ts': 'a job agent: its calls are the job\'s own (class job)',
   'src/plugins/executor/opencode/index.ts': 'a job agent: its calls are the job\'s own (class job)',
   'src/plugins/executor/herdr-claude/index.ts': 'a job agent: its calls are the job\'s own (class job)',
+  'src/plugins/executor/herdr-omp/index.ts': 'a job agent: its calls are the job\'s own (class job)',
 };
 
 function files(dir: string): string[] {

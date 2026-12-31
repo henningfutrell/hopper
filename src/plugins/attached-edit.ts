@@ -5,7 +5,7 @@
 // confirmed (issue #293) or the user's known_hosts holds (design.md "Target authentication"). The result is checked
 // against the plugins config's schema and the ssh plugin's options before it replaces the record,
 // against the version the edit was read at. Editing and removing a machine is a plugins edit (edit.ts).
-// It runs herdr only when one of its executors is herdr-claude (issue #142); lanes and executors left
+// It runs herdr when one of its executors is herdr-claude or herdr-omp; lanes and executors left
 // out are the machine defaults, which the Machines view also edits here. Without an ssh target it adds
 // this machine (issue #260): a `local` instance with the herdr session named, which is started first.
 // An ssh target that is this machine is added so too, with no ssh (issue #275). In a container, which is
@@ -57,12 +57,12 @@ export const IN_A_CONTAINER = 'the hopper runs in a container, and the container
 /** The sections whose parts run on a machine they name (issue #174). */
 const ON_A_MACHINE = ['escalationLevels', 'usageSources'] as const;
 
-/** The executor plugin that runs in a machine's herdr. */
-const HERDR_EXECUTOR = 'herdr-claude';
+/** The executor plugins that run in a machine's herdr. */
+const HERDR_EXECUTORS = ['herdr-claude', 'herdr-omp'];
 
 /** Whether a machine with these executors runs herdr: one of them is an instance of a plugin that needs it. */
 export const needsHerdr = (executors: readonly string[], instances: readonly InstanceSpec[]): boolean =>
-  executors.some((x) => instances.find((i) => i.name === x)?.plugin === HERDR_EXECUTOR);
+  executors.some((x) => HERDR_EXECUTORS.includes(instances.find((i) => i.name === x)?.plugin ?? ''));
 
 const refuse = (code: EditRefusal['code'], error: string): EditRefusal => ({ ok: false, code, error });
 

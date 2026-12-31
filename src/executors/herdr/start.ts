@@ -4,7 +4,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { Clock, ExecutionContext, ExecutionOutcome } from '../../domain/ports.ts';
-import { HerdrError, type HerdrClient } from './client.ts';
+import type { HerdrClient } from './client.ts';
 import { createKeyedTab, nextPaneKey } from './pane-key.ts';
 import type { Interrupt, Sleep } from './monitor.ts';
 import { abortReason, tail } from './monitor.ts';
@@ -25,10 +25,10 @@ import { nodeReportEnv } from '../../domain/heap-aborts.ts';
 import { jobScratchOf, worktreesOf } from '../../domain/job-layout.ts';
 import { jobTmpOf, tmpCommand, tmpTooLong } from './job-tmp.ts';
 import { awaitOnScreen, shows } from './pane-wait.ts';
-import { seedClaudeConfig, settleStartup } from './startup.ts';
+import { seedClaudeConfig, settleStartup, startAgent } from './startup.ts';
 import { checkWorkspace, type TrustWorkspace } from './trust-workspace.ts';
 import { shellQuote } from '../ssh.ts'; import { traceJobStep } from '../../telemetry/job-steps.ts';
-import { ENV_SCOPE_VARIABLE, withEnvKeep } from '../../sandbox/env-scope.ts'; import { EGRESS_ROUTE_VARIABLE } from '../../sandbox/egress-script.ts'; import { receiverOf, withUsageReceiver } from './usage-receiver.ts'; import { jobMcpArgs, jobMcpServers } from '../mcp-config.ts'; import { attachedMcp, mcpFailsJob } from '../mcp-attach.ts';
+import { ENV_SCOPE_VARIABLE, withEnvKeep } from '../../sandbox/env-scope.ts'; import { EGRESS_ROUTE_VARIABLE } from '../../sandbox/egress-script.ts'; import { receiverOf, withUsageReceiver } from './usage-receiver.ts'; import { jobMcpArgs, jobMcpServers, mcpConfigPathOf, mcpRegistryRefusal } from '../mcp-config.ts'; import { attachedMcp, mcpFailsJob } from '../mcp-attach.ts';
 
 export const WORKSPACE_LABEL = 'hopper';
 const START_TIMEOUT_MS = 60000;
@@ -145,6 +145,8 @@ export interface TurnAnchor {
 }
 
 export interface StartDeps {
+  /** The interactive harness; absent preserves Claude Code. */
+  agentKind?: 'claude' | 'omp';
   herdr: HerdrClient;
   clock: Clock;
   sleep: Sleep;
@@ -233,7 +235,7 @@ export async function openPane(d: StartDeps, ctx: ExecutionContext, cwd: string,
     // (issue #2722).
     // With the job's environment scoped (issue #2849 part 5), the names of all of it in HOPPER_ENV_KEEP: its sandbox
     // runner keeps them, and of the machine's environment only what the setting keeps.
-    env: withEnvKeep({ ...env, CLAUDE_CODE_TMPDIR: jobScratchOf(cwd, ctx.job.id), TMPDIR: tmp, HOPPER_JOB_ID: ctx.job.id, CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT: '1', ...jobToolEnv(env, scopeLimitsOf(ctx.machine), tmp), ...(d.unattended ? { DISABLE_AUTOUPDATER: '1' } : {}) }),
+    env: withEnvKeep({ ...env, ...(d.agentKind === 'omp' ? {} : { CLAUDE_CODE_TMPDIR: jobScratchOf(cwd, ctx.job.id), CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT: '1', ...(d.unattended ? { DISABLE_AUTOUPDATER: '1' } : {}) }), TMPDIR: tmp, HOPPER_JOB_ID: ctx.job.id, ...jobToolEnv(env, scopeLimitsOf(ctx.machine), tmp) }),
   });
   const state: PaneState = {
     ...(d.herdr.session ? { session: d.herdr.session } : {}),
@@ -365,20 +367,6 @@ async function shareDependencies(d: StartDeps, ctx: ExecutionContext, s: PaneSta
 }
 
 /**
- * herdr's agent start, its timeout (`timeout`: Claude never came up while herdr waited, issue #462) answered
- * as a start that timed out, with the pane's last output.
- */
-async function startAgent(d: StartDeps, s: PaneState, args: string[]): Promise<Awaited<ReturnType<HerdrClient['startAgent']>> | StartTimedOut> {
-  try {
-    return await d.herdr.startAgent({ name: s.agentName, paneId: s.paneId, args, timeoutMs: START_TIMEOUT_MS });
-  } catch (err) {
-    if (!(err instanceof HerdrError) || err.code !== 'timeout') throw err;
-    const screen = await d.herdr.read(s.paneId, { source: 'visible', lines: 60 }).catch((e: unknown) => `(the pane could not be read: ${(e as Error).message})`);
-    return { startTimedOut: `herdr: ${err.message}: ${tail(screen, 30)}` };
-  }
-}
-
-/**
  * Start Claude in the pane, in the job's own worktree when it gets one (`s` moves there). Resolves null
  * when Claude is ready for the prompt (or the signal fired — the caller checks), a start that timed out
  * (issue #462), else the failure to report; the caller closes the pane. Claude starts in a session whose id
@@ -391,6 +379,7 @@ async function startAgent(d: StartDeps, s: PaneState, args: string[]): Promise<A
  */
 export async function startClaude(d: StartDeps, ctx: ExecutionContext, s: PaneState, p: ClaudeJobPayload, resume?: string, restore?: string, receiver?: { url: string; prompts: boolean }, mcpEnv: Readonly<Record<string, string>> = {}): Promise<ExecutionOutcome | StartTimedOut | null> {
   const unusable = resume ? undefined : mcpFailsJob(mcpEnv); if (unusable) return { kind: 'failed', error: unusable };
+  if (d.agentKind === 'omp' && mcpConfigPathOf(mcpEnv)) return { kind: 'failed', error: mcpRegistryRefusal('omp') };
   // The model the launch passes (issue #3500), offered by the machine now; else the launch stops here.
   const launch = ctx.launchModel ? await ctx.launchModel(p.model) : p.model ? { model: p.model } : {}; if ('error' in launch) return { kind: 'failed', error: launch.error }; if (ctx.signal.aborted) return null;
   const unmade = await makeScratch(d, ctx, s, p.makeWorkTree === true);
@@ -416,19 +405,22 @@ export async function startClaude(d: StartDeps, ctx: ExecutionContext, s: PaneSt
   }
   // Restoring a checkpoint needs the job's own worktree (issue #921): without one, the job fails here.
   if (restore && !d.jobWorktrees && !p.repo) return restoreCheckpoint(d, ctx, s, restore);
-  await checkWorkspace(d, ctx, s, p);
-  if (d.unattended && !ctx.signal.aborted) await seedClaudeConfig(d, ctx, s);
+  if (d.agentKind !== 'omp') {
+    await checkWorkspace(d, ctx, s, p);
+    if (d.unattended && !ctx.signal.aborted) await seedClaudeConfig(d, ctx, s);
+  }
   if (ctx.signal.aborted) return null;
   const session = resume ?? (d.newSession ?? randomUUID)();
-  const base = receiver ? withUsageReceiver(d.claudeArgs, receiver.url, receiver.prompts) : d.claudeArgs; const args = [...jobMcpArgs(base, mcpEnv), ...(launch.model ? ['--model', launch.model] : []), ...(resume ? ['--resume', resume] : ['--session-id', session])];
+  const base = d.agentKind === 'omp' ? [...d.claudeArgs, ...(attachedMcp('omp', mcpEnv)?.args ?? [])] : jobMcpArgs(receiver ? withUsageReceiver(d.claudeArgs, receiver.url, receiver.prompts) : d.claudeArgs, mcpEnv);
+  const args = [...base, ...(launch.model ? ['--model', launch.model] : []), ...(resume ? ['--resume', resume] : ['--session-id', session])];
   const until = d.clock.now().getTime() + START_TIMEOUT_MS;
-  let started = await startAgent(d, s, args);
+  let started = await startAgent(d, s, args, START_TIMEOUT_MS);
   // A pane spawned a moment ago is not at its shell prompt yet; herdr refuses `agent start` until it is.
   while ('ok' in started && !started.ok && 'paneBusy' in started) {
     if (ctx.signal.aborted) return null;
     if (d.clock.now().getTime() >= until) return { startTimedOut: `pane ${s.paneId} never reached its shell prompt within ${START_TIMEOUT_MS} ms` };
     await d.sleep(SHELL_RETRY_MS, ctx.signal);
-    started = await startAgent(d, s, args);
+    started = await startAgent(d, s, args, START_TIMEOUT_MS);
   }
   if ('startTimedOut' in started) return started;
   // Started, or held at a dialog (herdr's agent_not_ready): either way, a dialog may stand before the prompt.
@@ -477,12 +469,12 @@ export async function startInPane(d: StartDeps, ctx: ExecutionContext, p: Claude
     if (refused) return refused;
     if (ctx.signal.aborted) return { interrupt: abortReason(ctx.signal) };
     const failed = await startClaude(d, ctx, s, p, h.resume, h.restore, receiverOf(env), env);
-    if (!failed) { const mcp = jobMcpServers(env, attachedMcp('claude', env)); if (mcp) ctx.mcpServers?.('claude-code', mcp.given, mcp.leftOut, mcp.only); return ctx.signal.aborted ? { interrupt: abortReason(ctx.signal) } : s; }
+    if (!failed) { const mcp = jobMcpServers(env, attachedMcp(d.agentKind ?? 'claude', env)); if (mcp) ctx.mcpServers?.(d.agentKind === 'omp' ? 'omp' : 'claude-code', mcp.given, mcp.leftOut, mcp.only); return ctx.signal.aborted ? { interrupt: abortReason(ctx.signal) } : s; }
     await h.close(s);
     if (!('startTimedOut' in failed)) return failed;
-    if (attempt >= START_ATTEMPTS) return { kind: 'failed', error: `claude did not start in ${attempt} attempts: ${failed.startTimedOut}` };
+    if (attempt >= START_ATTEMPTS) return { kind: 'failed', error: `${d.agentKind ?? 'claude'} did not start in ${attempt} attempts: ${failed.startTimedOut}` };
     const pause = Math.round(START_PAUSES_MS[attempt - 1]! * (1 + START_PAUSE_SPREAD * h.random()));
-    ctx.progress(`claude did not start (attempt ${attempt} of ${START_ATTEMPTS}), trying again in a new pane in ${Math.round(pause / 1000)} s: ${failed.startTimedOut}`);
+    ctx.progress(`${d.agentKind ?? 'claude'} did not start (attempt ${attempt} of ${START_ATTEMPTS}), trying again in a new pane in ${Math.round(pause / 1000)} s: ${failed.startTimedOut}`);
     await d.sleep(pause, ctx.signal);
     if (ctx.signal.aborted) return { interrupt: abortReason(ctx.signal) };
   }

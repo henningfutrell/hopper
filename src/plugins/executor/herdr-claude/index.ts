@@ -5,10 +5,9 @@
 // where its tools are chosen (design.md "6d"). A job on an attached machine runs in that machine's
 // own herdr (its session from its `ssh` machine instance, herdr by name there), reached over ssh (design.md "Attached machines"),
 // or a client target's herdr, through its reverse tunnel (design.md "Client targets").
-import { join } from 'node:path';
-import type { HerdrClient, RemoteHerdr } from '../../../executors/herdr/index.ts';
-import { claudeArgsFor, createHerdrClaudeExecutor, createHerdrCliClient } from '../../../executors/herdr/index.ts';
-import type { ClientTransport } from '../../../executors/client.ts';
+import type { HerdrClient } from '../../../executors/herdr/index.ts';
+import { claudeArgsFor, createHerdrClaudeExecutor } from '../../../executors/herdr/index.ts';
+import { herdrClients } from '../herdr-clients.ts';
 import type { PluginDefinition } from '../../sdk.ts';
 
 export interface HerdrClaudeOptions {
@@ -78,41 +77,8 @@ export function herdrClaudePlugin(seam?: HerdrClient, sessionSeams?: Readonly<Re
       return { status: 'available', detail: `${herdr}, ${claude}` };
     },
     create(ctx, o) {
-      // One client per attached machine's herdr; their ssh connections share sockets under the data
-      // dir (a unix socket path is capped at 108 bytes: keep the data dir short).
-      const remotes = new Map<string, HerdrClient>();
-      // A client target is looked up at each call: it may join, be renamed or dial in again while the executor runs.
-      const clientOf = (machine: string): ClientTransport => ({
-        machine,
-        link: () => ctx.client(machine)?.link(),
-        token: () => ctx.client(machine)?.token() ?? '',
-        acting: async () => ctx.client(machine)?.acting?.(),
-      });
-      const remote = (there: RemoteHerdr): HerdrClient => {
-        const key = JSON.stringify(there);
-        let client = remotes.get(key);
-        if (!client) {
-          client = seam ?? ('client' in there
-            ? createHerdrCliClient({ client: clientOf(there.client.machine) })
-            : createHerdrCliClient({
-              session: there.session,
-              ssh: { target: there.ssh, controlDir: join(ctx.dataDir, 'ssh'), auth: ctx.sshAuth },
-            }));
-          remotes.set(key, client);
-        }
-        return client;
-      };
-      // This machine added with a herdr session of its own (issue #260): its jobs run in that session.
-      const sessions = new Map<string, HerdrClient>();
-      const local = (session: string): HerdrClient => {
-        let client = sessions.get(session);
-        if (!client) sessions.set(session, (client = sessionSeams?.[session] ?? seam ?? createHerdrCliClient({ bin: o.bin, session, userEnv: ctx.userEnv })));
-        return client;
-      };
-      // A user's processes on this machine start with their CLI config dirs (issue #158): the herdr CLI
-      // (which starts the session's server) and every pane, through its tab's environment.
       return createHerdrClaudeExecutor({
-        herdr: seam ?? createHerdrCliClient({ bin: o.bin, session: o.session, userEnv: ctx.userEnv }), remote, local, paneEnv: ctx.userEnv,
+        ...herdrClients(ctx, o, seam, sessionSeams),
         clock: ctx.clock, claudeArgs: claudeArgsFor(o.yolo, o.args), trustWorkdir: o.trustWorkdir, yolo: o.yolo, unattended: o.unattended,
         jobWorktrees: o.jobWorktrees, sharedDependencies: o.sharedDependencies, pollMs: o.pollMs, idleNudgeMs: o.idleNudgeMs,
         promptSteadyMs: o.promptSteadyMs,

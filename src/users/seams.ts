@@ -3,6 +3,7 @@ import type { IssueDrafter } from '../issue-drafts/index.ts';
 import type { EscalationLevel, Executor, JobSource, PluginsView, Router, SettableUsageSource, TopologyReader, WindowsStepHost } from '../domain/ports.ts';
 import { BUILTIN_PLUGINS } from '../plugins/builtin.ts';
 import { herdrClaudePlugin } from '../plugins/executor/herdr-claude/index.ts';
+import { herdrOmpPlugin } from '../plugins/executor/herdr-omp/index.ts';
 import { kubernetesPlugin } from '../plugins/executor/kubernetes/index.ts';
 import { kubernetesMachinePlugin } from '../plugins/machine-source/kubernetes-cluster/index.ts';
 import type { KubernetesPods } from '../domain/pods.ts';
@@ -21,7 +22,7 @@ export interface UserSeams {
   waitingRoom?: import('../domain/waiting-room.ts').RoomDisposition;
   /** Replaces asking each machine's agent CLI for its models (issue #3500): at each launch, and when a person picks a model. */
   modelOffers?: import('../domain/model-settings.ts').ModelOffers;
-  /** Replaces the herdr CLI client of every herdr-claude executor instance (detection then says available). */
+  /** Replaces the herdr CLI client of every herdr-claude and herdr-omp executor instance (detection then says available). */
   herdr?: HerdrClient;
   /** A herdr of its own for each named herdr session of this machine (a machine added with `session`), so each fails apart (issue #1569). Others: `herdr`. */
   herdrSessions?: Readonly<Record<string, HerdrClient>>;
@@ -91,6 +92,7 @@ export interface UserSeams {
 export function withSeams(seams: UserSeams, outbound: Outbound) {
   return BUILTIN_PLUGINS.map((p) => {
     if (p.id === 'herdr-claude') return herdrClaudePlugin(seams.herdr, seams.herdrSessions);
+    if (p.id === 'herdr-omp') return herdrOmpPlugin(seams.herdr, seams.herdrSessions);
     if (p.id === 'kubernetes' && seams.kubernetes) return kubernetesPlugin({ pods: seams.kubernetes, ...(seams.herdr ? { herdr: seams.herdr } : {}) });
     if (p.id === 'kubernetes-cluster' && seams.kubernetes) return kubernetesMachinePlugin(seams.kubernetes);
     if (p.id === 'local' && (seams.herdrSession || seams.localResources)) return localPlugin(seams.herdrSession, seams.localResources);

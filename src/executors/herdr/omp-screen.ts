@@ -1,0 +1,83 @@
+// omp's terminal layout, separate from Claude Code's screen grammar. The job protocol is shared;
+// native herdr agent status decides when a turn ended, never the presence of a prompt glyph alone.
+import { anchorLine, inputBoxText, readProtocolLines, type TurnView } from './screen.ts';
+
+const BAND = /^\s*[╭│ ]*(?:π\s*>|[⠁-⣿]\s*\d+[smh]\s*>)/;
+const RULE = /^\s*[╭┌]?[─━]{3,}/;
+const FOOT = /^\s*[╰└][─━]/;
+const TIMING = /^\s*⏱\s.*(?:tok|turn|ms|\d+s)/;
+const WORKING = /^\s*⎋\s+Working[.…]/;
+const TOOL_STATUS = /^\s*[✓✔⏳]\s+(?:Read|Write|Edit|Bash|Search|Find|Task|Fetch|Glob|Grep)\b/;
+const ECHO = /^\s*(?:❯|>|You:)\s*/;
+const SETUP_TITLES = /(?:Sign in to your providers|Choose your default model|Choose glyph mode|Choose composer shape|Pick a theme|Keep omp up to date)/i;
+
+/** The first-run pages only: Esc skips setup, but must never approve an unrelated tool dialog. */
+export function ompSetupScreen(text: string): { ask: string; dismissible: boolean } | undefined {
+  if (!/\bSetup step \d+ of \d+\b/i.test(text)) return undefined;
+  return { ask: text.trim(), dismissible: SETUP_TITLES.test(text) };
+}
+
+/** The current composer, not a Markdown rule inside the answer. */
+function composer(lines: string[]): { start: number; end: number; foot: boolean } | undefined {
+  const foot = lines.findLastIndex((l) => FOOT.test(l));
+  if (foot >= 0) {
+    const band = lines.findLastIndex((l, i) => i < foot && BAND.test(l));
+    const rule = lines.findLastIndex((l, i) => i < foot && RULE.test(l));
+    const start = Math.max(band, rule);
+    if (start >= 0) return { start, end: foot, foot: true };
+  }
+  // omp also offers the Claude-style composer and Pi's framed horizontal rules.
+  const bottom = lines.findLastIndex((l) => RULE.test(l));
+  const top = lines.findLastIndex((l, i) => i < bottom && RULE.test(l));
+  if (top >= 0 && /^\s*[❯>]\s*/.test(lines[top + 1] ?? '')) return { start: top, end: bottom, foot: false };
+  const band = lines.findLastIndex((l) => BAND.test(l));
+  return band >= 0 ? { start: band, end: lines.length, foot: false } : undefined;
+}
+
+/** Undefined means there is no composer yet (for example, a first-run setup page). */
+export function ompInputBoxText(text: string): string | undefined {
+  if (ompSetupScreen(text)) return undefined;
+  const lines = text.split('\n');
+  const box = composer(lines);
+  if (!box) return undefined;
+  if (!box.foot && RULE.test(lines[box.start]!)) return inputBoxText(text);
+  const typed = lines.slice(box.start + 1, box.end).map((l) => l.replace(/^\s*[│┃]?\s*[❯>]?\s*/, '').replace(/[│┃]\s*$/, '').trim()).filter(Boolean);
+  if (box.foot) {
+    const rest = lines[box.end]!.replace(FOOT, '').trim();
+    if (rest && !/(?:⇧⇥|shift\+tab|thinking effort|to change|to send)/i.test(rest)) typed.push(rest);
+  }
+  return typed.join('\n');
+}
+
+/** Read only this turn's output, above omp's composer and after the last echoed send anchor. */
+export function readOmpTurn(text: string, anchor: string, markersAfter = 0): TurnView {
+  const all = text.split('\n');
+  const end = composer(all)?.start ?? all.length;
+  const transcript = all.slice(0, end);
+  const at = anchorLine(transcript, anchor);
+  const lines = transcript.slice(at + 1).filter((l) => !BAND.test(l) && !TIMING.test(l) && !WORKING.test(l) && !TOOL_STATUS.test(l));
+  // These two names occur in omp jobs too. Canonical Hopper protocol names stay unchanged.
+  const protocol = lines.map((l) => {
+    const bare = l.trim().replace(/^[`*]+|[`*]+$/g, '');
+    if (bare === 'HOPPER_ASK') return 'HOPPER_QUESTION';
+    if (bare === 'HOPPER_BLOCKED') return 'HOPPER_WAITING';
+    return l;
+  });
+  return readProtocolLines(protocol, at >= 0, markersAfter);
+}
+
+/** An explicit user-echo layout can name the owner's answer; plain tinted omp echoes cannot. */
+export function ompTypedAfterQuestion(text: string, anchor: string): string | undefined {
+  const all = text.split('\n');
+  const at = anchorLine(all, anchor);
+  if (at < 0) return undefined;
+  const end = composer(all)?.start ?? all.length;
+  const typed = all.slice(at + 1, end).find((l) => ECHO.test(l));
+  return typed?.replace(ECHO, '').trim() || undefined;
+}
+
+/** Background work explicitly named by omp's status band, not a mention in the answer. */
+export function ompBackgroundWork(text: string): string | undefined {
+  const status = text.split('\n').findLast((l) => BAND.test(l));
+  return status ? /\b\d+ (?:background (?:tasks?|jobs?)|running (?:tasks?|jobs?)|shells?|agents?)\b/.exec(status)?.[0] : undefined;
+}
