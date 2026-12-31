@@ -1,4 +1,4 @@
-// The herdr-claude executor's own port onto herdr: only what the executor needs. The real
+// The interactive executors' own port onto herdr: only what the executors need. The real
 // adapter shells out to `herdr --session <s> …` (cli-client.ts); the fake simulates a Claude
 // screen (fake-client.ts). It is also the machine that herdr runs on, reached the same way, for the
 // reap and the sweep (issue #410): `reap` and `survey` never go through a pane.
@@ -32,14 +32,14 @@ export interface HerdrPane {
   workspaceId: string;
   /** The terminal's title, as the program in it set it. */
   title?: string;
-  /** The agent herdr knows runs in it (`claude`). */
+  /** The agent herdr knows runs in it (`claude` or `omp`). */
   agent?: string;
   agentStatus: AgentStatus;
 }
 
 /** A tab the hopper opened for a job, and its one pane. */
 export interface HerdrTab { tabId: string; paneId: string; terminalId?: string }
-/** A tab `findTab` found: `agent`, the agent herdr knows runs in its pane (`claude`), when one does. */
+/** A tab `findTab` found: `agent`, the agent herdr knows runs in its pane (`claude` or `omp`), when one does. */
 export type FoundTab = HerdrTab & { agent?: string };
 
 /** `notReady`: Claude blocked at startup. `paneBusy`: the pane is not at its shell prompt yet (just spawned); retry. */
@@ -64,8 +64,8 @@ export interface HerdrClient extends MachineShell {
   createTab(o: { workspaceId: string; cwd: string; label: string; env: Record<string, string> }): Promise<HerdrTab>;
   /** The tab of the workspace with this label and its pane (issue #1569: a create whose answer was lost made it); null when none has it. */
   findTab(o: { workspaceId: string; label: string }): Promise<FoundTab | null>;
-  /** Start Claude in the pane. `notReady`: blocked at startup (e.g. the folder-trust dialog). `paneBusy`: shell not up yet. */
-  startAgent(o: { name: string; paneId: string; args: string[]; timeoutMs: number }): Promise<StartAgentResult>;
+  /** Start the agent in the pane (default Claude). `notReady`: blocked at startup. `paneBusy`: shell not up yet. */
+  startAgent(o: { name: string; paneId: string; args: string[]; timeoutMs: number; kind?: 'claude' | 'omp' }): Promise<StartAgentResult>;
   /** null when no live agent has that name. */
   getAgent(name: string): Promise<AgentInfo | null>;
   /** Raw text of the pane. */

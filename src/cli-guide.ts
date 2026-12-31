@@ -92,7 +92,7 @@ ${HOLDS}
   Channels and promotion: docs/deploy.md "Update channels and promotion".
 
 7. ADD A MACHINE, AND INSTALL HERDR
-  herdr-claude and omp jobs run only where herdr is installed. Without it the hopper answers 412 with the code
+  herdr-claude, herdr-omp and omp jobs run only where herdr is installed. Without it the hopper answers 412 with the code
   "herdr-required", on a job, on a refused edit and as a problem. Each names the one line to run on that machine
   (Linux, macOS, or a WSL2 distro), as the user its jobs run as:
     curl -fsSL '<hopper URL>${HERDR_INSTALL_PATH}' | sh

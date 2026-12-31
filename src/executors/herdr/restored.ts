@@ -39,9 +39,9 @@ export interface RestartDeps {
  * job's environment, scope and sandbox), Claude resumes the same session, and `text` goes to it. With no agent session
  * recorded, the job fails: a fresh one would lose what the job did.
  */
-export async function restartInNewPane(d: RestartDeps, ctx: ExecutionContext, s: PaneState, p: ClaudeJobPayload, text: string, agentPane = s.paneId): Promise<ExecutionOutcome> {
+export async function restartInNewPane(d: RestartDeps, ctx: ExecutionContext, s: PaneState, p: ClaudeJobPayload, text: string, agentPane = s.paneId, kind: 'claude' | 'omp' = 'claude'): Promise<ExecutionOutcome> {
   const session = s.agentSession ?? ctx.job.agentSession;
-  ctx.progress(`herdr restored the job's pane after a restart, in a shell without the job's environment: ${session ? `Claude resumes agent session ${session} in a new pane` : 'no agent session is recorded to resume'}`);
+  ctx.progress(`herdr restored the job's pane after a restart, in a shell without the job's environment: ${session ? `${kind === 'omp' ? 'omp' : 'Claude'} resumes agent session ${session} in a new pane` : 'no agent session is recorded to resume'}`);
   if (agentPane !== s.paneId) await d.exitAndClose(heldOf({ ...s, paneId: agentPane }, ctx.job.id));
   await d.exitAndClose(heldOf(s, ctx.job.id));
   if (!session) return { kind: 'failed', error: 'herdr restored the job\'s pane after a restart, without the job\'s environment, and no agent session is recorded to resume in a new pane' };
@@ -66,9 +66,9 @@ export interface LostDeps {
  * opens as at the start, Claude resumes the same session, and `text` goes to it. With no agent session recorded, the job
  * fails, `pane lost`: a fresh one would lose what the job did.
  */
-export function resumeLostPane(d: LostDeps, ctx: ExecutionContext, s: PaneState, p: ClaudeJobPayload, text: string): Promise<ExecutionOutcome> {
+export function resumeLostPane(d: LostDeps, ctx: ExecutionContext, s: PaneState, p: ClaudeJobPayload, text: string, kind: 'claude' | 'omp' = 'claude'): Promise<ExecutionOutcome> {
   const session = s.agentSession ?? ctx.job.agentSession;
   if (!session) return Promise.resolve({ kind: 'failed', error: 'pane lost' });
-  ctx.progress(`the job's pane was lost while it waited: Claude resumes agent session ${session} in a new pane`);
+  ctx.progress(`the job's pane was lost while it waited: ${kind === 'omp' ? 'omp' : 'Claude'} resumes agent session ${session} in a new pane`);
   return d.startAndSend(ctx, { ...p, cwd: s.cwd, makeWorkTree: false }, { resume: session, first: () => d.exitAndClose(heldOf(s, ctx.job.id)) }, () => [text, lastLineOf(text)]);
 }

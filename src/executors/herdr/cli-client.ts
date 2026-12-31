@@ -151,9 +151,9 @@ function withCalls(session: string, call: Exec, callTimeout: number, shell: Mach
       const pane = panes?.find((x) => x.tab_id === tab.tab_id);
       return pane ? { tabId: tab.tab_id, paneId: pane.pane_id, ...(pane.terminal_id ? { terminalId: pane.terminal_id } : {}), ...(pane.agent ? { agent: pane.agent } : {}) } : null;
     },
-    async startAgent({ name, paneId, args, timeoutMs }) {
+    async startAgent({ name, paneId, args, timeoutMs, kind }) {
       try {
-        await run(['agent', 'start', name, '--kind', 'claude', '--pane', paneId, '--timeout', String(timeoutMs), '--', ...args], timeoutMs + callTimeout);
+        await run(['agent', 'start', name, '--kind', kind ?? 'claude', '--pane', paneId, '--timeout', String(timeoutMs), '--', ...args], timeoutMs + callTimeout);
         return { ok: true };
       } catch (err) {
         if (err instanceof HerdrError && err.code === 'agent_not_ready') return { ok: false, notReady: true };
@@ -201,7 +201,7 @@ function withCalls(session: string, call: Exec, callTimeout: number, shell: Mach
     ...(shell.prune ? { prune: shell.prune } : {}), ...(shell.trim ? { trim: shell.trim } : {}), ...(shell.clearCaches ? { clearCaches: shell.clearCaches } : {}),
     discover: () => shell.discover(),
     reach: (url) => shell.reach(url),
-    checkpoint: (jobId, worktree, session) => (shell.checkpoint ? shell.checkpoint(jobId, worktree, session) : Promise.resolve({ none: 'its machine takes no checkpoint' })),
+    checkpoint: (jobId, worktree, session, kind) => (shell.checkpoint ? (kind === 'omp' ? shell.checkpoint(jobId, worktree, session, kind) : shell.checkpoint(jobId, worktree, session)) : Promise.resolve({ none: 'its machine takes no checkpoint' })),
     keepCredential: (jobId, dir, file, content, make) => shell.keepCredential(jobId, dir, file, content, make),
   };
 }

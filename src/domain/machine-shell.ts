@@ -120,7 +120,7 @@ export interface MachineShell {
    * the remote and the commits not pushed, and its agent `session`'s file, compressed. Never writes there. Absent: the
    * shell takes none.
    */
-  checkpoint?(jobId: string, worktree: string, session: string): Promise<CheckpointCapture>;
+  checkpoint?(jobId: string, worktree: string, session: string, kind?: 'claude' | 'omp'): Promise<CheckpointCapture>;
   /**
    * The leftovers in the `.hopper-scratch` of each work tree in `roots` (issue #1116): each dir in it but its shared
    * dependencies, and its repository mirrors while one of those holds it, with age, size and whether it holds work not

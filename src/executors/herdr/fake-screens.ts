@@ -125,7 +125,7 @@ export function startupScreens(o: { trustDialogFor?: string; importsDialog?: str
 }
 
 /** What of a fake pane its screen shows. */
-export interface ScreenOf { lines: string[]; mode: string; echoPolls?: number; hidden?: string[]; input?: string; background?: { work: string } }
+export interface ScreenOf { lines: string[]; mode: string; kind?: 'claude' | 'omp'; echoPolls?: number; hidden?: string[]; input?: string; background?: { work: string } }
 
 /**
  * A fake pane's screen: its lines, the new-message indicator while the transcript is scrolled up, then Claude's input
@@ -133,6 +133,10 @@ export interface ScreenOf { lines: string[]; mode: string; echoPolls?: number; h
  * footer says when Claude is not signed in.
  */
 export function paneScreen(p: ScreenOf | undefined, signedIn: boolean): string {
+  if (p?.kind === 'omp') return p.mode === 'omp-setup' ? p.lines.join('\n') : [
+    ...p.lines, ` π > ⬢ fake-1 > 📁 /work${p.background ? ` > ${p.background.work}` : ''} ▶────────────`,
+    p.input ?? '', '╰─                 ⇧⇥ to change thinking effort',
+  ].join('\n');
   const indicator = p?.hidden ? ['                                               1 new message (ctrl+End) ↓'] : [];
   if (p && (p.mode !== 'none' || p.echoPolls !== undefined)) return [...p.lines, ...indicator].join('\n');
   const box = p?.input === undefined ? CHROME.slice(0, 3) : [CHROME[0]!, `❯ [Pasted text #1 +${p.input.split('\n').length - 1} lines]`, CHROME[2]!];

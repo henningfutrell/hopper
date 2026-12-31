@@ -25,7 +25,7 @@ const TIMEOUT_MS = 60000;
 
 type Call = { reap: { jobId: string; scratch?: string; keep?: boolean; discard?: boolean } } | { survey: { roots: string[] } }
   | { credential: { jobId: string; dir: string; file: string; content: string; make: boolean } } | { discover: true } | { reach: { url: string } }
-  | { checkpoint: { jobId: string; worktree: string; session: string } } | { leftovers: { roots: string[] } } | { leftoverRemove: { path: string } } | { prune: { days: number; containers: string[] } } | { trim: true } | { caches: { kinds: CappedKind[] } };
+  | { checkpoint: { jobId: string; worktree: string; session: string; kind?: 'claude' | 'omp' } } | { leftovers: { roots: string[] } } | { leftoverRemove: { path: string } } | { prune: { days: number; containers: string[] } } | { trim: true } | { caches: { kinds: CappedKind[] } };
 
 function shellOver(where: string, run: (call: Call) => Promise<ClientAnswer>): MachineShell {
   const unfinished = (what: string, r: ClientAnswer): Error =>
@@ -58,8 +58,8 @@ function shellOver(where: string, run: (call: Call) => Promise<ClientAnswer>): M
       }
       return readReach(r, url);
     },
-    async checkpoint(jobId, worktree, session) {
-      const r = await run({ checkpoint: { jobId, worktree, session } });
+    async checkpoint(jobId, worktree, session, kind) {
+      const r = await run({ checkpoint: { jobId, worktree, session, ...(kind === 'omp' ? { kind } : {}) } });
       const said = readCheckpoint(r.stdout);
       if (!said) throw unfinished('checkpoint', r);
       return said;
@@ -103,7 +103,7 @@ function shellOver(where: string, run: (call: Call) => Promise<ClientAnswer>): M
 
 const argvOf = (call: Call): string[] => ('reap' in call ? reapArgv(call.reap.jobId, call.reap.scratch, call.reap.keep, call.reap.discard)
   : 'survey' in call ? surveyArgv(call.survey.roots) : 'discover' in call ? discoverArgv() : 'reach' in call ? reachArgv(call.reach.url)
-    : 'checkpoint' in call ? checkpointArgv(call.checkpoint.jobId, call.checkpoint.worktree, call.checkpoint.session)
+    : 'checkpoint' in call ? checkpointArgv(call.checkpoint.jobId, call.checkpoint.worktree, call.checkpoint.session, undefined, call.checkpoint.kind)
     : 'leftovers' in call ? leftoversArgv(call.leftovers.roots) : 'leftoverRemove' in call ? leftoverRemoveArgv(call.leftoverRemove.path)
     : 'prune' in call ? pruneArgv(call.prune.days, call.prune.containers) : 'trim' in call ? trimArgv() : 'caches' in call ? cachesArgv(call.caches.kinds)
     : credentialArgv(call.credential.jobId, call.credential.dir, call.credential.file, call.credential.make));

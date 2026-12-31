@@ -27,7 +27,7 @@ const ssh: PluginDefinition<'machine-source', SshOptions> = {
     ...diskLowShape(z), ...memoryFloorShape(z), ...jobLimitsShape(z),
     ...sweepShape(z),
     herdr: z.boolean().default(true)
-      .meta({ commandBearing: true, description: 'it runs herdr; false: probed over ssh alone, and herdr-claude does not run there' }),
+      .meta({ commandBearing: true, description: 'it runs herdr; false: probed over ssh alone, and herdr-claude and herdr-omp do not run there' }),
     session: z.string().min(1).refine((s) => s !== 'default', 'must not be the default herdr session').default('hopper')
       .meta({ commandBearing: true, description: 'its herdr session' }),
     hostKey: z.string().regex(HOST_KEY, 'hostKey must be a public host key, `<type> <base64>`, as ssh_host_*_key.pub holds it (comment dropped)').optional()

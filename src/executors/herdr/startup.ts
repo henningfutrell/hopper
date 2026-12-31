@@ -2,6 +2,7 @@
 // none, then the wait until its input box shows, each screen before it answered with its default (startup-screens.ts).
 // A screen the hopper may not answer leaves Claude up at it: the send asks it of a person (issue #534, before-send.ts).
 import type { ExecutionContext, ExecutionOutcome } from '../../domain/ports.ts';
+import { HerdrError, type StartAgentResult } from './client.ts';
 import { CLAUDE_CONFIG_MARK, claudeConfigOutcome, seedClaudeConfigCommand } from './claude-config.ts';
 import { exitedError } from './exited.ts';
 import { tail } from './monitor.ts';
@@ -9,6 +10,17 @@ import { awaitOnScreen } from './pane-wait.ts';
 import type { PaneState, StartDeps, StartTimedOut } from './start.ts';
 import { trustedWorkspace } from './trust-workspace.ts';
 import { asksSomething, notSignedIn, promptShown, startupStep, type StartupPolicy } from './startup-screens.ts';
+
+/** Native agent startup: a timeout carries the last screen so a fresh-pane retry explains why. */
+export async function startAgent(d: StartDeps, s: PaneState, args: string[], timeoutMs: number): Promise<StartAgentResult | StartTimedOut> {
+  try {
+    return await d.herdr.startAgent({ name: s.agentName, paneId: s.paneId, args, timeoutMs, ...(d.agentKind === 'omp' ? { kind: 'omp' as const } : {}) });
+  } catch (err) {
+    if (!(err instanceof HerdrError) || err.code !== 'timeout') throw err;
+    const screen = await d.herdr.read(s.paneId, { source: 'visible', lines: 60 }).catch((e: unknown) => `(the pane could not be read: ${(e as Error).message})`);
+    return { startTimedOut: `herdr: ${err.message}: ${tail(screen, 30)}` };
+  }
+}
 
 /** How long Claude has to come up once started, its startup screens answered (issue #527: a Windows machine's PowerShell launch is slow). */
 const SETTLE_TIMEOUT_MS = 120000;
@@ -53,11 +65,11 @@ export async function settleStartup(d: StartDeps, ctx: ExecutionContext, s: Pane
     const agent = await d.herdr.getAgent(s.agentName);
     if (!agent) return { kind: 'failed', error: await exitedError(d, ctx, s.paneId, 'startup') };
     const screen = await d.herdr.read(s.paneId, { source: 'visible', lines: 60 });
-    if (promptShown(screen)) {
-      if (notSignedIn(screen) || ++promptPolls > polls(d.promptSteadyMs ?? PROMPT_STEADY_MS)) return null;
+    if (promptShown(screen, d.agentKind)) {
+      if ((d.agentKind !== 'omp' && notSignedIn(screen)) || ++promptPolls > polls(d.promptSteadyMs ?? PROMPT_STEADY_MS)) return null;
     } else {
       promptPolls = 0;
-      const step = screen === answered ? undefined : startupStep(screen, policy);
+      const step = screen === answered ? undefined : startupStep(screen, policy, d.agentKind);
       if (step && ('ask' in step || count >= MAX_STARTUP_SCREENS)) return null;
       if (step) {
         await d.herdr.sendKeys(s.paneId, step.keys);
@@ -65,7 +77,7 @@ export async function settleStartup(d: StartDeps, ctx: ExecutionContext, s: Pane
         answered = screen;
         count++;
         quiet = undefined;
-      } else if ((agent.status === 'idle' || agent.status === 'done' || (started && agent.status !== 'blocked')) && screen !== answered && !asksSomething(screen)) {
+      } else if (d.agentKind !== 'omp' && (agent.status === 'idle' || agent.status === 'done' || (started && agent.status !== 'blocked')) && screen !== answered && !asksSomething(screen)) {
         if (quiet?.screen !== screen) quiet = { screen, polls: 0 };
         else if (++quiet.polls >= polls(READY_GRACE_MS)) return null;
       } else quiet = undefined;
@@ -73,7 +85,7 @@ export async function settleStartup(d: StartDeps, ctx: ExecutionContext, s: Pane
     await d.sleep(d.pollMs, ctx.signal);
   }
   const screen = await d.herdr.read(s.paneId, { source: 'visible', lines: 60 });
-  return { startTimedOut: `claude not ready at startup: ${tail(screen, 30)}` };
+  return { startTimedOut: `${d.agentKind ?? 'claude'} not ready at startup: ${tail(screen, 30)}` };
 }
 
 /**

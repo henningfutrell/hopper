@@ -141,7 +141,7 @@ export interface PaneAnswer { answer?: string; lapsed?: true; executorState: Rec
 
 /**
  * Runs one job on one lane. `name` matches JobSpec.executor: "test" (built in) and
- * "herdr-claude" (Claude Code in a herdr pane).
+ * "herdr-claude" (Claude Code in a herdr pane) or "herdr-omp" (interactive omp there).
  * Must resolve (never reject) — a thrown error is converted to { kind: 'failed' } by the
  * engine, but adapters should report their own failures.
  */

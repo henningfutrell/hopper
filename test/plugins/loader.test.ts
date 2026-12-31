@@ -19,13 +19,13 @@ const routerJs = (id: string) => `export default {
 `;
 
 describe('built-in plugins', () => {
-  it('are the routers gate-router and pass-through, the escalation levels claude-cli and anthropic-api, the executors herdr-claude, cursor-agent, codex, opencode, omp, claude, command, kubernetes and test, the job sources github-account, gitlab-account, signed-webhook, mcp-signals and ui-audit, the machine sources local, ssh, docker, client and kubernetes-cluster, the usage sources claude-plan, claude-analytics and command-usage, the notifier grokbot-routine, the vault backends hashicorp-vault, 1password and bitwarden, the memory backend database, the browser drivers playwright, puppeteer and selenium, the taxonomy default-taxonomy, the advisor designer, the UI checks accessibility, broken-link, console-error, dead-end, failed-request, layout, needs-role, never-enabled and slow-state, the Signal formats cloudwatch, dynatrace, hopper, pagerduty, sentry, slack, teams, transcript and zoom, the change classifier change-kinds', () => {
+  it('are the routers gate-router and pass-through, the escalation levels claude-cli and anthropic-api, the executors herdr-claude, herdr-omp, cursor-agent, codex, opencode, omp, claude, command, kubernetes and test, the job sources github-account, gitlab-account, signed-webhook, mcp-signals and ui-audit, the machine sources local, ssh, docker, client and kubernetes-cluster, the usage sources claude-plan, claude-analytics and command-usage, the notifier grokbot-routine, the vault backends hashicorp-vault, 1password and bitwarden, the memory backend database, the browser drivers playwright, puppeteer and selenium, the taxonomy default-taxonomy, the advisor designer, the UI checks accessibility, broken-link, console-error, dead-end, failed-request, layout, needs-role, never-enabled and slow-state, the Signal formats cloudwatch, dynatrace, hopper, pagerduty, sentry, slack, teams, transcript and zoom, the change classifier change-kinds', () => {
     expect(BUILTIN_PLUGINS.map((p) => [p.id, p.role]).sort()).toEqual([
       ['1password', 'vault-backend'], ['accessibility', 'ui-check'], ['anthropic-api', 'escalation-level'], ['bitwarden', 'vault-backend'], ['broken-link', 'ui-check'], ['change-kinds', 'change-classifier'], ['claude', 'executor'],
       ['claude-analytics', 'usage-source'], ['claude-cli', 'escalation-level'], ['claude-plan', 'usage-source'], ['client', 'machine-source'], ['cloudwatch', 'signal-format'], ['codex', 'executor'],
       ['command', 'executor'], ['command-usage', 'usage-source'], ['console-error', 'ui-check'], ['container', 'machine-source'], ['cursor-agent', 'executor'], ['database', 'memory-backend'],
       ['dead-end', 'ui-check'], ['default-taxonomy', 'taxonomy'], ['designer', 'advisor'], ['dynatrace', 'signal-format'], ['failed-request', 'ui-check'], ['gate-router', 'router'],
-      ['github-account', 'job-source'], ['gitlab-account', 'job-source'], ['grokbot-routine', 'notifier'], ['hashicorp-vault', 'vault-backend'], ['herdr-claude', 'executor'], ['hopper', 'signal-format'],
+      ['github-account', 'job-source'], ['gitlab-account', 'job-source'], ['grokbot-routine', 'notifier'], ['hashicorp-vault', 'vault-backend'], ['herdr-claude', 'executor'], ['herdr-omp', 'executor'], ['hopper', 'signal-format'],
       ['http', 'memory-backend'], ['kubernetes', 'executor'], ['kubernetes-cluster', 'machine-source'], ['layout', 'ui-check'], ['local', 'machine-source'], ['mcp-signals', 'job-source'],
       ['needs-role', 'ui-check'], ['never-enabled', 'ui-check'], ['newest-first', 'queue-sorter'], ['oldest-first', 'queue-sorter'], ['omp', 'executor'], ['opencode', 'executor'],
       ['pagerduty', 'signal-format'], ['pass-through', 'router'], ['playwright', 'browser-driver'], ['priority', 'queue-sorter'], ['puppeteer', 'browser-driver'], ['selenium', 'browser-driver'],
@@ -39,7 +39,7 @@ describe('harness adapters (issue #3019 part 7)', () => {
   it('each built-in executor that runs a harness declares the adapter that reads it; the others declare none', () => {
     const declared = Object.fromEntries(BUILTIN_PLUGINS.filter((p) => p.harness).map((p) => [p.id, p.harness]));
     expect(declared).toEqual({
-      'herdr-claude': { harness: 'claude-code', sources: ['log'] }, claude: { harness: 'claude-code', sources: ['print'] },
+      'herdr-claude': { harness: 'claude-code', sources: ['log'] }, 'herdr-omp': { harness: 'omp', sources: ['log'] }, claude: { harness: 'claude-code', sources: ['print'] },
       codex: { harness: 'codex', sources: ['print'] }, opencode: { harness: 'opencode', sources: ['print'] }, omp: { harness: 'omp', sources: ['print'] },
       'cursor-agent': { harness: 'cursor-agent', sources: ['print'] },
     });

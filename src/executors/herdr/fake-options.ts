@@ -31,6 +31,8 @@ export interface FakeTurn {
 
 export interface FakeHerdrOptions {
   turns?: FakeTurn[];
+  /** omp's first-run setup pages, dismissed one at a time with Esc. Native herdr can report idle at them. */
+  ompSetupScreens?: string[][];
   /** Startup blocks on the folder-trust dialog naming this path. */
   trustDialogFor?: string;
   /** The dialog is "Trust this repository?", `trustDialogFor` the main checkout, opened from this worktree of it (issue #3490); null: one inside it, which Claude does not name. */
@@ -162,7 +164,7 @@ export interface FakeHerdrClient extends HerdrClient {
   readonly keys: { paneId: string; keys: string[] }[];
   readonly texts: { paneId: string; text: string }[];
   readonly closed: string[];
-  readonly agentStarts: { name: string; paneId: string; args: string[]; timeoutMs: number }[];
+  readonly agentStarts: { name: string; paneId: string; kind?: 'claude' | 'omp'; args: string[]; timeoutMs: number }[];
   /** Each seed of Claude's config the shell ran (issue #533): its arguments, the work tree, trust and yolo. */
   readonly seeds: string[][];
   /** Each reap through the machine's connection (issue #410): the job and its scratch dir. */

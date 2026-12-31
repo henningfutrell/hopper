@@ -9,7 +9,8 @@ import { isTaskCountLine, lastTaskCount, sameTaskCount, type TaskCount } from '.
 import type { HerdrClient } from './client.ts';
 import { outsideItsPane, type PaneRestored } from './restored.ts';
 import { exitedError } from './exited.ts';
-import { limitFailure, type LimitPrompt } from '../../domain/limit-prompts.ts';
+import { limitFailure, limitPromptIn, type LimitPrompt } from '../../domain/limit-prompts.ts';
+import { ompBackgroundWork, ompInputBoxText, readOmpTurn } from './omp-screen.ts';
 import { limitPromptOnTurn } from './limit-screen.ts';
 import { CTRL_END, FOOTER_ANCHOR, afterLoginReport, autoDenyMs, backgroundWork, dialogText, inputBoxText, isScrolledUp, readTurn, turnText, type AuthFields } from './screen.ts';
 
@@ -65,6 +66,7 @@ const WAITS_ON_A_PERSON = ['question', 'proposal', 'research', 'auth'];
 export type LostSend = { lostSend: true };
 
 export interface TurnWatch {
+  agentKind?: 'claude' | 'omp';
   herdr: HerdrClient;
   clock: Clock;
   sleep: Sleep;
@@ -111,7 +113,7 @@ export interface TurnWatch {
 
 /** A device code the turn shows that the job did not report (issue #698), as the fields a report would have. */
 function seenLogin(w: TurnWatch, recent: string): AuthPending | undefined {
-  const p = recogniseDeviceCode(turnText(recent, w.anchor));
+  const p = recogniseDeviceCode(w.agentKind === 'omp' ? readOmpTurn(recent, w.anchor).assistantText : turnText(recent, w.anchor));
   if (!p || w.knownCodes?.has(p.userCode)) return undefined;
   return { authPending: { tool: p.tool, url: p.verificationUrl, code: p.userCode, expires_in: String(p.expiresInSec) }, seen: true };
 }
@@ -123,12 +125,12 @@ export function abortReason(signal: AbortSignal): 'cancel' | 'park' | 'shutdown'
 export const tail = (text: string, lines: number): string => text.split('\n').slice(-lines).join('\n').trim();
 
 /** The dialog Claude waits at, as the job's question; `recent` is what led up to it. */
-export async function blockedQuestion(w: Pick<TurnWatch, 'herdr' | 'paneId' | 'clock'>, recent: string): Promise<ExecutionOutcome & { kind: 'question' }> {
+export async function blockedQuestion(w: Pick<TurnWatch, 'herdr' | 'paneId' | 'clock' | 'agentKind'>, recent: string): Promise<ExecutionOutcome & { kind: 'question' }> {
   const visible = await w.herdr.read(w.paneId, { source: 'visible', lines: 60 });
   // The question is the dialog itself (issue #377); what led up to it is the recent output.
-  const text = dialogText(visible) || tail(visible, 30);
+  const text = (w.agentKind === 'omp' ? readOmpTurn(visible, '').assistantText : dialogText(visible)) || tail(visible, 30);
   // Claude Code may deny the dialog by itself when a countdown runs out (issue #376).
-  const ms = autoDenyMs(text);
+  const ms = w.agentKind === 'omp' ? undefined : autoDenyMs(text);
   const lapsesAt = ms === undefined ? {} : { lapsesAt: new Date(w.clock.now().getTime() + ms).toISOString() };
   return { kind: 'question', question: { text: hideCodes(text, recent), recentOutput: hideCodes(tail(recent, OUTPUT_LINES), recent), detectedBy: 'blocked', ...lapsesAt } };
 }
@@ -183,12 +185,12 @@ async function watch(w: TurnWatch): Promise<Watched> {
       if (!agent) return { kind: 'failed', error: await exitedError(w, ctx, w.paneId, !shown && w.anchor === FOOTER_ANCHOR ? 'new-session' : undefined) };
       if (outsideItsPane(agent, w)) return { paneRestored: true, agentPane: agent.paneId };
       let recent = await herdr.read(w.paneId, { source: 'recent-unwrapped', lines: RECENT_LINES });
-      if (isScrolledUp(recent)) {
+      if (w.agentKind !== 'omp' && isScrolledUp(recent)) {
         // The reply sits below the viewport (seen after long prompts): scroll, then read again.
         await herdr.sendText(w.paneId, CTRL_END);
         recent = await herdr.read(w.paneId, { source: 'recent-unwrapped', lines: RECENT_LINES });
       }
-      const turn = readTurn(recent, w.anchor, w.markersAfter);
+      const turn = w.agentKind === 'omp' ? readOmpTurn(recent, w.anchor, w.markersAfter) : readTurn(recent, w.anchor, w.markersAfter);
       const output = `${turn.outputLines}\n${turn.lastLine}`;
       if (turn.lastLine && output !== lastOutput) { lastOutput = output; w.onOutput?.(now); }
       if (turn.lastLine) shown = true;
@@ -207,7 +209,7 @@ async function watch(w: TurnWatch): Promise<Watched> {
         if (said.act === 'ended') login = undefined;
         else if (said.act !== 'wait') return { login: said };
       }
-      const signal = login ? loginSignalIn(afterLoginReport(recent, w.anchor)) : undefined;
+      const signal = login ? loginSignalIn(w.agentKind === 'omp' ? turn.assistantText : afterLoginReport(recent, w.anchor)) : undefined;
       if (login && signal && signal !== signalled) {
         signalled = signal;
         login.signal(signal);
@@ -222,12 +224,12 @@ async function watch(w: TurnWatch): Promise<Watched> {
       const stalled = !moved && waitingSince !== null && now - waitingSince >= w.stallMs;
       const asked = (o: ExecutionOutcome): ExecutionOutcome => { w.onQuestion?.(agent.stateChangeSeq, o.kind === 'question' ? o.question.lapsesAt : undefined); return o; };
       // At a limit of its account (issue #2897): nothing it can do, and no one to nudge. Never over the job's own marker.
-      if (recent !== limitRead) { limitRead = recent; limitSeen = limitPromptOnTurn(recent, w.anchor); }
+      if (recent !== limitRead) { limitRead = recent; limitSeen = w.agentKind === 'omp' ? limitPromptIn(turn.assistantText.split('\n')) : limitPromptOnTurn(recent, w.anchor); }
       const limit = (ready || agent.status === 'blocked') && !turn.lastMarker ? limitSeen : undefined;
       if (limit) return { kind: 'failed', error: limitFailure(limit), tail: hideCodes(tail(recent, OUTPUT_LINES), recent) };
       if (agent.status === 'blocked' && (moved || !w.blockedAtSend || stalled)) return asked(await blockedQuestion(w, recent));
       const ended = worked && ready && (moved || stalled);
-      const lost = ended && !moved && (!turn.anchorFound || inputBoxText(recent) !== '');
+      const lost = ended && !moved && (!turn.anchorFound || (w.agentKind === 'omp' ? Boolean(ompInputBoxText(recent)) : inputBoxText(recent) !== ''));
       // A turn boundary (issue #997): the turn ended, or Claude sits ready in a watch that waits for it to work by itself.
       const boundary = ready && !login && (ended ? !lost && !WAITS_ON_A_PERSON.includes(turn.lastMarker ?? '') : !worked);
       if (boundary && w.notesWaiting?.()) return { notes: true };
@@ -253,7 +255,7 @@ async function watch(w: TurnWatch): Promise<Watched> {
         // A device code on screen with no report (issue #698): to the logins all the same, before any nudge or wait.
         const seen = login ? undefined : seenLogin(w, recent);
         if (seen) return seen;
-        const work = backgroundWork(recent);
+        const work = w.agentKind === 'omp' ? ompBackgroundWork(recent) : backgroundWork(recent);
         if (work) {
           idleSince = null;
           if (work !== waitedOn) ctx.progress(`waiting on background work (${work}): no nudge while it runs`);

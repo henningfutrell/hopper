@@ -128,7 +128,7 @@ export interface SshMachine extends AttachedBase {
   /** The ssh destination: a `~/.ssh/config` alias or `user@host`. */
   ssh: string;
   /**
-   * It runs herdr: online while its herdr session answers, and herdr-claude runs there. False (issue
+   * It runs herdr: online while its herdr session answers, and herdr-claude or herdr-omp runs there. False (issue
    * #142): online while it answers over ssh; only executors that need no herdr run there (cursor-agent, command).
    */
   herdr: boolean;
