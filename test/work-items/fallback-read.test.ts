@@ -48,9 +48,7 @@ describe('which items the fallback read reads', () => {
       item(1, 'done', OLD, { issueState: 'open' }), item(2, 'done', OLD, { issueState: 'closed', issueReason: 'completed' }), item(3, 'done', OLD),
       item(4, 'done', '2026-10-05T12:00:00.000Z', { issueState: 'open' }),
     ];
-    // Done before the week (issue #3569): read too, once it is quiet, the oldest news first.
-    expect(fallbackReadPick(items, new Map(), NOW, { quietMs: QUIET, limit: 50 })).toEqual([url(4), url(1)]);
-    expect(fallbackReadPick(items, new Map([[url(4), NEW]]), NOW, { quietMs: QUIET, limit: 50 })).toEqual([url(1)]);
+    expect(fallbackReadPick(items, new Map(), NOW, { quietMs: QUIET, limit: 50 })).toEqual([url(1)]);
   });
 
   it('a done item whose issue the ledger holds open is read at each round, news or not (issue #3438): its close is in the ledger before the watcher\'s grace ends', () => {

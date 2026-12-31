@@ -94,12 +94,8 @@ export interface WorkItem {
   pullRequestWait?: PullRequestWait;
   /** Its pull request's change kind (issue #1076), as `job.pull_request_classified` last said. */
   changeKind?: ChangeKind;
-  /**
-   * `open` or `closed`, and why it closed (`completed`, `not_planned`, `duplicate`), as GitHub said; `issueAt`: when the ledger
-   * learned it (issue #3569), the time of the read or the event that set it. A read of the issue older than that is old news,
-   * at a rebuild too: a graph read made while the issue was open does not undo a later close.
-   */
-  issueState?: string; issueReason?: string; issueAt?: string;
+  /** `open` or `closed`, and why it closed (`completed`, `not_planned`, `duplicate`), as GitHub said. */
+  issueState?: string; issueReason?: string;
   /** What it waits on, in plain words. */
   waitingOn?: string;
   /** The job whose failure it is, while `failed`. */
@@ -268,7 +264,7 @@ export function applyEvent(item: WorkItem | undefined, event: Pick<DomainEvent, 
 
   // A new job of the item takes it over: what an earlier job and GitHub said of it is history.
   if (event.type === 'job.queued') {
-    return move('queued', { jobId: job.id, pullRequest: undefined, pullRequestState: undefined, wholeMerged: undefined, pullRequestWait: undefined, changeKind: undefined, issueState: undefined, issueReason: undefined, issueAt: undefined, waitingOn: undefined, failedJobId: undefined, landing: undefined, requestSource: undefined, blockedCause: undefined, follows: undefined });
+    return move('queued', { jobId: job.id, pullRequest: undefined, pullRequestState: undefined, wholeMerged: undefined, pullRequestWait: undefined, changeKind: undefined, issueState: undefined, issueReason: undefined, waitingOn: undefined, failedJobId: undefined, landing: undefined, requestSource: undefined, blockedCause: undefined, follows: undefined });
   }
   // Any job's kept work and pull request: a tend hands a pull request to a newer job, and an older job's merge still counts.
   if (event.type === 'job.work_kept') return item?.keptWork.includes(job.id) ? undefined : mark({ keptWork: [...base.keptWork, job.id] });
@@ -398,13 +394,11 @@ export function applyRead(item: WorkItem, read: LedgerRead): WorkItem | undefine
     if (item.pullRequest !== read.url || read.state.toLowerCase() !== 'merged' || item.pullRequestState === 'merged') return undefined;
     return settled(item, { ...base, pullRequestState: 'merged' }, item.eventAt);
   }
-  // Old news: older than the item's newest event, or than the issue state the ledger holds (issue #3569). A rebuild applies
-  // each stored graph read after every event; a read made before a later close must not reopen the issue.
-  if (read.at < item.eventAt || read.at < (item.issueAt ?? '')) return undefined;
+  if (read.at < item.eventAt) return undefined;
   const issueState = read.state.toLowerCase();
   const issueReason = read.reason?.toLowerCase();
   if (item.issueState === issueState && item.issueReason === issueReason) return undefined;
-  const next: Base = { ...base, issueState, issueAt: read.at }; if (issueReason) next.issueReason = issueReason; else delete next.issueReason; if (issueState === 'closed') delete next.closedByHopper;
+  const next: Base = { ...base, issueState }; if (issueReason) next.issueReason = issueReason; else delete next.issueReason; if (issueState === 'closed') delete next.closedByHopper;
   if (issueState === 'open' && item.issueState === 'closed' && base.eventState === 'blocked' && !NOT_COMPLETED.includes(item.issueReason ?? '')) {
     Object.assign(next, { eventState: 'done' }); for (const k of ['blockedCause', 'waitingOn', 'personAsked', 'runAgainAsked'] as const) delete next[k];
   }
@@ -470,14 +464,13 @@ const isDoneIssueOpen = (i: Pick<WorkItem, 'state' | 'issueState' | 'stateSince'
  * a GitHub issue, those with no news for `quietMs` — no event moved them and the read did not read them — , the one read longest
  * ago (never first, then the oldest news), at most `limit`. A done item whose issue the ledger holds open needs no quiet time
  * (issue #3438): no job or person acts on it, and read only after 30 quiet minutes, its issue's close stayed out of the ledger
- * past the ledger-vs-GitHub watcher's 10-minute grace, and the watcher filed drift. A done item done before the week whose
- * issue the ledger holds open is read too, as the others once it is quiet (issue #3569): its issue's close is never lost.
+ * past the ledger-vs-GitHub watcher's 10-minute grace, and the watcher filed drift.
  */
 export function fallbackReadPick(items: readonly WorkItem[], lastRead: ReadonlyMap<string, string>, now: string, o: { quietMs: number; limit: number }): string[] {
   const before = new Date(Date.parse(now) - o.quietMs).toISOString();
   const doneSince = new Date(Date.parse(now) - FALLBACK_READ_DONE_MS).toISOString();
   const quiet = items.filter((i) => GITHUB_ISSUE.test(i.key) && (isDoneIssueOpen(i, doneSince)
-    || ((FALLBACK_READ_STATES.includes(i.state) || isDoneIssueOpen(i, '')) && i.eventAt <= before && (lastRead.get(i.key) ?? '') <= before)));
+    || (FALLBACK_READ_STATES.includes(i.state) && i.eventAt <= before && (lastRead.get(i.key) ?? '') <= before)));
   const since = (i: WorkItem) => lastRead.get(i.key) ?? '';
   return quiet.sort((a, b) => since(a).localeCompare(since(b)) || a.eventAt.localeCompare(b.eventAt)).slice(0, o.limit).map((i) => i.key);
 }
