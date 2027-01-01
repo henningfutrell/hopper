@@ -4,7 +4,7 @@
 //
 // Feature: The watcher's answer from its agent session
 //   Scenario: the session's block promotes a job in the room; the pane shows only prose
-//     Given the watcher at auto-promote, on the herdr-claude harness, and a ready job in the room
+//     Given the watcher at auto-promote, on the herdr-claude harness, a ready job in the room, and a wait-tagged job of its repository (so a run starts, issue #3580)
 //     When a run ends whose session's final answer holds a watcher-acts block that promotes the job
 //     Then the run's end is recorded with one act, and the trail keeps the promotion as applied
 //     And the job leaves the waiting room and runs
@@ -59,13 +59,15 @@ describe('the waiting room watcher\'s answer (issue #3328)', () => {
     // Off until the job is in the room and the session names it.
     expect((await a.ui('/ui/api/waiting-room/watcher/settings', { level: 'off', overrides: [], sources: [] }, { token })).status).toBe(200);
     const ready: Job = await a.pull({ op: 'echo' }, { key: 'https://github.com/octo/app/issues/1', repo: 'octo/app', number: 1, labels: ['hopper'], body: 'work' });
-    await waitFor(async () => (await a.job(ready.id)).status === 'held', { what: 'the job in the room' });
+    // Issue #3580: a second job of its repository, so the room needs judgment and the routine check starts a run.
+    const tagged: Job = await a.pull({ op: 'echo' }, { key: 'https://github.com/octo/app/issues/2', repo: 'octo/app', number: 2, labels: ['hopper', 'hopper:wait'], body: 'work' });
+    await waitFor(async () => (await a.job(ready.id)).status === 'held' && (await a.job(tagged.id)).status === 'held', { what: 'the jobs in the room' });
     machine.checkpoint = capture(sessionOf(ready.id));
     expect((await a.ui('/ui/api/waiting-room/watcher/settings', { level: 'auto-promote', overrides: [], sources: [], harness: 'herdr-claude' }, { token })).status).toBe(200);
 
     const [ended] = await waitFor(() => { const e = runEvents(a, 'waiting_room.watcher_run_ended'); return e.length ? e : undefined; }, { what: 'the run\'s end', timeoutMs: 15_000 });
     // Issue #3374: the run leaves the room as its promotion left it, so its own act starts no run.
-    expect(ended!.data).toEqual({ outcome: 'recorded', acts: 1, dropped: 0, context: expect.objectContaining({ room: {} }) });
+    expect(ended!.data).toEqual({ outcome: 'recorded', acts: 1, dropped: 0, context: expect.objectContaining({ room: { [tagged.id]: expect.any(String) } }) });
     expect(herdr.checkpoints.map((k) => k.jobId)).toContain(ended!.jobId);
     const trail = (await a.api<{ acts: WatcherAct[] }>('GET', `/api/waiting-room/watcher?jobId=${ready.id}`)).body.acts;
     expect(trail).toMatchObject([{ kind: 'promote', outcome: 'applied', level: 'auto-promote', reason: REASON }]);

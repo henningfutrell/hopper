@@ -8,9 +8,10 @@ import type { RoomEntry } from './waiting-room.ts';
 /**
  * What a run reads, as hashes: `room`, each job of the room it gardens (what holds it, its priority, level, dependencies, room
  * rank, title and issue); `atWork`, each job at work on an issue; `settings`, the watcher's setting. `ready`: the room holds a
- * job ready to promote. The jobs at work count only then: a lane that frees or fills matters to no other room.
+ * job ready to promote. The jobs at work count only then: a lane that frees or fills matters to no other room. `quiet`: it
+ * was read in the watcher's quiet hours (issue #3580), so their end is a change: a promotion held back by them is made then.
  */
-export interface WatcherContext { room: Record<string, string>; atWork: Record<string, string>; settings: string; ready: boolean }
+export interface WatcherContext { room: Record<string, string>; atWork: Record<string, string>; settings: string; ready: boolean; quiet?: true }
 
 /** A job at work, as the context reads it. */
 export interface ContextWork { jobId: string; repo?: string; number?: number; title?: string; labels?: readonly string[] }
@@ -22,7 +23,7 @@ const hash = (v: unknown): string => createHash('sha256').update(JSON.stringify(
 const sorted = (r: Record<string, string>): [string, string][] => Object.keys(r).sort().map((k) => [k, r[k]!]);
 
 /** The context of `room` (the jobs the watcher gardens), the jobs at work and the setting. */
-export function watcherContext(o: { room: readonly RoomEntry[]; atWork: readonly ContextWork[]; settings: RoomWatcherSettings }): WatcherContext {
+export function watcherContext(o: { room: readonly RoomEntry[]; atWork: readonly ContextWork[]; settings: RoomWatcherSettings; quiet?: boolean }): WatcherContext {
   const room = Object.fromEntries(o.room.map((e) => [e.jobId, hash([
     e.repo ?? null, e.number ?? null, e.title ?? null, e.source ?? null, e.priority, e.level ?? null, e.kind, e.reason,
     e.dependsOn.map((d) => [d.repo, d.number, d.state]), e.roomRank ?? null, e.joinedInto ?? null,
@@ -32,18 +33,19 @@ export function watcherContext(o: { room: readonly RoomEntry[]; atWork: readonly
   return {
     room, atWork, ready: o.room.some((e) => e.kind === 'default'),
     settings: hash([s.level, s.overrides.map((x) => [x.scope, x.name, x.level]), [...s.sources].sort(), s.harness ?? null, s.model ?? null, s.quietHours ?? null]),
+    ...(o.quiet ? { quiet: true as const } : {}),
   };
 }
 
 const counted = (c: WatcherContext): Record<string, string> => (c.ready ? c.atWork : {});
 
 /** The digest of a context: one hash of all it counts. */
-export const fingerprintOf = (c: WatcherContext): string => hash([sorted(c.room), sorted(counted(c)), c.settings]);
+export const fingerprintOf = (c: WatcherContext): string => hash([sorted(c.room), sorted(counted(c)), c.settings, ...(c.quiet ? ['quiet'] : [])]);
 
 /** Whether two contexts count the same: the jobs at work are compared only while both rooms hold a ready job. */
 export function sameContext(a: WatcherContext, b: WatcherContext): boolean {
   const same = (x: Record<string, string>, y: Record<string, string>): boolean => JSON.stringify(sorted(x)) === JSON.stringify(sorted(y));
-  return a.settings === b.settings && a.ready === b.ready && same(a.room, b.room) && (!a.ready || same(a.atWork, b.atWork));
+  return a.settings === b.settings && a.ready === b.ready && a.quiet === b.quiet && same(a.room, b.room) && (!a.ready || same(a.atWork, b.atWork));
 }
 
 /**
@@ -65,6 +67,7 @@ export function contextChanges(before: WatcherContext | undefined, now: WatcherC
   if (before.ready !== now.ready) lines.push(now.ready ? 'the room holds a ready job' : 'the room holds no ready job');
   else if (now.ready) diff(before.atWork, now.atWork, 'started work', 'changed at work', 'ended work');
   if (before.settings !== now.settings) lines.push('the watcher setting changed');
+  if (before.quiet !== now.quiet) lines.push(now.quiet ? 'the quiet hours started' : 'the quiet hours ended');
   return lines.length > MAX_CHANGES ? [...lines.slice(0, MAX_CHANGES - 1), `and ${lines.length - MAX_CHANGES + 1} more`] : lines;
 }
 
@@ -83,7 +86,7 @@ export function contextAfterRun(started: WatcherContext, now: WatcherContext, to
     return out;
   };
   // Whether a ready job is left follows the acts; a change of another job shows in its own hash.
-  return { room: merge(started.room, now.room), atWork: merge(started.atWork, now.atWork), settings: started.settings, ready: now.ready };
+  return { room: merge(started.room, now.room), atWork: merge(started.atWork, now.atWork), settings: started.settings, ready: now.ready, ...(started.quiet ? { quiet: true as const } : {}) };
 }
 
 /** A context kept in an event's data, or undefined when it is none (a run of a build before issue #3374). */
@@ -91,5 +94,6 @@ export function contextOf(v: unknown): WatcherContext | undefined {
   if (!v || typeof v !== 'object') return undefined;
   const c = v as Partial<WatcherContext>;
   const map = (m: unknown): m is Record<string, string> => !!m && typeof m === 'object' && !Array.isArray(m) && Object.values(m).every((x) => typeof x === 'string');
-  return map(c.room) && map(c.atWork) && typeof c.settings === 'string' && typeof c.ready === 'boolean' ? { room: c.room, atWork: c.atWork, settings: c.settings, ready: c.ready } : undefined;
+  return map(c.room) && map(c.atWork) && typeof c.settings === 'string' && typeof c.ready === 'boolean'
+    ? { room: c.room, atWork: c.atWork, settings: c.settings, ready: c.ready, ...(c.quiet === true ? { quiet: true as const } : {}) } : undefined;
 }

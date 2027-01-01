@@ -1,6 +1,6 @@
 // The waiting room watcher in the UI (issue #3026 part 3, design.md "The waiting room watcher"): an act and a run in plain
 // words, which answers an act still takes, the acts that name one job, the room log, and the watcher's settings form. Pure.
-import type { RoomWatcherSettings, WatcherAct, WatcherActKind, WatcherLevel, WatcherOverride, WatcherRunView, WatcherSkips } from '../../../src/domain/room-watcher.ts';
+import type { RoomWatcherSettings, WatcherAct, WatcherActKind, WatcherLevel, WatcherOverride, WatcherPace, WatcherRunView, WatcherSkips } from '../../../src/domain/room-watcher.ts';
 import type { RoomScope } from '../../../src/domain/waiting-room.ts';
 import { labelsOf } from './waiting-room.ts';
 
@@ -51,6 +51,13 @@ export function skipText(s: WatcherSkips | undefined): string | undefined {
   if (!s || s.lastDay === 0) return undefined;
   const runs = (n: number): string => `${n} run${n === 1 ? '' : 's'}`;
   return `${runs(s.sinceLastRun)} skipped since the last run, ${runs(s.lastDay)} in the last 24 hours: nothing the watcher reads changed.`;
+}
+
+/** The watcher's pace in the last hour (issue #3580) in one line: its routine checks and its agent runs. */
+export function paceText(p: WatcherPace | undefined): string | undefined {
+  if (!p) return undefined;
+  const n = (k: number, word: string): string => `${k} ${word}${k === 1 ? '' : 's'}`;
+  return `Last hour: ${n(p.checks, 'routine check')}, ${n(p.runs, 'agent run')}.`;
 }
 
 export type LogEntry = { kind: 'act'; at: string; act: WatcherAct } | { kind: 'run'; at: string; run: WatcherRunView };

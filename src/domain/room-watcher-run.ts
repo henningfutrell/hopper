@@ -254,6 +254,8 @@ export function withSessionAnswer<O extends { kind: string; result?: unknown }>(
 export const RUN_STARTED = 'waiting_room.watcher_run_started';
 export const RUN_ENDED = 'waiting_room.watcher_run_ended';
 export const RUN_SKIPPED = 'waiting_room.watcher_run_skipped';
+/** The routine check on a change (issue #3580): the clear acts it proposed, and whether a run was needed. */
+export const RUN_CHECKED = 'waiting_room.watcher_checked';
 
 /** The runs of these events (newest first), each start with its end, newest first; an end with no start among them is left out. */
 export function watcherRunsOf(events: readonly DomainEvent[]): WatcherRunView[] {

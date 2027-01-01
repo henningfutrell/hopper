@@ -3,7 +3,7 @@
 // watcher's settings form.
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ROOM_WATCHER, type WatcherAct, type WatcherRunView } from '../../src/domain/room-watcher.ts';
-import { actAnswers, actText, actsOfJob, roomLog, runText, skipText, watcherDraftOf, watcherSettingsOf } from '../../ui/src/model/room-watcher.ts';
+import { actAnswers, actText, actsOfJob, paceText, roomLog, runText, skipText, watcherDraftOf, watcherSettingsOf } from '../../ui/src/model/room-watcher.ts';
 
 const act = (id: string, o: Partial<WatcherAct> = {}): WatcherAct => ({
   id, runId: 'run1', at: '2026-12-02T10:00:00.000Z', trigger: 'sweep', level: 'advisory', kind: 'promote', reason: 'ready', jobId: 'j1', outcome: 'suggested', ...o,
@@ -48,6 +48,10 @@ describe('the waiting room watcher in the UI (issue #3026 part 3)', () => {
     expect(skipText({ sinceLastRun: 1, lastDay: 12 })).toBe('1 run skipped since the last run, 12 runs in the last 24 hours: nothing the watcher reads changed.');
     expect(skipText({ sinceLastRun: 0, lastDay: 0 })).toBeUndefined();
     expect(skipText(undefined)).toBeUndefined();
+    // Issue #3580: the pace of the last hour.
+    expect(paceText({ checks: 12, runs: 1 })).toBe('Last hour: 12 routine checks, 1 agent run.');
+    expect(paceText({ checks: 1, runs: 0 })).toBe('Last hour: 1 routine check, 0 agent runs.');
+    expect(paceText(undefined)).toBeUndefined();
   });
 
   it('the room log: acts and runs, newest first, at most the limit', () => {
