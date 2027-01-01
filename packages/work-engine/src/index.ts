@@ -50,7 +50,7 @@ export {
   type WorkStateEventType,
 } from './webhook-signing.ts';
 export { createWebhookEmitter, type DeliveryOutcome, type PublicWorkItem, type WebhookBody, type WebhookEmitter, type WebhookEmitterOptions } from './webhooks.ts';
-export { createDispatcher, type Dispatcher } from './dispatcher.ts';
+export { createDispatcher, DEFAULT_REMEMBERED_KEYS, type Dispatcher, type DispatcherOptions } from './dispatcher.ts';
 export { createWorkEngine, type WorkEngine } from './engine.ts';
 export { createPluginRegistry, matches, repoOrGoalKey, typeMatches, type ActiveSubscription, type PluginRegistry } from './registry.ts';
 export {

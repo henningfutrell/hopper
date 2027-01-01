@@ -30,7 +30,7 @@
 import { SourceError } from '../domain/ports.ts';
 import type { Clock, JobSource, SourceHost, SourceRegistry, SourceReport } from '../domain/ports.ts';
 import { TERMINAL_STATUSES, isRerunnable, type ActingPerson, type DomainEvent, type JevFirst, type Job, type SourceCallLog, type SourceStatus } from '../domain/types.ts'; import type { GiveBackCheck, GiveBackChecked } from '../domain/give-back.ts';
-import { offer } from './item-text.ts'; import { loopYield } from '../domain/yield-loop.ts';
+import { createEngineIntake } from './engine-intake.ts'; import type { WorkEngine } from '../../packages/work-engine/src/index.ts'; import { loopYield } from '../domain/yield-loop.ts';
 import { intakeOrder } from './intake-order.ts';
 import { REMOVED, detailOf, dropRetries, followSources, joined, keepArrivals, keepNotRerun, newSlot, notAssignedTold, told, type NotRerun, type Slot } from './sync-slots.ts';
 import { liveIntake, withTakenStatus } from './intake-live.ts';
@@ -60,7 +60,8 @@ export interface SourceSyncOptions {
   /** Poll backoff (issue #1264): whether the source's timed syncs come further apart while they find nothing changed (absent: never); the call log: each pass's calls, and each status shows the last hour and day from it. */
   backoff?: (sourceName: string) => boolean; calls?: SourceCallLog;
   // The outbox's batch window after an intake action (issue #1238), default OUTBOX_BATCH_MS; what a job is told when a comment ends its own wait: fenced while fencing is on (issue #3176 part 4).
-  outboxBatchMs?: number; commentNote?: CommentWakesContext['note'];
+  // The work engine a GitHub source's intake goes through (issue #3595; a new one when absent), and the user who owns its work items (default `user`).
+  outboxBatchMs?: number; commentNote?: CommentWakesContext['note']; workEngine?: WorkEngine; owner?: string;
 }
 
 /** How long after a GitHub delivery its sources sync (issue #1079): GitHub sends opened, labeled and assigned at once. */
@@ -103,7 +104,7 @@ export function createSourceSync(o: SourceSyncOptions): SourceSync {
   let unsubscribe: (() => void) | undefined;
   let running = false;
   /** How the work after each person's act waited and ran (issue #1194). */
-  const timings = createAfterAnswerTimings(() => clock.now());
+  const timings = createAfterAnswerTimings(() => clock.now()), intake = createEngineIntake({ clock, owner: o.owner ?? 'user', ...(o.workEngine ? { engine: o.workEngine } : {}) });
 
   for (const source of o.sources) slots.set(source.name, newSlot(source));
 
@@ -233,13 +234,13 @@ export function createSourceSync(o: SourceSyncOptions): SourceSync {
     // Nor one made, ended or reported while this pass ran (issue #2570): another hopper's job of the same Run again, which this listing does not know.
     // Its transaction stamps createdAt before it commits, so a pass can begin between the two; its end report comes after the commit (issue #2617).
     const listedFree = new Set(discovered.filter((i) => { const e = store.jobs.getBySourceKey(i.key); return !e || isRerunnable(e); }).map((i) => i.key)), items = await intakeOrder(o.jevFirst, slot.source.name, discovered, (i) => listedFree.has(i.key));
-    let created = 0; const newer = (j: Job): boolean => j.createdAt > passAt || (j.finishedAt ?? '') > passAt || j.updatedAt > passAt;
+    let created = 0; const offerListed = intake.pass(), newer = (j: Job): boolean => j.createdAt > passAt || (j.finishedAt ?? '') > passAt || j.updatedAt > passAt;
     const notRerun: NotRerun[] = [], yieldIfHeld = loopYield();
     for (const item of items) {
       // Each item its own step: a long pass gives the loop back between items, and a request waits for one item, not the pass (issue #2392). Its job is read after the yield.
       await yieldIfHeld(); const existing = store.jobs.getBySourceKey(item.key); if (existing && isRerunnable(existing) && (!listedFree.has(item.key) || newer(existing))) continue;
       if (existing && isTerminal(existing) && !isRerunnable(existing)) notRerun.push({ key: item.key, job: existing.id, status: existing.status, reason: NOT_REPORTED });
-      if (await offer(host, slot.source, item, existing)) created++;
+      if (await offerListed(host, slot.source, item, existing)) created++;
     }
     for (const n of notRerun) {
       if (slot.loggedNotRerun.has(n.key)) continue;

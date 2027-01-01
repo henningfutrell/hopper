@@ -11,7 +11,7 @@ import type {
   WriteBackAction,
   WriteBackResult,
 } from './contract.ts';
-import { createDispatcher, duplicateResult } from './dispatcher.ts';
+import { createDispatcher, duplicateResult, type DispatcherOptions } from './dispatcher.ts';
 import { createPluginRegistry, type PluginRegistry } from './registry.ts';
 import type { NormalizedEvent, WorkItem } from './types.ts';
 
@@ -50,9 +50,9 @@ function refusal(input: WorkSubmission): string | null {
   return null;
 }
 
-export function createWorkEngine(): WorkEngine {
+export function createWorkEngine(options: DispatcherOptions = {}): WorkEngine {
   const registry = createPluginRegistry();
-  const dispatcher = createDispatcher(registry);
+  const dispatcher = createDispatcher(registry, options);
   const plugins = new Map<string, WorkEnginePlugin>();
   const items = new Map<string, WorkItem>();
   const writeBacks = new Map<string, WriteBackAction[]>();
