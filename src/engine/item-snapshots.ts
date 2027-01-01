@@ -124,8 +124,14 @@ export function refreshStarted(c: EngineContext, job: Job, item: SourceItem, sou
   const live = told ? liveText(item, told) : undefined;
   if (!snapshot || !told || !live) return false;
   const edited = unhandled(live, snapshot, job);
-  const changes = itemChanges(edited ? told : { ...live, comments: told.comments }, live);
-  if (!edited && !changes) return false;
+  const found = itemChanges(edited ? told : { ...live, comments: told.comments }, live);
+  // A comment the job gets another way is not told again: while it waits on a question or its own wait, a reply answers or
+  // wakes it (issues #435, #2159); one that answered its question, or is in its pending answer, it got.
+  const answers = new Set(c.store.questions.list({ jobId: job.id }).map((q) => q.answer?.trim()).filter(Boolean));
+  const elsewhere = job.status === 'waiting_answer' || job.status === 'waiting_on' || (job.status === 'parked' && job.questionId !== undefined);
+  const comments = elsewhere ? [] : (found?.comments ?? []).filter((x) => !answers.has(x.body.trim()) && !job.pendingAnswer?.includes(x.body.trim()));
+  const changes = found && (found.title !== undefined || found.body !== undefined || comments.length) ? { ...found, comments } : undefined;
+  if (!edited && !found) return false;
   const at = nowIso(c), liveHash = textHash(live);
   if (edited) {
     const from = c.store.jobs.trustLevel(job);
