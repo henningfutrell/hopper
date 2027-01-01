@@ -8,7 +8,7 @@ import type { DomainEvent, EventType } from './types.ts';
 import { applyLanding, isLandingUndone, LANDING_LEDGER_EVENTS, landingOf, type ItemLanding } from './work-item-landing.ts';
 import type { ChangeKind } from './change-kinds.ts';
 import { waitOnLabel, type WaitOn } from './wait-on.ts';
-import { BLOCKED_CAUSES, BLOCKED_WORDS, closedOnGitHub, hasReference, noPullRequestEndsAfter, ROW_ENDS, RUN_STEP_EVENTS, transitionOwner, type BlockedCause, type ItemOwner } from './item-lifecycle.ts';
+import { BLOCKED_CAUSES, BLOCKED_WORDS, closedOnGitHub, hasReference, noPullRequestEndsAfter, PERSON_CANCEL_REASON, ROW_ENDS, RUN_STEP_EVENTS, transitionOwner, type BlockedCause, type ItemOwner } from './item-lifecycle.ts';
 
 /**
  * Where a work item stands, in the words every view uses. `waiting_for_approval`: a request card in Intake. `queued`: a job
@@ -122,8 +122,10 @@ export interface WorkItem {
    * `person`, not superseded); kept while it stays dropped.
    * `closedByHopper`: the hopper's own close (part 22, `job.pull_request_closed` with `superseded`, no person), its issue
    * open: housekeeping closed its pull request with nothing left to land; kept while it stays dropped and its issue open.
+   * `cancelledByPerson`: a person's cancel of its job dropped it (issue #3585, `job.cancelled` with a person's reason):
+   * Intake keeps it out until a person runs it again; kept while it stays dropped.
    */
-  wontDo?: true; keptOut?: string; dismissed?: true; closedByPerson?: true; closedByHopper?: true;
+  wontDo?: true; keptOut?: string; dismissed?: true; closedByPerson?: true; closedByHopper?: true; cancelledByPerson?: true;
   /** A person resolved its hand-off as Done by hand (issue #1892): its job's work is done, by them; kept while it stays done. */
   doneByHand?: true;
   /** How many of its pull requests in a row were closed without a merge on GitHub (issue #1891); a merge ends the row. */
@@ -220,7 +222,7 @@ export function applyEvent(item: WorkItem | undefined, event: Pick<DomainEvent, 
     const next: Base = { ...base, ...change, eventState, eventAt: event.at, movedBy: by ?? transitionOwner(event.type, d) };
     for (const k of Object.keys(change) as (keyof Base)[]) if (change[k] === undefined) delete next[k];
     if (!hasReference(eventState, next)) Object.assign(next, { eventState: 'blocked', blockedCause: 'no_pr', waitingOn: BLOCKED_WORDS.no_pr, noPullRequestEnds: noPullRequestEndsAfter(base) }); else if (ROW_ENDS.includes(next.eventState)) delete next.noPullRequestEnds;
-    delete next.runAgainAsked; delete next.keptOut; if (change.wontDo !== true || next.eventState !== 'dropped') delete next.wontDo; if (change.dismissed !== true || next.eventState !== 'dropped') delete next.dismissed; if (change.closedByPerson !== true || next.eventState !== 'dropped') delete next.closedByPerson; if (change.closedByHopper !== true || next.eventState !== 'dropped') delete next.closedByHopper; if (change.doneByHand !== true || next.eventState !== 'done') delete next.doneByHand; if (next.eventState !== 'blocked') delete next.blockedCause; if (next.eventState !== 'blocked' || base.eventState !== 'blocked' || next.blockedCause !== base.blockedCause) delete next.personAsked;
+    delete next.runAgainAsked; delete next.keptOut; if (change.wontDo !== true || next.eventState !== 'dropped') delete next.wontDo; if (change.dismissed !== true || next.eventState !== 'dropped') delete next.dismissed; if (change.closedByPerson !== true || next.eventState !== 'dropped') delete next.closedByPerson; if (change.closedByHopper !== true || next.eventState !== 'dropped') delete next.closedByHopper; if (change.cancelledByPerson !== true || next.eventState !== 'dropped') delete next.cancelledByPerson; if (change.doneByHand !== true || next.eventState !== 'done') delete next.doneByHand; if (next.eventState !== 'blocked') delete next.blockedCause; if (next.eventState !== 'blocked' || base.eventState !== 'blocked' || next.blockedCause !== base.blockedCause) delete next.personAsked;
     return settled(item, next, event.at);
   };
   const mark = (change: Partial<Base>): WorkItem => {
@@ -368,7 +370,7 @@ export function applyEvent(item: WorkItem | undefined, event: Pick<DomainEvent, 
     case 'job.failed':
       return move('failed', { failedJobId: job.id, waitingOn: undefined });
     case 'job.cancelled': case 'job.rejected':
-      return move('dropped', { waitingOn: undefined, failedJobId: undefined });
+      return move('dropped', { waitingOn: undefined, failedJobId: undefined, ...(event.type === 'job.cancelled' && d.reason === PERSON_CANCEL_REASON ? { cancelledByPerson: true as const } : {}) });
     case 'job.dismissed':
       return base.eventState === 'failed' || base.eventState === 'needs_you' ? move('dropped', { waitingOn: undefined, failedJobId: undefined, dismissed: true }) : undefined;
     default:

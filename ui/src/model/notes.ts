@@ -7,11 +7,16 @@ const TAKES_NOTES: readonly JobStatus[] = ['queued', 'held', 'claimed', 'running
 /** Whether the job takes a note now. A failed job not the newest of its item is refused by the daemon, which says why. */
 export const takesNotes = (job: Pick<Job, 'status'>): boolean => TAKES_NOTES.includes(job.status);
 
-const VIA: Record<JobNote['via'], string> = { ui: 'in the UI', api: 'over the API', cli: 'from the operator CLI' };
+const VIA: Record<Exclude<JobNote['via'], 'hopper'>, string> = { ui: 'in the UI', api: 'over the API', cli: 'from the operator CLI' };
+
+/** What an item update (issue #3585) tells the job, in plain words. */
+const ITEM_UPDATE: Record<NonNullable<JobNote['itemUpdate']>, string> = {
+  changed: 'the hopper: its issue changed', accepted: 'the hopper: a person accepted the new text', kept: 'the hopper: a person kept the original text',
+};
 
 /** Who sent the note, and how. */
-export const noteFrom = (n: Pick<JobNote, 'by' | 'via' | 'fromJob'>): string =>
-  (n.fromJob ? `job ${n.fromJob.slice(0, 8)}, by session_send` : `${n.by}, ${VIA[n.via]}`);
+export const noteFrom = (n: Pick<JobNote, 'by' | 'via' | 'fromJob' | 'itemUpdate'>): string =>
+  (n.itemUpdate ? ITEM_UPDATE[n.itemUpdate] : n.fromJob ? `job ${n.fromJob.slice(0, 8)}, by session_send` : n.via === 'hopper' ? n.by : `${n.by}, ${VIA[n.via]}`);
 
 const DELIVERED: Record<NonNullable<JobNote['delivery']>, string> = {
   start: 'delivered in its task as it started',

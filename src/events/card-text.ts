@@ -1,7 +1,8 @@
 // Payload schemas of the events about a card's or an item's text (split from schemas.ts for its line budget):
-// the TL;DR (issue #569) and item snapshots (issue #662). Never the item text itself.
+// the TL;DR (issue #569), item snapshots (issue #662) and item updates (issue #3585). Never the item text itself.
 import { z } from 'zod';
 import { ACTION_VIAS, SNAPSHOT_REASONS, TLDR_KINDS } from '../domain/types.ts';
+import { ITEM_UPDATE_KINDS } from '../domain/item-updates.ts';
 
 const strict = z.strictObject;
 const acting = { person: z.string(), via: z.enum(ACTION_VIAS) };
@@ -21,4 +22,5 @@ export const ITEM_EVENT_SCHEMAS = {
   'item.original_kept': strict({ key: z.string(), snapshotHash: sha256, liveHash: sha256, ...acting }),
   'item.new_text_accepted': strict({ key: z.string(), fromHash: sha256, toHash: sha256, editors: z.array(z.string()), ...acting }),
   'item.edit_seen': strict({ key: z.string(), fromHash: sha256, toHash: sha256, editors: z.array(z.string()) }),
+  'item.update_queued': strict({ key: z.string(), noteId: z.string(), kind: z.enum(ITEM_UPDATE_KINDS), edited: z.boolean().optional(), newComments: z.number().int().min(0).optional() }),
 };

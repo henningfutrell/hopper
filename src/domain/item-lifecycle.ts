@@ -13,6 +13,9 @@ import type { WorkItem, WorkItemState } from './work-items.ts';
 export const ITEM_OWNERS = ['scheduler', 'lane_worker', 'github_observer', 'assessor', 'reconciler', 'person'] as const;
 export type ItemOwner = typeof ITEM_OWNERS[number];
 
+/** A person's cancel (issue #1460): the reason the cancel route records, through the UI, the API or the operator CLI. Its item keeps out of Intake until Run again (issue #3585). */
+export const PERSON_CANCEL_REASON = 'cancelled in UI';
+
 /**
  * Why an item is blocked: past its deadline with no move (`stale`), no pull request to wait on (`no_pr`), or its pull request
  * closed without a merge on GitHub (`pr_closed`): the first time the item reconciler runs it again by itself, once.
