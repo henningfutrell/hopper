@@ -13,8 +13,9 @@ const via = z.enum(['delivery', 'read']);
 export const WORK_ITEM_EVENT_SCHEMAS = {
   'job.pull_request_seen': strict({ pullRequest: z.string(), wait: z.enum(PULL_REQUEST_WAITS) }),
   'source.request_withdrawn': strict({ source: z.string(), key: z.string(), label: z.string().optional() }),
-  // `landing` (issue #1232): the hopper closed it itself, done by a pull request its batch run promoted.
-  'work_item.issue_closed': strict({ key: z.string(), reason: z.string().optional(), via: z.enum([...via.options, 'landing']) }),
+  // `landing` (issue #1232): the hopper closed it itself, done by a pull request its batch run promoted; or, with
+  // `pullRequest` (issue #3589), by the merged pull request the ledger's fallback read found landed while the issue stayed open.
+  'work_item.issue_closed': strict({ key: z.string(), reason: z.string().optional(), via: z.enum([...via.options, 'landing']), pullRequest: z.string().optional() }),
   'work_item.issue_reopened': strict({ key: z.string(), via }),
   // GitHub's state of an item's pull request, as the fallback read found it (issue #3406).
   'work_item.pull_request_read': strict({ key: z.string(), pullRequest: z.string(), state: z.enum(['open', 'closed', 'merged']), via: z.literal('read') }),

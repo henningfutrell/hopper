@@ -15,13 +15,18 @@
 // Each read also reads the pull request of each such item the ledger-vs-GitHub watcher reads, not in `pr_open`, whose
 // pull request the ledger holds in a state (issue #3406, `pullRequestReadPick`), and records GitHub's state where the
 // ledger holds another (`work_item.pull_request_read`): `pull_request_state` drift clears at the next start. `resync()`
-// is the first read, now (`POST /ui/api/work-items/resync`, `hopper red resync`).
+// is the first read, now (`POST /ui/api/work-items/resync`, `hopper red resync`). A done item whose issue GitHub says is
+// still open, and whose merge landed, has its issue closed by the hopper, with a comment naming the pull request
+// (issue #3589, landed-close.ts).
 // With no GitHub connection it reads nothing and logs why. When each item was read last lives in memory: a restart may
 // read an item once more.
 import type { GitHubStates } from '../component-watchers/github.ts';
 import type { NewEvent } from '../domain/types.ts';
 import { FALLBACK_READ_STATES, fallbackReadPick, isActive, issueChangeEvent, WORK_ITEM_STATES, type WorkItemLedger } from '../domain/work-items.ts';
 import { pullRequestReadEvent, pullRequestReadPick } from '../domain/pull-request-read.ts';
+import type { LandingBatchRepo } from '../domain/landing-batches.ts';
+import { pullRequestOf } from '../domain/work-item-landing.ts';
+import { closeLanded, landedCloseDue, type LandedCloseGitHub } from './landed-close.ts';
 
 export { fallbackReadPick } from '../domain/work-items.ts';
 
@@ -52,6 +57,8 @@ export function createLedgerFallbackRead(o: {
   github(): GitHubStates | { problem: string };
   now(): string;
   log(line: string): void;
+  /** The close of a done item's open issue once its merge landed (issue #3589, landed-close.ts), or why there is none; absent: no close. */
+  landedClose?(): { github: LandedCloseGitHub; landing(repo: string): LandingBatchRepo | undefined } | { problem: string };
   intervalMs?: number;
   firstMs?: number;
   quietMs?: number;
@@ -86,6 +93,19 @@ export function createLedgerFallbackRead(o: {
     for (const item of items) {
       const r = reads.get(item.key);
       const event = r && issues.includes(item.key) ? issueChangeEvent(item, { state: r.state, ...(r.stateReason ? { reason: r.stateReason } : {}) }, 'read') : undefined;
+      if (!event) continue;
+      o.events.append(event);
+      recorded += 1;
+    }
+    // A done item GitHub says is still open, whose merge landed (issue #3589): the hopper closes its issue.
+    const asked = o.landedClose?.();
+    if (asked && 'problem' in asked) o.log(`hopper: the work-item ledger's fallback read closes no landed issue: ${asked.problem}`);
+    const closer = asked && !('problem' in asked) ? asked : undefined;
+    for (const item of closer ? items : []) {
+      if (!closer || !issues.includes(item.key) || reads.get(item.key)?.state !== 'open' || !landedCloseDue(item, now)) continue;
+      const repo = pullRequestOf(item.pullRequest)?.repo ?? '';
+      const event = await closeLanded(closer.github, item, closer.landing(repo))
+        .catch((e: unknown) => { o.log(`hopper: the close of ${item.key} after its merge failed, tried again at the next read: ${(e as Error).message}`); return undefined; });
       if (!event) continue;
       o.events.append(event);
       recorded += 1;

@@ -35,7 +35,7 @@ import { createLandingBatches, type LandingBatches } from '../landing-batches/ru
 import { DEFAULT_LANDING_BATCHES, LANDING_BATCH_EVENT_TYPES, landingBranch } from '../domain/landing-batches.ts';
 import { batchClosingIssues, MERGE_STANDS } from '../domain/work-item-landing.ts';
 import { heldPullRequests } from './delivery-holds.ts';
-import { createLedgerFallbackRead, type LedgerFallbackRead } from '../work-items/fallback-read.ts';
+import { createLedgerFallbackRead, type LedgerFallbackRead } from '../work-items/fallback-read.ts'; import { createLandedCloseGitHub } from '../work-items/landed-close-github.ts';
 import { SECRET_HELPER_VARIABLE } from '../client/vault.ts';
 import { LOGIN_SCRIPT, LOGIN_SCRIPT_FILE, LOGIN_SCRIPT_VARIABLE } from '../logins/script.ts';
 import { jobMcpConfig, type McpFailing } from '../domain/mcp-registry.ts'; import { MCP_PIN_CLIENT, MCP_PIN_CLIENT_FILE } from '../github-proxy/mcp-pin-script.ts'; import { MCP_ENV_CLIENT_FILE } from '../domain/mcp-env.ts'; import { MCP_ENV_CLIENT } from '../github-proxy/mcp-env-script.ts'; import { effectiveSecurityControls } from '../domain/security-controls.ts';
@@ -330,7 +330,8 @@ export function createUserGitHubProxy(o: UserGitHubProxyOptions): { githubProxy:
       ledgerFallbackRead: createLedgerFallbackRead({
         ledger: o.store.workItems, events: o.store.events, now: () => o.clock.now().toISOString(), log: (l) => o.logger.warn(l),
         github: () => (!o.accounts.account('github') ? { problem: o.accounts.ended('github') ?? notMine } : createWatcherGitHub(mine())),
-      }),
+        // A done item's open issue whose merge landed is closed (issue #3589).
+        landedClose: () => (!o.accounts.account('github') ? { problem: o.accounts.ended('github') ?? notMine } : { github: createLandedCloseGitHub(mine()), landing: (repo) => (o.store.settings.getLandingBatches() ?? DEFAULT_LANDING_BATCHES).repos[repo] }) }),
       subIssueLinks: createSubIssueLinks({
         events: o.store.events, log: (l) => o.logger.warn(l),
         link: (repo) => {
