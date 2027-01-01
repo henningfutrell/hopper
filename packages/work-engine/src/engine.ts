@@ -24,7 +24,7 @@ export interface WorkEngine extends WorkEngineHost {
 
 const blank = (s: string): boolean => s.trim() === '';
 
-/** The event a submitted work item makes: `work_item.submitted` the first time, `work_item.updated` after. */
+/** The event a submitted work item makes: `work_item.created` the first time, `work_item.updated` after. */
 function itemEvent(input: Extract<WorkSubmission, { kind: 'work_item' }>, known: boolean): NormalizedEvent {
   const item = input.work_item;
   return {
@@ -32,7 +32,7 @@ function itemEvent(input: Extract<WorkSubmission, { kind: 'work_item' }>, known:
     source_kind: input.source_kind,
     source_event_key: input.source_event_key,
     work_item_id: item.id,
-    event_type: known ? 'work_item.updated' : 'work_item.submitted',
+    event_type: known ? 'work_item.updated' : 'work_item.created',
     occurred_at: item.provenance.received_at,
     actor: { kind: 'app', id: item.provenance.plugin_id },
     payload: {},
