@@ -235,7 +235,7 @@ export async function startTestApp(o: {
     async pull(op, over = {}, userId = ADMIN_ID) {
       const item = manualItem({ prompt: JSON.stringify(op), ...over });
       const s = sourceOf(userId);
-      const jobsOf = async () => (await api<{ jobs: Job[] }>('GET', '/api/jobs?limit=1000', undefined, await as(userId))).body.jobs
+      const jobsOf = async () => (await api<{ jobs: Job[] }>('GET', '/api/jobs?limit=1000&helperRuns=include', undefined, await as(userId))).body.jobs
         // The item's own jobs: a proposal's follow-ons share its source (issue #859).
         .filter((j) => j.source?.key === item.key && !j.followOn);
       // A new item has no jobs yet; one offered again (its key given) has.
