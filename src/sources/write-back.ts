@@ -5,7 +5,7 @@
 // `failed` for good — until a person's Retry on Sources sends it again. A source that takes no resolution: `none`.
 import { SourceError } from '../domain/ports.ts';
 import type { JobSource, UserStore } from '../domain/ports.ts';
-import type { DomainEvent, Handoff, HandoffResolution, Job } from '../domain/types.ts';
+import type { DomainEvent, Handoff, HandoffResolution, Job, ResolutionWrite } from '../domain/types.ts';
 
 /** How many of the newest closed hand-offs each sync looks through for a resolution not told yet. */
 const SCAN = 500;
@@ -18,6 +18,8 @@ export interface WriteBackContext {
   finalReported(job: Job): boolean;
   /** The job's source while the sync loop runs it, else undefined. */
   sourceOf(jobId: string): JobSource | undefined;
+  /** Tell the source the resolution (issue #3595: a GitHub source's through the work engine); absent, `source.resolved`. */
+  tell?(source: JobSource, job: Job, resolution: HandoffResolution): Promise<ResolutionWrite>;
   /** A resolution the source keeps to send, at the hand-off's close: its source sends soon. */
   kept?(source: JobSource): void;
 }
@@ -41,7 +43,7 @@ export function createWriteBacks(c: WriteBackContext) {
     if (!r || (r.writeBack !== 'pending' && r.writeBack !== 'failed') || !job || !c.finalReported(job)) return;
     if (!source.resolved) { mark(handoffId, 'none'); return; }
     try {
-      const w = await source.resolved(job, r);
+      const w = c.tell ? await c.tell(source, job, r) : await source.resolved(job, r);
       if (w.state === 'written') mark(handoffId, 'written');
       else if (w.state === 'failed') mark(handoffId, 'failed', w.error);
       else {

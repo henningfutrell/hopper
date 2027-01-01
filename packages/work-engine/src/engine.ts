@@ -11,7 +11,7 @@ import type {
   WriteBackAction,
   WriteBackResult,
 } from './contract.ts';
-import { createDispatcher, duplicateResult, type DispatcherOptions } from './dispatcher.ts';
+import { createDispatcher, DEFAULT_REMEMBERED_KEYS, duplicateResult, type DispatcherOptions } from './dispatcher.ts';
 import { createPluginRegistry, type PluginRegistry } from './registry.ts';
 import type { NormalizedEvent, WorkItem } from './types.ts';
 
@@ -56,7 +56,10 @@ export function createWorkEngine(options: DispatcherOptions = {}): WorkEngine {
   const plugins = new Map<string, WorkEnginePlugin>();
   const items = new Map<string, WorkItem>();
   const writeBacks = new Map<string, WriteBackAction[]>();
+  // Each outbound result, by its plugin and idempotency key: at most `rememberKeys`, the oldest forgotten first (issue
+  // #3595), as a producer that keys each write anew would else grow it without end.
   const outboundDone = new Map<string, OutboundResult>();
+  const rememberOutbound = Math.max(1, options.rememberKeys ?? DEFAULT_REMEMBERED_KEYS);
 
   const record = (action: WriteBackAction, workItemId: string): void => {
     const list = writeBacks.get(workItemId) ?? [];
@@ -74,6 +77,7 @@ export function createWorkEngine(options: DispatcherOptions = {}): WorkEngine {
     try {
       const result = await execute(structuredClone(action.action));
       outboundDone.set(key, { ...result });
+      if (outboundDone.size > rememberOutbound) outboundDone.delete(outboundDone.keys().next().value as string);
       record(action, action.action.work_item_id);
       return { ok: true, outbound: result };
     } catch (error) {

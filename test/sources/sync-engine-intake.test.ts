@@ -154,7 +154,7 @@ describe('GitHub intake write-backs through the work engine (issue #3595)', () =
 
   it("a hand-off's resolution goes to the source through writeBack, and its answer comes back", async () => {
     const engine = createWorkEngine();
-    const intake = createEngineIntake({ clock: { now: () => new Date('2027-01-01T00:00:00Z') }, owner: 'user-1', engine, store: { itemSnapshots: { get: () => undefined } } });
+    const intake = createEngineIntake({ clock: { now: () => new Date('2027-01-01T00:00:00Z') }, owner: 'user-1', engine, store: { itemSnapshots: { get: () => undefined, put: (s) => s } } });
     const source = createFakeSource('github');
     (source as { kind: string }).kind = 'github-app';
     const told: string[] = [];
