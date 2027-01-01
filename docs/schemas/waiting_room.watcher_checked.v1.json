@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "trigger": {
+      "type": "string",
+      "enum": [
+        "event",
+        "change"
+      ]
+    },
+    "event": {
+      "type": "string"
+    },
+    "room": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "changed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "promoted": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "acts": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "judgment": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "fingerprint": {
+      "type": "string"
+    },
+    "context": {
+      "type": "object",
+      "properties": {
+        "room": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "atWork": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "settings": {
+          "type": "string"
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "quiet": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "room",
+        "atWork",
+        "settings",
+        "ready"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "trigger",
+    "room",
+    "changed",
+    "promoted",
+    "acts",
+    "judgment",
+    "fingerprint",
+    "context"
+  ],
+  "additionalProperties": false
+}

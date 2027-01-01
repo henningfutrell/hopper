@@ -40,6 +40,7 @@ function listQuery(filter?: JobFilter): { sql: string; args: (string | number)[]
     ...(filter?.undismissed ? ['NOT dismissed'] : []),
     ...(filter?.followed ? ["follow IN ('open', 'closed', 'tended')"] : []),
     ...(filter?.namesPullRequest ? ['pull_request IS NOT NULL', "COALESCE(follow, '') NOT IN ('merged', 'abandoned')"] : []),
+    ...(filter?.helperRuns === false ? ['NOT helper_run'] : []),
   ];
   const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
   const limit = filter?.limit !== undefined ? 'LIMIT ?' : '';
