@@ -131,7 +131,7 @@ describe('the internal dispatcher', () => {
     expect(await engine.submitWork({ kind: 'event', event: event({ source: '' }) })).toMatchObject({ ok: false });
   });
 
-  it('routes a submitted work item as work_item.submitted, then work_item.updated, with the item in its context', async () => {
+  it('routes a submitted work item as work_item.created, then work_item.updated, with the item in its context', async () => {
     const engine = engineWith('a');
     const seen: [string, string | undefined][] = [];
     engine.subscribe('a', { event_type: 'work_item.*', filter: { private_tags: ['home'] } }, (e: NormalizedEvent, ctx) => {
@@ -142,7 +142,7 @@ describe('the internal dispatcher', () => {
     expect(await engine.submitWork(submit)).toMatchObject({ ok: true, work_item_id: 'wi-1', dispatch: { delivered: 1 } });
     await engine.submitWork({ ...submit, source_event_key: 'note-1@2', work_item: { ...item, title: 'Weekly report v2' } });
     expect(seen).toEqual([
-      ['work_item.submitted', 'Weekly report'],
+      ['work_item.created', 'Weekly report'],
       ['work_item.updated', 'Weekly report v2'],
     ]);
     expect(engine.workItem('wi-1')?.title).toBe('Weekly report v2');

@@ -20,7 +20,7 @@ function consumer(host: () => WorkEngineHost): WorkEnginePlugin & { start(): voi
   return {
     manifest: manifest({ id: 'report-writer', capabilities: { webhooks: false, polling: false, twoWay: false, freeForm: false }, subscriptions: [] }),
     start() {
-      host().subscribe('report-writer', { event_type: 'work_item.submitted', filter: { repo_or_goal: ['goal:weekly report'] } }, async (_e, ctx) => {
+      host().subscribe('report-writer', { event_type: 'work_item.created', filter: { repo_or_goal: ['goal:weekly report'] } }, async (_e, ctx) => {
         const item = ctx.work_item;
         if (item === null) return;
         const by = `${item.attribution.owner_user} via ${item.attribution.app}`;

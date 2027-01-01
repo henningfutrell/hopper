@@ -35,7 +35,7 @@ export function repoOrGoalKey(value: RepoOrGoal): string {
 }
 
 /** An event type pattern: exact, `*` for every type, or `prefix.*` for every type under `prefix.`. */
-function typeMatches(pattern: string, type: string): boolean {
+export function typeMatches(pattern: string, type: string): boolean {
   if (pattern === '*' || pattern === type) return true;
   return pattern.endsWith('.*') && type.startsWith(pattern.slice(0, -1));
 }
