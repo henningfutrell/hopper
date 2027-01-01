@@ -79,7 +79,8 @@ ${JOB_LIST_USAGE}
   hopper job reject <id> [--reason <text>]           a waiting job ends rejected, the reason kept on it
   hopper job cancel <id> [--reason <text>]           any job that has not ended ends cancelled, the reason kept on it
   hopper job park <id> [--reason <text>] [--until <condition>]  park a running job, or one on a question, a proposal or a research report: it leaves its lane, and keeps its work; --until owner/name#N, #N, job <id> or an ISO time: the hopper picks it up once that issue or pull request ends, that job ends, or that time passes
-  hopper job pick-up <id>                            pick a parked job up: it waits again where it was parked, or resumes its session
+  hopper job pick-up <id> [--fresh-session]          pick a parked job up: it waits again where it was parked, or resumes its session;
+                                                     --fresh-session confirms that a job with no agent session to resume starts a fresh one
   hopper job rerun <id>                              run a failed, finished, rejected or cancelled job again; it runs its item's approved text
   hopper job cleaned-up <id>                         an ended job whose cleanup cannot reach its machine: its pane is closed, or its machine is gone for good; its item's jobs may run
                                                      — or whose cleanup left failed entries: they are removed by hand, or gone with their machine
@@ -99,9 +100,10 @@ export function jobCall(args: string[]): Call {
   if (args[0] === 'dismiss') return dismissCall(args.slice(1));
   if (args[0] === 'transcript-archive') return transcriptArchiveCall(args.slice(1));
   if (args[0] === 'list') return jobListCall(args.slice(1));
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { reason: { type: 'string' }, notes: { type: 'string' }, note: { type: 'string' }, until: { type: 'string' } } }), [verb, id, ...extra] = positionals;
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { reason: { type: 'string' }, notes: { type: 'string' }, note: { type: 'string' }, until: { type: 'string' }, 'fresh-session': { type: 'boolean' } } }), [verb, id, ...extra] = positionals;
   if (!id || extra.length > 0) throw usage('job show|stamp|accept|reject|cancel|park|pick-up|rerun|cleaned-up|rework|keep-original|accept-new-text|quarantine|unquarantine|approve-trust|gate-pass|end-wait|release-wait <id>');
   const notes = values.notes, note = values.note;
+  if (values['fresh-session'] !== undefined && verb !== 'pick-up') throw usage('job pick-up <id> [--fresh-session]');
   // Issue #3403: a short id is resolved to the job's full id first, as `job show` reads it; the route takes the full id.
   const to = (route: string, role: Call['role'], body: (get: Getter) => Promise<unknown> = async () => ({})): Call => ({
     role, path: `/ui/api/jobs/:id/${route}`, post: async (get) => ({ path: `/ui/api/jobs/${encodeURIComponent(await fullJobId(id, get))}/${route}`, body: await body(get) }),
@@ -119,8 +121,8 @@ export function jobCall(args: string[]): Call {
   if (verb === 'park') return to('park', 'operator', async () => ({ ...(values.reason === undefined ? {} : { reason: values.reason }), ...(values.until === undefined ? {} : { until: values.until }) })); if (values.until !== undefined) throw usage('job park <id> [--reason <text>] [--until <condition>]'); // a park condition (issue #2890)
   if (verb === 'reject' || verb === 'cancel') return to(verb, 'operator', async () => (values.reason === undefined ? {} : { reason: values.reason }));
   if (values.reason !== undefined) throw usage('job reject|cancel|park <id> --reason <text>');
-  // Pick up (issue #2167), as the Parked view's: the re-queue route.
-  if (verb === 'pick-up') return to('requeue', 'operator');
+  // Pick up (issue #2167), as the Parked view's: the re-queue route; --fresh-session is its confirmation (issue #530, #3577).
+  if (verb === 'pick-up') return { ...to('requeue', 'operator', async () => (values['fresh-session'] ? { freshSession: true } : {})), refused: (m) => (m.includes('confirm with freshSession') ? `${m}\nrun hopper job pick-up ${id} --fresh-session to confirm it` : m) };
   // Run again, and the two ways on for a job held because its item changed (issue #662): each its own route.
   // Quarantine and its lift (issue #655) too.
   // Mark closed (issue #2427): an ended job's deferred cleanup is done, its pane closed or its machine gone for good.
