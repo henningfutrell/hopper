@@ -12,13 +12,20 @@ export interface Capabilities {
 }
 export type Capability = keyof Capabilities;
 
-/** Narrows the events a subscription matches; an absent field matches every event. */
+/**
+ * Narrows the events a subscription matches. Each field holds when the event (or its work item) has one of the
+ * values listed; an absent or empty field matches every event. `repo_or_goal` values are `repo:<owner/name>` or
+ * `goal:<goal>`; it and `private_tags` look at the event's work item, so an event with none matches neither.
+ */
 export interface SubscriptionFilter {
   sources?: string[];
+  source_kinds?: string[];
   work_item_ids?: string[];
+  repo_or_goal?: string[];
+  private_tags?: string[];
 }
 
-/** The events a plugin asks for: an event type (`*` for every type) and an optional filter. */
+/** The events a plugin asks for: an event type (exact, `*` for every type, or `prefix.*`) and an optional filter. */
 export interface SubscriptionDeclaration {
   event_type: string;
   filter?: SubscriptionFilter;
@@ -33,12 +40,30 @@ export interface PluginManifest {
 
 /** What `submitWork` takes: a canonical work item or a normalized event, keyed by `(source, source_event_key)`. */
 export type WorkSubmission =
-  | { kind: 'work_item'; source: string; source_event_key: string; work_item: WorkItem }
+  | { kind: 'work_item'; source: string; source_kind: string; source_event_key: string; work_item: WorkItem }
   | { kind: 'event'; event: NormalizedEvent };
 
-export type SubmitResult = { ok: true; work_item_id: string | null; duplicate: boolean } | { ok: false; error: string };
+/** A subscriber that threw or rejected: its plugin and a short summary of the error. */
+export interface DispatchFailure {
+  plugin_id: string;
+  error: string;
+}
 
-export type EventHandler = (event: NormalizedEvent) => void | Promise<void>;
+/** What the dispatch of one event did: how many subscribers took it, whether it was a duplicate, who failed. */
+export interface DispatchResult {
+  delivered: number;
+  duplicate: boolean;
+  failures: DispatchFailure[];
+}
+
+export type SubmitResult = { ok: true; work_item_id: string | null; dispatch: DispatchResult } | { ok: false; error: string };
+
+/** What the dispatcher hands a subscriber with an event: the event's work item, when the engine holds it. */
+export interface DispatchContext {
+  work_item: WorkItem | null;
+}
+
+export type EventHandler = (event: NormalizedEvent, context: DispatchContext) => void | Promise<void>;
 
 /** An outbound write to a provider, carried out later by a plugin's `executeOutbound`. */
 export interface OutboundAction {
@@ -55,15 +80,22 @@ export type WriteBackAction =
   | { kind: 'artifact'; work_item_id: string; name: string; media_type: string; uri: string }
   | { kind: 'outbound'; action: OutboundAction };
 
+/** An outbound action's result is the owning plugin's `executeOutbound` answer. */
+export type WriteBackResult = { ok: true; outbound?: OutboundResult } | { ok: false; error: string };
+
 export type Registration = { ok: true } | { ok: false; error: 'duplicate_id' | 'invalid_manifest'; message: string };
 export type Subscription = { ok: true; unsubscribe: () => void } | { ok: false; error: 'unknown_plugin'; message: string };
 
-/** The four-part handshake: the calls a plugin makes on the engine. */
+/**
+ * The four-part handshake: the calls a plugin makes on the engine. `register` takes the plugin (its manifest and
+ * the hooks it has); `subscribe` names the subscribing plugin; `submitWork` and `writeBack` name no other plugin
+ * but the owner of an outbound action.
+ */
 export interface WorkEngineHost {
-  register(manifest: PluginManifest): Registration;
+  register(plugin: WorkEnginePlugin): Registration;
   submitWork(input: WorkSubmission): Promise<SubmitResult>;
-  subscribe(filter: SubscriptionDeclaration, handler: EventHandler): Subscription;
-  writeBack(action: WriteBackAction): Promise<{ ok: true } | { ok: false; error: string }>;
+  subscribe(pluginId: string, declaration: SubscriptionDeclaration, handler: EventHandler): Subscription;
+  writeBack(action: WriteBackAction): Promise<WriteBackResult>;
 }
 
 export interface SyncBudget {
