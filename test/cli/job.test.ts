@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { STALE_STAMP_HOLD, jobCall, jobShown } from '../../src/cli-operator-job.ts';
 import { QUARANTINED_HOLD } from '../../src/domain/trust-stamp.ts';
-import type { Getter } from '../../src/cli-operator-call.ts';
+import { OperatorRefusal, perform, type Getter } from '../../src/cli-operator-call.ts';
 
 const ID = '3aa9f9d2-1111-4000-8000-000000000000';
 const job = (over: Record<string, unknown> = {}) => ({ id: ID, status: 'held', spec: { goal: 'g' }, ...over });
@@ -77,5 +77,10 @@ describe('hopper job pick-up --fresh-session (issue #3577)', () => {
     const refused = 'refused (409): job x has no agent session to resume: re-queued, it starts a fresh session in its kept work tree, told its question and answer; confirm with freshSession';
     expect(call.refused!(refused)).toMatch(`hopper job pick-up ${ID} --fresh-session`);
     expect(call.refused!('refused (409): other')).toBe('refused (409): other');
+  });
+
+  it('perform prints the refusal with the hint', async () => {
+    const send: Getter = async () => { throw new OperatorRefusal('refused (409): job x has no agent session to resume; confirm with freshSession'); };
+    await expect(perform(jobCall(['pick-up', ID]), send, { out: () => {} })).rejects.toThrow(`hopper job pick-up ${ID} --fresh-session`);
   });
 });
