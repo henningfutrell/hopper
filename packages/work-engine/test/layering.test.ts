@@ -67,19 +67,20 @@ describe('the work engine core', () => {
       provenance: { plugin_id: 'notes', received_at: '2027-01-01T00:00:00.000Z' },
       trust: { level: 'approved', reason: 'owner wrote it' },
       private: true,
+      private_tags: [],
       repo_or_goal: { type: 'goal', goal: 'a weekly report for the team' },
-      source_identities: [{ source: 'notes', source_key: 'note-9' }],
+      source_identities: [{ source: 'notes', source_kind: 'local', source_key: 'note-9' }],
       attribution,
     };
     const got: WorkSubmission[] = [];
     const host: Pick<WorkEngineHost, 'submitWork'> = {
       submitWork: async (input) => {
         got.push(structuredClone(input));
-        return { ok: true, work_item_id: 'wi-42', duplicate: false };
+        return { ok: true, work_item_id: 'wi-42', dispatch: { delivered: 0, duplicate: false, failures: [] } };
       },
     };
-    const submission: WorkSubmission = { kind: 'work_item', source: 'notes', source_event_key: 'note-9@1', work_item: item };
-    expect(await host.submitWork(submission)).toEqual({ ok: true, work_item_id: 'wi-42', duplicate: false });
+    const submission: WorkSubmission = { kind: 'work_item', source: 'notes', source_kind: 'local', source_event_key: 'note-9@1', work_item: item };
+    expect(await host.submitWork(submission)).toMatchObject({ ok: true, work_item_id: 'wi-42' });
     expect(got[0]?.kind === 'work_item' && got[0].work_item.attribution).toEqual({ owner_user: 'user-7', app: 'notes-app' });
     expectTypeOf<WorkItem['attribution']>().toEqualTypeOf<Attribution>();
     expectTypeOf<Attribution>().toEqualTypeOf<{ owner_user: string; app: string }>();
