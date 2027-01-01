@@ -386,7 +386,7 @@ export async function createUserRuntime(o: UserRuntimeOptions): Promise<UserRunt
   jobsOnMachine = (name) => engine.jobsOnMachine(name); jobsNeedingMachine = (name) => engine.jobsNeedingMachine(name); ridesRestart = (id) => { const j = store.jobs.get(id); return ridesClientRestart(j, j && executors.get(j.spec.executor)); };
   const sync = createSourceSync({
     // The in-motion cycle (issue #985): the pull requests in motion every cycle, every followed one each intake sync interval.
-    sources: jobSources(), host: engine.sourceHost, clock, jevFirst: minorDecisions, followEvery,
+    sources: jobSources(), host: engine.sourceHost, clock, jevFirst: minorDecisions, followEvery, owner: user.id, // owner: of the work items its GitHub intake submits to the work engine (issue #3595)
     // Poll backoff and the call log (issue #1264): the configured job sources poll less while nothing changes, and each pass's calls are kept.
     pollMs: (name) => running.find((r) => r.source.name === name)?.pollMs ?? (name === directJobs.source.name ? DIRECT_POLL_MS : SEAM_SOURCE_POLL_MS), backoff: (name) => running.some((r) => r.source.name === name), calls: store.sourceCalls, commentNote: createCommentNotes({ store, writer: fenceWriter, logger }),
   });

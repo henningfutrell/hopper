@@ -31,7 +31,7 @@ async function setup(items: SourceItem[] = [], kind = 'github-account') {
 }
 
 describe('GitHub issue intake through the work engine (issue #3595)', () => {
-  it('the central integration config names the GitHub intake plugin and the hopper intake subscriber', () => {
+  it('the central integration config names the GitHub intake plugin and the hopper intake subscriber', async () => {
     expect(HOPPER_INTEGRATIONS.integrations.map((i) => [i.id, i.kind])).toEqual([[GITHUB_INTAKE_PLUGIN, 'plugin'], [HOPPER_INTAKE, 'consumer']]);
     const { engine } = await setup();
     expect(engine.registry.get(GITHUB_INTAKE_PLUGIN)).toMatchObject({ capabilities: { polling: true } });
