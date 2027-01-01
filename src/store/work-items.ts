@@ -14,6 +14,7 @@ import { checkOf, ENDED_STATES } from '../domain/item-lifecycle.ts';
 import { followItem } from '../domain/work-item-follow.ts';
 import type { Db } from './db.ts';
 import { parse } from './context.ts';
+import { HELPER_RUN_SQL, JOB_HELPER_RUN_COLUMN } from './job-filter-columns.ts';
 
 export const WORK_ITEM_TABLE = `
   CREATE TABLE work_items (
@@ -42,6 +43,11 @@ const CHECK_COLUMNS = `ALTER TABLE work_items ADD COLUMN IF NOT EXISTS owner TEX
 export const ledgerClosedCulprits = (db: Db): void => { rebuildWorkItems(db); };
 /** Tenant migration 141 (issue #3569): the ledger rebuilt, so a graph read older than an issue's close no longer reopens it. */
 export const ledgerIssueStateOrder = (db: Db): void => { rebuildWorkItems(db); };
+/**
+ * Tenant migration 142 (issue #3580): the jobs' `helper_run` column, and the ledger rebuilt with no item of a helper run. Its
+ * jobs and events stay: the room log, the watcher trail and the direct queries still show them.
+ */
+export const ledgerNoHelperRuns = (db: Db): void => { db.exec(JOB_HELPER_RUN_COLUMN); rebuildWorkItems(db); };
 
 /** Tenant migration 55: the ledger's tables, filled from every event and the issue graph. */
 export const workItemLedger = (db: Db): void => {
@@ -49,15 +55,16 @@ export const workItemLedger = (db: Db): void => {
   rebuildWorkItems(db);
 };
 
+/** A job's row as the ledger reads it: none with no source key, and none for a helper run (issue #3580), which is no work item. */
 const jobOfRow = (r: Record<string, unknown>): LedgerJob | undefined => {
-  if (r.source_key === null || r.source_key === undefined) return undefined;
+  if (r.source_key === null || r.source_key === undefined || r.helper === true) return undefined;
   return {
     id: String(r.id), key: String(r.source_key),
     ...(r.kind !== null && r.kind !== undefined ? { kind: String(r.kind) } : {}),
     ...(r.pull_request !== null && r.pull_request !== undefined ? { pullRequest: String(r.pull_request) } : {}),
   };
 };
-const JOB_COLUMNS = "id, source_key, body::jsonb->'source'->>'kind' AS kind, body::jsonb->'sourceState'->'source'->>'pullRequest' AS pull_request";
+const JOB_COLUMNS = `id, source_key, body::jsonb->'source'->>'kind' AS kind, body::jsonb->'sourceState'->'source'->>'pullRequest' AS pull_request, ${HELPER_RUN_SQL} AS helper`;
 
 /**
  * The job of a `job.finished` (event `seq`) whose report named no pull request yet (issue #2693): with the newest pull request

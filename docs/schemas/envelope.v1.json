@@ -540,6 +540,7 @@
         "waiting_room.watcher_run_started",
         "waiting_room.watcher_run_ended",
         "waiting_room.watcher_run_skipped",
+        "waiting_room.watcher_checked",
         "conductor.saved",
         "conductor.removed",
         "conductor.wake_asked",

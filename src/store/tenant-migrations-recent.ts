@@ -56,6 +56,7 @@ import { ORDER_SNAPSHOT_TABLE } from './order-snapshots.ts';
 import { claudeModelDefault } from './migration-claude-model.ts';
 import { noPrices } from './migration-no-prices.ts';
 import { ledgerIssueStateOrder } from './work-items.ts';
+import { ledgerNoHelperRuns } from './work-items.ts';
 
 export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // 48: Job checkpoints (issue #921): each job's latest patch and agent session. A table only: the build before runs on it.
@@ -357,4 +358,7 @@ export const RECENT_TENANT_MIGRATIONS: readonly Migration[] = [
   // news, so a done or partly done item whose issue closed after a graph read of it is no longer held open. Rows only, and the
   // items' `issueAt`, a field the build before does not read; no job and no GitHub issue changes.
   ledgerIssueStateOrder,
+  // 142: Helper runs are no work items (issue #3580): the jobs' `helper_run` column (generated from the labels, so the build
+  // before keeps it right), and the work-item ledger rebuilt with no item of a helper run. Its jobs and events stay.
+  ledgerNoHelperRuns,
 ];

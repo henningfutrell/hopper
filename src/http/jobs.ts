@@ -27,6 +27,8 @@ export const jobsQuery = z.object({
     return parts as JobStatus[];
   }),
   limit: z.coerce.number().int().min(1).max(1000).default(100),
+  /** `include`: the helper runs too (issue #3580); else the read leaves them out, as the Jobs page does. */
+  helperRuns: z.enum(['include']).optional(),
 });
 
 const idParams = z.object({ id: z.string() });
@@ -51,7 +53,7 @@ export function jobRoutes(app: FastifyInstance, o: { tenant: (req: FastifyReques
   app.get('/api/jobs', async (req) => {
     const q = parseWith(jobsQuery, req.query);
     // Off the event loop (issue #2392): through the read pool.
-    return { jobs: (await o.tenant(req).store.reads.jobs({ ...(q.status ? { status: q.status } : {}), limit: q.limit })).map(withPhase) };
+    return { jobs: (await o.tenant(req).store.reads.jobs({ ...(q.status ? { status: q.status } : {}), limit: q.limit, ...(q.helperRuns ? {} : { helperRuns: false as const }) })).map(withPhase) };
   });
 
   // The newest event of each job /api/queue holds (issue #434): each Jobs view card's last event.

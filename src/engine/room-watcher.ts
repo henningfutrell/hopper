@@ -5,7 +5,7 @@
 // the watcher promotes only a job nothing but the default disposition holds.
 import type { Job } from '../domain/types.ts';
 import { DEFAULT_ROOM_WATCHER, gardens, inQuietHours, judgeAct, leastLevel, parseDependency, watcherActProblem, watcherLevelOf, type RoomWatcherSettings, type RoomWatcherView, type WatcherAct, type WatcherActInput, type WatcherLevel, type WatcherTrigger } from '../domain/room-watcher.ts';
-import { RUN_ENDED, RUN_SKIPPED, RUN_STARTED, watcherRunsOf } from '../domain/room-watcher-run.ts';
+import { RUN_CHECKED, RUN_ENDED, RUN_SKIPPED, RUN_STARTED, watcherRunsOf } from '../domain/room-watcher-run.ts';
 import type { EngineContext } from './context.ts';
 import { nowIso } from './context.ts';
 import { EngineError } from './errors.ts';
@@ -42,6 +42,12 @@ function skipsOf(c: EngineContext): RoomWatcherView['skipped'] {
   const day = store.events.between([RUN_SKIPPED], new Date(c.clock.now().getTime() - DAY_MS).toISOString());
   const started = store.events.recent(1, [RUN_STARTED])[0];
   return { sinceLastRun: started ? store.events.between([RUN_SKIPPED], started.at).filter((e) => e.seq > started.seq).length : day.length, lastDay: day.length };
+}
+
+/** The watcher's pace (issue #3580): its routine checks and its agent runs in the last hour. */
+function paceOf(c: EngineContext): RoomWatcherView['pace'] {
+  const since = new Date(c.clock.now().getTime() - 3_600_000).toISOString();
+  return { checks: c.store.events.between([RUN_CHECKED], since).length, runs: c.store.events.between([RUN_STARTED], since).length };
 }
 
 const notStarted = (j: Job): boolean => isWaiting(j) && j.attempts === 0 && j.pendingAnswer === undefined && j.resumeOn === undefined;
@@ -146,7 +152,7 @@ export function createRoomWatcherCommands(c: EngineContext): RoomWatcherCommands
     roomWatcherView: (q = {}) => ({
       settings: roomWatcherOf(c), defaults: DEFAULT_ROOM_WATCHER, acts: store.watcherActs.list(q),
       runs: watcherRunsOf([...store.events.recent(ROOM_LOG_RUNS, [RUN_STARTED]), ...store.events.recent(ROOM_LOG_RUNS + 1, [RUN_ENDED])]),
-      skipped: skipsOf(c),
+      skipped: skipsOf(c), pace: paceOf(c),
     }),
 
     setRoomWatcher(watcher, by) {

@@ -12419,6 +12419,45 @@ Version 1 (`docs/schemas/waiting_room.watcher_run_skipped.v1.json`). The waiting
 }
 ```
 
+## `waiting_room.watcher_checked`
+
+Version 1 (`docs/schemas/waiting_room.watcher_checked.v1.json`). The hopper made the waiting room watcher's routine check (issue #3580), as what the watcher reads changed (`trigger` and `event` as a run's, `changed` in words). With no agent, it proposed the clear acts: a promotion of each ready job that no other job of its repository, in the room or at work, and no related Signal can conflict with, judged as any run's act (`acts`, each a `waiting_room.watcher_acted` with no run job; `promoted`, those applied). `judgment`: the jobs that entered or changed and need an agent's judgment, each with why (another job of its repository in the room or at work, or a Signal that shares an entity); empty, no run starts, else a run starts after it (`waiting_room.watcher_run_started`). `room`: how many jobs of the room it gardens. `context` and `fingerprint`: what it read, with the jobs its acts changed as they are after them, which the next check compares with.
+
+| field | type | required |
+|---|---|---|
+| `trigger` | `event` \| `change` | yes |
+| `event` | string | no |
+| `room` | integer | yes |
+| `changed` | string[] | yes |
+| `promoted` | integer | yes |
+| `acts` | integer | yes |
+| `judgment` | string[] | yes |
+| `fingerprint` | string | yes |
+| `context` | object | yes |
+
+```json
+{
+  "trigger": "event",
+  "event": "job.queued",
+  "room": 2,
+  "changed": [
+    "entered the room: octo/app#31"
+  ],
+  "promoted": 1,
+  "acts": 1,
+  "judgment": [],
+  "fingerprint": "3f9a0c1d2b7e",
+  "context": {
+    "room": {
+      "7d3c1e52-0000-4000-8000-000000000001": "9b1c4e0a7d22"
+    },
+    "atWork": {},
+    "settings": "a40c9e1f0b3d",
+    "ready": false
+  }
+}
+```
+
 ## `conductor.saved`
 
 Version 1 (`docs/schemas/conductor.saved.v1.json`). An admin made or changed a conductor (issue #3177, `POST /ui/api/conductors`, `POST /ui/api/conductors/:id`): `created` for a new one; `enabled`, whether it is on (a conductor is off until a person turns it on); `heartbeatMinutes`, how often it looks when nothing woke it; `wakeOn`, the event types that are a change for it; `wakeOnEvent`, whether a change wakes it as it comes or waits for the heartbeat; `wakeGapMinutes`, the least time between two turns a change started; `maxWorkers` and `workerRepos` (part 3), how many worker jobs it may have at work and the repositories they may open a pull request on; `wakeOnSignals` (part 4), the Signal links it watches (`kind:ref` or `kind:*`), absent when none; `wakeOnMonitors` and `monitorEveryMinutes` (part 5), the pull requests, issues, branches and deployments it watches and how often it reads them, absent when it watches none; `memory` (part 6) false when it keeps no memory store of its own, absent when it keeps one. Its goal and role are on the conductor, not in the event.

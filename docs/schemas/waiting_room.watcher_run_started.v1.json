@@ -58,6 +58,10 @@
         },
         "ready": {
           "type": "boolean"
+        },
+        "quiet": {
+          "type": "boolean",
+          "const": true
         }
       },
       "required": [

@@ -173,7 +173,13 @@ export interface WatcherRunView {
 export interface WatcherSkips { sinceLastRun: number; lastDay: number }
 
 /**
- * The watcher read (`GET /api/waiting-room/watcher`): its settings, the default ones, its trail and its runs, newest first,
- * and the runs it skipped.
+ * The watcher's pace in the last hour (issue #3580): `checks`, the routine checks the hopper made itself on a change; `runs`,
+ * the agent runs it started (each a helper run's job and one agent call).
  */
-export interface RoomWatcherView { settings: RoomWatcherSettings; defaults: RoomWatcherSettings; acts: WatcherAct[]; runs: WatcherRunView[]; skipped: WatcherSkips }
+export interface WatcherPace { checks: number; runs: number }
+
+/**
+ * The watcher read (`GET /api/waiting-room/watcher`): its settings, the default ones, its trail and its runs, newest first,
+ * the runs it skipped, and its pace in the last hour.
+ */
+export interface RoomWatcherView { settings: RoomWatcherSettings; defaults: RoomWatcherSettings; acts: WatcherAct[]; runs: WatcherRunView[]; skipped: WatcherSkips; pace: WatcherPace }
