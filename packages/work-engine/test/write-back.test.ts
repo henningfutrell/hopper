@@ -68,4 +68,18 @@ describe('write-back routing', () => {
     expect(await engine.writeBack({ kind: 'outbound', action: outbound() })).toEqual({ ok: false, error: 'provider down' });
     expect(await engine.writeBack({ kind: 'outbound', action: outbound() })).toEqual({ ok: true, outbound: { ok: true } });
   });
+
+  it('remembers at most rememberKeys outbound results, and forgets the oldest first (issue #3595)', async () => {
+    const sent: string[] = [];
+    const notes: WorkEnginePlugin = {
+      manifest: manifest({ id: 'notes', subscriptions: [] }),
+      executeOutbound: async (a) => { sent.push(a.idempotency_key); return { ok: true }; },
+    };
+    const engine = createWorkEngine({ rememberKeys: 2 });
+    engine.register(notes);
+    await engine.submitWork({ kind: 'work_item', source: 'notes', source_kind: 'local', source_event_key: 'n@1', work_item: workItem() });
+    for (const key of ['r1', 'r2', 'r3', 'r2', 'r1']) await engine.writeBack({ kind: 'outbound', action: outbound({ idempotency_key: key }) });
+    // r1 went when r3 came, so it is sent again; r2 is still remembered.
+    expect(sent).toEqual(['r1', 'r2', 'r3', 'r1']);
+  });
 });
