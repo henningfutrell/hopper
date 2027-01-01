@@ -1,0 +1,14 @@
+{
+  "name": "@hopper/work-engine",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "The work engine's core: one plugin contract, the canonical work item, the normalized event and the plugin registry. No git, no GitHub.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "engines": {
+    "node": "^24.22.1 || >=26.12.1"
+  }
+}
