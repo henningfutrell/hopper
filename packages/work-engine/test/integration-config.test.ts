@@ -56,7 +56,7 @@ describe('the central integration config', () => {
     const c = valid() as Record<string, unknown> & ReturnType<typeof valid>;
     c.extra = true;
     (c.integrations[0] as Record<string, unknown>).handler = 'x';
-    (c.integrations[0]!.subscriptions[0]!.filter as Record<string, unknown>).labels = ['a'];
+    ((c.integrations[0]!.subscriptions[0] as { filter: Record<string, unknown> }).filter).labels = ['a'];
     expect(problemsOf(c)).toEqual([
       'extra: unknown field',
       'integrations[0].handler: unknown field',

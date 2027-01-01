@@ -1,6 +1,6 @@
-// The work engine's core (issues #3592, #3593): one plugin contract, the plugin registry, the internal dispatcher
-// and the engine over them. It imports no git, no GitHub and nothing of the hopper's `src/`: git plugins live
-// outside it.
+// The work engine's core (issues #3592, #3593, #3594): one plugin contract, the plugin registry, the internal
+// dispatcher, the engine over them, engine webhooks and the central integration config. It imports no git, no
+// GitHub and nothing of the hopper's `src/`: git plugins live outside it.
 export type {
   Capabilities,
   Capability,
@@ -23,9 +23,36 @@ export type {
   WriteBackAction,
   WriteBackResult,
 } from './contract.ts';
+export { bootstrapIntegrations, type BootstrapOptions, type GivenPlugin, type RunningIntegrations } from './bootstrap.ts';
+export {
+  DEFAULT_RETRY,
+  DEFAULT_TIMEOUT_MS,
+  IntegrationConfigError,
+  loadIntegrationConfig,
+  parseIntegrationConfig,
+  type ConsumerIntegration,
+  type Integration,
+  type IntegrationConfig,
+  type PluginIntegration,
+  type RetryPolicy,
+  type SecretResolver,
+  type WebhookIntegration,
+} from './integration-config.ts';
+export {
+  DELIVERY_HEADER,
+  deliveryId,
+  EVENT_HEADER,
+  isWorkStateEvent,
+  signature,
+  SIGNATURE_HEADER,
+  verifySignature,
+  WORK_STATE_EVENT_TYPES,
+  type WorkStateEventType,
+} from './webhook-signing.ts';
+export { createWebhookEmitter, type DeliveryOutcome, type PublicWorkItem, type WebhookBody, type WebhookEmitter, type WebhookEmitterOptions } from './webhooks.ts';
 export { createDispatcher, type Dispatcher } from './dispatcher.ts';
 export { createWorkEngine, type WorkEngine } from './engine.ts';
-export { createPluginRegistry, matches, repoOrGoalKey, type ActiveSubscription, type PluginRegistry } from './registry.ts';
+export { createPluginRegistry, matches, repoOrGoalKey, typeMatches, type ActiveSubscription, type PluginRegistry } from './registry.ts';
 export {
   TRUST_LEVELS,
   type Attribution,
