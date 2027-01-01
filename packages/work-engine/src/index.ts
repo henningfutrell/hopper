@@ -1,8 +1,12 @@
-// The work engine's core (issue #3592): one plugin contract and the plugin registry. It imports no git, no GitHub
-// and nothing of the hopper's `src/`: git plugins live outside it.
+// The work engine's core (issues #3592, #3593): one plugin contract, the plugin registry, the internal dispatcher
+// and the engine over them. It imports no git, no GitHub and nothing of the hopper's `src/`: git plugins live
+// outside it.
 export type {
   Capabilities,
   Capability,
+  DispatchContext,
+  DispatchFailure,
+  DispatchResult,
   EventHandler,
   OutboundAction,
   OutboundResult,
@@ -17,8 +21,11 @@ export type {
   WorkEnginePlugin,
   WorkSubmission,
   WriteBackAction,
+  WriteBackResult,
 } from './contract.ts';
-export { createPluginRegistry, matches, type ActiveSubscription, type PluginRegistry } from './registry.ts';
+export { createDispatcher, type Dispatcher } from './dispatcher.ts';
+export { createWorkEngine, type WorkEngine } from './engine.ts';
+export { createPluginRegistry, matches, repoOrGoalKey, type ActiveSubscription, type PluginRegistry } from './registry.ts';
 export {
   TRUST_LEVELS,
   type Attribution,

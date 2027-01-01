@@ -1,25 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { createPluginRegistry, type NormalizedEvent, type PluginManifest } from '../src/index.ts';
+import { createPluginRegistry } from '../src/index.ts';
+import { event, manifest } from './support.ts';
 
-const manifest = (over: Partial<PluginManifest> = {}): PluginManifest => ({
-  id: 'issues-tracker',
-  version: '1.0.0',
-  capabilities: { webhooks: true, polling: true, twoWay: true, freeForm: false },
-  subscriptions: [{ event_type: 'work_item.done' }],
-  ...over,
-});
-
-const event = (over: Partial<NormalizedEvent> = {}): NormalizedEvent => ({
-  source: 'issues-tracker',
-  source_event_key: 'evt-1',
-  work_item_id: 'wi-1',
-  event_type: 'work_item.done',
-  occurred_at: '2027-01-01T00:00:00.000Z',
-  actor: { kind: 'user', id: 'u-1' },
-  payload: {},
-  untrusted_content: false,
-  ...over,
-});
+const none = { work_item: null };
 
 describe('plugin registry', () => {
   it('registers a plugin and lists it', () => {
@@ -55,7 +38,7 @@ describe('plugin registry', () => {
     expect(registry.unregister('issues-tracker')).toBe(true);
     expect(registry.unregister('issues-tracker')).toBe(false);
     expect(registry.list()).toEqual([]);
-    expect(registry.subscriptionsFor(event())).toEqual([]);
+    expect(registry.subscriptionsFor(event(), none)).toEqual([]);
     expect(registry.register(manifest())).toEqual({ ok: true });
   });
 
@@ -85,8 +68,8 @@ describe('plugin registry', () => {
     registry.register(manifest({ id: 'b', subscriptions: [{ event_type: 'work_item.done', filter: { sources: ['other'] } }] }));
     registry.register(manifest({ id: 'c', subscriptions: [{ event_type: 'work_item.started' }] }));
     registry.register(manifest({ id: 'd', subscriptions: [{ event_type: '*', filter: { sources: ['issues-tracker'] } }] }));
-    expect(registry.subscriptionsFor(event()).map((s) => s.plugin_id)).toEqual(['a', 'd']);
-    expect(registry.subscriptionsFor(event({ source: 'other' })).map((s) => s.plugin_id)).toEqual(['a', 'b']);
+    expect(registry.subscriptionsFor(event(), none).map((s) => s.plugin_id)).toEqual(['a', 'd']);
+    expect(registry.subscriptionsFor(event({ source: 'other' }), none).map((s) => s.plugin_id)).toEqual(['a', 'b']);
   });
 
   it('adds an active subscription with its handler, and takes it away again', async () => {
@@ -97,11 +80,11 @@ describe('plugin registry', () => {
       seen.push(e.source_event_key);
     });
     expect(sub.ok).toBe(true);
-    const [match] = registry.subscriptionsFor(event());
-    await match?.handler?.(event());
+    const [match] = registry.subscriptionsFor(event(), none);
+    await match?.handler?.(event(), none);
     expect(seen).toEqual(['evt-1']);
     if (sub.ok) sub.unsubscribe();
-    expect(registry.subscriptionsFor(event())).toEqual([]);
+    expect(registry.subscriptionsFor(event(), none)).toEqual([]);
   });
 
   it('refuses a subscription of a plugin it does not know', () => {

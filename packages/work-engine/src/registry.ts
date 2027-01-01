@@ -3,13 +3,14 @@
 import type {
   Capabilities,
   Capability,
+  DispatchContext,
   EventHandler,
   PluginManifest,
   Registration,
   Subscription,
   SubscriptionDeclaration,
 } from './contract.ts';
-import type { NormalizedEvent } from './types.ts';
+import type { NormalizedEvent, RepoOrGoal } from './types.ts';
 
 /** A subscription in force: a plugin's declaration, with its handler when `subscribe` added it. */
 export interface ActiveSubscription extends SubscriptionDeclaration {
@@ -25,15 +26,36 @@ export interface PluginRegistry {
   capabilitiesOf(id: string): Capabilities | undefined;
   withCapability(capability: Capability): PluginManifest[];
   subscribe(pluginId: string, declaration: SubscriptionDeclaration, handler: EventHandler): Subscription;
-  subscriptionsFor(event: NormalizedEvent): ActiveSubscription[];
+  subscriptionsFor(event: NormalizedEvent, context: DispatchContext): ActiveSubscription[];
 }
 
-export function matches(declaration: SubscriptionDeclaration, event: NormalizedEvent): boolean {
-  if (declaration.event_type !== '*' && declaration.event_type !== event.event_type) return false;
-  const { sources, work_item_ids } = declaration.filter ?? {};
-  if (sources !== undefined && !sources.includes(event.source)) return false;
-  if (work_item_ids !== undefined && (event.work_item_id === null || !work_item_ids.includes(event.work_item_id))) return false;
-  return true;
+/** A work item's `repo_or_goal` as a filter value: `repo:<owner/name>` or `goal:<goal>`. */
+export function repoOrGoalKey(value: RepoOrGoal): string {
+  return value.type === 'repo' ? `repo:${value.repo}` : `goal:${value.goal}`;
+}
+
+/** An event type pattern: exact, `*` for every type, or `prefix.*` for every type under `prefix.`. */
+function typeMatches(pattern: string, type: string): boolean {
+  if (pattern === '*' || pattern === type) return true;
+  return pattern.endsWith('.*') && type.startsWith(pattern.slice(0, -1));
+}
+
+/** An absent or empty list holds for every value; else one of the values must be in it. */
+function holds(list: string[] | undefined, values: readonly string[]): boolean {
+  return list === undefined || list.length === 0 || values.some((v) => list.includes(v));
+}
+
+export function matches(declaration: SubscriptionDeclaration, event: NormalizedEvent, context: DispatchContext): boolean {
+  if (!typeMatches(declaration.event_type, event.event_type)) return false;
+  const f = declaration.filter ?? {};
+  const item = context.work_item;
+  return (
+    holds(f.sources, [event.source]) &&
+    holds(f.source_kinds, [event.source_kind]) &&
+    holds(f.work_item_ids, event.work_item_id === null ? [] : [event.work_item_id]) &&
+    holds(f.repo_or_goal, item === null ? [] : [repoOrGoalKey(item.repo_or_goal)]) &&
+    holds(f.private_tags, item?.private_tags ?? [])
+  );
 }
 
 export function createPluginRegistry(): PluginRegistry {
@@ -81,6 +103,6 @@ export function createPluginRegistry(): PluginRegistry {
         },
       };
     },
-    subscriptionsFor: (event) => [...subscriptions.values()].flat().filter((s) => matches(s, event)),
+    subscriptionsFor: (event, context) => [...subscriptions.values()].flat().filter((s) => matches(s, event, context)),
   };
 }
