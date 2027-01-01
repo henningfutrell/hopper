@@ -21,6 +21,8 @@ export interface Call {
   gather?: (get: Getter) => Promise<unknown>;
   /** Made again and again until stopped (issue #3076, `usage pull --follow`): `wait()` ms after each answer, then `next()`. */
   follow?: { wait(): number; next(): Call };
+  /** A refusal's message as printed (issue #3577, `job pick-up`): it may add the flag that confirms the call. */
+  refused?: (message: string) => string;
 }
 /** A GET of `path`, or with `body` a POST, on the same session. */
 export type Getter = (path: string, body?: unknown) => Promise<unknown>;
@@ -28,7 +30,10 @@ export type Getter = (path: string, body?: unknown) => Promise<unknown>;
 export const usage = (line: string): OperatorRefusal => new OperatorRefusal(`usage: hopper ${line}`);
 
 /** The call on the daemon, its answer printed; the exit code the call gives it. */
-export async function perform(call: Call, send: Getter, io: { out(text: string): void }): Promise<number> {
+export async function perform(call: Call, send0: Getter, io: { out(text: string): void }): Promise<number> {
+  const send: Getter = call.refused ? async (path, body) => {
+    try { return await send0(path, body); } catch (e) { throw e instanceof OperatorRefusal ? new OperatorRefusal(call.refused!(e.message)) : e; }
+  } : send0;
   const post = call.post ? await call.post(send) : undefined;
   const answer = call.gather ? await call.gather(send) : post ? await send(post.path, post.body) : call.body ? await send(call.path, await call.body(send)) : await send(call.path);
   if (call.save !== undefined) {

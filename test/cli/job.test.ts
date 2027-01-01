@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { STALE_STAMP_HOLD, jobCall, jobShown } from '../../src/cli-operator-job.ts';
 import { QUARANTINED_HOLD } from '../../src/domain/trust-stamp.ts';
-import type { Getter } from '../../src/cli-operator-call.ts';
+import { OperatorRefusal, perform, type Getter } from '../../src/cli-operator-call.ts';
 
 const ID = '3aa9f9d2-1111-4000-8000-000000000000';
 const job = (over: Record<string, unknown> = {}) => ({ id: ID, status: 'held', spec: { goal: 'g' }, ...over });
@@ -58,5 +58,29 @@ describe('hopper job list (issue #3403)', () => {
     expect(listed[0]).toMatchObject({ id: ID, shortId: '3aa9f9d2', status: 'held', title: 'T', next: [{ command: `hopper job unquarantine ${ID}` }, {}] });
     expect(listed[1]).not.toHaveProperty('next');
     expect(() => jobCall(['list', 'extra'])).toThrow();
+  });
+});
+
+describe('hopper job pick-up --fresh-session (issue #3577)', () => {
+  it('sends freshSession true to the re-queue route with the flag, and an empty body without it', async () => {
+    const none: Getter = async () => { throw new Error('no read'); };
+    expect(await jobCall(['pick-up', ID, '--fresh-session']).post!(none)).toEqual({ path: `/ui/api/jobs/${ID}/requeue`, body: { freshSession: true } });
+    expect(await jobCall(['pick-up', ID]).post!(none)).toEqual({ path: `/ui/api/jobs/${ID}/requeue`, body: {} });
+  });
+
+  it('refuses --fresh-session on other verbs', () => {
+    for (const verb of ['park', 'rerun', 'cancel', 'show', 'end-wait']) expect(() => jobCall([verb, ID, '--fresh-session'])).toThrow(/pick-up <id> \[--fresh-session\]/);
+  });
+
+  it('a refusal for want of a fresh-session confirmation names --fresh-session', () => {
+    const call = jobCall(['pick-up', ID]);
+    const refused = 'refused (409): job x has no agent session to resume: re-queued, it starts a fresh session in its kept work tree, told its question and answer; confirm with freshSession';
+    expect(call.refused!(refused)).toMatch(`hopper job pick-up ${ID} --fresh-session`);
+    expect(call.refused!('refused (409): other')).toBe('refused (409): other');
+  });
+
+  it('perform prints the refusal with the hint', async () => {
+    const send: Getter = async () => { throw new OperatorRefusal('refused (409): job x has no agent session to resume; confirm with freshSession'); };
+    await expect(perform(jobCall(['pick-up', ID]), send, { out: () => {} })).rejects.toThrow(`hopper job pick-up ${ID} --fresh-session`);
   });
 });
