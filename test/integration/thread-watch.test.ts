@@ -97,7 +97,9 @@ describe('a reply on the issue thread, seen by the watch (issue #435 on #427)', 
     const { issue, job, watch } = await parkedOnThread(w);
     expect(watch).toMatchObject({ repo: REPO, pointer: { kind: 'issue', number: issue.number, url: issue.url } });
 
-    // The watch sees the thread unchanged: a sync does not read it.
+    // The watch sees the thread unchanged: a sync does not read it. The first sync after the question was posted reads the
+    // changed issue's comments once (issue #3585: a started job is told new comments); one with no change reads none.
+    await w.a.sync();
     const before = reads(w.gh);
     await w.a.sync();
     expect(reads(w.gh)).toBe(before);

@@ -331,6 +331,7 @@
  "item.original_kept": "A person kept the original text of a changed item (Rerun the original)",
  "item.new_text_accepted": "The owner accepted an item's new text, allowed by Access",
  "item.edit_seen": "A sync saw the item of a started job edited",
+ "item.update_queued": "An item update was queued on a started job, a note of the hopper's that its session gets at the next turn boundary, or as it resumes…",
  "lanes.recommended": "A machine's lane recommendation changed",
  "lanes.tuning_changed": "An admin changed a machine's lane tuning settings",
  "lanes.applied": "An admin applied a machine's lane recommendation",

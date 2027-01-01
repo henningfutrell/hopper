@@ -13,7 +13,7 @@ import { awaitsOrigin } from '../domain/trust-stamp.ts';
 import { appendStamped } from './quarantine.ts';
 import { EngineError } from './errors.ts'; import { carryNotes } from './notes.ts';
 import { recordCommentWake, recordConflictWake } from './wait.ts';
-import { changedSince, gateItem, holdForChange, recordSnapshot, refreshEdit, refreshText } from './item-snapshots.ts';
+import { changedSince, gateItem, holdForChange, recordSnapshot, refreshStarted, refreshText } from './item-snapshots.ts';
 import { gradedChoicesOf, gradeRouter, gradeRows } from './grade-route.ts';
 import type { GradeRow } from '../domain/grades.ts'; import { recordSignal } from './signals.ts';
 import type { GradeRoute } from '../domain/grade-routing.ts';
@@ -266,8 +266,9 @@ export function createSourceHost(c: EngineContext, commands: Pick<Commands, 'can
         // Only a job that has not started: a started one resumes in the pane and work tree it ran in.
         // Its item's text changed while it waits (issue #662): held, its text kept. The task text is never refreshed.
         if (refreshText(c, job, item, source)) changed = true;
-        // A started one runs the text it started with: an edit of its item lowers its trust (issue #655 part 7).
-        else if (refreshEdit(c, job, item, source)) changed = true;
+        // A started one runs the text it started with: an edit of its item lowers its trust (issue #655 part 7), and its
+        // session is told the edit and the new comments (issue #3585).
+        else if (refreshStarted(c, job, item, source)) changed = true;
         const was = job.fromConfig ?? fromSpec(job.spec);
         const waiting = job.status === 'queued' || job.status === 'held';
         if (followLabels(c, job, item.labels)) changed = true; // a job in the waiting room follows its item's labels (issue #3025)

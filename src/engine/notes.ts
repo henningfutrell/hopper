@@ -45,13 +45,15 @@ export function runNotes(c: EngineContext, id: string): NonNullable<ExecutionCon
 /**
  * In the tx: the notes `from` never delivered go to `to`, a new job of its item, queued there; carried on `from`. A
  * session message (issue #3178 part 4, a note with a key) was sent to `from`'s generation: it is superseded, not carried.
+ * So is an item update (issue #3585): the new job starts from its item's snapshot, and is told its own.
  */
 export function carryNotes(c: EngineContext, from: Job, to: string): void {
   const { store } = c;
   const queued = queuedNotes(from.notes);
   const next = store.jobs.get(to);
   if (queued.length === 0 || !next) return;
-  const carried = queued.filter((n) => n.key === undefined), superseded = queued.filter((n) => n.key !== undefined);
+  const carriedOn = (n: JobNote): boolean => n.key === undefined && n.itemUpdate === undefined;
+  const carried = queued.filter(carriedOn), superseded = queued.filter((n) => !carriedOn(n));
   const ids = new Set(carried.map((n) => n.id)), gone = new Set(superseded.map((n) => n.id));
   store.jobs.update(from.id, {
     notes: from.notes!.map((n) => (ids.has(n.id) ? { ...n, state: 'carried' as const, carriedTo: to } : gone.has(n.id) ? { ...n, state: 'superseded' as const, supersededBy: to } : n)),

@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { HttpError, parseWith } from '../errors.ts';
 import { EngineError } from '../../engine/errors.ts';
 import { parkUntilOf } from '../../domain/park-until.ts';
+import { PERSON_CANCEL_REASON } from '../../domain/item-lifecycle.ts';
 import type { TenantParts } from '../tenants.ts';
 import { cancelBody, criticalBody, dismissManyBody, endWaitBody, noteBody, parkBody, rejectBody, requeueBody, reworkBody } from './job-bodies.ts';
 import type { Access } from '../../authz/service.ts';
@@ -39,7 +40,7 @@ export function registerJobActionRoutes(app: FastifyInstance, o: {
   };
   // The person's reason (issue #1460) is the cancel's note: its reason stays `cancelled in UI`, a cancel on purpose.
   app.post('/ui/api/jobs/:id/cancel', o.operator, async (req) =>
-    o.tenant(req).engine.cancel(parseWith(idParams, req.params).id, 'cancelled in UI', parseWith(cancelBody, req.body ?? {}).reason || undefined));
+    o.tenant(req).engine.cancel(parseWith(idParams, req.params).id, PERSON_CANCEL_REASON, parseWith(cancelBody, req.body ?? {}).reason || undefined));
   app.post('/ui/api/jobs/:id/approve', o.operator, async (req) => o.tenant(req).engine.approve(parseWith(idParams, req.params).id));
   app.post('/ui/api/jobs/:id/operator-led', o.operator, async (req) => o.tenant(req).engine.claimByOperator(parseWith(idParams, req.params).id));
   app.post('/ui/api/jobs/:id/reject', o.operator, async (req) => o.tenant(req).engine.reject(parseWith(idParams, req.params).id, parseWith(rejectBody, req.body ?? {}).reason));

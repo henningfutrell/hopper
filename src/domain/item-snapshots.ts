@@ -44,6 +44,11 @@ export interface TextChange {
   edits: ItemEdit[];
   /** The job's text with the new text: what Accept the new text gives its spec. */
   accepted: { title: string; body: string; prompt: string; env: Record<string, string> };
+  /**
+   * Seen after the job started (issue #3585): its session was told the change by an item update, so the change holds
+   * nothing; a person may still accept the new text or keep the original.
+   */
+  started?: true;
 }
 
 /** A person kept the original text of a changed item (Rerun the original): that live text (`seen`) holds the job no more. */

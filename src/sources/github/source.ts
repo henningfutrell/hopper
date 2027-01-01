@@ -142,6 +142,8 @@ export function createGitHubSource(o: GitHubSourceOptions): JobSource {
   /** The job repositories the last discover scanned: what a GitHub delivery may name (issue #1079). */
   let scanned: string[] = [];
   const ensuredLabels = new Set<string>();
+  /** Each issue's `updatedAt` when its comments were read last, by URL (issue #3585): read again only once it moved. */
+  const commentsReadAt = new Map<string, string>();
   /** The request cards this process saw opened, as `<key> <hash>`: the events are read once per text. */
   const opened = new Set<string>();
   /** Since when and by whom each issue is on the backburner (issue #808), read once while the label stays. */
@@ -178,10 +180,12 @@ export function createGitHubSource(o: GitHubSourceOptions): JobSource {
   const issueParts = (issue: GitHubIssue) => partsOf(api, issue).catch(() => tickedParts(issue));
 
   const toItem = async (issue: GitHubIssue, known: Set<string>, rerun: Set<string>, p: ReturnType<typeof priorityOf>, assignee: string | undefined): Promise<SourceItem> => {
-    // An item whose job has not ended is offered only to follow its priority: its comments are not read (issue #662: its
-    // text is compared without them).
-    const unread = known.has(issue.url) && !rerun.has(issue.url) && config.recentComments !== 0;
+    // An item whose job has not ended is offered to follow its priority, and its text (issue #662: compared without its
+    // comments). Its comments are read again only when the issue changed since they were read last (issue #3585): a
+    // started job's session is told the new ones.
+    const unread = known.has(issue.url) && !rerun.has(issue.url) && config.recentComments !== 0 && commentsReadAt.get(issue.url) === issue.updatedAt;
     const comments = unread || config.recentComments === 0 ? [] : await api.listComments(issue.repo, issue.number);
+    if (!unread && config.recentComments !== 0) commentsReadAt.set(issue.url, issue.updatedAt);
     const seen = contextComments(comments, assignee, config.recentComments);
     // The account's comment command (issue #655 part 21): `research` or `propose` asks the job for that kind.
     const asks = assignee === undefined ? [] : commandAsks(commandOf(comments, assignee)?.verb ?? 'run');

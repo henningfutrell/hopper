@@ -98,11 +98,12 @@ describe('GitHub source discover', () => {
     expect(source.intake?.()[0]?.reason).toBeUndefined();
   });
 
-  it('a claimed issue with a live job does not have its comments loaded', async () => {
+  it('a claimed issue with a live job has its comments loaded once, not again while the issue does not change (issue #3585)', async () => {
     const { gh, source } = setup({}, { knownKeys: (keys) => new Set(keys) });
     gh.createIssue({ repo: REPO, labels: ['hopper', 'hopper:claimed'] });
     await source.discover();
-    expect(gh.calls.some((c) => c.method === 'listComments')).toBe(false);
+    await source.discover();
+    expect(gh.calls.filter((c) => c.method === 'listComments')).toHaveLength(1);
   });
 
   it('without knownKeys every claimed issue is skipped (never re-run blind)', async () => {

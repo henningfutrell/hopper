@@ -177,6 +177,7 @@ export type { Harness, Metering, ProxyHarness, ReceiverHarness, UsageEvent, Usag
 export type { BugReportRecommendation, RecommendationState, ReviewDefect } from '../../../src/domain/review-defects.ts';
 export type { GradeGroup, GradeLine, GradeSettings, GradeSignal, GradesView, JobGradeView, UserGrade } from '../../../src/domain/grades.ts';
 export type { ItemGradesView, ItemGradeView } from '../../../src/domain/item-grades.ts';
+export type { ItemTextView } from '../../../src/domain/item-updates.ts';
 export type { CompletionReview, CompletionReviewSettings, Restart, RestartKind, ReviewOutcome, ReviewStage, StageTime, Suggestion, SuggestionArea } from '../../../src/domain/completion-review.ts';
 export type { PerMergedPullRequest, TokenWaste, TokenWasteKind, TokenWasteLine } from '../../../src/domain/token-waste.ts';
 export type { Promotion, PromotionArtifact, PromotionDraft, PromotionRequest, PromotionTarget, PromotionView, ScanFinding } from '../../../src/domain/promotions.ts';

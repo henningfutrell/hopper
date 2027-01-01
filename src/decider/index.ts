@@ -95,8 +95,9 @@ export function decide(inputs: DecisionInputs, decisionId: string): Decision {
       hold.push({ jobId: job.id, reason: stamp.reason });
       continue;
     }
-    if (job.textChange) {
-      // Before every other judgement: no approval or acceptance starts a job whose item's text nobody approved.
+    if (job.textChange && !job.textChange.started) {
+      // Before every other judgement: no approval or acceptance starts a job whose item's text nobody approved. A change
+      // seen after the job started (issue #3585) holds nothing: its session was told it, and it goes on.
       hold.push({ jobId: job.id, reason: TEXT_CHANGED });
       continue;
     }
