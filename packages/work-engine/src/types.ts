@@ -23,9 +23,10 @@ export interface Trust {
   reason?: string;
 }
 
-/** One identity of a work item at a source: the same item can be known to several sources. */
+/** One identity of a work item at a source (`source_kind`: the channel, as `github`, `email`, `local`): the same item can be known to several sources. */
 export interface SourceIdentity {
   source: string;
+  source_kind: string;
   source_key: string;
 }
 
@@ -45,6 +46,7 @@ export interface WorkItem {
   provenance: Provenance;
   trust: Trust;
   private: boolean;
+  private_tags: string[];
   repo_or_goal: RepoOrGoal;
   source_identities: SourceIdentity[];
   attribution: Attribution;
@@ -58,10 +60,11 @@ export interface EventActor {
 
 /**
  * One event of a source, in the engine's one shape. `(source, source_event_key)` is its idempotency key: the
- * same pair again is the same event. `untrusted_content` marks a payload with text anyone could have written.
+ * same pair again is the same event. `source_kind` is the channel it came in on. `untrusted_content` marks a payload with text anyone could have written.
  */
 export interface NormalizedEvent {
   source: string;
+  source_kind: string;
   source_event_key: string;
   work_item_id: string | null;
   event_type: string;
