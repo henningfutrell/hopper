@@ -1,6 +1,6 @@
 // What the job view says of a job's item text (issue #3585): when its snapshot was recorded and why, and whether the issue
 // changed since. Pure words; the view reads `GET /api/jobs/:id/item-text`.
-import type { ItemTextView } from './wire';
+import type { ItemTextView } from '../../../src/domain/item-updates.ts';
 
 const REASONS: Record<string, string> = {
   intake: 'when its first job was made',
