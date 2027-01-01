@@ -15,6 +15,9 @@
         "read",
         "landing"
       ]
+    },
+    "pullRequest": {
+      "type": "string"
     }
   },
   "required": [

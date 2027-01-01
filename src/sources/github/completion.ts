@@ -312,7 +312,7 @@ export async function ownPullRequestChecks(api: GitHubApi, job: Job): Promise<Ow
  * any repo (issue #2004: the change lands in another one), "Part of repo#n" or the issue's URL; never one from a release
  * branch (issue #876).
  */
-export function isPartOf(pr: ReferencingPullRequest, repo: string, n: number): boolean {
+export function isPartOf(pr: Pick<ReferencingPullRequest, 'body' | 'repo' | 'headRef'>, repo: string, n: number): boolean {
   if (fromReleaseBranch(pr)) return false;
   const escaped = repo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const bare = pr.repo.toLowerCase() === repo.toLowerCase() ? '#|' : '';

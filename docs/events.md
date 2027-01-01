@@ -7028,13 +7028,14 @@ Version 1 (`docs/schemas/job.pull_request_seen.v1.json`). The follow saw what a 
 
 ## `work_item.issue_closed`
 
-Version 1 (`docs/schemas/work_item.issue_closed.v1.json`). GitHub closed the issue of a work item (issue #1067, part 3): `key` is the item's source key, `reason` why it closed (`completed`, `not_planned`, `duplicate`). `via`: a GitHub delivery said it, the ledger's fallback read of an item with no news for a while, or `landing` (issue #1232): the hopper closed it itself, as done by a pull request its batch run promoted to the tested branch while the issue stayed open. Moves the item as a read of the issue does: an item no job or person acts on is done, or dropped when not planned.
+Version 1 (`docs/schemas/work_item.issue_closed.v1.json`). GitHub closed the issue of a work item (issue #1067, part 3): `key` is the item's source key, `reason` why it closed (`completed`, `not_planned`, `duplicate`). `via`: a GitHub delivery said it, the ledger's fallback read of an item with no news for a while, or `landing` (issue #1232): the hopper closed it itself, as done by a pull request its batch run promoted to the tested branch while the issue stayed open; with `pullRequest` (issue #3589), the ledger's fallback read found that merged pull request landed (on the tested branch of a repository with landing batches, else merged) while the issue stayed open, so the hopper commented with its link and closed the issue as completed, recorded on the item's job. Moves the item as a read of the issue does: an item no job or person acts on is done, or dropped when not planned.
 
 | field | type | required |
 |---|---|---|
 | `key` | string | yes |
 | `reason` | string | no |
 | `via` | `delivery` \| `read` \| `landing` | yes |
+| `pullRequest` | string | no |
 
 ```json
 {
