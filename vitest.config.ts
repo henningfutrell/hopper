@@ -6,7 +6,8 @@ export default defineConfig({
   // The UI's own alias, so happy-dom tests can render ui/src (test/ui/questions.test.ts).
   resolve: { alias: { '@': fileURLToPath(new URL('./ui/src', import.meta.url)) } },
   test: {
-    include: ['test/**/*.test.ts'],
+    // packages/work-engine keeps its own tests beside its src/ (issue #3592).
+    include: ['test/**/*.test.ts', 'packages/*/test/**/*.test.ts'],
     // HOPPER_TEST_HOST_SERVICES=0 leaves out the tests that need docker, sshd or LDAP (the pull request check, issue #672);
     // no container runtime leaves out every test that starts a container, and says so (issue #1038).
     // The cloud acceptance tests (issue #1956) run on their own: `npm run test:cloud`, vitest.cloud.config.ts. So do the
