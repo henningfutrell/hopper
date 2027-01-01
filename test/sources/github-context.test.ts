@@ -158,11 +158,17 @@ describe('GitHub source: full issue context and job environment', () => {
     });
   });
 
-  it('does not read comments for issues that already have a local job (prompt only matters at ingest)', async () => {
+  it('reads the comments of an issue that has a local job only when the issue changed since (issue #3585)', async () => {
     const { gh, source } = setup({}, { knownKeys: (keys) => new Set(keys) });
-    gh.createIssue({ repo: REPO, labels: ['hopper'] });
+    const issue = gh.createIssue({ repo: REPO, labels: ['hopper'] });
+    const reads = () => gh.calls.filter((c) => c.method === 'listComments').length;
     await source.discover();
-    expect(gh.calls.some((c) => c.method === 'listComments')).toBe(false);
+    expect(reads()).toBe(1);
+    await source.discover();
+    expect(reads()).toBe(1);
+    gh.addComment(REPO, issue.number, 'owner', 'Also center it.');
+    await source.discover();
+    expect(reads()).toBe(2);
   });
 });
 

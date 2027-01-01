@@ -3,10 +3,11 @@
 // report went out (`dropReported`), the mirror takes a stale end label off and Intake gives the item no end-label reason.
 // An end label a person puts on such an item by hand is a person's event, never read back as state: one
 // `work_item.label_edited` with `means: keep_out`; the label stays and decides Intake's reason. Taken off again, it is a Run again.
+// A person's cancel (issue #3585) keeps it out whatever its labels, until a Run again.
 // A tend job cancelled by no person and no source (part 23): its report put `hopper:pr-ready` back, as its pull request waits
 // to be tended again; the item carries that label, and Intake's reason is PR open's.
 import { describe, expect, it } from 'vitest';
-import { DONE_OPEN, PR_READY, REJECTED_LABEL } from '../../src/sources/github/discover.ts';
+import { CANCELLED_BY_YOU, DONE_OPEN, PR_READY, REJECTED_LABEL } from '../../src/sources/github/discover.ts';
 import type { WorkItem } from '../../src/domain/work-items.ts';
 import { REPO } from './fixtures/github-support.ts';
 import { labelMirrorSetup as setup, url } from './fixtures/label-mirror-support.ts';
@@ -50,6 +51,17 @@ describe('a cancelled or rejected job\'s item: no end label (issue #1892 part 19
     await source.discover();
     expect(edits()).toEqual([expect.objectContaining({ key: url(1), from: 'dropped', label: 'hopper:rejected', means: 'run_again' })]);
     expect(reason(1)?.reason).not.toBe(REJECTED_LABEL);
+  });
+
+  it('a person\'s cancel keeps it out (issue #3585), reported or not, until a Run again', async () => {
+    const { gh, source, reason } = setup({ [url(1)]: { ...cancelled, cancelledByPerson: true } });
+    gh.createIssue({ repo: REPO, assignees: ['owner'], labels: ['hopper'] });
+    expect(await source.discover()).toEqual([]);
+    expect(reason(1)?.reason).toBe(CANCELLED_BY_YOU);
+    const again = setup({ [url(1)]: { ...cancelled, cancelledByPerson: true, runAgainAsked: 'hopper:rejected' } }, { dropped: [url(1)] });
+    again.gh.createIssue({ repo: REPO, assignees: ['owner'], labels: ['hopper'] });
+    await again.source.discover();
+    expect(again.reason(1)?.reason).toBeUndefined();
   });
 
   it('its report not out yet: not judged, the labels decide', async () => {
