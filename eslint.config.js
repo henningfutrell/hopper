@@ -19,6 +19,20 @@ export default tseslint.config(
     rules: { 'no-console': 'off' },
   },
   {
+    // The work engine's core (issue #3592) knows no git and no GitHub, and nothing of the hopper's src/:
+    // git plugins live outside it. packages/work-engine/test/layering.test.ts checks the same.
+    files: ['packages/work-engine/src/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [
+          { regex: '[Gg][Ii][Tt]|[Oo]ctokit', message: 'The work engine core has no git or GitHub import.' },
+          { group: ['../**', '**/src/**'], message: 'The work engine core imports nothing outside its own src/.' },
+        ],
+        paths: [{ name: 'node:child_process', message: 'The work engine core runs no process.' }],
+      }],
+    },
+  },
+  {
     files: ['ui/src/**/*.{ts,tsx}'],
     plugins: { 'react-hooks': reactHooks },
     rules: { ...reactHooks.configs.recommended.rules },
