@@ -5,10 +5,12 @@
 // (issue #747): a status note or a bot's update does not change what the item asks. A started job runs the text it
 // started with; an edit of its item that a sync sees lowers its trust stamp to `untrusted` (issue #655 part 7), so gate 2
 // asks a person before it gives the job more, until a person approves its trust. Each such edit is `item.edit_seen`
-// (issue #2775 part 3), a text edit on the job's kept delivery track.
+// (issue #2775 part 3), a text edit on the job's kept delivery track. The started job's session is told the edit, and the
+// new comments it would see, as an item update (issue #3585); the change stays on the job for a person to decide.
 import { newComments, sameAsk, textHash, type ItemSnapshot, type ItemText, type TextChange } from '../domain/item-snapshots.ts';
 import type { SourceItem, SourceRef, UserStore } from '../domain/ports.ts';
-import { TERMINAL_STATUSES, type ActingPerson, type Job, type JobId } from '../domain/types.ts';
+import { TERMINAL_STATUSES, type ActingPerson, type Job, type JobId, type JobNote } from '../domain/types.ts';
+import { acceptedNoteText, changedNoteText, itemChanges, KEPT_NOTE_TEXT, type ItemUpdateKind } from '../domain/item-updates.ts';
 import { EDIT_REASON } from '../domain/trust-stamp.ts';
 import { nowIso, type EngineContext } from './context.ts';
 import { EngineError } from './errors.ts';
@@ -108,27 +110,57 @@ export function refreshText(c: EngineContext, job: Job, item: SourceItem, source
 }
 
 /**
- * A started job whose item was offered again (issue #655 part 7): its item's title or body changed since the snapshot, and
- * no edit seen covers this text → its trust stamp drops to `untrusted` (`job.trust_lowered`, by the edit), and the text
- * is seen, `item.edit_seen`. The job goes on with the text it started with. True when the job changed.
+ * A started job whose item was offered again. Its item's title or body changed since the snapshot, and no edit seen covers
+ * this text (issue #655 part 7) → its trust stamp drops to `untrusted` (`job.trust_lowered`, by the edit), the text is
+ * seen (`item.edit_seen`), and the change is kept on the job (issue #3585: `textChange`, `started`), so a person may
+ * accept the new text or keep the original; it holds nothing. That edit, and the comments its job would see that its
+ * session was not told yet, go to the session as an item update (a note of the hopper's, `item.update_queued`). The job
+ * goes on with the text it started with. True when the job changed.
  */
-export function refreshEdit(c: EngineContext, job: Job, item: SourceItem, source: SourceRef): boolean {
+export function refreshStarted(c: EngineContext, job: Job, item: SourceItem, source: SourceRef): boolean {
   if (!source.withText || (job.attempts === 0 && (job.status === 'queued' || job.status === 'held'))) return false;
   const snapshot = c.store.itemSnapshots.get(item.key);
-  const live = snapshot ? liveText(item, seenBy(job, snapshot)) : undefined;
-  if (!snapshot || !live || !unhandled(live, snapshot, job)) return false;
-  const from = c.store.jobs.trustLevel(job);
-  const lowered = c.store.jobs.edited(job.id);
-  const liveHash = textHash(live);
-  c.store.jobs.update(job.id, { editSeen: { liveHash, at: nowIso(c), seen: live } });
-  c.store.events.append({
-    type: 'item.edit_seen', jobId: job.id,
-    data: { key: item.key, fromHash: textHash(seenBy(job, snapshot)), toHash: liveHash, editors: [...new Set((item.text?.edits ?? []).map((e) => e.editor))] },
-  });
-  if (lowered?.stamp && from) {
-    c.store.events.append({ type: 'job.trust_lowered', jobId: job.id, data: { from, to: lowered.stamp.level, reason: EDIT_REASON, by: 'edit' } });
+  const told = snapshot && (job.itemTold?.seen ?? textOf(snapshot));
+  const live = told ? liveText(item, told) : undefined;
+  if (!snapshot || !told || !live) return false;
+  const edited = unhandled(live, snapshot, job);
+  const found = itemChanges(edited ? told : { ...live, comments: told.comments }, live);
+  // A comment the job gets another way is not told again: while it waits on a question or its own wait, a reply answers or
+  // wakes it (issues #435, #2159); one that answered its question, or is in its pending answer, it got.
+  const answers = new Set(c.store.questions.list({ jobId: job.id }).map((q) => q.answer?.trim()).filter(Boolean));
+  const elsewhere = job.status === 'waiting_answer' || job.status === 'waiting_on' || (job.status === 'parked' && job.questionId !== undefined);
+  const comments = elsewhere ? [] : (found?.comments ?? []).filter((x) => !answers.has(x.body.trim()) && !job.pendingAnswer?.includes(x.body.trim()));
+  const changes = found && (found.title !== undefined || found.body !== undefined || comments.length) ? { ...found, comments } : undefined;
+  if (!edited && !found) return false;
+  const at = nowIso(c), liveHash = textHash(live);
+  if (edited) {
+    const from = c.store.jobs.trustLevel(job);
+    const lowered = c.store.jobs.edited(job.id);
+    const textChange: TextChange = { ...changeOf(snapshot, live, source.withText(item, live), at, item), started: true };
+    c.store.jobs.update(job.id, { editSeen: { liveHash, at, seen: live }, textChange });
+    c.store.events.append({
+      type: 'item.edit_seen', jobId: job.id,
+      data: { key: item.key, fromHash: textHash(seenBy(job, snapshot)), toHash: liveHash, editors: [...new Set((item.text?.edits ?? []).map((e) => e.editor))] },
+    });
+    if (lowered?.stamp && from) {
+      c.store.events.append({ type: 'job.trust_lowered', jobId: job.id, data: { from, to: lowered.stamp.level, reason: EDIT_REASON, by: 'edit' } });
+    }
   }
+  if (changes) tellItem(c, job.id, item.key, 'changed', changedNoteText(changes), { edited: changes.title !== undefined || changes.body !== undefined, newComments: changes.comments.length });
+  c.store.jobs.update(job.id, { itemTold: { at, hash: liveHash, seen: live } });
   return true;
+}
+
+/** Whether the job started: it ran, or runs now. */
+const startedJob = (job: Job): boolean => !(job.attempts === 0 && (job.status === 'queued' || job.status === 'held'));
+
+/** In the tx: an item update queued on the job, the hopper's note (issue #3585). item.update_queued: never the text. */
+function tellItem(c: EngineContext, jobId: JobId, key: string, kind: ItemUpdateKind, text: string, counts: { edited?: boolean; newComments?: number } = {}): void {
+  const job = c.store.jobs.get(jobId);
+  if (!job) return;
+  const note: JobNote = { id: c.idGen(), text, by: 'hopper', via: 'hopper', at: nowIso(c), state: 'queued', itemUpdate: kind };
+  c.store.jobs.update(jobId, { notes: [...(job.notes ?? []), note] });
+  c.store.events.append({ type: 'item.update_queued', jobId, data: { key, noteId: note.id, kind, ...counts } });
 }
 
 function held(c: EngineContext, id: string): Job & { textChange: TextChange } {
@@ -143,9 +175,11 @@ function held(c: EngineContext, id: string): Job & { textChange: TextChange } {
 export function keepOriginal(c: EngineContext, id: string, acting: ActingPerson): Job {
   const job = held(c, id);
   const { liveHash, snapshotHash } = job.textChange;
-  const next = c.store.jobs.update(id, { textChange: undefined, originalKept: { liveHash, at: nowIso(c), seen: job.textChange.to } });
+  c.store.jobs.update(id, { textChange: undefined, originalKept: { liveHash, at: nowIso(c), seen: job.textChange.to } });
   c.store.events.append({ type: 'item.original_kept', jobId: id, data: { key: job.source!.key, snapshotHash, liveHash, ...acting } });
-  return next;
+  // A started job was told the edit (issue #3585): it is told the person's decision too.
+  if (job.textChange.started) tellItem(c, id, job.source!.key, 'kept', KEPT_NOTE_TEXT);
+  return c.store.jobs.get(id)!;
 }
 
 /**
@@ -163,6 +197,11 @@ export function acceptNewText(c: EngineContext, id: string, acting: ActingPerson
     data: { key: job.source!.key, fromHash: change.snapshotHash, toHash: change.liveHash, editors: [...new Set(change.edits.map((e) => e.editor))], ...acting },
   });
   recordSnapshot(c, next, job.source!.key, change.to, 'accepted');
+  // A started job goes on in its session (issue #3585): it is told the accepted text, its task from now on.
+  if (startedJob(next)) {
+    tellItem(c, id, job.source!.key, 'accepted', acceptedNoteText(change.to));
+    c.store.jobs.update(id, { itemTold: { at: nowIso(c), hash: change.liveHash, seen: change.to } });
+  }
   // The new text may name other dependencies (issue #3552): the waiting room holds the job on what it names now.
   return rereadDependencies(c, next, change.to.body);
 }

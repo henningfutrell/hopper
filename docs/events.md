@@ -7609,7 +7609,7 @@ Version 1 (`docs/schemas/item.new_text_accepted.v1.json`). The owner accepted an
 
 ## `item.edit_seen`
 
-Version 1 (`docs/schemas/item.edit_seen.v1.json`). A sync saw the item of a started job edited (issue #2775 part 3; issue #655 part 7): its title or body is not the text the job last saw. `fromHash`: that text's SHA-256, `toHash` the live text's; `editors`: who edited it, from the timeline. Once per new text. The job goes on with the text it started with, and is told nothing; its kept delivery track records it as a text edit, at the step it is in. Never the text.
+Version 1 (`docs/schemas/item.edit_seen.v1.json`). A sync saw the item of a started job edited (issue #2775 part 3; issue #655 part 7): its title or body is not the text the job last saw. `fromHash`: that text's SHA-256, `toHash` the live text's; `editors`: who edited it, from the timeline. Once per new text. The job goes on with the text it started with, and is told the edit by an item update (`item.update_queued`, issue #3585); its kept delivery track records it as a text edit, at the step it is in. Never the text.
 
 | field | type | required |
 |---|---|---|
@@ -7626,6 +7626,28 @@ Version 1 (`docs/schemas/item.edit_seen.v1.json`). A sync saw the item of a star
   "editors": [
     "octocat"
   ]
+}
+```
+
+## `item.update_queued`
+
+Version 1 (`docs/schemas/item.update_queued.v1.json`). An item update was queued on a started job (issue #3585), a note of the hopper's that its session gets at the next turn boundary, or as it resumes (`job.note_delivered`). `kind`: `changed`, its item's title or body was edited (`edited`) or it has new comments its job would see (`newComments`, how many); `accepted`, a person accepted the new text; `kept`, a person kept the original. `noteId`: the note, on the job. Never the text.
+
+| field | type | required |
+|---|---|---|
+| `key` | string | yes |
+| `noteId` | string | yes |
+| `kind` | `changed` \| `accepted` \| `kept` | yes |
+| `edited` | boolean | no |
+| `newComments` | integer | no |
+
+```json
+{
+  "key": "https://github.com/octo-org/hello/issues/7",
+  "noteId": "note-2",
+  "kind": "changed",
+  "edited": true,
+  "newComments": 1
 }
 ```
 

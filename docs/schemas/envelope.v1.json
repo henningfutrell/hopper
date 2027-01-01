@@ -352,6 +352,7 @@
         "item.original_kept",
         "item.new_text_accepted",
         "item.edit_seen",
+        "item.update_queued",
         "lanes.recommended",
         "lanes.tuning_changed",
         "lanes.applied",

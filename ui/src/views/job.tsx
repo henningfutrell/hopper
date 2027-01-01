@@ -5,7 +5,8 @@
 // stands, what is next — with what waits on the person pinned under it; the job's own graph, a node per part; the
 // timeline of everything that happened, newest first (the parts list's events and the ones the UI holds); and the parts
 // as a filterable table. A new event of the job reads the parts list again. A direct job's job shows its promotion to
-// GitHub under its facts (issue #946), as Direct jobs does. Its notes and Add note follow its facts (issue #997). Its
+// GitHub under its facts (issue #946), as Direct jobs does. Its issue text — its snapshot's time, whether it changed since —
+// (issue #3585), then its notes and Add note follow its facts (issue #997). Its
 // transcript, the agent session its checkpoint keeps, follows its terminal (issue #1169), then its token use and estimated
 // cost (issue #2302), then its usage alerts (issue #3023 part 4). Its kept delivery track — where its change is, or its deployment record — follows its facts (issue
 // #2775). Its facts name the GitHub
@@ -38,7 +39,7 @@ import { useJobName } from '@/store/selectors';
 import { useSection } from '@/app/nav';
 import { FileIssueButton } from '@/app/file-issue';
 import { JobPromotion } from './direct-job-promotion';
-import { JobNotes } from './job-notes'; import { JobPlace } from './order-snapshots';
+import { JobNotes } from './job-notes'; import { JobItemText } from './job-item-text'; import { JobPlace } from './order-snapshots';
 import { JobTerminal } from './job-terminal';
 import { JobTranscript } from './job-transcript'; import { JobTranscriptArchive } from './job-transcript-archive';
 import { JobTokens } from './job-tokens'; import { JobUsageEvents } from './job-usage-events'; import { JobCompletionReview } from './job-completion-review'; import { JobGrade } from './job-grade';
@@ -179,6 +180,7 @@ export function JobView() {
       {read.state === 'found' && <JobUsageEvents job={read.job} />}
       {read.state === 'found' && <JobCompletionReview job={read.job} />}
       {read.state === 'found' && <JobGrade job={read.job} />}
+      {read.state === 'found' && <JobItemText job={read.job} />}
       {read.state === 'found' && <JobNotes job={read.job} />}
       {bom && <Panel title="Its parts" count={bom.parts.length} bodyClassName="p-3"><BomGraph bom={bom} title={read.state === 'found' ? read.job.spec.goal || id : id} /></Panel>}
       <Panel title="Timeline" count={events.length}>

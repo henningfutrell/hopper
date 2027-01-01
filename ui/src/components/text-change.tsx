@@ -41,7 +41,9 @@ export function TextChangeCard({ job }: { job: Job }) {
   return (
     <div data-slot="text-change" className="space-y-2 rounded-md border border-warn/40 bg-warn/5 p-3 text-xs">
       <div className="font-medium text-foreground/90">
-        Its item changed since the text it was approved with. It does not run the new text unless the owner accepts it.
+        {change.started
+          ? 'Its item changed after the job started. The job was told the change, as data, and goes on; its task stays the text it started with unless the owner accepts the new text.'
+          : 'Its item changed since the text it was approved with. It does not run the new text unless the owner accepts it.'}
       </div>
       <div className="text-muted-foreground">
         {editors.length > 0
@@ -56,7 +58,7 @@ export function TextChangeCard({ job }: { job: Job }) {
       {change.from.body !== change.to.body && <BodyDiff from={change.from.body} to={change.to.body} />}
       {added.length > 0 && (
         <div data-slot="new-comments" className="space-y-1">
-          <div className="text-muted-foreground">new comments, not in the prompt unless the owner accepts the new text:</div>
+          <div className="text-muted-foreground">{change.started ? 'new comments, told to the job:' : 'new comments, not in the prompt unless the owner accepts the new text:'}</div>
           {added.map((c) => (
             <div key={`${c.author}-${c.at}`} className="rounded border bg-background/60 p-1.5"><span className="font-medium">{c.author}</span>: {c.body}</div>
           ))}
@@ -64,8 +66,8 @@ export function TextChangeCard({ job }: { job: Job }) {
       )}
       {operate && (
         <div className="flex flex-wrap gap-2">
-          <Button size="xs" variant="outline" title="It runs the text it was approved with. This edit no longer holds it."
-            onClick={() => act(`/ui/api/jobs/${job.id}/keep-original`, {}, 'It runs the original text')}><RotateCcw />Rerun the original</Button>
+          <Button size="xs" variant="outline" title={change.started ? 'It keeps to the text it started with, and is told so.' : 'It runs the text it was approved with. This edit no longer holds it.'}
+            onClick={() => act(`/ui/api/jobs/${job.id}/keep-original`, {}, 'It runs the original text')}><RotateCcw />{change.started ? 'Keep the original' : 'Rerun the original'}</Button>
           <Button size="xs" variant="outline" title="The owner only: the new text is the approved text from now on, and the job runs it."
             onClick={() => act(`/ui/api/jobs/${job.id}/accept-new-text`, {}, 'New text accepted')}><Check />Accept the new text</Button>
         </div>

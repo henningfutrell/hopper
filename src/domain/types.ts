@@ -11,7 +11,7 @@ import type { ParkedElsewhere } from './checkpoints.ts'; import type { FailedPro
 import type { ActingPerson, ContinuedBy, FailureCode, JobAssessment, JobLiveness, ProblemBlock } from './failures.ts';
 import type { PriorityLanesInput } from './priority.ts';
 import type { BlastRadiusInput, GatePass } from './blast-radius.ts';
-import type { OriginalKept, TextChange } from './item-snapshots.ts';
+import type { OriginalKept, TextChange } from './item-snapshots.ts'; import type { ItemTold } from './item-updates.ts';
 import type { ActorCandidate, ActorCandidates, CandidateFrom, GitHubAccount, IntakeActorsView, JobOrigin, OriginActor } from './intake-origin.ts'; import type { LinkedPullRequest, RepoVisibility } from './linked-pulls.ts';
 import type { JobPhaseFields } from './phase.ts';
 import type { FollowOnOf } from './proposal-paths.ts';
@@ -142,8 +142,9 @@ export interface Job extends JobPhaseFields, JobMachineLink, JobRoomFields {
    * `originalKept`: a person kept the original text of its changed item: that live text holds it no more (issue #662).
    * `editSeen`: the last edit of its item a sync saw after the job started (issue #655 part 7): it lowered the job's
    * trust, and that live text lowers it no more. The job runs the text it started with.
+   * `itemTold`: a started job's item text its session was last told, by an item update (issue #3585).
    */
-  originalKept?: OriginalKept; editSeen?: OriginalKept;
+  originalKept?: OriginalKept; editSeen?: OriginalKept; itemTold?: ItemTold;
   /**
    * Set while its item's origin is not judged (issue #652, the backfill): a job of a GitHub source queued before origins
    * were judged (tenant migration 39). Held until a sync finds its issue of a trusted origin, or a person approves its

@@ -1,9 +1,11 @@
 // Notes to a job (issue #997, design.md "Notes to a running job"): what a person, or an agent over the API, sends a job
 // while it works or waits. Kept on the job, in the store, until its session gets it — at the next turn boundary while it
 // runs, with its task when it starts, with the answer when it resumes — or a new job of its item carries it. Pure.
-// A session message (issue #3178 part 4, session-send.ts) is a note with a `key`: never carried, but superseded.
+// A session message (issue #3178 part 4, session-send.ts) is a note with a `key`: never carried, but superseded. So is an
+// item update (issue #3585, item-updates.ts), the hopper's own note that a started job's item changed.
 import { provenanceText, type A2aProvenance } from './a2a-gateway.ts';
 import type { ActionVia } from './failures.ts';
+import type { ItemUpdateKind } from './item-updates.ts';
 import { asData } from './session-send.ts';
 import type { JobId, JobStatus } from './types.ts';
 
@@ -23,7 +25,8 @@ export interface JobNote {
   text: string;
   /** Who sent it: the name the person's session signed in. Never written to GitHub. */
   by: string;
-  via: ActionVia;
+  /** `hopper`: an item update, the hopper's own note (issue #3585). */
+  via: ActionVia | 'hopper';
   /** When it was sent. */
   at: string;
   state: JobNoteState;
@@ -40,6 +43,8 @@ export interface JobNote {
   untrusted?: true;
   /** A job's message sent while the A2A gateway was on for this job (issue #3176 part 18): its sender's provenance tag. */
   provenance?: A2aProvenance;
+  /** An item update (issue #3585): what it tells the job of its item. Its text is the whole note, the item's text marked as data. */
+  itemUpdate?: ItemUpdateKind;
   /** Superseded: the new job of its item that moved on without it. */
   supersededBy?: JobId;
 }
@@ -60,7 +65,13 @@ export function noteRefusal(status: JobStatus, newestOfItem: boolean): string | 
 export const queuedNotes = (notes: readonly JobNote[] | undefined): JobNote[] => (notes ?? []).filter((n) => n.state === 'queued');
 
 /** What the job's session is told: the queued notes, oldest first, between two fixed lines. Names no person. */
-export function notesText(notes: readonly Pick<JobNote, 'text' | 'fromJob' | 'untrusted' | 'provenance'>[]): string {
+export function notesText(all: readonly Pick<JobNote, 'text' | 'fromJob' | 'untrusted' | 'provenance' | 'itemUpdate'>[]): string {
+  // The item updates first (issue #3585), each its own text; then the notes and messages.
+  const updates = all.filter((n) => n.itemUpdate !== undefined).map((n) => n.text.trim()), notes = all.filter((n) => n.itemUpdate === undefined);
+  return [...updates, ...(notes.length ? [othersText(notes)] : [])].join('\n\n');
+}
+
+function othersText(notes: readonly Pick<JobNote, 'text' | 'fromJob' | 'untrusted' | 'provenance'>[]): string {
   const one = notes.length === 1;
   if (notes.some((n) => n.fromJob !== undefined)) return messagesText(notes, one);
   const head = `[hopper] A person sent you ${one ? 'a note' : `${notes.length} notes`} for this job. Read ${one ? 'it' : 'them'}, and use ${one ? 'it' : 'them'} in your work.`;

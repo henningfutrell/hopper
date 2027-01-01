@@ -54,6 +54,7 @@ export const NO_PR = 'waiting: its job ended with no pull request; the hopper lo
 export const BLOCKED_STALE = 'blocked: it stayed past its deadline with no move, and waits on a person';
 export const REJECTED_LABEL = 'rejected: hopper:rejected is on the issue';
 export const REJECTED_BY_YOU = 'rejected by you: not taken until assigned to you again';
+export const CANCELLED_BY_YOU = 'cancelled by a person: not taken again until a person runs it again (Run again)';
 export const ADDRESSED_ELSEWHERE = 'addressed to another hopper';
 export const CLAIMED_ELSEWHERE = 'claimed by another hopper';
 export const CLAIMED_NO_HOLDER = 'claimed by another hopper (no holder recorded)';
@@ -131,12 +132,15 @@ export const isAssignedTo = (i: Pick<GitHubIssue, 'assignees'>, login: string): 
 /**
  * Intake's end-label reason from the ledger (issue #1892), for an item in a state the label mirror judges: PR open, its pull
  * request (or its part) waits for review; blocked, why; failed or handed off, as its failure was reported (none for a failure the hopper fixes itself, part 31; failed while its report waits, part 32); a reverted culprit, done but open (parts 33, 35); done, or partly done by the last part (part 35), its issue still open, or as its job's report found the issue open (part 28); dropped by Won't do, rejected;
+ * dropped by a person's cancel, cancelled by a person (issue #3585, whatever its labels);
  * dropped by a cancelled or rejected job, the reason of the label a person put on to keep it out; dropped by a tend job cancelled
  * not on purpose, its pull request waits for review; dropped by a dismissed failure, failed; dropped by a person's Close PR or the hopper's own close, pr-closed. `{}`: no such reason (a job at
  * work, a part merged with parts left, a cancelled or rejected job's item with no such label, or a person's Run again).
  * Undefined: the ledger does not decide (no item, or a state the mirror does not judge), so the labels do.
  */
 export function ledgerReason(item: WorkItem | undefined, facts: LabelFacts): { reason?: string } | undefined {
+  // A person's cancel keeps it out (issue #3585): no end label says so, and no sync runs it again; Run again does.
+  if (item?.state === 'dropped' && item.cancelledByPerson === true && item.runAgainAsked === undefined) return { reason: CANCELLED_BY_YOU };
   const want = item === undefined ? undefined : labelsFor(item, facts);
   if (item === undefined || want === undefined) return undefined;
   if (item.runAgainAsked !== undefined) return {};
