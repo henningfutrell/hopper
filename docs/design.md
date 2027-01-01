@@ -44974,3 +44974,31 @@ them. **No event:** `choose` records none either; the log line is the same.
 Verification: `test/connected-accounts/job-repositories.test.ts` (which account, a new read, a read under way, each refusal,
 repeats, two adds at once), `test/integration/repo-cli.test.ts` (the CLI on the daemon, a fake GitHub: add, Intake takes its
 issue, list, remove; a repository made later; several accounts; an operator is refused; the help).
+
+## A landed merge closes its issue (issue #3589, 2027-01-01)
+
+**The problem.** Four issues stayed open with `hopper:done` after their pull requests merged into the landing branch
+(`main`). Each pull request said "Closes #N", but GitHub closes an issue only on a merge into the default branch (`dev`).
+The batch runs that moved `main` into `dev` were made by hand, not by the batch runner: their text named no issue, so the
+closing keywords never applied, and the batch runner never recorded a `promoted` stage, so `closePromoted` (issue #1232)
+did not act either. A pull request that a person merges on GitHub with no closing keyword leaves its issue open the same
+way: the hopper closes an issue after a merge with no keyword only when it made the merge (issue #677). The ledger held
+each item `done` with its issue open, and nothing said so but the views that read the open issues as not started.
+
+**The ledger's fallback read closes it** (`src/work-items/landed-close.ts`, in the read's own pass, `fallback-read.ts`, so
+no new poll). The read already reads the issue of each `done` item that the ledger holds open (issue #3347). When GitHub
+says it is still open, and the item got done at least 10 minutes ago (`LANDED_CLOSE_GRACE_MS`: the follow's own close and
+GitHub's close come first), the read reads the item's merged pull request:
+
+- A part ("Part of #N") or another issue's work (`isPartOf`, `worksOnAnotherIssue`) leaves the issue open.
+- In a repository with landing batches, the merge must be on the tested branch: its batch run promoted it, or GitHub's
+  compare of the tested branch with the merge commit has no commit ahead. A merge not there yet leaves the issue open:
+  its batch run closes it.
+- In a repository with no landing batches, the merge is enough.
+
+Then the hopper posts one comment on the issue, "Closed after the merge of <the pull request>. The merge did not close
+this issue.", and closes it as completed. The comment comes first and is not posted when the issue has it already, so a
+read after a failed close closes it with no second comment. The close is recorded as `work_item.issue_closed` (`via:
+landing`, with `pullRequest`) on the item's job, so it shows on the job's timeline, and the ledger holds the issue closed.
+`POST /ui/api/work-items/resync` and `hopper red resync` run the same read now. The read uses the user's own GitHub
+connection; with none, it closes nothing and logs why.
