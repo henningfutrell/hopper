@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createWorkEngine, matches, type DispatchContext, type NormalizedEvent, type SubscriptionDeclaration } from '../src/index.ts';
+import { createDispatcher, createPluginRegistry, createWorkEngine, DEFAULT_REMEMBERED_KEYS, matches, type DispatchContext, type NormalizedEvent, type SubscriptionDeclaration } from '../src/index.ts';
 import { event, manifest, workItem } from './support.ts';
 
 const none: DispatchContext = { work_item: null };
@@ -163,5 +163,21 @@ describe('the internal dispatcher', () => {
     const r = await engine.submitWork({ kind: 'event', event: event() });
     expect(r.ok && r.dispatch.delivered).toBe(0);
     expect(seen).toEqual([]);
+  });
+});
+
+describe('the keys the dispatcher remembers (issue #3595)', () => {
+  it('remembers at most its limit of keys, and forgets the oldest first', () => {
+    const dispatcher = createDispatcher(createPluginRegistry(), { rememberKeys: 2 });
+    const e = (key: string) => event({ source_event_key: key });
+    expect([dispatcher.admit(e('a')), dispatcher.admit(e('b')), dispatcher.admit(e('a'))]).toEqual([true, true, false]);
+    expect(dispatcher.admit(e('c'))).toBe(true);
+    expect(dispatcher.admit(e('b'))).toBe(false);
+    expect(dispatcher.admit(e('c'))).toBe(false);
+    expect(dispatcher.admit(e('a'))).toBe(true);
+  });
+
+  it('remembers DEFAULT_REMEMBERED_KEYS keys when no limit is given', () => {
+    expect(DEFAULT_REMEMBERED_KEYS).toBeGreaterThanOrEqual(10_000);
   });
 });

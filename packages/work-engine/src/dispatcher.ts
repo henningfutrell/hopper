@@ -1,12 +1,22 @@
 // The internal dispatcher (issue #3593): it takes each event the engine recorded and delivers it to every
 // subscription in force that matches it, so a producer never knows who listens. It ignores an event whose
 // `(source, source_event_key)` it saw before, keeps one work item's events in the order they came, and keeps a
-// subscriber that throws or rejects from the others: it reports that subscriber in the dispatch result.
+// subscriber that throws or rejects from the others: it reports that subscriber in the dispatch result. It remembers
+// at most `rememberKeys` keys and forgets the oldest first (issue #3595): a producer that keys each poll pass anew, as
+// the hopper's GitHub intake does, never sends an old key again, so the set must not grow without end.
 import type { DispatchContext, DispatchFailure, DispatchResult } from './contract.ts';
 import type { PluginRegistry } from './registry.ts';
 import type { NormalizedEvent } from './types.ts';
 
 const ERROR_SUMMARY_MAX = 200;
+
+/** How many `(source, source_event_key)` keys a dispatcher remembers when no limit is given. */
+export const DEFAULT_REMEMBERED_KEYS = 100_000;
+
+export interface DispatcherOptions {
+  /** The most keys it remembers; the oldest goes first. Default DEFAULT_REMEMBERED_KEYS. */
+  rememberKeys?: number;
+}
 
 /** The dispatch result of an event seen before: delivered to none. */
 export const duplicateResult = (): DispatchResult => ({ delivered: 0, duplicate: true, failures: [] });
@@ -28,7 +38,8 @@ function orderKey(event: NormalizedEvent): string {
   return event.work_item_id === null ? `source:${event.source}` : `item:${event.work_item_id}`;
 }
 
-export function createDispatcher(registry: PluginRegistry): Dispatcher {
+export function createDispatcher(registry: PluginRegistry, options: DispatcherOptions = {}): Dispatcher {
+  const limit = Math.max(1, options.rememberKeys ?? DEFAULT_REMEMBERED_KEYS);
   const seen = new Set<string>();
   const queues = new Map<string, Promise<unknown>>();
 
@@ -53,6 +64,8 @@ export function createDispatcher(registry: PluginRegistry): Dispatcher {
       const idempotencyKey = JSON.stringify([event.source, event.source_event_key]);
       if (seen.has(idempotencyKey)) return false;
       seen.add(idempotencyKey);
+      // A Set keeps insertion order: its first key is the oldest.
+      if (seen.size > limit) seen.delete(seen.values().next().value as string);
       return true;
     },
     deliver(event, context) {
