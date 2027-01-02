@@ -14,7 +14,7 @@ const ERROR_SUMMARY_MAX = 200;
 export const DEFAULT_REMEMBERED_KEYS = 100_000;
 
 export interface DispatcherOptions {
-  /** The most keys it remembers; the oldest goes first. Default DEFAULT_REMEMBERED_KEYS. */
+  /** The most keys it remembers, and the most outbound results the engine remembers; the oldest goes first. Default DEFAULT_REMEMBERED_KEYS. */
   rememberKeys?: number;
 }
 

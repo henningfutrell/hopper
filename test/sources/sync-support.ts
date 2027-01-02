@@ -60,6 +60,8 @@ export function createWorld(): World {
     },
     // No work-item ledger here (issue #1067): nothing to record of a pull request's wait.
     workItems: { get: () => undefined },
+    // No item snapshot is kept here (issue #662): a work item the engine restores has no approved body (issue #3595).
+    itemSnapshots: { get: () => undefined },
     // No hand-off is resolved here: nothing to tell a source (issue #551).
     handoffs: { get: () => undefined, list: () => [] },
     questions: {

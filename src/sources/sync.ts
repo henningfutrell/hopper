@@ -104,7 +104,7 @@ export function createSourceSync(o: SourceSyncOptions): SourceSync {
   let unsubscribe: (() => void) | undefined;
   let running = false;
   /** How the work after each person's act waited and ran (issue #1194). */
-  const timings = createAfterAnswerTimings(() => clock.now()), intake = createEngineIntake({ clock, owner: o.owner ?? 'user', ...(o.workEngine ? { engine: o.workEngine } : {}) });
+  const timings = createAfterAnswerTimings(() => clock.now()), intake = createEngineIntake({ clock, store, owner: o.owner ?? 'user', ...(o.workEngine ? { engine: o.workEngine } : {}) });
 
   for (const source of o.sources) slots.set(source.name, newSlot(source));
 
@@ -139,7 +139,7 @@ export function createSourceSync(o: SourceSyncOptions): SourceSync {
     const job = store.jobs.get(jobId);
     if (!job) return false;
     try {
-      const source = await slot.source.report(build(job));
+      const source = await intake.report(slot.source, build(job));
       write(jobId, mark(flagsOf(store.jobs.get(jobId) ?? job)), source);
     } catch (e) {
       if (!(e instanceof SourceError && e.permanent)) {
@@ -350,7 +350,7 @@ export function createSourceSync(o: SourceSyncOptions): SourceSync {
 
   const sourceOfJob = (jobId: string) => (running ? slots.get(store.jobs.get(jobId)?.source?.source ?? '')?.source : undefined);
   const sendNow = (source: JobSource) => { const slot = slots.get(source.name); if (slot && running) outbox.now(slot); }, retry = (jobId: string, e: unknown) => { slots.get(store.jobs.get(jobId)?.source?.source ?? '')?.retrying.set(jobId, message(e)); };
-  const writeBacks = createWriteBacks({ store, enqueue, finalReported: (j) => !isTerminal(j) || flagsOf(j).finalReported === true, sourceOf: sourceOfJob, kept: (s) => { const slot = slots.get(s.name); if (slot && running) outbox.soon(slot); } });
+  const writeBacks = createWriteBacks({ store, enqueue, tell: intake.resolved, finalReported: (j) => !isTerminal(j) || flagsOf(j).finalReported === true, sourceOf: sourceOfJob, kept: (s) => { const slot = slots.get(s.name); if (slot && running) outbox.soon(slot); } });
   const threadAsks = createThreadAsks({ store, host, enqueue, sourceOf: sourceOfJob, now: () => clock.now().toISOString(), failed: retry }), commentWakes = createCommentWakes({ store, host, enqueue, sourceOf: sourceOfJob, failed: retry, ...(o.commentNote ? { note: o.commentNote } : {}) });
 
   const waitedEnds = waitedPullRequestEnds(store), watchedItemEnds = watchedEnds(store);
