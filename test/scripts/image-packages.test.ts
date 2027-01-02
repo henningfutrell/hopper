@@ -18,9 +18,8 @@ function sourceFiles(dir: string): string[] {
 function importedPackages(): Set<string> {
   const names = new Set<string>();
   for (const file of sourceFiles(join(ROOT, 'src'))) {
-    for (const m of readFileSync(file, 'utf8').matchAll(/from\s+'((?:\.\.\/)+packages\/([^/']+)\/[^']*)'/g)) {
-      const target = relative(ROOT, join(file, '..', m[1]));
-      if (target.startsWith(`packages/${m[2]}/`)) names.add(m[2]);
+    for (const [, path = '', name = ''] of readFileSync(file, 'utf8').matchAll(/from\s+'((?:\.\.\/)+packages\/([^/']+)\/[^']*)'/g)) {
+      if (relative(ROOT, join(file, '..', path)).startsWith(`packages/${name}/`)) names.add(name);
     }
   }
   return names;
