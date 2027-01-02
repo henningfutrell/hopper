@@ -63,6 +63,9 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY src ./src
+# The runtime packages src/ imports by relative path (issue #3606: the work engine, ../../packages/work-engine/src/).
+# Their tests stay out (.dockerignore).
+COPY packages ./packages
 RUN node src/client/node-floor.ts
 COPY scripts/check-ui-bundle.ts ./scripts/check-ui-bundle.ts
 COPY scripts ./scripts
